@@ -29,6 +29,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { useCepea } from '../../contexts/CepeaContext';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { DateInput } from '../../components/Form/DateInput';
@@ -61,6 +62,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   const { activeFarm, activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
+  const { live: cepea } = useCepea();
+  // Cotação da @ usada na estimativa: CEPEA/ESALQ do dia; sem ela, referência fixa.
+  const cotacaoCepea = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
   const [lots, setLots] = useState<any[]>([]);
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `confinement_form_${activeTenantId}`,
@@ -232,7 +236,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const gmd = parseFloat(String(formData.gmd_projetado).replace(',', '.')) || 0;
     const dof = parseInt(String(formData.dof_alvo)) || 0;
     const capacidade = parseInt(String(formData.capacidade_animais)) || 0;
-    const cotacaoArroba = 250;
+    const cotacaoArroba = cotacaoCepea ?? 250;
 
     const pesoFinal = pesoEntrada + gmd * dof;
     // Rendimento configurável (Configurações > Bovinocultura); antes fixo em 52%.
@@ -334,7 +338,15 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       alertas.push(`GMD projetado muito baixo para ${catLabel} em confinamento intensivo.`);
     }
 
-    return { pesoFinal, arrobas, dataSaidaStr, arrobasGanhosLote, receitaBruta, alertas };
+    return {
+      pesoFinal,
+      arrobas,
+      dataSaidaStr,
+      arrobasGanhosLote,
+      receitaBruta,
+      cotacaoArroba,
+      alertas,
+    };
   }, [
     formData.peso_entrada,
     formData.gmd_projetado,
@@ -345,6 +357,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     formData.lote_id,
     lots,
     rendimentoCarcacaPct,
+    cotacaoCepea,
   ]);
 
   return (
@@ -704,7 +717,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           Total Ganho Lote:{' '}
                           <strong>+{predicao.arrobasGanhosLote.toFixed(1)} @</strong>
                           <br />
-                          Receita Bruta Est.:{' '}
+                          Receita do ganho (R$ {predicao.cotacaoArroba.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/@{cotacaoCepea ? ' CEPEA' : ' ref.'}):{' '}
                           <strong style={{ color: '#10b981' }}>
                             R${' '}
                             {predicao.receitaBruta.toLocaleString('pt-BR', {

@@ -667,8 +667,7 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
     { header: 'Lote', accessor: (row: any) => row.lotes?.nome || '---' },
     {
       header: 'Data Entrada',
-      accessor: (row: any) =>
-        parseLocalDate(row.data_inicio)?.toLocaleDateString('pt-BR') ?? '---',
+      accessor: (row: any) => parseLocalDate(row.data_inicio)?.toLocaleDateString('pt-BR') ?? '---',
     },
     {
       header: 'Peso Entrada',
@@ -705,7 +704,7 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
 
     // Buscar confinamentos + animais confinados reais + custo diário real de nutrição
-    const [confRes, gmdRes, nutricaoRes, ativosRes] = await Promise.all([
+    const [confRes, gmdRes, ativosRes] = await Promise.all([
       withTimeout(
         supabase
           .from('confinamento')
@@ -726,21 +725,13 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
           p_fazenda_id: fazendaId,
         }) as unknown as Promise<any>
       ),
-      withTimeout(
-        supabase
-          .from('nutricao_animais')
-          .select('valor_total_consumido, data_consumo')
-          .match(scope)
-          .order('data_consumo', { ascending: false })
-          .limit(30) as unknown as Promise<any>
-      ),
       // Todos os currais ATIVOS da unidade (sem paginação) para os KPIs: antes
       // "Currais Ativos" usava o count total (contava encerrados) e "Animais
       // Confinados" só somava a página corrente.
       withTimeout(
         supabase
           .from('confinamento')
-          .select('capacidade_animais, lotes(animais(count))')
+          .select('capacidade_animais, data_inicio, lote_id, lotes(animais(count))')
           .match(scope)
           .is('deleted_at', null)
           .neq('status', 'archived') as unknown as Promise<any>
@@ -758,13 +749,91 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
       : ativos.length;
     const gmdReal = Number(gmdRes.data || 0);
 
-    // CPD real: média dos custos diários registrados nos últimos 30 dias
-    const nutricao = nutricaoRes.data || [];
-    const cpdReal =
-      nutricao.length > 0
-        ? nutricao.reduce((acc: number, n: any) => acc + Number(n.valor_total_consumido || 0), 0) /
-          nutricao.length
+    // GMD medido do próprio lote (função calculate_lotes_gmd). Se a função ainda não
+    // existe no banco ou falha, segue só com a meta do planejamento e o GMD do rebanho.
+    const gmdPorLote = new Map<string, number>();
+    const loteIdsPagina = Array.from(
+      new Set(conf.filter((c: any) => c.status !== 'archived' && c.lote_id).map((c: any) => c.lote_id))
+    );
+    if (loteIdsPagina.length > 0) {
+      try {
+        const r: any = await withTimeout(
+          supabase.rpc('calculate_lotes_gmd', {
+            p_tenant_id: tenantId,
+            p_lote_ids: loteIdsPagina,
+          }) as unknown as Promise<any>
+        );
+        if (!r.error) {
+          for (const row of r.data || []) {
+            if (Number(row.gmd) > 0) {
+              gmdPorLote.set(row.lote_id, Number(row.gmd));
+            }
+          }
+        }
+      } catch (e) {
+        console.error('confinamento: GMD por lote indisponível', e);
+      }
+    }
+
+    const todayStr = getTodayStr();
+
+    // Custo de nutrição. Cada linha de nutricao_animais é o consumo de UM animal em UM
+    // dia, então a média das linhas é o custo por cabeça/dia (CPD). Antes o CPD era a
+    // média das 30 últimas linhas da unidade inteira (sem janela de data e sem separar
+    // por curral). Agora: CPD do curral = média das linhas do lote dele nos últimos
+    // 30 dias; sem consumo no lote, cai na média da unidade; e o custo acumulado do
+    // ciclo soma o consumo real do lote desde a entrada.
+    const d30 = new Date();
+    d30.setDate(d30.getDate() - 30);
+    const desde30 = `${d30.getFullYear()}-${String(d30.getMonth() + 1).padStart(2, '0')}-${String(d30.getDate()).padStart(2, '0')}`;
+    const inicioMaisAntigo = ativos
+      .map((a: any) => String(a.data_inicio || ''))
+      .filter(Boolean)
+      .sort()[0];
+    const desdeNutricao = inicioMaisAntigo && inicioMaisAntigo < desde30 ? inicioMaisAntigo : desde30;
+    let nutricao: any[] = [];
+    try {
+      nutricao = await withTimeout(
+        fetchAllRows<any>(
+          (from, to) =>
+            supabase
+              .from('nutricao_animais')
+              .select('lote_id, valor_total_consumido, data_consumo')
+              .match(scope)
+              .gte('data_consumo', desdeNutricao)
+              .order('data_consumo', { ascending: false })
+              .order('id', { ascending: true })
+              .range(from, to) as unknown as Promise<any>
+        )
+      );
+    } catch (e) {
+      console.error('confinamento: nutrição indisponível', e);
+    }
+    const nutricao30 = nutricao.filter((n: any) => String(n.data_consumo) >= desde30);
+    const mediaValor = (rows: any[]): number | null =>
+      rows.length > 0
+        ? rows.reduce((acc: number, n: any) => acc + Number(n.valor_total_consumido || 0), 0) /
+          rows.length
         : null;
+    const cpdReal = mediaValor(nutricao30);
+    const cpdPorLote = new Map<string, number>();
+    {
+      const grupos = new Map<string, any[]>();
+      for (const n of nutricao30) {
+        if (!n.lote_id) {
+          continue;
+        }
+        const g = grupos.get(n.lote_id) ?? [];
+        g.push(n);
+        grupos.set(n.lote_id, g);
+      }
+      grupos.forEach((rows, loteId) => {
+        const m = mediaValor(rows);
+        if (m !== null) {
+          cpdPorLote.set(loteId, m);
+        }
+      });
+    }
 
     // Animais confinados: contagem real de animais do lote vinculado. Lote sem
     // animais cadastrados (ou curral sem lote) cai na capacidade informada no
@@ -775,9 +844,8 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
       return acc + (noLote > 0 ? noLote : Number(c.capacidade_animais ?? 0));
     }, 0);
 
-    const _lastNutricaoDate = nutricao.length > 0 ? fmtDateBR(nutricao[0].data_consumo) : null;
+    const _lastNutricaoDate = nutricao30.length > 0 ? fmtDateBR(nutricao30[0].data_consumo) : null;
     const _lastConfDate = conf.length > 0 ? latestDate(conf, 'data_inicio') : null;
-    const todayStr = getTodayStr();
 
     return {
       data: conf.map((c: any) => {
@@ -795,7 +863,20 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
         // só na falta dele, o GMD medido do rebanho. Antes ficava "---" sempre que não
         // havia pesagens, mesmo com o GMD projetado salvo.
         const gmdMeta = Number(c.gmd_projetado) > 0 ? Number(c.gmd_projetado) : 0;
-        const gmdProjecao = gmdMeta > 0 ? gmdMeta : gmdReal > 0 ? gmdReal : 0;
+        // Prioridade: desempenho medido do lote > meta do planejamento > GMD do rebanho.
+        const gmdLote = c.lote_id ? (gmdPorLote.get(c.lote_id) ?? 0) : 0;
+        let gmdProjecao = 0;
+        let gmdOrigem: 'lote' | 'meta' | 'rebanho' | null = null;
+        if (gmdLote > 0) {
+          gmdProjecao = gmdLote;
+          gmdOrigem = 'lote';
+        } else if (gmdMeta > 0) {
+          gmdProjecao = gmdMeta;
+          gmdOrigem = 'meta';
+        } else if (gmdReal > 0) {
+          gmdProjecao = gmdReal;
+          gmdOrigem = 'rebanho';
+        }
         const projectedWeight = arquivado
           ? c.peso_final
             ? Number(c.peso_final)
@@ -806,13 +887,31 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
         // Dias acima da meta de DOF (o `progress` é limitado a 100% e escondia o atraso).
         const diasAtraso =
           !arquivado && c.dof_alvo && dof > Number(c.dof_alvo) ? dof - Number(c.dof_alvo) : 0;
+        // CPD do curral: consumo do lote dele nos últimos 30 dias; sem consumo
+        // lançado para o lote, usa a média da unidade (cpdOrigem avisa qual).
+        const cpdLote = c.lote_id ? cpdPorLote.get(c.lote_id) : undefined;
+        const cpd = cpdLote ?? cpdReal;
+        // Custo realmente consumido pelo lote durante o ciclo (nutrição lançada).
+        const custoAcumulado =
+          !arquivado && c.lote_id
+            ? nutricao
+                .filter(
+                  (n: any) =>
+                    n.lote_id === c.lote_id && String(n.data_consumo) >= String(c.data_inicio || '')
+                )
+                .reduce((acc: number, n: any) => acc + Number(n.valor_total_consumido || 0), 0)
+            : null;
         return {
           ...c,
           dof,
           progress,
           projectedWeight,
           diasAtraso,
-          cpd: cpdReal,
+          cpd,
+          gmdOrigem: arquivado ? null : gmdOrigem,
+          gmd_atual: gmdLote > 0 ? Number(gmdLote.toFixed(2)) : null,
+          cpdOrigem: cpdLote !== undefined ? 'lote' : cpdReal !== null ? 'unidade' : null,
+          custoAcumulado,
           status: c.status || 'active',
         };
       }),
@@ -848,9 +947,9 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
           subtitle: _lastNutricaoDate
             ? `Última nutrição: ${_lastNutricaoDate}`
             : 'Sem registro de nutrição',
-          sparkline: buildSparkline(nutricao, 'data_consumo', 'valor_total_consumido'),
+          sparkline: buildSparkline(nutricao30, 'data_consumo', 'valor_total_consumido'),
           value: cpdReal ? `R$ ${cpdReal.toFixed(2)}` : '---',
-          change: cpdReal ? 'Média 30 dias' : 'Sem nutrição registrada',
+          change: cpdReal ? 'Média por cabeça/dia, 30 dias' : 'Sem nutrição registrada',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--warning))',

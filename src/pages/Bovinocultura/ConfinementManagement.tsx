@@ -111,6 +111,9 @@ interface ConfinementLot {
   progress?: number;
   projectedWeight?: number;
   cpd?: number;
+  cpdOrigem?: 'lote' | 'unidade' | null;
+  gmdOrigem?: 'lote' | 'meta' | 'rebanho' | null;
+  custoAcumulado?: number | null;
   diasAtraso?: number;
   gmd_realizado?: number | null;
   arrobas_produzidas?: number | null;
@@ -1150,7 +1153,18 @@ export const ConfinementManagement: React.FC = () => {
                             <span style={{ color: 'hsl(var(--text-muted))' }}>
                               {p.status === 'archived' ? 'Peso Saída' : 'Peso Proj.'}
                             </span>
-                            <span style={{ fontWeight: 800, color: 'hsl(var(--brand))' }}>
+                            <span
+                              style={{ fontWeight: 800, color: 'hsl(var(--brand))' }}
+                              title={
+                                p.status !== 'archived' && p.gmdOrigem
+                                  ? `Projeção com o GMD ${
+                                      { lote: 'medido do lote', meta: 'da meta do planejamento', rebanho: 'médio do rebanho' }[
+                                        p.gmdOrigem as 'lote' | 'meta' | 'rebanho'
+                                      ]
+                                    }`
+                                  : undefined
+                              }
+                            >
                               {p.projectedWeight ? `${p.projectedWeight.toFixed(1)} kg` : '---'}
                             </span>
                           </div>

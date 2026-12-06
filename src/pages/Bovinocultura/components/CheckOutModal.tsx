@@ -94,12 +94,18 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           ? null
           : (fechamentoStats?.arrobasProduzidas ?? null),
         // Sem CPD registrado o custo é DESCONHECIDO (null), não R$ 0,00.
+        // Preferência: nutrição REALMENTE lançada para o lote durante o ciclo; sem ela,
+        // estimativa CPD × dias × cabeças (do lote, ou a capacidade informada).
         custo_total_ciclo:
-          selectedPen.cpd > 0
-            ? selectedPen.cpd *
-              (fechamentoStats?.dofReal || 0) *
-              (selectedPen.capacidade_animais || 0)
-            : null,
+          Number(selectedPen.custoAcumulado) > 0
+            ? Number(Number(selectedPen.custoAcumulado).toFixed(2))
+            : selectedPen.cpd > 0
+              ? selectedPen.cpd *
+                (fechamentoStats?.dofReal || 0) *
+                (Number(selectedPen.lotes?.animais?.[0]?.count) > 0
+                  ? Number(selectedPen.lotes?.animais?.[0]?.count)
+                  : selectedPen.capacidade_animais || 0)
+              : null,
         gta: gta || null,
       });
       setStep(3);
@@ -198,7 +204,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         {
           Icon: DollarSign,
           label: 'CPD',
-          value: selectedPen.cpd ? `R$ ${Number(selectedPen.cpd).toFixed(2)}` : '—',
+          value: selectedPen.cpd
+            ? `R$ ${Number(selectedPen.cpd).toFixed(2)}${selectedPen.cpdOrigem === 'unidade' ? ' (média da unidade)' : ''}`
+            : '—',
         },
       ]
     : [];
