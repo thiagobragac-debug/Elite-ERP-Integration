@@ -35,14 +35,24 @@ import { ZootecnicaSection } from './AnimalFormSections/ZootecnicaSection';
 
 // ─── RFID Formatter ──────────────────────────────────────────────────────────
 const formatRFID = (value: string) => {
-  if (!value) return '';
+  if (!value) {
+    return '';
+  }
   const digits = value.replace(/\D/g, '');
   const limited = digits.slice(0, 15);
   let formatted = '';
-  if (limited.length > 0) formatted += limited.substring(0, 3);
-  if (limited.length > 3) formatted += ` ${limited.substring(3, 7)}`;
-  if (limited.length > 7) formatted += ` ${limited.substring(7, 11)}`;
-  if (limited.length > 11) formatted += ` ${limited.substring(11, 15)}`;
+  if (limited.length > 0) {
+    formatted += limited.substring(0, 3);
+  }
+  if (limited.length > 3) {
+    formatted += ` ${limited.substring(3, 7)}`;
+  }
+  if (limited.length > 7) {
+    formatted += ` ${limited.substring(7, 11)}`;
+  }
+  if (limited.length > 11) {
+    formatted += ` ${limited.substring(11, 15)}`;
+  }
   return formatted;
 };
 
@@ -53,13 +63,21 @@ const animalSchema = z.object({
   peso_inicial: z.coerce.number().min(0, 'O Peso de Entrada não pode ser negativo.').optional(),
   raca: z.string().min(1, 'A Raça é obrigatória.'),
   fazenda_id: z.string().min(1, 'A Fazenda de Destino é obrigatória.'),
-  data_nascimento: z.string().optional().refine((val) => {
-    if (!val) return true;
-    // Evita datas futuras mantendo no timezone local
-    const dataNascimento = new Date(val);
-    dataNascimento.setHours(23, 59, 59, 999);
-    return dataNascimento <= new Date();
-  }, { message: 'A Data de Nascimento não pode ser no futuro.' })
+  data_nascimento: z
+    .string()
+    .optional()
+    .refine(
+      (val) => {
+        if (!val) {
+          return true;
+        }
+        // Evita datas futuras mantendo no timezone local
+        const dataNascimento = new Date(val);
+        dataNascimento.setHours(23, 59, 59, 999);
+        return dataNascimento <= new Date();
+      },
+      { message: 'A Data de Nascimento não pode ser no futuro.' }
+    ),
 });
 
 // ─── Initial State ────────────────────────────────────────────────────────────
@@ -67,7 +85,7 @@ const animalSchema = z.object({
 const getInitialForm = (tenantSettings?: any) => ({
   brinco: '',
   brinco_eletronico: '076',
-  nome: '',                 // Nome/apelido do animal (opcional)
+  nome: '', // Nome/apelido do animal (opcional)
   raca: '',
   sexo: 'M',
   data_nascimento: '',
@@ -166,28 +184,41 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   // Garante que cada contexto (novo cadastro vs edição de animal específico)
   // tenha seu próprio rascunho isolado, sem vazamento entre registros ou tenants.
   const draftKey = useMemo(() => {
-    if (!activeTenantId) return null;
+    if (!activeTenantId) {
+      return null;
+    }
     return initialData?.id
       ? `draft_animal_${activeTenantId}_edit_${initialData.id}`
       : `draft_animal_${activeTenantId}_new`;
   }, [activeTenantId, initialData?.id]);
 
   const clearDraft = useCallback(() => {
-    if (draftKey) sessionStorage.removeItem(draftKey);
+    if (draftKey) {
+      sessionStorage.removeItem(draftKey);
+    }
   }, [draftKey]);
 
   // Auto-save: persiste o rascunho no sessionStorage com debounce de 800ms
   // Isso garante que navegar para outra tela e voltar restaura o progresso
   React.useEffect(() => {
-    if (!draftKey || !isOpen) return;
+    if (!draftKey || !isOpen) {
+      return;
+    }
     const timeout = setTimeout(() => {
-      const hasData = formData.brinco || formData.raca || formData.peso_inicial ||
-        formData.nome || formData.fazenda_id || formData.mae_brinco ||
-        formData.fornecedor || formData.valor_compra || formData.doador;
+      const hasData =
+        formData.brinco ||
+        formData.raca ||
+        formData.peso_inicial ||
+        formData.nome ||
+        formData.fazenda_id ||
+        formData.mae_brinco ||
+        formData.fornecedor ||
+        formData.valor_compra ||
+        formData.doador;
       if (hasData) {
         sessionStorage.setItem(
           draftKey,
-          JSON.stringify({ data: formData, savedAt: new Date().toISOString() }),
+          JSON.stringify({ data: formData, savedAt: new Date().toISOString() })
         );
       }
     }, 800);
@@ -196,10 +227,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
   // ── Reset + Draft Restore baseado em isOpen ───────────────────────────────
   React.useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
 
     if (initialData) {
       // ── EDICAO: sempre carregar dados do banco, nunca do draft
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega os dados do animal ao abrir o formulário de edição
       setFormData({
         brinco: initialData.brinco || '',
         brinco_eletronico: initialData.brinco_eletronico
@@ -243,12 +277,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         const raw = sessionStorage.getItem(draftKey);
         if (raw) {
           const { data: draftData, savedAt } = JSON.parse(raw);
-          const minutesAgo = Math.round(
-            (Date.now() - new Date(savedAt).getTime()) / 60_000,
-          );
+          const minutesAgo = Math.round((Date.now() - new Date(savedAt).getTime()) / 60_000);
           const hasData =
-            draftData.brinco || draftData.raca || draftData.peso_inicial ||
-            draftData.nome || draftData.fazenda_id;
+            draftData.brinco ||
+            draftData.raca ||
+            draftData.peso_inicial ||
+            draftData.nome ||
+            draftData.fazenda_id;
 
           if (hasData) {
             // Restaurar o rascunho imediatamente e mostrar toast de controle
@@ -256,11 +291,12 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
             setCategoriaEditadaManualmente(false);
             setDuplicateBrinco(false);
 
-            const label = minutesAgo < 1
-              ? 'agora mesmo'
-              : minutesAgo === 1
-                ? 'há 1 minuto'
-                : `há ${minutesAgo} minutos`;
+            const label =
+              minutesAgo < 1
+                ? 'agora mesmo'
+                : minutesAgo === 1
+                  ? 'há 1 minuto'
+                  : `há ${minutesAgo} minutos`;
 
             toast(
               (t) => (
@@ -280,9 +316,15 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
                     <button
                       onClick={() => toast.dismiss(t.id)}
                       style={{
-                        flex: 1, padding: '6px 0', borderRadius: '8px', border: 'none',
-                        background: '#10b981', color: 'white', fontWeight: 800,
-                        fontSize: '12px', cursor: 'pointer',
+                        flex: 1,
+                        padding: '6px 0',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: '#10b981',
+                        color: 'white',
+                        fontWeight: 800,
+                        fontSize: '12px',
+                        cursor: 'pointer',
                       }}
                     >
                       Manter
@@ -295,9 +337,15 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
                         toast.dismiss(t.id);
                       }}
                       style={{
-                        flex: 1, padding: '6px 0', borderRadius: '8px',
-                        border: '1px solid #e2e8f0', background: 'white',
-                        color: '#64748b', fontWeight: 700, fontSize: '12px', cursor: 'pointer',
+                        flex: 1,
+                        padding: '6px 0',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        background: 'white',
+                        color: '#64748b',
+                        fontWeight: 700,
+                        fontSize: '12px',
+                        cursor: 'pointer',
                       }}
                     >
                       Descartar
@@ -315,7 +363,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
                   border: '1px solid #e2e8f0',
                   boxShadow: '0 20px 40px rgba(0,0,0,0.12)',
                 },
-              },
+              }
             );
             return;
           }
@@ -331,30 +379,11 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     setDuplicateBrinco(false);
   }, [isOpen, initialData, draftKey]);
 
-  // ── Carregar dados ao abrir ────────────────────────────────────────────────
-  React.useEffect(() => {
-    if (isOpen && activeTenantId) {
-      fetchFazendas();
-      fetchRacas();
-      fetchCategorias();
-      fetchFornecedores();
-    }
-  }, [isOpen, activeTenantId]);
-
-  // ── Carregar pastos/lotes ao selecionar fazenda ───────────────────────────
-  React.useEffect(() => {
-    if (formData.fazenda_id) {
-      fetchPastos(formData.fazenda_id);
-      fetchLotes(formData.fazenda_id);
-    } else {
-      setPastos([]);
-      setLotes([]);
-    }
-  }, [formData.fazenda_id]);
-
   // ── Data Fetchers ─────────────────────────────────────────────────────────
   const fetchFazendas = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     setLoadingFazendas(true);
     try {
       const { data, error } = await supabase
@@ -362,7 +391,9 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         .select('id, nome')
         .eq('tenant_id', activeTenantId)
         .order('nome');
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       setFazendas(data || []);
     } catch (err) {
       console.error('[AnimalForm] Erro ao buscar fazendas:', err);
@@ -407,7 +438,9 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   };
 
   const fetchRacas = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     const { data } = await supabase
       .from('categorias_sistema')
       .select('id, nome')
@@ -421,10 +454,12 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       const defaultId = (tenant?.settings as Record<string, any>)?.default_raca_id;
       if (defaultId && !initialData) {
         // Se a raça ainda estiver vazia no formulário, aplicamos o padrão
-        const defaultRaca = data.find(r => r.id === defaultId);
+        const defaultRaca = data.find((r) => r.id === defaultId);
         if (defaultRaca) {
-          setFormData(prev => {
-            if (!prev.raca) return { ...prev, raca: defaultRaca.nome };
+          setFormData((prev) => {
+            if (!prev.raca) {
+              return { ...prev, raca: defaultRaca.nome };
+            }
             return prev;
           });
         }
@@ -433,7 +468,9 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   };
 
   const fetchFornecedores = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     const { data } = await supabase
       .from('parceiros')
       .select('id, nome')
@@ -441,11 +478,15 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       .eq('is_supplier', true)
       .eq('status', 'Ativo')
       .order('nome');
-    if (data) setFornecedores(data);
+    if (data) {
+      setFornecedores(data);
+    }
   };
 
   const fetchCategorias = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     const { data } = await supabase
       .from('categorias_sistema')
       .select('id, nome')
@@ -453,15 +494,44 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       .eq('modulo', 'bovinocultura')
       .eq('is_active', true)
       .order('nome');
-    if (data) setCategorias(data);
+    if (data) {
+      setCategorias(data);
+    }
   };
+
+  // ── Carregar dados ao abrir ────────────────────────────────────────────────
+  React.useEffect(() => {
+    if (isOpen && activeTenantId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- as buscas marcam o estado de carregamento ao iniciar
+      fetchFazendas();
+      fetchRacas();
+      fetchCategorias();
+      fetchFornecedores();
+    }
+  }, [isOpen, activeTenantId]);
+
+  // ── Carregar pastos/lotes ao selecionar fazenda ───────────────────────────
+  React.useEffect(() => {
+    if (formData.fazenda_id) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- as buscas marcam o estado de carregamento ao iniciar
+      fetchPastos(formData.fazenda_id);
+      fetchLotes(formData.fazenda_id);
+    } else {
+      setPastos([]);
+      setLotes([]);
+    }
+  }, [formData.fazenda_id]);
 
   // ── UX: Sincronizar Data de Nascimento <-> Idade em Meses ────────────────
   const handleIdadeChange = (meses: string) => {
     setFormData((prev) => {
-      if (!meses) return { ...prev, idade_meses: '', data_nascimento: '' };
+      if (!meses) {
+        return { ...prev, idade_meses: '', data_nascimento: '' };
+      }
       const m = parseInt(meses);
-      if (isNaN(m)) return { ...prev, idade_meses: meses };
+      if (isNaN(m)) {
+        return { ...prev, idade_meses: meses };
+      }
       const date = new Date();
       date.setMonth(date.getMonth() - m);
       return { ...prev, idade_meses: meses, data_nascimento: date.toISOString().split('T')[0] };
@@ -470,11 +540,13 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
   const handleDataNascimentoChange = (dataStr: string) => {
     setFormData((prev) => {
-      if (!dataStr) return { ...prev, data_nascimento: '', idade_meses: '' };
+      if (!dataStr) {
+        return { ...prev, data_nascimento: '', idade_meses: '' };
+      }
       // Criar data ao meio-dia para evitar que fuso horário (ex: GMT-3) altere o dia para o mês anterior
-      const birth = new Date(dataStr + 'T12:00:00');
+      const birth = new Date(`${dataStr}T12:00:00`);
       const now = new Date();
-      
+
       if (isNaN(birth.getTime())) {
         return { ...prev, data_nascimento: dataStr };
       }
@@ -482,38 +554,52 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       let months = (now.getFullYear() - birth.getFullYear()) * 12;
       months -= birth.getMonth();
       months += now.getMonth();
-      
+
       // Subtrai um mês se o dia atual for anterior ao dia de nascimento
       if (now.getDate() < birth.getDate()) {
         months--;
       }
 
-      if (months < 0) months = 0;
-      
+      if (months < 0) {
+        months = 0;
+      }
+
       return { ...prev, data_nascimento: dataStr, idade_meses: months.toString() };
     });
   };
 
   // ── FIX #4: Auto-suggest de categoria — SOMENTE se não editado manualmente ─
   React.useEffect(() => {
-    if (categoriaEditadaManualmente) return;
-    if (!formData.data_nascimento && !formData.idade_meses) return;
+    if (categoriaEditadaManualmente) {
+      return;
+    }
+    if (!formData.data_nascimento && !formData.idade_meses) {
+      return;
+    }
 
     const months = parseInt(formData.idade_meses) || 0;
     let suggestedCat = '';
 
     if (formData.sexo === 'M') {
-      if (months <= 12) suggestedCat = 'Bezerro';
-      else if (months <= 24) suggestedCat = 'Garrote';
-      else if (months <= 36) suggestedCat = 'Boi Magro';
-      else suggestedCat = 'Boi Gordo';
+      if (months <= 12) {
+        suggestedCat = 'Bezerro';
+      } else if (months <= 24) {
+        suggestedCat = 'Garrote';
+      } else if (months <= 36) {
+        suggestedCat = 'Boi Magro';
+      } else {
+        suggestedCat = 'Boi Gordo';
+      }
+    } else if (months <= 12) {
+      suggestedCat = 'Bezerra';
+    } else if (months <= 24) {
+      suggestedCat = 'Novilha';
     } else {
-      if (months <= 12) suggestedCat = 'Bezerra';
-      else if (months <= 24) suggestedCat = 'Novilha';
-      else suggestedCat = 'Vaca';
+      suggestedCat = 'Vaca';
     }
 
     if (suggestedCat && suggestedCat !== formData.categoria) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- categoria sugerida a partir de idade/sexo (campo derivado)
       setFormData((prev) => ({ ...prev, categoria: suggestedCat }));
     }
   }, [formData.idade_meses, formData.sexo, categoriaEditadaManualmente]);
@@ -561,7 +647,9 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
   // ── FIX #5: Validação de brinco duplicado no onBlur ──────────────────────
   const handleBrincoBlur = async () => {
-    if (!formData.brinco?.trim() || !activeTenantId) return;
+    if (!formData.brinco?.trim() || !activeTenantId) {
+      return;
+    }
     try {
       let query = supabase
         .from('animais')
@@ -606,7 +694,9 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       if (issues && issues.length > 0) {
         toast.error(
           <div>
-            <strong style={{ display: 'block', marginBottom: '4px' }}>Verifique os campos obrigatórios:</strong>
+            <strong style={{ display: 'block', marginBottom: '4px' }}>
+              Verifique os campos obrigatórios:
+            </strong>
             <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', lineHeight: '1.4' }}>
               {issues.map((err: any, idx: number) => (
                 <li key={idx}>{err.message}</li>
@@ -654,7 +744,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
     return {
       s1: !!(formData.brinco && formData.sexo && formData.peso_inicial),
-      s2: !!(formData.fazenda_id),
+      s2: !!formData.fazenda_id,
       s3: s3Nascido || s3Comprado || s3Doacao,
       s4: !!(formData.categoria && formData.finalidade),
     };
@@ -665,7 +755,11 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); toast.dismiss('draft-restore-animal'); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        toast.dismiss('draft-restore-animal');
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Animal' : 'Cadastrar Novo Animal'}
       subtitle="Insira as informações básicas para rastreabilidade."
@@ -719,7 +813,12 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       <section className="tauze-form-section">
         <SectionBadge step="PASSO 03" label="Origem e Genealogia" complete={sectionProgress.s3} />
 
-        <OriginSection formData={formData} setFormData={setFormData} custoArroba={custoArroba} fornecedores={fornecedores} />
+        <OriginSection
+          formData={formData}
+          setFormData={setFormData}
+          custoArroba={custoArroba}
+          fornecedores={fornecedores}
+        />
       </section>
 
       {/* ══════════════════════════════════════════════════════════════════
@@ -732,12 +831,12 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           complete={sectionProgress.s4}
         />
 
-        <ZootecnicaSection 
-          formData={formData} 
-          setFormData={setFormData} 
-          categorias={categorias} 
-          categoriaEditadaManualmente={categoriaEditadaManualmente} 
-          handleCategoriaChange={handleCategoriaChange} 
+        <ZootecnicaSection
+          formData={formData}
+          setFormData={setFormData}
+          categorias={categorias}
+          categoriaEditadaManualmente={categoriaEditadaManualmente}
+          handleCategoriaChange={handleCategoriaChange}
         />
       </section>
     </SidePanel>
