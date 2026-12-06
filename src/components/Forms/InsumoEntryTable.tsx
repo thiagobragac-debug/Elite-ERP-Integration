@@ -127,7 +127,8 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       .from('produtos')
       .select('id, nome, unidade_medida, preco_custo, ean, ncm, tipo, is_storable')
       .eq('tenant_id', activeTenantId)
-      .eq('is_active', true);
+      .eq('is_active', true)
+      .is('deleted_at', null);
 
     if (operationType === 'entry') {
       query = query.eq('is_purchasable', true);

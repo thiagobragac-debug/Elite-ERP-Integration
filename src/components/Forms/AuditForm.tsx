@@ -64,14 +64,12 @@ export const AuditForm: React.FC<AuditFormProps> = ({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!actionId) {
-      return;
-    } // Ignore on initial mount / refresh
-
-    if (isOpen && activeFarm) {
+    // Antes havia `if (!actionId) return;`, mas nenhum chamador passa actionId:
+    // a lista de depósitos nunca carregava e "Depósito Alvo" ficava vazio.
+    if (isOpen && activeFarm && activeTenantId) {
       fetchWarehouses();
     }
-  }, [isOpen, activeFarm]);
+  }, [isOpen, activeFarm, activeTenantId]);
 
   const fetchWarehouses = async () => {
     let query = supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).neq('status', 'inativo');

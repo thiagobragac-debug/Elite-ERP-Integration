@@ -276,7 +276,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ativo')
         ),
         applyFarmFilter(
-          supabase.from('produtos').select('id, nome, estoque_atual, unidade_medida').eq('tenant_id', activeTenantId)
+          supabase.from('produtos').select('id, nome, estoque_atual, unidade_medida').eq('tenant_id', activeTenantId).is('deleted_at', null)
         ),
       ]);
 

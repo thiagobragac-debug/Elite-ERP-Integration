@@ -257,7 +257,17 @@ export const WarehouseManagement: React.FC = () => {
       );
       return;
     }
-    const formData = new FormData(e.currentTarget as HTMLFormElement);
+    // O botão "Salvar" do SidePanel é type="button" e chama este handler no clique:
+    // `currentTarget` é o botão, não o <form> (FormData lançava TypeError e o
+    // depósito nunca salvava, sem nenhuma mensagem). Resolve o formulário pelo DOM.
+    const origem = (e.currentTarget || e.target) as HTMLElement;
+    const formEl =
+      origem instanceof HTMLFormElement ? origem : (origem.closest('form') as HTMLFormElement | null);
+    if (!formEl) {
+      toast.error('Não foi possível ler o formulário. Recarregue a página e tente de novo.');
+      return;
+    }
+    const formData = new FormData(formEl);
     const payload = {
       nome: formData.get('nome'),
       descricao: formData.get('descricao'),
@@ -1452,7 +1462,7 @@ export const WarehouseManagement: React.FC = () => {
                 <input
                   type="text"
                   className="tauze-input"
-                  value={activeFarm.nome}
+                  value={(activeFarm as any).nome ?? (activeFarm as any).name ?? ''}
                   disabled
                   style={{ backgroundColor: 'var(--bg-muted, #f1f5f9)', color: 'var(--text-muted, #64748b)' }}
                 />

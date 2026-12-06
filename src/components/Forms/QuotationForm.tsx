@@ -101,7 +101,8 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
     const { data: pData } = await supabase
       .from('produtos')
       .select('id, nome')
-      .eq('tenant_id', activeFarm.tenantId);
+      .eq('tenant_id', activeFarm.tenantId)
+      .is('deleted_at', null);
     const { data: sData } = await supabase
       .from('parceiros')
       .select('id, nome')

@@ -137,11 +137,11 @@ export const MovementForm: React.FC<MovementFormProps> = ({
   const fetchProducts = async () => {
     let query = supabase.from('produtos').select(`
         id, nome, unidade, custo_medio, categoria_id, ncm,
-        categorias_sistema (
+        categorias_sistema!produtos_categoria_id_fkey (
           nome
         )
       `);
-    query = applyTenantFilter(query);
+    query = applyTenantFilter(query).is('deleted_at', null);
     const { data, error } = await query;
 
     if (error) {

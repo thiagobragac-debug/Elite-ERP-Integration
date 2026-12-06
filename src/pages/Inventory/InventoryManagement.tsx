@@ -392,7 +392,7 @@ export const InventoryManagement: React.FC = () => {
       .from('produtos')
       .select(`
         id, nome, categoria_id,
-        categorias_sistema (
+        categorias_sistema!produtos_categoria_id_fkey (
           nome
         ),
         unidade, estoque_atual, estoque_minimo, custo_medio, marca, localizacao, tipo

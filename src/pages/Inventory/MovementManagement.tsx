@@ -185,7 +185,7 @@ export const MovementManagement: React.FC = () => {
           nome,
           unidade,
           categoria_id,
-          categorias_sistema (
+          categorias_sistema!produtos_categoria_id_fkey (
             nome
           )
         )
@@ -320,38 +320,42 @@ export const MovementManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleEstornar = (move: any) => {
+  const handleEstornar = async (move: any) => {
     if (!activeFarmId || isGlobalMode) {
       toast.error('⚠️ Selecione uma unidade/fazenda específica para realizar o estorno.');
       return;
     }
-    
-    confirm({
-        title: 'Confirmar Estorno Contábil',
-        description: `Deseja estornar a movimentação do item ${move.produtos?.nome || 'Geral'}? Esta ação reverterá o saldo no Lote específico (FEFO) e bloqueará a operação caso o lote já tenha sido consumido.`,
-        confirmText: 'Confirmar Estorno',
-        cancelText: 'Cancelar',
-        variant: 'danger',
-        onConfirm: async () => {
-            try {
-                const toastId = toast.loading('Processando estorno e recompondo lotes...');
-                const { data, error } = await supabase.rpc('estornar_movimentacao', {
-                    p_movimentacao_id: move.id,
-                    p_tenant_id: activeTenantId
-                });
-                
-                if (error || (data && !data.success)) {
-                    throw error || new Error(data?.error || 'Erro ao processar estorno');
-                }
-                
-                queryClient.invalidateQueries({ queryKey: ['movements'] });
-                refetchMovements();
-                toast.success('Estorno realizado e saldos recompostos com sucesso!', { id: toastId });
-            } catch (err: any) {
-                toast.error(`❌ Erro ao estornar: ${err.message}`);
-            }
-        }
+
+    // `confirm` devolve uma Promise<boolean>; não aceita callback `onConfirm`
+    // (antes o estorno nunca executava depois de confirmar).
+    const confirmado = await confirm({
+      title: 'Confirmar Estorno Contábil',
+      description: `Deseja estornar a movimentação do item ${move.produtos?.nome || 'Geral'}? Esta ação reverterá o saldo no Lote específico (FEFO) e bloqueará a operação caso o lote já tenha sido consumido.`,
+      confirmText: 'Confirmar Estorno',
+      cancelText: 'Cancelar',
+      variant: 'danger',
     });
+    if (!confirmado) {
+      return;
+    }
+
+    const toastId = toast.loading('Processando estorno e recompondo lotes...');
+    try {
+      const { data, error } = await supabase.rpc('estornar_movimentacao', {
+        p_movimentacao_id: move.id,
+        p_tenant_id: activeTenantId,
+      });
+
+      if (error || (data && !data.success)) {
+        throw error || new Error(data?.error || 'Erro ao processar estorno');
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['movements'] });
+      refetchMovements();
+      toast.success('Estorno realizado e saldos recompostos com sucesso!', { id: toastId });
+    } catch (err: any) {
+      toast.error(`❌ Erro ao estornar: ${err.message}`, { id: toastId });
+    }
   };
 
   const handleSubmit = async (formData: any) => {
@@ -360,6 +364,24 @@ export const MovementManagement: React.FC = () => {
     }
 
     try {
+      // O MovementForm envia { ...formData, items } — antes `items` não existia aqui
+      // (ReferenceError) e nenhuma movimentação criada pelo formulário era salva.
+      const todasAsLinhas: any[] = Array.isArray(formData.items) ? formData.items : [];
+      // Linhas totalmente vazias (o formulário abre com uma linha extra) são descartadas.
+      const items = todasAsLinhas.filter((i) => i && (i.produto_id || Number(i.quantidade) > 0));
+      if (items.length === 0) {
+        toast.error('Adicione pelo menos um item à movimentação.');
+        return;
+      }
+      // As RPCs rodam uma por item, sem transação única: validar TUDO antes de enviar a primeira,
+      // senão uma linha inválida deixa as anteriores gravadas (e o reenvio duplica).
+      const invalida = items.findIndex(
+        (i) => !i.produto_id || !i.deposito_id || !(parseFloat(i.quantidade) > 0)
+      );
+      if (invalida >= 0) {
+        toast.error(`Item ${invalida + 1}: informe produto, depósito e quantidade maior que zero.`);
+        return;
+      }
       const payloads = [];
       for (const item of items) {
         const dbTipo =
@@ -374,6 +396,9 @@ export const MovementManagement: React.FC = () => {
           tipo: dbTipo,
           quantidade: parseFloat(item.quantidade),
           deposito_id: item.deposito_id,
+          // Transferência: a RPC gera SAIDA na origem + ENTRADA no destino (antes o
+          // destino nem era enviado e nenhum saldo mudava).
+          deposito_destino_id: dbTipo === 'TRANSFERENCIA' ? formData.destino_deposito_id || null : null,
           custo_unitario: dbTipo === 'ENTRADA' ? parseFloat(item.valor_unitario || 0) : null,
           data_movimentacao: formData.data_movimentacao,
           origem_destino: formData.origem_destino,
@@ -413,7 +438,7 @@ export const MovementManagement: React.FC = () => {
         nome,
         unidade,
         categoria_id,
-        categorias_sistema (nome)
+        categorias_sistema!produtos_categoria_id_fkey (nome)
       )
     `).eq('tenant_id', activeTenantId).is('deleted_at', null);
 

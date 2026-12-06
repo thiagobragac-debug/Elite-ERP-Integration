@@ -88,16 +88,21 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .select(
           `
           id, nome, unidade, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
-          categorias_sistema(nome)
+          categorias_sistema!produtos_categoria_id_fkey(nome)
         `
         )
         .eq('tenant_id', activeTenantId)
-        .eq('is_active', true);
+        .eq('is_active', true)
+        .is('deleted_at', null);
 
       if (filterModule) {
         const allowedModules = ['geral', filterModule];
         if (filterModule.startsWith('bovinocultura_')) {
           allowedModules.push('bovinocultura_geral');
+          // Legado: categorias criadas quando o módulo ainda se chamava "pecuaria"
+          // (ex.: Medicamentos/Vacinas ligadas a `pecuaria_sanidade`) sumiam do
+          // carrinho — não dava para selecionar nenhum fármaco na Sanidade.
+          allowedModules.push(filterModule.replace('bovinocultura_', 'pecuaria_'), 'pecuaria_geral');
         }
         if (filterModule.startsWith('frota_')) {
           allowedModules.push('frota_geral');

@@ -46,7 +46,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
             id,
             nome,
             unidade,
-            categorias_sistema (nome)
+            categorias_sistema!produtos_categoria_id_fkey (nome)
           )
         `)
         .eq('tenant_id', activeTenantId)
