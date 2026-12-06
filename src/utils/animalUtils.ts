@@ -18,43 +18,118 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
 }
 
 /**
- * Calcula a categoria zootécnica do animal com base no sexo, peso atual e idade.
+ * Calcula a categoria zootécnica do animal (sexo, idade, peso, castração e partos).
  * Os limites podem ser sobrescritos pelas configurações da fazenda.
+ *
+ * Machos: Bezerro (≤12 m) → Garrote (12–24 m) → após 24 m: Touro (inteiro de
+ *   reprodução), Boi Gordo (acima do peso de abate) ou Boi Magro. Antes, qualquer
+ *   macho com mais de 36 meses virava "Boi Gordo" mesmo magro e sem distinguir touro.
+ * Fêmeas: Bezerra (≤12 m) → Novilha → Vaca. Vaca é quem já pariu (eventos de parto
+ *   registrados); sem parto registrado vale a regra legada de peso/idade, porque
+ *   "nenhum parto lançado" não prova que nunca pariu.
+ * Sem idade conhecida não se chuta categoria por peso: devolve 'N/I' (exceto peso
+ *   acima do limite de abate/vaca, que já é suficiente).
+ *
  * @param sexo - 'M' ou 'F'
  * @param pesoAtual - peso do animal em Kg
- * @param idadeMeses - idade do animal em meses
- * @param config - Configurações zootécnicas da fazenda (opcional)
- * @returns Categoria ('Boi Gordo', 'Bezerro', 'Garrote', 'Vaca', 'Bezerra', 'Novilha', 'N/I')
+ * @param idadeMeses - idade do animal em meses (0 = desconhecida)
+ * @param config - limites zootécnicos da fazenda (opcional)
+ * @param ctx - castrado, nº de partos registrados e finalidade (opcional)
  */
 export function calculateAnimalCategory(
   sexo: string,
   pesoAtual: number,
   idadeMeses: number,
-  config?: { pesoBoiGordo?: number; idadeBoiGordo?: number; pesoVaca?: number; idadeVaca?: number }
+  config?: { pesoBoiGordo?: number; pesoVaca?: number; idadeVaca?: number },
+  ctx?: { castrado?: boolean | null; partos?: number | null; finalidade?: string | null }
 ): string {
   const pesoBoiGordo = config?.pesoBoiGordo || 500;
-  const idadeBoiGordo = config?.idadeBoiGordo || 36;
   const pesoVaca = config?.pesoVaca || 450;
   const idadeVaca = config?.idadeVaca || 36;
+  const idadeConhecida = idadeMeses > 0;
 
   if (sexo === 'M') {
-    if (pesoAtual > pesoBoiGordo || idadeMeses > idadeBoiGordo) {
+    // Reprodutor inteiro vem ANTES da regra de peso: um touro de 700 kg não é boi gordo.
+    if (
+      idadeMeses > 24 &&
+      !ctx?.castrado &&
+      String(ctx?.finalidade || '').toLowerCase().startsWith('reprod')
+    ) {
+      return 'Touro';
+    }
+    if (pesoAtual > pesoBoiGordo && (idadeMeses > 12 || !idadeConhecida)) {
       return 'Boi Gordo';
-    } else if (idadeMeses <= 12) {
+    }
+    if (!idadeConhecida) {
+      return 'N/I';
+    }
+    if (idadeMeses <= 12) {
       return 'Bezerro';
-    } else {
+    }
+    if (idadeMeses <= 24) {
       return 'Garrote';
     }
-  } else if (sexo === 'F') {
+    return 'Boi Magro';
+  }
+
+  if (sexo === 'F') {
+    if ((ctx?.partos ?? 0) > 0) {
+      return 'Vaca';
+    }
     if (pesoAtual > pesoVaca || idadeMeses > idadeVaca) {
       return 'Vaca';
-    } else if (idadeMeses <= 12) {
-      return 'Bezerra';
-    } else {
-      return 'Novilha';
     }
+    if (!idadeConhecida) {
+      return 'N/I';
+    }
+    return idadeMeses <= 12 ? 'Bezerra' : 'Novilha';
   }
   return 'N/I';
+}
+
+/** Categorias que a regra automática pode produzir (para busca por categoria). */
+export const CATEGORIAS_CALCULADAS = [
+  'Bezerro',
+  'Bezerra',
+  'Garrote',
+  'Novilha',
+  'Vaca',
+  'Touro',
+  'Boi Gordo',
+  'Boi Magro',
+] as const;
+
+/** minúsculas e sem acento — para comparar termo de busca com nome de categoria. */
+export function normalizarTexto(s: unknown): string {
+  return String(s ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Categoria que a TELA mostra para o animal: a gravada quando foi escolhida
+ * manualmente (`categoria_manual`), senão a recalculada por sexo/idade/peso/
+ * castração/partos. Única fonte para lista, exportação e busca.
+ */
+export function categoriaDoAnimal(item: any, peso: number, idadeMeses: number): string {
+  if (item?.categoria_manual && item?.categoria) {
+    return item.categoria as string;
+  }
+  const calc = calculateAnimalCategory(item?.sexo, peso, idadeMeses, undefined, {
+    castrado: item?.castrado,
+    partos: item?.partos,
+    finalidade: item?.finalidade,
+  });
+  return calc !== 'N/I' ? calc : (item?.categoria as string) || 'N/I';
+}
+
+/** Mesma conta da tela: peso/idade calculados na view, com fallback no cadastro. */
+export function categoriaExibidaDaLinha(row: any): string {
+  const peso = Number(row?.computed_weight ?? (row?.peso_atual || row?.peso_inicial || 0));
+  const idade = Number(row?.computed_age_months ?? calculateIdadeMeses(row?.data_nascimento));
+  return categoriaDoAnimal(row, peso, idade);
 }
 
 /**
