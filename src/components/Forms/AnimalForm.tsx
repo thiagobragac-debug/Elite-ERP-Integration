@@ -804,6 +804,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           loadingFazendas={loadingFazendas}
           loadingLotes={loadingLotes}
           loadingPastos={loadingPastos}
+          pastoOriginalId={initialData?.pasto_id}
         />
       </section>
 

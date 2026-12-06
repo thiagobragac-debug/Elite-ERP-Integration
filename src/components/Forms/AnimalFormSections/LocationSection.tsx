@@ -30,6 +30,8 @@ interface LocationSectionProps {
   loadingFazendas: boolean;
   loadingLotes: boolean;
   loadingPastos: boolean;
+  /** Pasto atual do animal em edição: manter nele não é uma nova alocação, então não é bloqueado. */
+  pastoOriginalId?: string | null;
 }
 
 export const LocationSection: React.FC<LocationSectionProps> = ({
@@ -41,8 +43,13 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
   loadingFazendas,
   loadingLotes,
   loadingPastos,
+  pastoOriginalId,
 }) => {
   const pastoSelecionado = pastos.find((p) => String(p.id) === String(formData.pasto_id));
+  const motivoSelecionado =
+    pastoSelecionado && String(pastoSelecionado.id) !== String(pastoOriginalId ?? '')
+      ? motivoPastoBloqueado(pastoSelecionado)
+      : null;
   return (
     <div className="tauze-input-grid grid-col-3">
       <div className="tauze-field-group">
@@ -113,11 +120,14 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
             },
             ...pastos.map((p) => ({
               value: String(p.id),
-              label: motivoPastoBloqueado(p) ? `${p.nome} (bloqueado)` : p.nome,
+              label:
+                String(p.id) !== String(pastoOriginalId ?? '') && motivoPastoBloqueado(p)
+                  ? `${p.nome} (bloqueado)`
+                  : p.nome,
             })),
           ]}
         />
-        {motivoPastoBloqueado(pastoSelecionado) && (
+        {motivoSelecionado && (
           <div
             role="alert"
             style={{
@@ -131,8 +141,8 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
           >
             <AlertTriangle size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
             <span>
-              O pasto &quot;{pastoSelecionado.nome}&quot; {motivoPastoBloqueado(pastoSelecionado)}{' '}
-              e não pode receber animais. Escolha outro pasto ou deixe em branco.
+              O pasto &quot;{pastoSelecionado.nome}&quot; {motivoSelecionado} e não pode receber
+              animais. Escolha outro pasto ou deixe em branco.
             </span>
           </div>
         )}
