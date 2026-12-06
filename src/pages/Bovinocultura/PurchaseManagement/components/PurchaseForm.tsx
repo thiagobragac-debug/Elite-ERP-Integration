@@ -744,7 +744,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       const fazendaId = formData.fazenda_destino_id || activeFarmId || null;
       const loteId = formData.lote_destino_id || null;
       const valorPorCabeca = custoCabeca ? Math.round(custoCabeca * 100) / 100 : null;
-      const statusAnimal = formData.exige_quarentena ? 'QUARENTENA' : 'ATIVO';
+      // Animais ainda nao chegaram (compra nasce PENDENTE): QUARENTENA ate a chegada (rpc_concluir_compra_animais).
+      const statusAnimal = 'QUARENTENA';
       const base = {
         fazenda_id: fazendaId,
         lote_id: loteId,

@@ -491,14 +491,21 @@ export const PurchaseManagement: React.FC = () => {
         if (cancelErr) {
           throw cancelErr;
         }
-      } else {
-        const patch: Record<string, any> = { status: novo };
-        if (novo === 'CONCLUIDO') {
-          patch.data_chegada = item.data_chegada || todayISO();
+      } else if (novo === 'CONCLUIDO') {
+        // Uma única transação: libera os animais da quarentena de trânsito (viram ATIVO, exceto
+        // quando a compra exige quarentena sanitária), grava a chegada e conclui a compra.
+        const { error: concErr } = await supabase.rpc('rpc_concluir_compra_animais', {
+          p_tenant_id: activeTenantId,
+          p_lote_id: item.id,
+          p_data_chegada: item.data_chegada || todayISO(),
+        });
+        if (concErr) {
+          throw concErr;
         }
+      } else {
         const { error } = await supabase
           .from('lotes_compra')
-          .update(patch)
+          .update({ status: novo })
           .eq('id', item.id)
           .eq('tenant_id', activeTenantId);
         if (error) {
