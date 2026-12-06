@@ -14,6 +14,7 @@ import {
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
+import { formatarDataBR, normalizarComposicao, TIPO_DESTINO_LABEL } from '../../../utils/romaneio';
 
 interface RomaneioDetailsModalProps {
   isOpen: boolean;
@@ -69,7 +70,8 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
       header: 'Categoria',
       accessor: (item: any) => (
         <span style={{ fontWeight: 700 }}>
-          {item.categoria} <span style={{ color: 'hsl(var(--text-muted))', fontWeight: 600 }}>({item.raca})</span>
+          {item.categoria}{' '}
+          <span style={{ color: 'hsl(var(--text-muted))', fontWeight: 600 }}>({item.raca})</span>
         </span>
       ),
       align: 'left' as const,
@@ -81,15 +83,35 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
     },
     {
       header: 'Peso Médio',
-      accessor: (item: any) => <span style={{ fontWeight: 700 }}>{item.peso_medio?.toFixed(1)} kg</span>,
+      accessor: (item: any) => (
+        <span style={{ fontWeight: 700 }}>{item.peso_medio?.toFixed(1)} kg</span>
+      ),
       align: 'right' as const,
     },
   ];
 
+  const composicao = normalizarComposicao(romaneio.composicao_carga);
   const tableData =
-    romaneio.composicao_carga && Array.isArray(romaneio.composicao_carga) && romaneio.composicao_carga.length > 0
-      ? romaneio.composicao_carga
-      : [{ id: 'misto', categoria: 'Misto / Não Especificado', raca: '---', qtd: romaneio.animais_qtd, peso_medio: 0 }];
+    composicao.length > 0
+      ? composicao
+      : [
+          {
+            id: 'misto',
+            categoria: 'Misto / Não Especificado',
+            raca: '---',
+            qtd: romaneio.animais_qtd,
+            peso_medio: 0,
+          },
+        ];
+  const documentos =
+    [
+      romaneio.gta_numero
+        ? `GTA ${romaneio.gta_numero}${romaneio.gta_serie ? `/${romaneio.gta_serie}` : ''}`
+        : '',
+      romaneio.nfe ? `NF-e ${romaneio.nfe}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ') || '—';
 
   const footer = (
     <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end', width: '100%' }}>
@@ -122,8 +144,10 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      title={`Romaneio ${romaneio.id}`}
-      subtitle={`Criado em ${romaneio.data}`}
+      title={`Romaneio ${romaneio.codigo || romaneio.id}`}
+      subtitle={`Embarque em ${formatarDataBR(romaneio.data)}${
+        romaneio.data_chegada ? ` · Chegada em ${formatarDataBR(romaneio.data_chegada)}` : ''
+      }`}
       icon={Truck}
       size="medium"
       customFooter={footer}
@@ -194,6 +218,9 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
               }}
             >
               Destino
+              {romaneio.tipo_destino
+                ? ` · ${TIPO_DESTINO_LABEL[romaneio.tipo_destino] || romaneio.tipo_destino}`
+                : ''}
             </label>
             <span
               style={{
@@ -296,7 +323,7 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                   fontFamily: 'monospace',
                 }}
               >
-                {romaneio.nfe}
+                {documentos}
               </span>
             </div>
           </div>

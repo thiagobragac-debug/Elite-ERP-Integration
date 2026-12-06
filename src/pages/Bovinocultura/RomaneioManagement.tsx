@@ -17,10 +17,9 @@ import {
   Download,
   Navigation,
   Flag,
+  Pencil,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 
@@ -37,12 +36,26 @@ import { RomaneioFilterModal } from './components/RomaneioFilterModal';
 import { RomaneioDetailsModal } from './components/RomaneioDetailsModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import {
+  calcularKpisRomaneios,
+  formatarDataBR,
+  normalizarComposicao,
+  TIPO_DESTINO_LABEL,
+} from '../../utils/romaneio';
 
 const getStatusColor = (status: string) => {
-  if (status === 'Pendente') {return { bg: 'hsl(38 92% 50% / 0.1)', text: 'hsl(38 92% 50%)' };}
-  if (status === 'Em Trânsito') {return { bg: 'hsl(217 91% 60% / 0.1)', text: 'hsl(217 91% 60%)' };}
-  if (status === 'Concluído') {return { bg: 'hsl(142 71% 45% / 0.1)', text: 'hsl(142 71% 45%)' };}
-  if (status === 'Cancelado') {return { bg: 'hsl(348 83% 47% / 0.1)', text: 'hsl(348 83% 47%)' };}
+  if (status === 'Pendente') {
+    return { bg: 'hsl(38 92% 50% / 0.1)', text: 'hsl(38 92% 50%)' };
+  }
+  if (status === 'Em Trânsito') {
+    return { bg: 'hsl(217 91% 60% / 0.1)', text: 'hsl(217 91% 60%)' };
+  }
+  if (status === 'Concluído') {
+    return { bg: 'hsl(142 71% 45% / 0.1)', text: 'hsl(142 71% 45%)' };
+  }
+  if (status === 'Cancelado') {
+    return { bg: 'hsl(348 83% 47% / 0.1)', text: 'hsl(348 83% 47%)' };
+  }
   return { bg: 'hsl(var(--text-muted) / 0.1)', text: 'hsl(var(--text-muted))' };
 };
 
@@ -55,9 +68,16 @@ export default function RomaneioManagement() {
 
   const [searchTerm, setSearchTerm] = usePersistentState('RomaneioManagement_searchTerm', '');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingRomaneio, setEditingRomaneio] = useState<any>(null);
   const [activeTab, setActiveTab] = usePersistentState<
-    'TODOS' | 'Concluído' | 'Em Trânsito' | 'Pendente' | 'Rascunho'
+    'TODOS' | 'Concluído' | 'Em Trânsito' | 'Pendente'
   >('RomaneioManagement_activeTab', 'TODOS');
+  // 'Rascunho' não existe no banco (CHECK de status); descarta aba salva por versões antigas.
+  React.useEffect(() => {
+    if ((activeTab as string) === 'Rascunho') {
+      setActiveTab('TODOS');
+    }
+  }, [activeTab, setActiveTab]);
 
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'RomaneioManagement_showAdvancedFilters',
@@ -104,19 +124,8 @@ export default function RomaneioManagement() {
   });
 
   // Calculate dynamic stats for KPIs
-  const stats = useMemo(() => {
-    const totalCount = romaneiosList.length;
-    const totalAnimals = romaneiosList.reduce((sum, r) => sum + Number(r.animais_qtd || 0), 0);
-    const totalValue = romaneiosList.reduce((sum, r) => sum + Number(r.valor_estimado || 0), 0);
-    const pendentesCount = romaneiosList.filter((r) => r.status === 'Pendente').length;
-
-    return {
-      totalCount,
-      totalAnimals,
-      totalValue,
-      pendentesCount,
-    };
-  }, [romaneiosList]);
+  // Cancelado não conta; "despachados" = já saíram da fazenda; transferência não é faturamento.
+  const stats = useMemo(() => calcularKpisRomaneios(romaneiosList), [romaneiosList]);
 
   const handleShowDetails = (row: any) => {
     setSelectedRomaneio(row);
@@ -134,221 +143,231 @@ export default function RomaneioManagement() {
         .select('document')
         .eq('id', activeTenantId)
         .single();
-        
+
+      // jsPDF só é baixado quando o usuário gera o PDF
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+        import('jspdf'),
+        import('jspdf-autotable'),
+      ]);
       const doc = new jsPDF({
         orientation: 'portrait',
         unit: 'mm',
         format: 'a4',
       });
 
-        // ─── CABEÇALHO DO DOCUMENTO ─────────────────────────────────────────
-        doc.setFillColor(16, 185, 129); // #10b981
-        doc.rect(0, 0, 210, 8, 'F');
+      // ─── CABEÇALHO DO DOCUMENTO ─────────────────────────────────────────
+      doc.setFillColor(16, 185, 129); // #10b981
+      doc.rect(0, 0, 210, 8, 'F');
 
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(20);
-        doc.setTextColor(15, 23, 42); // Navy
-        doc.text('TAUZE PECUÁRIA', 14, 24);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(20);
+      doc.setTextColor(15, 23, 42); // Navy
+      doc.text('TAUZE PECUÁRIA', 14, 24);
 
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.setTextColor(100, 116, 139);
-        doc.text('TECNOLOGIA E GESTÃO AGROPECUÁRIA PREMIUM', 14, 29);
-        const docCnpj = tenantData?.document || 'Não informado';
-        const docIe = (activeFarm as any)?.ie_produtor || 'Não informado';
-        doc.text(`CNPJ: ${docCnpj} | INSCRIÇÃO ESTADUAL: ${docIe}`, 14, 33);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text('TECNOLOGIA E GESTÃO AGROPECUÁRIA PREMIUM', 14, 29);
+      const docCnpj = tenantData?.document || 'Não informado';
+      const docIe = (activeFarm as any)?.ie_produtor || 'Não informado';
+      doc.text(`CNPJ: ${docCnpj} | INSCRIÇÃO ESTADUAL: ${docIe}`, 14, 33);
 
-        // Caixa de Metadados do Romaneio (Lado Direito)
-        doc.setDrawColor(226, 232, 240);
-        doc.setFillColor(248, 250, 252);
-        doc.roundedRect(120, 15, 76, 20, 3, 3, 'FD');
+      // Caixa de Metadados do Romaneio (Lado Direito)
+      doc.setDrawColor(226, 232, 240);
+      doc.setFillColor(248, 250, 252);
+      doc.roundedRect(120, 15, 76, 20, 3, 3, 'FD');
 
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(10);
-        doc.setTextColor(15, 23, 42);
-        doc.text(`ROMANEIO Nº ${row.codigo || row.id}`, 125, 21);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.text(`Data: ${row.data}`, 125, 26);
-        doc.text(`Status: ${row.status.toUpperCase()}`, 125, 31);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`ROMANEIO Nº ${row.codigo || row.id}`, 125, 21);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.text(`Data: ${formatarDataBR(row.data)}`, 125, 26);
+      doc.text(`Status: ${row.status.toUpperCase()}`, 125, 31);
 
-        // Linha divisória
-        doc.setDrawColor(226, 232, 240);
-        doc.line(14, 38, 196, 38);
+      // Linha divisória
+      doc.setDrawColor(226, 232, 240);
+      doc.line(14, 38, 196, 38);
 
-        // TÍTULO CENTRAL DO DOCUMENTO
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(13);
-        doc.setTextColor(15, 23, 42);
-        doc.text('DOCUMENTO DE ROMANEIO & EMBARQUE DE ANIMAIS', 14, 46);
+      // TÍTULO CENTRAL DO DOCUMENTO
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+      doc.setTextColor(15, 23, 42);
+      doc.text('DOCUMENTO DE ROMANEIO & EMBARQUE DE ANIMAIS', 14, 46);
 
-        // ─── DADOS DO EMITENTE E DESTINATÁRIO (COMPRADOR) ────────────────────
-        doc.setFontSize(10);
-        doc.setTextColor(16, 185, 129);
-        doc.text('1. DADOS DOS ENVOLVIDOS', 14, 55);
-        doc.line(14, 57, 196, 57);
+      // ─── DADOS DO EMITENTE E DESTINATÁRIO (COMPRADOR) ────────────────────
+      doc.setFontSize(10);
+      doc.setTextColor(16, 185, 129);
+      doc.text('1. DADOS DOS ENVOLVIDOS', 14, 55);
+      doc.line(14, 57, 196, 57);
 
-        doc.setFontSize(9);
-        doc.setTextColor(100, 116, 139);
-        doc.text('Fazenda Origem:', 14, 63);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(activeFarm?.name || 'Fazenda Modelo Tauze', 42, 63);
+      doc.setFontSize(9);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Fazenda Origem:', 14, 63);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(activeFarm?.name || 'Fazenda Modelo Tauze', 42, 63);
 
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Comprador:', 14, 68);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(row.comprador, 42, 68);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('Comprador:', 14, 68);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(row.comprador, 42, 68);
 
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Local de Destino:', 14, 73);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(row.destino, 42, 73);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('Local de Destino:', 14, 73);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(row.destino, 42, 73);
 
-        // ─── DADOS DE TRANSPORTE ─────────────────────────────────────────────
-        doc.setFontSize(10);
-        doc.setTextColor(16, 185, 129);
-        doc.text('2. INFORMAÇÕES DE TRANSPORTE', 14, 83);
-        doc.line(14, 85, 196, 85);
+      // ─── DADOS DE TRANSPORTE ─────────────────────────────────────────────
+      doc.setFontSize(10);
+      doc.setTextColor(16, 185, 129);
+      doc.text('2. INFORMAÇÕES DE TRANSPORTE', 14, 83);
+      doc.line(14, 85, 196, 85);
 
-        doc.setFontSize(9);
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Motorista:', 14, 91);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(row.motorista || '-', 35, 91);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('Motorista:', 14, 91);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(row.motorista || '-', 35, 91);
 
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('Placa Veículo:', 110, 91);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(row.placa || '-', 135, 91);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('Placa Veículo:', 110, 91);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      doc.text(row.placa || '-', 135, 91);
 
-        doc.setFont('helvetica', 'normal');
-        doc.setTextColor(100, 116, 139);
-        doc.text('GTA / NF-e:', 14, 96);
-        doc.setFont('helvetica', 'bold');
-        doc.setTextColor(15, 23, 42);
-        doc.text(row.nfe || '-', 35, 96);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(100, 116, 139);
+      doc.text('GTA / NF-e:', 14, 96);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(15, 23, 42);
+      const gtaTxt = row.gta_numero
+        ? `GTA ${row.gta_numero}${row.gta_serie ? `/${row.gta_serie}` : ''}`
+        : '';
+      const nfeTxt = row.nfe ? `NF-e ${row.nfe}` : '';
+      doc.text([gtaTxt, nfeTxt].filter(Boolean).join('  |  ') || '-', 35, 96);
 
-        // ─── COMPOSIÇÃO DA CARGA (TABELA) ────────────────────────────────────
-        doc.setFontSize(10);
-        doc.setTextColor(16, 185, 129);
-        doc.text('3. COMPOSIÇÃO E DADOS DA CARGA', 14, 106);
+      // ─── COMPOSIÇÃO DA CARGA (TABELA) ────────────────────────────────────
+      doc.setFontSize(10);
+      doc.setTextColor(16, 185, 129);
+      doc.text('3. COMPOSIÇÃO E DADOS DA CARGA', 14, 106);
 
-        let tableBody: any[] = [];
-        if (row.composicao_carga && Array.isArray(row.composicao_carga) && row.composicao_carga.length > 0) {
-          tableBody = row.composicao_carga.map((item: any) => [
-            item.categoria,
-            item.raca,
-            `${item.qtd} cbç`,
-            `${item.peso_medio.toFixed(1)} kg`,
+      let tableBody: any[] = [];
+      const composicao = normalizarComposicao(row.composicao_carga);
+      if (composicao.length > 0) {
+        tableBody = composicao.map((item) => [
+          item.categoria,
+          item.raca,
+          `${item.qtd} cbç`,
+          `${item.peso_medio.toFixed(1)} kg`,
+          '—',
+          '—',
+        ]);
+      } else {
+        tableBody = [
+          [
+            'Misto / Não Especificado',
+            'Diversas',
+            `${row.animais_qtd} cbç`,
             '—',
-            '—',
-          ]);
-        } else {
-          tableBody = [
-            [
-              'Misto / Não Especificado',
-              'Diversas',
-              `${row.animais_qtd} cbç`,
-              '—',
-              `R$ ${(row.valor_estimado / (row.animais_qtd || 1)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-              `R$ ${Number(row.valor_estimado).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            ],
-          ];
-        }
-
-        autoTable(doc, {
-          head: [
-            [
-              'Lote/Categoria',
-              'Raça',
-              'Qtd de Animais',
-              'Peso Médio Est.',
-              'Valor Est. Unitário',
-              'Valor Total Lote',
-            ],
+            `R$ ${(row.valor_estimado / (row.animais_qtd || 1)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+            `R$ ${Number(row.valor_estimado).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
           ],
-          body: tableBody,
-          startY: 110,
-          theme: 'striped',
-          headStyles: {
-            fillColor: [15, 23, 42],
-            textColor: [255, 255, 255],
-            fontSize: 9,
-            fontStyle: 'bold',
-            halign: 'left',
-          },
-          styles: {
-            fontSize: 8.5,
-            cellPadding: 4,
-          },
-          columnStyles: {
-            2: { halign: 'center' },
-            3: { halign: 'center' },
-            4: { halign: 'right' },
-            5: { halign: 'right' },
-          },
-        });
-
-        // Totais Gerais
-        const finalY = (doc as any).lastAutoTable.finalY + 8;
-        doc.setFillColor(248, 250, 252);
-        doc.rect(14, finalY, 182, 12, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(9);
-        doc.setTextColor(15, 23, 42);
-        doc.text('RESUMO GERAL:', 18, finalY + 8);
-        doc.text(`TOTAL ANIMAIS: ${row.animais_qtd} cbç`, 70, finalY + 8);
-        doc.text(
-          `VALOR TOTAL ESTIMADO: R$ ${Number(row.valor_estimado).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-          120,
-          finalY + 8
-        );
-
-        // ─── ASSINATURAS E RESPONSABILIDADES ─────────────────────────────────
-        const signatureY = finalY + 35;
-        doc.line(14, signatureY, 64, signatureY);
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8);
-        doc.setTextColor(100, 116, 139);
-        doc.text('Responsável Fazenda (Emitente)', 14, signatureY + 4);
-
-        doc.line(80, signatureY, 130, signatureY);
-        doc.text('Motorista (Transportador)', 80, signatureY + 4);
-
-        doc.line(146, signatureY, 196, signatureY);
-        doc.text('Recebedor (Comprador)', 146, signatureY + 4);
-
-        // Rodapé com numeração
-        const pageCount = (doc as any).internal.getNumberOfPages();
-        for (let i = 1; i <= pageCount; i++) {
-          doc.setPage(i);
-          doc.setFontSize(8);
-          doc.setTextColor(148, 163, 184);
-          doc.text(
-            `Documento eletrônico gerado pelo Tauze ERP - Página ${i} de ${pageCount}`,
-            doc.internal.pageSize.getWidth() / 2,
-            doc.internal.pageSize.getHeight() - 10,
-            { align: 'center' }
-          );
-        }
-
-        doc.save(`romaneio_${row.codigo || row.id}_oficial.pdf`);
-        toast.success(`PDF Oficial do Romaneio ${row.codigo || row.id} baixado com sucesso!`, {
-          id: 'pdf-gen',
-        });
-      } catch (err: any) {
-        console.error(err);
-        toast.error(`Erro ao gerar documento PDF: ${err.message}`, { id: 'pdf-gen' });
+        ];
       }
+
+      autoTable(doc, {
+        head: [
+          [
+            'Lote/Categoria',
+            'Raça',
+            'Qtd de Animais',
+            'Peso Médio Est.',
+            'Valor Est. Unitário',
+            'Valor Total Lote',
+          ],
+        ],
+        body: tableBody,
+        startY: 110,
+        theme: 'striped',
+        headStyles: {
+          fillColor: [15, 23, 42],
+          textColor: [255, 255, 255],
+          fontSize: 9,
+          fontStyle: 'bold',
+          halign: 'left',
+        },
+        styles: {
+          fontSize: 8.5,
+          cellPadding: 4,
+        },
+        columnStyles: {
+          2: { halign: 'center' },
+          3: { halign: 'center' },
+          4: { halign: 'right' },
+          5: { halign: 'right' },
+        },
+      });
+
+      // Totais Gerais
+      const finalY = (doc as any).lastAutoTable.finalY + 8;
+      doc.setFillColor(248, 250, 252);
+      doc.rect(14, finalY, 182, 12, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(15, 23, 42);
+      doc.text('RESUMO GERAL:', 18, finalY + 8);
+      doc.text(`TOTAL ANIMAIS: ${row.animais_qtd} cbç`, 70, finalY + 8);
+      doc.text(
+        `VALOR TOTAL ESTIMADO: R$ ${Number(row.valor_estimado).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+        120,
+        finalY + 8
+      );
+
+      // ─── ASSINATURAS E RESPONSABILIDADES ─────────────────────────────────
+      const signatureY = finalY + 35;
+      doc.line(14, signatureY, 64, signatureY);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text('Responsável Fazenda (Emitente)', 14, signatureY + 4);
+
+      doc.line(80, signatureY, 130, signatureY);
+      doc.text('Motorista (Transportador)', 80, signatureY + 4);
+
+      doc.line(146, signatureY, 196, signatureY);
+      doc.text('Recebedor (Comprador)', 146, signatureY + 4);
+
+      // Rodapé com numeração
+      const pageCount = (doc as any).internal.getNumberOfPages();
+      for (let i = 1; i <= pageCount; i++) {
+        doc.setPage(i);
+        doc.setFontSize(8);
+        doc.setTextColor(148, 163, 184);
+        doc.text(
+          `Documento eletrônico gerado pelo Tauze ERP - Página ${i} de ${pageCount}`,
+          doc.internal.pageSize.getWidth() / 2,
+          doc.internal.pageSize.getHeight() - 10,
+          { align: 'center' }
+        );
+      }
+
+      doc.save(`romaneio_${row.codigo || row.id}_oficial.pdf`);
+      toast.success(`PDF Oficial do Romaneio ${row.codigo || row.id} baixado com sucesso!`, {
+        id: 'pdf-gen',
+      });
+    } catch (err: any) {
+      console.error(err);
+      toast.error(`Erro ao gerar documento PDF: ${err.message}`, { id: 'pdf-gen' });
+    }
   };
 
   // ── Status Transitions ───────────────────────────────────────────────────
@@ -356,9 +375,11 @@ export default function RomaneioManagement() {
     mutationFn: async (id: string) => {
       const { error } = await supabase.rpc('transit_romaneio', {
         p_id: id,
-        p_tenant_id: activeTenantId
+        p_tenant_id: activeTenantId,
       });
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
@@ -373,14 +394,23 @@ export default function RomaneioManagement() {
       const { error } = await supabase.rpc('conclude_romaneio', {
         p_id: row.id,
         p_tipo_destino: row.tipo_destino,
-        p_tenant_id: activeTenantId
+        p_tenant_id: activeTenantId,
       });
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
     },
-    onSuccess: () => {
+    onSuccess: (_data, row) => {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
-      toast.success('Romaneio concluído! Animais registrados como Abatidos.');
+      const finais: Record<string, string> = {
+        ABATE: 'Abatidos',
+        VENDA: 'Vendidos',
+        TRANSFERENCIA: 'Transferidos',
+      };
+      toast.success(
+        `Romaneio concluído! Animais registrados como ${finais[row.tipo_destino] || 'concluídos'}.`
+      );
     },
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
   });
@@ -391,35 +421,58 @@ export default function RomaneioManagement() {
       description: `Confirma que o Romaneio ${row.codigo || row.id} saiu da fazenda? Os animais serão marcados como EM_TRANSITO.`,
       confirmText: 'Confirmar Saída',
       cancelText: 'Cancelar',
-      variant: 'danger',
+      variant: 'primary',
     });
-    if (ok) {transitMutation.mutate(row.id);}
+    if (ok) {
+      transitMutation.mutate(row.id);
+    }
   };
 
   const handleConclude = async (row: any) => {
+    // O destino que vale é o gravado no embarque. Romaneio antigo sem destino precisa
+    // ser editado antes (o banco também recusa, para não concluir como "Abatido" por omissão).
+    if (!row.tipo_destino) {
+      toast.error(
+        'Este romaneio é anterior ao campo "Tipo de destino". Clique em Editar, informe o destino e depois conclua.'
+      );
+      return;
+    }
+    const statusFinal =
+      row.tipo_destino === 'TRANSFERENCIA'
+        ? 'TRANSFERIDO'
+        : row.tipo_destino === 'VENDA'
+          ? 'VENDIDO'
+          : 'ABATIDO';
     const ok = await confirm({
       title: 'Confirmar Chegada e Concluir',
-      description: `Confirma a chegada do Romaneio ${row.codigo || row.id} no destino final? Os animais serão marcados como ${
-        row.tipo_destino === 'TRANSFERENCIA' ? 'INATIVO' : row.tipo_destino === 'VENDA' ? 'VENDIDO' : 'Abatido'
-      }.`,
+      description: `Confirma a chegada do Romaneio ${row.codigo || row.id} no destino final (${
+        TIPO_DESTINO_LABEL[row.tipo_destino] || row.tipo_destino
+      })? Os animais serão marcados como ${statusFinal}. Esta ação não pode ser desfeita.`,
       confirmText: 'Confirmar Conclusão',
       cancelText: 'Cancelar',
-      variant: 'danger',
+      variant: 'warning',
     });
-    if (ok) {concludeMutation.mutate(row);}
+    if (ok) {
+      concludeMutation.mutate(row);
+    }
   };
 
   const cancelMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.rpc('cancel_romaneio', {
         p_id: id,
-        p_tenant_id: activeTenantId
+        p_tenant_id: activeTenantId,
       });
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
-      toast.success('Romaneio cancelado com sucesso!');
+      // Os animais voltam a ATIVO: a lista de disponíveis para embarque precisa recarregar.
+      queryClient.invalidateQueries({ queryKey: ['animais_embarque'] });
+      queryClient.invalidateQueries({ queryKey: ['animais'] });
+      toast.success('Romaneio cancelado com sucesso — animais liberados para novo embarque.');
     },
     onError: (err: any) => {
       toast.error(`Erro ao cancelar romaneio: ${err.message}`);
@@ -443,8 +496,10 @@ export default function RomaneioManagement() {
     }
   };
 
+  // Estado próprio da edição: o `selectedRomaneio` (detalhes) fica salvo no navegador e
+  // reabriria "Novo embarque" como edição do último romaneio visto.
   const handleOpenEdit = (row: any) => {
-    setSelectedRomaneio(row);
+    setEditingRomaneio(row);
     setIsModalOpen(true);
   };
 
@@ -453,8 +508,10 @@ export default function RomaneioManagement() {
       header: 'Romaneio',
       accessor: (row: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <strong style={{ color: 'hsl(var(--text-main))' }}>{row.codigo || row.id.split('-')[0]}</strong>
-          <span className="sub-meta">{new Date(row.data).toLocaleDateString('pt-BR')}</span>
+          <strong style={{ color: 'hsl(var(--text-main))' }}>
+            {row.codigo || row.id.split('-')[0]}
+          </strong>
+          <span className="sub-meta">{formatarDataBR(row.data)}</span>
         </div>
       ),
     },
@@ -472,9 +529,7 @@ export default function RomaneioManagement() {
       accessor: (row: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           <span style={{ fontWeight: 600 }}>{row.placa || '-'}</span>
-          <span className="sub-meta">
-            {row.motorista || '-'}
-          </span>
+          <span className="sub-meta">{row.motorista || '-'}</span>
         </div>
       ),
     },
@@ -491,7 +546,7 @@ export default function RomaneioManagement() {
               borderRadius: '8px',
               fontSize: '11px',
               fontWeight: 800,
-              width: 'fit-content'
+              width: 'fit-content',
             }}
           >
             {row.animais_qtd} cbç
@@ -541,7 +596,9 @@ export default function RomaneioManagement() {
             </span>
           )}
           {row.nfe && (
-            <span className="sub-meta" style={{ fontFamily: 'monospace' }}>{row.nfe}</span>
+            <span className="sub-meta" style={{ fontFamily: 'monospace' }}>
+              {row.nfe}
+            </span>
           )}
           {!row.gta_numero && !row.nfe && (
             <span style={{ color: 'hsl(var(--text-muted))' }}>—</span>
@@ -568,15 +625,17 @@ export default function RomaneioManagement() {
           >
             <FileText size={14} />
           </button>
-          {can('bovinocultura', 'write') && (row.status === 'Pendente' || row.status === 'Rascunho') && (
-            <button
-              onClick={() => handleOpenEdit(row)}
-              className="action-dot edit"
-              title="Editar Romaneio"
-            >
-              <Navigation size={14} style={{ transform: 'rotate(45deg)' }} />
-            </button>
-          )}
+          {can('bovinocultura', 'write') &&
+            (row.status === 'Pendente' || row.status === 'Em Trânsito') && (
+              <button
+                onClick={() => handleOpenEdit(row)}
+                className="action-dot edit"
+                title="Editar dados do romaneio"
+                aria-label="Editar dados do romaneio"
+              >
+                <Pencil size={14} />
+              </button>
+            )}
           {can('bovinocultura', 'write') && row.status === 'Pendente' && (
             <button
               onClick={() => handleConfirmTransit(row)}
@@ -597,24 +656,32 @@ export default function RomaneioManagement() {
               <Flag size={14} />
             </button>
           )}
-          {can('bovinocultura', 'delete') && row.status !== 'Cancelado' && row.status !== 'Concluído' && (
-            <button
-              onClick={() => handleCancelRomaneio(row)}
-              className="action-dot delete"
-              title="Cancelar Romaneio"
-            >
-              <XCircle size={14} />
-            </button>
-          )}
+          {can('bovinocultura', 'delete') &&
+            row.status !== 'Cancelado' &&
+            row.status !== 'Concluído' && (
+              <button
+                onClick={() => handleCancelRomaneio(row)}
+                className="action-dot delete"
+                title="Cancelar Romaneio"
+              >
+                <XCircle size={14} />
+              </button>
+            )}
         </div>
       ),
     },
   ];
 
   const filteredData = romaneiosList.filter((r) => {
+    const termo = searchTerm.trim().toLowerCase();
     const matchesSearch =
-      (r.codigo || r.id).toLowerCase().includes(searchTerm.toLowerCase()) ||
-      r.comprador.toLowerCase().includes(searchTerm.toLowerCase());
+      !termo ||
+      [r.codigo || r.id, r.comprador, r.destino, r.gta_numero, r.nfe, r.placa, r.motorista].some(
+        (v) =>
+          String(v ?? '')
+            .toLowerCase()
+            .includes(termo)
+      );
     const matchesTab = activeTab === 'TODOS' || r.status === activeTab;
 
     // Advanced Filters
@@ -643,6 +710,25 @@ export default function RomaneioManagement() {
     );
   });
 
+  // Exportação legível (sem ids internos, tenant_id nem JSON da composição).
+  const dadosExport = filteredData.map((r) => ({
+    Código: r.codigo || r.id,
+    'Data de embarque': formatarDataBR(r.data),
+    Comprador: r.comprador,
+    'CPF/CNPJ': r.comprador_cnpj || '',
+    Destino: r.destino || '',
+    'Tipo de destino': TIPO_DESTINO_LABEL[r.tipo_destino] || '',
+    Placa: r.placa || '',
+    Motorista: r.motorista || '',
+    GTA: r.gta_numero || '',
+    'Série GTA': r.gta_serie || '',
+    'NF-e': r.nfe || '',
+    Animais: r.animais_qtd,
+    'Valor estimado (R$)': Number(r.valor_estimado || 0),
+    Status: r.status,
+    'Data de chegada': r.data_chegada ? formatarDataBR(r.data_chegada) : '',
+  }));
+
   return (
     <div className="romaneio-mgmt-page animate-slide-up">
       {/* ─── Header ────────────────────────────────────────────────────────── */}
@@ -663,7 +749,13 @@ export default function RomaneioManagement() {
 
         <div className="page-actions">
           {can('bovinocultura', 'write') && (
-            <button className="primary-btn" onClick={() => setIsModalOpen(true)}>
+            <button
+              className="primary-btn"
+              onClick={() => {
+                setEditingRomaneio(null);
+                setIsModalOpen(true);
+              }}
+            >
               <Plus size={18} />
               NOVO EMBARQUE
             </button>
@@ -673,45 +765,46 @@ export default function RomaneioManagement() {
 
       {/* ─── KPIs ──────────────────────────────────────────────────────────── */}
       <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4).fill(0).map((_, i) => <KPISkeleton key={i} />)
-          : (
-            <>
-              <TauzeStatCard
-                label="Total de Embarques"
-                value={stats.totalCount.toString()}
-                subtitle="Romaneios gerados no total"
-                icon={Truck}
-                color="#3b82f6"
-              />
-              <TauzeStatCard
-                label="Animais Despachados"
-                value={`${stats.totalAnimals} cbç`}
-                subtitle="Soma de todos os lotes"
-                icon={Activity}
-                color="hsl(var(--brand))"
-              />
-              <TauzeStatCard
-                label="Valor Total Estimado"
-                value={new Intl.NumberFormat('pt-BR', {
-                  style: 'currency',
-                  currency: 'BRL',
-                  maximumFractionDigits: 0,
-                }).format(stats.totalValue)}
-                subtitle="Faturamento estimado de vendas"
-                icon={TrendingUp}
-                color="#10b981"
-              />
-              <TauzeStatCard
-                label="Embarques Pendentes"
-                value={stats.pendentesCount.toString()}
-                subtitle="Aguardando liberação / NF-e"
-                icon={Calendar}
-                color="#f59e0b"
-              />
-            </>
-          )
-        }
+        {loading ? (
+          Array(4)
+            .fill(0)
+            .map((_, i) => <KPISkeleton key={i} />)
+        ) : (
+          <>
+            <TauzeStatCard
+              label="Total de Embarques"
+              value={stats.totalCount.toString()}
+              subtitle="Exceto cancelados"
+              icon={Truck}
+              color="#3b82f6"
+            />
+            <TauzeStatCard
+              label="Animais Despachados"
+              value={`${stats.totalAnimals} cbç`}
+              subtitle="Já saíram da fazenda (em trânsito + concluídos)"
+              icon={Activity}
+              color="hsl(var(--brand))"
+            />
+            <TauzeStatCard
+              label="Valor Total Estimado"
+              value={new Intl.NumberFormat('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+                maximumFractionDigits: 0,
+              }).format(stats.totalValue)}
+              subtitle="Abate e venda, sem cancelados nem transferências"
+              icon={TrendingUp}
+              color="#10b981"
+            />
+            <TauzeStatCard
+              label="Embarques Pendentes"
+              value={stats.pendentesCount.toString()}
+              subtitle="Aguardando liberação / NF-e"
+              icon={Calendar}
+              color="#f59e0b"
+            />
+          </>
+        )}
       </div>
 
       {/* ─── Main Content ────────────────────────────────────────────────────── */}
@@ -741,12 +834,6 @@ export default function RomaneioManagement() {
           >
             Pendentes
           </button>
-          <button
-            className={`tauze-tab-item ${activeTab === 'Rascunho' ? 'active' : ''}`}
-            onClick={() => setActiveTab('Rascunho')}
-          >
-            Rascunhos
-          </button>
         </div>
 
         <div className="tauze-search-wrapper">
@@ -754,7 +841,7 @@ export default function RomaneioManagement() {
           <input
             type="text"
             className="tauze-search-input"
-            placeholder="Buscar romaneio por ID ou Comprador..."
+            placeholder="Buscar por código, comprador, destino, GTA, NF-e, placa ou motorista..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -783,10 +870,8 @@ export default function RomaneioManagement() {
               <FileText size={20} />
             </button>
             <div id="export-menu-romaneios" className="export-menu">
-              <button onClick={() => exportToCSV(filteredData, 'romaneios')}>Excel (.CSV)</button>
-              <button onClick={() => exportToExcel(filteredData, 'romaneios')}>
-                Excel (.xlsx)
-              </button>
+              <button onClick={() => exportToCSV(dadosExport, 'romaneios')}>Excel (.CSV)</button>
+              <button onClick={() => exportToExcel(dadosExport, 'romaneios')}>Excel (.xlsx)</button>
               <button
                 onClick={() =>
                   exportToPDF(
@@ -825,7 +910,10 @@ export default function RomaneioManagement() {
               title="Nenhum romaneio encontrado"
               description="Não encontramos resultados para a sua busca ou não há embarques registrados."
               actionLabel="Criar Novo Embarque"
-              onAction={() => setIsModalOpen(true)}
+              onAction={() => {
+                setEditingRomaneio(null);
+                setIsModalOpen(true);
+              }}
             />
           }
         />
@@ -834,14 +922,14 @@ export default function RomaneioManagement() {
       {/* ─── Modals ────────────────────────────────────────────────────────── */}
       <RomaneioEmbarqueModal
         isOpen={isModalOpen}
-        initialData={selectedRomaneio}
+        initialData={editingRomaneio}
         onClose={() => {
           setIsModalOpen(false);
-          setSelectedRomaneio(null);
+          setEditingRomaneio(null);
         }}
         onGerarNF={(romaneioData) => {
           setIsModalOpen(false);
-          setSelectedRomaneio(null);
+          setEditingRomaneio(null);
           toast.success(
             `✅ Romaneio de Embarque salvo com sucesso para ${romaneioData.comprador || 'Comprador'}!`
           );
@@ -869,4 +957,3 @@ export default function RomaneioManagement() {
     </div>
   );
 }
-
