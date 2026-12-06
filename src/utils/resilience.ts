@@ -10,8 +10,9 @@ export const withTimeoutResilience = async (
   mockFallback: ReportData,
   timeoutMs: number = 30000
 ): Promise<ReportData> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<ReportData>((_, reject) => {
-    setTimeout(() => {
+    timer = setTimeout(() => {
       console.warn(`[Resilience] Timeout de ${timeoutMs}ms atingido.`);
       reject(new Error('TIMEOUT'));
     }, timeoutMs);
@@ -27,6 +28,9 @@ export const withTimeoutResilience = async (
       };
     }
     throw err;
+  } finally {
+    // Sem isto o aviso de timeout disparava 10s depois MESMO com a consulta já concluída
+    if (timer) clearTimeout(timer);
   }
 };
 

@@ -122,6 +122,15 @@ export type GmdLevel = 'high' | 'medium' | 'low';
 export const gmdLevel = (gmd: number): GmdLevel =>
   gmd >= GMD_THRESHOLDS.high ? 'high' : gmd >= GMD_THRESHOLDS.medium ? 'medium' : 'low';
 
+/**
+ * GMD (kg/dia) além do que um bovino ganha ou perde de verdade: indica erro de digitação
+ * do peso ou da data (ex.: +350 kg em 1 dia), não "performance excelente".
+ */
+export const GMD_MAX_PLAUSIVEL = 3;
+
+export const isGmdImplausivel = (gmd: number | null | undefined): boolean =>
+  gmd != null && Number.isFinite(gmd) && Math.abs(gmd) > GMD_MAX_PLAUSIVEL;
+
 /** Data 'YYYY-MM-DD' (ou ISO) -> Date ao meio-dia local (sem deslocamento de fuso). */
 export const parseLocalDate = (raw?: string | null): Date | null => {
   if (!raw) return null;
@@ -240,6 +249,32 @@ export const WEIGHT_CLASS_LABELS = {
   termination: `Terminação (${WEIGHT_CLASS_LIMITS.recria} – ${WEIGHT_CLASS_LIMITS.ready} kg)`,
   ready: `Pronto para o abate (≥ ${WEIGHT_CLASS_LIMITS.ready} kg)`,
 } as const;
+
+// ── Animais elegíveis para pesagem ──────────────────────────────────────────
+
+/**
+ * Status que NÃO podem receber pesagem. O banco grava status em MAIÚSCULAS
+ * (trigger de normalização + CHECK), mas há legados em minúsculas.
+ */
+export const STATUS_SEM_PESAGEM = [
+  'VENDIDO',
+  'MORTO',
+  'ABATIDO',
+  'EXCLUIDO',
+  'TRANSFERIDO',
+  'ARQUIVADO',
+  'vendido',
+  'morto',
+  'abatido',
+  'arquivado',
+];
+
+/** Filtro PostgREST (.or) de animais ainda pesáveis (NULL é aceito). */
+export const FILTRO_ANIMAL_PESAVEL = `status.is.null,status.not.in.(${STATUS_SEM_PESAGEM.join(',')})`;
+
+/** Converte "450,5" ou "450.5" em número (aceita a vírgula decimal brasileira). */
+export const parsePeso = (raw: string | number | null | undefined): number =>
+  typeof raw === 'number' ? raw : parseFloat(String(raw ?? '').trim().replace(',', '.'));
 
 // ── Chaves de armazenamento de preferências ─────────────────────────────────
 

@@ -44,6 +44,7 @@ import { SalesOrderForm } from '../../components/Forms/SalesOrderForm';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { useTenant } from '../../contexts/TenantContext';
 
 // Import refactored components
 import {
@@ -61,6 +62,7 @@ import {
 export const AuditLog: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { activeTenantId } = useTenant();
 
   // State management
   const [searchTerm, setSearchTerm] = useState('');
@@ -566,7 +568,14 @@ export const AuditLog: React.FC = () => {
   const canOpenRecord = !!(selectedLog && dossierRoute && selectedLog.action !== 'DELETE');
 
   const openFormForTable = (tableName: string, data: any, entityId: any) => {
-    setFormInitialData({ ...data, id: entityId });
+    // O registro de auditoria de pesagem não traz o brinco (só animal_id); o handler do log o
+    // resolve em `animal_brinco` e o cabeçalho "Editando pesagem de … — Animal #…" usa `animais.brinco`.
+    const brincoPesagem = tableName === 'pesagens' ? (selectedLog as any)?.animal_brinco : null;
+    setFormInitialData({
+      ...data,
+      ...(brincoPesagem ? { animais: { brinco: brincoPesagem } } : {}),
+      id: entityId,
+    });
     setSelectedLog(null);
 
     if (tableName === 'fornecedores') {
@@ -1574,24 +1583,35 @@ export const AuditLog: React.FC = () => {
         onClose={() => setIsWeightFormOpen(false)}
         onSubmit={async (formData) => {
           try {
-            const { error } = await supabase
+            // A tabela pesagens tem a coluna `observacao` (singular) e não tem lote_id:
+            // o payload antigo (observacoes/lote_id) fazia TODA edição por aqui falhar.
+            const payload: Record<string, unknown> = {
+              animal_id: formData.animal_id,
+              peso: parseFloat(String(formData.peso).replace(',', '.')) || 0,
+              data_pesagem: formData.data_pesagem,
+              observacao: formData.observacao ? String(formData.observacao).trim() : null,
+            };
+            if (formData.ecc != null && Number(formData.ecc) > 0) {
+              payload.ecc = Number(formData.ecc);
+            }
+            const { data: updated, error } = await supabase
               .from('pesagens')
-              .update({
-                animal_id: formData.animal_id,
-                peso: parseFloat(formData.peso) || 0,
-                data_pesagem: formData.data_pesagem,
-                lote_id: formData.lote_id || null,
-                observacoes: formData.observacoes || null,
-              })
-              .eq('id', formInitialData.id);
+              .update(payload)
+              .eq('id', formData._replaceId ?? formInitialData.id)
+              .select('id');
             if (error) {
               throw error;
+            }
+            if (!updated || updated.length === 0) {
+              throw new Error('Pesagem não encontrada ou sem permissão para alterar.');
             }
             setIsWeightFormOpen(false);
             toast.success('Pesagem atualizada com sucesso!');
           } catch (err: any) {
             console.error('[AuditLog] Erro ao salvar pesagem:', err);
             toast.error(`Erro ao atualizar pesagem: ${err.message || 'Erro desconhecido'}`);
+            // Relança: o WeightForm só fecha/apaga o rascunho se a promessa resolver
+            throw err;
           }
         }}
         initialData={formInitialData}

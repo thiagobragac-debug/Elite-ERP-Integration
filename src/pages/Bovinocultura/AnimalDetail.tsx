@@ -38,6 +38,12 @@ import './AnimalDetail.css';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { computeGmd, parseLocalDate } from '../../utils/zootecnia';
+
+// Data da pesagem 'YYYY-MM-DD' -> 'DD/MM' sem o deslocamento de fuso (new Date('2026-12-06')
+// vira 05/12 em UTC-3).
+const labelDiaMes = (raw?: string | null) =>
+  parseLocalDate(raw)?.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) ?? '--';
 
 const AnimatedNumber = ({ value, isCurrency = false }: { value: number; isCurrency?: boolean }) => {
   const [displayValue, setDisplayValue] = useState(0);
@@ -93,6 +99,10 @@ export const AnimalDetail: React.FC = () => {
     'AnimalDetail_isExtratoModalOpen',
     false
   );
+
+  // Hook ANTES dos returns antecipados (loading / !animal): depois deles o React lança o
+  // erro #310 ao passar de "carregando" para "carregado" e a tela inteira cai no error boundary.
+  const [now] = useState(() => Date.now());
 
   // Fetch animal info
   const { data: animal, isLoading: animalLoading } = useQuery({
@@ -286,10 +296,7 @@ export const AnimalDetail: React.FC = () => {
 
   const weightHistory = React.useMemo(() => {
     return weights.map((w: any) => ({
-      label: new Date(w.data_pesagem).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
+      label: labelDiaMes(w.data_pesagem),
       value: w.peso,
       date: w.data_pesagem,
     }));
@@ -300,18 +307,19 @@ export const AnimalDetail: React.FC = () => {
     for (let i = 1; i < weights.length; i++) {
       const prev = weights[i - 1];
       const curr = weights[i];
-      const wDiff = curr.peso - prev.peso;
-      const tDiff =
-        (new Date(curr.data_pesagem).getTime() - new Date(prev.data_pesagem).getTime()) /
-        (1000 * 3600 * 24);
-      const days = Math.max(1, Math.floor(tDiff));
-      const gmdVal = wDiff / days;
+      // Mesma regra do resto do sistema: GMD só entre dias diferentes (mesmo dia => sem ponto).
+      const gmdVal = computeGmd(
+        Number(curr.peso),
+        curr.data_pesagem,
+        Number(prev.peso),
+        prev.data_pesagem
+      );
+      if (gmdVal == null) {
+        continue;
+      }
       gmdHistoryData.push({
         value: Number(gmdVal.toFixed(3)),
-        label: new Date(curr.data_pesagem).toLocaleDateString('pt-BR', {
-          day: '2-digit',
-          month: '2-digit',
-        }),
+        label: labelDiaMes(curr.data_pesagem),
       });
     }
     return gmdHistoryData;
@@ -587,7 +595,6 @@ export const AnimalDetail: React.FC = () => {
 
   const targetWeight = 600;
   const remainingWeight = Math.max(0, targetWeight - currentWeight);
-  const [now] = React.useState(() => Date.now());
   const daysToTarget = calculateDiasParaAbate(currentWeight, targetWeight, realGmd);
   const estimatedDate =
     daysToTarget > 0 ? new Date(now + daysToTarget * 24 * 60 * 60 * 1000) : null;

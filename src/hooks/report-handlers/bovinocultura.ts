@@ -2401,7 +2401,9 @@ export const pesagens: ReportHandler = async (
       header: 'Data da Pesagem',
       accessor: (row: any) =>
         row.data_pesagem
-          ? (parseLocalDate(row.data_pesagem) ?? new Date(row.data_pesagem)).toLocaleDateString('pt-BR')
+          ? (parseLocalDate(row.data_pesagem) ?? new Date(row.data_pesagem)).toLocaleDateString(
+              'pt-BR'
+            )
           : '---',
     },
   ];
@@ -2423,14 +2425,24 @@ export const pesagens: ReportHandler = async (
       tenantId,
       fazendaId
     );
-    if (search) listQuery = listQuery.ilike('animais.brinco', `%${search}%`);
-    if (loteId) listQuery = listQuery.eq('animais.lote_id', loteId);
-    if (Number(f.minWeight) > 0) listQuery = listQuery.gte('peso', Number(f.minWeight));
+    if (search) {
+      listQuery = listQuery.ilike('animais.brinco', `%${search}%`);
+    }
+    if (loteId) {
+      listQuery = listQuery.eq('animais.lote_id', loteId);
+    }
+    if (Number(f.minWeight) > 0) {
+      listQuery = listQuery.gte('peso', Number(f.minWeight));
+    }
     if (Number(f.maxWeight) > 0 && Number(f.maxWeight) < 1000) {
       listQuery = listQuery.lte('peso', Number(f.maxWeight));
     }
-    if (f.dateStart) listQuery = listQuery.gte('data_pesagem', f.dateStart);
-    if (f.dateEnd) listQuery = listQuery.lte('data_pesagem', f.dateEnd);
+    if (f.dateStart) {
+      listQuery = listQuery.gte('data_pesagem', f.dateStart);
+    }
+    if (f.dateEnd) {
+      listQuery = listQuery.lte('data_pesagem', f.dateEnd);
+    }
     if (daysSince > 0) {
       const cutoff = new Date(Date.now() - daysSince * 86400000);
       const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;

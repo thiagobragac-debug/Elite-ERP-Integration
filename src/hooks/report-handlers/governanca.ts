@@ -7,6 +7,7 @@ import {
   withTimeout,
   buildSparkline,
 } from '../../utils/report-utils';
+import { parseLocalDate } from '../../utils/zootecnia';
 
 
 /**
@@ -58,7 +59,29 @@ export const auditLogs: ReportHandler = async (
       query = query.lte('created_at', filters.dateEnd);
     }
     if (filters.search) {
-      query = query.or(`description.ilike.%${filters.search}%,entity.ilike.%${filters.search}%`);
+      // Vírgula/parênteses quebrariam a sintaxe do .or() do PostgREST.
+      const termo = String(filters.search).replace(/[,()%*\\]/g, ' ').trim();
+      if (termo) {
+        const clausulas = [`description.ilike.%${termo}%`, `entity.ilike.%${termo}%`];
+        // A descrição gravada de `pesagens` é só um UUID (o brinco é resolvido na exibição),
+        // então buscar "ZZP-A" nunca achava as pesagens do animal. Casa pelo animal_id guardado
+        // no registro (novo ou antigo, para exclusões).
+        const { data: animaisBusca } = await supabase
+          .from('animais')
+          .select('id')
+          .eq('tenant_id', tenantId)
+          .ilike('brinco', `%${termo}%`)
+          .limit(50);
+        const idsAnimais = (animaisBusca || []).map((a: any) => a.id);
+        if (idsAnimais.length > 0) {
+          const lista = idsAnimais.join(',');
+          clausulas.push(
+            `and(entity.eq.pesagens,new_data->>animal_id.in.(${lista}))`,
+            `and(entity.eq.pesagens,old_data->>animal_id.in.(${lista}))`
+          );
+        }
+        query = query.or(clausulas.join(','));
+      }
     }
 
     const { data, count, error } = await query;
@@ -67,6 +90,42 @@ export const auditLogs: ReportHandler = async (
     }
 
     const logs = data || [];
+
+    // O gatilho de auditoria só sabe identificar por brinco/nome/descrição/pedido; `pesagens`
+    // não tem nenhuma dessas colunas e o rótulo caía no UUID ("Novo registro: 65722a50-…").
+    // Resolve o brinco dos animais das pesagens desta página (uma consulta em lote).
+    const registroDe = (l: any) => l.new_data || l.old_data || {};
+    const pesagemAnimalIds = [
+      ...new Set(
+        logs
+          .filter((l: any) => l.entity === 'pesagens')
+          .map((l: any) => registroDe(l).animal_id)
+          .filter(Boolean)
+      ),
+    ] as string[];
+    const brincoPorAnimal = new Map<string, string>();
+    if (pesagemAnimalIds.length > 0) {
+      const { data: animaisRes } = await supabase
+        .from('animais')
+        .select('id, brinco')
+        .eq('tenant_id', tenantId)
+        .in('id', pesagemAnimalIds);
+      (animaisRes || []).forEach((a: any) => brincoPorAnimal.set(a.id, a.brinco));
+    }
+    const descricaoDe = (l: any): string => {
+      if (l.entity !== 'pesagens') {
+        return l.description || `${l.action} em ${l.entity}`;
+      }
+      const reg = registroDe(l);
+      const brinco = brincoPorAnimal.get(reg.animal_id);
+      const verbo =
+        l.action === 'INSERT' ? 'Nova pesagem' : l.action === 'DELETE' ? 'Pesagem excluída' : 'Pesagem atualizada';
+      const peso = reg.peso != null ? `${Number(reg.peso)} kg` : null;
+      const dia = parseLocalDate(reg.data_pesagem)?.toLocaleDateString('pt-BR');
+      const partes = [brinco ? `#${brinco}` : null, peso, dia ? `em ${dia}` : null].filter(Boolean);
+      return partes.length > 0 ? `${verbo}: ${partes.join(' · ')}` : l.description || verbo;
+    };
+
     const inserts = logs.filter((l) => l.action === 'INSERT').length;
     const deletes = logs.filter((l) => l.action === 'DELETE').length;
     const integrity = Math.max(0, 100 - deletes * 5);
@@ -79,10 +138,12 @@ export const auditLogs: ReportHandler = async (
         action: l.action,
         timestamp: l.created_at,
         user_name: 'Usuário Tauze',
-        description: l.description || `${l.action} em ${l.entity}`,
+        description: descricaoDe(l),
         old_data: l.old_data,
         new_data: l.new_data,
         entity_id: l.entity_id,
+        animal_brinco:
+          l.entity === 'pesagens' ? (brincoPorAnimal.get(registroDe(l).animal_id) ?? null) : null,
       })),
       columns,
       stats: [

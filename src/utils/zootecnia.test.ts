@@ -8,6 +8,7 @@ import {
   getWeightLimits,
   gmdLevel,
   isFemale,
+  isGmdImplausivel,
   normalizeBreedKey,
   projectDaysToTarget,
 } from './zootecnia';
@@ -63,6 +64,15 @@ describe('zootecnia', () => {
     expect(gmdLevel(0.5)).toBe('medium');
     expect(gmdLevel(0.1)).toBe('low');
     expect(gmdLevel(-0.2)).toBe('low');
+  });
+
+  it('GMD impossível (erro de digitação) é sinalizado, GMD de terminação forte não', () => {
+    expect(isGmdImplausivel(350)).toBe(true); // +350 kg em 1 dia
+    expect(isGmdImplausivel(-4)).toBe(true);
+    expect(isGmdImplausivel(1.8)).toBe(false);
+    expect(isGmdImplausivel(3)).toBe(false);
+    expect(isGmdImplausivel(null)).toBe(false);
+    expect(isGmdImplausivel(Number.NaN)).toBe(false);
   });
 
   it('projeção de dias até o alvo', () => {

@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useSearchParams } from 'react-router-dom';
@@ -16,9 +15,10 @@ import {
   Calendar,
   FileText,
   Layers,
-  Bluetooth,
   Wifi,
-  Link,
+  AlertTriangle,
+  RefreshCw,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -41,6 +41,20 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { useScale } from '../../contexts/ScaleContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useCepea } from '../../contexts/CepeaContext';
+import { pesagens as pesagensHandler } from '../../hooks/report-handlers/bovinocultura';
+import {
+  WEIGHT_CLASS_LABELS,
+  arrobaPriceStorageKey,
+  arrobasCarcaca,
+  computeGmd,
+  getCarcassYield,
+  getSlaughterTarget,
+  gmdLevel,
+  normalizeBreedKey,
+  parseLocalDate,
+  projectDaysToTarget,
+} from '../../utils/zootecnia';
 
 interface WeightRecord {
   id: string;
@@ -50,47 +64,53 @@ interface WeightRecord {
   peso_atual?: number;
   peso_inicial?: number;
   data_pesagem?: string;
-  gmd?: number;
+  gmd?: number | null;
+  peso_anterior?: number | null;
+  data_anterior?: string | null;
   status?: string;
   animais?: { brinco?: string; lote_id?: string; [key: string]: unknown };
   observacao?: string;
   [key: string]: unknown;
 }
 
-// ── Lookup tables (espelhadas do WeightForm para uso no dashboard de lote) ──
-const LOT_SLAUGHTER_TARGET_BREED: Record<string, number> = {
-  nelore: 480, brangus: 510, angus: 520, brahman: 500,
-  simental: 540, limousin: 530, hereford: 510, gir: 470,
-  guzera: 480, girolando: 450, default: 500,
-};
-const LOT_CARCASS_YIELD_BREED: Record<string, number> = {
-  nelore: 50, brangus: 54, angus: 58, brahman: 50,
-  simental: 56, limousin: 57, hereford: 55, gir: 49,
-  guzera: 50, girolando: 48, default: 52,
-};
-const getLotBreedKey = (raca?: string) =>
-  (raca || '').toLowerCase().replace(/[^a-z]/g, '');
+// Regras zootécnicas (meta, rendimento, faixas, GMD) vêm de utils/zootecnia — fonte única.
 
 // Brazilian Cattle Market Lot Performance Dashboard
-const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ tenantId, lotId }) => {
-  // ── Preço de arroba configurável (persiste por sessão via localStorage) ──
+const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?: string | null }> = ({
+  tenantId,
+  lotId,
+  fazendaId,
+}) => {
+  // ── Preço da @ (R$/@ de CARCAÇA): por tenant, persistido no localStorage ──
+  const priceKey = arrobaPriceStorageKey(tenantId);
+  const { live: cepea } = useCepea();
   const [arrobaPrice, setArrobaPrice] = React.useState<number | null>(() => {
-    const stored = localStorage.getItem('tauze_arroba_price');
-    return stored ? Number(stored) : null;
+    const stored = localStorage.getItem(priceKey) ?? localStorage.getItem('tauze_arroba_price');
+    const n = stored ? Number(stored) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
   });
   const [editingPrice, setEditingPrice] = React.useState(false);
   const [priceInput, setPriceInput] = React.useState(String(arrobaPrice ?? ''));
 
-  const { data, isLoading: loading, error } = useQuery({
-    queryKey: ['lot-performance', tenantId, lotId],
+  const { data, isLoading: loading, error, refetch } = useQuery({
+    queryKey: ['lot-performance', tenantId, lotId, fazendaId ?? null],
     queryFn: async () => {
       const p_lote_id = lotId === 'all' ? null : lotId;
-      const { data: result, error: err } = await supabase.rpc('get_lot_weight_performance', {
+      // Escopo por fazenda ativa (requer a migration 20261206120000). Se o banco ainda
+      // estiver na assinatura antiga (sem p_fazenda_id), cai para a chamada sem fazenda.
+      let res = await supabase.rpc('get_lot_weight_performance', {
         p_tenant_id: tenantId,
         p_lote_id,
-      });
-      if (err) {throw err;}
-      return result;
+        ...(fazendaId ? { p_fazenda_id: fazendaId } : {}),
+      } as any);
+      if (res.error && fazendaId && (res.error.code === 'PGRST202' || /p_fazenda_id/.test(res.error.message || ''))) {
+        res = await supabase.rpc('get_lot_weight_performance', {
+          p_tenant_id: tenantId,
+          p_lote_id,
+        });
+      }
+      if (res.error) {throw res.error;}
+      return res.data as any;
     },
     enabled: !!tenantId,
     staleTime: 10 * 60 * 1000,
@@ -105,7 +125,37 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
     );
   }
 
-  if (error || !data || data.totalCount === 0) {
+  if (error) {
+    return (
+      <div
+        role="alert"
+        style={{
+          padding: '40px',
+          textAlign: 'center',
+          background: 'hsl(var(--bg-card))',
+          borderRadius: '20px',
+          border: '1px solid hsl(0 84% 60% / 0.4)',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '12px',
+        }}
+      >
+        <AlertTriangle size={32} style={{ color: 'hsl(0 84% 60%)' }} />
+        <strong style={{ color: 'hsl(var(--text-main))' }}>
+          Não foi possível carregar a performance do lote
+        </strong>
+        <span style={{ color: 'hsl(var(--text-muted))', fontSize: '13px' }}>
+          {(error as Error).message}
+        </span>
+        <button className="glass-btn secondary" onClick={() => refetch()}>
+          <RefreshCw size={16} /> Tentar novamente
+        </button>
+      </div>
+    );
+  }
+
+  if (!data || data.totalCount === 0) {
     return (
       <div
         style={{
@@ -157,29 +207,35 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
   const { avgWeight, avgGmd, totalCount: count, dominantBreed: rawDominantBreed, classes, topPerformers = [] } = data;
 
   const handlePriceConfirm = () => {
-    const val = Number(priceInput);
+    const val = Number(String(priceInput).replace(',', '.'));
     if (val > 0) {
       setArrobaPrice(val);
-      localStorage.setItem('tauze_arroba_price', String(val));
+      localStorage.setItem(priceKey, String(val));
     }
     setEditingPrice(false);
   };
 
-  const dominantBreedKey = getLotBreedKey(rawDominantBreed);
-  const carcassYield = LOT_CARCASS_YIELD_BREED[dominantBreedKey] ?? LOT_CARCASS_YIELD_BREED.default;
-  const targetWeight = LOT_SLAUGHTER_TARGET_BREED[dominantBreedKey] ?? LOT_SLAUGHTER_TARGET_BREED.default;
+  const dominantBreedKey = normalizeBreedKey(rawDominantBreed);
+  const breedLabel = dominantBreedKey
+    ? dominantBreedKey.charAt(0).toUpperCase() + dominantBreedKey.slice(1)
+    : 'Raça padrão';
+  const carcassYield = getCarcassYield(rawDominantBreed);
+  // Meta pela raça dominante (macho). O banco não devolve o sexo agregado do lote.
+  const targetWeight = getSlaughterTarget(rawDominantBreed, 'M');
 
-  // Arroba calculations: pesoVivo / 30 (conv. mercado)
-  const avgArroba = avgWeight / 30;
+  // @ de CARCAÇA = peso vivo × rendimento da raça ÷ 15 (o preço da @ de mercado é de carcaça)
+  const avgArroba = arrobasCarcaca(avgWeight, carcassYield);
   // Valor comercial: apenas se preço configurado
   const estimatedValuePerHead = arrobaPrice ? avgArroba * arrobaPrice : null;
   const totalLotValue = estimatedValuePerHead ? estimatedValuePerHead * count : null;
 
-  // SLA calculations
-  const remainingWeight = Math.max(0, targetWeight - avgWeight);
-  const estimatedDays = avgGmd > 0 ? Math.ceil(remainingWeight / avgGmd) : 90;
+  // Projeção: sem GMD positivo NÃO há previsão (antes caía num "90 dias" inventado)
+  const estimatedDays = projectDaysToTarget(avgWeight, targetWeight, avgGmd);
   const estimatedDate = new Date();
-  estimatedDate.setDate(estimatedDate.getDate() + estimatedDays);
+  if (estimatedDays !== null) {
+    estimatedDate.setDate(estimatedDate.getDate() + estimatedDays);
+  }
+  const lotGmdLevel = avgGmd > 0 ? gmdLevel(avgGmd) : null;
 
   return (
     <div
@@ -218,7 +274,8 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
               style={{
                 fontSize: '26px',
                 fontWeight: 900,
-                color: avgGmd >= 0.8 ? '#10b981' : '#f59e0b',
+                color:
+                  lotGmdLevel === 'high' ? '#10b981' : lotGmdLevel === 'medium' ? '#f59e0b' : lotGmdLevel === 'low' ? '#ef4444' : 'hsl(var(--text-muted))',
                 marginTop: '8px',
                 display: 'flex',
                 alignItems: 'baseline',
@@ -245,9 +302,28 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
             }}
           >
             <span
-              style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981' }}
+              style={{
+                width: '8px',
+                height: '8px',
+                borderRadius: '50%',
+                background:
+                  lotGmdLevel === 'high' ? '#10b981' : lotGmdLevel === 'medium' ? '#f59e0b' : lotGmdLevel === 'low' ? '#ef4444' : '#94a3b8',
+              }}
             />
-            Alta Eficiência Biológica
+            <span
+              style={{
+                color:
+                  lotGmdLevel === 'high' ? '#10b981' : lotGmdLevel === 'medium' ? '#f59e0b' : lotGmdLevel === 'low' ? '#ef4444' : 'hsl(var(--text-muted))',
+              }}
+            >
+              {lotGmdLevel === 'high'
+                ? 'Alta eficiência'
+                : lotGmdLevel === 'medium'
+                  ? 'Ganho moderado'
+                  : lotGmdLevel === 'low'
+                    ? 'Ganho baixo'
+                    : 'Sem GMD (são necessárias 2+ pesagens)'}
+            </span>
           </div>
         </div>
 
@@ -275,7 +351,7 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
                 letterSpacing: '0.5px',
               }}
             >
-              Rendimento em Arrobas (@)
+              Arrobas de Carcaça por Cabeça (@)
             </span>
             <div
               style={{
@@ -295,7 +371,7 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
             </div>
           </div>
           <div style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
-            Rendimento de Carcaça ({carcassYield}% — {dominantBreedKey !== 'default' ? dominantBreedKey.charAt(0).toUpperCase() + dominantBreedKey.slice(1) : 'Raça padrão'})
+            Peso médio {avgWeight.toFixed(0)} kg × rendimento {carcassYield}% ({breedLabel}) ÷ 15
           </div>
         </div>
 
@@ -335,7 +411,7 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
           >
             {totalLotValue
               ? `R$ ${totalLotValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-              : 'Preço não configurado'}
+              : 'Defina o preço da @ de carcaça'}
           </div>
         </div>
         {/* Editor de preço da arroba */}
@@ -357,13 +433,25 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
                 onClick={handlePriceConfirm}
                 style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(142 71% 45%)', fontWeight: 800, fontSize: '12px' }}
               >OK</button>
+              {cepea?.valorNum ? (
+                <button
+                  type="button"
+                  title={`Usar a cotação CEPEA/ESALQ de ${cepea.data}`}
+                  onClick={() => {
+                    setPriceInput(String(cepea.valorNum));
+                  }}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--brand))', fontWeight: 700, fontSize: '11px' }}
+                >
+                  CEPEA {cepea.valor}
+                </button>
+              ) : null}
             </>
           ) : (
             <button
               onClick={() => { setEditingPrice(true); setPriceInput(String(arrobaPrice ?? '')); }}
               style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--brand))', fontWeight: 700, fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
             >
-              {arrobaPrice ? `Ref: R$ ${arrobaPrice}/@` : 'Definir preço da @'}
+              {arrobaPrice ? `Ref: R$ ${arrobaPrice.toLocaleString('pt-BR')}/@ (editar)` : 'Definir preço da @'}
             </button>
           )}
         </div>
@@ -406,14 +494,20 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
                 gap: '4px',
               }}
             >
-              {estimatedDays}
-              <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
-                dias rest.
-              </span>
+              {estimatedDays === null ? '—' : estimatedDays}
+              {estimatedDays !== null && (
+                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
+                  {estimatedDays === 0 ? 'meta atingida' : 'dias rest.'}
+                </span>
+              )}
             </div>
           </div>
           <div style={{ fontSize: '11px', fontWeight: 700, color: '#0284c7' }}>
-            Previsão: {estimatedDate.toLocaleDateString('pt-BR')}
+            {estimatedDays === null
+              ? `Sem GMD positivo para projetar · meta ${targetWeight} kg`
+              : estimatedDays === 0
+                ? `Peso médio já ≥ meta de ${targetWeight} kg`
+                : `Previsão: ${estimatedDate.toLocaleDateString('pt-BR')} · meta ${targetWeight} kg (${breedLabel})`}
           </div>
         </div>
       </div>
@@ -457,25 +551,25 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {[
               {
-                label: 'Bezerros / Leves (< 350 kg)',
+                label: WEIGHT_CLASS_LABELS.light,
                 count: classes.light,
                 color: '#ef4444',
                 desc: 'Desmame e Adaptação',
               },
               {
-                label: 'Recria Saudável (350 - 450 kg)',
+                label: WEIGHT_CLASS_LABELS.recria,
                 count: classes.recria,
                 color: '#f59e0b',
                 desc: 'Desenvolvimento e Estrutura',
               },
               {
-                label: 'Terminação Ativa (450 - 520 kg)',
+                label: WEIGHT_CLASS_LABELS.termination,
                 count: classes.termination,
                 color: 'hsl(var(--brand))',
                 desc: 'Acabamento de Gordura',
               },
               {
-                label: 'Pronto para o Abate (> 520 kg)',
+                label: WEIGHT_CLASS_LABELS.ready,
                 count: classes.ready,
                 color: '#10b981',
                 desc: 'Padrão Frigorífico (Ideal)',
@@ -630,20 +724,43 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string }> = ({ ten
   );
 };
 
+const EMPTY_FILTERS = {
+  minWeight: 0,
+  maxWeight: 1000,
+  dateStart: '',
+  dateEnd: '',
+  performanceLevel: 'all',
+  daysSinceLastWeighing: 0,
+};
+
+/** Traduz erros do banco para mensagens que o operador entende. */
+const friendlyWeightError = (err: any): string => {
+  const msg: string = err?.message || 'erro desconhecido';
+  if (err?.code === '23505' || /ux_pesagens_tenant_animal_data|duplicate key/i.test(msg)) {
+    return 'Já existe uma pesagem deste animal nesta data.';
+  }
+  if (/chk_peso|chk_data_pesagem|check constraint/i.test(msg)) {
+    return 'O banco recusou o registro: peso fora da faixa permitida ou data no futuro.';
+  }
+  if (/column .*ecc/i.test(msg)) {
+    return 'O campo ECC ainda não existe no banco (falta aplicar a migration de pesagem). Limpe o ECC para salvar.';
+  }
+  if (/failed to fetch|networkerror|network request failed|load failed/i.test(msg)) {
+    return 'Sem conexão com o servidor. Seus dados continuam no formulário — tente salvar novamente.';
+  }
+  return msg;
+};
+
+const toIsoLocal = (raw?: string | null) => (raw ? String(raw).split('T')[0] : '');
+
 export const WeightManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const {
-    activeFarm,
-    isGlobalMode,
-    activeFarmId,
-    activeTenantId,
-    applyFarmFilter,
-    canCreate,
-    insertPayload,
-  } = useFarmFilter();
+  const { activeFarmId, activeTenantId, applyFarmFilter, insertPayload } = useFarmFilter();
+  const queryClient = useQueryClient();
+
   const [searchTerm, setSearchTerm] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedWeight, setSelectedWeight] = useState<any>(null);
   // Modais: useState simples — estado de abertura não deve ser persistido entre sessões
@@ -662,25 +779,44 @@ export const WeightManagement: React.FC = () => {
       { replace: true }
     );
   };
-  const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
-    'WeightManagement_showAdvancedFilters',
-    false
-  );
-  const [filterValues, setFilterValues] = useState({
-    minWeight: 0,
-    maxWeight: 1000,
-    minGMD: 0,
-    maxGMD: 2,
-    dateStart: '',
-    dateEnd: '',
-    performanceLevel: 'all',
-    daysSinceLastWeighing: 0,
-  });
+  // O painel de filtros NÃO deve reabrir sozinho ao recarregar a página
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [filterValues, setFilterValues] = useState(EMPTY_FILTERS);
   const [isScaleModalOpen, setIsScaleModalOpen] = useState(false);
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const { state: scaleState } = useScale();
 
   const [selectedLotId, setSelectedLotId] = useState<string>('all');
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
+
+  // Menu de exportação controlado por estado (fecha ao clicar fora / Esc)
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!exportOpen) {return;}
+    const onDown = (e: MouseEvent) => {
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {setExportOpen(false);}
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [exportOpen]);
+
+  // Debounce da busca por brinco (consulta é feita no servidor)
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 350);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -725,7 +861,7 @@ export const WeightManagement: React.FC = () => {
       return data || [];
     },
     enabled: !!selectedAnimalId,
-    staleTime: 10 * 60 * 1000,
+    staleTime: 60 * 1000,
     refetchOnWindowFocus: false,
   });
 
@@ -736,18 +872,11 @@ export const WeightManagement: React.FC = () => {
       let status: 'success' | 'warning' | 'info' = 'info';
 
       if (prev) {
-        const days =
-          (new Date(p.data_pesagem).getTime() - new Date(prev.data_pesagem).getTime()) /
-          (1000 * 60 * 60 * 24);
-        if (days > 0) {
-          const gmdVal = (Number(p.peso) - Number(prev.peso)) / days;
+        const gmdVal = computeGmd(Number(p.peso), p.data_pesagem, Number(prev.peso), prev.data_pesagem);
+        if (gmdVal !== null) {
           gmdText = ` | GMD: ${gmdVal.toFixed(2)} kg/dia`;
-          status =
-            gmdVal > 0.8
-              ? ('success' as const)
-              : gmdVal > 0.4
-                ? ('info' as const)
-                : ('warning' as const);
+          const level = gmdLevel(gmdVal);
+          status = level === 'high' ? 'success' : level === 'medium' ? 'info' : 'warning';
         }
       }
 
@@ -762,8 +891,39 @@ export const WeightManagement: React.FC = () => {
     });
   }, [rawHistoryItems]);
 
-  const [page, setPage] = useState(1);
-  const pageSize = 12;
+  // ── Filtros enviados ao SERVIDOR (antes da paginação) ─────────────────────
+  const reportFilters = useMemo(
+    () => ({
+      search: debouncedSearch,
+      loteId: selectedLotId,
+      minWeight: filterValues.minWeight,
+      maxWeight: filterValues.maxWeight,
+      dateStart: filterValues.dateStart,
+      dateEnd: filterValues.dateEnd,
+      daysSinceLastWeighing: filterValues.daysSinceLastWeighing,
+    }),
+    [debouncedSearch, selectedLotId, filterValues]
+  );
+  const filtersKey = JSON.stringify(reportFilters);
+  useEffect(() => {
+    setPage(1);
+  }, [filtersKey]);
+
+  const activeFilterCount =
+    (debouncedSearch ? 1 : 0) +
+    (selectedLotId !== 'all' ? 1 : 0) +
+    (filterValues.minWeight > 0 ? 1 : 0) +
+    (filterValues.maxWeight < 1000 ? 1 : 0) +
+    (filterValues.dateStart || filterValues.dateEnd ? 1 : 0) +
+    (filterValues.performanceLevel !== 'all' ? 1 : 0) +
+    (filterValues.daysSinceLastWeighing > 0 ? 1 : 0);
+
+  const clearAllFilters = () => {
+    setSearchTerm('');
+    setDebouncedSearch('');
+    setSelectedLotId('all');
+    setFilterValues(EMPTY_FILTERS);
+  };
 
   const {
     data: rawWeighings,
@@ -772,7 +932,7 @@ export const WeightManagement: React.FC = () => {
     error,
     totalCount,
     refresh,
-  } = useReportData('pesagens', { page, pageSize });
+  } = useReportData('pesagens', { page, pageSize, filters: reportFilters });
   const weighings = (rawWeighings || []) as unknown as WeightRecord[];
 
   const handleOpenHistory = (weighing: any) => {
@@ -793,169 +953,97 @@ export const WeightManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const queryClient = useQueryClient();
+  // Sem atualização otimista: com filtros no servidor e GMD recalculado a cada
+  // gravação, uma linha "fake" na lista só mostrava dado errado até o refetch.
+  const invalidatePesagens = () => {
+    queryClient.invalidateQueries({ queryKey: ['report', 'pesagens'] });
+    queryClient.invalidateQueries({ queryKey: ['lot-performance'] });
+    queryClient.invalidateQueries({ queryKey: ['pesagens', 'history'] });
+  };
 
   const saveWeightMutation = useMutation({
-    mutationFn: async ({ payload, id }: { payload: any; id?: string }) => {
+    mutationFn: async ({ payload, id }: { payload: Record<string, unknown>; id?: string }) => {
       if (id) {
-        const { data, error } = await supabase
+        const { data, error: updErr } = await supabase
           .from('pesagens')
           .update(payload)
           .eq('id', id)
           .eq('tenant_id', activeTenantId)
           .select();
-        if (error) {
-          throw error;
+        if (updErr) {
+          throw updErr;
         }
-        return { data: data?.[0], isEdit: true, id };
+        if (!data || data.length === 0) {
+          throw new Error('Pesagem não encontrada ou sem permissão para alterar.');
+        }
+        return { data: data[0], isEdit: true, id };
       }
-      const { data, error } = await supabase.from('pesagens').insert([payload]).select();
-      if (error) {
-        throw error;
+      const { data, error: insErr } = await supabase.from('pesagens').insert([payload]).select();
+      if (insErr) {
+        throw insErr;
       }
       return { data: data?.[0], isEdit: false };
     },
-    onMutate: async ({ payload, id }) => {
-      const queryKey = [
-        'report',
-        'pesagens',
-        activeTenantId,
-        activeFarmId,
-        page,
-        pageSize,
-        JSON.stringify({}),
-      ];
-      await queryClient.cancelQueries({ queryKey });
-
-      const previousData = queryClient.getQueryData<any>(queryKey);
-
-      if (previousData) {
-        queryClient.setQueryData(queryKey, (old: any) => {
-          if (!old) {
-            return old;
-          }
-          let newDataList = [...old.data];
-          if (id) {
-            newDataList = newDataList.map((item: any) =>
-              item.id === id ? { ...item, ...payload } : item
-            );
-          } else {
-            const optimisticId = `optimistic-${Date.now()}`;
-            newDataList = [
-              {
-                id: optimisticId,
-                ...payload,
-                animais: { brinco: payload.brinco || '...' },
-              },
-              ...newDataList,
-            ];
-          }
-          return {
-            ...old,
-            data: newDataList,
-            totalCount: id ? old.totalCount : old.totalCount + 1,
-          };
-        });
-      }
-
-      return { previousData, queryKey };
+    onError: (err: any) => {
+      toast.error(`❌ Erro ao salvar pesagem: ${friendlyWeightError(err)}`);
     },
-    onError: (err: any, variables, context) => {
-      if (context?.previousData) {
-        queryClient.setQueryData(context.queryKey, context.previousData);
-      }
-      toast.error(`❌ Erro ao salvar pesagem: ${err.message}`);
-    },
-    onSettled: (data, error, variables, context) => {
-      queryClient.invalidateQueries({ queryKey: context?.queryKey });
-      refresh();
-    },
+    onSettled: invalidatePesagens,
   });
 
   const deleteWeightMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .rpc('rpc_soft_delete_pesagem', { p_id: id, p_tenant_id: activeTenantId });
-      if (error) {
-        throw error;
+      const { error: delErr } = await supabase.rpc('rpc_soft_delete_pesagem', {
+        p_id: id,
+        p_tenant_id: activeTenantId,
+      });
+      if (delErr) {
+        throw delErr;
       }
       return id;
     },
-    onMutate: async (id) => {
-      const queryKey = [
-        'report',
-        'pesagens',
-        activeTenantId,
-        activeFarmId,
-        page,
-        pageSize,
-        JSON.stringify({}),
-      ];
-      await queryClient.cancelQueries({ queryKey });
-
-      const previousData = queryClient.getQueryData<any>(queryKey);
-
-      if (previousData) {
-        queryClient.setQueryData(queryKey, (old: any) => {
-          if (!old) {
-            return old;
-          }
-          return {
-            ...old,
-            data: old.data.filter((item: any) => item.id !== id),
-            totalCount: Math.max(0, old.totalCount - 1),
-          };
-        });
-      }
-
-      return { previousData, queryKey };
+    onSuccess: () => toast.success('Pesagem excluída. O GMD das demais foi recalculado.'),
+    onError: (err: any) => {
+      toast.error(`❌ Erro ao excluir pesagem: ${friendlyWeightError(err)}`);
     },
-    onError: (err: any, id, context) => {
-      if (context?.previousData) {
-        queryClient.setQueryData(context.queryKey, context.previousData);
-      }
-      toast.error(`❌ Erro ao excluir pesagem: ${err.message}`);
-    },
-    onSettled: (data, error, id, context) => {
-      queryClient.invalidateQueries({ queryKey: context?.queryKey });
-      refresh();
-    },
+    onSettled: invalidatePesagens,
   });
 
+  // IMPORTANTE: este handler propaga a falha (não engole). O WeightForm só fecha o
+  // painel e apaga o rascunho quando a promessa RESOLVE; se rejeitar, o usuário
+  // mantém o que digitou.
   const handleSubmit = async (formData: any) => {
-    setIsSubmitting(true);
-    try {
-      const payload = {
-        animal_id: formData.animal_id,
-        peso: parseFloat(formData.peso),
-        data_pesagem: formData.data_pesagem,
-        observacao: formData.observacao,
-      };
+    const payload: Record<string, unknown> = {
+      animal_id: formData.animal_id,
+      peso: parseFloat(formData.peso),
+      data_pesagem: formData.data_pesagem,
+      observacao: formData.observacao ? String(formData.observacao).trim() : null,
+    };
 
-      if (selectedWeight) {
-        await saveWeightMutation.mutateAsync({ payload, id: selectedWeight.id });
-      } else {
-        await saveWeightMutation.mutateAsync({
-          payload: {
-            ...payload,
-            ...insertPayload,
-          },
-        });
-      }
+    // "Substituir" (pesagem duplicada no dia) chega como _replaceId => é uma ATUALIZAÇÃO
+    const editId: string | undefined = formData._replaceId ?? selectedWeight?.id;
 
-      setIsModalOpen(false);
-    } catch (err: any) {
-      // Handled by mutation onError
-    } finally {
-      setIsSubmitting(false);
+    // ECC só é enviado quando informado (ou para limpar um valor existente na edição)
+    if (formData.ecc != null && Number(formData.ecc) > 0) {
+      payload.ecc = Number(formData.ecc);
+    } else if (editId && selectedWeight?.ecc != null) {
+      payload.ecc = null;
     }
+
+    if (editId) {
+      await saveWeightMutation.mutateAsync({ payload, id: editId });
+    } else {
+      await saveWeightMutation.mutateAsync({ payload: { ...payload, ...insertPayload } });
+    }
+    toast.success(editId ? 'Pesagem atualizada.' : 'Pesagem registrada.');
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (item: any) => {
+    const brinco = item.animais?.brinco ? `#${item.animais.brinco}` : 'este animal';
+    const dataTxt = parseLocalDate(item.data_pesagem)?.toLocaleDateString('pt-BR') ?? '—';
     const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: 'Deseja excluir esta pesagem?',
-      confirmText: 'Confirmar',
+      title: 'Excluir pesagem',
+      description: `Excluir a pesagem de ${brinco} em ${dataTxt} (${Number(item.peso).toFixed(1)} kg)? O GMD e o peso atual do animal serão recalculados.`,
+      confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
@@ -963,77 +1051,84 @@ export const WeightManagement: React.FC = () => {
       return;
     }
     try {
-      await deleteWeightMutation.mutateAsync(id);
+      await deleteWeightMutation.mutateAsync(item.id);
+    } catch {
+      // Tratado em onError
+    }
+  };
+
+  // Filtro de nível de GMD: o GMD é calculado após a busca, então refina a página exibida
+  const matchesPerformance = (w: WeightRecord) => {
+    const level = filterValues.performanceLevel;
+    if (level === 'all') {return true;}
+    const g = w.gmd;
+    if (g === null || g === undefined) {return false;}
+    return gmdLevel(Number(g)) === level;
+  };
+
+  const filteredWeighings = useMemo(
+    () => weighings.filter(matchesPerformance),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weighings, filterValues.performanceLevel]
+  );
+
+  // Exporta TODOS os registros do filtro atual (não só os 12 da página)
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    setExportOpen(false);
+    if (!activeTenantId || exporting) {return;}
+    setExporting(true);
+    const toastId = toast.loading('Preparando exportação…');
+    try {
+      const all: any[] = [];
+      const size = 500;
+      for (let p = 1; p <= 40; p++) {
+        const res: any = await pesagensHandler(
+          activeTenantId,
+          activeFarmId || undefined,
+          p,
+          size,
+          reportFilters
+        );
+        const chunkRows: any[] = res.data || [];
+        all.push(...chunkRows);
+        if (chunkRows.length < size || all.length >= (res.totalCount || 0)) {break;}
+      }
+      const rows = all.filter(matchesPerformance);
+      if (rows.length === 0) {
+        toast.error('Nada para exportar com os filtros atuais.', { id: toastId });
+        return;
+      }
+      const exportData = rows.map((item) => ({
+        Brinco: item.animais?.brinco || 'N/A',
+        Data: parseLocalDate(item.data_pesagem)?.toLocaleDateString('pt-BR') ?? '',
+        'Peso (kg)': Number(Number(item.peso).toFixed(1)),
+        'Peso anterior (kg)': item.peso_anterior != null ? Number(item.peso_anterior.toFixed(1)) : '',
+        'Data anterior': item.data_anterior
+          ? (parseLocalDate(item.data_anterior)?.toLocaleDateString('pt-BR') ?? '')
+          : '',
+        'GMD (kg/dia)': item.gmd != null ? Number(Number(item.gmd).toFixed(3)) : '',
+        Observação: item.observacao || '',
+      }));
+      if (format === 'csv') {
+        exportToCSV(exportData, 'log_pesagens');
+      } else if (format === 'excel') {
+        exportToExcel(exportData, 'log_pesagens');
+      } else {
+        exportToPDF(exportData, 'log_pesagens', 'Relatório de Pesagens');
+      }
+      toast.success(`${exportData.length} registros exportados.`, { id: toastId });
     } catch (err: any) {
-      // Handled by mutation onError
+      toast.error(`Erro ao exportar: ${err?.message || 'falha desconhecida'}`, { id: toastId });
+    } finally {
+      setExporting(false);
     }
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = weighings.map((item) => ({
-      Animal: item.animais?.brinco || 'N/A',
-      Data: new Date(item.data_pesagem ?? '').toLocaleDateString(),
-      Peso: Number(item.peso).toFixed(2),
-      GMD: item.gmd ? Number(item.gmd).toFixed(2) : '-',
-      Observacao: item.observacao,
-    }));
-
-    if (format === 'csv') {
-      exportToCSV(exportData, 'log_pesagens');
-    } else if (format === 'excel') {
-      exportToExcel(exportData, 'log_pesagens');
-    } else if (format === 'pdf') {
-      exportToPDF(exportData, 'log_pesagens', 'Relatório de Pesagens');
-    }
-  };
-
-  const filteredWeighings = useMemo(() => {
-    return weighings.filter((w) => {
-      const matchesSearch = (w.animais?.brinco || '')
-        .toLowerCase()
-        .includes(searchTerm.toLowerCase());
-
-      const weight = Number(w.peso || 0);
-      const matchesWeight =
-        filterValues.maxWeight >= 1000 ||
-        (weight >= filterValues.minWeight && weight <= filterValues.maxWeight);
-
-      const gmd = w.gmd || 0;
-      const matchesPerformance =
-        filterValues.performanceLevel === 'all' ||
-        (filterValues.performanceLevel === 'high' && gmd > 1.0) ||
-        (filterValues.performanceLevel === 'medium' && gmd >= 0.5 && gmd <= 1.0) ||
-        (filterValues.performanceLevel === 'low' && gmd < 0.5);
-
-      const matchesDate =
-        (!filterValues.dateStart || new Date(w.data_pesagem ?? '') >= new Date(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || new Date(w.data_pesagem ?? '') <= new Date(filterValues.dateEnd));
-
-      const daysSince =
-        (new Date().getTime() - new Date(w.data_pesagem ?? '').getTime()) / (1000 * 3600 * 24);
-      const matchesDays =
-        !filterValues.daysSinceLastWeighing || daysSince >= filterValues.daysSinceLastWeighing;
-
-      const matchesLot = selectedLotId === 'all' || w.animais?.lote_id === selectedLotId;
-
-      return (
-        matchesSearch &&
-        matchesWeight &&
-        matchesPerformance &&
-        matchesDate &&
-        matchesDays &&
-        matchesLot
-      );
-    });
-  }, [weighings, searchTerm, filterValues, selectedLotId]);
-
-  // Helper: parse de data seguro com timezone (evita deslocamento UTC→local)
+  // Data segura (sem deslocamento UTC→local) + alerta para datas biologicamente impossíveis
   const formatDate = (raw?: string) => {
     if (!raw) {return 'N/A';}
-    // Adiciona T12:00:00 para que o parse não sofra offset de fuso horário
-    const d = new Date(`${raw}T12:00:00`);
-    if (isNaN(d.getTime())) {return 'Data inválida';}
-    // Alerta visual para datas biologicamente impossíveis
+    const d = parseLocalDate(raw);
+    if (!d) {return 'Data inválida';}
     const year = d.getFullYear();
     const isAnomaly = year < 2000 || year > new Date().getFullYear() + 1;
     const formatted = d.toLocaleDateString('pt-BR');
@@ -1049,7 +1144,7 @@ export const WeightManagement: React.FC = () => {
             #{item.animais?.brinco || 'N/A'}
           </span>
           <span className="sub-meta" style={{ color: 'hsl(var(--text-muted))', fontSize: '10px', fontWeight: 600 }}>
-            ID: {item.animal_id?.slice(0, 8).toUpperCase() || item.id?.slice(0, 8).toUpperCase()}
+            {item.animais?.raca || `ID: ${item.animal_id?.slice(0, 8).toUpperCase() || item.id?.slice(0, 8).toUpperCase()}`}
           </span>
         </div>
       ),
@@ -1070,27 +1165,49 @@ export const WeightManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Peso Atual',
-      accessor: (item: any) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', color: 'hsl(var(--text-main))', fontWeight: 800 }}>
-          <Scale size={14} color="hsl(var(--brand))" />
-          <span>{Number(item.peso).toFixed(1)} kg</span>
-        </div>
-      ),
+      header: 'Peso',
+      accessor: (item: any) => {
+        const delta =
+          item.peso_anterior != null ? Number(item.peso) - Number(item.peso_anterior) : null;
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'hsl(var(--text-main))', fontWeight: 800 }}>
+              <Scale size={14} color="hsl(var(--brand))" />
+              <span>{Number(item.peso).toFixed(1)} kg</span>
+            </div>
+            {delta !== null && (
+              <span
+                style={{ fontSize: '10px', fontWeight: 700, color: delta >= 0 ? 'hsl(142 71% 45%)' : 'hsl(0 84% 60%)' }}
+                title={`Pesagem anterior: ${Number(item.peso_anterior).toFixed(1)} kg em ${formatDate(item.data_anterior)}`}
+              >
+                {delta >= 0 ? '+' : ''}{delta.toFixed(1)} kg
+              </span>
+            )}
+          </div>
+        );
+      },
       align: 'center' as const,
     },
     {
-      header: 'GMD Médio Real',
+      header: 'GMD (vs. anterior)',
       accessor: (item: any) => {
-        const {gmd} = item;
-        const hasGmd = gmd !== null && gmd !== undefined && gmd > 0;
+        const gmd = item.gmd as number | null | undefined;
+        const hasGmd = gmd !== null && gmd !== undefined;
+        const level = hasGmd ? gmdLevel(gmd) : null;
         const color = !hasGmd
           ? 'hsl(var(--text-muted))'
-          : gmd >= 0.8 ? 'hsl(142 71% 45%)'
-          : gmd >= 0.4 ? 'hsl(38 92% 50%)'
+          : level === 'high' ? 'hsl(142 71% 45%)'
+          : level === 'medium' ? 'hsl(38 92% 50%)'
           : 'hsl(0 84% 60%)';
         return (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+          <div
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+            title={
+              hasGmd
+                ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${Number(item.peso_anterior).toFixed(1)} kg)`
+                : 'Sem pesagem anterior em dia diferente — o GMD precisa de pelo menos 2 pesagens'
+            }
+          >
             <TrendingUp size={14} color={color} />
             <span style={{ fontWeight: 800, color }}>
               {hasGmd ? `${gmd.toFixed(2)} kg/dia` : '—'}
@@ -1104,38 +1221,34 @@ export const WeightManagement: React.FC = () => {
       header: 'Projeção Abate',
       accessor: (item: any) => {
         const peso = Number(item.peso);
-        const {gmd} = item;
-        // Target por raça do animal (fallback 500 kg quando raça desconhecida)
-        const racaKey = getLotBreedKey(item.animais?.raca);
-        const targetWeight = LOT_SLAUGHTER_TARGET_BREED[racaKey] || LOT_SLAUGHTER_TARGET_BREED.default;
-        const remaining = targetWeight - peso;
+        // Meta por raça E sexo do animal (mesma regra do formulário e do lote)
+        const targetWeight = getSlaughterTarget(item.animais?.raca, item.animais?.sexo);
+        const days = projectDaysToTarget(peso, targetWeight, item.gmd);
+        const title = `Meta de abate: ${targetWeight} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
 
-        // Sem GMD real: não é possível calcular projeção
-        if (!gmd || gmd <= 0) {
+        if (days === 0) {
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span className="status-pill stopped" title="Sem GMD calculado — registre ao menos 2 pesagens">
+              <span className="status-pill success" title={title}>Pronto ✓</span>
+            </div>
+          );
+        }
+        if (days === null) {
+          return (
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <span
+                className="status-pill stopped"
+                title={`${title}. Sem GMD positivo para projetar.`}
+              >
                 Sem GMD
               </span>
             </div>
           );
         }
-
-        // Animal já atingiu ou ultrapassou o peso alvo
-        if (remaining <= 0) {
-          return (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span className="status-pill success">Pronto ✓</span>
-            </div>
-          );
-        }
-
-        const daysToAbate = Math.ceil(remaining / gmd);
-        const pillClass = daysToAbate <= 30 ? 'warning' : 'active';
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span className={`status-pill ${pillClass}`}>
-              ~{daysToAbate} dias
+            <span className={`status-pill ${days <= 30 ? 'warning' : 'active'}`} title={title}>
+              ~{days} dias
             </span>
           </div>
         );
@@ -1146,13 +1259,18 @@ export const WeightManagement: React.FC = () => {
       header: 'Observação',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left', maxWidth: '150px' }}>
-          <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', fontWeight: 500 }} className="truncate">
+          <span
+            style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
+            className="truncate"
+            title={item.observacao || undefined}
+          >
             {item.observacao || '—'}
           </span>
         </div>
       ),
       align: 'left' as const,
     },
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   ], []);
 
   return (
@@ -1174,6 +1292,7 @@ export const WeightManagement: React.FC = () => {
           <button
             className={`icon-btn-secondary ${scaleState.status === 'CONNECTED' ? 'active' : ''}`}
             title={scaleState.status === 'CONNECTED' ? `Balança ${scaleState.brand} conectada` : 'Configurar Balança'}
+            aria-label="Configurar balança"
             onClick={() => setIsScaleModalOpen(true)}
           >
             <Wifi size={20} />
@@ -1244,6 +1363,7 @@ export const WeightManagement: React.FC = () => {
           <select
             value={selectedLotId}
             onChange={(e) => setSelectedLotId(e.target.value)}
+            aria-label="Filtrar por lote"
             style={{
               background: 'transparent',
               border: 'none',
@@ -1273,88 +1393,161 @@ export const WeightManagement: React.FC = () => {
           </select>
         </div>
 
-        <div className="tauze-search-wrapper">
-          <Search size={18} className="s-icon" />
-          <input
-            type="text"
-            className="tauze-search-input"
-            placeholder="Pesquisar por brinco..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+        {activeTab === 'RECENT' && (
+          <div className="tauze-search-wrapper">
+            <Search size={18} className="s-icon" />
+            <input
+              type="text"
+              className="tauze-search-input"
+              placeholder="Pesquisar por brinco..."
+              aria-label="Pesquisar por brinco"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+        )}
 
         <div className="tauze-filter-group">
-          <button
-            className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
-            title="Filtros Avançados"
-            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-          >
-            <Filter size={20} />
-          </button>
-          <div className="export-dropdown-container">
+          {activeTab === 'RECENT' && (
             <button
-              className="icon-btn-secondary"
-              title="Exportar"
-              onClick={() => {
-                const menu = document.getElementById('export-menu-weight');
-                if (menu) {
-                  menu.classList.toggle('active');
-                }
-              }}
+              className={`icon-btn-secondary ${showAdvancedFilters || activeFilterCount > 0 ? 'active' : ''}`}
+              title={activeFilterCount > 0 ? `Filtros avançados (${activeFilterCount} ativos)` : 'Filtros Avançados'}
+              aria-label="Filtros avançados"
+              onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+              style={{ position: 'relative' }}
             >
-              <FileText size={20} />
+              <Filter size={20} />
+              {activeFilterCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-4px',
+                    right: '-4px',
+                    minWidth: '16px',
+                    height: '16px',
+                    borderRadius: '8px',
+                    background: 'hsl(var(--brand))',
+                    color: '#fff',
+                    fontSize: '10px',
+                    fontWeight: 800,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {activeFilterCount}
+                </span>
+              )}
             </button>
-            <div id="export-menu-weight" className="export-menu">
+          )}
+          {activeTab === 'RECENT' && (
+            <div className="export-dropdown-container" ref={exportRef}>
               <button
-                onClick={() => {
-                  handleExport('csv');
-                  document.getElementById('export-menu-weight')?.classList.remove('active');
-                }}
+                className="icon-btn-secondary"
+                title="Exportar (todos os registros do filtro atual)"
+                aria-label="Exportar"
+                aria-haspopup="menu"
+                aria-expanded={exportOpen}
+                disabled={exporting}
+                onClick={() => setExportOpen((v) => !v)}
               >
-                Excel (.CSV)
+                <FileText size={20} />
               </button>
-              <button
-                onClick={() => {
-                  handleExport('excel');
-                  document.getElementById('export-menu-weight')?.classList.remove('active');
-                }}
-              >
-                Excel (.xlsx)
-              </button>
-              <button
-                onClick={() => {
-                  handleExport('pdf');
-                  document.getElementById('export-menu-weight')?.classList.remove('active');
-                }}
-              >
-                PDF
-              </button>
+              <div id="export-menu-weight" className={`export-menu ${exportOpen ? 'active' : ''}`} role="menu">
+                <button role="menuitem" onClick={() => handleExport('csv')}>
+                  Planilha CSV (.csv)
+                </button>
+                <button role="menuitem" onClick={() => handleExport('excel')}>
+                  Excel (.xlsx)
+                </button>
+                <button role="menuitem" onClick={() => handleExport('pdf')}>
+                  PDF
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
-      <WeightFilterModal
-        isOpen={showAdvancedFilters}
-        onClose={() => setShowAdvancedFilters(false)}
-        filters={filterValues}
-        setFilters={setFilterValues}
-      />
+      {activeTab === 'RECENT' && activeFilterCount > 0 && (
+        <div
+          style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '-4px 0 12px', fontSize: '12px', color: 'hsl(var(--text-muted))' }}
+        >
+          <span>
+            {activeFilterCount} filtro{activeFilterCount !== 1 ? 's' : ''} ativo{activeFilterCount !== 1 ? 's' : ''}
+            {filterValues.performanceLevel !== 'all' ? ' (o de GMD vale para a página exibida)' : ''}
+          </span>
+          <button
+            onClick={clearAllFilters}
+            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--brand))', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}
+          >
+            <X size={12} /> Limpar filtros
+          </button>
+        </div>
+      )}
+
+      {activeTab === 'RECENT' && (
+        <WeightFilterModal
+          isOpen={showAdvancedFilters}
+          onClose={() => setShowAdvancedFilters(false)}
+          filters={filterValues}
+          setFilters={setFilterValues}
+        />
+      )}
+
+      {activeTab === 'RECENT' && error && !loading && (
+        <div
+          role="alert"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '14px 18px',
+            marginBottom: '12px',
+            borderRadius: '14px',
+            border: '1px solid hsl(0 84% 60% / 0.4)',
+            background: 'hsl(0 84% 60% / 0.06)',
+            color: 'hsl(var(--text-main))',
+            fontSize: '13px',
+          }}
+        >
+          <AlertTriangle size={18} style={{ color: 'hsl(0 84% 60%)', flexShrink: 0 }} />
+          <span style={{ flex: 1 }}>
+            Não foi possível carregar as pesagens. {String(error)}
+          </span>
+          <button className="glass-btn secondary" onClick={() => refresh()}>
+            <RefreshCw size={14} /> Tentar novamente
+          </button>
+        </div>
+      )}
 
       <div className="management-content">
         {activeTab === 'PERFORMANCE' ? (
-          <LotPerformanceView tenantId={activeTenantId || ''} lotId={selectedLotId} />
+          <LotPerformanceView
+            tenantId={activeTenantId || ''}
+            lotId={selectedLotId}
+            fazendaId={activeFarmId}
+          />
         ) : (
           <ModernTable
             emptyState={
-              <EmptyState
-                title="Nenhuma pesagem registrada"
-                description="Ainda não há pesagens lançadas para esta unidade. Inicie o controle de GMD registrando a primeira pesagem do lote."
-                actionLabel="Nova Pesagem"
-                onAction={handleOpenCreate}
-                icon={Scale}
-              />
+              activeFilterCount > 0 ? (
+                <EmptyState
+                  title="Nenhuma pesagem encontrada"
+                  description="Nenhum registro corresponde aos filtros aplicados. Ajuste ou limpe os filtros para ver mais resultados."
+                  actionLabel="Limpar filtros"
+                  onAction={clearAllFilters}
+                  icon={Search}
+                />
+              ) : (
+                <EmptyState
+                  title="Nenhuma pesagem registrada"
+                  description="Ainda não há pesagens lançadas para esta unidade. Inicie o controle de GMD registrando a primeira pesagem do lote."
+                  actionLabel="Nova Pesagem"
+                  onAction={handleOpenCreate}
+                  icon={Scale}
+                />
+              )
             }
             data={filteredWeighings}
             columns={columns}
@@ -1370,6 +1563,7 @@ export const WeightManagement: React.FC = () => {
                 <button
                   className="action-dot info"
                   title="Histórico"
+                  aria-label="Histórico de pesagens do animal"
                   onClick={() => handleOpenHistory(item)}
                 >
                   <History size={18} />
@@ -1379,6 +1573,7 @@ export const WeightManagement: React.FC = () => {
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
                     title="Editar"
+                    aria-label="Editar pesagem"
                   >
                     <Edit3 size={18} />
                   </button>
@@ -1386,8 +1581,9 @@ export const WeightManagement: React.FC = () => {
                 {can('bovinocultura', 'delete') && (
                   <button
                     className="action-dot delete"
-                    onClick={() => handleDelete(item.id)}
+                    onClick={() => handleDelete(item)}
                     title="Excluir"
+                    aria-label="Excluir pesagem"
                   >
                     <Trash2 size={18} />
                   </button>
@@ -1403,7 +1599,6 @@ export const WeightManagement: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
         initialData={selectedWeight}
-        loading={isSubmitting}
       />
 
       <HistoryModal
@@ -1423,9 +1618,11 @@ export const WeightManagement: React.FC = () => {
       <BatchWeightModal
         isOpen={isBatchModalOpen}
         onClose={() => setIsBatchModalOpen(false)}
-        onSaveSuccess={refresh}
+        onSaveSuccess={() => {
+          invalidatePesagens();
+          refresh();
+        }}
       />
     </div>
   );
 };
-

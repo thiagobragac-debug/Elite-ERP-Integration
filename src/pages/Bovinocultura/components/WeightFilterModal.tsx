@@ -13,6 +13,7 @@ import {
 import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { DateInput } from '../../../components/Form/DateInput';
+import { GMD_THRESHOLDS } from '../../../utils/zootecnia';
 
 interface WeightFilterModalProps {
   isOpen: boolean;
@@ -31,18 +32,22 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
     return null;
   }
 
+  // Limiares únicos (utils/zootecnia): alto ≥ 0,8 · médio 0,4–0,8 · baixo < 0,4 kg/dia
   const performanceLevels = [
-    { id: 'high', label: 'Alto Ganho (> 1.0kg)', color: '#10b981' },
-    { id: 'medium', label: 'Médio (0.5 - 1.0kg)', color: '#f59e0b' },
-    { id: 'low', label: 'Baixo Ganho (< 0.5kg)', color: '#ef4444' },
+    { id: 'all', label: 'Todos os níveis', color: '#64748b' },
+    { id: 'high', label: `Alto ganho (≥ ${GMD_THRESHOLDS.high.toFixed(1)} kg/dia)`, color: '#10b981' },
+    {
+      id: 'medium',
+      label: `Médio (${GMD_THRESHOLDS.medium.toFixed(1)} – ${GMD_THRESHOLDS.high.toFixed(1)} kg/dia)`,
+      color: '#f59e0b',
+    },
+    { id: 'low', label: `Baixo ganho (< ${GMD_THRESHOLDS.medium.toFixed(1)} kg/dia)`, color: '#ef4444' },
   ];
 
   const handleClear = () => {
     setFilters({
       minWeight: 0,
       maxWeight: 1000,
-      minGMD: 0,
-      maxGMD: 2,
       dateStart: '',
       dateEnd: '',
       performanceLevel: 'all',
@@ -108,6 +113,9 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
             <label className="tauze-filter-label">
               Nível de Performance (GMD) <TrendingUp size={14} />
             </label>
+            <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', margin: '0 0 8px' }}>
+              O GMD é calculado após a busca; este filtro refina os registros da página exibida.
+            </p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '8px' }}>
               {performanceLevels.map((level) => (
                 <button
@@ -140,7 +148,7 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Faixa de Peso (@ ou kg) <Target size={14} />
+              Faixa de Peso (kg) <Target size={14} />
             </label>
             <div
               className="integrity-slider-container"
@@ -216,7 +224,7 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
                   }}
                 >
                   <span style={{ fontSize: '18px', fontWeight: 900, color: '#3b82f6' }}>
-                    {filters.maxWeight} kg
+                    {filters.maxWeight >= 1000 ? 'Sem limite' : `${filters.maxWeight} kg`}
                   </span>
                 </div>
                 <input
@@ -277,10 +285,12 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
                 }}
               >
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#1e293b' }}>
-                  Dias sem pesar
+                  Animais sem pesagem há
                 </span>
                 <span style={{ fontSize: '14px', fontWeight: 900, color: '#ef4444' }}>
-                  {filters.daysSinceLastWeighing}+ dias
+                  {filters.daysSinceLastWeighing > 0
+                    ? `${filters.daysSinceLastWeighing}+ dias`
+                    : 'Desligado'}
                 </span>
               </div>
               <input

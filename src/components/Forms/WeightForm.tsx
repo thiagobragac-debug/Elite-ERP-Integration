@@ -28,11 +28,27 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../components/Form/DateInput';
+import { fetchAllRows } from '../../utils/supabasePaging';
+import {
+  FILTRO_ANIMAL_PESAVEL,
+  arrobasCarcaca,
+  classifyVariation,
+  computeGmd,
+  daysBetween,
+  getCarcassYield,
+  getSlaughterTarget,
+  getWeightLimits,
+  gmdLevel,
+  isGmdImplausivel,
+  parseLocalDate,
+  projectDaysToTarget,
+} from '../../utils/zootecnia';
 
 interface WeightFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  /** Deve REJEITAR (throw) quando o salvamento falhar, para o painel não fechar nem apagar o rascunho. */
+  onSubmit: (data: any) => void | Promise<unknown>;
   initialData?: any;
   loading?: boolean;
   actionId?: number;
@@ -47,63 +63,6 @@ const eccLabels: Record<number, { label: string; color: string; bg: string }> = 
   5: { label: 'Gordo', color: 'hsl(210 100% 50%)', bg: 'hsl(210 100% 50% / 0.1)' },
 };
 
-// ── Lookup tables por raça ──────────────────────────────────────────────────
-// Target de abate (peso vivo em kg): diferente por raça e sexo
-const SLAUGHTER_TARGET_BY_BREED: Record<string, { macho: number; femea: number }> = {
-  nelore:     { macho: 480, femea: 420 },
-  brangus:    { macho: 510, femea: 450 },
-  angus:      { macho: 520, femea: 460 },
-  brahman:    { macho: 500, femea: 430 },
-  simental:   { macho: 540, femea: 470 },
-  limousin:   { macho: 530, femea: 460 },
-  hereford:   { macho: 510, femea: 450 },
-  gir:        { macho: 470, femea: 400 },
-  guzera:     { macho: 480, femea: 410 },
-  girolando:  { macho: 450, femea: 380 },
-  default:    { macho: 500, femea: 440 },
-};
-
-// Rendimento de carcaça estimado por raça (%)
-const CARCASS_YIELD_BY_BREED: Record<string, number> = {
-  nelore: 50,
-  brangus: 54,
-  angus: 58,
-  brahman: 50,
-  simental: 56,
-  limousin: 57,
-  hereford: 55,
-  gir: 49,
-  guzera: 50,
-  girolando: 48,
-  default: 52,
-};
-
-/** Retorna o target de abate em kg com base na raça e sexo do animal. */
-const getSlaughterTarget = (raca?: string, sexo?: string): number => {
-  const key = (raca || '').toLowerCase().replace(/[^a-z]/g, '');
-  const lookup = SLAUGHTER_TARGET_BY_BREED[key] ?? SLAUGHTER_TARGET_BY_BREED['default'];
-  const isFemea = sexo === 'FEMEA' || sexo === 'F' || sexo === 'f';
-  return isFemea ? lookup.femea : lookup.macho;
-};
-
-/** Retorna o rendimento de carcaça estimado (%) com base na raça. */
-const getCarcassYield = (raca?: string): number => {
-  const key = (raca || '').toLowerCase().replace(/[^a-z]/g, '');
-  return CARCASS_YIELD_BY_BREED[key] ?? CARCASS_YIELD_BY_BREED['default'];
-};
-
-// ── Limites de peso por categoria ──────────────────────────────────────────
-const WEIGHT_LIMITS: Record<string, { min: number; max: number }> = {
-  BEZERRO:    { min: 20,  max: 300 },
-  BEZERRA:    { min: 20,  max: 280 },
-  GARROTE:    { min: 80,  max: 480 },
-  NOVILHA:    { min: 80,  max: 420 },
-  NOVILHO:    { min: 150, max: 550 },
-  TOURO:      { min: 200, max: 900 },
-  VACA:       { min: 200, max: 750 },
-  BOI:        { min: 200, max: 900 },
-  default:    { min: 20,  max: 900 },
-};
 
 // #4 — simple sparkline SVG
 const SparklineChart = ({ weightHistory }: { weightHistory: any[] }) => {
@@ -196,7 +155,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       animal_id: '',
       data_pesagem: getTodayStr(),
       peso: '',
-      ecc: null,
+      ecc: null as number | null,
       observacao: '',
     },
     isOpen,
@@ -248,23 +207,28 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         return;
       }
       setAnimalsLoading(true);
-      let query = supabase
-        .from('animais')
-        .select('id, brinco, peso_inicial, created_at, raca, categoria, sexo, data_nascimento')
-        .eq('tenant_id', activeTenantId)
-        .neq('status', 'vendido')
-        .neq('status', 'morto')
-        .neq('status', 'ARQUIVADO')
-        .order('brinco', { ascending: true });
-      if (!isGlobalMode && activeFarm?.id) {
-        query = query.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
-      }
-      const { data, error } = await query;
-      if (error) {
-        toast.error(`Erro ao carregar animais: ${error.message}`);
+      // Só animais que ainda podem ser pesados (status do banco é MAIÚSCULO; NULL é aceito).
+      // Paginado: o Supabase corta em 1.000 linhas e rebanhos maiores perdiam animais.
+      let data: any[] = [];
+      try {
+        data = await fetchAllRows<any>((from, to) => {
+          let q = supabase
+            .from('animais')
+            .select('id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento')
+            .eq('tenant_id', activeTenantId)
+            .or(FILTRO_ANIMAL_PESAVEL)
+            .order('brinco', { ascending: true })
+            .order('id', { ascending: true });
+          if (!isGlobalMode && activeFarm?.id) {
+            q = q.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
+          }
+          return q.range(from, to) as any;
+        });
+      } catch (e: any) {
+        toast.error(`Erro ao carregar animais: ${e.message}`);
         return;
       }
-      setAnimals(data ?? []);
+      setAnimals(data);
       if (data && formData.animal_id) {
         const animal = data.find((a) => a.id === formData.animal_id);
         if (animal) {
@@ -317,12 +281,16 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     }
   };
 
-  const fetchLastWeight = async (animalId: string) => {
+  const fetchLastWeight = async (animalId: string, excludeId?: string) => {
     try {
-      const { data } = await supabase
+      let query = supabase
         .from('pesagens')
         .select('*').eq('tenant_id', activeTenantId)
-        .eq('animal_id', animalId)
+        .eq('animal_id', animalId);
+      if (excludeId) {
+        query = query.neq('id', excludeId);
+      }
+      const { data } = await query
         .order('data_pesagem', { ascending: false })
         .limit(5);
 
@@ -362,12 +330,30 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       ecc: initialData.ecc ?? null,
       observacao: initialData.observacao || '',
     });
-    if (initialData.animal_id && animals.length > 0) {
+    if (initialData.animal_id) {
       const animal = animals.find((a) => a.id === initialData.animal_id);
       if (animal) {
         setSearchQuery(animal.brinco);
         setAnimalSelected(animal);
+      } else if (animals.length > 0 || !animalsLoading) {
+        // A lista só traz animais ainda pesáveis (ativos da fazenda atual): a pesagem de um
+        // animal vendido/abatido/de outra fazenda ficava com o animal em branco na edição.
+        supabase
+          .from('animais')
+          .select('*')
+          .eq('id', initialData.animal_id)
+          .eq('tenant_id', activeTenantId)
+          .maybeSingle()
+          .then(({ data: animalDireto }: { data: any }) => {
+            if (animalDireto) {
+              setSearchQuery(animalDireto.brinco);
+              setAnimalSelected(animalDireto);
+            }
+          });
       }
+      // Sem isso, minDate/lastWeighing ficavam null em modo edição e a
+      // trava de "data não pode ser anterior à última pesagem" ficava inerte.
+      fetchLastWeight(initialData.animal_id, initialData.id);
     }
   }, [initialData, isOpen, animals, actionId]);
 
@@ -382,6 +368,20 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         const form = document.getElementById('weight-form-el') as HTMLFormElement;
         if (form) {
           form.requestSubmit();
+        }
+        return;
+      }
+      // Shift+Enter = "Salvar e Próximo" (anunciado no botão). No campo de
+      // observações o Shift+Enter continua sendo quebra de linha.
+      if (e.shiftKey && !e.ctrlKey && e.key === 'Enter') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'TEXTAREA') {
+          return;
+        }
+        const btn = document.getElementById('weight-save-next-btn') as HTMLButtonElement | null;
+        if (btn && !btn.disabled) {
+          e.preventDefault();
+          btn.click();
         }
       }
     };
@@ -438,9 +438,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
     // Validação 3: limites de peso por categoria
     const pesoNum = Number(formData.peso);
-    const categoria = (animalSelected?.categoria || 'default').toUpperCase();
-    const limits = WEIGHT_LIMITS[categoria] ?? WEIGHT_LIMITS['default'];
-    if (pesoNum < limits.min || pesoNum > limits.max) {
+    const limits = getWeightLimits(animalSelected?.categoria);
+    if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
         `⚠️ Peso ${pesoNum} kg fora do intervalo esperado para esta categoria (${limits.min}–${limits.max} kg). Verifique o valor.`
       );
@@ -472,7 +471,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <span style={{ fontWeight: 700, fontSize: '13px' }}>
                 Já existe uma pesagem para este animal em{' '}
-                {new Date(formData.data_pesagem).toLocaleDateString('pt-BR')}.
+                {parseLocalDate(formData.data_pesagem)?.toLocaleDateString('pt-BR') ?? formData.data_pesagem}.
               </span>
               <span style={{ fontSize: '12px', color: '#94a3b8' }}>
                 Deseja substituir o registro existente?
@@ -492,8 +491,18 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                         if (existingRows && existingRows[0]) {
                           const existingId = existingRows[0].id;
                           setLoading(true);
-                          onSubmit({ ...formData, _replaceId: existingId })
-                            .then(() => { clearDraft(); resetForm(saveAndNext); })
+                          // O pai atualiza o registro existente (_replaceId). Se falhar, o
+                          // painel permanece aberto e o rascunho é preservado.
+                          Promise.resolve(onSubmit({ ...formData, _replaceId: existingId }))
+                            .then(() => {
+                              clearDraft();
+                              fetchTodayCount();
+                              resetForm(saveAndNext);
+                              if (!saveAndNext) onClose();
+                            })
+                            .catch(() => {
+                              /* erro já exibido pelo pai; mantém o painel aberto */
+                            })
                             .finally(() => setLoading(false));
                         }
                       });
@@ -545,18 +554,22 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     setLoading(true);
     try {
       await onSubmit(formData);
-      clearDraft();
-      // Atualiza o session history após salvar
-      fetchTodayCount();
-      if (saveAndNext) {
-        resetForm(true); // mantém a data
-      } else {
-        resetForm();
-        onClose();
-      }
-    } finally {
+    } catch {
+      // O pai já exibiu o erro (toast). Mantém o painel aberto e o rascunho intacto
+      // para o usuário corrigir/tentar de novo, sem perder a digitação.
       setLoading(false);
+      return;
     }
+    clearDraft();
+    // Atualiza o session history após salvar
+    fetchTodayCount();
+    if (saveAndNext) {
+      resetForm(true); // mantém a data
+    } else {
+      resetForm();
+      onClose();
+    }
+    setLoading(false);
   };
 
   /** Handler específico do botão "Salvar e Próximo" */
@@ -579,38 +592,35 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const hasWeight = !!formData.peso && !isNaN(newWeightVal) && newWeightVal > 0;
   const diff = hasWeight ? newWeightVal - lastWeightVal : 0;
   const percentChange = hasWeight && lastWeightVal > 0 ? (diff / lastWeightVal) * 100 : 0;
-  const isTypoWarning = hasWeight && Math.abs(percentChange) > 30;
-  const isMildWarning = hasWeight && Math.abs(percentChange) > 15 && Math.abs(percentChange) <= 30;
+  // Limiares únicos (utils/zootecnia): >15% alerta, >30% exige confirmação
+  const variationLevel = hasWeight && lastWeightVal > 0 ? classifyVariation(percentChange) : 'ok';
+  const isTypoWarning = variationLevel === 'confirm';
+  const isMildWarning = variationLevel === 'warn';
 
-  // Arrobas: peso vivo / 30 (convenção de mercado brasileiro)
+  // Meta, rendimento e arrobas vêm do módulo zootécnico compartilhado
   const slaughterTarget = getSlaughterTarget(animalSelected?.raca, animalSelected?.sexo);
   const carcassYield = getCarcassYield(animalSelected?.raca);
   const isSlaughterTargetReached = hasWeight && newWeightVal >= slaughterTarget;
-  // Arrobas de peso vivo: pesoVivo / 30
+  // Arrobas de peso vivo (informativo): pesoVivo / 30
   const arrobasVivo = hasWeight ? newWeightVal / 30 : 0;
-  // Arrobas de carcaça (para negócio): pesoVivo * (rendimento%) / 15
-  const arrobasCarcaca = hasWeight ? (newWeightVal * (carcassYield / 100)) / 15 : 0;
+  // Arrobas de carcaça (base de negócio): pesoVivo × rendimento% / 15
+  const arrobasCarcacaVal = hasWeight ? arrobasCarcaca(newWeightVal, carcassYield) : 0;
 
   const lastDateStr = lastWeighing?.data_pesagem || lastWeighing?.created_at;
-  const lastDateObj = lastDateStr ? new Date(lastDateStr) : null;
-  const currDateObj = new Date(formData.data_pesagem);
+  const currDateObj = parseLocalDate(formData.data_pesagem) ?? new Date();
 
-  let gmd = 0;
-  if (hasWeight && lastDateObj && !isNaN(lastDateObj.getTime()) && !isNaN(currDateObj.getTime())) {
-    const dDays = Math.max(
-      1,
-      Math.ceil((currDateObj.getTime() - lastDateObj.getTime()) / (1000 * 60 * 60 * 24))
-    );
-    gmd = diff / dDays;
-  }
+  // GMD só existe com pesagem anterior em dia DIFERENTE (mesmo dia => sem GMD)
+  const gmdRaw = hasWeight
+    ? computeGmd(newWeightVal, formData.data_pesagem, lastWeightVal || null, lastDateStr)
+    : null;
+  const gmd = gmdRaw ?? 0;
 
   let daysToSlaughter = 0;
   let slaughterDateStr = '';
   if (hasWeight && !isSlaughterTargetReached && gmd > 0.1) {
-    const weightNeeded = slaughterTarget - newWeightVal;
-    daysToSlaughter = Math.ceil(weightNeeded / gmd);
+    daysToSlaughter = projectDaysToTarget(newWeightVal, slaughterTarget, gmd) ?? 0;
 
-    if (daysToSlaughter < 1000) {
+    if (daysToSlaughter > 0 && daysToSlaughter < 1000) {
       const predDate = new Date(currDateObj);
       predDate.setDate(predDate.getDate() + daysToSlaughter);
       slaughterDateStr = predDate.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
@@ -654,7 +664,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       size="large"
       subtitle={
         initialData
-          ? `Editando pesagem de ${new Date(initialData.data_pesagem || '').toLocaleDateString('pt-BR')} — Animal #${initialData.animais?.brinco ?? ''}`
+          ? `Editando pesagem de ${parseLocalDate(initialData.data_pesagem)?.toLocaleDateString('pt-BR') ?? '—'} — Animal #${initialData.animais?.brinco ?? animalSelected?.brinco ?? ''}`
           : todayCount > 0
             ? `Registre o peso individual de um animal — ${todayCount} pesagem${todayCount !== 1 ? 's' : ''} hoje`
             : 'Registre o peso individual de um animal.'
@@ -671,6 +681,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
           {!initialData && (
             <button
               type="button"
+              id="weight-save-next-btn"
               className="btn-save-next"
               onClick={handleSaveAndNext}
               disabled={loading}
@@ -1246,15 +1257,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   if (!lastDateStr) {
                     return '--';
                   }
-                  const lastDate = new Date(lastDateStr);
-                  const currDate = new Date(formData.data_pesagem);
-                  if (isNaN(lastDate.getTime()) || isNaN(currDate.getTime())) {
+                  const diffRaw = daysBetween(lastDateStr, formData.data_pesagem);
+                  if (diffRaw == null) {
                     return '--';
                   }
-                  const diffDays = Math.max(
-                    0,
-                    Math.ceil((currDate.getTime() - lastDate.getTime()) / (1000 * 60 * 60 * 24))
-                  );
+                  const diffDays = Math.max(0, diffRaw);
                   return `${diffDays} ${diffDays === 1 ? 'dia' : 'dias'}`;
                 })()}
               </span>
@@ -1297,7 +1304,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   {lastWeighing.isInitial
                     ? 'Peso Inicial'
                     : lastWeighing.data_pesagem
-                      ? new Date(lastWeighing.data_pesagem).toLocaleDateString('pt-BR')
+                      ? (parseLocalDate(lastWeighing.data_pesagem)?.toLocaleDateString('pt-BR') ?? 'Sem data')
                       : 'Sem data'}
                 </span>
                 {/* #4 — sparkline */}
@@ -1421,7 +1428,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                 </span>
                 {hasWeight ? (
                   (() => {
-                    if (!lastDateStr || isNaN(lastDateObj?.getTime() || NaN)) {
+                    if (gmdRaw === null) {
+                      // Sem pesagem anterior, ou anterior no MESMO dia (ou posterior): não há GMD.
+                      const sameDay = !!lastDateStr && lastWeightVal > 0 && (computeGmd(1, formData.data_pesagem, 1, lastDateStr) === null) && !!parseLocalDate(lastDateStr);
                       return (
                         <>
                           <span
@@ -1440,7 +1449,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                             className="p-meta"
                             style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}
                           >
-                            Sem data anterior
+                            {sameDay ? 'Mesmo dia da pesagem anterior' : 'Sem data anterior'}
                           </span>
                         </>
                       );
@@ -1459,7 +1468,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     let badgeColor = 'hsl(38 92% 50%)',
                       badgeBg = 'hsl(38 92% 50% / 0.1)',
                       rating = 'Regular';
-                    if (gmd >= 0.8) {
+                    if (isGmdImplausivel(gmd)) {
+                      badgeColor = 'hsl(0 84% 60%)';
+                      badgeBg = 'hsl(0 84% 60% / 0.1)';
+                      rating = 'Improvável — confira peso/data';
+                    } else if (gmdLevel(gmd) === 'high') {
                       badgeColor = 'hsl(142 71% 45%)';
                       badgeBg = 'hsl(142 71% 45% / 0.1)';
                       rating = 'Excelente';
@@ -1467,7 +1480,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       badgeColor = 'hsl(0 84% 60%)';
                       badgeBg = 'hsl(0 84% 60% / 0.1)';
                       rating = 'Perda Crítica';
-                    } else if (gmd < 0.3) {
+                    } else if (gmdLevel(gmd) === 'low') {
                       badgeColor = 'hsl(38 92% 50%)';
                       badgeBg = 'hsl(38 92% 50% / 0.1)';
                       rating = 'Baixo Ganho';
