@@ -384,7 +384,7 @@ export const ConfinementManagement: React.FC = () => {
     try {
       const { data: animais, error: errAnimais } = await supabase
         .from('animais')
-        .select('id')
+        .select('id, peso_atual')
         .eq('tenant_id', activeTenantId)
         .eq('lote_id', data.lote_id)
         .is('deleted_at', null);
@@ -395,6 +395,22 @@ export const ConfinementManagement: React.FC = () => {
       if (ids.length === 0) {
         return resultado;
       }
+      // O peso informado é a MÉDIA do lote. Cada animal recebe o peso proporcional ao seu
+      // último peso conhecido (mantém as diferenças entre eles e a média informada); sem
+      // peso anterior, recebe a própria média.
+      const pesosAnteriores = (animais ?? [])
+        .map((a: any) => Number(a.peso_atual))
+        .filter((p: number) => p > 0);
+      const mediaAnterior = pesosAnteriores.length
+        ? pesosAnteriores.reduce((s: number, p: number) => s + p, 0) / pesosAnteriores.length
+        : 0;
+      const pesoDoAnimal = (a: any) => {
+        const anterior = Number(a.peso_atual);
+        if (!(mediaAnterior > 0) || !(anterior > 0)) {
+          return data.peso_final;
+        }
+        return Math.min(1500, Number(((anterior * data.peso_final) / mediaAnterior).toFixed(1)));
+      };
       // Animal que já tem pesagem nesse dia fica como está (índice único tenant+animal+data).
       const { data: jaPesados } = await supabase
         .from('pesagens')
@@ -404,15 +420,15 @@ export const ConfinementManagement: React.FC = () => {
         .in('animal_id', ids)
         .is('deleted_at', null);
       const pulados = new Set((jaPesados ?? []).map((p: any) => p.animal_id));
-      const linhas = ids
-        .filter((id: string) => !pulados.has(id))
-        .map((id: string) => ({
+      const linhas = (animais ?? [])
+        .filter((a: any) => !pulados.has(a.id))
+        .map((a: any) => ({
           tenant_id: activeTenantId,
           fazenda_id: activeFarm?.id || null,
-          animal_id: id,
-          peso: data.peso_final,
+          animal_id: a.id,
+          peso: pesoDoAnimal(a),
           data_pesagem: data.data_fim,
-          observacao: 'Saída do confinamento (peso médio do lote)',
+          observacao: 'Saída do confinamento (estimado a partir do peso médio do lote)',
         }));
       if (linhas.length > 0) {
         const { error: errIns } = await supabase.from('pesagens').insert(linhas);
@@ -1015,7 +1031,12 @@ export const ConfinementManagement: React.FC = () => {
             columns={tableColumns}
             loading={loading}
             hideHeader={true}
-            totalCount={totalCount}
+            // Com aba/busca/filtro ativos o total do servidor não vale para as linhas exibidas.
+            totalCount={
+              filteredConfinements.length === confinements.length
+                ? totalCount
+                : filteredConfinements.length
+            }
             currentPage={page}
             onPageChange={setPage}
             itemsPerPage={pageSize}

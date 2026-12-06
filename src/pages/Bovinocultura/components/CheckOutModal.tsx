@@ -637,9 +637,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 >
                   <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                   <p>
-                    Ao confirmar, o ciclo do curral será encerrado e ele ficará disponível para um
-                    novo ciclo. O lote e os animais não são alterados: movimente-os à parte, se for
-                    o caso.
+                    Ao confirmar, o ciclo do curral será encerrado, ele ficará disponível para um
+                    novo ciclo e o peso de saída será registrado como pesagem dos animais do lote.
+                    O lote em si não é alterado.
                   </p>
                 </div>
               </div>
