@@ -87,6 +87,8 @@ const friendlyFeedError = (err: any): string => {
 export const NutritionManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
+  // Lançar trato baixa estoque e Nova dieta grava formulação: exigem escrita (igual a Sanidade/Confinamento).
+  const podeEscrever = can('bovinocultura', 'write');
   const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
     useFarmFilter();
   const queryClient = useQueryClient();
@@ -785,14 +787,18 @@ export const NutritionManagement: React.FC = () => {
             SIMULADOR
           </button>
 
-          <button className="glass-btn secondary" onClick={() => setIsFeedModalOpen(true)}>
-            <Wheat size={18} />
-            LANÇAR TRATO
-          </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVA DIETA
-          </button>
+          {podeEscrever && (
+            <button className="glass-btn secondary" onClick={() => setIsFeedModalOpen(true)}>
+              <Wheat size={18} />
+              LANÇAR TRATO
+            </button>
+          )}
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVA DIETA
+            </button>
+          )}
         </div>
       </header>
 
@@ -903,8 +909,8 @@ export const NutritionManagement: React.FC = () => {
               <EmptyState
                 title="Nenhuma dieta formulada"
                 description="Não há formulações registradas para esta unidade."
-                actionLabel="Nova Dieta"
-                onAction={handleOpenCreate}
+                actionLabel={podeEscrever ? 'Nova Dieta' : undefined}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Utensils}
               />
             }
@@ -977,8 +983,8 @@ export const NutritionManagement: React.FC = () => {
                     ? `Erro ao consultar o histórico: ${(tratosError as any)?.message || 'tente novamente.'}`
                     : 'Você ainda não possui histórico de tratos e consumos para esta unidade.'
                 }
-                actionLabel="Lançar Trato"
-                onAction={() => setIsFeedModalOpen(true)}
+                actionLabel={podeEscrever ? 'Lançar Trato' : undefined}
+                onAction={podeEscrever ? () => setIsFeedModalOpen(true) : undefined}
                 icon={Wheat}
               />
             }
