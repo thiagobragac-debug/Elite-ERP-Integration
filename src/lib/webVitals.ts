@@ -13,7 +13,7 @@
  */
 
 import { onCLS, onINP, onLCP, onFCP, onTTFB, type Metric } from 'web-vitals';
-import * as Sentry from '@sentry/react';
+import { loadSentry, isSentryEnabled } from './sentry';
 
 interface AnalyticsEvent {
   name: string;
@@ -40,26 +40,26 @@ function getCurrentRoute(): string {
 function getPageName(pathname: string): string {
   // Remove leading/trailing slashes and split by /
   const parts = pathname.replace(/^\/|\/$/g, '').split('/');
-  
+
   if (parts.length === 0 || parts[0] === '') {
     return 'Dashboard';
   }
-  
+
   // Capitalize first part as page name
   const pageName = parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
-  
+
   // Add subpage if exists
   if (parts.length > 1 && parts[1]) {
     return `${pageName} - ${parts[1].charAt(0).toUpperCase() + parts[1].slice(1)}`;
   }
-  
+
   return pageName;
 }
 
 function sendToAnalytics(metric: Metric) {
   // Determinar rating baseado nos thresholds do Google
   const rating = getRating(metric);
-  
+
   // Get current route/page context (Requirements 17.1, 17.2)
   const route = getCurrentRoute();
   const page = getPageName(route);
@@ -71,7 +71,7 @@ function sendToAnalytics(metric: Metric) {
     id: metric.id,
     navigationType: metric.navigationType,
     route, // Include route context (Requirement 17.2)
-    page,  // Include page context (Requirement 17.2)
+    page, // Include page context (Requirement 17.2)
   };
 
   // Alert on poor Web Vitals thresholds (Requirement 17.4)
@@ -96,8 +96,8 @@ function sendToAnalytics(metric: Metric) {
       event_label: event.id,
       metric_rating: event.rating,
       metric_name: metric.name, // Include metric name (Requirement 17.2)
-      page_route: event.route,  // Include route context (Requirement 17.2)
-      page_name: event.page,    // Include page context (Requirement 17.2)
+      page_route: event.route, // Include route context (Requirement 17.2)
+      page_name: event.page, // Include page context (Requirement 17.2)
       non_interaction: true,
     });
   }
@@ -105,12 +105,12 @@ function sendToAnalytics(metric: Metric) {
   // Enviar para PostHog (se configurado)
   if (window.posthog) {
     window.posthog.capture('web_vital', {
-      metric_name: metric.name,  // Include metric name (Requirement 17.2)
+      metric_name: metric.name, // Include metric name (Requirement 17.2)
       value: event.value,
       rating: event.rating,
       navigation_type: event.navigationType,
-      route: event.route,        // Include route context (Requirement 17.2)
-      page: event.page,          // Include page context (Requirement 17.2)
+      route: event.route, // Include route context (Requirement 17.2)
+      page: event.page, // Include page context (Requirement 17.2)
     });
   }
 
@@ -130,12 +130,12 @@ function sendToAnalytics(metric: Metric) {
 /**
  * Alert on poor Web Vitals thresholds (Requirement 17.4)
  * Logs warnings and sends alerts to monitoring services for metrics exceeding thresholds
- * 
+ *
  * Thresholds:
  * - LCP > 2.5s (2500ms)
  * - INP > 200ms (replaces FID)
  * - CLS > 0.1
- * 
+ *
  * @param metric - Web Vitals metric object
  * @param rating - Metric rating (good, needs-improvement, poor)
  * @param route - Current route/page
@@ -152,10 +152,10 @@ function alertOnPoorMetrics(
 
   // Alert thresholds (Requirement 17.4)
   // Alert when metrics exceed "good" thresholds, not just when "poor"
-  const shouldAlert = 
-    (metricName === 'LCP' && metricValue > 2500) ||  // LCP > 2.5s
-    (metricName === 'INP' && metricValue > 200) ||   // INP > 200ms (replaces FID)
-    (metricName === 'CLS' && metric.value > 0.1);    // CLS > 0.1
+  const shouldAlert =
+    (metricName === 'LCP' && metricValue > 2500) || // LCP > 2.5s
+    (metricName === 'INP' && metricValue > 200) || // INP > 200ms (replaces FID)
+    (metricName === 'CLS' && metric.value > 0.1); // CLS > 0.1
 
   if (!shouldAlert) {
     return;
@@ -165,7 +165,7 @@ function alertOnPoorMetrics(
   const warningMessage = `[Web Vitals] POOR ${metricName}: ${
     metricName === 'CLS' ? metric.value.toFixed(3) : `${metricValue}ms`
   } on ${page} (${route})`;
-  
+
   console.warn(warningMessage, {
     metric: metricName,
     value: metricValue,
@@ -178,34 +178,36 @@ function alertOnPoorMetrics(
   });
 
   // Send alert to Sentry for poor metrics (Requirement 17.4)
-  if (import.meta.env.PROD && typeof Sentry !== 'undefined') {
-    try {
-      Sentry.captureMessage(warningMessage, {
-        level: 'warning',
-        tags: {
-          metric_name: metricName,
-          metric_rating: rating,
-          page_route: route,
-          page_name: page,
-          web_vitals: 'poor_performance',
-        },
-        contexts: {
-          web_vitals: {
-            metric: metricName,
-            value: metricValue,
-            rating,
-            threshold: getThreshold(metricName),
-            navigation_type: metric.navigationType,
+  if (import.meta.env.PROD && isSentryEnabled()) {
+    loadSentry()
+      .then((Sentry) => {
+        Sentry.captureMessage(warningMessage, {
+          level: 'warning',
+          tags: {
+            metric_name: metricName,
+            metric_rating: rating,
+            page_route: route,
+            page_name: page,
+            web_vitals: 'poor_performance',
           },
-          page: {
-            route,
-            name: page,
+          contexts: {
+            web_vitals: {
+              metric: metricName,
+              value: metricValue,
+              rating,
+              threshold: getThreshold(metricName),
+              navigation_type: metric.navigationType,
+            },
+            page: {
+              route,
+              name: page,
+            },
           },
-        },
+        });
+      })
+      .catch(() => {
+        // Fail silently if Sentry is not available
       });
-    } catch (error) {
-      // Fail silently if Sentry is not available
-    }
   }
 
   // Send alert to PostHog analytics (Requirement 17.4)

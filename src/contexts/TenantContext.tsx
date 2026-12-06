@@ -28,12 +28,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { setUserContext, setTenantContext } from '../lib/sentry';
 import { identifyUser } from '../lib/analytics';
-import {
-  type UserProfile,
-  type Tenant,
-  type Company,
-  type Farm,
-} from '../types/tenant';
+import { type UserProfile, type Tenant, type Company, type Farm } from '../types/tenant';
 
 // ─── Context Types ────────────────────────────────────────────────────────────
 
@@ -68,9 +63,7 @@ interface TenantProfileContextType {
 
 /** Tipo completo retrocompatível — union dos 3 contextos */
 export interface TenantContextType
-  extends TenantCoreContextType,
-    TenantFarmContextType,
-    TenantProfileContextType {}
+  extends TenantCoreContextType, TenantFarmContextType, TenantProfileContextType {}
 
 // ─── Contexts ─────────────────────────────────────────────────────────────────
 
@@ -112,9 +105,11 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     if (!tenant || !tenant.created_at || !tenant.plan) {
       return { isTrialExpired: false, trialDaysLeft: null };
     }
-    
+
     // Verifica se o plano é o Trial (Porteira Aberta)
-    const isTrial = (tenant.plano as string)?.toLowerCase().includes('trial') || (tenant.plano as string)?.toLowerCase().includes('porteira');
+    const isTrial =
+      (tenant.plano as string)?.toLowerCase().includes('trial') ||
+      (tenant.plano as string)?.toLowerCase().includes('porteira');
     if (!isTrial) {
       return { isTrialExpired: false, trialDaysLeft: null };
     }
@@ -123,7 +118,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const currentDate = new Date();
     const diffTime = Math.abs(currentDate.getTime() - createdDate.getTime());
     const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-    
+
     const daysLeft = Math.max(0, 14 - diffDays);
     const isExpired = diffDays >= 14;
 
@@ -155,20 +150,28 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // ── Data fetching ──────────────────────────────────────────────────────────
   const fetchData = useCallback(
     async (signal?: AbortSignal) => {
-      if (!user) return;
+      if (!user) {
+        return;
+      }
       setLoading(true);
 
       const impersonateId = localStorage.getItem('saas_impersonate_tenant_id');
 
-      if (signal?.aborted) return;
+      if (signal?.aborted) {
+        return;
+      }
 
       const { data: profileData } = await supabase
         .from('profiles')
-        .select('id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, perfis_usuario(permissoes)')
+        .select(
+          'id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, perfis_usuario(permissoes)'
+        )
         .eq('id', user.id)
         .single();
 
-      if (signal?.aborted) return;
+      if (signal?.aborted) {
+        return;
+      }
 
       const finalProfile = profileData as unknown as UserProfile | null;
 
@@ -196,7 +199,9 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
       let { data: tenantData } = await tenantQuery.single();
 
-      if (signal?.aborted) return;
+      if (signal?.aborted) {
+        return;
+      }
 
       if (impersonateId && !tenantData) {
         console.warn(
@@ -230,52 +235,74 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
 
       if (tenantData) {
-        if (signal?.aborted) return;
-        
+        if (signal?.aborted) {
+          return;
+        }
+
+        // Unidades + fazendas só dependem do tenant.id: disparam já, em paralelo
+        // com plano/add-ons (antes eram 4 idas ao banco em série no boot).
+        const orgPromise = Promise.all([
+          supabase
+            .from('unidades')
+            .select('id, nome, documento, tipo, razao_social')
+            .eq('tenant_id', tenantData.id),
+          supabase
+            .from('fazendas')
+            .select(
+              'id, unidade_id, tenant_id, nome, ie_produtor, area_total, area_ha, localizacao, peso_abate_kg'
+            )
+            .eq('tenant_id', tenantData.id),
+        ]);
+
         // Fetch plan details to enforce limits
         if (tenantData.plano) {
-          const { data: planData } = await supabase
-            .from('saas_plans')
-            .select('*')
-            .eq('name', tenantData.plano)
-            .single();
-
-          const safePlanData = planData || {
-            name: tenantData.plano || 'Free',
-            users_limit: 1,
-            animals_limit: 0,
-            storage_limit: 1,
-            modules: null // Null signifies an unrestricted/legacy plan
-          };
-
-          // Fetch active addons to aggregate limits
-          const { data: activeAddons } = await supabase
-            .from('saas_tenant_addons')
-            .select(`
+          // Plano e add-ons são independentes: uma ida ao banco só, em paralelo
+          const [{ data: planData }, { data: activeAddons }] = await Promise.all([
+            supabase.from('saas_plans').select('*').eq('name', tenantData.plano).maybeSingle(), // plano inexistente (ex.: "enterprise") não é erro: cai no fallback sem limite
+            supabase
+              .from('saas_tenant_addons')
+              .select(
+                `
               addon_id,
               saas_addons (
                 metadata,
                 type,
                 name
               )
-            `)
-            .eq('tenant_id', tenantData.id)
-            .eq('status', 'active');
+            `
+              )
+              .eq('tenant_id', tenantData.id)
+              .eq('status', 'active'),
+          ]);
+
+          const safePlanData = planData || {
+            name: tenantData.plano || 'Free',
+            users_limit: 1,
+            animals_limit: 0,
+            storage_limit: 1,
+            modules: null, // Null signifies an unrestricted/legacy plan
+          };
 
           let extraUsers = 0;
           let extraAnimals = 0;
           let extraStorage = 0;
-          
+
           const activatedAddonModules: string[] = [];
 
           if (activeAddons) {
             activeAddons.forEach((item: any) => {
               const metadata = item.saas_addons?.metadata || {};
 
-              if (metadata.users) extraUsers += Number(metadata.users);
-              if (metadata.animals) extraAnimals += Number(metadata.animals);
-              if (metadata.storage_gb) extraStorage += Number(metadata.storage_gb);
-              
+              if (metadata.users) {
+                extraUsers += Number(metadata.users);
+              }
+              if (metadata.animals) {
+                extraAnimals += Number(metadata.animals);
+              }
+              if (metadata.storage_gb) {
+                extraStorage += Number(metadata.storage_gb);
+              }
+
               if (metadata.module_id) {
                 activatedAddonModules.push(metadata.module_id);
                 // Se for um submódulo (ex: "Bovinocultura:Animais"), garantimos que o pai ("Bovinocultura") também seja injetado
@@ -302,40 +329,38 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               }
             });
           }
-        const baseModules = Array.isArray(safePlanData.modules) ? safePlanData.modules : (safePlanData.modules === null ? null : []);
-        const consolidatedModules = baseModules === null ? null : Array.from(new Set([...baseModules, ...activatedAddonModules]));
+          const baseModules = Array.isArray(safePlanData.modules)
+            ? safePlanData.modules
+            : safePlanData.modules === null
+              ? null
+              : [];
+          const consolidatedModules =
+            baseModules === null
+              ? null
+              : Array.from(new Set([...baseModules, ...activatedAddonModules]));
 
-        tenantData.plan_details = {
-          ...safePlanData,
-          base_users_limit: safePlanData.users_limit || 0,
-          base_animals_limit: safePlanData.animals_limit || 0,
-          base_storage_limit: safePlanData.storage_limit || 0,
-          // Consolidated limits
-          users_limit: (safePlanData.users_limit || 0) + extraUsers,
-          animals_limit: (safePlanData.animals_limit || 0) + extraAnimals,
-          storage_limit: (safePlanData.storage_limit || 0) + extraStorage,
-          modules: consolidatedModules,
-        };
+          tenantData.plan_details = {
+            ...safePlanData,
+            base_users_limit: safePlanData.users_limit || 0,
+            base_animals_limit: safePlanData.animals_limit || 0,
+            base_storage_limit: safePlanData.storage_limit || 0,
+            // Consolidated limits
+            users_limit: (safePlanData.users_limit || 0) + extraUsers,
+            animals_limit: (safePlanData.animals_limit || 0) + extraAnimals,
+            storage_limit: (safePlanData.storage_limit || 0) + extraStorage,
+            modules: consolidatedModules,
+          };
         } // END of if(tenantData.plano)
 
         setTenant(tenantData as Tenant);
         setTenantContext(tenantData.id, tenantData.nome);
 
-        // Queries paralelas: unidades + fazendas em simultâneo (economiza ~200-400ms no boot)
-        const [unidadesResult, farmResult] = await Promise.all([
-          supabase
-              .from('unidades')
-              .select('id, nome, documento, tipo, razao_social')
-              .eq('tenant_id', tenantData.id),
-          supabase
-              .from('fazendas')
-              .select(
-                  'id, unidade_id, tenant_id, nome, ie_produtor, area_total, area_ha, localizacao, peso_abate_kg'
-              )
-              .eq('tenant_id', tenantData.id),
-        ]);
+        // unidades + fazendas já foram disparadas acima, em paralelo com plano/add-ons
+        const [unidadesResult, farmResult] = await orgPromise;
 
-        if (signal?.aborted) return;
+        if (signal?.aborted) {
+          return;
+        }
 
         if (unidadesResult.error) {
           console.error('[TenantContext] Erro ao buscar unidades:', unidadesResult.error);
@@ -397,7 +422,9 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const refreshProfile = useCallback(async () => {
     const { data } = await supabase
       .from('profiles')
-      .select('id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, perfis_usuario(permissoes)')
+      .select(
+        'id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, perfis_usuario(permissoes)'
+      )
       .eq('id', user?.id)
       .single();
     if (data) {
@@ -450,7 +477,18 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setActiveCompany,
       setGlobalMode,
     }),
-    [activeFarm, activeFarmId, activeTenantId, farms, activeCompany, companies, isGlobalMode, setActiveFarm, setActiveCompany, setGlobalMode]
+    [
+      activeFarm,
+      activeFarmId,
+      activeTenantId,
+      farms,
+      activeCompany,
+      companies,
+      isGlobalMode,
+      setActiveFarm,
+      setActiveCompany,
+      setGlobalMode,
+    ]
   );
 
   const profileValue = useMemo<TenantProfileContextType>(
@@ -472,9 +510,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     <TenantCoreContext.Provider value={coreValue}>
       <TenantFarmContext.Provider value={farmValue}>
         <TenantProfileContext.Provider value={profileValue}>
-          <TenantContext.Provider value={legacyValue}>
-            {children}
-          </TenantContext.Provider>
+          <TenantContext.Provider value={legacyValue}>{children}</TenantContext.Provider>
         </TenantProfileContext.Provider>
       </TenantFarmContext.Provider>
     </TenantCoreContext.Provider>

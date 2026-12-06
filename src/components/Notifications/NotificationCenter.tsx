@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Bell,
   X,
@@ -30,13 +31,36 @@ interface Notification {
 export const NotificationCenter: React.FC = () => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
   const [open, setOpen] = useState(false);
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Estado local só do que o usuário fez (dispensar / marcar como lida); a lista vem da query
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+  const [readIds, setReadIds] = useState<string[]>([]);
   const ref = useRef<HTMLDivElement>(null);
 
+  // As notificações não são o conteúdo da tela: esperam a página carregar a sua
+  // própria consulta (2s) e ficam em cache por 2 min, em vez de disparar 3 queries
+  // em TODA montagem do cabeçalho competindo com a tela.
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    fetchNotifications();
-  }, [activeFarmId, activeTenantId]);
+    const t = setTimeout(() => setReady(true), 2000);
+    return () => clearTimeout(t);
+  }, []);
+
+  const validTenant = !!activeTenantId && isValidUUID(activeTenantId);
+  const { data: fetched, isLoading } = useQuery({
+    queryKey: ['notifications', activeTenantId, activeFarmId],
+    enabled: ready && validTenant,
+    staleTime: 2 * 60 * 1000,
+    queryFn: () => fetchNotifications(),
+  });
+  const loading = validTenant && (!ready || isLoading);
+
+  const notifications = React.useMemo(
+    () =>
+      (fetched ?? [])
+        .filter((n) => !dismissedIds.includes(n.id))
+        .map((n) => (readIds.includes(n.id) ? { ...n, read: true } : n)),
+    [fetched, dismissedIds, readIds]
+  );
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -48,19 +72,13 @@ export const NotificationCenter: React.FC = () => {
     return () => document.removeEventListener('mousedown', handler);
   }, []);
 
-  const fetchNotifications = async () => {
-    if (!activeTenantId || !isValidUUID(activeTenantId)) {
-      setNotifications([]);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
+  const fetchNotifications = async (): Promise<Notification[]> => {
     const notes: Notification[] = [];
     try {
       let billsQuery = supabase
         .from('contas_pagar')
-        .select('id, descricao, data_vencimento, valor_total').eq('tenant_id', activeTenantId)
+        .select('id, descricao, data_vencimento, valor_total')
+        .eq('tenant_id', activeTenantId)
         .eq('status', 'PENDENTE')
         .lt('data_vencimento', new Date().toISOString())
         .order('data_vencimento', { ascending: true })
@@ -68,13 +86,15 @@ export const NotificationCenter: React.FC = () => {
 
       let weightsQuery = supabase
         .from('pesagens')
-        .select('id, created_at, peso').eq('tenant_id', activeTenantId)
+        .select('id, created_at, peso')
+        .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(10);
 
       let animalsQuery = supabase
         .from('animais')
-        .select('id, brinco, created_at').eq('tenant_id', activeTenantId)
+        .select('id, brinco, created_at')
+        .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(10);
 
@@ -140,13 +160,12 @@ export const NotificationCenter: React.FC = () => {
       console.error(err);
     }
     notes.sort((a, b) => (a.read ? 1 : -1));
-    setNotifications(notes);
-    setLoading(false);
+    return notes;
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const markAllRead = () => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
-  const dismiss = (id: string) => setNotifications((prev) => prev.filter((n) => n.id !== id));
+  const markAllRead = () => setReadIds(notifications.map((n) => n.id));
+  const dismiss = (id: string) => setDismissedIds((prev) => [...prev, id]);
 
   const typeConfig = {
     alert: { color: '#ef4444', bg: '#ef444415' },
@@ -250,7 +269,9 @@ export const NotificationCenter: React.FC = () => {
                     borderRadius: '6px',
                     transition: 'background 0.2s',
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'hsl(var(--brand) / 0.1)')}
+                  onMouseEnter={(e) =>
+                    (e.currentTarget.style.background = 'hsl(var(--brand) / 0.1)')
+                  }
                   onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                 >
                   Marcar lidas
@@ -301,10 +322,14 @@ export const NotificationCenter: React.FC = () => {
                         cursor: 'pointer',
                       }}
                       onMouseEnter={(e) => {
-                        if (n.read) e.currentTarget.style.background = 'hsl(var(--border) / 0.3)';
+                        if (n.read) {
+                          e.currentTarget.style.background = 'hsl(var(--border) / 0.3)';
+                        }
                       }}
                       onMouseLeave={(e) => {
-                        e.currentTarget.style.background = n.read ? 'transparent' : 'hsl(var(--brand) / 0.03)';
+                        e.currentTarget.style.background = n.read
+                          ? 'transparent'
+                          : 'hsl(var(--brand) / 0.03)';
                       }}
                     >
                       <div
@@ -358,9 +383,17 @@ export const NotificationCenter: React.FC = () => {
                               e.stopPropagation();
                               dismiss(n.id);
                             }}
-                            style={{ color: 'hsl(var(--text-muted))', padding: '2px', transition: 'color 0.2s' }}
-                            onMouseEnter={(e) => (e.currentTarget.style.color = 'hsl(var(--text-main))')}
-                            onMouseLeave={(e) => (e.currentTarget.style.color = 'hsl(var(--text-muted))')}
+                            style={{
+                              color: 'hsl(var(--text-muted))',
+                              padding: '2px',
+                              transition: 'color 0.2s',
+                            }}
+                            onMouseEnter={(e) =>
+                              (e.currentTarget.style.color = 'hsl(var(--text-main))')
+                            }
+                            onMouseLeave={(e) =>
+                              (e.currentTarget.style.color = 'hsl(var(--text-muted))')
+                            }
                           >
                             <X size={12} />
                           </button>
@@ -395,8 +428,6 @@ export const NotificationCenter: React.FC = () => {
                 })
               )}
             </div>
-
-
           </motion.div>
         )}
       </AnimatePresence>

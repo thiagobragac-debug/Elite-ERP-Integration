@@ -1,20 +1,20 @@
 import React from 'react';
 import { AlertTriangle, RefreshCw, Home, Send } from 'lucide-react';
-import * as Sentry from '@sentry/react';
+import { loadSentry } from '../../lib/sentry';
 
 /**
  * Sentry ErrorBoundary Fallback UI
- * 
+ *
  * Displays a user-friendly error page when an unhandled error occurs.
  * Provides options to:
  * - Reload the page
  * - Return to home/dashboard
  * - Report the issue with feedback
- * 
+ *
  * **Validates: Requirements 10.1, 10.2**
  * - 10.1: Captures errors with full stack trace and context
  * - 10.2: Enriches errors with tenant_id, user_id, user_role
- * 
+ *
  * @param props - Error and component stack from ErrorBoundary
  */
 interface SentryErrorFallbackProps {
@@ -42,12 +42,18 @@ export function SentryErrorFallback({
 
   const handleSendFeedback = () => {
     if (eventId) {
-      // Open Sentry User Feedback dialog
-      const feedback = Sentry.getFeedback();
-      if (feedback) {
-        feedback.createForm();
-        setFeedbackSent(true);
-      }
+      // Open Sentry User Feedback dialog (SDK carregado sob demanda)
+      loadSentry()
+        .then((Sentry) => {
+          const feedback = Sentry.getFeedback();
+          if (feedback) {
+            feedback.createForm();
+            setFeedbackSent(true);
+          }
+        })
+        .catch(() => {
+          // SDK indisponível: sem diálogo de feedback
+        });
     }
   };
 

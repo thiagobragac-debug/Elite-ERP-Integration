@@ -6,6 +6,12 @@ vi.mock('@sentry/react', () => ({
   captureMessage: vi.fn(),
 }));
 
+// webVitals fala com o Sentry via lib/sentry (SDK carregado sob demanda): habilitado e apontando para o mock acima
+vi.mock('../sentry', async () => {
+  const S = await import('@sentry/react');
+  return { isSentryEnabled: () => true, loadSentry: () => Promise.resolve(S) };
+});
+
 // Mock web-vitals
 vi.mock('web-vitals', () => ({
   onCLS: vi.fn((callback) => {
@@ -36,7 +42,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
   beforeEach(() => {
     // Spy on console.warn
     consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    
+
     // Mock PostHog
     mockPostHog = {
       capture: vi.fn(),
@@ -45,7 +51,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
     // Mock production environment
     vi.stubEnv('PROD', true);
-    
+
     // Clear previous mocks
     vi.clearAllMocks();
   });
@@ -60,7 +66,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
     it('should log warning when LCP > 2.5s', async () => {
       // Import after mocks are set up
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       // Simulate poor LCP metric
@@ -80,16 +86,14 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
       // Verify warning was logged
       expect(consoleWarnSpy).toHaveBeenCalled();
-      const warningCall = consoleWarnSpy.mock.calls.find(call => 
-        call[0].includes('POOR LCP')
-      );
+      const warningCall = consoleWarnSpy.mock.calls.find((call) => call[0].includes('POOR LCP'));
       expect(warningCall).toBeDefined();
       expect(warningCall?.[0]).toContain('3000ms');
     });
 
     it('should send alert to Sentry when LCP > 2.5s', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const poorLCPMetric = {
@@ -106,6 +110,9 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       callback(poorLCPMetric);
 
       // Verify Sentry.captureMessage was called
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      }); // captureMessage roda depois do import dinâmico
       expect(Sentry.captureMessage).toHaveBeenCalledWith(
         expect.stringContaining('POOR LCP'),
         expect.objectContaining({
@@ -120,7 +127,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
     it('should send alert to PostHog when LCP > 2.5s', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const poorLCPMetric = {
@@ -149,7 +156,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
     it('should NOT alert when LCP <= 2.5s', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const goodLCPMetric = {
@@ -166,9 +173,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       callback(goodLCPMetric);
 
       // Verify no poor performance warning
-      const poorWarnings = consoleWarnSpy.mock.calls.filter(call => 
-        call[0].includes('POOR LCP')
-      );
+      const poorWarnings = consoleWarnSpy.mock.calls.filter((call) => call[0].includes('POOR LCP'));
       expect(poorWarnings).toHaveLength(0);
     });
   });
@@ -176,7 +181,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
   describe('FID (First Input Delay)', () => {
     it('should log warning when FID > 100ms', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const poorFIDMetric = {
@@ -194,16 +199,14 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
       // Verify warning was logged
       expect(consoleWarnSpy).toHaveBeenCalled();
-      const warningCall = consoleWarnSpy.mock.calls.find(call => 
-        call[0].includes('POOR FID')
-      );
+      const warningCall = consoleWarnSpy.mock.calls.find((call) => call[0].includes('POOR FID'));
       expect(warningCall).toBeDefined();
       expect(warningCall?.[0]).toContain('150ms');
     });
 
     it('should send alert to monitoring services when FID > 100ms', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const poorFIDMetric = {
@@ -220,6 +223,9 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       callback(poorFIDMetric);
 
       // Verify Sentry alert
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      }); // captureMessage roda depois do import dinâmico
       expect(Sentry.captureMessage).toHaveBeenCalledWith(
         expect.stringContaining('POOR FID'),
         expect.objectContaining({
@@ -239,7 +245,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
     it('should NOT alert when FID <= 100ms', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const goodFIDMetric = {
@@ -256,9 +262,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       callback(goodFIDMetric);
 
       // Verify no poor performance warning
-      const poorWarnings = consoleWarnSpy.mock.calls.filter(call => 
-        call[0].includes('POOR FID')
-      );
+      const poorWarnings = consoleWarnSpy.mock.calls.filter((call) => call[0].includes('POOR FID'));
       expect(poorWarnings).toHaveLength(0);
     });
   });
@@ -266,7 +270,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
   describe('CLS (Cumulative Layout Shift)', () => {
     it('should log warning when CLS > 0.1', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const poorCLSMetric = {
@@ -284,16 +288,14 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
       // Verify warning was logged
       expect(consoleWarnSpy).toHaveBeenCalled();
-      const warningCall = consoleWarnSpy.mock.calls.find(call => 
-        call[0].includes('POOR CLS')
-      );
+      const warningCall = consoleWarnSpy.mock.calls.find((call) => call[0].includes('POOR CLS'));
       expect(warningCall).toBeDefined();
       expect(warningCall?.[0]).toContain('0.250');
     });
 
     it('should send alert to monitoring services when CLS > 0.1', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const poorCLSMetric = {
@@ -310,6 +312,9 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       callback(poorCLSMetric);
 
       // Verify Sentry alert
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      }); // captureMessage roda depois do import dinâmico
       expect(Sentry.captureMessage).toHaveBeenCalledWith(
         expect.stringContaining('POOR CLS'),
         expect.objectContaining({
@@ -332,7 +337,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
 
     it('should NOT alert when CLS <= 0.1', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       initWebVitals();
 
       const goodCLSMetric = {
@@ -349,9 +354,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       callback(goodCLSMetric);
 
       // Verify no poor performance warning
-      const poorWarnings = consoleWarnSpy.mock.calls.filter(call => 
-        call[0].includes('POOR CLS')
-      );
+      const poorWarnings = consoleWarnSpy.mock.calls.filter((call) => call[0].includes('POOR CLS'));
       expect(poorWarnings).toHaveLength(0);
     });
   });
@@ -359,7 +362,7 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
   describe('Alert message format', () => {
     it('should include route and page context in alerts', async () => {
       const { initWebVitals } = await import('../webVitals');
-      
+
       // Mock window.location
       Object.defineProperty(window, 'location', {
         value: {
@@ -384,12 +387,13 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       callback(poorLCPMetric);
 
       // Verify route context in warning
-      const warningCall = consoleWarnSpy.mock.calls.find(call => 
-        call[0].includes('POOR LCP')
-      );
+      const warningCall = consoleWarnSpy.mock.calls.find((call) => call[0].includes('POOR LCP'));
       expect(warningCall?.[0]).toContain('/bovinocultura/animals');
 
       // Verify route context in Sentry alert
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      }); // captureMessage roda depois do import dinâmico
       expect(Sentry.captureMessage).toHaveBeenCalledWith(
         expect.any(String),
         expect.objectContaining({
