@@ -162,6 +162,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
         .select('id, nome')
         .eq('tenant_id', activeTenantId as string)
         .eq('fazenda_id', formData.fazenda_id)
+        .is('deleted_at', null)
         .order('nome');
       return data || [];
     },
@@ -716,7 +717,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <MapPin size={14} /> Pasto Inicial (Opcional)
+              <MapPin size={14} /> Pasto Padrão do Lote (Opcional)
             </label>
             <SearchableSelect
               value={formData.pasto_id}
@@ -734,6 +735,17 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 ...pastos.map((p) => ({ value: String(p.id), label: p.nome })),
               ]}
             />
+            <span
+              style={{
+                display: 'block',
+                marginTop: 4,
+                fontSize: 11,
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              Só sugere o pasto ao cadastrar animais deste lote. A lotação real do pasto vem do
+              pasto de cada animal (Associar / Remanejar).
+            </span>
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">
