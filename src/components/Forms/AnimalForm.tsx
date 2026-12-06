@@ -29,7 +29,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { DateInput } from '../../components/Form/DateInput';
 import { BasicInfoSection } from './AnimalFormSections/BasicInfoSection';
-import { LocationSection } from './AnimalFormSections/LocationSection';
+import { LocationSection, motivoPastoBloqueado } from './AnimalFormSections/LocationSection';
 import { OriginSection } from './AnimalFormSections/OriginSection';
 import { ZootecnicaSection } from './AnimalFormSections/ZootecnicaSection';
 
@@ -377,9 +377,10 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       // FIX #7 — adicionar filtro tenant_id para evitar vazamento multi-tenant
       const { data } = await supabase
         .from('pastos')
-        .select('id, nome')
+        .select('id, nome, status, data_ultima_fertilizacao, carencia_ate')
         .eq('tenant_id', activeTenantId)
         .eq('fazenda_id', fazendaId)
+        .is('deleted_at', null)
         .order('nome');
       setPastos(data || []);
     } finally {
@@ -586,6 +587,16 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     if (duplicateBrinco) {
       toast.error('Este brinco já está cadastrado. Verifique o número antes de continuar.');
       return;
+    }
+
+    // Pasto em reforma/carência não recebe animais (o servidor bloqueia igual) — só vale se o pasto mudou
+    if (formData.pasto_id && String(formData.pasto_id) !== String(initialData?.pasto_id ?? '')) {
+      const pastoEscolhido = pastos.find((p) => String(p.id) === String(formData.pasto_id));
+      const motivo = motivoPastoBloqueado(pastoEscolhido);
+      if (motivo) {
+        toast.error(`O pasto "${pastoEscolhido.nome}" ${motivo} e não pode receber animais.`);
+        return;
+      }
     }
 
     // Validação de Regras de Negócio via Zod

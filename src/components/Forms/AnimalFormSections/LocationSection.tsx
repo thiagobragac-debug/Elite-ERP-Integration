@@ -1,6 +1,25 @@
 import React from 'react';
-import { Building2, Award, MapPin } from 'lucide-react';
+import { Building2, Award, MapPin, AlertTriangle } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
+import { PASTURE_STATUS, carenciaDoPasto } from '../../../constants/livestock';
+
+/**
+ * Motivo pelo qual o pasto não pode receber animais (o servidor bloqueia o mesmo caso).
+ * Retorna null quando o pasto está liberado.
+ */
+export function motivoPastoBloqueado(pasto: any): string | null {
+  if (!pasto) {
+    return null;
+  }
+  if (pasto.status === PASTURE_STATUS.RENOVATION) {
+    return 'está em reforma';
+  }
+  const carencia = carenciaDoPasto(pasto);
+  if (carencia.ativa) {
+    return `está em carência de ${carencia.origem} por mais ${carencia.diasRestantes} dia(s)`;
+  }
+  return null;
+}
 
 interface LocationSectionProps {
   formData: any;
@@ -23,6 +42,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
   loadingLotes,
   loadingPastos,
 }) => {
+  const pastoSelecionado = pastos.find((p) => String(p.id) === String(formData.pasto_id));
   return (
     <div className="tauze-input-grid grid-col-3">
       <div className="tauze-field-group">
@@ -91,9 +111,31 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
                   ? 'Carregando pastos...'
                   : 'Sem pasto definido',
             },
-            ...pastos.map((p) => ({ value: String(p.id), label: p.nome })),
+            ...pastos.map((p) => ({
+              value: String(p.id),
+              label: motivoPastoBloqueado(p) ? `${p.nome} (bloqueado)` : p.nome,
+            })),
           ]}
         />
+        {motivoPastoBloqueado(pastoSelecionado) && (
+          <div
+            role="alert"
+            style={{
+              display: 'flex',
+              alignItems: 'flex-start',
+              gap: 6,
+              marginTop: 6,
+              fontSize: 12,
+              color: '#d97706',
+            }}
+          >
+            <AlertTriangle size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+            <span>
+              O pasto &quot;{pastoSelecionado.nome}&quot; {motivoPastoBloqueado(pastoSelecionado)}{' '}
+              e não pode receber animais. Escolha outro pasto ou deixe em branco.
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );
