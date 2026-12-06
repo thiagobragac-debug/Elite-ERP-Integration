@@ -40,6 +40,7 @@ import toast from 'react-hot-toast';
 import { showValidationAlert } from '../../../../utils/validationAlert';
 import {
   custoTotalAquisicao,
+  gerarContaComissao,
   gerarContaFrete,
   gerarParcelasCompra,
   validarCompra,
@@ -790,9 +791,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       let contasPayload: Record<string, any>[] = [];
       if (gerarFinanceiro) {
         const contaFrete = gerarContaFrete(loteCompraId, nf, formData);
+        const contaComissao = gerarContaComissao(loteCompraId, nf, formData);
         const parcelas = [
           ...gerarParcelasCompra(loteCompraId, nf, formData),
           ...(contaFrete ? [contaFrete] : []),
+          ...(contaComissao ? [contaComissao] : []),
         ];
         contasPayload = parcelas.map((p) => ({
           fazenda_id: activeFarmId || null,

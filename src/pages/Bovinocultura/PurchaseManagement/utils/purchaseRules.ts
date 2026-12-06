@@ -92,6 +92,29 @@ export const gerarContaFrete = (
   };
 };
 
+/**
+ * Comissão do corretor/leiloeiro: despesa da compra paga a ele (não ao vendedor), por isso
+ * vira conta a pagar própria, sem fornecedor vinculado, vencendo na data da compra.
+ * O nome do corretor vai na descrição (não há cadastro de corretor).
+ */
+export const gerarContaComissao = (
+  loteId: string,
+  nf: string | null,
+  input: { comissao_corretor?: unknown; nome_corretor?: string | null; data_compra: string }
+): ParcelaCompra | null => {
+  const valor = round2(num(input.comissao_corretor));
+  if (valor <= 0) {
+    return null;
+  }
+  const nome = (input.nome_corretor || '').trim();
+  return {
+    descricao: `${prefixoDescricaoCompra(loteId)}${nf ? ` (NF ${nf})` : ''} - Comissão do corretor${nome ? ` (${nome})` : ''}`,
+    valor_total: valor,
+    data_vencimento: input.data_compra,
+    semFornecedor: true,
+  };
+};
+
 interface ParcelasInput extends CustoInput {
   forma_pagamento: FormaPagamento | string;
   data_compra: string;
