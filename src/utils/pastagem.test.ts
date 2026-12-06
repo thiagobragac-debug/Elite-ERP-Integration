@@ -119,6 +119,12 @@ describe('custoDoPasto', () => {
     expect(c.formacaoHa).toBe(2800);
   });
 
+  it('aceita valores em texto formatado, como a área exibida no card', () => {
+    const c = custoDoPasto({ area: '10.00 ha', ua_alocada: 1, custo_manutencao_ha_ano: '150' });
+    expect(c.manutencaoAno).toBe(1500);
+    expect(c.manutencaoUaAno).toBe(1500);
+  });
+
   it('devolve null sem dados ou sem animais, e ignora negativos', () => {
     expect(custoDoPasto({ area: 20 }).manutencaoAno).toBeNull();
     expect(
