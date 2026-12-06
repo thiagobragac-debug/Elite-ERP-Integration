@@ -1,7 +1,5 @@
 import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
-// @ts-ignore - html2pdf.js doesn't have TypeScript definitions
-import html2pdf from 'html2pdf.js';
 import {
   Search,
   X,
@@ -34,7 +32,8 @@ const ReportPrintLayout: React.FC<{
   stats: any[];
   columns: any[];
   activeFarm: any;
-}> = ({ report, data, stats, columns, activeFarm }) => (
+  protocolo: string;
+}> = ({ report, data, stats, columns, activeFarm, protocolo }) => (
   <div className="pdf-print-root">
     <div className="print-watermark">TAUZE ERP</div>
 
@@ -154,23 +153,18 @@ const ReportPrintLayout: React.FC<{
         <div className="footer-left">
           <strong>Tauze Intelligence Engine</strong> • Documento gerado eletronicamente
         </div>
-        <div className="footer-right">
-          Protocolo:{' '}
-          {(() => {
-            const t = Date.now();
-            return `${t.toString(36).toUpperCase()}-${(t % 99991).toString(36).toUpperCase()}`.slice(
-              0,
-              12
-            );
-          })()}{' '}
-          • Página 1 de 1
-        </div>
+        <div className="footer-right">Protocolo: {protocolo} • Página 1 de 1</div>
       </div>
     </div>
   </div>
 );
 
 export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) => {
+  // Protocolo gerado uma vez por abertura (Date.now() no render é impuro e mudaria a cada render)
+  const [protocolo] = React.useState(() => {
+    const t = Date.now();
+    return `${t.toString(36).toUpperCase()}-${(t % 99991).toString(36).toUpperCase()}`.slice(0, 12);
+  });
   const { activeFarm, userProfile, refreshProfile } = useTenant();
   const [currentPage, setCurrentPage] = React.useState(1);
   const itemsPerPage = 15;
@@ -308,10 +302,9 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
         pagebreak: { mode: ['css', 'legacy'], avoid: '.tauze-stat-card' },
       };
 
-      html2pdf()
-        .set(opt)
-        .from(element)
-        .save()
+      // html2pdf.js (~1 MB com html2canvas) só é baixado quando o usuário exporta
+      import('html2pdf.js')
+        .then(({ default: html2pdf }) => html2pdf().set(opt).from(element).save())
         .then(() => {
           setIsExporting(false);
           updateGenerationHistory();
@@ -460,6 +453,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
                 stats={stats}
                 columns={columns}
                 activeFarm={activeFarm}
+                protocolo={protocolo}
               />
             </div>
           )}
@@ -473,6 +467,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
             stats={stats}
             columns={columns}
             activeFarm={activeFarm}
+            protocolo={protocolo}
           />
         </div>
 

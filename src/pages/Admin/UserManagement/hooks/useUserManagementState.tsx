@@ -91,9 +91,13 @@ export function useUserManagementState() {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isUserModalOpen) return;
-    if (hasDraftForKey(`user_form_${activeTenantId}`)) setIsUserModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isUserModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`user_form_${activeTenantId}`)) {
+      setIsUserModalOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const fetchSecurityLogs = async () => {
@@ -201,6 +205,7 @@ export function useUserManagementState() {
       return;
     }
 
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- primeira carga do stream ao iniciar o terminal
     fetchSecurityLogs();
 
     const interval = setInterval(() => {
@@ -212,7 +217,9 @@ export function useUserManagementState() {
 
   const handleMitigateAnomaly = async (id: string, action: 'block' | 'suspend' | 'dismiss') => {
     const anom = anomalies.find((a) => a.id === id);
-    if (!anom) return;
+    if (!anom) {
+      return;
+    }
     setAnomalies((prev) => prev.filter((a) => a.id !== id));
 
     let actionText = '';
@@ -222,7 +229,7 @@ export function useUserManagementState() {
         if (anom.ip_address) {
           await supabase.rpc('block_ip_address', {
             p_ip_address: anom.ip_address,
-            p_reason: `Ameaça detectada: ${anom.title}`
+            p_reason: `Ameaça detectada: ${anom.title}`,
           });
         }
       } else if (action === 'suspend') {
@@ -230,7 +237,7 @@ export function useUserManagementState() {
         if (anom.user_id) {
           await supabase.rpc('suspend_user_account', {
             p_user_id: anom.user_id,
-            p_action: 'suspend'
+            p_action: 'suspend',
           });
         }
       } else {
@@ -307,7 +314,12 @@ export function useUserManagementState() {
         { data: tenantData },
       ] = await Promise.all([
         supabase.from('profiles_view').select('*').eq('tenant_id', activeTenantId),
-        supabase.from('perfis_usuario').select('*').eq('tenant_id', activeTenantId).limit(500).eq('tenant_id', activeTenantId),
+        supabase
+          .from('perfis_usuario')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .limit(500)
+          .eq('tenant_id', activeTenantId),
         supabase
           .from('audit_logs')
           .select('user_email')
@@ -317,8 +329,16 @@ export function useUserManagementState() {
             new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
               .toISOString()
               .split('T')[0]
-          ),
-        supabase.from('tenant_security_settings').select('*').eq('tenant_id', activeTenantId).maybeSingle(),
+          )
+          // Só serve para contar usuários distintos do dia: sem teto, baixava TODAS as
+          // linhas de auditoria de hoje (cresce com o uso e era a consulta mais lenta da tela).
+          .order('created_at', { ascending: false })
+          .limit(2000),
+        supabase
+          .from('tenant_security_settings')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .maybeSingle(),
       ]);
 
       if (tenantData) {
@@ -530,6 +550,7 @@ export function useUserManagementState() {
   useEffect(() => {
     const isReady = !!activeTenantId;
     if (isReady) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial da tela ao ter tenant
       fetchData();
       if (activeTab === 'seguranca') {
         fetchSecurityLogs();
@@ -606,7 +627,11 @@ export function useUserManagementState() {
     };
 
     if (selectedUser) {
-      const { error } = await supabase.from('profiles').update(payload).eq('id', selectedUser.id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('profiles')
+        .update(payload)
+        .eq('id', selectedUser.id)
+        .eq('tenant_id', activeTenantId);
       if (!error) {
         try {
           await supabase.rpc('admin_set_user_ban', {
@@ -646,7 +671,8 @@ export function useUserManagementState() {
       const { error } = await supabase
         .from('perfis_usuario')
         .update(payload)
-        .eq('id', selectedProfile.id).eq('tenant_id', activeTenantId);
+        .eq('id', selectedProfile.id)
+        .eq('tenant_id', activeTenantId);
 
       if (!error) {
         setIsProfileModalOpen(false);
@@ -678,7 +704,11 @@ export function useUserManagementState() {
       return;
     }
 
-    const { error } = await supabase.from('perfis_usuario').delete().eq('id', id).eq('tenant_id', activeTenantId);
+    const { error } = await supabase
+      .from('perfis_usuario')
+      .delete()
+      .eq('id', id)
+      .eq('tenant_id', activeTenantId);
     if (!error) {
       fetchData();
     }
@@ -705,7 +735,8 @@ export function useUserManagementState() {
     try {
       const { data, error } = await supabase
         .from('audit_logs')
-        .select('*').eq('tenant_id', activeTenantId)
+        .select('*')
+        .eq('tenant_id', activeTenantId)
         .eq('user_email', user.email)
         .order('created_at', { ascending: false })
         .limit(20);
@@ -742,8 +773,7 @@ export function useUserManagementState() {
 
   const handleDeleteUser = async (user: any) => {
     const isTargetAdmin =
-      user.base_role?.toUpperCase() === 'ADMIN' ||
-      user.profile?.toLowerCase().includes('admin');
+      user.base_role?.toUpperCase() === 'ADMIN' || user.profile?.toLowerCase().includes('admin');
     const isSaasAdmin = userProfile?.role === 'SAAS_ADMIN';
 
     if (isTargetAdmin && !isSaasAdmin) {
@@ -762,7 +792,11 @@ export function useUserManagementState() {
       return;
     }
 
-    const { error } = await supabase.from('profiles').delete().eq('id', user.id).eq('tenant_id', activeTenantId);
+    const { error } = await supabase
+      .from('profiles')
+      .delete()
+      .eq('id', user.id)
+      .eq('tenant_id', activeTenantId);
     if (!error) {
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 2000);
@@ -795,7 +829,8 @@ export function useUserManagementState() {
       header: 'Usuário',
       accessor: (item: any) => {
         const isUserAdmin =
-          item.profile?.toLowerCase().includes('admin') || item.base_role?.toUpperCase() === 'ADMIN';
+          item.profile?.toLowerCase().includes('admin') ||
+          item.base_role?.toUpperCase() === 'ADMIN';
         return (
           <div className="table-cell-title">
             <div className="flex items-center gap-3">
