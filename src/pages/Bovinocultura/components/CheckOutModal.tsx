@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Beef,
   CheckCircle2,
@@ -16,6 +16,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
+import { daysBetween, parseLocalDate } from '../../../utils/zootecnia';
+import { getTodayStr } from '../../../utils/date';
+
+// Limites biológicos de saída do confinamento (bloqueantes).
+const PESO_MAX_KG = 1500;
+const GMD_MAX_KG_DIA = 5;
 
 interface CheckOutModalProps {
   isOpen: boolean;
@@ -32,10 +39,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   onCheckOut,
   activeFarm,
 }) => {
+  const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const [selectedPenId, setSelectedPenId] = useState('');
-  const [checkOutDate, setCheckOutDate] = useState(
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [checkOutDate, setCheckOutDate] = useState(getTodayStr());
   const [finalWeight, setFinalWeight] = useState('');
   const [destination, setDestination] = useState('ABATE');
   const [gta, setGta] = useState('');
@@ -58,13 +64,18 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   }, [isOpen, activePens]);
 
   const selectedPen = activePens.find((p) => p.id === selectedPenId);
-  const getDOF = (pen: any) =>
-    Math.floor((Date.now() - new Date(pen.data_inicio).getTime()) / 86400000);
+  // Dia local (new Date('YYYY-MM-DD') é UTC e deslocava o DOF em 1 dia).
+  const getDOF = (pen: any) => Math.max(0, daysBetween(pen.data_inicio, getTodayStr()) ?? 0);
+
+  const submittingRef = useRef(false);
 
   const handleSubmit = async () => {
-    if (!selectedPenId) {
+    // Trava síncrona: o estado `loading` só atualiza no próximo render e um duplo
+    // clique disparava duas gravações.
+    if (!selectedPenId || submittingRef.current) {
       return;
     }
+    submittingRef.current = true;
     setLoading(true);
     try {
       await onCheckOut({
@@ -73,19 +84,30 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         peso_final: parseFloat(finalWeight),
         destino: destination,
         status: 'archived',
-        gmd_realizado: fechamentoStats?.gmdRealizado || 0,
+        // Sem peso de entrada não há GMD nem @ produzidas: grava vazio em vez de um
+        // número absurdo (peso final ÷ dias) que viraria "histórico".
+        gmd_realizado: fechamentoStats?.semPesoEntrada
+          ? null
+          : (fechamentoStats?.gmdRealizado ?? null),
         dof_real: fechamentoStats?.dofReal || 0,
-        arrobas_produzidas: fechamentoStats?.arrobasProduzidas || 0,
+        arrobas_produzidas: fechamentoStats?.semPesoEntrada
+          ? null
+          : (fechamentoStats?.arrobasProduzidas ?? null),
+        // Sem CPD registrado o custo é DESCONHECIDO (null), não R$ 0,00.
         custo_total_ciclo:
-          (selectedPen.custo_por_dia || 0) *
-          (fechamentoStats?.dofReal || 0) *
-          (selectedPen.capacidade_animais || 0),
+          selectedPen.cpd > 0
+            ? selectedPen.cpd *
+              (fechamentoStats?.dofReal || 0) *
+              (selectedPen.capacidade_animais || 0)
+            : null,
         gta: gta || null,
       });
       setStep(3);
     } catch (err) {
       console.error(err);
     } finally {
+      // eslint-disable-next-line require-atomic-updates
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -95,45 +117,61 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
       return null;
     }
 
-    const dInicio = new Date(`${selectedPen.data_inicio}T00:00:00`);
-    const dFim = new Date(`${checkOutDate}T00:00:00`);
     // Para evitar divisão por zero, DOF mínimo = 1
-    const dofReal = Math.max(1, Math.floor((dFim.getTime() - dInicio.getTime()) / 86400000));
+    const dofReal = Math.max(1, daysBetween(selectedPen.data_inicio, checkOutDate) ?? 1);
 
-    const pesoEntrada = selectedPen.peso_entrada || 0;
+    const pesoEntrada = Number(selectedPen.peso_entrada) || 0;
+    const semPesoEntrada = pesoEntrada <= 0;
     const pesoSaida = parseFloat(finalWeight) || 0;
-    const gmdRealizado = pesoSaida > 0 ? (pesoSaida - pesoEntrada) / dofReal : 0;
+    const gmdRealizado = pesoSaida > 0 && !semPesoEntrada ? (pesoSaida - pesoEntrada) / dofReal : 0;
 
     const cabecas = selectedPen.capacidade_animais || 0;
     const pesoGanhoTotal = (pesoSaida - pesoEntrada) * cabecas;
 
-    const rendimentoCarcaca = activeFarm?.rendimento_carcaca || 52;
+    // Parâmetro configurável (antes lia activeFarm.rendimento_carcaca, campo
+    // que nunca é preenchido, e caía sempre em 52).
+    const rendimentoCarcaca = rendimentoCarcacaPct;
     // Arrobas Produzidas (Ganho em @ Carcaça)
-    const arrobasProduzidas = pesoSaida > 0 ? (pesoGanhoTotal * (rendimentoCarcaca / 100)) / 15 : 0;
+    const arrobasProduzidas =
+      pesoSaida > 0 && !semPesoEntrada ? (pesoGanhoTotal * (rendimentoCarcaca / 100)) / 15 : 0;
 
     const isDateValid = checkOutDate >= selectedPen.data_inicio;
+    // Saída futura não é check-out: é planejamento (e distorce DOF/GMD gravados).
+    const isDateNotFuture = checkOutDate <= getTodayStr();
     const isWeightValid = pesoSaida >= pesoEntrada;
-    const isWeightReasonable = pesoSaida > 0 && pesoSaida <= 1500; // Alerta biológico
+    // Limites biológicos BLOQUEANTES (antes 9999 kg só gerava aviso e gravava GMD de
+    // 99 kg/dia). Aviso (não bloqueia) para a faixa suspeita.
+    const isWeightReasonable = pesoSaida > 0 && pesoSaida <= PESO_MAX_KG;
+    const isGmdPlausible = gmdRealizado <= GMD_MAX_KG_DIA;
+    const gmdSuspeito =
+      !semPesoEntrada && pesoSaida > 0 && (gmdRealizado > 2.5 || gmdRealizado < 0.3);
 
     return {
       dofReal,
       gmdRealizado,
       arrobasProduzidas,
       isDateValid,
+      isDateNotFuture,
       isWeightValid,
       isWeightReasonable,
+      isGmdPlausible,
+      gmdSuspeito,
+      semPesoEntrada,
       pesoSaida,
       pesoEntrada,
       rendimentoCarcaca,
     };
-  }, [selectedPen, checkOutDate, finalWeight, step, activeFarm]);
+  }, [selectedPen, checkOutDate, finalWeight, step, activeFarm, rendimentoCarcacaPct]);
 
   const needsGta = destination === 'ABATE' || destination === 'VENDA';
   const hasValidGta = !needsGta || gta.trim().length > 0;
 
   const canSubmitStep2 = fechamentoStats
     ? fechamentoStats.isDateValid &&
+      fechamentoStats.isDateNotFuture &&
       fechamentoStats.isWeightValid &&
+      fechamentoStats.isWeightReasonable &&
+      fechamentoStats.isGmdPlausible &&
       fechamentoStats.pesoSaida > 0 &&
       hasValidGta
     : false;
@@ -155,14 +193,12 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         {
           Icon: Calendar,
           label: 'Entrada',
-          value: new Date(selectedPen.data_inicio).toLocaleDateString('pt-BR'),
+          value: parseLocalDate(selectedPen.data_inicio)?.toLocaleDateString('pt-BR') ?? '—',
         },
         {
           Icon: DollarSign,
           label: 'CPD',
-          value: selectedPen.custo_por_dia
-            ? `R$ ${Number(selectedPen.custo_por_dia).toFixed(2)}`
-            : '—',
+          value: selectedPen.cpd ? `R$ ${Number(selectedPen.cpd).toFixed(2)}` : '—',
         },
       ]
     : [];
@@ -178,6 +214,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           setStep(2);
         } else if (step === 2) {
           handleSubmit();
+        } else {
+          onClose();
         }
       }}
       title="Check-out de Lote"
@@ -186,7 +224,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
       submitLabel={
         step === 1 ? 'Continuar para Dados de Saída' : step === 2 ? 'Confirmar Check-out' : 'Fechar'
       }
-      hideSubmit={step === 3}
       submitDisabled={(step === 1 && !selectedPenId) || (step === 2 && !canSubmitStep2)}
       loading={loading}
     >
@@ -490,7 +527,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     FINALIZANDO CICLO
                   </div>
                   <div style={{ fontSize: 13, fontWeight: 800 }}>
-                    {selectedPen?.nome_curral} • {selectedPen?.lotes?.nome}
+                    {[selectedPen?.nome_curral, selectedPen?.lotes?.nome || 'Sem lote'].join(' • ')}
                   </div>
                 </div>
               </div>
@@ -557,8 +594,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 >
                   <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                   <p>
-                    Ao confirmar, o lote será arquivado e o curral ficará disponível para um novo
-                    ciclo.
+                    Ao confirmar, o ciclo do curral será encerrado e ele ficará disponível para um
+                    novo ciclo. O lote e os animais não são alterados: movimente-os à parte, se for
+                    o caso.
                   </p>
                 </div>
               </div>
@@ -570,11 +608,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     marginTop: '24px',
                     padding: '20px',
                     borderRadius: '14px',
-                    background:
-                      fechamentoStats.isWeightValid && fechamentoStats.isDateValid
-                        ? 'hsl(var(--brand) / 0.08)'
-                        : 'hsl(0 84% 60% / 0.08)',
-                    border: `1.5px dashed ${fechamentoStats.isWeightValid && fechamentoStats.isDateValid ? 'hsl(var(--brand) / 0.4)' : 'hsl(0 84% 60% / 0.4)'}`,
+                    background: canSubmitStep2
+                      ? 'hsl(var(--brand) / 0.08)'
+                      : 'hsl(0 84% 60% / 0.08)',
+                    border: `1.5px dashed ${canSubmitStep2 ? 'hsl(var(--brand) / 0.4)' : 'hsl(0 84% 60% / 0.4)'}`,
                   }}
                 >
                   <div
@@ -590,10 +627,54 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     Resumo do Fechamento
                   </div>
 
-                  {!fechamentoStats.isDateValid ||
-                  !fechamentoStats.isWeightValid ||
-                  !hasValidGta ? (
+                  {!canSubmitStep2 ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {fechamentoStats.isDateValid && !fechamentoStats.isDateNotFuture && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            color: 'hsl(0 84% 60%)',
+                            fontSize: 13,
+                            fontWeight: 700,
+                          }}
+                        >
+                          <XCircle size={16} /> Data de saída não pode ser futura.
+                        </div>
+                      )}
+                      {!fechamentoStats.isWeightReasonable && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            color: 'hsl(0 84% 60%)',
+                            fontSize: 13,
+                            fontWeight: 700,
+                          }}
+                        >
+                          <XCircle size={16} /> Peso final acima de{' '}
+                          {PESO_MAX_KG.toLocaleString('pt-BR')} kg é inviável. Confira o valor
+                          digitado.
+                        </div>
+                      )}
+                      {fechamentoStats.isWeightReasonable && !fechamentoStats.isGmdPlausible && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 8,
+                            color: 'hsl(0 84% 60%)',
+                            fontSize: 13,
+                            fontWeight: 700,
+                          }}
+                        >
+                          <XCircle size={16} /> GMD de {fechamentoStats.gmdRealizado.toFixed(1)}{' '}
+                          kg/dia é biologicamente inviável (limite {GMD_MAX_KG_DIA} kg/dia). Confira
+                          a data e o peso.
+                        </div>
+                      )}
                       {!fechamentoStats.isDateValid && (
                         <div
                           style={{
@@ -641,7 +722,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
                       {/* Warnings biológicos não-bloqueantes */}
-                      {(!fechamentoStats.isWeightReasonable || fechamentoStats.dofReal < 30) && (
+                      {(fechamentoStats.gmdSuspeito ||
+                        fechamentoStats.semPesoEntrada ||
+                        fechamentoStats.dofReal < 30) && (
                         <div
                           style={{
                             display: 'flex',
@@ -650,7 +733,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                             marginBottom: 8,
                           }}
                         >
-                          {!fechamentoStats.isWeightReasonable && (
+                          {fechamentoStats.semPesoEntrada && (
                             <div
                               style={{
                                 display: 'flex',
@@ -661,7 +744,23 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               }}
                             >
                               <AlertTriangle size={14} style={{ marginTop: 1 }} />
-                              Atenção: Peso de saída parece fora do padrão biológico comercial.
+                              Atenção: este curral não tem peso de entrada. GMD e arrobas produzidas
+                              não serão calculados.
+                            </div>
+                          )}
+                          {fechamentoStats.gmdSuspeito && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                color: 'hsl(38 92% 50%)',
+                                fontSize: 12,
+                                fontWeight: 700,
+                              }}
+                            >
+                              <AlertTriangle size={14} style={{ marginTop: 1 }} />
+                              Atenção: GMD de {fechamentoStats.gmdRealizado.toFixed(2)} kg/dia fora
+                              da faixa usual (0,3 a 2,5). Confira peso e data.
                             </div>
                           )}
                           {fechamentoStats.dofReal < 30 && (

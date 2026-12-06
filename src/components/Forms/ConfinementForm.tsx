@@ -1,6 +1,6 @@
 import { showValidationAlert } from '../../utils/validationAlert';
 import { getTodayStr } from '../../utils/date';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { z } from 'zod';
@@ -28,6 +28,7 @@ import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { DateInput } from '../../components/Form/DateInput';
@@ -38,16 +39,28 @@ interface ConfinementFormProps {
   onSubmit: (data: any) => void;
   loading?: boolean;
   actionId?: number;
+  /** Curral existente a editar. Com `isEditMode`, o formulário abre preenchido com ele. */
+  initialData?: any | null;
+  isEditMode?: boolean;
 }
+
+// Limites de entrada (espelhados em CHECKs no banco: migration 20260908110000).
+const LIM = { nomeMax: 60, capacidadeMax: 20000, dofMax: 730, gmdMax: 5, pesoMax: 1500 } as const;
+
+const todayLocalStr = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
 export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   isOpen,
   onClose,
   onSubmit,
   actionId,
+  initialData = null,
+  isEditMode = false,
 }) => {
   const { activeFarm, activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
+  const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const [lots, setLots] = useState<any[]>([]);
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `confinement_form_${activeTenantId}`,
@@ -64,11 +77,46 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       categoria: 'novilho',
     },
     isOpen,
-    isEditMode: false,
+    // Em edição o hook não mexe no estado nem grava rascunho: o useEffect abaixo
+    // preenche o formulário com os dados do curral.
+    isEditMode,
   });
+
+  useEffect(() => {
+    if (!isOpen || !isEditMode || !initialData) {
+      return;
+    }
+    setFormData({
+      nome_curral: initialData.nome_curral ?? '',
+      capacidade_animais: String(initialData.capacidade_animais ?? ''),
+      dof_alvo: String(initialData.dof_alvo ?? ''),
+      data_inicio: initialData.data_inicio ?? todayLocalStr(),
+      peso_entrada: initialData.peso_entrada != null ? String(initialData.peso_entrada) : '',
+      gmd_projetado: initialData.gmd_projetado != null ? String(initialData.gmd_projetado) : '',
+      lote_id: initialData.lote_id ?? '',
+      status: initialData.status ?? 'active',
+      observacoes: initialData.observacoes ?? '',
+      categoria: initialData.categoria ?? 'novilho',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isEditMode, initialData?.id]);
 
   const [loading, setLoading] = useState(false);
   const [activeEtapa, setActiveEtapa] = useState('dados');
+  const submittingRef = useRef(false);
+
+  // Sempre abre na etapa 1 (antes a etapa da última vez ficava guardada e a edição
+  // abria direto na etapa 2).
+  useEffect(() => {
+    if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setActiveEtapa('dados');
+    }
+  }, [isOpen]);
+
+  // Lote é obrigatório para entrar no confinamento. Exceção: editar um curral antigo
+  // que já foi criado sem lote (senão ele nunca mais poderia ser salvo).
+  const loteObrigatorio = !isEditMode || !!initialData?.lote_id;
 
   const isDadosDone =
     !!formData.nome_curral && !!formData.capacidade_animais && !!formData.peso_entrada;
@@ -84,7 +132,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const { data } = await applyFarmFilter(
       supabase
         .from('lotes')
-        .select('id, nome, fazenda_id, fazendas(nome)')
+        .select('id, nome, fazenda_id, fazendas(nome), animais(count)')
         .eq('tenant_id', activeTenantId)
         .eq('status', 'ATIVO')
     );
@@ -102,15 +150,47 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   }, [isOpen, activeFarm, activeTenantId]);
 
   const confinementSchema = z.object({
-    nome: z.string().min(3, 'O nome do curral deve ter no mínimo 3 caracteres'),
-    capacidade_animais: z.coerce.number().min(1, 'A capacidade deve ser maior que zero'),
-    dof_alvo: z.coerce.number().min(1, 'Dias de confinamento (DOF) devem ser maiores que zero'),
-    gmd_projetado: z.coerce.number().min(0, 'O GMD projetado não pode ser negativo'),
-    peso_entrada: z.coerce.number().min(0, 'O peso de entrada estimado não pode ser negativo'),
+    // O campo do formulário é `nome_curral`; o schema antigo exigia `nome`, que nunca
+    // existe no estado, então a validação falhava sempre e o ciclo nunca era gravado.
+    nome_curral: z
+      .string()
+      .trim()
+      .min(2, 'O nome do curral deve ter no mínimo 2 caracteres')
+      .max(LIM.nomeMax, `O nome do curral deve ter no máximo ${LIM.nomeMax} caracteres`),
+    capacidade_animais: z.coerce
+      .number()
+      .int('A capacidade deve ser um número inteiro')
+      .min(1, 'A capacidade deve ser maior que zero')
+      .max(
+        LIM.capacidadeMax,
+        `A capacidade máxima é ${LIM.capacidadeMax.toLocaleString('pt-BR')} animais`
+      ),
+    dof_alvo: z.coerce
+      .number()
+      .int('O DOF alvo deve ser um número inteiro de dias')
+      .min(1, 'Dias de confinamento (DOF) devem ser maiores que zero')
+      .max(LIM.dofMax, `O DOF alvo máximo é ${LIM.dofMax} dias`),
+    gmd_projetado: z.coerce
+      .number()
+      .min(0, 'O GMD projetado não pode ser negativo')
+      .max(LIM.gmdMax, `O GMD projetado máximo é ${LIM.gmdMax} kg/dia`),
+    peso_entrada: z.coerce
+      .number()
+      .min(1, 'Informe o peso médio de entrada (kg)')
+      .max(LIM.pesoMax, `O peso de entrada máximo é ${LIM.pesoMax.toLocaleString('pt-BR')} kg`),
+    lote_id: z
+      .string()
+      .refine((v) => !loteObrigatorio || !!v, 'Selecione o lote que será confinado'),
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // Trava síncrona contra duplo clique: `loading` só vale no próximo render e
+    // várias gravações simultâneas chegavam ao banco (erro SQL cru no meio do sucesso).
+    if (submittingRef.current) {
+      return;
+    }
 
     try {
       confinementSchema.parse(formData);
@@ -121,9 +201,10 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       }
     }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
-      let finalData = { ...formData };
+      let finalData: typeof formData & { fazenda_id?: string } = { ...formData };
       if (!activeFarm && finalData.lote_id) {
         // Find the farm associated with the selected lote
         const selectedLot = lots.find((l) => String(l.id) === finalData.lote_id);
@@ -132,11 +213,15 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
         }
       }
       await onSubmit(finalData);
-      clearDraft();
+      if (!isEditMode) {
+        clearDraft();
+      }
     } catch (err: any) {
       console.error(err);
       toast.error(err.message || 'Erro inesperado ao salvar.');
     } finally {
+      // eslint-disable-next-line require-atomic-updates
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -150,7 +235,8 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const cotacaoArroba = 250;
 
     const pesoFinal = pesoEntrada + gmd * dof;
-    const rendimentoCarcaca = 0.52;
+    // Rendimento configurável (Configurações > Bovinocultura); antes fixo em 52%.
+    const rendimentoCarcaca = rendimentoCarcacaPct / 100;
 
     const arrobas = (pesoFinal * rendimentoCarcaca) / 15;
     const ganhoArrobasPorAnimal = ((pesoFinal - pesoEntrada) * rendimentoCarcaca) / 15;
@@ -171,6 +257,31 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const isRetroactive = formData.data_inicio < todayStr;
     if (isRetroactive) {
       alertas.push('Data de início retroativa. Certifique-se de que o check-in está correto.');
+    }
+    if (formData.data_inicio > todayStr) {
+      alertas.push('Data de início futura: o DOF só começa a contar a partir dela.');
+    }
+    if (dof > 0 && dof < 45) {
+      alertas.push(
+        `DOF alvo de ${dof} dias é curto para terminação em confinamento (usual: 80 a 120).`
+      );
+    } else if (dof > 200) {
+      alertas.push(`DOF alvo de ${dof} dias é longo para confinamento; confira o custo do ciclo.`);
+    }
+
+    // Lote x capacidade: o lote é a fonte da verdade do número de animais.
+    const loteSel = lots.find((l) => String(l.id) === String(formData.lote_id));
+    if (loteSel) {
+      const noLote = Number(loteSel.animais?.[0]?.count ?? 0);
+      if (noLote === 0) {
+        alertas.push(
+          'O lote selecionado não tem animais cadastrados: as contas usarão a capacidade informada. Cadastre/aloque os animais no lote.'
+        );
+      } else if (capacidade !== noLote) {
+        alertas.push(
+          `O lote tem ${noLote} animais cadastrados, mas a capacidade informada é ${capacidade}. Confira.`
+        );
+      }
     }
 
     // Category based validation
@@ -231,6 +342,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     formData.data_inicio,
     formData.capacidade_animais,
     formData.categoria,
+    formData.lote_id,
+    lots,
+    rendimentoCarcacaPct,
   ]);
 
   return (
@@ -239,15 +353,21 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       onCancel={() => {
-        clearDraft();
+        if (!isEditMode) {
+          clearDraft();
+        }
         onClose();
       }}
       onSubmit={handleSubmit}
-      title="Novo Curral de Confinamento"
-      subtitle="Inicie um novo ciclo de terminação intensiva."
+      title={isEditMode ? 'Editar Curral de Confinamento' : 'Novo Curral de Confinamento'}
+      subtitle={
+        isEditMode
+          ? 'Ajuste os dados do ciclo em andamento.'
+          : 'Inicie um novo ciclo de terminação intensiva.'
+      }
       icon={Building}
       loading={loading}
-      submitLabel="Iniciar Ciclo"
+      submitLabel={isEditMode ? 'Salvar Alterações' : 'Iniciar Ciclo'}
       submitDisabled={!isDadosDone || !isPlanejamentoDone}
     >
       <div style={{ display: 'flex', gap: '24px' }}>
@@ -375,6 +495,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <input
                       className="tauze-input"
                       type="text"
+                      maxLength={LIM.nomeMax}
                       placeholder="Ex: CURRAL-01, Terminação A..."
                       value={formData.nome_curral}
                       onChange={(e) => setFormData({ ...formData, nome_curral: e.target.value })}
@@ -389,6 +510,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <input
                       className="tauze-input"
                       type="number"
+                      min={1}
+                      max={LIM.capacidadeMax}
+                      step={1}
                       placeholder="100"
                       value={formData.capacidade_animais}
                       onChange={(e) =>
@@ -422,6 +546,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <input
                       className="tauze-input"
                       type="number"
+                      min={1}
+                      max={LIM.pesoMax}
+                      step="0.1"
                       placeholder="420.0"
                       value={formData.peso_entrada}
                       onChange={(e) => setFormData({ ...formData, peso_entrada: e.target.value })}
@@ -442,6 +569,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <input
                       className="tauze-input"
                       type="number"
+                      min={1}
+                      max={LIM.dofMax}
+                      step={1}
                       placeholder="90"
                       value={formData.dof_alvo}
                       onChange={(e) => setFormData({ ...formData, dof_alvo: e.target.value })}
@@ -456,6 +586,8 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <input
                       className="tauze-input"
                       type="number"
+                      min={0}
+                      max={LIM.gmdMax}
                       step="0.01"
                       placeholder="1.50"
                       value={formData.gmd_projetado}
@@ -479,7 +611,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
 
                   <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                     <label className="tauze-label">
-                      <Layers size={14} /> Lote Vinculado
+                      <Layers size={14} /> Lote Vinculado{loteObrigatorio ? ' *' : ''}
                     </label>
                     <SearchableSelect
                       value={formData.lote_id}
@@ -488,9 +620,11 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                         { value: ``, label: `Selecionar Lote...` },
                         ...(lots || []).map((lot) => ({
                           value: String(lot.id),
-                          label:
-                            String(lot.nome) +
-                            (!activeFarm && lot.fazendas?.nome ? ` (${lot.fazendas.nome})` : ''),
+                          label: `${String(
+                            lot.nome
+                          )} · ${Number(lot.animais?.[0]?.count ?? 0)} animais${
+                            !activeFarm && lot.fazendas?.nome ? ` (${lot.fazendas.nome})` : ''
+                          }`,
                           fazenda_id: lot.fazenda_id, // guardando referencia extra
                         })),
                       ]}
