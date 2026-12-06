@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
@@ -34,6 +34,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { RomaneioEmbarqueModal } from '../../components/Modals/RomaneioEmbarqueModal';
 import { RomaneioFilterModal } from './components/RomaneioFilterModal';
 import { RomaneioDetailsModal } from './components/RomaneioDetailsModal';
+import { RomaneioCancelModal } from './components/RomaneioCancelModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import {
@@ -383,6 +384,7 @@ export default function RomaneioManagement() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
+      queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
       toast.success('Romaneio confirmado como Em Trânsito. Animais marcados como EM_TRANSITO.');
     },
@@ -402,6 +404,7 @@ export default function RomaneioManagement() {
     },
     onSuccess: (_data, row) => {
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
+      queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
       const finais: Record<string, string> = {
         ABATE: 'Abatidos',
@@ -457,18 +460,23 @@ export default function RomaneioManagement() {
     }
   };
 
+  const [cancelTarget, setCancelTarget] = useState<any | null>(null);
+
   const cancelMutation = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
       const { error } = await supabase.rpc('cancel_romaneio', {
         p_id: id,
         p_tenant_id: activeTenantId,
+        p_motivo: motivo,
       });
       if (error) {
         throw error;
       }
     },
     onSuccess: () => {
+      setCancelTarget(null);
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
+      queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
       // Os animais voltam a ATIVO: a lista de disponíveis para embarque precisa recarregar.
       queryClient.invalidateQueries({ queryKey: ['animais_embarque'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
@@ -484,16 +492,12 @@ export default function RomaneioManagement() {
       toast.error('Este romaneio já está cancelado.');
       return;
     }
-    const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: `Deseja realmente cancelar o Romaneio ${row.codigo || row.id}?`,
-      confirmText: 'Confirmar',
-      cancelText: 'Cancelar',
-      variant: 'danger',
-    });
-    if (isConfirmed) {
-      cancelMutation.mutate(row.id);
+    if (row.status === 'Concluído') {
+      toast.error('Romaneio concluído não pode ser cancelado.');
+      return;
     }
+    // Abre o modal que exige o motivo; o cancelamento só roda ao confirmar lá.
+    setCancelTarget(row);
   };
 
   // Estado próprio da edição: o `selectedRomaneio` (detalhes) fica salvo no navegador e
@@ -710,6 +714,31 @@ export default function RomaneioManagement() {
     );
   });
 
+  // Menu de exportação: fecha ao clicar fora, com Esc ou ao escolher um formato.
+  const [exportOpen, setExportOpen] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!exportOpen) {
+      return undefined;
+    }
+    const aoClicarFora = (e: MouseEvent) => {
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportOpen(false);
+      }
+    };
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExportOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', aoClicarFora);
+    document.addEventListener('keydown', aoTeclar);
+    return () => {
+      document.removeEventListener('mousedown', aoClicarFora);
+      document.removeEventListener('keydown', aoTeclar);
+    };
+  }, [exportOpen]);
+
   // Exportação legível (sem ids internos, tenant_id nem JSON da composição).
   const dadosExport = filteredData.map((r) => ({
     Código: r.codigo || r.id,
@@ -856,38 +885,53 @@ export default function RomaneioManagement() {
             <Filter size={20} />
           </button>
 
-          <div className="export-dropdown-container">
+          <div className="export-dropdown-container" ref={exportRef}>
             <button
               className="icon-btn-secondary"
               title="Exportar"
-              onClick={() => {
-                const menu = document.getElementById('export-menu-romaneios');
-                if (menu) {
-                  menu.classList.toggle('active');
-                }
-              }}
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              onClick={() => setExportOpen((v) => !v)}
             >
               <FileText size={20} />
             </button>
-            <div id="export-menu-romaneios" className="export-menu">
-              <button onClick={() => exportToCSV(dadosExport, 'romaneios')}>Excel (.CSV)</button>
-              <button onClick={() => exportToExcel(dadosExport, 'romaneios')}>Excel (.xlsx)</button>
+            <div id="export-menu-romaneios" className={`export-menu${exportOpen ? ' active' : ''}`}>
               <button
-                onClick={() =>
+                onClick={() => {
+                  exportToCSV(dadosExport, 'romaneios');
+                  setExportOpen(false);
+                }}
+              >
+                Excel (.CSV)
+              </button>
+              <button
+                onClick={() => {
+                  exportToExcel(dadosExport, 'romaneios');
+                  setExportOpen(false);
+                }}
+              >
+                Excel (.xlsx)
+              </button>
+              <button
+                onClick={() => {
                   exportToPDF(
                     filteredData.map((r) => ({
-                      'ID Romaneio': r.codigo || r.id,
-                      Data: r.data,
+                      Código: r.codigo || r.id,
+                      Data: formatarDataBR(r.data),
                       Comprador: r.comprador,
                       Destino: r.destino,
                       Animais: `${r.animais_qtd} cbç`,
-                      'Valor Est.': `R$ ${Number(r.valor_estimado).toLocaleString('pt-BR')}`,
+                      'Valor Est.': new Intl.NumberFormat('pt-BR', {
+                        style: 'currency',
+                        currency: 'BRL',
+                      }).format(Number(r.valor_estimado || 0)),
                       Status: r.status,
                     })),
                     'romaneios',
                     'Relatório de Embarques & Romaneios'
-                  )
-                }
+                  );
+                  setExportOpen(false);
+                }}
               >
                 PDF
               </button>
@@ -927,15 +971,23 @@ export default function RomaneioManagement() {
           setIsModalOpen(false);
           setEditingRomaneio(null);
         }}
-        onGerarNF={(romaneioData) => {
+        onGerarNF={() => {
+          // O próprio modal já exibe o toast de sucesso; aqui só fecha e atualiza.
           setIsModalOpen(false);
           setEditingRomaneio(null);
-          toast.success(
-            `✅ Romaneio de Embarque salvo com sucesso para ${romaneioData.comprador || 'Comprador'}!`
-          );
           queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
         }}
       />
+
+      {cancelTarget && (
+        <RomaneioCancelModal
+          isOpen
+          codigo={cancelTarget.codigo || cancelTarget.id}
+          saving={cancelMutation.isPending}
+          onClose={() => setCancelTarget(null)}
+          onConfirm={(motivo) => cancelMutation.mutate({ id: cancelTarget.id, motivo })}
+        />
+      )}
 
       <RomaneioFilterModal
         isOpen={showAdvancedFilters}
