@@ -33,6 +33,7 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
 
   const statusOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
+    { id: 'ADAPTACAO', label: 'Adaptação (até 15 dias)', icon: Clock },
     { id: 'ENGORDA', label: 'Engorda', icon: Activity },
     { id: 'TERMINACAO', label: 'Terminação (> 90% DOF)', icon: Target },
     { id: 'CHECKOUT', label: 'Pronto para Saída', icon: Scale },
@@ -42,10 +43,12 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
     setFilters({
       status: 'all',
       minDOF: 0,
-      maxDOF: 150,
+      // Mesmos valores iniciais da página (ConfinementManagement): com 150/25 o
+      // "Limpar" deixava filtros ativos e escondia currais com DOF > 150.
+      maxDOF: 180,
       minWeight: 0,
       maxWeight: 800,
-      maxCPD: 25,
+      maxCPD: 30,
       onlyActive: true,
     });
   };
