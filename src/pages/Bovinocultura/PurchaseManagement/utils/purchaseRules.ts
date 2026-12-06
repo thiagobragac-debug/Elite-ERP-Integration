@@ -61,7 +61,36 @@ export interface ParcelaCompra {
   descricao: string;
   valor_total: number;
   data_vencimento: string;
+  /** true quando a conta não é devida ao vendedor dos animais (ex.: frete da transportadora). */
+  semFornecedor?: boolean;
 }
+
+/**
+ * Frete FOB é pago pelo comprador à transportadora (não ao vendedor): vira uma conta a pagar
+ * própria, sem fornecedor vinculado, vencendo na chegada (ou na data da compra).
+ * Em CIF o frete já está no preço do vendedor e não gera conta.
+ */
+export const gerarContaFrete = (
+  loteId: string,
+  nf: string | null,
+  input: CustoInput & {
+    data_compra: string;
+    data_chegada?: string | null;
+    transportadora?: string | null;
+  }
+): ParcelaCompra | null => {
+  const frete = round2(num(input.valor_frete));
+  if (input.frete_por_conta !== 'FOB' || frete <= 0) {
+    return null;
+  }
+  const transp = (input.transportadora || '').trim();
+  return {
+    descricao: `${prefixoDescricaoCompra(loteId)}${nf ? ` (NF ${nf})` : ''} - Frete FOB${transp ? ` (${transp})` : ''}`,
+    valor_total: frete,
+    data_vencimento: input.data_chegada || input.data_compra,
+    semFornecedor: true,
+  };
+};
 
 interface ParcelasInput extends CustoInput {
   forma_pagamento: FormaPagamento | string;

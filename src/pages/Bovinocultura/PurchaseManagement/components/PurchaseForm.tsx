@@ -40,6 +40,7 @@ import toast from 'react-hot-toast';
 import { showValidationAlert } from '../../../../utils/validationAlert';
 import {
   custoTotalAquisicao,
+  gerarContaFrete,
   gerarParcelasCompra,
   prefixoDescricaoCompra,
   validarCompra,
@@ -886,14 +887,18 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       // Contas a pagar (parcelas)
       let totalParcelas = 0;
       if (gerarFinanceiro) {
-        const parcelas = gerarParcelasCompra(loteCompraId, nf, formData);
+        const contaFrete = gerarContaFrete(loteCompraId, nf, formData);
+        const parcelas = [
+          ...gerarParcelasCompra(loteCompraId, nf, formData),
+          ...(contaFrete ? [contaFrete] : []),
+        ];
         if (parcelas.length > 0) {
           criados.contas = true;
           const { error: cpErr } = await supabase.from('contas_pagar').insert(
             parcelas.map((p) => ({
               tenant_id: activeTenantId,
               fazenda_id: activeFarmId || null,
-              fornecedor_id: formData.fornecedor_id,
+              fornecedor_id: p.semFornecedor ? null : formData.fornecedor_id,
               descricao: p.descricao,
               valor_total: p.valor_total,
               data_vencimento: p.data_vencimento,
@@ -1661,7 +1666,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       }}
                     >
                       {formData.frete_por_conta === 'FOB'
-                        ? 'FOB: o frete entra no custo do lote.'
+                        ? 'FOB: o frete entra no custo do lote e gera uma conta a pagar da transportadora.'
                         : 'CIF: frete por conta do vendedor — não entra no custo (altere em Etapa 3).'}
                     </p>
                   </div>
