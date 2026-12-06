@@ -77,18 +77,22 @@ describe('InventorySettings (NcmSettingsTab)', () => {
   it('opens import modal when triggerImport changes', () => {
     const { rerender } = render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <NcmSettingsTab searchTerm="" triggerCreate={0} triggerImport={0} />
-        </MemoryRouter>
+        <ConfirmProvider>
+          <MemoryRouter>
+            <NcmSettingsTab searchTerm="" triggerCreate={0} triggerImport={0} />
+          </MemoryRouter>
+        </ConfirmProvider>
       </QueryClientProvider>
     );
 
     // Rerender with triggerImport > 0
     rerender(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <NcmSettingsTab searchTerm="" triggerCreate={0} triggerImport={1} />
-        </MemoryRouter>
+        <ConfirmProvider>
+          <MemoryRouter>
+            <NcmSettingsTab searchTerm="" triggerCreate={0} triggerImport={1} />
+          </MemoryRouter>
+        </ConfirmProvider>
       </QueryClientProvider>
     );
 

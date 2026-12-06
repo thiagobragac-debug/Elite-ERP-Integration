@@ -11,6 +11,8 @@ vi.mock('../../hooks/useFarmFilter', () => ({
     activeTenantId: 'tenant-1',
     isGlobalMode: false,
     applyFarmFilter: (q: any) => q,
+    applyTenantFilter: (q: any) => q,
+    activeFarm: { id: 'farm-1', tenantId: 'tenant-1' },
   }),
 }));
 
@@ -18,73 +20,56 @@ vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ tenant: { id: 'tenant-1' } }),
 }));
 
-// Mock useQuery to bypass Supabase queries
+// Mock useQuery para evitar o Supabase. Devolve a MESMA referência por chave (como o
+// useQuery real), com os nomes de consulta que a tela usa hoje.
 vi.mock('@tanstack/react-query', async () => {
   const actual = await vi.importActual('@tanstack/react-query');
+  const results: Record<string, any> = {
+    // KPIs vêm da RPC get_inventory_dashboard_stats
+    inventory_dashboard_stats: {
+      data: { capital_imobilizado: 26000, itens_ruptura: 1, itens_maturidade: 3 },
+      isLoading: false,
+    },
+    // Itens críticos vêm da view vw_inventory_valuation_summary (já mapeados)
+    inventory_critical_items: {
+      data: [
+        {
+          id: '1',
+          nome: 'Semente Milho',
+          categoria: 'Insumo',
+          quantidade_total: 10,
+          estoque_minimo: 50,
+          unidade: 'kg',
+        },
+      ],
+      isLoading: false,
+    },
+    inventory_recent_movements: {
+      data: [
+        {
+          id: '1',
+          tipo: 'in',
+          data_movimentacao: '2026-06-08',
+          quantidade: 50,
+          responsavel: 'João',
+          produtos: { nome: 'Adubo', unidade: 'kg' },
+        },
+        {
+          id: '2',
+          tipo: 'out',
+          data_movimentacao: '2026-06-07',
+          quantidade: 10,
+          responsavel: 'Maria',
+          produtos: { nome: 'Semente Milho', unidade: 'kg' },
+        },
+      ],
+      isLoading: false,
+    },
+  };
+  const vazio = { data: [], isLoading: false };
   return {
     ...(actual as any),
-    useQuery: vi.fn((options: any) => {
-      const key = options.queryKey[0];
-      if (key === 'inventory_products') {
-        return {
-          data: [
-            {
-              id: '1',
-              nome: 'Semente Milho',
-              estoque_atual: 10,
-              estoque_minimo: 50,
-              custo_medio: 100,
-              unidade: 'kg',
-              categoria: 'Insumo',
-              created_at: '2026-06-01',
-            },
-            {
-              id: '2',
-              nome: 'Adubo',
-              estoque_atual: 500,
-              estoque_minimo: 100,
-              custo_medio: 50,
-              unidade: 'kg',
-              categoria: 'Insumo',
-              created_at: '2026-06-02',
-            },
-          ],
-          isLoading: false,
-        };
-      }
-      if (key === 'inventory_recent_movements') {
-        return {
-          data: [
-            {
-              id: '1',
-              tipo: 'in',
-              data_movimentacao: '2026-06-08',
-              quantidade: 50,
-              responsavel: 'João',
-              produtos: { nome: 'Adubo', unidade: 'kg' },
-            },
-            {
-              id: '2',
-              tipo: 'out',
-              data_movimentacao: '2026-06-07',
-              quantidade: 10,
-              responsavel: 'Maria',
-              produtos: { nome: 'Semente Milho', unidade: 'kg' },
-            },
-          ],
-          isLoading: false,
-        };
-      }
-      if (key === 'inventory_outgoing_movements') {
-        return {
-          data: [
-            { quantidade: 10, valor_unitario: 100, tipo: 'out', data_movimentacao: '2026-06-07' },
-          ],
-          isLoading: false,
-        };
-      }
-      return { data: [], isLoading: false };
-    }),
+    useQuery: vi.fn((options: any) => results[options.queryKey[0]] || vazio),
   };
 });
 
@@ -109,32 +94,30 @@ describe('InventoryDashboard', () => {
 
   it('renders stats calculations correctly', () => {
     renderComponent();
-    // Patrimônio Total: (10*100) + (500*50) = 1000 + 25000 = 26000
-    expect(screen.getByText('R$ 26.000')).toBeInTheDocument();
-
-    // Ruptura de Estoque (1 item: Semente Milho is 10 < 50)
-    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(screen.getByText('Patrimônio em Insumos')).toBeInTheDocument();
+    // Regressão: os valores saíam como texto literal "${totalValue...}" (template escapado).
+    expect(screen.getByText('R$ 26.000,00')).toBeInTheDocument();
+    expect(screen.getByText('3 itens')).toBeInTheDocument();
     expect(screen.getByText('Ruptura de Estoque')).toBeInTheDocument();
+    expect(screen.getByText('1')).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain('${');
   });
 
   it('renders critical items grid', () => {
     renderComponent();
     expect(screen.getByText('Itens para Reposição Urgente')).toBeInTheDocument();
-    expect(screen.getAllByText('Semente Milho').length).toBe(2); // 1 in critical, 1 in recent
-    // It should not show Adubo in critical list
-    expect(screen.getAllByText('Adubo').length).toBe(1); // Only in recent movements, not critical list
+    expect(screen.getAllByText('Semente Milho').length).toBe(2); // 1 em críticos, 1 em movimentos
+    // Adubo não está na lista de críticos: só aparece nos movimentos recentes
+    expect(screen.getAllByText('Adubo').length).toBe(1);
   });
 
   it('renders recent movements', () => {
     renderComponent();
     expect(screen.getByText('Fluxo de Movimentação')).toBeInTheDocument();
-
-    // recent movements list titles
-    // Note: Both 'Adubo' and 'Semente Milho' appear in recent movements
-    const aduboElements = screen.getAllByText('Adubo');
-    expect(aduboElements.length).toBeGreaterThan(0);
-
+    expect(screen.getAllByText('Adubo').length).toBeGreaterThan(0);
     expect(screen.getByText('Entrada')).toBeInTheDocument();
     expect(screen.getByText('Saída')).toBeInTheDocument();
+    // Subtítulo com quantidade, unidade e responsável interpolados
+    expect(screen.getByText('50 kg • João')).toBeInTheDocument();
   });
 });
