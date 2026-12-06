@@ -228,6 +228,18 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const { activeTenantId, activeFarmId } = useTenantFarm();
   const [activeEtapa, setActiveEtapa] = useState('negociacao');
   const [saving, setSaving] = useState(false);
+  // Painel estreito (celular): o stepper passa para cima do formulário em vez de ocupar 220px ao lado.
+  const [estreito, setEstreito] = useState(false);
+  const observerRef = useRef<ResizeObserver | null>(null);
+  const medirContainer = useCallback((el: HTMLDivElement | null) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      const obs = new ResizeObserver(([entry]) => setEstreito(entry.contentRect.width < 560));
+      obs.observe(el);
+      observerRef.current = obs;
+    }
+  }, []);
   const [formData, setFormData] = useState({ ...INITIAL_FORM });
 
   // ── Sequence generator config — persisted per user/browser ──
@@ -879,14 +891,18 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         isLastEtapa ? (initialData ? 'Salvar Alterações' : 'Registrar Compra') : 'Avançar →'
       }
     >
-      <div style={{ display: 'flex', gap: '24px' }}>
-        {/* ── Stepper Lateral ── */}
+      <div
+        ref={medirContainer}
+        style={{ display: 'flex', gap: '24px', flexDirection: estreito ? 'column' : 'row' }}
+      >
+        {/* ── Stepper Lateral (no celular vira uma faixa acima do formulário) ── */}
         <div
           style={{
-            width: '220px',
+            width: estreito ? '100%' : '220px',
             flexShrink: 0,
             display: 'flex',
-            flexDirection: 'column',
+            flexDirection: estreito ? 'row' : 'column',
+            flexWrap: estreito ? 'wrap' : 'nowrap',
             gap: '8px',
           }}
         >
@@ -921,7 +937,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   fontWeight: isActive ? 700 : 500,
                   transition: 'all 0.2s',
                   boxShadow: isActive ? `inset 3px 0 0 ${et.color}` : 'none',
-                  width: '100%',
+                  width: estreito ? 'calc(50% - 4px)' : '100%',
                 }}
               >
                 <div
@@ -954,6 +970,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             <div
               style={{
                 marginTop: '12px',
+                width: estreito ? '100%' : undefined,
                 padding: '14px',
                 borderRadius: '12px',
                 background: 'hsl(var(--bg-card))',
