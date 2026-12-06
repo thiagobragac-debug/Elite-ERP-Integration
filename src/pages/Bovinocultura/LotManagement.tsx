@@ -548,13 +548,30 @@ export const LotManagement: React.FC = () => {
         : '',
       Peso_Medio_Kg: item.peso_medio ? Math.round(item.peso_medio) : '',
       CV_Peso_Pct: item.cv_peso != null ? Number(item.cv_peso.toFixed(1)) : '',
+      GMD_Real: item.gmd_real != null ? Number(Number(item.gmd_real).toFixed(3)) : '',
       GMD_Alvo: item.gmd_alvo,
       Peso_Alvo: item.peso_alvo,
       Data_Inicio: item.data_inicio,
     }));
 
     if (format === 'csv') {
-      exportToCSV(exportData, 'log_lotes');
+      // Excel pt-BR (separador ';') lê "1.2" como data e "2026-10-01" como texto:
+      // no CSV, decimais saem com vírgula e a data como dd/mm/aaaa.
+      const csvData = exportData.map((row) =>
+        Object.fromEntries(
+          Object.entries(row).map(([k, v]) => [
+            k,
+            k === 'Data_Inicio'
+              ? v
+                ? new Date(`${v}T12:00:00`).toLocaleDateString('pt-BR')
+                : ''
+              : typeof v === 'number'
+                ? String(v).replace('.', ',')
+                : v,
+          ])
+        )
+      );
+      exportToCSV(csvData, 'log_lotes');
     } else if (format === 'excel') {
       exportToExcel(exportData, 'log_lotes');
     } else if (format === 'pdf') {
