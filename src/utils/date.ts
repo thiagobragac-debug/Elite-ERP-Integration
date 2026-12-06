@@ -11,6 +11,24 @@ export const getTodayStr = (): string => {
 };
 
 /**
+ * Formata uma data (coluna DATE 'AAAA-MM-DD', ISO completo ou Date) como dd/mm/aaaa.
+ * 'AAAA-MM-DD' é lido como data LOCAL — `new Date('2026-12-06')` é UTC e aparece
+ * como 05/12 no fuso do Brasil.
+ */
+export const formatDateBR = (input?: Date | string | null, vazio = '—'): string => {
+  if (!input) {
+    return vazio;
+  }
+  const d =
+    typeof input === 'string'
+      ? /^\d{4}-\d{2}-\d{2}$/.test(input)
+        ? new Date(`${input}T12:00:00`)
+        : new Date(input)
+      : input;
+  return Number.isNaN(d.getTime()) ? vazio : d.toLocaleDateString('pt-BR');
+};
+
+/**
  * Converts a given Date or string to a local date string in YYYY-MM-DD format.
  */
 export const getLocalDateStr = (dateInput?: Date | string | null): string => {
