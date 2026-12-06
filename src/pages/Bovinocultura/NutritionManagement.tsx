@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
 
@@ -20,6 +20,7 @@ import {
   History,
   Package,
   FileText,
+  Undo2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -31,6 +32,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { NutritionSimulatorModal } from './components/NutritionSimulatorModal';
+import { EstornoTratoModal } from './components/EstornoTratoModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -55,6 +57,32 @@ interface Diet {
   consumo_esperado?: number | null;
   ingredientes?: Array<string | { nome: string }>;
 }
+
+/** Traduz as exceções do servidor (trigger de estoque e RPC de trato) para o usuário. */
+/** Hash curto e estável (djb2) para amarrar a chave de idempotência ao conteúdo do trato. */
+const hashTexto = (s: string): string => {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) {
+    h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  }
+  return (h >>> 0).toString(36);
+};
+
+const novoId = (): string =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+const friendlyFeedError = (err: any): string => {
+  const msg: string = err?.message || String(err || '');
+  if (msg.includes('NEGATIVE_STOCK_PREVENTION')) {
+    const m = msg.match(/Saldo atual:\s*([\d.,-]+).*Quantidade solicitada:\s*([\d.,-]+)/);
+    return m
+      ? `Estoque insuficiente no depósito selecionado (saldo ${m[1]}, necessário ${m[2]}). Ajuste a quantidade ou escolha outro depósito.`
+      : 'Estoque insuficiente no depósito selecionado.';
+  }
+  return msg;
+};
 
 export const NutritionManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -96,26 +124,14 @@ export const NutritionManagement: React.FC = () => {
       { replace: true }
     );
   };
-  const [isModalOpen, setIsModalOpen] = usePersistentState(
-    'NutritionManagement_isModalOpen',
-    false
-  );
-  const [isFeedModalOpen, setIsFeedModalOpen] = usePersistentState(
-    'NutritionManagement_isFeedModalOpen',
-    false
-  );
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isFeedModalOpen, setIsFeedModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [selectedDiet, setSelectedDiet] = useState<any>(null);
-  const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
-    'NutritionManagement_isHistoryModalOpen',
-    false
-  );
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [isSimulatorOpen, setIsSimulatorOpen] = usePersistentState(
-    'NutritionManagement_isSimulatorOpen',
-    false
-  );
+  const [isSimulatorOpen, setIsSimulatorOpen] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'NutritionManagement_showAdvancedFilters',
     false
@@ -131,16 +147,39 @@ export const NutritionManagement: React.FC = () => {
   const [page, setPage] = useState(1);
   const pageSize = 12;
 
+  const debouncedSearchTerm = useDebounce(searchTerm, 300);
 
+  // Filtros vão para o servidor: filtrar só a página corrente escondia dietas das
+  // outras páginas e deixava contador/paginação errados.
+  const dietFilters = useMemo(
+    () => ({
+      search: debouncedSearchTerm,
+      status: filterValues.status,
+      tipo: filterValues.tipo,
+      onlyActive: filterValues.onlyActive,
+      minMS: filterValues.minMS,
+      maxCostMS: filterValues.maxCostMS,
+      ingredients: filterValues.ingredients,
+    }),
+    [debouncedSearchTerm, filterValues]
+  );
+
+  // Mudou o filtro/busca: volta para a 1ª página (senão a página pedida pode nem existir).
+  const dietFiltersKey = JSON.stringify(dietFilters);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- volta à 1ª página quando o filtro muda
+    setPage(1);
+  }, [dietFiltersKey]);
 
   const {
     data: rawDiets,
     stats,
+    meta: dietsMeta,
     loading,
     error,
     totalCount,
     refresh,
-  } = useReportData('dietas', { page, pageSize });
+  } = useReportData('dietas', { page, pageSize, filters: dietFilters });
 
   const diets = (rawDiets || []) as unknown as Diet[];
 
@@ -176,30 +215,58 @@ export const NutritionManagement: React.FC = () => {
     },
   });
 
+  // Chave de idempotência da tentativa de lançamento: o servidor aplica uma chave
+  // uma só vez (clique duplo, reenvio após queda de rede). Fica amarrada ao
+  // CONTEÚDO do trato: se o usuário editar após uma falha, é outra chave.
+  const feedAttemptRef = useRef<string | null>(null);
+
   const saveFeedMutation = useMutation({
     mutationFn: async (payloads: any[]) => {
-      // Usa a nova RPC transacional para garantir consistência no banco (ACID)
-      const { error } = await supabase.rpc('apply_nutrition_feed', {
+      if (!feedAttemptRef.current) {feedAttemptRef.current = novoId();}
+      const idempotencyKey = `${feedAttemptRef.current}:${hashTexto(JSON.stringify(payloads))}`;
+
+      // RPC transacional (ACID): tudo ou nada.
+      const { data, error } = await (supabase as any).rpc('apply_nutrition_feed', {
         p_payload: payloads,
         p_tenant_id: activeTenantId,
         p_fazenda_id: activeFarmId,
+        p_idempotency_key: idempotencyKey,
       });
 
       if (error) {
         throw error;
       }
+      return data as { duplicado?: boolean; tratos?: string[] } | null;
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
+      feedAttemptRef.current = null;
       setIsFeedModalOpen(false);
-      toast.success('✅ Trato lançado com sucesso!');
+      toast.success(
+        result?.duplicado
+          ? '✅ Este trato já havia sido lançado. O envio repetido foi ignorado e o estoque não baixou de novo.'
+          : '✅ Trato lançado com sucesso!'
+      );
+      // O trato mexe em histórico, estoque de insumos e KPIs: sem invalidar, as
+      // abas ficavam com dados de até 10 min atrás (staleTime).
+      queryClient.invalidateQueries({ queryKey: ['tratosHistory'] });
+      queryClient.invalidateQueries({ queryKey: ['insumosList'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao lançar trato: ${err.message}`);
+      toast.error(`❌ Erro ao lançar trato: ${friendlyFeedError(err)}`);
     },
   });
 
+  // Devolve a promise: o formulário só libera o botão quando o servidor responde
+  // (antes liberava na hora e um clique duplo baixava o estoque duas vezes).
+  // O erro já é exibido no onError; aqui só evitamos o "unhandled rejection".
   const handleFeedSubmit = async (payloads: any[]) => {
-    saveFeedMutation.mutate(payloads);
+    if (saveFeedMutation.isPending) {return;}
+    try {
+      await saveFeedMutation.mutateAsync(payloads);
+    } catch {
+      /* tratado em onError */
+    }
   };
 
   const handleSubmit = async (data: any) => {
@@ -263,17 +330,28 @@ export const NutritionManagement: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     // 1. Verificar se a dieta tem tratos registrados (dependências)
-    const { count: tratoCount } = await supabase
-      .from('nutricao_animais')
-      .select('id', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
-      .eq('dieta_id', id)
-      .eq('tenant_id', activeTenantId);
+    // Tratos ficam em nutricao_animais (histórico) e custos_animal (apropriação de
+    // custo; é onde a RPC antiga gravava). Conta nas duas para não deixar excluir
+    // uma dieta que já foi usada.
+    const [{ count: tratosNutricao }, { count: tratosCusto }] = await Promise.all([
+      supabase
+        .from('nutricao_animais')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', activeTenantId)
+        .eq('dieta_id', id),
+      supabase
+        .from('custos_animal')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', activeTenantId)
+        .eq('dieta_id', id),
+    ]);
+    const tratoCount = Math.max(tratosNutricao || 0, tratosCusto || 0);
 
-    if ((tratoCount || 0) > 0) {
+    if (tratoCount > 0) {
       // Dieta em uso — oferecer Arquivar como alternativa segura
       const shouldArchive = await confirm({
         title: 'Dieta em uso',
-        description: `Esta dieta possui ${tratoCount} lançamento(s) de trato vinculado(s). Excluí-la quebraria o histórico nutricional. Deseja arquivá-la (fica inativa mas preserva o histórico)?`,
+        description: `Esta dieta possui lançamentos de trato vinculados (${tratoCount} registro(s)). Excluí-la quebraria o histórico nutricional. Deseja arquivá-la (fica inativa mas preserva o histórico)?`,
         confirmText: 'Arquivar dieta',
         cancelText: 'Cancelar',
         variant: 'danger',
@@ -297,10 +375,37 @@ export const NutritionManagement: React.FC = () => {
   const [insumosPage, setInsumosPage] = useState(1);
   const insumosPageSize = 12;
 
-  // ── Histórico de Tratos: registros individuais, sem agrupamento ──────────
-  const { data: tratosHistory, isLoading: isLoadingTratos } = useQuery({
-    queryKey: ['tratosHistory', activeFarmId, activeTenantId],
+  // ── Histórico de Tratos: 1 linha por trato (RPC agrega o registro por animal) ──
+  // Ordem de tentativa: RPC get_tratos_resumo (migração 20260906120000) →
+  // consulta direta sem o embed de depósito (coluna só existe após a migração).
+  const { data: tratosHistory, isLoading: isLoadingTratos, error: tratosError } = useQuery({
+    queryKey: ['tratosHistory', activeFarmId, activeTenantId, debouncedSearchTerm],
     queryFn: async () => {
+      // Busca (dieta, lote ou brinco) feita no servidor, sobre todo o histórico.
+      const { data: resumo, error: rpcError } = await (supabase as any).rpc('get_tratos_resumo', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: activeFarmId || null,
+        p_dieta_id: null,
+        p_limit: 200,
+        p_busca: debouncedSearchTerm || null,
+      });
+      if (!rpcError) {
+        return (resumo || []).map((r: any) => ({
+          id: r.trato_id || `${r.created_at}|${r.dieta_id}|${r.lote_id || r.animal_id}`,
+          trato_id: r.trato_id || null,
+          data_consumo: r.data_consumo,
+          created_at: r.created_at,
+          quantidade_kg: r.quantidade_kg,
+          valor_total_consumido: r.valor_total,
+          animais_count: Number(r.animais) || 1,
+          dietas: r.dieta_nome ? { nome: r.dieta_nome } : null,
+          lotes: r.lote_id ? { nome: r.lote_nome } : null,
+          animais: r.animal_id ? { brinco: r.brinco, raca: r.raca } : null,
+          depositos: r.deposito_nome ? { nome: r.deposito_nome } : null,
+        }));
+      }
+
+      // Fallback: RPC ainda não aplicada no banco.
       let q = supabase
         .from('nutricao_animais')
         .select(
@@ -310,12 +415,12 @@ export const NutritionManagement: React.FC = () => {
           quantidade_kg,
           valor_total_consumido,
           created_at,
-          dietas ( nome ).eq('tenant_id', activeTenantId),
+          dietas ( nome ),
           lotes ( nome ),
-          animais ( brinco, raca ),
-          depositos ( nome )
+          animais ( brinco, raca )
         `
         )
+        .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(200);
 
@@ -338,7 +443,11 @@ export const NutritionManagement: React.FC = () => {
       let q = supabase
         .from('produtos')
         .select('*', { count: 'exact' }).eq('tenant_id', activeTenantId)
-        .eq('tipo', 'MATERIA_PRIMA')
+        // produtos.tipo só aceita 'produto' | 'servico' (CHECK no banco): o filtro
+        // antigo por 'MATERIA_PRIMA' nunca encontrava nada. Insumo de nutrição é o
+        // produto marcado com is_nutrition_feed.
+        .eq('is_nutrition_feed', true)
+        .is('deleted_at', null)
         .order('nome')
         .range(from, to);
 
@@ -366,19 +475,20 @@ export const NutritionManagement: React.FC = () => {
           data_consumo,
           quantidade_kg,
           valor_total_consumido,
-          lotes:lote_id (nome).eq('tenant_id', activeTenantId)
+          lotes:lote_id ( nome )
         `
         )
-        .eq('dieta_id', dietId)
         .eq('tenant_id', activeTenantId)
-        .order('data_consumo', { ascending: false });
+        .eq('dieta_id', dietId)
+        .order('data_consumo', { ascending: false })
+        .limit(1000);
 
       if (error) {
         throw error;
       }
 
       // Group by data_consumo and lote_id
-      const grouped = data.reduce((acc: any, row: any) => {
+      const grouped = (data || []).reduce((acc: any, row: any) => {
         const key = `${row.data_consumo}_${row.lotes?.nome || 'Sem Lote'}`;
         if (!acc[key]) {
           acc[key] = {
@@ -435,48 +545,36 @@ export const NutritionManagement: React.FC = () => {
     }
   };
 
-  const debouncedSearchTerm = useDebounce(searchTerm, 300);
+  // Busca e filtros já chegam aplicados do servidor (handler `dietas` e RPC de tratos).
+  const filteredDiets = diets;
+  const filteredTratos = tratosHistory || [];
 
-  const filteredDiets = diets.filter((d) => {
-    const matchesSearch = (d.nome || '').toLowerCase().includes(debouncedSearchTerm.toLowerCase());
-    // Aba DIETAS mostra apenas formulações (não MP); aba INSUMOS é server-side separada
-    const matchesTab = d.tipo !== 'MATERIA_PRIMA';
-    const matchesStatus = filterValues.status === 'all' || d.status === filterValues.status;
-    const matchesTipo = filterValues.tipo === 'all' || d.tipo === filterValues.tipo;
-    const matchesIngredients =
-      filterValues.ingredients.length === 0 ||
-      filterValues.ingredients.some((ing) => {
-        if (!d.ingredientes) {return false;}
-        return d.ingredientes.some((i: any) => (typeof i === 'string' ? i : i.nome) === ing);
+  // Ingredientes de TODAS as dietas (o handler devolve a lista completa, não só a página).
+  const availableIngredients: string[] = (dietsMeta?.ingredientes as string[] | undefined) || [];
+
+  // ── Estorno de trato ──
+  const [estornoAlvo, setEstornoAlvo] = useState<any>(null);
+  const estornarMutation = useMutation({
+    mutationFn: async ({ tratoId, motivo }: { tratoId: string; motivo: string }) => {
+      const { data, error } = await (supabase as any).rpc('estornar_trato', {
+        p_tenant_id: activeTenantId,
+        p_trato_id: tratoId,
+        p_motivo: motivo,
       });
-    const matchesCost = filterValues.maxCostMS >= 100 || (d.custoMS || 0) <= filterValues.maxCostMS;
-    const matchesMS = (d.percMS || 0) >= filterValues.minMS;
-    const matchesActive = !filterValues.onlyActive || d.status === 'active';
-    return matchesSearch && matchesTab && matchesStatus && matchesTipo && matchesIngredients && matchesCost && matchesMS && matchesActive;
+      if (error) {throw error;}
+      return data;
+    },
+    onSuccess: () => {
+      setEstornoAlvo(null);
+      toast.success('✅ Trato estornado: o estoque foi devolvido e o histórico atualizado.');
+      queryClient.invalidateQueries({ queryKey: ['tratosHistory'] });
+      queryClient.invalidateQueries({ queryKey: ['insumosList'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+    },
+    onError: (err: any) => {
+      toast.error(`❌ Não foi possível estornar: ${err?.message || err}`);
+    },
   });
-
-  // Tratos filtrados por busca (nome da dieta ou lote)
-  const filteredTratos = (tratosHistory || []).filter((t: any) => {
-    if (!debouncedSearchTerm) {return true;}
-    const term = debouncedSearchTerm.toLowerCase();
-    return (
-      (t.dietas?.nome || '').toLowerCase().includes(term) ||
-      (t.lotes?.nome || '').toLowerCase().includes(term) ||
-      (t.animais?.brinco || '').toLowerCase().includes(term)
-    );
-  });
-
-  // Lista dinâmica de ingredientes presentes nas dietas carregadas (para o FilterModal)
-  const availableIngredients = useMemo(() => {
-    const set = new Set<string>();
-    (diets as any[]).forEach((d) => {
-      (d.ingredientes || []).forEach((ing: any) => {
-        const nome = typeof ing === 'string' ? ing : ing?.nome;
-        if (nome) {set.add(nome);}
-      });
-    });
-    return Array.from(set).sort();
-  }, [diets]);
 
   const tableColumns = [
     {
@@ -590,7 +688,11 @@ export const NutritionManagement: React.FC = () => {
             {item.lotes ? item.lotes.nome : item.animais ? item.animais.brinco : 'Não especificado'}
           </span>
           <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
-            {item.lotes ? 'Lote' : item.animais ? `${item.animais.raca || 'Animal'}` : ''}
+            {item.lotes
+              ? `Lote${item.animais_count > 1 ? ` · ${item.animais_count} animais` : ''}`
+              : item.animais
+                ? `${item.animais.raca || 'Animal'}`
+                : ''}
           </span>
         </div>
       ),
@@ -869,8 +971,12 @@ export const NutritionManagement: React.FC = () => {
           <ModernTable
             emptyState={
               <EmptyState
-                title="Nenhum trato registrado"
-                description="Você ainda não possui histórico de tratos e consumos para esta unidade."
+                title={tratosError ? 'Não foi possível carregar os tratos' : 'Nenhum trato registrado'}
+                description={
+                  tratosError
+                    ? `Erro ao consultar o histórico: ${(tratosError as any)?.message || 'tente novamente.'}`
+                    : 'Você ainda não possui histórico de tratos e consumos para esta unidade.'
+                }
                 actionLabel="Lançar Trato"
                 onAction={() => setIsFeedModalOpen(true)}
                 icon={Wheat}
@@ -880,6 +986,27 @@ export const NutritionManagement: React.FC = () => {
             columns={tratosColumns}
             loading={isLoadingTratos}
             hideHeader={true}
+            actions={(item: any) =>
+              item.trato_id && can('bovinocultura', 'delete') ? (
+                <div className="modern-actions">
+                  <button
+                    className="action-dot delete"
+                    onClick={() =>
+                      setEstornoAlvo({
+                        trato_id: item.trato_id,
+                        dieta: item.dietas?.nome || 'Sem dieta',
+                        destino: item.lotes?.nome || item.animais?.brinco || 'Destino não informado',
+                        data: new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString('pt-BR'),
+                        kg: Number(item.quantidade_kg) || 0,
+                      })
+                    }
+                    title="Estornar trato (devolve o estoque)"
+                  >
+                    <Undo2 size={18} />
+                  </button>
+                </div>
+              ) : null
+            }
           />
         )}
       </div>
@@ -905,14 +1032,26 @@ export const NutritionManagement: React.FC = () => {
       <NutritionSimulatorModal
         isOpen={isSimulatorOpen}
         onClose={() => setIsSimulatorOpen(false)}
-        diets={diets}
+        diets={((dietsMeta?.dietasSimulador as any[] | undefined) || diets) as any}
         lotes={lotesSimulador}
       />
 
       <BatchFeedForm
         isOpen={isFeedModalOpen}
-        onClose={() => setIsFeedModalOpen(false)}
+        onClose={() => {
+          feedAttemptRef.current = null;
+          setIsFeedModalOpen(false);
+        }}
         onSubmit={handleFeedSubmit}
+      />
+
+      <EstornoTratoModal
+        trato={estornoAlvo}
+        loading={estornarMutation.isPending}
+        onCancel={() => setEstornoAlvo(null)}
+        onConfirm={(motivo) =>
+          estornoAlvo && estornarMutation.mutate({ tratoId: estornoAlvo.trato_id, motivo })
+        }
       />
     </div>
   );

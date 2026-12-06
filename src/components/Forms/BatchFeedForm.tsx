@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -37,7 +38,8 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 interface BatchFeedFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any[]) => void;
+  /** Pode devolver uma promise: o formulário fica "ocupado" até ela resolver. */
+  onSubmit: (data: any[]) => void | Promise<void>;
 }
 
 interface LoteData {
@@ -63,7 +65,34 @@ interface Dieta {
   percentual_ms?: number;
   custo_por_kg?: number;
   ingredientes?: any[];
+  data_vigencia?: string | null;
+  vigencia_bloqueante?: boolean | null;
 }
+
+/** Saldo de um insumo no depósito escolhido, já em kg (null = unidade sem conversão). */
+interface SaldoInsumo {
+  saldoKg: number | null;
+  unidade: string;
+  aproximado: boolean; // true = veio de produtos.estoque_atual (total, não por depósito)
+}
+
+/**
+ * Fator unidade → kg. Espelha public.fn_fator_kg (migração 20260906120000):
+ * o estoque é guardado na unidade do produto, e o trato é lançado em kg.
+ */
+const fatorKg = (unidade?: string | null): number | null => {
+  const u = (unidade || '').trim().toUpperCase();
+  if (u === '' || ['KG', 'KGS', 'QUILO', 'QUILOS'].includes(u)) return 1;
+  if (['G', 'GR', 'GRAMA', 'GRAMAS'].includes(u)) return 0.001;
+  if (['T', 'TON', 'TONELADA', 'TONELADAS'].includes(u)) return 1000;
+  return null;
+};
+
+/** Dieta com vigência bloqueante só pode ser usada a partir da data de vigência. */
+const dietaBloqueadaNaData = (d: Dieta, dataTrato: string): boolean =>
+  !!d.vigencia_bloqueante && !!d.data_vigencia && !!dataTrato && dataTrato < d.data_vigencia;
+
+const fmtDataBR = (iso?: string | null) => (iso ? iso.split('-').reverse().join('/') : '');
 
 interface Produto {
   id: string;
@@ -85,6 +114,10 @@ const ETAPAS = [
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 const fmtKg = (v: number) => `${v.toFixed(1)} kg`;
+
+// Data local (yyyy-mm-dd), sem o deslocamento de fuso do toISOString().
+const hojeLocal = (): string =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 const fmtBrl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function calcSugerido(lote: LoteData, dieta: Dieta | null): number | null {
@@ -94,9 +127,12 @@ function calcSugerido(lote: LoteData, dieta: Dieta | null): number | null {
     // consumo_esperado em g/cabeça/dia → converter para kg
     return (dieta.consumo_esperado * lote.num_animais) / 1000;
   }
-  // consumo_esperado em % do PV
+  // consumo_esperado em % do PV na base de MATÉRIA SECA (convenção técnica).
+  // O que se fornece no cocho é matéria natural: MS ÷ teor de MS da dieta.
   const pesoMedio = lote.peso_medio || 0;
-  return (dieta.consumo_esperado / 100) * pesoMedio * lote.num_animais;
+  const msKg = (dieta.consumo_esperado / 100) * pesoMedio * lote.num_animais;
+  const msFrac = Number((dieta as any).percentual_ms) > 0 ? Number((dieta as any).percentual_ms) / 100 : 1;
+  return msKg / msFrac;
 }
 
 // ─── Componente ───────────────────────────────────────────────────────────────
@@ -111,9 +147,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const [stepError, setStepError] = useState<string | null>(null);
 
   // ─── Form data ─────────────────────────────────────────────────────────────
-  const [dataTrato, setDataTrato] = useState(
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [dataTrato, setDataTrato] = useState(hojeLocal);
   const [dietaId, setDietaId] = useState('');
   const [depositoId, setDepositoId] = useState('');
   const [observacoes, setObservacoes] = useState('');
@@ -128,6 +162,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const [dietas, setDietas] = useState<Dieta[]>([]);
   const [depositos, setDepositos] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<Produto[]>([]);
+  const [saldos, setSaldos] = useState<Record<string, SaldoInsumo>>({});
+  const [loadingSaldos, setLoadingSaldos] = useState(false);
+  const submittingRef = useRef(false);
 
   // ─── Derived ───────────────────────────────────────────────────────────────
   const selectedDieta = useMemo(() => dietas.find(d => String(d.id) === String(dietaId)) || null, [dietas, dietaId]);
@@ -136,23 +173,74 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   // ─── Reset on open ─────────────────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário ao abrir o modal
     setEtapa(0);
     setStepError(null);
     setDietaId('');
     setDepositoId('');
     setObservacoes('');
     setItems([]);
+    setSaldos({});
     setMode('LOTE');
-    setDataTrato(
-      new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-    );
+    setDataTrato(hojeLocal());
+    // eslint-disable-next-line react-hooks/immutability -- fetchData é declarada mais abaixo; só é chamada após a montagem
     fetchData();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  // ─── Saldo real por depósito (só ao chegar na revisão) ─────────────────────
+  // O servidor barra saldo negativo por produto+depósito (trigger). A tela usava
+  // produtos.estoque_atual (total de todos os depósitos, na unidade do produto,
+  // rotulado como kg). Agora consulta o saldo do depósito escolhido e converte
+  // para kg; se a RPC ainda não existir no banco, cai no total (marcado aprox.).
+  useEffect(() => {
+    if (!isOpen || etapa !== 2 || !selectedDieta || !depositoId) return;
+    const produtoIds = Array.from(new Set(
+      (selectedDieta.ingredientes || []).map((c: any) => c?.produto_id).filter(Boolean).map(String)
+    ));
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa saldos quando a dieta não tem insumos
+    if (produtoIds.length === 0) { setSaldos({}); return; }
+
+    let cancelled = false;
+    (async () => {
+      setLoadingSaldos(true);
+      const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
+        p_tenant_id: activeTenantId,
+        p_deposito_id: depositoId,
+        p_produto_ids: produtoIds,
+      });
+      if (cancelled) return;
+      const next: Record<string, SaldoInsumo> = {};
+      if (!error && Array.isArray(data)) {
+        data.forEach((r: any) => {
+          next[String(r.produto_id)] = {
+            saldoKg: r.saldo_kg == null ? null : Number(r.saldo_kg),
+            unidade: r.unidade || 'kg',
+            aproximado: false,
+          };
+        });
+      } else {
+        produtos.forEach(p => {
+          if (!produtoIds.includes(String(p.id))) return;
+          const f = fatorKg(p.unidade_medida);
+          next[String(p.id)] = {
+            saldoKg: f == null ? null : Number(p.estoque_atual || 0) * f,
+            unidade: p.unidade_medida || 'kg',
+            aproximado: true,
+          };
+        });
+      }
+      setSaldos(next);
+      setLoadingSaldos(false);
+    })();
+    return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, etapa, dietaId, depositoId]);
+
   // ─── Re-calculate suggestions when diet changes ────────────────────────────
   useEffect(() => {
     if (items.length === 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- recalcula sugestões quando a dieta muda
     setItems(prev => prev.map(item => {
       const lote = lotes.find(l => String(l.id) === String(item.lote_id));
       const sugerido = lote ? calcSugerido(lote, selectedDieta) : null;
@@ -169,11 +257,20 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         applyFarmFilter(
           supabase.from('lotes').select('id, nome, capacidade').eq('tenant_id', activeTenantId).eq('status', 'ATIVO')
         ),
+        // O PostgREST corta em 1000 linhas: com rebanho maior, lotes grandes apareciam
+        // com menos animais (e o trato dividia o custo por um número errado).
+        fetchAllRows<any>((a, b) =>
+          (applyFarmFilter(
+            supabase
+              .from('animais')
+              .select('id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual')
+              .eq('tenant_id', activeTenantId)
+              .ilike('status', 'ativo')
+              .order('id', { ascending: true }) as any
+          ) as any).range(a, b)
+        ).then((data) => ({ data, error: null })),
         applyFarmFilter(
-          supabase.from('animais').select('id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual').eq('tenant_id', activeTenantId).eq('status', 'Ativo')
-        ),
-        applyFarmFilter(
-          supabase.from('dietas').select('id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes').eq('tenant_id', activeTenantId).eq('status', 'active')
+          supabase.from('dietas').select('id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante').eq('tenant_id', activeTenantId).eq('status', 'active').is('deleted_at', null)
         ),
         applyFarmFilter(
           supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ativo')
@@ -234,7 +331,14 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   // ─── Load all active lots ─────────────────────────────────────────────────
   const handleLoadAllLotes = () => {
     const existing = new Set(items.map(i => i.lote_id));
-    const toAdd = lotes.filter(l => !existing.has(String(l.id)));
+    const candidatos = lotes.filter(l => !existing.has(String(l.id)));
+    // Lote sem animais ativos não recebe trato (o servidor recusa): não carrega,
+    // senão o usuário teria que apagar a linha à mão antes de conseguir avançar.
+    const toAdd = candidatos.filter(l => (l.num_animais ?? 0) > 0);
+    const vazios = candidatos.length - toAdd.length;
+    if (vazios > 0) {
+      toast(`${vazios} lote(s) sem animais ativos não foram carregados.`, { icon: 'ℹ️' });
+    }
     const newLines: FeedLine[] = toAdd.map(l => ({
       id: `${l.id}-${Date.now()}`,
       lote_id: String(l.id),
@@ -266,18 +370,28 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       const pctNormalizado = Number(comp.quantidade || 0) / totalProporcao;
       const qtdBaixar = pctNormalizado * totalKg;
       const produto = produtos.find(p => String(p.id) === String(comp.produto_id));
-      const saldoAtual = Number(produto?.estoque_atual || 0);
-      const saldoApos = saldoAtual - qtdBaixar;
+      const saldo = saldos[String(comp.produto_id)];
+      const unidade = saldo?.unidade || produto?.unidade_medida || 'kg';
+      // Sem saldo consultado ainda: cai no total do produto convertido p/ kg.
+      const f = fatorKg(unidade);
+      const saldoAtual: number | null = saldo
+        ? saldo.saldoKg
+        : f == null ? null : Number(produto?.estoque_atual || 0) * f;
+      const semConversao = saldoAtual == null;
+      const saldoApos = (saldoAtual ?? 0) - qtdBaixar;
       return {
         nome: comp.nome || produto?.nome || 'Ingrediente',
         qtdBaixar,
-        saldoAtual,
+        saldoAtual: saldoAtual ?? 0,
         saldoApos,
-        unidade: produto?.unidade_medida || 'kg',
-        insufficiente: saldoApos < 0,
+        unidade,
+        semConversao,
+        aproximado: !!saldo?.aproximado,
+        semVinculo: !comp.produto_id,
+        insufficiente: !semConversao && saldoApos < 0,
       };
     });
-  }, [selectedDieta, items, produtos]);
+  }, [selectedDieta, items, produtos, saldos]);
 
   const totalKg = useMemo(() => items.reduce((s, i) => s + (parseFloat(i.quantidade_kg) || 0), 0), [items]);
   const custoTotal = useMemo(() => {
@@ -286,13 +400,26 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   }, [totalKg, selectedDieta]);
 
   const hasStockIssue = useMemo(() => stockBreakdown.some(b => b.insufficiente), [stockBreakdown]);
+  // Insumo sem produto vinculado ou em unidade sem conversão p/ kg: o servidor recusa.
+  const hasIngredientIssue = useMemo(
+    () => stockBreakdown.some(b => b.semConversao || b.semVinculo),
+    [stockBreakdown]
+  );
+  const dietaSemIngredientes = !!selectedDieta && stockBreakdown.length === 0 && items.length > 0;
 
   // ─── Stepper validation ────────────────────────────────────────────────────
   const validateStep = (step: Etapa): string | null => {
     if (step === 0) {
       if (!dataTrato) return 'A data do trato é obrigatória.';
+      if (dataTrato > hojeLocal()) return 'A data do trato não pode estar no futuro.';
       if (!dietaId) return 'Selecione a dieta fornecida.';
       if (!depositoId) return 'Selecione o depósito de origem.';
+      if (selectedDieta && dietaBloqueadaNaData(selectedDieta, dataTrato)) {
+        return `A dieta "${selectedDieta.nome}" só pode ser usada a partir de ${fmtDataBR(selectedDieta.data_vigencia)} (vigência bloqueante).`;
+      }
+      if (selectedDieta && (selectedDieta.ingredientes || []).length === 0) {
+        return `A dieta "${selectedDieta.nome}" não tem ingredientes: não há o que baixar do estoque. Edite a dieta antes de lançar o trato.`;
+      }
     }
     if (step === 1) {
       if (items.length === 0) return 'Adicione pelo menos um lote/animal.';
@@ -300,6 +427,22 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         (mode === 'LOTE' ? !i.lote_id : !i.animal_id) || !i.quantidade_kg || parseFloat(i.quantidade_kg) <= 0
       );
       if (incomplete) return 'Preencha lote e quantidade em todas as linhas.';
+      const chaves = items.map(i => (mode === 'LOTE' ? i.lote_id : i.animal_id));
+      if (new Set(chaves).size !== chaves.length) {
+        return mode === 'LOTE'
+          ? 'Há lote repetido na planilha. Some as quantidades em uma única linha.'
+          : 'Há animal repetido na planilha.';
+      }
+      if (mode === 'LOTE') {
+        const vazio = items.find(i => {
+          const l = lotes.find(x => String(x.id) === String(i.lote_id));
+          return l && !l.num_animais;
+        });
+        if (vazio) {
+          const l = lotes.find(x => String(x.id) === String(vazio.lote_id));
+          return `O lote "${l?.nome}" não tem animais ativos. Remova a linha ou aloque animais antes do trato.`;
+        }
+      }
     }
     return null;
   };
@@ -320,11 +463,24 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
 
+    // Trava de reentrada: setLoading é assíncrono; sem a ref, dois cliques rápidos
+    // enviavam o trato duas vezes (e baixavam o estoque duas vezes).
+    if (submittingRef.current) return;
+
     if (hasStockIssue) {
       toast.error('Saldo insuficiente em um ou mais ingredientes. Revise as quantidades.');
       return;
     }
+    if (hasIngredientIssue || dietaSemIngredientes) {
+      toast.error('A dieta tem ingrediente sem produto vinculado ou em unidade sem conversão para kg. Corrija a dieta/produto.');
+      return;
+    }
+    if (loadingSaldos) {
+      toast('Aguarde a conferência do saldo de estoque.', { icon: '⏳' });
+      return;
+    }
 
+    submittingRef.current = true;
     setLoading(true);
     try {
       const ingredientes = selectedDieta?.ingredientes || [];
@@ -357,7 +513,13 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
       if (payloads.length === 0) throw new Error('Nenhum lote preenchido corretamente.');
       await onSubmit(payloads);
+    } catch (err: any) {
+      // Erros do servidor já são exibidos por quem recebeu o onSubmit; aqui só
+      // as validações locais (ex.: nenhum lote preenchido).
+      if (err?.message === 'Nenhum lote preenchido corretamente.') toast.error(err.message);
     } finally {
+      // eslint-disable-next-line require-atomic-updates -- trava anti-duplo-envio: reset deliberado ao fim do await
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -465,7 +627,12 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   <SearchableSelect
                     value={dietaId}
                     onChange={(val: any) => setDietaId(val)}
-                    options={dietas.map(d => ({ value: d.id, label: d.nome }))}
+                    options={dietas.map(d => ({
+                      value: d.id,
+                      label: dietaBloqueadaNaData(d, dataTrato)
+                        ? `${d.nome} (indisponível antes de ${fmtDataBR(d.data_vigencia)})`
+                        : d.nome,
+                    }))}
                     placeholder="Selecione a Dieta..."
                   />
                   {selectedDieta && (
@@ -685,8 +852,14 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                         <td colSpan={7} style={{ padding: '32px', textAlign: 'center' }}>
                           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', color: 'hsl(var(--text-muted))' }}>
                             <Wheat size={28} opacity={0.4} />
-                            <span style={{ fontSize: '13px', fontWeight: 600 }}>Nenhum lote adicionado</span>
-                            <span style={{ fontSize: '12px' }}>Clique em "Carregar Todos os Lotes" ou "Adicionar Linha"</span>
+                            <span style={{ fontSize: '13px', fontWeight: 600 }}>
+                              {mode === 'LOTE' ? 'Nenhum lote adicionado' : 'Nenhum animal adicionado'}
+                            </span>
+                            <span style={{ fontSize: '12px' }}>
+                              {mode === 'LOTE'
+                                ? 'Clique em "Carregar Todos os Lotes" ou "Adicionar Linha"'
+                                : 'Clique em "Adicionar Linha" e busque o animal por brinco ou raça'}
+                            </span>
                           </div>
                         </td>
                       </tr>
@@ -696,7 +869,10 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     <tfoot>
                       <tr style={{ borderTop: '2px solid hsl(var(--border))', background: 'hsl(var(--bg-main))' }}>
                         <td colSpan={mode === 'LOTE' && selectedDieta?.consumo_esperado ? 3 : mode === 'LOTE' ? 2 : 1} style={{ padding: '10px 12px', fontSize: '12px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
-                          TOTAL ({items.length} {items.length === 1 ? 'lote' : 'lotes'})
+                          TOTAL ({items.length}{' '}
+                          {mode === 'LOTE'
+                            ? items.length === 1 ? 'lote' : 'lotes'
+                            : items.length === 1 ? 'animal' : 'animais'})
                         </td>
                         <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '14px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
                           {fmtKg(totalKg)}
@@ -715,6 +891,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   <Info size={14} />
                   Custo estimado deste trato: <strong>{fmtBrl(custoTotal)}</strong>
                   &nbsp;&mdash;&nbsp;{fmtKg(totalKg)} × R$ {Number(selectedDieta.custo_por_kg).toFixed(2)}/kg
+                  &nbsp;(custo da formulação; o custo lançado usa o custo médio atual do estoque)
                 </div>
               )}
             </div>
@@ -727,7 +904,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               {/* KPIs de resumo */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
                 {[
-                  { label: 'Lotes Impactados', value: items.length, color: 'hsl(217 91% 50%)' },
+                  { label: mode === 'LOTE' ? 'Lotes Impactados' : 'Animais Tratados', value: items.length, color: 'hsl(217 91% 50%)' },
                   { label: 'Total Tratado', value: fmtKg(totalKg), color: 'hsl(var(--text-main))' },
                   { label: 'Custo Estimado', value: fmtBrl(custoTotal), color: 'hsl(161 64% 35%)' },
                 ].map((kpi, i) => (
@@ -746,6 +923,26 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     <div style={{ fontWeight: 800, color: '#b91c1c', fontSize: '13px', marginBottom: '4px' }}>Saldo Insuficiente — Operação Bloqueada</div>
                     <div style={{ fontSize: '12px', color: '#991b1b' }}>Um ou mais ingredientes não têm saldo suficiente no depósito selecionado. Ajuste as quantidades ou selecione outro depósito.</div>
                   </div>
+                </div>
+              )}
+
+              {(hasIngredientIssue || dietaSemIngredientes) && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '14px', background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: '10px' }}>
+                  <AlertTriangle size={18} color="#b91c1c" style={{ flexShrink: 0, marginTop: '1px' }} />
+                  <div>
+                    <div style={{ fontWeight: 800, color: '#b91c1c', fontSize: '13px', marginBottom: '4px' }}>Dieta não pode baixar estoque — Operação Bloqueada</div>
+                    <div style={{ fontSize: '12px', color: '#991b1b' }}>
+                      {dietaSemIngredientes
+                        ? 'A dieta não possui ingredientes com quantidade informada.'
+                        : 'Há ingrediente sem produto vinculado ou cuja unidade de estoque não converte para kg (use kg, g ou t). Corrija o cadastro da dieta ou do produto.'}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {stockBreakdown.some(b => b.aproximado) && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', fontSize: '12px', fontWeight: 600, color: '#92400e' }}>
+                  <Info size={14} /> Saldo aproximado: soma de todos os depósitos. O servidor confere o saldo do depósito escolhido ao confirmar.
                 </div>
               )}
 
@@ -774,9 +971,15 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                         <tr key={i} style={{ borderTop: '1px solid hsl(var(--border))', background: b.insufficiente ? '#fef2f2' : 'transparent' }}>
                           <td style={{ padding: '10px 12px', fontSize: '13px', fontWeight: 700 }}>{b.nome}</td>
                           <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', fontWeight: 700, color: '#ef4444' }}>−{fmtKg(b.qtdBaixar)}</td>
-                          <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', color: 'hsl(var(--text-muted))' }}>{fmtKg(b.saldoAtual)}</td>
-                          <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', fontWeight: 900, color: b.insufficiente ? '#b91c1c' : 'hsl(161 64% 35%)' }}>
-                            {b.insufficiente ? (
+                          <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
+                            {loadingSaldos ? '…' : b.semConversao ? '—' : fmtKg(b.saldoAtual)}
+                          </td>
+                          <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', fontWeight: 900, color: b.insufficiente || b.semConversao || b.semVinculo ? '#b91c1c' : 'hsl(161 64% 35%)' }}>
+                            {b.semVinculo ? (
+                              <span style={{ fontSize: '11px' }}>sem produto vinculado</span>
+                            ) : b.semConversao ? (
+                              <span style={{ fontSize: '11px' }}>unidade “{b.unidade}” sem conversão p/ kg</span>
+                            ) : b.insufficiente ? (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                                 <AlertTriangle size={13} /> {fmtKg(b.saldoApos)} (negativo)
                               </span>
@@ -801,7 +1004,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 </div>
               </div>
 
-              {!hasStockIssue && (
+              {!hasStockIssue && !hasIngredientIssue && !dietaSemIngredientes && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', background: 'hsl(161 64% 39% / 0.08)', border: '1px solid hsl(161 64% 39% / 0.25)', borderRadius: '8px', fontSize: '13px', fontWeight: 700, color: 'hsl(161 64% 35%)' }}>
                   <CheckCircle2 size={14} />
                   Tudo certo! Clique em "Lançar Trato" para confirmar a operação e baixar o estoque.

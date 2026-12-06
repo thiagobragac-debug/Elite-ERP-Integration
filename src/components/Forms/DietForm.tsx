@@ -33,8 +33,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';
-import { ConsumptionCart } from './ConsumptionCart';
-import type { ConsumptionItem } from './ConsumptionCart';
+import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -71,6 +70,9 @@ const MS_DEFAULTS: Record<string, number> = {
   Volumoso: 30,
 };
 
+/** Data de hoje no fuso local (toISOString é UTC e vira "amanhã" depois das 21h no Brasil). */
+const hojeLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 const INITIAL_FORM = {
   nome: '',
   tipo: 'Concentrado',
@@ -82,7 +84,7 @@ const INITIAL_FORM = {
   consumo_esperado: '',
   // 'active' = Liberada para uso imediato | 'inactive' = Bloqueada/inativa
   status: 'active' as 'active' | 'inactive',
-  data_vigencia: new Date().toISOString().split('T')[0],
+  data_vigencia: hojeLocal(),
   vigencia_bloqueante: false,
 };
 
@@ -98,7 +100,7 @@ export const DietForm: React.FC<DietFormProps> = ({
 }) => {
   const isEdit = !!initialData;
 
-  const [form, setForm] = useState({ ...INITIAL_FORM });
+  const [form, setForm] = useState({ ...INITIAL_FORM, data_vigencia: hojeLocal() });
   const [ingredients, setIngredients] = useState<ConsumptionItem[]>([]);
   const [etapaAtual, setEtapaAtual] = useState<Etapa>(0);
   const [stepError, setStepError] = useState<string | null>(null);
@@ -106,6 +108,7 @@ export const DietForm: React.FC<DietFormProps> = ({
   // ─── Reset ao abrir / mudar registro ──────────────────────────────────────
   useEffect(() => {
     if (!isOpen) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário ao abrir/trocar registro
     setEtapaAtual(0);
     setStepError(null);
 
@@ -120,7 +123,7 @@ export const DietForm: React.FC<DietFormProps> = ({
         ndt:                initialData.ndt?.toString()            || '',
         consumo_esperado:   initialData.consumo_esperado?.toString()|| '',
       status:             initialData.status      || 'active',
-        data_vigencia:      initialData.data_vigencia || new Date().toISOString().split('T')[0],
+        data_vigencia:      initialData.data_vigencia || hojeLocal(),
         vigencia_bloqueante: initialData.vigencia_bloqueante ?? false,
       });
       const raw = initialData.ingredientes || [];
@@ -132,7 +135,7 @@ export const DietForm: React.FC<DietFormProps> = ({
         )
       );
     } else {
-      setForm({ ...INITIAL_FORM });
+      setForm({ ...INITIAL_FORM, data_vigencia: hojeLocal() });
       setIngredients([]);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -150,6 +153,7 @@ export const DietForm: React.FC<DietFormProps> = ({
           (s, i) => s + (i.custo_medio || 0) * (Number(i.quantidade) || 0),
           0
         ) / totalQty;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- custo derivado dos ingredientes (campo editável)
         setForm(p => ({ ...p, custo_por_kg: custoPonderado.toFixed(4) }));
       }
     }
@@ -158,6 +162,7 @@ export const DietForm: React.FC<DietFormProps> = ({
   // ─── MS default ao trocar tipo ───────────────────────────────────────────
   useEffect(() => {
     if (!isEdit) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- MS padrão ao trocar o tipo
       setForm(p => ({ ...p, percentual_ms: String(MS_DEFAULTS[p.tipo] ?? 88) }));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -185,7 +190,7 @@ export const DietForm: React.FC<DietFormProps> = ({
   };
 
   const handleNext = () => {
-    const err = validate(etapaAtual);
+    const err = validate(etapaAtual) ?? (etapaAtual === 1 ? validateIngredientes() : null);
     if (err) { setStepError(err); return; }
     setStepError(null);
     setEtapaAtual(s => Math.min(s + 1, 2) as Etapa);
@@ -196,11 +201,38 @@ export const DietForm: React.FC<DietFormProps> = ({
     setEtapaAtual(s => Math.max(s - 1, 0) as Etapa);
   };
 
+  // Ingredientes: ao menos um, todos vinculados a um produto do estoque (sem isso o
+  // trato não consegue baixar insumo) e com quantidade > 0.
+  const validateIngredientes = (): string | null => {
+    if (ingredients.length === 0) return 'Adicione pelo menos um ingrediente à dieta.';
+    if (ingredients.some(i => !i.produto_id)) {
+      return 'Há ingrediente sem produto vinculado ao estoque. Remova-o e selecione o insumo na lista.';
+    }
+    if (ingredients.some(i => !(Number(i.quantidade) > 0))) return 'Informe a quantidade de todos os ingredientes.';
+    return null;
+  };
+
+  // Salvar vale de qualquer etapa: valida tudo e leva o usuário até a etapa do problema
+  // (antes o botão rodapé salvava sem nome/ingredientes e a mensagem de consumo
+  // aparecia numa etapa que não tinha o campo).
   const handleSave = () => {
-    if (!form.consumo_esperado) {
-      setStepError('Preencha o consumo esperado para concluir.');
+    const ms = parseFloat(form.percentual_ms);
+    const consumo = parseFloat(form.consumo_esperado);
+    const problemas: [Etapa, string | null][] = [
+      [0, validate(0)],
+      [1, validateIngredientes()],
+      [1, form.tipo !== 'Sal Mineral' && !(ms >= 1 && ms <= 100) ? 'A matéria seca (% MS) deve estar entre 1 e 100.' : null],
+      [2, !form.consumo_esperado || !(consumo > 0) ? 'Preencha o consumo esperado para concluir.' : null],
+      [2, form.pb && (parseFloat(form.pb) < 0 || parseFloat(form.pb) > 100) ? 'Proteína bruta (PB) deve estar entre 0 e 100%.' : null],
+      [2, form.ndt && (parseFloat(form.ndt) < 0 || parseFloat(form.ndt) > 100) ? 'NDT deve estar entre 0 e 100%.' : null],
+    ];
+    const primeiro = problemas.find(([, msg]) => !!msg);
+    if (primeiro) {
+      setEtapaAtual(primeiro[0]);
+      setStepError(primeiro[1]);
       return;
     }
+    setStepError(null);
     onSubmit({
       nome:               form.nome,
       tipo:               form.tipo,
@@ -250,7 +282,7 @@ export const DietForm: React.FC<DietFormProps> = ({
           }}
         >
           {ETAPAS.map((et, idx) => {
-            let isCompleted = etapaCompleta(idx as Etapa);
+            const isCompleted = etapaCompleta(idx as Etapa);
             const isActive = etapaAtual === idx;
             const Icon = et.icon;
 

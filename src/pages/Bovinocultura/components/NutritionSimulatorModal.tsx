@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import {
   X,
   Scale,
@@ -27,8 +27,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { usePersistentState } from '../../../hooks/usePersistentState';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { pesoVivoParaArrobas, RENDIMENTO_CARCACA_PADRAO, type CaLimites } from '../../../constants/livestock';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import toast from 'react-hot-toast';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -48,18 +48,18 @@ const fmtBrl = (v: number) =>
 const fmtNum = (v: number, dec = 2) => v.toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
 /** Avalia CA e retorna badge textual + cor */
-function avaliarCA(ca: number): { label: string; color: string; bg: string } {
+function avaliarCA(ca: number, limites: CaLimites): { label: string; color: string; bg: string } {
   if (ca === 0) {return { label: '—', color: 'hsl(var(--text-muted))', bg: 'hsl(var(--bg-main))' };}
-  if (ca <= 5)  {return { label: '✓ Excelente', color: '#15803d', bg: '#f0fdf4' };}
-  if (ca <= 7)  {return { label: '⚠ Adequado', color: '#b45309', bg: '#fffbeb' };}
-  if (ca <= 9)  {return { label: '⚑ Alto', color: '#b91c1c', bg: '#fef2f2' };}
+  if (ca <= limites.excelente) {return { label: '✓ Excelente', color: '#15803d', bg: '#f0fdf4' };}
+  if (ca <= limites.adequado)  {return { label: '⚠ Adequado', color: '#b45309', bg: '#fffbeb' };}
+  if (ca <= limites.alto)      {return { label: '⚑ Alto', color: '#b91c1c', bg: '#fef2f2' };}
   return           { label: '✕ Revisar Dieta', color: '#7c3aed', bg: '#f5f3ff' };
 }
 
 /** Label de base de arroba com tooltip */
 const ARROBA_BASES = [
-  { value: 'viva',   label: '@ Peso Vivo (15 kg/@)'   },
-  { value: 'carcaca', label: '@ Carcaça (30 kg/@)'     },
+  { value: 'carcaca', label: '@ Carcaça (15 kg, com rendimento)' },
+  { value: 'viva',    label: '@ Viva (30 kg de peso vivo)'      },
 ];
 
 // ─── Motor de Simulação ───────────────────────────────────────────────────────
@@ -76,11 +76,13 @@ function calcSimulation(params: {
   costPerKg: number;
   percentualMS: number;
   arrobaBase: 'viva' | 'carcaca';
+  rendCarcaca: number;
+  caLimites: CaLimites;
 }) {
   const {
     cabecas, pesoEntrada, diasTrato, gmd, percPV,
     preco, custoAquisicaoArroba, outrosCustosCabeca,
-    costPerKg, percentualMS, arrobaBase,
+    costPerKg, percentualMS, arrobaBase, rendCarcaca, caLimites,
   } = params;
 
   // ─── Projeção de peso com GMD progressivo ──────────────────────────────
@@ -88,9 +90,15 @@ function calcSimulation(params: {
   const pesoFinal    = pesoEntrada + gmd * diasTrato;
   const pesoMedioPeriodo = (pesoEntrada + pesoFinal) / 2;
 
-  // ─── Consumo (Matéria Natural) ─────────────────────────────────────────
-  const consumoMNDia     = pesoMedioPeriodo * (percPV / 100);  // kg MN/cab/dia
-  const consumoMSDia     = consumoMNDia * (percentualMS / 100); // kg MS/cab/dia
+  // ─── Consumo ───────────────────────────────────────────────────────────
+  // Convenção técnica de nutrição de bovinos: consumo é expresso em % do PV
+  // na base de MATÉRIA SECA (ex.: 2,0–2,8% do PV em MS no confinamento). A MN
+  // (o que realmente se fornece e se paga por kg) é a MS dividida pelo teor
+  // de MS da dieta. Antes o %PV era tratado como MN, subestimando o fornecido
+  // e o custo diário em dietas úmidas (silagem ~35% MS).
+  const msFrac           = percentualMS > 0 ? percentualMS / 100 : 0.88;
+  const consumoMSDia     = pesoMedioPeriodo * (percPV / 100);  // kg MS/cab/dia
+  const consumoMNDia     = consumoMSDia / msFrac;               // kg MN/cab/dia
   const consumoMNLoteDia = consumoMNDia * cabecas;
   const consumoMSTotalCab = consumoMSDia * diasTrato;           // total MS no período
 
@@ -101,14 +109,17 @@ function calcSimulation(params: {
   const custoAlimLotePeriodo = custoAlimCabPeriodo * cabecas;
 
   // ─── Zootecnia ────────────────────────────────────────────────────────
-  const ganhoPesoCabPeriodo = gmd * diasTrato;           // kg ganho total
-  const divisorArroba       = arrobaBase === 'viva' ? 15 : 30;
-  const arrobasProduzidasCab = ganhoPesoCabPeriodo / divisorArroba;
+  // 1 @ = 15 kg de CARCAÇA. Peso vivo é convertido por rendimento de carcaça
+  // (base 'carcaça', rendimento explícito) ou pela convenção "@ viva" de
+  // 30 kg de peso vivo. Uma única função (constants/livestock) para todo o app.
+  const ganhoPesoCabPeriodo = gmd * diasTrato;           // kg ganho total (vivo)
+  const toArrobas = (kgVivo: number) => pesoVivoParaArrobas(kgVivo, arrobaBase, rendCarcaca);
+  const arrobasProduzidasCab = toArrobas(ganhoPesoCabPeriodo);
   const arrobasProduzidasLote = arrobasProduzidasCab * cabecas;
 
   // ─── Conversão Alimentar (base MS — padrão técnico) ───────────────────
   const conversaoAlimentar = gmd > 0 ? consumoMSDia / gmd : 0;
-  const caAvaliacao = avaliarCA(conversaoAlimentar);
+  const caAvaliacao = avaliarCA(conversaoAlimentar, caLimites);
 
   // ─── Custo por @ produzida ────────────────────────────────────────────
   const custoArrobaProduzida =
@@ -120,10 +131,10 @@ function calcSimulation(params: {
   const margemAlimentacaoLote   = margemAlimentacaoCab * cabecas;
 
   // ─── Lucro Real (se custo de aquisição informado) ────────────────────
-  const pesoEntradaArrobas    = pesoEntrada / divisorArroba;
+  const pesoEntradaArrobas    = toArrobas(pesoEntrada);
   const custoCompraAnimal     = pesoEntradaArrobas * custoAquisicaoArroba;
   const totalCustosCab        = custoAlimCabPeriodo + custoCompraAnimal + outrosCustosCabeca;
-  const receitaBrutaCab       = (pesoFinal / divisorArroba) * preco; // vende o animal inteiro na saída
+  const receitaBrutaCab       = toArrobas(pesoFinal) * preco; // vende o animal inteiro na saída
   const lucroRealCab          = receitaBrutaCab - totalCustosCab;
   const lucroRealLote         = lucroRealCab * cabecas;
   const temLucroReal          = custoAquisicaoArroba > 0;
@@ -137,7 +148,6 @@ function calcSimulation(params: {
     custoArrobaProduzida,
     margemAlimentacaoCab, margemAlimentacaoLote,
     lucroRealCab, lucroRealLote, temLucroReal,
-    divisorArroba,
   };
 }
 
@@ -195,36 +205,84 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
   const [preco,            setPreco]            = usePersistentState('sim_preco',     '240');
   const [custoAquis,       setCustoAquis]       = usePersistentState('sim_custoAq',   '');
   const [outrosCustos,     setOutrosCustos]     = usePersistentState('sim_outros',    '');
-  const [arrobaBase,       setArrobaBase]       = usePersistentState<'viva'|'carcaca'>('sim_arroba', 'viva');
+  const [arrobaBase,       setArrobaBase]       = usePersistentState<'viva'|'carcaca'>('sim_arroba', 'carcaca');
+  const { rendimentoCarcacaPct, caLimites } = useParametrosPecuaria();
+  const [rendCarcaca,      setRendCarcaca]      = usePersistentState('sim_rendCarcaca', String(RENDIMENTO_CARCACA_PADRAO));
+  // O padrão do simulador é o rendimento configurado na fazenda (o usuário
+  // ainda pode simular outro valor dentro da sessão).
+  useEffect(() => {
+    setRendCarcaca(String(rendimentoCarcacaPct));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rendimentoCarcacaPct]);
+  // Dieta B pode ter GMD e consumo próprios (vazio = igual à Dieta A). Com os
+  // mesmos GMD e %PV nas duas, a comparação virava só "qual é mais barata".
+  const [gmd2,             setGmd2]             = usePersistentState('sim_gmd2',      '');
+  const [percPV2,          setPercPV2]          = usePersistentState('sim_percPV2',   '');
   const [modoComparacao,   setModoComparacao]   = usePersistentState('sim_compare',   false);
   const [exportando,       setExportando]       = useState(false);
 
   // ─── Dietas derivadas ─────────────────────────────────────────────────
   const diet1 = diets.find(d => String(d.id) === String(selectedDietId));
+
+  // Ao trocar de dieta, pré-preenche o Consumo (% PV) com o consumo_esperado
+  // cadastrado nela — sem isso o simulador ficava com o último %PV digitado
+  // manualmente, desconectado da dieta de fato selecionada.
+  useEffect(() => {
+    // Sal mineral guarda consumo_esperado em g/cab/dia (não em % do PV):
+    // copiar esse valor como %PV faria 80 g virar "80% do peso vivo".
+    if (diet1 && (diet1 as any).consumo_esperado != null && (diet1 as any).tipo !== 'Sal Mineral') {
+      setPercPV(String((diet1 as any).consumo_esperado));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDietId]);
   const diet2 = diets.find(d => String(d.id) === String(selectedDiet2Id));
+
+  // Mesma regra da Dieta A: ao escolher a B, o consumo (%PV) dela vem do cadastro.
+  useEffect(() => {
+    if (diet2 && (diet2 as any).consumo_esperado != null && (diet2 as any).tipo !== 'Sal Mineral') {
+      setPercPV2(String((diet2 as any).consumo_esperado));
+    } else {
+      setPercPV2('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDiet2Id]);
 
   const costPerKg1 = diet1 ? Number(diet1.custo_por_kg) || 0 : 0;
   const costPerKg2 = diet2 ? Number(diet2.custo_por_kg) || 0 : 0;
   const pms1 = diet1 ? Number(diet1.percentual_ms) || 88 : 88;
   const pms2 = diet2 ? Number(diet2.percentual_ms) || 88 : 88;
 
+  // Valores negativos não fazem sentido físico (antes -5 cabeças gerava consumo e
+  // margem negativos) e o rendimento de carcaça é limitado à faixa do campo (40–62%).
+  const pos = (v: string) => Math.max(0, Number(v) || 0);
   const baseParams = {
-    cabecas:             Number(animalCount) || 0,
-    pesoEntrada:         Number(pesoEntrada) || 0,
-    diasTrato:           Number(diasTrato)   || 0,
-    gmd:                 Number(gmd)         || 0,
-    percPV:              Number(percPV)      || 0,
-    preco:               Number(preco)       || 0,
-    custoAquisicaoArroba: Number(custoAquis) || 0,
-    outrosCustosCabeca:  Number(outrosCustos)|| 0,
+    cabecas:             Math.floor(pos(animalCount)),
+    pesoEntrada:         pos(pesoEntrada),
+    diasTrato:           Math.floor(pos(diasTrato)),
+    gmd:                 pos(gmd),
+    percPV:              pos(percPV),
+    preco:               pos(preco),
+    custoAquisicaoArroba: pos(custoAquis),
+    outrosCustosCabeca:  pos(outrosCustos),
     arrobaBase,
+    rendCarcaca:         Math.min(62, Math.max(40, Number(rendCarcaca) || RENDIMENTO_CARCACA_PADRAO)),
+    caLimites,
   };
 
+  // Sem dieta escolhida o custo é 0: mostrar "margem" positiva enorme seria enganoso.
+  const semDieta = !diet1;
+  const money = (v: number) => (semDieta ? '—' : fmtBrl(v));
+  // Consumo fora da faixa técnica de MS (0,5–4% do PV) quase sempre é erro de digitação.
+  const percPVForaDaFaixa = baseParams.percPV > 0 && (baseParams.percPV < 0.5 || baseParams.percPV > 4);
+
   // ─── Engine ───────────────────────────────────────────────────────────
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const sim1 = useMemo(() => calcSimulation({ ...baseParams, costPerKg: costPerKg1, percentualMS: pms1 }), [JSON.stringify(baseParams), costPerKg1, pms1]);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const sim2 = useMemo(() => calcSimulation({ ...baseParams, costPerKg: costPerKg2, percentualMS: pms2 }), [JSON.stringify(baseParams), costPerKg2, pms2]);
+  const sim1 = calcSimulation({ ...baseParams, costPerKg: costPerKg1, percentualMS: pms1 });
+  const params2 = {
+    ...baseParams,
+    gmd:    gmd2.trim() !== '' ? pos(gmd2) : baseParams.gmd,
+    percPV: percPV2.trim() !== '' ? pos(percPV2) : baseParams.percPV,
+  };
+  const sim2 = calcSimulation({ ...params2, costPerKg: costPerKg2, percentualMS: pms2 });
 
 
   // ─── Preencher com lote real ──────────────────────────────────────────
@@ -232,8 +290,15 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
     setLoteId(id);
     const lote = lotes.find((l: any) => String(l.id) === String(id));
     if (!lote) {return;}
-    if (lote.num_animais) {setAnimalCount(String(lote.num_animais));}
-    if (lote.peso_medio)  {setPesoEntrada(String(Math.round(lote.peso_medio)));}
+    // != null (não !valor) — 0 é uma resposta real (lote sem animais/sem
+    // pesagem), não "sem informação a atualizar".
+    if (lote.num_animais != null) {setAnimalCount(String(lote.num_animais));}
+    if (lote.peso_medio != null) {
+      setPesoEntrada(String(Math.round(lote.peso_medio)));
+      if (lote.peso_medio === 0) {
+        toast('Lote sem pesagem recente registrada — peso de entrada zerado.', { icon: '⚠️' });
+      }
+    }
   };
 
   // ─── Export PDF ───────────────────────────────────────────────────────
@@ -241,6 +306,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
     if (!diet1) { toast.error('Selecione uma dieta antes de exportar.'); return; }
     setExportando(true);
     try {
+      const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
       const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const GREEN = [22, 163, 74] as [number, number, number];
       const NAVY  = [15, 23, 42]  as [number, number, number];
@@ -286,10 +352,10 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
           ['Peso Final Projetado', `${fmtNum(sim1.pesoFinal, 1)} kg`],
           ['Peso Médio do Período', `${fmtNum(sim1.pesoMedioPeriodo, 1)} kg`],
           ['Janela de Simulação', `${diasTrato} dias`],
-          ['Consumo (% PV)', `${percPV}%`],
+          ['Consumo de MS (% PV)', `${percPV}%`],
           ['GMD Alvo', `${gmd} kg/dia`],
           ['Preço de Venda da @', `R$ ${preco}`],
-          ['Base da Arroba', arrobaBase === 'viva' ? 'Peso Vivo (15 kg/@)' : 'Carcaça (30 kg/@)'],
+          ['Base da Arroba', arrobaBase === 'viva' ? 'Viva (30 kg de peso vivo)' : `Carcaça (15 kg, rendimento ${rendCarcaca}%)`],
         ],
         theme: 'striped',
         headStyles: { fillColor: GREEN, fontStyle: 'bold', fontSize: 9 },
@@ -442,6 +508,21 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                     <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '20px', background: 'hsl(38 92% 50% / 0.1)', color: 'hsl(38 92% 40%)' }}>{pms2}% MS</span>
                   </div>
                 )}
+                <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
+                  <div style={{ flex: 1 }}>
+                    <label className="tauze-label" style={{ fontSize: '11px' }}>GMD da B (kg/dia)</label>
+                    <input type="number" step="0.1" min="0" className="tauze-input" value={gmd2} placeholder={`igual à A (${gmd || '—'})`} onChange={e => setGmd2(e.target.value)} />
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <label className="tauze-label" style={{ fontSize: '11px' }}>Consumo da B (% PV)</label>
+                    <input type="number" step="0.1" min="0" className="tauze-input" value={percPV2} placeholder={`igual à A (${percPV || '—'})`} onChange={e => setPercPV2(e.target.value)} />
+                  </div>
+                </div>
+                {gmd2.trim() === '' && percPV2.trim() === '' && (
+                  <p style={{ margin: '8px 0 0', fontSize: '11px', color: 'hsl(var(--text-muted))', lineHeight: 1.4 }}>
+                    Sem GMD e consumo próprios, a B usa os da A e a comparação se resume a custo e % de MS. Informe o GMD esperado de cada dieta para comparar conversão e margem.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -489,10 +570,15 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
             <div className="tauze-input-grid grid-col-2">
               <div className="tauze-field-group">
                 <label className="tauze-label">
-                  <Utensils size={13} /> Consumo (% PV)
-                  <InfoTip text="Percentual do Peso Vivo consumido diariamente em Matéria Natural. Bovinos em confinamento: 2,0–3,0% PV. Zebuínos tendem ao limite inferior." />
+                  <Utensils size={13} /> Consumo de MS (% PV)
+                  <InfoTip text="Percentual do Peso Vivo consumido diariamente em MATÉRIA SECA (a matéria natural fornecida é calculada pelo teor de MS da dieta). Bovinos em confinamento: 2,0–3,0% PV. Zebuínos tendem ao limite inferior." />
                 </label>
-                <input type="number" step="0.1" className="tauze-input" value={percPV} onChange={e => setPercPV(e.target.value)} />
+                <input type="number" step="0.1" min="0" className="tauze-input" value={percPV} onChange={e => setPercPV(e.target.value)} />
+                {percPVForaDaFaixa && (
+                  <span style={{ fontSize: '11px', color: '#b45309', fontWeight: 600, marginTop: '4px', display: 'block' }}>
+                    ⚠ Fora da faixa técnica (0,5–4% do PV em MS). Confira o valor.
+                  </span>
+                )}
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label">
@@ -512,12 +598,21 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
               <div className="tauze-field-group">
                 <label className="tauze-label">
                   <Award size={13} /> Base da @
-                  <InfoTip text="Arroba viva (15 kg) = padrão de mercado para cálculo de arrobas produzidas. Arroba carcaça (30 kg) é usada em negociações frigorífico-produtor." />
+                  <InfoTip text="A arroba oficial é 15 kg de CARCAÇA (boi gordo/frigorífico): o peso vivo é convertido pelo rendimento de carcaça. A '@ viva' é a convenção de 30 kg de peso vivo (≈ 50% de rendimento), usada em negociações no peso vivo." />
                 </label>
                 <select className="tauze-input" value={arrobaBase} onChange={e => setArrobaBase(e.target.value as 'viva' | 'carcaca')} style={{ cursor: 'pointer' }}>
                   {ARROBA_BASES.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
                 </select>
               </div>
+              {arrobaBase === 'carcaca' && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <Award size={13} /> Rendimento de carcaça (%)
+                    <InfoTip text="Relação carcaça quente ÷ peso vivo. Zebuíno terminado em confinamento: 50–54%. Padrão do sistema: 52%." />
+                  </label>
+                  <input type="number" step="0.5" min="40" max="62" className="tauze-input" value={rendCarcaca} onChange={e => setRendCarcaca(e.target.value)} />
+                </div>
+              )}
             </div>
           </div>
 
@@ -586,11 +681,11 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
 
               {/* ── Custo ─────────────────────────────── */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <SimKPI label="Custo Alimentar / cab / dia" value={fmtBrl(sim1.custoDiarioCab)} />
-                <SimKPI label="Custo Alimentar Total / dia" value={fmtBrl(sim1.custoDiarioLote)} />
+                <SimKPI label="Custo Alimentar / cab / dia" value={money(sim1.custoDiarioCab)} />
+                <SimKPI label="Custo Alimentar Total / dia" value={money(sim1.custoDiarioLote)} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <SimKPI label={`Custo Alimentar em ${diasTrato} dias`} value={fmtBrl(sim1.custoAlimLotePeriodo)} sub={`${fmtBrl(sim1.custoAlimCabPeriodo)}/cab`} />
+                <SimKPI label={`Custo Alimentar em ${diasTrato} dias`} value={money(sim1.custoAlimLotePeriodo)} sub={semDieta ? undefined : `${fmtBrl(sim1.custoAlimCabPeriodo)}/cab`} />
                 <div style={{ padding: '14px 16px', background: caEval1.bg, border: `1px solid ${caEval1.color}40`, borderRadius: '12px' }}>
                   <div style={{ fontSize: '10px', fontWeight: 800, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                     Conversão Alimentar (MS)
@@ -608,11 +703,11 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
               {/* ── Zootecnia ─────────────────────────── */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <SimKPI label="Ganho de Peso / cab" value={`+${fmtNum(sim1.ganhoPesoCabPeriodo, 1)} kg`} sub={`em ${diasTrato} dias`} color="hsl(217 91% 50%)" />
-                <SimKPI label={`Arrobas produzidas / cab (${arrobaBase === 'viva' ? '15 kg/@' : '30 kg/@'})`} value={`${fmtNum(sim1.arrobasProduzidasCab, 2)} @`} sub={`${fmtNum(sim1.arrobasProduzidasLote, 1)} @ no lote`} color="hsl(38 92% 40%)" bg="hsl(38 92% 50% / 0.08)" border="hsl(38 92% 50% / 0.25)" />
+                <SimKPI label={`Arrobas produzidas / cab (${arrobaBase === 'viva' ? '30 kg vivo/@' : `carcaça ${rendCarcaca}%`})`} value={`${fmtNum(sim1.arrobasProduzidasCab, 2)} @`} sub={`${fmtNum(sim1.arrobasProduzidasLote, 1)} @ no lote`} color="hsl(38 92% 40%)" bg="hsl(38 92% 50% / 0.08)" border="hsl(38 92% 50% / 0.25)" />
               </div>
 
               {/* ── Custo @ produzida ─────────────────── */}
-              <SimKPI label="Custo da @ Produzida (alimentação)" value={fmtBrl(sim1.custoArrobaProduzida)} sub="Custo de alimentação ÷ arrobas ganhas no período" color="hsl(38 92% 40%)" bg="hsl(38 92% 50% / 0.08)" border="hsl(38 92% 50% / 0.25)" size="lg" />
+              <SimKPI label="Custo da @ Produzida (alimentação)" value={money(sim1.custoArrobaProduzida)} sub="Custo de alimentação ÷ arrobas ganhas no período" color="hsl(38 92% 40%)" bg="hsl(38 92% 50% / 0.08)" border="hsl(38 92% 50% / 0.25)" size="lg" />
 
               {/* ── Margem / Lucro ─────────────────────── */}
               <div style={{ padding: '16px', background: sim1.margemAlimentacaoLote >= 0 ? 'hsl(161 64% 39% / 0.08)' : 'hsl(0 84% 60% / 0.08)', border: `1px solid ${sim1.margemAlimentacaoLote >= 0 ? 'hsl(161 64% 39% / 0.3)' : 'hsl(0 84% 60% / 0.3)'}`, borderRadius: '12px' }}>
@@ -623,18 +718,18 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                   <div>
                     <div style={{ fontSize: '24px', fontWeight: 900, color: sim1.margemAlimentacaoLote >= 0 ? 'hsl(161 64% 35%)' : 'hsl(0 84% 45%)' }}>
-                      {fmtBrl(sim1.margemAlimentacaoLote)}
+                      {money(sim1.margemAlimentacaoLote)}
                     </div>
                     <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '3px' }}>
-                      {fmtBrl(sim1.margemAlimentacaoCab)} / cabeça · ao final de {diasTrato} dias
+                      {semDieta ? 'Selecione uma dieta para calcular custo e margem' : `${fmtBrl(sim1.margemAlimentacaoCab)} / cabeça · ao final de ${diasTrato} dias`}
                     </div>
                   </div>
-                  {sim1.margemAlimentacaoLote >= 0 ? <CheckCircle2 size={28} color="hsl(161 64% 39%)" /> : <XCircle size={28} color="hsl(0 84% 55%)" />}
+                  {semDieta ? null : sim1.margemAlimentacaoLote >= 0 ? <CheckCircle2 size={28} color="hsl(161 64% 39%)" /> : <XCircle size={28} color="hsl(0 84% 55%)" />}
                 </div>
               </div>
 
               {/* ── Lucro Real (se custo de aquisição informado) ── */}
-              {sim1.temLucroReal && (
+              {sim1.temLucroReal && !semDieta && (
                 <div style={{ padding: '16px', background: sim1.lucroRealLote >= 0 ? 'hsl(217 91% 50% / 0.08)' : 'hsl(0 84% 60% / 0.08)', border: `1.5px solid ${sim1.lucroRealLote >= 0 ? 'hsl(217 91% 50% / 0.4)' : 'hsl(0 84% 60% / 0.4)'}`, borderRadius: '12px' }}>
                   <div style={{ fontSize: '10px', fontWeight: 800, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', marginBottom: '6px' }}>
                     Lucro Real Projetado (inclui compra + outros custos)
