@@ -953,11 +953,15 @@ export default function RomaneioManagement() {
               icon={Truck}
               title="Nenhum romaneio encontrado"
               description="Não encontramos resultados para a sua busca ou não há embarques registrados."
-              actionLabel="Criar Novo Embarque"
-              onAction={() => {
-                setEditingRomaneio(null);
-                setIsModalOpen(true);
-              }}
+              actionLabel={can('bovinocultura', 'write') ? 'Criar Novo Embarque' : undefined}
+              onAction={
+                can('bovinocultura', 'write')
+                  ? () => {
+                      setEditingRomaneio(null);
+                      setIsModalOpen(true);
+                    }
+                  : undefined
+              }
             />
           }
         />
