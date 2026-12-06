@@ -46,6 +46,7 @@ import {
   CARENCIA_ATENCAO_DIAS,
   CAPACIDADE_UA_HA_PADRAO,
   pressaoNivel,
+  diasDesdeData,
 } from '../../constants/livestock';
 
 // ---------------------------------------------------------------------------
@@ -56,7 +57,9 @@ const COORDS_REGEX = /^-?\d{1,3}(\.\d+)?,\s*-?\d{1,3}(\.\d+)?$/;
 /** Formato válido E dentro dos limites geográficos (lat −90..90, long −180..180). */
 const coordenadasValidas = (value: string): boolean => {
   const v = value.trim();
-  if (!COORDS_REGEX.test(v)) return false;
+  if (!COORDS_REGEX.test(v)) {
+    return false;
+  }
   const [lat, lng] = v.split(',').map((n) => parseFloat(n));
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 };
@@ -123,20 +126,27 @@ export const PastureForm: React.FC<PastureFormProps> = ({
         .from('fazendas')
         .select('id, nome')
         .eq('tenant_id', activeTenantId);
-      if (data) setFarms(data);
+      if (data) {
+        setFarms(data);
+      }
     } catch (err) {
       console.error('Error fetching farms:', err);
     }
   }, [activeTenantId]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial ao abrir o painel
     fetchFarms();
   }, [isOpen, fetchFarms]);
 
   // ── Pré-selecionar fazenda ativa (P0) ────────────────────────────────────
   useEffect(() => {
-    if (!isOpen || !!initialData || !activeFarmId) return;
+    if (!isOpen || !!initialData || !activeFarmId) {
+      return;
+    }
     setFormData((prev: typeof INITIAL_FORM) => ({
       ...prev,
       fazenda_id: activeFarmId,
@@ -145,7 +155,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
   // ── Preencher form no modo edição ────────────────────────────────────────
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       nome: initialData.nome || '',
       area: initialData.area ? initialData.area.toString().replace(/[^\d.-]/g, '') : '',
@@ -178,17 +190,23 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
   // Dias desde a última fertilização
   const daysSinceFertilization = React.useMemo(() => {
-    if (!formData.data_ultima_fertilizacao) return null;
-    const diff = Date.now() - new Date(formData.data_ultima_fertilizacao).getTime();
-    return Math.floor(diff / (1000 * 60 * 60 * 24));
+    return diasDesdeData(formData.data_ultima_fertilizacao);
   }, [formData.data_ultima_fertilizacao]);
 
   // ── Diagnóstico de carência química (P1 — 3 faixas corretas) ────────────
   const carenciaStatus = React.useMemo(() => {
-    if (daysSinceFertilization === null) return null;
-    if (daysSinceFertilization < 0) return null; // data futura
-    if (daysSinceFertilization < CARENCIA_QUIMICA_DIAS) return 'blocked'; // < 30 dias
-    if (daysSinceFertilization < CARENCIA_ATENCAO_DIAS) return 'caution'; // 30–89 dias
+    if (daysSinceFertilization === null) {
+      return null;
+    }
+    if (daysSinceFertilization < 0) {
+      return null;
+    } // data futura
+    if (daysSinceFertilization < CARENCIA_QUIMICA_DIAS) {
+      return 'blocked';
+    } // < 30 dias
+    if (daysSinceFertilization < CARENCIA_ATENCAO_DIAS) {
+      return 'caution';
+    } // 30–89 dias
     return 'ok'; // >= 90 dias
   }, [daysSinceFertilization]);
 
@@ -204,10 +222,14 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
   // Pressão de pastejo (UA atual / capacidade total) — mostrada apenas em edição
   const pressaoPastejo = React.useMemo(() => {
-    if (!initialData?.lotacao || !totalCapacity) return null;
+    if (!initialData?.lotacao || !totalCapacity) {
+      return null;
+    }
     const lotacaoNum = parseFloat((initialData.lotacao || '').toString().replace(/[^\d.-]/g, ''));
     const cap = parseFloat(totalCapacity);
-    if (isNaN(lotacaoNum) || cap <= 0) return null;
+    if (isNaN(lotacaoNum) || cap <= 0) {
+      return null;
+    }
     return ((lotacaoNum / cap) * 100).toFixed(0);
   }, [initialData, totalCapacity]);
 
@@ -224,7 +246,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
   const handleCoordsChange = (value: string) => {
     setFormData({ ...formData, coordenadas: value });
     if (value && !coordenadasValidas(value)) {
-      setCoordsError('Coordenada inválida. Use "latitude, longitude" (lat até ±90, long até ±180). Ex: -15.7801, -47.9292');
+      setCoordsError(
+        'Coordenada inválida. Use "latitude, longitude" (lat até ±90, long até ±180). Ex: -15.7801, -47.9292'
+      );
     } else {
       setCoordsError('');
     }
@@ -235,10 +259,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     e.preventDefault();
 
     const pastureSchema = z.object({
-      nome: z.string().trim().min(2, "O nome do pasto é obrigatório (mínimo 2 caracteres)"),
-      area: z.coerce.number().min(0.01, "A área do pasto deve ser maior que zero"),
-      capacidade_ua: z.coerce.number().min(0.1, "A capacidade deve ser de pelo menos 0,1 UA/ha"),
-      tipo_capim: z.string().trim().min(2, "Informe a forrageira / capim do pasto"),
+      nome: z.string().trim().min(2, 'O nome do pasto é obrigatório (mínimo 2 caracteres)'),
+      area: z.coerce.number().min(0.01, 'A área do pasto deve ser maior que zero'),
+      capacidade_ua: z.coerce.number().min(0.1, 'A capacidade deve ser de pelo menos 0,1 UA/ha'),
+      tipo_capim: z.string().trim().min(2, 'Informe a forrageira / capim do pasto'),
     });
 
     try {
@@ -256,7 +280,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     }
 
     if (formData.coordenadas && !coordenadasValidas(formData.coordenadas)) {
-      toast.error('Coordenadas inválidas: latitude até ±90 e longitude até ±180 (ex.: -15.7801, -47.9292).');
+      toast.error(
+        'Coordenadas inválidas: latitude até ±90 e longitude até ±180 (ex.: -15.7801, -47.9292).'
+      );
       return;
     }
 
@@ -271,10 +297,14 @@ export const PastureForm: React.FC<PastureFormProps> = ({
         .is('deleted_at', null)
         .ilike('nome', nomeBusca)
         .limit(5);
-      if (fazendaAlvo) dupQuery = dupQuery.eq('fazenda_id', fazendaAlvo);
+      if (fazendaAlvo) {
+        dupQuery = dupQuery.eq('fazenda_id', fazendaAlvo);
+      }
       const { data: dups } = await dupQuery;
       if ((dups || []).some((d: any) => d.id !== initialData?.id)) {
-        toast.error(`Já existe um pasto chamado "${formData.nome.trim()}" nesta fazenda. Use outro nome.`);
+        toast.error(
+          `Já existe um pasto chamado "${formData.nome.trim()}" nesta fazenda. Use outro nome.`
+        );
         return;
       }
     } catch {
@@ -310,7 +340,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Pasto' : 'Novo Pasto'}
       subtitle="Cadastre e gerencie as áreas de pastagem."
@@ -319,7 +352,6 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       submitLabel={initialData ? 'Salvar Alterações' : 'Salvar Pasto'}
       size="large"
     >
-
       {/* ════════════════════════════════════════════════════════════════
           SEÇÃO 1 — IDENTIFICAÇÃO DA ÁREA
       ════════════════════════════════════════════════════════════════ */}
@@ -333,7 +365,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           {/* Fazenda */}
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Trees size={14} /> Fazenda / Unidade <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+              <Trees size={14} /> Fazenda / Unidade{' '}
+              <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
             </label>
             <SearchableSelect
               value={formData.fazenda_id}
@@ -348,7 +381,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           {/* Nome do Pasto */}
           <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
             <label className="tauze-label">
-              <Tag size={14} /> Nome do Pasto <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+              <Tag size={14} /> Nome do Pasto{' '}
+              <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
             </label>
             <input
               className="tauze-input"
@@ -363,7 +397,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           {/* Área (ha) */}
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Maximize size={14} /> Área (ha) <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+              <Maximize size={14} /> Área (ha){' '}
+              <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
             </label>
             <input
               className="tauze-input"
@@ -383,7 +418,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               className="tauze-label"
               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
             >
-              <span><Activity size={14} /> Capacidade (UA/ha)</span>
+              <span>
+                <Activity size={14} /> Capacidade (UA/ha)
+              </span>
               {totalCapacity && (
                 <span
                   style={{
@@ -425,12 +462,30 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               style={coordsError ? { borderColor: '#ef4444' } : undefined}
             />
             {coordsError && (
-              <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#ef4444', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: '11px',
+                  color: '#ef4444',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
                 <XCircle size={12} /> {coordsError}
               </p>
             )}
             {formData.coordenadas && !coordsError && (
-              <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#10b981', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: '11px',
+                  color: '#10b981',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
                 <CheckCircle size={12} /> Coordenadas válidas
               </p>
             )}
@@ -451,7 +506,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           {/* Tipo de Capim — SearchableSelect + creatable */}
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Trees size={14} /> Forrageira / Capim <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+              <Trees size={14} /> Forrageira / Capim{' '}
+              <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
             </label>
             <SearchableSelect
               value={formData.tipo_capim}
@@ -490,26 +546,49 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
             {/* Alerta de carência — 3 faixas (P1) */}
             {carenciaStatus === 'blocked' && (
-              <div style={{
-                display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px',
-                background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca',
-                borderRadius: 10, fontSize: 12, fontWeight: 600, marginTop: 8,
-              }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: '10px 12px',
+                  background: '#fef2f2',
+                  color: '#dc2626',
+                  border: '1px solid #fecaca',
+                  borderRadius: 10,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginTop: 8,
+                }}
+              >
                 <XCircle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                 <span>
-                  <strong>Carência Ativa ({daysSinceFertilization} dias).</strong> Animais <u>não devem ser inseridos</u> nesta área. Aguardar {CARENCIA_QUIMICA_DIAS - daysSinceFertilization!} dia(s).
+                  <strong>Carência Ativa ({daysSinceFertilization} dias).</strong> Animais{' '}
+                  <u>não devem ser inseridos</u> nesta área. Aguardar{' '}
+                  {CARENCIA_QUIMICA_DIAS - daysSinceFertilization!} dia(s).
                 </span>
               </div>
             )}
             {carenciaStatus === 'caution' && (
-              <div style={{
-                display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px',
-                background: '#fffbeb', color: '#d97706', border: '1px solid #fde68a',
-                borderRadius: 10, fontSize: 12, fontWeight: 600, marginTop: 8,
-              }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: '10px 12px',
+                  background: '#fffbeb',
+                  color: '#d97706',
+                  border: '1px solid #fde68a',
+                  borderRadius: 10,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginTop: 8,
+                }}
+              >
                 <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                 <span>
-                  <strong>Verifique laudos ({daysSinceFertilization} dias).</strong> Verifique análises antes do retorno ao pastejo.
+                  <strong>Verifique laudos ({daysSinceFertilization} dias).</strong> Verifique
+                  análises antes do retorno ao pastejo.
                 </span>
               </div>
             )}
@@ -553,9 +632,20 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   className="tauze-label"
                   style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
                 >
-                  <span><Clock size={14} /> Período de Descanso</span>
+                  <span>
+                    <Clock size={14} /> Período de Descanso
+                  </span>
                   {periodoDescansoCalculado !== null && (
-                    <span style={{ fontSize: 10, padding: '2px 8px', background: 'hsl(142 71% 45%/0.1)', color: 'hsl(142 71% 35%)', borderRadius: 4, fontWeight: 700 }}>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        padding: '2px 8px',
+                        background: 'hsl(142 71% 45%/0.1)',
+                        color: 'hsl(142 71% 35%)',
+                        borderRadius: 4,
+                        fontWeight: 700,
+                      }}
+                    >
                       Calc: {periodoDescansoCalculado} dias
                     </span>
                   )}
@@ -565,12 +655,23 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   type="number"
                   min="1"
                   step="1"
-                  placeholder={periodoDescansoCalculado ? `${periodoDescansoCalculado} (calculado)` : 'Ex: 21'}
+                  placeholder={
+                    periodoDescansoCalculado ? `${periodoDescansoCalculado} (calculado)` : 'Ex: 21'
+                  }
                   value={formData.dias_descanso || (periodoDescansoCalculado?.toString() ?? '')}
                   onChange={(e) => setFormData({ ...formData, dias_descanso: e.target.value })}
                 />
                 {periodoDescansoCalculado !== null && (
-                  <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(142 71% 35%)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <p
+                    style={{
+                      margin: '4px 0 0',
+                      fontSize: 11,
+                      color: 'hsl(142 71% 35%)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
                     <Info size={11} /> (Nº piquetes - 1) × dias de ocupação
                   </p>
                 )}
@@ -592,7 +693,16 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   setFormData({ ...formData, data_diferimento: e.target.value })
                 }
               />
-              <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))', display: 'flex', alignItems: 'center', gap: 4 }}>
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: 11,
+                  color: 'hsl(var(--text-muted))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                }}
+              >
                 <Info size={11} /> Data em que a área foi vedada para diferimento
               </p>
             </div>
@@ -639,14 +749,23 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             {needsAttention && formData.status === PASTURE_STATUS.GRAZING && (
               <div
                 style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px',
-                  background: '#fffbeb', color: '#d97706', border: '1px solid #fde68a',
-                  borderRadius: 10, fontSize: 12, fontWeight: 600, marginTop: 8,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  padding: '10px 12px',
+                  background: '#fffbeb',
+                  color: '#d97706',
+                  border: '1px solid #fde68a',
+                  borderRadius: 10,
+                  fontSize: 12,
+                  fontWeight: 600,
+                  marginTop: 8,
                 }}
               >
                 <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                 <span>
-                  As condições atuais da área (cerca, infestação ou carência química) sugerem alterar o status para <strong>Descanso</strong> ou <strong>Reforma</strong>.
+                  As condições atuais da área (cerca, infestação ou carência química) sugerem
+                  alterar o status para <strong>Descanso</strong> ou <strong>Reforma</strong>.
                 </span>
               </div>
             )}
@@ -665,7 +784,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
         <div className="tauze-input-grid grid-col-3">
           <div className="tauze-field-group">
-            <label className="tauze-label"><MapPin size={14} /> Topografia</label>
+            <label className="tauze-label">
+              <MapPin size={14} /> Topografia
+            </label>
             <SearchableSelect
               value={formData.topografia}
               onChange={(val: any) => setFormData({ ...formData, topografia: val })}
@@ -674,7 +795,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label className="tauze-label"><Layers size={14} /> Tipo de Solo</label>
+            <label className="tauze-label">
+              <Layers size={14} /> Tipo de Solo
+            </label>
             <SearchableSelect
               value={formData.tipo_solo}
               onChange={(val: any) => setFormData({ ...formData, tipo_solo: val })}
@@ -683,7 +806,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label className="tauze-label"><Droplets size={14} /> Recurso Hídrico</label>
+            <label className="tauze-label">
+              <Droplets size={14} /> Recurso Hídrico
+            </label>
             <SearchableSelect
               value={formData.agua}
               onChange={(val: any) => setFormData({ ...formData, agua: val })}
@@ -704,7 +829,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
         <div className="tauze-input-grid grid-col-3">
           <div className="tauze-field-group">
-            <label className="tauze-label"><Shield size={14} /> Estado da Cerca</label>
+            <label className="tauze-label">
+              <Shield size={14} /> Estado da Cerca
+            </label>
             <SearchableSelect
               value={formData.estado_cerca}
               onChange={(val: any) => setFormData({ ...formData, estado_cerca: val })}
@@ -713,7 +840,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label className="tauze-label"><Sun size={14} /> Sombreamento</label>
+            <label className="tauze-label">
+              <Sun size={14} /> Sombreamento
+            </label>
             <SearchableSelect
               value={formData.sombreamento}
               onChange={(val: any) => setFormData({ ...formData, sombreamento: val })}
@@ -722,7 +851,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label className="tauze-label"><Flame size={14} /> Plantas Invasoras</label>
+            <label className="tauze-label">
+              <Flame size={14} /> Plantas Invasoras
+            </label>
             <SearchableSelect
               value={formData.plantas_daninhas}
               onChange={(val: any) => setFormData({ ...formData, plantas_daninhas: val })}
@@ -731,7 +862,9 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           <div className="tauze-field-group" style={{ gridColumn: 'span 3' }}>
-            <label className="tauze-label"><Tag size={14} /> Observações Técnicas</label>
+            <label className="tauze-label">
+              <Tag size={14} /> Observações Técnicas
+            </label>
             <textarea
               className="tauze-input tauze-textarea"
               placeholder="Notas sobre degradação, pragas, histórico da área, necessidades de calagem..."
@@ -752,7 +885,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             marginTop: 8,
             padding: '18px 20px',
             borderRadius: 14,
-            background: 'linear-gradient(135deg, hsl(var(--brand)/0.07) 0%, hsl(var(--brand)/0.02) 100%)',
+            background:
+              'linear-gradient(135deg, hsl(var(--brand)/0.07) 0%, hsl(var(--brand)/0.02) 100%)',
             border: '1px solid hsl(var(--brand)/0.15)',
           }}
         >
@@ -771,8 +905,12 @@ export const PastureForm: React.FC<PastureFormProps> = ({
             </div>
             <h4
               style={{
-                margin: 0, fontSize: 12, fontWeight: 800,
-                color: 'hsl(var(--brand))', textTransform: 'uppercase', letterSpacing: '0.06em',
+                margin: 0,
+                fontSize: 12,
+                fontWeight: 800,
+                color: 'hsl(var(--brand))',
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
               }}
             >
               Resumo Agronômico
@@ -780,67 +918,163 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           {/* Métricas em grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginBottom: 12 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gap: 12,
+              marginBottom: 12,
+            }}
+          >
             {/* UA Total */}
-            <div style={{
-              padding: '12px 14px', background: 'hsl(var(--bg-card))',
-              borderRadius: 10, border: '1px solid hsl(var(--border))',
-            }}>
-              <p style={{ margin: 0, fontSize: 10, color: 'hsl(var(--text-muted))', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <div
+              style={{
+                padding: '12px 14px',
+                background: 'hsl(var(--bg-card))',
+                borderRadius: 10,
+                border: '1px solid hsl(var(--border))',
+              }}
+            >
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 10,
+                  color: 'hsl(var(--text-muted))',
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                }}
+              >
                 Capacidade Total
               </p>
-              <p style={{ margin: '4px 0 0', fontSize: 22, fontWeight: 900, color: 'hsl(142 71% 40%)' }}>
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: 22,
+                  fontWeight: 900,
+                  color: 'hsl(142 71% 40%)',
+                }}
+              >
                 {totalCapacity} <span style={{ fontSize: 12, fontWeight: 600 }}>UA</span>
               </p>
             </div>
 
             {/* Densidade */}
-            <div style={{
-              padding: '12px 14px', background: 'hsl(var(--bg-card))',
-              borderRadius: 10, border: '1px solid hsl(var(--border))',
-            }}>
-              <p style={{ margin: 0, fontSize: 10, color: 'hsl(var(--text-muted))', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            <div
+              style={{
+                padding: '12px 14px',
+                background: 'hsl(var(--bg-card))',
+                borderRadius: 10,
+                border: '1px solid hsl(var(--border))',
+              }}
+            >
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: 10,
+                  color: 'hsl(var(--text-muted))',
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                }}
+              >
                 Lotação Máx.
               </p>
-              <p style={{ margin: '4px 0 0', fontSize: 22, fontWeight: 900, color: 'hsl(var(--brand))' }}>
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: 22,
+                  fontWeight: 900,
+                  color: 'hsl(var(--brand))',
+                }}
+              >
                 {capNum.toFixed(1)} <span style={{ fontSize: 12, fontWeight: 600 }}>UA/ha</span>
               </p>
             </div>
 
             {/* Pressão de Pastejo (apenas edição) ou Área */}
             {pressaoPastejo !== null ? (
-              <div style={{
-                padding: '12px 14px', background: 'hsl(var(--bg-card))',
-                borderRadius: 10, border: `1px solid ${
-                  pressaoNv === 'superlotada' ? '#fecaca' :
-                  pressaoNv === 'atencao' ? '#fde68a' : 'hsl(var(--border))'
-                }`,
-              }}>
-                <p style={{ margin: 0, fontSize: 10, color: 'hsl(var(--text-muted))', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  background: 'hsl(var(--bg-card))',
+                  borderRadius: 10,
+                  border: `1px solid ${
+                    pressaoNv === 'superlotada'
+                      ? '#fecaca'
+                      : pressaoNv === 'atencao'
+                        ? '#fde68a'
+                        : 'hsl(var(--border))'
+                  }`,
+                }}
+              >
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 10,
+                    color: 'hsl(var(--text-muted))',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
                   Pressão de Pastejo
                 </p>
-                <p style={{
-                  margin: '4px 0 0', fontSize: 22, fontWeight: 900,
-                  color: pressaoNv === 'superlotada' ? '#dc2626' :
-                         pressaoNv === 'atencao' ? '#d97706' : '#10b981',
-                }}>
-                  {pressaoPastejo}<span style={{ fontSize: 12, fontWeight: 600 }}>%</span>
+                <p
+                  style={{
+                    margin: '4px 0 0',
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color:
+                      pressaoNv === 'superlotada'
+                        ? '#dc2626'
+                        : pressaoNv === 'atencao'
+                          ? '#d97706'
+                          : '#10b981',
+                  }}
+                >
+                  {pressaoPastejo}
+                  <span style={{ fontSize: 12, fontWeight: 600 }}>%</span>
                 </p>
                 <p style={{ margin: '2px 0 0', fontSize: 10, color: 'hsl(var(--text-muted))' }}>
-                  {pressaoNv === 'superlotada' ? '🔴 Superlotada' :
-                   pressaoNv === 'atencao' ? '🟡 Pressão alta' :
-                   pressaoNv === 'ideal' ? '✅ Pressão ideal' : '⚪ Subutilizada'}
+                  {pressaoNv === 'superlotada'
+                    ? '🔴 Superlotada'
+                    : pressaoNv === 'atencao'
+                      ? '🟡 Pressão alta'
+                      : pressaoNv === 'ideal'
+                        ? '✅ Pressão ideal'
+                        : '⚪ Subutilizada'}
                 </p>
               </div>
             ) : (
-              <div style={{
-                padding: '12px 14px', background: 'hsl(var(--bg-card))',
-                borderRadius: 10, border: '1px solid hsl(var(--border))',
-              }}>
-                <p style={{ margin: 0, fontSize: 10, color: 'hsl(var(--text-muted))', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+              <div
+                style={{
+                  padding: '12px 14px',
+                  background: 'hsl(var(--bg-card))',
+                  borderRadius: 10,
+                  border: '1px solid hsl(var(--border))',
+                }}
+              >
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: 10,
+                    color: 'hsl(var(--text-muted))',
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                  }}
+                >
                   Área Total
                 </p>
-                <p style={{ margin: '4px 0 0', fontSize: 22, fontWeight: 900, color: 'hsl(217 91% 55%)' }}>
+                <p
+                  style={{
+                    margin: '4px 0 0',
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: 'hsl(217 91% 55%)',
+                  }}
+                >
                   {areaNum.toFixed(1)} <span style={{ fontSize: 12, fontWeight: 600 }}>ha</span>
                 </p>
               </div>
@@ -849,20 +1083,28 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
           {/* Texto narrativo */}
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'hsl(var(--text-main))' }}>
-            O pasto{' '}
-            <strong>{formData.nome || '___'}</strong>{' '}
-            possui <strong>{areaNum.toFixed(2)} hectares</strong> com sistema de pastejo{' '}
-            <strong>{formData.sistema_pastejo}</strong>.{' '}
-            Com lotação de {capNum} UA/ha, a área suporta fisicamente até{' '}
+            O pasto <strong>{formData.nome || '___'}</strong> possui{' '}
+            <strong>{areaNum.toFixed(2)} hectares</strong> com sistema de pastejo{' '}
+            <strong>{formData.sistema_pastejo}</strong>. Com lotação de {capNum} UA/ha, a área
+            suporta fisicamente até{' '}
             <strong style={{ color: 'hsl(142 71% 40%)' }}>{totalCapacity} Unidades Animais</strong>.{' '}
             Status atual:{' '}
             <strong style={{ textTransform: 'uppercase' }}>
-              {formData.status === PASTURE_STATUS.GRAZING ? 'Em Pastejo' :
-               formData.status === PASTURE_STATUS.RESTING ? 'Em Descanso' :
-               formData.status === PASTURE_STATUS.DEGRADED ? 'Degradado' : 'Em Reforma'}
-            </strong>.
+              {formData.status === PASTURE_STATUS.GRAZING
+                ? 'Em Pastejo'
+                : formData.status === PASTURE_STATUS.RESTING
+                  ? 'Em Descanso'
+                  : formData.status === PASTURE_STATUS.DEGRADED
+                    ? 'Degradado'
+                    : 'Em Reforma'}
+            </strong>
+            .
             {isRotacionado && periodoDescansoCalculado && (
-              <>{' '}Rotação calculada: <strong>{periodoDescansoCalculado} dias de descanso</strong> por piquete.</>
+              <>
+                {' '}
+                Rotação calculada: <strong>{periodoDescansoCalculado} dias de descanso</strong> por
+                piquete.
+              </>
             )}
           </p>
         </div>

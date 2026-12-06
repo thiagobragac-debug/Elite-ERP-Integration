@@ -40,6 +40,10 @@ interface PastureRenovationFormProps {
   actionId?: number;
 }
 
+/** Data de hoje (YYYY-MM-DD) no fuso local. */
+const hojeIso = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 const ETAPAS_CONFIG = [
   { id: 'planejamento', label: '1. Análise de Solo', icon: FlaskConical, color: '#3b82f6' },
   { id: 'correcao', label: '2. Correção (Calagem)', icon: Layers, color: '#8b5cf6' },
@@ -62,9 +66,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   const [reforma, setReforma] = usePersistentState('PastureRenovationForm_reforma', {
     id: '', // vazio = reforma nova; preenchido = continua a reforma em andamento
     objetivo: 'Reforma Total',
-    data_inicio: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0],
+    data_inicio: hojeIso(),
     status: 'em_andamento',
     analise_v_percent: '',
     analise_p_mgdm3: '',
@@ -77,9 +79,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   // New Etapa State
   const [activeEtapa, setActiveEtapa] = useState('planejamento');
   const [etapaData, setEtapaData] = useState({
-    data_registro: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0],
+    data_registro: hojeIso(),
     maquina_id: '',
     horas_trabalhadas: '',
     custo_hora: '',
@@ -94,19 +94,11 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   const [machines, setMachines] = useState<any[]>([]);
 
   useEffect(() => {
-    if (isOpen && activeFarm) {
-      fetchMachines();
-    }
-  }, [isOpen, activeFarm]);
-
-  useEffect(() => {
     if (initialData) {
       setReforma({
         id: initialData.id || '',
         objetivo: initialData.objetivo || 'Reforma Total',
-        data_inicio:
-          initialData.data_inicio ||
-          new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+        data_inicio: initialData.data_inicio || hojeIso(),
         status: initialData.status || 'em_andamento',
         analise_v_percent: initialData.analise_v_percent?.toString() || '',
         analise_p_mgdm3: initialData.analise_p_mgdm3?.toString() || '',
@@ -116,15 +108,14 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         foto_depois_url: initialData.foto_depois_url || '',
       });
       if (initialData.etapas) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza o formulário com a reforma aberta
         setEtapasSalvas(initialData.etapas);
       }
     } else {
       setReforma({
         id: '',
         objetivo: 'Reforma Total',
-        data_inicio: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-          .toISOString()
-          .split('T')[0],
+        data_inicio: hojeIso(),
         status: 'em_andamento',
         analise_v_percent: '',
         analise_p_mgdm3: '',
@@ -148,6 +139,13 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
       setMachines(data);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && activeFarm) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial ao abrir o painel
+      fetchMachines();
+    }
+  }, [isOpen, activeFarm]);
 
   const handleMachineChange = (machineId: string) => {
     const machine = machines.find((m) => String(m.id) === String(machineId));
@@ -216,9 +214,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
       // Reset current stage after saving
       setItems([]);
       setEtapaData({
-        data_registro: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-          .toISOString()
-          .split('T')[0],
+        data_registro: hojeIso(),
         maquina_id: '',
         horas_trabalhadas: '',
         custo_hora: '',

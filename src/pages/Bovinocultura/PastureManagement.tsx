@@ -42,7 +42,18 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { normalizePastureStatus, PASTURE_STATUS, PASTURE_STATUS_LABEL, ANIMAL_STATUS_ATIVO, CARENCIA_ATENCAO_DIAS, CAPACIDADE_UA_HA_PADRAO, capacidadeTotalUA, carenciaDoPasto, PRESSAO_ATENCAO_PCT, PRESSAO_LIMITE_PCT } from '../../constants/livestock';
+import {
+  normalizePastureStatus,
+  PASTURE_STATUS,
+  PASTURE_STATUS_LABEL,
+  ANIMAL_STATUS_ATIVO,
+  CARENCIA_ATENCAO_DIAS,
+  CAPACIDADE_UA_HA_PADRAO,
+  capacidadeTotalUA,
+  carenciaDoPasto,
+  PRESSAO_ATENCAO_PCT,
+  PRESSAO_LIMITE_PCT,
+} from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
 
 const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
@@ -54,13 +65,55 @@ function getPastureDisplay(
   occupancyPercent: number
 ): { badgeText: string; badgeClass: string; borderClass: string; statusPill: string } {
   const ns = normalizePastureStatus(status);
-  if (ns === PASTURE_STATUS.RESTING)    {return { badgeText: 'DESCANSO',    badgeClass: 'info-badge',    borderClass: 'info-badge',    statusPill: 'info' };}
-  if (ns === PASTURE_STATUS.DEGRADED)   {return { badgeText: 'DEGRADADO',   badgeClass: 'warning-badge', borderClass: 'warning-badge', statusPill: 'warning' };}
-  if (ns === PASTURE_STATUS.RENOVATION) {return { badgeText: 'REFORMA',     badgeClass: 'stopped',       borderClass: 'danger-badge',  statusPill: 'danger' };}
-  if (occupancyPercent > PRESSAO_LIMITE_PCT) {return { badgeText: 'SUPERLOTAÇÃO', badgeClass: 'stopped',       borderClass: 'danger-badge',  statusPill: 'danger' };}
-  if (occupancyPercent > PRESSAO_ATENCAO_PCT)  {return { badgeText: 'ATENÇÃO',      badgeClass: 'warning-badge', borderClass: 'warning-badge', statusPill: 'warning' };}
-  if (occupancyPercent === 0) {return { badgeText: 'LIVRE',        badgeClass: 'active',        borderClass: 'active',        statusPill: 'success' };}
-  return                               { badgeText: 'IDEAL',        badgeClass: 'active',        borderClass: 'active',        statusPill: 'success' };
+  if (ns === PASTURE_STATUS.RESTING) {
+    return {
+      badgeText: 'DESCANSO',
+      badgeClass: 'info-badge',
+      borderClass: 'info-badge',
+      statusPill: 'info',
+    };
+  }
+  if (ns === PASTURE_STATUS.DEGRADED) {
+    return {
+      badgeText: 'DEGRADADO',
+      badgeClass: 'warning-badge',
+      borderClass: 'warning-badge',
+      statusPill: 'warning',
+    };
+  }
+  if (ns === PASTURE_STATUS.RENOVATION) {
+    return {
+      badgeText: 'REFORMA',
+      badgeClass: 'stopped',
+      borderClass: 'danger-badge',
+      statusPill: 'danger',
+    };
+  }
+  if (occupancyPercent > PRESSAO_LIMITE_PCT) {
+    return {
+      badgeText: 'SUPERLOTAÇÃO',
+      badgeClass: 'stopped',
+      borderClass: 'danger-badge',
+      statusPill: 'danger',
+    };
+  }
+  if (occupancyPercent > PRESSAO_ATENCAO_PCT) {
+    return {
+      badgeText: 'ATENÇÃO',
+      badgeClass: 'warning-badge',
+      borderClass: 'warning-badge',
+      statusPill: 'warning',
+    };
+  }
+  if (occupancyPercent === 0) {
+    return {
+      badgeText: 'LIVRE',
+      badgeClass: 'active',
+      borderClass: 'active',
+      statusPill: 'success',
+    };
+  }
+  return { badgeText: 'IDEAL', badgeClass: 'active', borderClass: 'active', statusPill: 'success' };
 }
 
 const PastureManagement: React.FC = () => {
@@ -76,7 +129,8 @@ const PastureManagement: React.FC = () => {
   const [page, setPage] = useState(1);
   const pageSize = PASTURES_PAGE_SIZE;
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'all' | 'resting' | 'occupied' | 'renovation') || 'all';
+  const activeTab =
+    (searchParams.get('tab') as 'all' | 'resting' | 'occupied' | 'renovation') || 'all';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -122,9 +176,14 @@ const PastureManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isFormOpen) {return;}
-    if (hasDraftForKey(`pasture_form_${activeTenantId}`)) {setIsFormOpen(true);}
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isFormOpen) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reabre o formulário quando há rascunho salvo
+    if (hasDraftForKey(`pasture_form_${activeTenantId}`)) {
+      setIsFormOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const handleOpenManejo = (pasture: any) => {
@@ -135,7 +194,9 @@ const PastureManagement: React.FC = () => {
   const { data: rawHistoryLogs = null, isLoading: historyLoading } = useQuery({
     queryKey: ['pastos', 'history', selectedPastureId],
     queryFn: async () => {
-      if (!selectedPastureId || !activeTenantId) {return null;}
+      if (!selectedPastureId || !activeTenantId) {
+        return null;
+      }
 
       // 1. Logs diretos do pasto
       const { data: pastoLogs, error: err1 } = await supabase
@@ -153,7 +214,9 @@ const PastureManagement: React.FC = () => {
         .select('*')
         .eq('entity', 'lotes')
         .eq('tenant_id', activeTenantId)
-        .or(`new_data->>pasto_id.eq.${selectedPastureId},old_data->>pasto_id.eq.${selectedPastureId}`)
+        .or(
+          `new_data->>pasto_id.eq.${selectedPastureId},old_data->>pasto_id.eq.${selectedPastureId}`
+        )
         .order('created_at', { ascending: false })
         .limit(200);
 
@@ -163,12 +226,18 @@ const PastureManagement: React.FC = () => {
         .select('*')
         .eq('entity', 'Animal')
         .eq('tenant_id', activeTenantId)
-        .or(`new_data->>pasto_id.eq.${selectedPastureId},old_data->>pasto_id.eq.${selectedPastureId}`)
+        .or(
+          `new_data->>pasto_id.eq.${selectedPastureId},old_data->>pasto_id.eq.${selectedPastureId}`
+        )
         .order('created_at', { ascending: false })
         .limit(200);
 
-      if (err1) {throw err1;}
-      if (err2) {throw err2;}
+      if (err1) {
+        throw err1;
+      }
+      if (err2) {
+        throw err2;
+      }
       // err3 silencioso — pode não ter RLS permissão ou query JSONB não suportada
 
       return {
@@ -183,7 +252,9 @@ const PastureManagement: React.FC = () => {
   });
 
   const historyItems = React.useMemo(() => {
-    if (!selectedPastureId || !rawHistoryLogs) {return [];}
+    if (!selectedPastureId || !rawHistoryLogs) {
+      return [];
+    }
     const { pastoLogs = [], loteLogs = [], animalLogs = [] } = rawHistoryLogs as any;
 
     const filteredLoteLogs = (loteLogs || []).filter(
@@ -217,11 +288,23 @@ const PastureManagement: React.FC = () => {
         const newStatus = item.new_data?.status;
         if (oldStatus !== newStatus && newStatus) {
           const ns = normalizePastureStatus(newStatus);
-          const nsLabel = ns === PASTURE_STATUS.RESTING ? 'Descanso' : ns === PASTURE_STATUS.GRAZING ? 'Pastejo' : ns === PASTURE_STATUS.RENOVATION ? 'Reforma' : 'Degradado';
+          const nsLabel =
+            ns === PASTURE_STATUS.RESTING
+              ? 'Descanso'
+              : ns === PASTURE_STATUS.GRAZING
+                ? 'Pastejo'
+                : ns === PASTURE_STATUS.RENOVATION
+                  ? 'Reforma'
+                  : 'Degradado';
           title = 'Mudança de Status';
           subtitle = `Pasto alterado para: ${nsLabel}`;
           value = nsLabel.toUpperCase();
-          status = ns === PASTURE_STATUS.RESTING ? 'info' : ns === PASTURE_STATUS.GRAZING ? 'success' : 'warning';
+          status =
+            ns === PASTURE_STATUS.RESTING
+              ? 'info'
+              : ns === PASTURE_STATUS.GRAZING
+                ? 'success'
+                : 'warning';
         } else {
           title = 'Dados Atualizados';
           subtitle = 'Alterações nas configurações ou limites físicos';
@@ -239,7 +322,9 @@ const PastureManagement: React.FC = () => {
       } else if (item.entity === 'Animal') {
         const isEntrance = item.new_data?.pasto_id === selectedPastureId;
         title = isEntrance ? 'Animal Associado' : 'Animal Transferido';
-        subtitle = item.description || (isEntrance ? 'Animal alocado neste pasto' : 'Animal saiu deste pasto');
+        subtitle =
+          item.description ||
+          (isEntrance ? 'Animal alocado neste pasto' : 'Animal saiu deste pasto');
         value = isEntrance ? 'ENTRADA' : 'SAÍDA';
         status = isEntrance ? 'success' : 'warning';
       }
@@ -305,7 +390,7 @@ const PastureManagement: React.FC = () => {
   });
 
   const handleDelete = async (pasture: any) => {
-    const {id} = pasture;
+    const { id } = pasture;
 
     // P0: verificar animais alocados antes de qualquer confirmação
     const { count } = await supabase
@@ -332,7 +417,9 @@ const PastureManagement: React.FC = () => {
       cancelText: 'Cancelar',
       variant: 'danger',
     });
-    if (!isConfirmed) {return;}
+    if (!isConfirmed) {
+      return;
+    }
 
     deletePastureMutation.mutate(id);
   };
@@ -452,7 +539,10 @@ const PastureManagement: React.FC = () => {
     if (activeTab === 'resting') {
       matchesTab = normalizedTabStatus === PASTURE_STATUS.RESTING;
     } else if (activeTab === 'occupied') {
-      matchesTab = lotacaoVal > 0 && normalizedTabStatus !== PASTURE_STATUS.RESTING && normalizedTabStatus !== PASTURE_STATUS.RENOVATION;
+      matchesTab =
+        lotacaoVal > 0 &&
+        normalizedTabStatus !== PASTURE_STATUS.RESTING &&
+        normalizedTabStatus !== PASTURE_STATUS.RENOVATION;
     } else if (activeTab === 'renovation') {
       matchesTab = normalizedTabStatus === PASTURE_STATUS.RENOVATION;
     }
@@ -519,9 +609,12 @@ const PastureManagement: React.FC = () => {
   );
 
   // Voltar à 1ª página quando busca/aba/filtros mudam (senão pode cair numa página vazia)
-  useEffect(() => {
+  const [pageResetKey, setPageResetKey] = useState('');
+  const resetKey = JSON.stringify([searchTerm, activeTab, filterValues]);
+  if (resetKey !== pageResetKey) {
+    setPageResetKey(resetKey);
     setPage(1);
-  }, [searchTerm, activeTab, filterValues]);
+  }
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     // Exporta TODOS os pastos do filtro atual (não só a página visível)
@@ -531,13 +624,15 @@ const PastureManagement: React.FC = () => {
       const density = area > 0 ? (uas / area).toFixed(2) : '0';
       let fertDias = '-';
       if (p.data_ultima_fertilizacao) {
-        fertDias = String(Math.floor((Date.now() - new Date(p.data_ultima_fertilizacao).getTime()) / 86400000));
+        fertDias = String(
+          Math.floor((Date.now() - new Date(p.data_ultima_fertilizacao).getTime()) / 86400000)
+        );
       }
       return {
         'Nome do Pasto': p.nome,
         'Área (ha)': area,
-        'Forrageira': p.tipo_capim || 'Não informado',
-        'Status': PASTURE_STATUS_LABEL[normalizePastureStatus(p.status || '')],
+        Forrageira: p.tipo_capim || 'Não informado',
+        Status: PASTURE_STATUS_LABEL[normalizePastureStatus(p.status || '')],
         'Sistema de Pastejo': p.sistema_pastejo || 'Não informado',
         'Lotação (UA)': uas,
         'Cabeças alocadas': p.cabecas_alocadas ?? 0,
@@ -545,11 +640,11 @@ const PastureManagement: React.FC = () => {
         'Capacidade total (UA)': Number(capacidadeTotalUA(area, p.capacidade_ua).toFixed(2)),
         'Pressão (UA/ha)': density,
         'Tipo de Solo': p.tipo_solo || 'Não informado',
-        'Topografia': p.topografia || 'Não informado',
-        'Água': p.agua || 'Não informado',
+        Topografia: p.topografia || 'Não informado',
+        Água: p.agua || 'Não informado',
         'Dias sem Adubação': fertDias,
         'Estado da Cerca': p.estado_cerca || 'Não informado',
-        'Observações': p.observacoes || '',
+        Observações: p.observacoes || '',
       };
     });
 
@@ -718,7 +813,15 @@ const PastureManagement: React.FC = () => {
         const { badgeText, statusPill } = getPastureDisplay(item.status || '', occupancyPercent);
 
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+            }}
+          >
             <span className={`status-pill ${statusPill}`}>{badgeText}</span>
           </div>
         );
@@ -736,7 +839,10 @@ const PastureManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Bovinocultura', href: '/bovinocultura/dashboard' }, { label: 'Pastos' }]}
+            paths={[
+              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Pastos' },
+            ]}
           />
           <h1 className="page-title">Pastos</h1>
           <p className="page-subtitle">
@@ -1035,7 +1141,10 @@ const PastureManagement: React.FC = () => {
                 const carencia = carenciaDoPasto(p);
                 const emCarencia = carencia.ativa;
 
-                const { badgeText, badgeClass, borderClass } = getPastureDisplay(p.status || '', occupancyPercent);
+                const { badgeText, badgeClass, borderClass } = getPastureDisplay(
+                  p.status || '',
+                  occupancyPercent
+                );
 
                 return (
                   <div key={p.id} className={`pasture-card-premium ${borderClass}`}>
@@ -1091,7 +1200,15 @@ const PastureManagement: React.FC = () => {
                         className="card-header-info"
                         style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '6px' }}
                       >
-                        <div className="title-row" style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div
+                          className="title-row"
+                          style={{
+                            width: '100%',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                          }}
+                        >
                           <h3
                             style={{
                               fontSize: '16px',
@@ -1106,10 +1223,17 @@ const PastureManagement: React.FC = () => {
                             <span
                               title={`Carência ativa (${carencia.origem}): faltam ${carencia.diasRestantes} dia(s)`}
                               style={{
-                                display: 'inline-flex', alignItems: 'center', gap: '3px',
-                                fontSize: '10px', fontWeight: 800, color: '#d97706',
-                                background: '#fffbeb', border: '1px solid #fde68a',
-                                borderRadius: '6px', padding: '2px 6px', flexShrink: 0,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '3px',
+                                fontSize: '10px',
+                                fontWeight: 800,
+                                color: '#d97706',
+                                background: '#fffbeb',
+                                border: '1px solid #fde68a',
+                                borderRadius: '6px',
+                                padding: '2px 6px',
+                                flexShrink: 0,
                               }}
                             >
                               <AlertTriangle size={10} />
@@ -1135,11 +1259,17 @@ const PastureManagement: React.FC = () => {
                             ].filter(Boolean);
                             texto = ['Rotacionado', ...partes].join(' · ');
                           } else if (p.sistema_pastejo === 'Diferido') {
-                            const dif = String(p.data_diferimento ?? '').slice(0, 10).split('-').reverse().join('/');
+                            const dif = String(p.data_diferimento ?? '')
+                              .slice(0, 10)
+                              .split('-')
+                              .reverse()
+                              .join('/');
                             texto = dif ? `Diferido desde ${dif}` : 'Diferido';
                           }
                           return texto ? (
-                            <div className="card-type-meta" style={{ opacity: 0.8 }}>{texto}</div>
+                            <div className="card-type-meta" style={{ opacity: 0.8 }}>
+                              {texto}
+                            </div>
                           ) : null;
                         })()}
                       </div>
@@ -1161,7 +1291,14 @@ const PastureManagement: React.FC = () => {
                           {uas.toFixed(2)} / {maxUa > 0 ? maxUa.toFixed(2) : '∞'} UA
                           {/* P2: Cabeças alocadas */}
                           {p.cabecas_alocadas > 0 && (
-                            <span style={{ marginLeft: '6px', color: 'hsl(var(--text-muted))', fontSize: '10px', fontWeight: 700 }}>
+                            <span
+                              style={{
+                                marginLeft: '6px',
+                                color: 'hsl(var(--text-muted))',
+                                fontSize: '10px',
+                                fontWeight: 700,
+                              }}
+                            >
                               · {p.cabecas_alocadas} cab.
                             </span>
                           )}

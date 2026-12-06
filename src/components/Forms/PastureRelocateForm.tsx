@@ -49,10 +49,14 @@ const isFemea = (sexo?: string | null) => (sexo || '').trim().toUpperCase().star
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function calcAge(birthDate: string | null): string {
-  if (!birthDate) return '\u2014';
+  if (!birthDate) {
+    return '\u2014';
+  }
   const diff = Date.now() - new Date(birthDate).getTime();
   const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30.44));
-  if (months < 12) return `${months}m`;
+  if (months < 12) {
+    return `${months}m`;
+  }
   const years = Math.floor(months / 12);
   const rem = months % 12;
   return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
@@ -93,7 +97,9 @@ function PastureSearch({
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -112,14 +118,21 @@ function PastureSearch({
   };
 
   return (
-    <div ref={ref} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+    <div
+      ref={ref}
+      style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: '8px' }}
+    >
       <label className="tauze-label">{label}</label>
       <div
         onClick={() => setOpen((o) => !o)}
         className={`tauze-input ${open ? 'focus' : ''}`}
         style={{
-          display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
-          padding: '0 16px', outline: open ? 'none' : '',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          cursor: 'pointer',
+          padding: '0 16px',
+          outline: open ? 'none' : '',
           borderColor: open ? 'hsl(var(--brand))' : '',
           boxShadow: open ? '0 0 0 4px hsl(var(--brand) / 0.1)' : '',
         }}
@@ -129,18 +142,52 @@ function PastureSearch({
           <input
             autoFocus
             value={query}
-            onChange={(e) => { e.stopPropagation(); setQuery(e.target.value); }}
+            onChange={(e) => {
+              e.stopPropagation();
+              setQuery(e.target.value);
+            }}
             onClick={(e) => e.stopPropagation()}
             placeholder={placeholder}
-            style={{ flex: 1, border: 'none', outline: 'none', fontSize: '14px', fontWeight: 600, background: 'transparent', color: 'hsl(var(--text-main))', height: '100%' }}
+            style={{
+              flex: 1,
+              border: 'none',
+              outline: 'none',
+              fontSize: '14px',
+              fontWeight: 600,
+              background: 'transparent',
+              color: 'hsl(var(--text-main))',
+              height: '100%',
+            }}
           />
         ) : (
-          <span style={{ flex: 1, fontSize: '14px', color: selected ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))', fontWeight: selected ? 600 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <span
+            style={{
+              flex: 1,
+              fontSize: '14px',
+              color: selected ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
+              fontWeight: selected ? 600 : 500,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
             {selected ? selected.nome : placeholder}
           </span>
         )}
         {value ? (
-          <button type="button" onClick={handleClear} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--text-muted))', display: 'flex', padding: '0 2px', flexShrink: 0 }}>
+          <button
+            type="button"
+            onClick={handleClear}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'hsl(var(--text-muted))',
+              display: 'flex',
+              padding: '0 2px',
+              flexShrink: 0,
+            }}
+          >
             <X size={14} />
           </button>
         ) : (
@@ -148,27 +195,87 @@ function PastureSearch({
         )}
       </div>
       {open && (
-        <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 1000, background: 'hsl(var(--bg-card))', border: '1.5px solid hsl(var(--brand))', borderRadius: '10px', boxShadow: '0 8px 32px rgba(0,0,0,0.15)', maxHeight: '220px', overflowY: 'auto' }}>
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 4px)',
+            left: 0,
+            right: 0,
+            zIndex: 1000,
+            background: 'hsl(var(--bg-card))',
+            border: '1.5px solid hsl(var(--brand))',
+            borderRadius: '10px',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+            maxHeight: '220px',
+            overflowY: 'auto',
+          }}
+        >
           {filtered.length === 0 ? (
-            <div style={{ padding: '16px', textAlign: 'center', fontSize: '12px', color: 'hsl(var(--text-muted))' }}>Nenhum resultado</div>
+            <div
+              style={{
+                padding: '16px',
+                textAlign: 'center',
+                fontSize: '12px',
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              Nenhum resultado
+            </div>
           ) : (
             filtered.map((item) => (
               <div
                 key={item.id}
                 onClick={() => handleSelect(item)}
-                style={{ padding: '10px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: item.id === value ? 'hsl(var(--brand) / 0.08)' : 'transparent', borderBottom: '1px solid hsl(var(--border) / 0.5)', transition: 'background 0.1s' }}
-                onMouseEnter={(e) => (e.currentTarget.style.background = 'hsl(var(--brand) / 0.06)')}
-                onMouseLeave={(e) => (e.currentTarget.style.background = item.id === value ? 'hsl(var(--brand) / 0.08)' : 'transparent')}
+                style={{
+                  padding: '10px 12px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  background: item.id === value ? 'hsl(var(--brand) / 0.08)' : 'transparent',
+                  borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                  transition: 'background 0.1s',
+                }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.background = 'hsl(var(--brand) / 0.06)')
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.background =
+                    item.id === value ? 'hsl(var(--brand) / 0.08)' : 'transparent')
+                }
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                   <Trees size={12} style={{ color: 'hsl(var(--brand))', flexShrink: 0 }} />
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.nome}</div>
-                    {item.area && <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>{item.area} ha</div>}
+                    <div
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        color: 'hsl(var(--text-main))',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {item.nome}
+                    </div>
+                    {item.area && (
+                      <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+                        {item.area} ha
+                      </div>
+                    )}
                   </div>
                 </div>
                 {item.capacidade_ua && (
-                  <span style={{ fontSize: '10px', fontWeight: 600, color: 'hsl(var(--text-muted))', flexShrink: 0, marginLeft: '8px' }}>
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 600,
+                      color: 'hsl(var(--text-muted))',
+                      flexShrink: 0,
+                      marginLeft: '8px',
+                    }}
+                  >
                     cap. {capacidadeTotalUA(item.area, item.capacidade_ua).toFixed(1)} UA
                   </span>
                 )}
@@ -180,6 +287,10 @@ function PastureSearch({
     </div>
   );
 }
+
+/** Data de hoje (YYYY-MM-DD) no fuso local. */
+const hojeIso = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
 // ─── PressureMeter ────────────────────────────────────────────────────────────
 function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }) {
@@ -193,35 +304,120 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
   const color = nivel === 'superlotada' ? '#ef4444' : nivel === 'atencao' ? '#f59e0b' : '#10b981';
 
   return (
-    <div style={{ padding: '14px 16px', background: 'hsl(var(--bg-main))', borderRadius: '12px', border: '1px solid hsl(var(--border))' }}>
+    <div
+      style={{
+        padding: '14px 16px',
+        background: 'hsl(var(--bg-main))',
+        borderRadius: '12px',
+        border: '1px solid hsl(var(--border))',
+      }}
+    >
       {!cap.capacidadeInformada && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', padding: '6px 10px', background: 'hsl(var(--warning)/0.08)', borderRadius: '8px', border: '1px solid hsl(var(--warning)/0.2)' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            marginBottom: '10px',
+            padding: '6px 10px',
+            background: 'hsl(var(--warning)/0.08)',
+            borderRadius: '8px',
+            border: '1px solid hsl(var(--warning)/0.2)',
+          }}
+        >
           <Info size={12} style={{ color: 'hsl(var(--warning))', flexShrink: 0 }} />
           <span style={{ fontSize: '11px', fontWeight: 600, color: 'hsl(var(--warning))' }}>
-            Capacidade do pasto não configurada — usando estimativa de {CAPACIDADE_UA_HA_PADRAO_TXT} UA/ha.
+            Capacidade do pasto não configurada — usando estimativa de {CAPACIDADE_UA_HA_PADRAO_TXT}{' '}
+            UA/ha.
           </span>
         </div>
       )}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-        <span style={{ fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '4px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: '8px',
+        }}
+      >
+        <span
+          style={{
+            fontSize: '11px',
+            fontWeight: 700,
+            color: 'hsl(var(--text-muted))',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
           <Activity size={11} /> Pressão de Pastejo Pós-Transferência
         </span>
-        <span style={{ fontSize: '12px', fontWeight: 800, color }}>{uaHa} UA/ha — {status}</span>
+        <span style={{ fontSize: '12px', fontWeight: 800, color }}>
+          {uaHa} UA/ha — {status}
+        </span>
       </div>
-      <div style={{ background: 'hsl(var(--border))', borderRadius: '99px', height: '8px', overflow: 'hidden', position: 'relative' }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, height: '100%', width: `${beforePct}%`, background: '#10b981', borderRadius: '99px' }} />
+      <div
+        style={{
+          background: 'hsl(var(--border))',
+          borderRadius: '99px',
+          height: '8px',
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            height: '100%',
+            width: `${beforePct}%`,
+            background: '#10b981',
+            borderRadius: '99px',
+          }}
+        />
         {adding > 0 && (
-          <div style={{ position: 'absolute', left: `${beforePct}%`, top: 0, height: '100%', width: `${Math.min((adding / (cap.max || 1)) * 100, 100 - beforePct)}%`, background: color, opacity: 0.75, borderRadius: '0 99px 99px 0' }} />
+          <div
+            style={{
+              position: 'absolute',
+              left: `${beforePct}%`,
+              top: 0,
+              height: '100%',
+              width: `${Math.min((adding / (cap.max || 1)) * 100, 100 - beforePct)}%`,
+              background: color,
+              opacity: 0.75,
+              borderRadius: '0 99px 99px 0',
+            }}
+          />
         )}
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
-        <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>{total.toFixed(1)} UA total / {cap.area} ha</span>
-        <span style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>Capacidade: {cap.max.toFixed(1)} UA</span>
+        <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+          {total.toFixed(1)} UA total / {cap.area} ha
+        </span>
+        <span style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
+          Capacidade: {cap.max.toFixed(1)} UA
+        </span>
       </div>
       {pct > 100 && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '8px', padding: '8px 10px', background: '#fef2f2', borderRadius: '8px', border: '1px solid #fca5a5' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            marginTop: '8px',
+            padding: '8px 10px',
+            background: '#fef2f2',
+            borderRadius: '8px',
+            border: '1px solid #fca5a5',
+          }}
+        >
           <AlertTriangle size={12} color="#ef4444" />
-          <span style={{ fontSize: '11px', fontWeight: 700, color: '#ef4444' }}>Atenção: transferência ultrapassará a capacidade de suporte do pasto de destino.</span>
+          <span style={{ fontSize: '11px', fontWeight: 700, color: '#ef4444' }}>
+            Atenção: transferência ultrapassará a capacidade de suporte do pasto de destino.
+          </span>
         </div>
       )}
     </div>
@@ -232,8 +428,12 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
 function Row({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-      <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>{label}</span>
-      <span style={{ fontSize: '12px', fontWeight: 800, color: color || 'hsl(var(--text-main))' }}>{value}</span>
+      <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-muted))' }}>
+        {label}
+      </span>
+      <span style={{ fontSize: '12px', fontWeight: 800, color: color || 'hsl(var(--text-main))' }}>
+        {value}
+      </span>
     </div>
   );
 }
@@ -279,9 +479,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   const [sourcePastureName, setSourcePastureName] = useState('');
   const [targetPastureId, setTargetPastureId] = useState('');
   const [targetPastureName, setTargetPastureName] = useState('');
-  const [date, setDate] = useState(
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [date, setDate] = useState(hojeIso());
   const [motivo, setMotivo] = useState('');
 
   const canFetch = activeFarmId || (isGlobalMode && activeTenantId);
@@ -289,6 +487,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   // ── Reset ao fechar ──────────────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset dirigido pela abertura do painel
       setSelectedAnimals([]);
       setSearchTerm('');
       setFilterSexo('');
@@ -301,17 +500,113 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       setSourcePastureName('');
       setTargetPastureId('');
       setTargetPastureName('');
-      setDate(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]);
+      setDate(hojeIso());
       setMotivo('');
     }
   }, [isOpen, initialSourcePastureId]);
 
+  // ── Fetchers ─────────────────────────────────────────────────────────────
+  const fetchPastures = useCallback(async () => {
+    const { data, error } = await applyFarmFilter(
+      supabase
+        .from('pastos')
+        .select('*')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .order('nome')
+    );
+    if (error) {
+      console.error('[PastureRelocateForm] fetchPastures error:', error);
+    }
+    if (data) {
+      setPastures(data);
+    }
+  }, [applyFarmFilter, activeTenantId]);
+
+  const fetchAnimals = async (pastureId: string) => {
+    setLoading(true);
+    setSelectedAnimals([]);
+    const { data } = await supabase
+      .from('animais')
+      .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento')
+      .eq('tenant_id', activeTenantId)
+      .eq('pasto_id', pastureId)
+      .eq('tenant_id', activeTenantId)
+      .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
+    if (data) {
+      setAnimals(data);
+    }
+    setLoading(false);
+  };
+
+  // ── Avaliar pasto de destino: capacidade + bloqueios ─────────────────────
+  const evaluateDestination = useCallback(
+    async (pastureId: string) => {
+      const pasture = pastures.find((p) => p.id === pastureId);
+      if (!pasture) {
+        return;
+      }
+
+      const area = parseFloat(pasture.area) || 0;
+      const capUaInformada = parseFloat(pasture.capacidade_ua);
+      const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
+      // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
+      const capUa = capacidadeInformada ? area * capUaInformada : area * CAPACIDADE_UA_HA_PADRAO;
+
+      // Buscar UA atual do destino
+      const { data } = await supabase
+        .from('animais')
+        .select('peso_atual')
+        .eq('tenant_id', activeTenantId)
+        .eq('pasto_id', pastureId)
+        .eq('tenant_id', activeTenantId)
+        .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
+
+      let currentUa = 0;
+      if (data) {
+        currentUa = data.reduce((acc, a) => acc + uaFromPeso(a.peso_atual), 0);
+      }
+
+      setDestCap({ current: currentUa, max: capUa, area, capacidadeInformada });
+
+      // ── Verificar bloqueios ──────────────────────────────────────────────
+      const normalizedStatus = normalizePastureStatus(pasture.status || '');
+
+      // Bloqueio total: pasto em reforma
+      if (normalizedStatus === PASTURE_STATUS.RENOVATION) {
+        setDestBloqueio('renovation');
+        setDestBloqueioMsg(
+          'Pasto de destino está em processo de Reforma. Transferências são proibidas até a conclusão.'
+        );
+        return;
+      }
+
+      // Bloqueio de carência química
+      const carencia = carenciaDoPasto(pasture);
+      if (carencia.ativa) {
+        setDestBloqueio('carencia');
+        setDestBloqueioMsg(
+          `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação segura.`
+        );
+        return;
+      }
+
+      setDestBloqueio(null);
+      setDestBloqueioMsg('');
+    },
+    [pastures]
+  );
+
   useEffect(() => {
-    if (isOpen && canFetch) fetchPastures();
+    if (isOpen && canFetch) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial ao abrir o painel
+      fetchPastures();
+    }
   }, [isOpen, activeFarmId, isGlobalMode, activeTenantId]);
 
   useEffect(() => {
     if (sourcePastureId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega os animais da origem escolhida
       fetchAnimals(sourcePastureId);
     } else {
       setAnimals([]);
@@ -321,6 +616,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
   useEffect(() => {
     if (targetPastureId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- avalia o destino escolhido
       evaluateDestination(targetPastureId);
     } else {
       setDestCap(null);
@@ -329,79 +625,11 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     }
   }, [targetPastureId, pastures]);
 
-  // ── Fetchers ─────────────────────────────────────────────────────────────
-  const fetchPastures = useCallback(async () => {
-    const { data, error } = await applyFarmFilter(
-      supabase.from('pastos').select('*').eq('tenant_id', activeTenantId).is('deleted_at', null).order('nome')
-    );
-    if (error) console.error('[PastureRelocateForm] fetchPastures error:', error);
-    if (data) setPastures(data);
-  }, [applyFarmFilter]);
-
-  const fetchAnimals = async (pastureId: string) => {
-    setLoading(true);
-    setSelectedAnimals([]);
-    const { data } = await supabase
-      .from('animais')
-      .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento').eq('tenant_id', activeTenantId)
-      .eq('pasto_id', pastureId)
-      .eq('tenant_id', activeTenantId)
-      .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
-    if (data) setAnimals(data);
-    setLoading(false);
-  };
-
-  // ── Avaliar pasto de destino: capacidade + bloqueios ─────────────────────
-  const evaluateDestination = useCallback(async (pastureId: string) => {
-    const pasture = pastures.find((p) => p.id === pastureId);
-    if (!pasture) return;
-
-    const area = parseFloat(pasture.area) || 0;
-    const capUaInformada = parseFloat(pasture.capacidade_ua);
-    const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
-    // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
-    const capUa = capacidadeInformada ? area * capUaInformada : area * CAPACIDADE_UA_HA_PADRAO;
-
-    // Buscar UA atual do destino
-    const { data } = await supabase
-      .from('animais')
-      .select('peso_atual').eq('tenant_id', activeTenantId)
-      .eq('pasto_id', pastureId)
-      .eq('tenant_id', activeTenantId)
-      .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
-
-    let currentUa = 0;
-    if (data) {
-      currentUa = data.reduce((acc, a) => acc + uaFromPeso(a.peso_atual), 0);
-    }
-
-    setDestCap({ current: currentUa, max: capUa, area, capacidadeInformada });
-
-    // ── Verificar bloqueios ──────────────────────────────────────────────
-    const normalizedStatus = normalizePastureStatus(pasture.status || '');
-
-    // Bloqueio total: pasto em reforma
-    if (normalizedStatus === PASTURE_STATUS.RENOVATION) {
-      setDestBloqueio('renovation');
-      setDestBloqueioMsg('Pasto de destino está em processo de Reforma. Transferências são proibidas até a conclusão.');
-      return;
-    }
-
-    // Bloqueio de carência química
-    const carencia = carenciaDoPasto(pasture);
-    if (carencia.ativa) {
-      setDestBloqueio('carencia');
-      setDestBloqueioMsg(`Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação segura.`);
-      return;
-    }
-
-    setDestBloqueio(null);
-    setDestBloqueioMsg('');
-  }, [pastures]);
-
   // ── Seleção de animais ────────────────────────────────────────────────────
   const toggleAnimal = (id: string) => {
-    setSelectedAnimals((prev) => prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]);
+    setSelectedAnimals((prev) =>
+      prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]
+    );
   };
 
   // Categorias dinâmicas geradas a partir dos animais carregados
@@ -419,8 +647,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         (a.raca || '').toLowerCase().includes(q) ||
         (a.categoria || '').toLowerCase().includes(q) ||
         (a.sexo || '').toLowerCase().includes(q);
-      const matchSexo =
-        !filterSexo || (filterSexo === 'M' ? isMacho(a.sexo) : isFemea(a.sexo));
+      const matchSexo = !filterSexo || (filterSexo === 'M' ? isMacho(a.sexo) : isFemea(a.sexo));
       const matchCategoria = !filterCategoria || a.categoria === filterCategoria;
       return matchSearch && matchSexo && matchCategoria;
     });
@@ -429,7 +656,13 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   const getAnimalUa = (animal: any) => uaFromPeso(animal.peso_atual);
 
   const selectedUaTotal = useMemo(
-    () => selectedAnimals.reduce((acc, id) => acc + (animals.find((a) => a.id === id) ? getAnimalUa(animals.find((a) => a.id === id)) : 0), 0),
+    () =>
+      selectedAnimals.reduce(
+        (acc, id) =>
+          acc +
+          (animals.find((a) => a.id === id) ? getAnimalUa(animals.find((a) => a.id === id)) : 0),
+        0
+      ),
     [selectedAnimals, animals]
   );
 
@@ -441,13 +674,17 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     }
   };
 
-  const sourceName = sourcePastureName || pastures.find((p) => p.id === sourcePastureId)?.nome || '';
-  const targetName = targetPastureName || pastures.find((p) => p.id === targetPastureId)?.nome || '';
+  const sourceName =
+    sourcePastureName || pastures.find((p) => p.id === sourcePastureId)?.nome || '';
+  const targetName =
+    targetPastureName || pastures.find((p) => p.id === targetPastureId)?.nome || '';
 
   // ── Validação do pasto de destino em "Descanso" — exige confirmação ──────
   const targetIsResting = useMemo(() => {
     const t = pastures.find((p) => p.id === targetPastureId);
-    if (!t) return false;
+    if (!t) {
+      return false;
+    }
     return normalizePastureStatus(t.status || '') === PASTURE_STATUS.RESTING;
   }, [targetPastureId, pastures]);
 
@@ -455,9 +692,18 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (selectedAnimals.length === 0) { showValidationAlert('Selecione ao menos um animal.'); return; }
-    if (!targetPastureId) { showValidationAlert('Selecione o pasto de destino.'); return; }
-    if (!motivo) { showValidationAlert('Informe o motivo do remanejamento.'); return; }
+    if (selectedAnimals.length === 0) {
+      showValidationAlert('Selecione ao menos um animal.');
+      return;
+    }
+    if (!targetPastureId) {
+      showValidationAlert('Selecione o pasto de destino.');
+      return;
+    }
+    if (!motivo) {
+      showValidationAlert('Informe o motivo do remanejamento.');
+      return;
+    }
     if (destBloqueio === 'renovation') {
       toast.error('Transferência bloqueada: pasto de destino em Reforma.');
       return;
@@ -476,7 +722,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         cancelText: 'Cancelar',
         variant: 'warning',
       });
-      if (!ok) return;
+      if (!ok) {
+        return;
+      }
     }
 
     // Exibe modal de revisão via useConfirm
@@ -495,7 +743,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       cancelText: 'Voltar e revisar',
       variant: afterPct && afterPct > 100 ? 'warning' : 'primary',
     });
-    if (!ok) return;
+    if (!ok) {
+      return;
+    }
 
     await handleSubmit();
   };
@@ -512,10 +762,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       if (!error) {
         if (activeTenantId) {
           const afterUa = (destCap?.current || 0) + selectedUaTotal;
-          const afterUaHa =
-            destCap && destCap.area > 0
-              ? ((afterUa) / destCap.area).toFixed(2)
-              : '—';
+          const afterUaHa = destCap && destCap.area > 0 ? (afterUa / destCap.area).toFixed(2) : '—';
 
           await logAudit({
             tenant_id: activeTenantId,
@@ -545,8 +792,14 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
           );
         }
 
-        toast.success(`✅ ${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`);
-        onSubmit({ count: selectedAnimals.length, source: sourcePastureId, target: targetPastureId });
+        toast.success(
+          `✅ ${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`
+        );
+        onSubmit({
+          count: selectedAnimals.length,
+          source: sourcePastureId,
+          target: targetPastureId,
+        });
         onClose();
       } else {
         toast.error('Erro ao salvar remanejamento. Tente novamente.');
@@ -560,23 +813,19 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   };
 
   // ── Botão de revisão desabilitado quando incompleto ───────────────────────
-  const canSubmit =
-    selectedAnimals.length > 0 &&
-    !!targetPastureId &&
-    !!motivo &&
-    !destBloqueio;
+  const canSubmit = selectedAnimals.length > 0 && !!targetPastureId && !!motivo && !destBloqueio;
 
   const submitDisabledReason = !targetPastureId
     ? 'Selecione o pasto de destino'
     : !motivo
-    ? 'Informe o motivo'
-    : selectedAnimals.length === 0
-    ? 'Selecione ao menos um animal'
-    : destBloqueio === 'renovation'
-    ? 'Pasto de destino em Reforma — bloqueado'
-    : destBloqueio === 'carencia'
-    ? 'Pasto de destino em carência química'
-    : '';
+      ? 'Informe o motivo'
+      : selectedAnimals.length === 0
+        ? 'Selecione ao menos um animal'
+        : destBloqueio === 'renovation'
+          ? 'Pasto de destino em Reforma — bloqueado'
+          : destBloqueio === 'carencia'
+            ? 'Pasto de destino em carência química'
+            : '';
 
   // ═══════════════════════════════════════════════════════════════════════════
   return (
@@ -592,7 +841,15 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       submitLabel={`Revisar Remanejamento (${selectedAnimals.length})`}
       submitDisabled={!canSubmit}
       customFooter={
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: '100%', gap: '16px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            width: '100%',
+            gap: '16px',
+          }}
+        >
           <button type="button" className="glass-btn secondary" onClick={onClose}>
             Cancelar
           </button>
@@ -628,9 +885,16 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             <PastureSearch
               items={pastures}
               value={sourcePastureId}
-              onChange={(id, name) => { setSourcePastureId(id); setSourcePastureName(name); }}
+              onChange={(id, name) => {
+                setSourcePastureId(id);
+                setSourcePastureName(name);
+              }}
               placeholder="Buscar pasto de origem..."
-              label={<><Trees size={14} /> Pasto de Origem</>}
+              label={
+                <>
+                  <Trees size={14} /> Pasto de Origem
+                </>
+              }
             />
           </div>
 
@@ -639,53 +903,112 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             <PastureSearch
               items={pastures}
               value={targetPastureId}
-              onChange={(id, name) => { setTargetPastureId(id); setTargetPastureName(name); }}
+              onChange={(id, name) => {
+                setTargetPastureId(id);
+                setTargetPastureName(name);
+              }}
               placeholder="Buscar pasto de destino..."
-              label={<><Trees size={14} /> Pasto de Destino</>}
+              label={
+                <>
+                  <Trees size={14} /> Pasto de Destino
+                </>
+              }
               exclude={sourcePastureId}
             />
 
             {/* Bloqueio — Reforma */}
             {destBloqueio === 'renovation' && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '10px', fontSize: '12px', fontWeight: 600, marginTop: '8px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  padding: '10px 12px',
+                  background: '#fef2f2',
+                  color: '#dc2626',
+                  border: '1px solid #fecaca',
+                  borderRadius: '10px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  marginTop: '8px',
+                }}
+              >
                 <Ban size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                <span><strong>Transferência bloqueada.</strong> {destBloqueioMsg}</span>
+                <span>
+                  <strong>Transferência bloqueada.</strong> {destBloqueioMsg}
+                </span>
               </div>
             )}
 
             {/* Bloqueio — Carência Química */}
             {destBloqueio === 'carencia' && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca', borderRadius: '10px', fontSize: '12px', fontWeight: 600, marginTop: '8px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  padding: '10px 12px',
+                  background: '#fef2f2',
+                  color: '#dc2626',
+                  border: '1px solid #fecaca',
+                  borderRadius: '10px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  marginTop: '8px',
+                }}
+              >
                 <XCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                <span><strong>Carência química ativa.</strong> {destBloqueioMsg}</span>
+                <span>
+                  <strong>Carência química ativa.</strong> {destBloqueioMsg}
+                </span>
               </div>
             )}
 
             {/* Aviso — Descanso (não bloqueia, mas alerta) */}
             {!destBloqueio && targetIsResting && (
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', background: '#fffbeb', color: '#d97706', border: '1px solid #fde68a', borderRadius: '10px', fontSize: '12px', fontWeight: 600, marginTop: '8px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  padding: '10px 12px',
+                  background: '#fffbeb',
+                  color: '#d97706',
+                  border: '1px solid #fde68a',
+                  borderRadius: '10px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  marginTop: '8px',
+                }}
+              >
                 <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                <span>Área em <strong>Descanso</strong>. A transferência exigirá confirmação explícita.</span>
+                <span>
+                  Área em <strong>Descanso</strong>. A transferência exigirá confirmação explícita.
+                </span>
               </div>
             )}
           </div>
 
           {/* Data do Remanejamento */}
           <div className="tauze-field-group">
-            <label className="tauze-label"><Calendar size={14} /> Data do Remanejamento</label>
+            <label className="tauze-label">
+              <Calendar size={14} /> Data do Remanejamento
+            </label>
             <DateInput
               className="tauze-input"
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
               required
-              max={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]}
+              max={hojeIso()}
             />
           </div>
 
           {/* Motivo */}
           <div className="tauze-field-group">
-            <label className="tauze-label"><FileText size={14} /> Motivo do Remanejamento</label>
+            <label className="tauze-label">
+              <FileText size={14} /> Motivo do Remanejamento
+            </label>
             <SearchableSelect
               value={motivo}
               onChange={(val: any) => setMotivo(val)}
@@ -720,8 +1043,19 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             <label>
               <Users size={14} /> Selecionar Animais
               {animals.length > 0 && (
-                <span style={{ background: 'hsl(var(--border))', borderRadius: '99px', padding: '1px 7px', fontSize: '10px', fontWeight: 800, color: 'hsl(var(--text-main))', marginLeft: '6px' }}>
-                  {selectedAnimals.length}/{filteredAnimals.length} cab. ({selectedUaTotal.toFixed(1)} UA)
+                <span
+                  style={{
+                    background: 'hsl(var(--border))',
+                    borderRadius: '99px',
+                    padding: '1px 7px',
+                    fontSize: '10px',
+                    fontWeight: 800,
+                    color: 'hsl(var(--text-main))',
+                    marginLeft: '6px',
+                  }}
+                >
+                  {selectedAnimals.length}/{filteredAnimals.length} cab. (
+                  {selectedUaTotal.toFixed(1)} UA)
                 </span>
               )}
             </label>
@@ -734,7 +1068,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                 style={{ opacity: animals.length === 0 ? 0.35 : 1 }}
               >
                 <Filter size={12} style={{ display: 'inline', marginRight: '3px' }} />
-                FILTROS{(filterSexo || filterCategoria || searchTerm) ? ' ●' : ''}
+                FILTROS{filterSexo || filterCategoria || searchTerm ? ' ●' : ''}
               </button>
               <button
                 type="button"
@@ -743,14 +1077,24 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                 disabled={filteredAnimals.length === 0}
                 style={{ opacity: filteredAnimals.length === 0 ? 0.35 : 1 }}
               >
-                {selectedAnimals.length === filteredAnimals.length && filteredAnimals.length > 0 ? 'DESMARCAR TODOS' : 'MARCAR TODOS'}
+                {selectedAnimals.length === filteredAnimals.length && filteredAnimals.length > 0
+                  ? 'DESMARCAR TODOS'
+                  : 'MARCAR TODOS'}
               </button>
             </div>
           </div>
 
           {/* Painel de filtros — mantém o toggle conforme solicitado */}
           {showFilters && animals.length > 0 && (
-            <div style={{ marginBottom: '12px', display: 'flex', gap: '10px', alignItems: 'center', width: '100%' }}>
+            <div
+              style={{
+                marginBottom: '12px',
+                display: 'flex',
+                gap: '10px',
+                alignItems: 'center',
+                width: '100%',
+              }}
+            >
               <div className="search-glass-box small" style={{ margin: 0, flex: 2 }}>
                 <Search size={14} className="s-icon" />
                 <input
@@ -761,7 +1105,18 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                   autoFocus
                 />
                 {searchTerm && (
-                  <button type="button" onClick={() => setSearchTerm('')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--text-muted))', display: 'flex', padding: '0 4px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSearchTerm('')}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'hsl(var(--text-muted))',
+                      display: 'flex',
+                      padding: '0 4px',
+                    }}
+                  >
                     <X size={14} />
                   </button>
                 )}
@@ -769,7 +1124,16 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
               <div style={{ flex: 1, display: 'flex', gap: '10px' }}>
                 {/* Sexo */}
                 <select
-                  style={{ flex: 1, fontSize: '12px', padding: '8px', borderRadius: '8px', border: '1px solid hsl(var(--border))', background: 'hsl(var(--bg-main))', color: 'hsl(var(--text-main))', outline: 'none' }}
+                  style={{
+                    flex: 1,
+                    fontSize: '12px',
+                    padding: '8px',
+                    borderRadius: '8px',
+                    border: '1px solid hsl(var(--border))',
+                    background: 'hsl(var(--bg-main))',
+                    color: 'hsl(var(--text-main))',
+                    outline: 'none',
+                  }}
                   value={filterSexo}
                   onChange={(e) => setFilterSexo(e.target.value)}
                 >
@@ -779,13 +1143,24 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                 </select>
                 {/* Categoria — dinâmica */}
                 <select
-                  style={{ flex: 1, fontSize: '12px', padding: '8px', borderRadius: '8px', border: '1px solid hsl(var(--border))', background: 'hsl(var(--bg-main))', color: 'hsl(var(--text-main))', outline: 'none' }}
+                  style={{
+                    flex: 1,
+                    fontSize: '12px',
+                    padding: '8px',
+                    borderRadius: '8px',
+                    border: '1px solid hsl(var(--border))',
+                    background: 'hsl(var(--bg-main))',
+                    color: 'hsl(var(--text-main))',
+                    outline: 'none',
+                  }}
                   value={filterCategoria}
                   onChange={(e) => setFilterCategoria(e.target.value)}
                 >
                   <option value="">Qualquer Categoria</option>
                   {categoriasDinamicas.map((cat) => (
-                    <option key={cat} value={cat}>{cat}</option>
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -797,15 +1172,54 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             {loading ? (
               // Skeleton de loading — cards no grid
               <div className="picker-list-adv">
-                {Array(6).fill(0).map((_, i) => (
-                  <div key={i} style={{ padding: '14px', background: 'hsl(var(--bg-card))', border: '1px solid hsl(var(--border))', borderRadius: '12px', display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <div style={{ width: 18, height: 18, borderRadius: '4px', background: 'hsl(var(--border))', animation: 'pulse 1.5s ease-in-out infinite' }} />
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ height: 12, width: '40%', borderRadius: '4px', background: 'hsl(var(--border))', animation: 'pulse 1.5s ease-in-out infinite' }} />
-                      <div style={{ height: 10, width: '60%', borderRadius: '4px', background: 'hsl(var(--border))', animation: 'pulse 1.5s ease-in-out infinite' }} />
+                {Array(6)
+                  .fill(0)
+                  .map((_, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        padding: '14px',
+                        background: 'hsl(var(--bg-card))',
+                        border: '1px solid hsl(var(--border))',
+                        borderRadius: '12px',
+                        display: 'flex',
+                        gap: '10px',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <div
+                        style={{
+                          width: 18,
+                          height: 18,
+                          borderRadius: '4px',
+                          background: 'hsl(var(--border))',
+                          animation: 'pulse 1.5s ease-in-out infinite',
+                        }}
+                      />
+                      <div
+                        style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '6px' }}
+                      >
+                        <div
+                          style={{
+                            height: 12,
+                            width: '40%',
+                            borderRadius: '4px',
+                            background: 'hsl(var(--border))',
+                            animation: 'pulse 1.5s ease-in-out infinite',
+                          }}
+                        />
+                        <div
+                          style={{
+                            height: 10,
+                            width: '60%',
+                            borderRadius: '4px',
+                            background: 'hsl(var(--border))',
+                            animation: 'pulse 1.5s ease-in-out infinite',
+                          }}
+                        />
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
               </div>
             ) : !sourcePastureId ? (
               <div className="picker-empty">Selecione um pasto de origem para ver os animais.</div>
@@ -829,18 +1243,36 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                       )}
                     </div>
                     <div className="p-info-row">
-                      <span className="p-brinco-adv" style={{ minWidth: '70px', fontSize: '13px' }}>#{animal.brinco}</span>
-                      <span className="p-raca-adv" style={{ minWidth: '90px', fontSize: '11px' }}>{animal.raca || '\u2014'}</span>
+                      <span className="p-brinco-adv" style={{ minWidth: '70px', fontSize: '13px' }}>
+                        #{animal.brinco}
+                      </span>
+                      <span className="p-raca-adv" style={{ minWidth: '90px', fontSize: '11px' }}>
+                        {animal.raca || '\u2014'}
+                      </span>
                       {animal.categoria && <span className="p-tag">{animal.categoria}</span>}
                       {animal.sexo && (
-                        <span className="p-tag" style={{ background: isMacho(animal.sexo) ? '#eff6ff' : '#fdf2f8', color: isMacho(animal.sexo) ? '#3b82f6' : '#ec4899' }}>
+                        <span
+                          className="p-tag"
+                          style={{
+                            background: isMacho(animal.sexo) ? '#eff6ff' : '#fdf2f8',
+                            color: isMacho(animal.sexo) ? '#3b82f6' : '#ec4899',
+                          }}
+                        >
                           {isMacho(animal.sexo) ? 'M' : 'F'}
                         </span>
                       )}
                     </div>
                     <div className="p-stats-row">
-                      {animal.peso_atual && <span><Weight size={12} /> {animal.peso_atual}kg</span>}
-                      {animal.data_nascimento && <span style={{ minWidth: '70px' }}>🎂 {calcAge(animal.data_nascimento)}</span>}
+                      {animal.peso_atual && (
+                        <span>
+                          <Weight size={12} /> {animal.peso_atual}kg
+                        </span>
+                      )}
+                      {animal.data_nascimento && (
+                        <span style={{ minWidth: '70px' }}>
+                          🎂 {calcAge(animal.data_nascimento)}
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}

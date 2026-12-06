@@ -17,9 +17,24 @@ import { showValidationAlert } from '../../utils/validationAlert';
 
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
-  Trees, Search, CheckCircle2, Users, AlertCircle,
-  AlertTriangle, Calendar, FileText, Filter, ChevronDown,
-  X, Weight, Clock, Ban, XCircle, Info, Activity, ArrowRightLeft,
+  Trees,
+  Search,
+  CheckCircle2,
+  Users,
+  AlertCircle,
+  AlertTriangle,
+  Calendar,
+  FileText,
+  Filter,
+  ChevronDown,
+  X,
+  Weight,
+  Clock,
+  Ban,
+  XCircle,
+  Info,
+  Activity,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';
@@ -49,10 +64,14 @@ import './AnimalPicker.css';
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function calcAge(birthDate: string | null): string {
-  if (!birthDate) return '\u2014';
+  if (!birthDate) {
+    return '\u2014';
+  }
   const diff = Date.now() - new Date(birthDate).getTime();
   const months = Math.floor(diff / (1000 * 60 * 60 * 24 * 30.44));
-  if (months < 12) return `${months}m`;
+  if (months < 12) {
+    return `${months}m`;
+  }
   const years = Math.floor(months / 12);
   const rem = months % 12;
   return rem > 0 ? `${years}a ${rem}m` : `${years}a`;
@@ -60,7 +79,9 @@ function calcAge(birthDate: string | null): string {
 
 /** Retorna label legível: brinco ou "Sem brinco" (nunca UUID truncado) */
 function animalLabel(a: { brinco?: string | null; id: string }): string {
-  if (a.brinco && a.brinco.trim()) return `#${a.brinco}`;
+  if (a.brinco && a.brinco.trim()) {
+    return `#${a.brinco}`;
+  }
   return 'Sem brinco';
 }
 
@@ -69,9 +90,7 @@ function getUa(pesoAtual: number | null | undefined): number {
 }
 
 function todayIso() {
-  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString()
-    .split('T')[0];
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 }
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
@@ -109,8 +128,14 @@ export interface AssignToPastoFormProps {
 // ─── Sub-componente: Destino Search ──────────────────────────────────────────
 
 function DestSearchPasto({
-  items, value, onChange,
-}: { items: PastoOption[]; value: string; onChange: (id: string) => void }) {
+  items,
+  value,
+  onChange,
+}: {
+  items: PastoOption[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const ref = useRef<HTMLDivElement>(null);
@@ -124,7 +149,9 @@ function DestSearchPasto({
 
   useEffect(() => {
     const h = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
     };
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
@@ -132,31 +159,76 @@ function DestSearchPasto({
 
   return (
     <div ref={ref} style={{ position: 'relative' }}>
-      <label className="tauze-label"><Trees size={14} /> Pasto de Destino</label>
+      <label className="tauze-label">
+        <Trees size={14} /> Pasto de Destino
+      </label>
       <div
         className={`tauze-input ${open ? 'focus' : ''}`}
         style={{
-          display: 'flex', alignItems: 'center', gap: '8px',
-          cursor: 'text', padding: '0 14px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          cursor: 'text',
+          padding: '0 14px',
           borderColor: open ? 'hsl(var(--brand))' : '',
           boxShadow: open ? '0 0 0 4px hsl(var(--brand) / 0.1)' : '',
         }}
-        onClick={() => { setOpen(true); setTimeout(() => inputRef.current?.focus(), 50); }}
+        onClick={() => {
+          setOpen(true);
+          setTimeout(() => inputRef.current?.focus(), 50);
+        }}
       >
         <Search size={14} style={{ color: 'hsl(var(--text-muted))', flexShrink: 0 }} />
         {open ? (
-          <input ref={inputRef} value={query} onChange={(e) => setQuery(e.target.value)}
+          <input
+            ref={inputRef}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder={selected ? selected.nome : 'Buscar pasto...'}
-            style={{ border: 'none', outline: 'none', flex: 1, fontSize: '14px', fontWeight: 600, background: 'transparent', color: 'hsl(var(--text-main))', height: '100%' }}
-            autoComplete="off" />
+            style={{
+              border: 'none',
+              outline: 'none',
+              flex: 1,
+              fontSize: '14px',
+              fontWeight: 600,
+              background: 'transparent',
+              color: 'hsl(var(--text-main))',
+              height: '100%',
+            }}
+            autoComplete="off"
+          />
         ) : (
-          <span style={{ flex: 1, fontSize: '14px', color: selected ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))', fontWeight: selected ? 600 : 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <span
+            style={{
+              flex: 1,
+              fontSize: '14px',
+              color: selected ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
+              fontWeight: selected ? 600 : 500,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
             {selected ? selected.nome : 'Buscar pasto...'}
           </span>
         )}
         {value ? (
-          <button type="button" onClick={(e) => { e.stopPropagation(); onChange(''); setQuery(''); }}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--text-muted))', display: 'flex', padding: '0 2px' }}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onChange('');
+              setQuery('');
+            }}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'hsl(var(--text-muted))',
+              display: 'flex',
+              padding: '0 2px',
+            }}
+          >
             <X size={14} />
           </button>
         ) : (
@@ -165,52 +237,141 @@ function DestSearchPasto({
       </div>
 
       {open && (
-        <div style={{
-          position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, zIndex: 1200,
-          background: 'hsl(var(--bg-card))', border: '1.5px solid hsl(var(--brand))',
-          borderRadius: '10px', boxShadow: '0 8px 32px rgba(0,0,0,0.15)', maxHeight: '240px', overflowY: 'auto',
-        }}>
+        <div
+          style={{
+            position: 'absolute',
+            top: 'calc(100% + 4px)',
+            left: 0,
+            right: 0,
+            zIndex: 1200,
+            background: 'hsl(var(--bg-card))',
+            border: '1.5px solid hsl(var(--brand))',
+            borderRadius: '10px',
+            boxShadow: '0 8px 32px rgba(0,0,0,0.15)',
+            maxHeight: '240px',
+            overflowY: 'auto',
+          }}
+        >
           {filtered.length === 0 ? (
-            <div style={{ padding: '16px', textAlign: 'center', fontSize: '12px', color: 'hsl(var(--text-muted))' }}>Nenhum pasto encontrado</div>
+            <div
+              style={{
+                padding: '16px',
+                textAlign: 'center',
+                fontSize: '12px',
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              Nenhum pasto encontrado
+            </div>
           ) : (
             filtered.map((item) => {
               const pct = item._maxUa ? Math.round((item._currentUa / item._maxUa) * 100) : null;
-              const pctColor = pct !== null ? (pct > 100 ? '#ef4444' : pct > 85 ? '#f59e0b' : '#10b981') : undefined;
+              const pctColor =
+                pct !== null
+                  ? pct > 100
+                    ? '#ef4444'
+                    : pct > 85
+                      ? '#f59e0b'
+                      : '#10b981'
+                  : undefined;
               const normalizedSt = normalizePastureStatus(item.status || '');
               const isResting = normalizedSt === PASTURE_STATUS.RESTING;
               const isRenovation = normalizedSt === PASTURE_STATUS.RENOVATION;
               const isDegraded = normalizedSt === PASTURE_STATUS.DEGRADED;
-              const statusBadge = isRenovation ? '⛔ Reforma' : isResting ? '⏸ Descanso' : isDegraded ? '⚠ Degradado' : null;
+              const statusBadge = isRenovation
+                ? '⛔ Reforma'
+                : isResting
+                  ? '⏸ Descanso'
+                  : isDegraded
+                    ? '⚠ Degradado'
+                    : null;
 
               return (
-                <div key={item.id}
-                  onClick={() => { onChange(item.id); setQuery(''); setOpen(false); }}
+                <div
+                  key={item.id}
+                  onClick={() => {
+                    onChange(item.id);
+                    setQuery('');
+                    setOpen(false);
+                  }}
                   style={{
-                    padding: '10px 14px', cursor: 'pointer',
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px',
+                    padding: '10px 14px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
                     background: item.id === value ? 'hsl(var(--brand) / 0.08)' : 'transparent',
-                    borderBottom: '1px solid hsl(var(--border) / 0.4)', transition: 'background 0.1s',
+                    borderBottom: '1px solid hsl(var(--border) / 0.4)',
+                    transition: 'background 0.1s',
                     opacity: isRenovation ? 0.6 : 1,
                   }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = 'hsl(var(--brand) / 0.06)')}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = item.id === value ? 'hsl(var(--brand) / 0.08)' : 'transparent')}
+                  onMouseEnter={(e) =>
+                    (e.currentTarget.style.background = 'hsl(var(--brand) / 0.06)')
+                  }
+                  onMouseLeave={(e) =>
+                    (e.currentTarget.style.background =
+                      item.id === value ? 'hsl(var(--brand) / 0.08)' : 'transparent')
+                  }
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
                     <Trees size={13} style={{ color: 'hsl(var(--brand))', flexShrink: 0 }} />
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div
+                        style={{
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          color: 'hsl(var(--text-main))',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                        }}
+                      >
                         {item.nome}
-                        {statusBadge && <span style={{ marginLeft: '6px', fontSize: '10px', color: isRenovation ? '#dc2626' : '#d97706', fontWeight: 600 }}>{statusBadge}</span>}
+                        {statusBadge && (
+                          <span
+                            style={{
+                              marginLeft: '6px',
+                              fontSize: '10px',
+                              color: isRenovation ? '#dc2626' : '#d97706',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {statusBadge}
+                          </span>
+                        )}
                       </div>
-                      <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginTop: '1px', display: 'flex', gap: '8px' }}>
+                      <div
+                        style={{
+                          fontSize: '10px',
+                          color: 'hsl(var(--text-muted))',
+                          marginTop: '1px',
+                          display: 'flex',
+                          gap: '8px',
+                        }}
+                      >
                         {item.area && <span>{item.area} ha</span>}
                         {item._cabecas > 0 && <span>{item._cabecas} cab.</span>}
                       </div>
                     </div>
                   </div>
                   <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexShrink: 0 }}>
-                    {pct !== null && <span style={{ fontSize: '10px', fontWeight: 800, color: pctColor }}>{pct}%</span>}
-                    {item._maxUa > 0 && <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 600 }}>{item._currentUa.toFixed(1)}/{item._maxUa.toFixed(1)} UA</span>}
+                    {pct !== null && (
+                      <span style={{ fontSize: '10px', fontWeight: 800, color: pctColor }}>
+                        {pct}%
+                      </span>
+                    )}
+                    {item._maxUa > 0 && (
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          color: 'hsl(var(--text-muted))',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {item._currentUa.toFixed(1)}/{item._maxUa.toFixed(1)} UA
+                      </span>
+                    )}
                   </div>
                 </div>
               );
@@ -225,38 +386,112 @@ function DestSearchPasto({
 // ─── Sub-componente: CapacityBar UA ──────────────────────────────────────────
 
 function CapacityBarUa({
-  current, max, adding, capacidadeInformada,
-}: { current: number; max: number; adding: number; capacidadeInformada: boolean }) {
-  if (!max || max <= 0) return null;
+  current,
+  max,
+  adding,
+  capacidadeInformada,
+}: {
+  current: number;
+  max: number;
+  adding: number;
+  capacidadeInformada: boolean;
+}) {
+  if (!max || max <= 0) {
+    return null;
+  }
   const beforePct = Math.min((current / max) * 100, 100);
   // totalPct NÃO é limitado a 100 (decide "Superlotação"); só a barra é limitada abaixo.
   const totalPct = ((current + adding) / max) * 100;
   const { nivel } = pressaoNivel(totalPct);
   const color = nivel === 'superlotada' ? '#ef4444' : nivel === 'atencao' ? '#f59e0b' : '#10b981';
-  const label = nivel === 'superlotada' ? 'Superlotação!' : nivel === 'atencao' ? 'Quase no limite' : 'Capacidade OK';
+  const label =
+    nivel === 'superlotada'
+      ? 'Superlotação!'
+      : nivel === 'atencao'
+        ? 'Quase no limite'
+        : 'Capacidade OK';
 
   return (
-    <div style={{ padding: '14px 16px', background: 'hsl(var(--bg-main))', borderRadius: '12px', border: '1px solid hsl(var(--border))' }}>
+    <div
+      style={{
+        padding: '14px 16px',
+        background: 'hsl(var(--bg-main))',
+        borderRadius: '12px',
+        border: '1px solid hsl(var(--border))',
+      }}
+    >
       {!capacidadeInformada && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', padding: '6px 10px', background: 'hsl(var(--warning)/0.08)', borderRadius: '8px', border: '1px solid hsl(var(--warning)/0.2)' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '6px',
+            marginBottom: '10px',
+            padding: '6px 10px',
+            background: 'hsl(var(--warning)/0.08)',
+            borderRadius: '8px',
+            border: '1px solid hsl(var(--warning)/0.2)',
+          }}
+        >
           <Info size={12} style={{ color: 'hsl(var(--warning))', flexShrink: 0 }} />
           <span style={{ fontSize: '11px', fontWeight: 600, color: 'hsl(var(--warning))' }}>
-            Capacidade do pasto não configurada — pressão calculada com estimativa de {CAPACIDADE_UA_HA_PADRAO_TXT} UA/ha.
+            Capacidade do pasto não configurada — pressão calculada com estimativa de{' '}
+            {CAPACIDADE_UA_HA_PADRAO_TXT} UA/ha.
           </span>
         </div>
       )}
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-        <span style={{ fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', letterSpacing: '0.05em', display: 'flex', alignItems: 'center', gap: '4px' }}>
+        <span
+          style={{
+            fontSize: '11px',
+            fontWeight: 700,
+            color: 'hsl(var(--text-muted))',
+            textTransform: 'uppercase',
+            letterSpacing: '0.05em',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
+          }}
+        >
           <Activity size={11} /> Pressão pós-associação
         </span>
         <span style={{ fontSize: '11px', fontWeight: 800, color }}>
           {(current + adding).toFixed(1)} / {max.toFixed(1)} UA &mdash; {label}
         </span>
       </div>
-      <div style={{ background: 'hsl(var(--border))', borderRadius: '99px', height: '7px', overflow: 'hidden', position: 'relative' }}>
-        <div style={{ position: 'absolute', left: 0, top: 0, height: '100%', width: `${beforePct}%`, background: '#10b981', borderRadius: '99px' }} />
+      <div
+        style={{
+          background: 'hsl(var(--border))',
+          borderRadius: '99px',
+          height: '7px',
+          overflow: 'hidden',
+          position: 'relative',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: 0,
+            height: '100%',
+            width: `${beforePct}%`,
+            background: '#10b981',
+            borderRadius: '99px',
+          }}
+        />
         {adding > 0 && (
-          <div style={{ position: 'absolute', left: `${beforePct}%`, top: 0, height: '100%', width: `${Math.min((adding / max) * 100, 100 - beforePct)}%`, background: color, opacity: 0.75, borderRadius: '0 99px 99px 0' }} />
+          <div
+            style={{
+              position: 'absolute',
+              left: `${beforePct}%`,
+              top: 0,
+              height: '100%',
+              width: `${Math.min((adding / max) * 100, 100 - beforePct)}%`,
+              background: color,
+              opacity: 0.75,
+              borderRadius: '0 99px 99px 0',
+            }}
+          />
         )}
       </div>
     </div>
@@ -265,7 +500,11 @@ function CapacityBarUa({
 
 // ─── Componente Principal ─────────────────────────────────────────────────────
 
-export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, onClose, onSubmit }) => {
+export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
+  isOpen,
+  onClose,
+  onSubmit,
+}) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
   const { user } = useAuth();
@@ -301,20 +540,24 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
       const { data: pastosData, error } = await applyFarmFilter(
         supabase
           .from('pastos')
-          .select('*').eq('tenant_id', activeTenantId)
+          .select('*')
+          .eq('tenant_id', activeTenantId)
           .is('deleted_at', null)
           .order('nome')
       );
-      if (error || !pastosData) return;
+      if (error || !pastosData) {
+        return;
+      }
 
       const pastoIds = pastosData.map((p: any) => p.id);
-      let uaMap: Record<string, number> = {};
-      let cabMap: Record<string, number> = {};
+      const uaMap: Record<string, number> = {};
+      const cabMap: Record<string, number> = {};
 
       if (pastoIds.length > 0) {
         const { data: animalData } = await supabase
           .from('animais')
-          .select('pasto_id, peso_atual').eq('tenant_id', activeTenantId)
+          .select('pasto_id, peso_atual')
+          .eq('tenant_id', activeTenantId)
           .in('pasto_id', pastoIds)
           .eq('tenant_id', activeTenantId)
           .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
@@ -325,20 +568,24 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
         });
       }
 
-      setPastos(pastosData.map((p: any) => {
-        const capUaInformada = parseFloat(p.capacidade_ua);
-        const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
-        const areaPasto = parseFloat(p.area) || 0;
-        // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
-        const maxUa = capacidadeInformada ? areaPasto * capUaInformada : areaPasto * CAPACIDADE_UA_HA_PADRAO;
-        return {
-          ...p,
-          _currentUa: uaMap[p.id] || 0,
-          _maxUa: maxUa,
-          _cabecas: cabMap[p.id] || 0,
-          _capacidadeInformada: capacidadeInformada,
-        };
-      }));
+      setPastos(
+        pastosData.map((p: any) => {
+          const capUaInformada = parseFloat(p.capacidade_ua);
+          const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
+          const areaPasto = parseFloat(p.area) || 0;
+          // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
+          const maxUa = capacidadeInformada
+            ? areaPasto * capUaInformada
+            : areaPasto * CAPACIDADE_UA_HA_PADRAO;
+          return {
+            ...p,
+            _currentUa: uaMap[p.id] || 0,
+            _maxUa: maxUa,
+            _cabecas: cabMap[p.id] || 0,
+            _capacidadeInformada: capacidadeInformada,
+          };
+        })
+      );
     } finally {
       setLoadingPastos(false);
     }
@@ -348,35 +595,47 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
     setLoadingAnimals(true);
     try {
       const { data, error } = await applyFarmFilter(
-        supabase.from('animais')
-          .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento').eq('tenant_id', activeTenantId)
+        supabase
+          .from('animais')
+          .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento')
+          .eq('tenant_id', activeTenantId)
           .in('status', ANIMAL_STATUS_ATIVO as unknown as string[])
           .is('pasto_id', null)
       );
-      if (!error && data) setAnimals(data as UnassignedAnimal[]);
+      if (!error && data) {
+        setAnimals(data as UnassignedAnimal[]);
+      }
     } finally {
       setLoadingAnimals(false);
     }
   };
 
   // ── Reset e fetch ao abrir/fechar ────────────────────────────────────────
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (isOpen && canFetch) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial ao abrir o painel
       fetchPastos();
       fetchAnimals();
     }
     if (!isOpen) {
-      setSelectedPastoId(''); setSelectedIds([]); setSearchTerm('');
-      setFilterSexo(''); setFilterCategoria(''); setShowConfirm(false);
-      setMotivo(''); setMovDate(todayIso());
-      setDestBloqueio(null); setDestBloqueioMsg('');
+      setSelectedPastoId('');
+      setSelectedIds([]);
+      setSearchTerm('');
+      setFilterSexo('');
+      setFilterCategoria('');
+      setShowConfirm(false);
+      setMotivo('');
+      setMovDate(todayIso());
+      setDestBloqueio(null);
+      setDestBloqueioMsg('');
     }
   }, [isOpen, activeFarmId, isGlobalMode, activeTenantId]);
 
   // ── Pré-selecionar pasto quando há apenas um disponível (P2) ────────────
   useEffect(() => {
     if (isOpen && pastos.length === 1 && !selectedPastoId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pré-seleciona o único pasto disponível
       setSelectedPastoId(pastos[0].id);
     }
   }, [isOpen, pastos, selectedPastoId]);
@@ -384,19 +643,24 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
   // ── Avaliar bloqueios ao mudar o pasto de destino ────────────────────────
   useEffect(() => {
     if (!selectedPastoId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa a avaliação ao desmarcar o destino
       setDestBloqueio(null);
       setDestBloqueioMsg('');
       return;
     }
     const pasto = pastos.find((p) => p.id === selectedPastoId);
-    if (!pasto) return;
+    if (!pasto) {
+      return;
+    }
 
     const normalizedStatus = normalizePastureStatus(pasto.status || '');
 
     // Bloqueio total: reforma
     if (normalizedStatus === PASTURE_STATUS.RENOVATION) {
       setDestBloqueio('renovation');
-      setDestBloqueioMsg('Pasto em processo de Reforma. Associações são bloqueadas até a conclusão da reforma.');
+      setDestBloqueioMsg(
+        'Pasto em processo de Reforma. Associações são bloqueadas até a conclusão da reforma.'
+      );
       return;
     }
 
@@ -416,9 +680,10 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
 
   // ── Seleção de animais ────────────────────────────────────────────────────
   const selectedPasto = pastos.find((p) => p.id === selectedPastoId);
-  const destCapacity = selectedPasto && selectedPasto._maxUa > 0
-    ? { current: selectedPasto._currentUa, max: selectedPasto._maxUa }
-    : null;
+  const destCapacity =
+    selectedPasto && selectedPasto._maxUa > 0
+      ? { current: selectedPasto._currentUa, max: selectedPasto._maxUa }
+      : null;
 
   const selectedAddingUa = useMemo(() => {
     return selectedIds.reduce((acc, id) => {
@@ -430,13 +695,16 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
   const filteredAnimals = useMemo(() => {
     return animals.filter((a) => {
       const label = animalLabel(a).toLowerCase();
-      const matchSearch = !searchTerm
-        || label.includes(searchTerm.toLowerCase())
-        || (a.raca || '').toLowerCase().includes(searchTerm.toLowerCase())
-        || (a.categoria || '').toLowerCase().includes(searchTerm.toLowerCase());
-      return matchSearch
-        && (!filterSexo || (a.sexo || '').trim().toUpperCase().startsWith(filterSexo))
-        && (!filterCategoria || a.categoria === filterCategoria);
+      const matchSearch =
+        !searchTerm ||
+        label.includes(searchTerm.toLowerCase()) ||
+        (a.raca || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (a.categoria || '').toLowerCase().includes(searchTerm.toLowerCase());
+      return (
+        matchSearch &&
+        (!filterSexo || (a.sexo || '').trim().toUpperCase().startsWith(filterSexo)) &&
+        (!filterCategoria || a.categoria === filterCategoria)
+      );
     });
   }, [animals, searchTerm, filterSexo, filterCategoria]);
 
@@ -452,7 +720,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
   const destIsResting = normalizedDestStatus === PASTURE_STATUS.RESTING;
 
   const toggleAnimal = useCallback((id: string) => {
-    setSelectedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]);
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }, []);
 
   const handleSelectAll = useCallback(() => {
@@ -468,23 +736,38 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
   const submitDisabledReason = !selectedPastoId
     ? 'Selecione o pasto de destino'
     : destBloqueio === 'renovation'
-    ? 'Pasto em Reforma — bloqueado'
-    : destBloqueio === 'carencia'
-    ? 'Pasto em carência química — bloqueado'
-    : !motivo
-    ? 'Informe o motivo da associação'
-    : selectedIds.length === 0
-    ? 'Selecione ao menos um animal'
-    : '';
+      ? 'Pasto em Reforma — bloqueado'
+      : destBloqueio === 'carencia'
+        ? 'Pasto em carência química — bloqueado'
+        : !motivo
+          ? 'Informe o motivo da associação'
+          : selectedIds.length === 0
+            ? 'Selecione ao menos um animal'
+            : '';
 
   // ── Validações + abertura do modal de revisão ─────────────────────────────
   const handleReview = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPastoId) { showValidationAlert('Selecione o pasto de destino.'); return; }
-    if (destBloqueio === 'renovation') { toast.error('Transferência bloqueada: pasto em Reforma.'); return; }
-    if (destBloqueio === 'carencia') { toast.error('Transferência bloqueada: pasto em carência química.'); return; }
-    if (!motivo) { showValidationAlert('Informe o motivo da associação.'); return; }
-    if (selectedIds.length === 0) { showValidationAlert('Selecione ao menos um animal.'); return; }
+    if (!selectedPastoId) {
+      showValidationAlert('Selecione o pasto de destino.');
+      return;
+    }
+    if (destBloqueio === 'renovation') {
+      toast.error('Transferência bloqueada: pasto em Reforma.');
+      return;
+    }
+    if (destBloqueio === 'carencia') {
+      toast.error('Transferência bloqueada: pasto em carência química.');
+      return;
+    }
+    if (!motivo) {
+      showValidationAlert('Informe o motivo da associação.');
+      return;
+    }
+    if (selectedIds.length === 0) {
+      showValidationAlert('Selecione ao menos um animal.');
+      return;
+    }
 
     // Confirmação explícita para pasto em Descanso
     if (destIsResting) {
@@ -495,7 +778,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
         cancelText: 'Cancelar',
         variant: 'warning',
       });
-      if (!ok) return;
+      if (!ok) {
+        return;
+      }
     }
 
     setShowConfirm(true);
@@ -503,7 +788,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
 
   // ── Submit ────────────────────────────────────────────────────────────────
   const handleSubmit = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     setSubmitting(true);
     try {
       // UPDATE seguro: apenas IDs selecionados que ainda estejam sem pasto
@@ -513,7 +800,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
         .in('id', selectedIds)
         .is('pasto_id', null);
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       // Auditoria em lote
       await logAudit({
@@ -544,7 +833,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
         })
       );
 
-      toast.success(`✅ ${selectedIds.length} ${selectedIds.length === 1 ? 'animal associado' : 'animais associados'} com sucesso!`);
+      toast.success(
+        `✅ ${selectedIds.length} ${selectedIds.length === 1 ? 'animal associado' : 'animais associados'} com sucesso!`
+      );
       onSubmit({ count: selectedIds.length, pastoId: selectedPastoId });
       onClose();
     } catch (err: any) {
@@ -577,8 +868,18 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
         loading={isLoading}
         submitLabel={`Revisar Associação (${selectedIds.length})`}
         customFooter={
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', width: '100%', gap: '12px' }}>
-            <button type="button" className="glass-btn secondary" onClick={onClose}>Cancelar</button>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'flex-end',
+              width: '100%',
+              gap: '12px',
+            }}
+          >
+            <button type="button" className="glass-btn secondary" onClick={onClose}>
+              Cancelar
+            </button>
             <button
               type="submit"
               className="primary-btn"
@@ -609,37 +910,107 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
           <div className="tauze-input-grid grid-col-2">
             {/* Pasto — coluna inteira */}
             <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
-              <DestSearchPasto items={pastos} value={selectedPastoId} onChange={setSelectedPastoId} />
+              <DestSearchPasto
+                items={pastos}
+                value={selectedPastoId}
+                onChange={setSelectedPastoId}
+              />
 
               {/* Bloqueio — Reforma */}
               {destBloqueio === 'renovation' && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', marginTop: '10px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    padding: '10px 12px',
+                    marginTop: '10px',
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#dc2626',
+                  }}
+                >
                   <Ban size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span><strong>Associação bloqueada.</strong> {destBloqueioMsg}</span>
+                  <span>
+                    <strong>Associação bloqueada.</strong> {destBloqueioMsg}
+                  </span>
                 </div>
               )}
 
               {/* Bloqueio — Carência Química */}
               {destBloqueio === 'carencia' && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', marginTop: '10px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', fontSize: '12px', fontWeight: 600, color: '#dc2626' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    padding: '10px 12px',
+                    marginTop: '10px',
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#dc2626',
+                  }}
+                >
                   <XCircle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span><strong>Carência química ativa.</strong> {destBloqueioMsg}</span>
+                  <span>
+                    <strong>Carência química ativa.</strong> {destBloqueioMsg}
+                  </span>
                 </div>
               )}
 
               {/* Aviso — Descanso (não bloqueia, mas alerta) */}
               {!destBloqueio && destIsResting && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', marginTop: '10px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', fontSize: '12px', fontWeight: 600, color: '#d97706' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    padding: '10px 12px',
+                    marginTop: '10px',
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#d97706',
+                  }}
+                >
                   <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>Pasto em <strong>Descanso</strong>. A associação exigirá confirmação explícita antes de salvar.</span>
+                  <span>
+                    Pasto em <strong>Descanso</strong>. A associação exigirá confirmação explícita
+                    antes de salvar.
+                  </span>
                 </div>
               )}
 
               {/* Aviso — Degradado */}
               {!destBloqueio && normalizedDestStatus === PASTURE_STATUS.DEGRADED && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', padding: '10px 12px', marginTop: '10px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '10px', fontSize: '12px', fontWeight: 600, color: '#d97706' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    padding: '10px 12px',
+                    marginTop: '10px',
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    borderRadius: '10px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#d97706',
+                  }}
+                >
                   <AlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>Pasto com condição <strong>Degradada</strong>. Verifique a aptidão da área antes de alocar animais.</span>
+                  <span>
+                    Pasto com condição <strong>Degradada</strong>. Verifique a aptidão da área antes
+                    de alocar animais.
+                  </span>
                 </div>
               )}
 
@@ -658,17 +1029,24 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
 
             {/* Data */}
             <div className="tauze-field-group">
-              <label className="tauze-label"><Calendar size={14} /> Data da Movimentação</label>
+              <label className="tauze-label">
+                <Calendar size={14} /> Data da Movimentação
+              </label>
               <DateInput
-                type="date" className="tauze-input"
-                value={movDate} onChange={(e) => setMovDate(e.target.value)}
-                required max={todayIso()}
+                type="date"
+                className="tauze-input"
+                value={movDate}
+                onChange={(e) => setMovDate(e.target.value)}
+                required
+                max={todayIso()}
               />
             </div>
 
             {/* Motivo */}
             <div className="tauze-field-group">
-              <label className="tauze-label"><FileText size={14} /> Motivo da Associação</label>
+              <label className="tauze-label">
+                <FileText size={14} /> Motivo da Associação
+              </label>
               <SearchableSelect
                 value={motivo}
                 onChange={(val: string) => setMotivo(val)}
@@ -691,23 +1069,62 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
           </div>
 
           <div className="tauze-field-group full-width">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '10px',
+              }}
+            >
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  color: 'hsl(var(--text-main))',
+                }}
+              >
                 <Users size={14} />
                 Animais Sem Pasto
                 {animals.length > 0 && (
-                  <span style={{ background: 'hsl(var(--border))', borderRadius: '99px', padding: '1px 7px', fontSize: '10px', fontWeight: 800, color: 'hsl(var(--text-main))', marginLeft: '2px' }}>
+                  <span
+                    style={{
+                      background: 'hsl(var(--border))',
+                      borderRadius: '99px',
+                      padding: '1px 7px',
+                      fontSize: '10px',
+                      fontWeight: 800,
+                      color: 'hsl(var(--text-main))',
+                      marginLeft: '2px',
+                    }}
+                  >
                     {selectedIds.length}/{filteredAnimals.length} cab.
                     {selectedIds.length > 0 ? ` (${selectedAddingUa.toFixed(1)} UA)` : ''}
                   </span>
                 )}
               </label>
               <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                <button type="button" className="text-btn-sm" onClick={() => setShowFilters((s) => !s)} disabled={animals.length === 0}>
-                  <Filter size={11} /> FILTROS{(filterSexo || filterCategoria || searchTerm) ? ' \u25cf' : ''}
+                <button
+                  type="button"
+                  className="text-btn-sm"
+                  onClick={() => setShowFilters((s) => !s)}
+                  disabled={animals.length === 0}
+                >
+                  <Filter size={11} /> FILTROS
+                  {filterSexo || filterCategoria || searchTerm ? ' \u25cf' : ''}
                 </button>
-                <button type="button" className="text-btn-sm" onClick={handleSelectAll} disabled={filteredAnimals.length === 0}>
-                  {selectedIds.length === filteredAnimals.length && filteredAnimals.length > 0 ? 'DESMARCAR TODOS' : 'MARCAR TODOS'}
+                <button
+                  type="button"
+                  className="text-btn-sm"
+                  onClick={handleSelectAll}
+                  disabled={filteredAnimals.length === 0}
+                >
+                  {selectedIds.length === filteredAnimals.length && filteredAnimals.length > 0
+                    ? 'DESMARCAR TODOS'
+                    : 'MARCAR TODOS'}
                 </button>
               </div>
             </div>
@@ -716,30 +1133,65 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
             <AnimatePresence>
               {showFilters && (
                 <motion.div
-                  initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }}
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.18 }}
                   style={{ overflow: 'hidden' }}
                 >
-                  <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', alignItems: 'center' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: '8px',
+                      marginBottom: '10px',
+                      alignItems: 'center',
+                    }}
+                  >
                     <div className="search-glass-box small" style={{ flex: 2, marginBottom: 0 }}>
                       <Search size={14} className="s-icon" />
                       <input
-                        type="text" placeholder="Buscar por brinco, raça..."
-                        value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)}
+                        type="text"
+                        placeholder="Buscar por brinco, raça..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
                       />
                       {searchTerm && (
-                        <button type="button" onClick={() => setSearchTerm('')} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--text-muted))', display: 'flex', padding: '0 4px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setSearchTerm('')}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            cursor: 'pointer',
+                            color: 'hsl(var(--text-muted))',
+                            display: 'flex',
+                            padding: '0 4px',
+                          }}
+                        >
                           <X size={14} />
                         </button>
                       )}
                     </div>
                     <div style={{ flex: 1 }}>
-                      <SearchableSelect value={filterSexo} onChange={(v: string) => setFilterSexo(v)}
-                        options={[{ value: '', label: 'Todos os Sexos' }, { value: 'M', label: 'Machos' }, { value: 'F', label: 'Fêmeas' }]} />
+                      <SearchableSelect
+                        value={filterSexo}
+                        onChange={(v: string) => setFilterSexo(v)}
+                        options={[
+                          { value: '', label: 'Todos os Sexos' },
+                          { value: 'M', label: 'Machos' },
+                          { value: 'F', label: 'Fêmeas' },
+                        ]}
+                      />
                     </div>
                     <div style={{ flex: 1 }}>
-                      <SearchableSelect value={filterCategoria} onChange={(v: string) => setFilterCategoria(v)}
-                        options={[{ value: '', label: 'Todas as Categorias' }, ...categorias.map((c) => ({ value: c, label: c }))]} />
+                      <SearchableSelect
+                        value={filterCategoria}
+                        onChange={(v: string) => setFilterCategoria(v)}
+                        options={[
+                          { value: '', label: 'Todas as Categorias' },
+                          ...categorias.map((c) => ({ value: c, label: c })),
+                        ]}
+                      />
                     </div>
                   </div>
                 </motion.div>
@@ -750,14 +1202,22 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
             <div className="animal-picker-container">
               {selectedIds.length > 0 && (
                 <div className="picker-sticky-summary">
-                  <span>{selectedIds.length} {selectedIds.length === 1 ? 'animal selecionado' : 'animais selecionados'} · {selectedAddingUa.toFixed(1)} UA</span>
-                  <button type="button" onClick={() => setSelectedIds([])}>Limpar seleção</button>
+                  <span>
+                    {selectedIds.length}{' '}
+                    {selectedIds.length === 1 ? 'animal selecionado' : 'animais selecionados'} ·{' '}
+                    {selectedAddingUa.toFixed(1)} UA
+                  </span>
+                  <button type="button" onClick={() => setSelectedIds([])}>
+                    Limpar seleção
+                  </button>
                 </div>
               )}
 
               {loadingAnimals ? (
                 <div className="picker-skeleton-grid">
-                  {Array.from({ length: 6 }).map((_, i) => <div key={i} className="picker-skeleton-item" />)}
+                  {Array.from({ length: 6 }).map((_, i) => (
+                    <div key={i} className="picker-skeleton-item" />
+                  ))}
                 </div>
               ) : animals.length === 0 ? (
                 <div className="picker-empty-state">
@@ -767,7 +1227,13 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
                   <button
                     type="button"
                     className="glass-btn secondary"
-                    style={{ marginTop: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px' }}
+                    style={{
+                      marginTop: '12px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontSize: '12px',
+                    }}
                     onClick={onClose}
                   >
                     <ArrowRightLeft size={14} />
@@ -793,7 +1259,11 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
                         onClick={() => toggleAnimal(animal.id)}
                       >
                         <div className="p-check-adv">
-                          {isSelected ? <CheckCircle2 size={18} /> : <div className="p-check-empty" />}
+                          {isSelected ? (
+                            <CheckCircle2 size={18} />
+                          ) : (
+                            <div className="p-check-empty" />
+                          )}
                         </div>
                         <div className="p-info-row">
                           <span className={`p-brinco-adv${semBrinco ? ' sem-brinco' : ''}`}>
@@ -802,15 +1272,31 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
                           {animal.raca && <span className="p-raca-adv">{animal.raca}</span>}
                           {animal.categoria && <span className="p-tag">{animal.categoria}</span>}
                           {animal.sexo && (
-                            <span className="p-tag" style={{ background: /^M/i.test(animal.sexo || '') ? '#eff6ff' : '#fdf2f8', color: /^M/i.test(animal.sexo || '') ? '#3b82f6' : '#ec4899' }}>
+                            <span
+                              className="p-tag"
+                              style={{
+                                background: /^M/i.test(animal.sexo || '') ? '#eff6ff' : '#fdf2f8',
+                                color: /^M/i.test(animal.sexo || '') ? '#3b82f6' : '#ec4899',
+                              }}
+                            >
                               {/^M/i.test(animal.sexo || '') ? 'M' : 'F'}
                             </span>
                           )}
                         </div>
                         <div className="p-stats-row">
-                          {animal.peso_atual && <span><Weight size={11} /> {animal.peso_atual}kg</span>}
-                          {animal.data_nascimento && <span><Clock size={11} /> {calcAge(animal.data_nascimento)}</span>}
-                          <span style={{ color: 'hsl(var(--brand))', fontWeight: 800 }}>{ua.toFixed(2)} UA</span>
+                          {animal.peso_atual && (
+                            <span>
+                              <Weight size={11} /> {animal.peso_atual}kg
+                            </span>
+                          )}
+                          {animal.data_nascimento && (
+                            <span>
+                              <Clock size={11} /> {calcAge(animal.data_nascimento)}
+                            </span>
+                          )}
+                          <span style={{ color: 'hsl(var(--brand))', fontWeight: 800 }}>
+                            {ua.toFixed(2)} UA
+                          </span>
                         </div>
                       </div>
                     );

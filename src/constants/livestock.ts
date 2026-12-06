@@ -55,7 +55,11 @@ export function normalizePastureStatus(raw: string): PastureStatusKey {
 
 export const FORRAGEIRAS: { value: string; label: string; grupo: string }[] = [
   // Brachiaria
-  { value: 'Brachiaria brizantha', label: 'Brachiaria brizantha (Marandu/Piatã)', grupo: 'Brachiaria' },
+  {
+    value: 'Brachiaria brizantha',
+    label: 'Brachiaria brizantha (Marandu/Piatã)',
+    grupo: 'Brachiaria',
+  },
   { value: 'Brachiaria decumbens', label: 'Brachiaria decumbens', grupo: 'Brachiaria' },
   { value: 'Brachiaria ruziziensis', label: 'Brachiaria ruziziensis', grupo: 'Brachiaria' },
   // Panicum
@@ -70,7 +74,11 @@ export const FORRAGEIRAS: { value: string; label: string; grupo: string }[] = [
   // Andropogon
   { value: 'Andropogon gayanus', label: 'Andropogon (Colonião)', grupo: 'Andropogon' },
   // Outros
-  { value: 'Napier / Elefante', label: 'Napier / Elefante (Pennisetum purpureum)', grupo: 'Outros' },
+  {
+    value: 'Napier / Elefante',
+    label: 'Napier / Elefante (Pennisetum purpureum)',
+    grupo: 'Outros',
+  },
   { value: 'Sorgo Forrageiro', label: 'Sorgo Forrageiro', grupo: 'Outros' },
   { value: 'Cana-de-açúcar', label: 'Cana-de-açúcar (corte)', grupo: 'Outros' },
   { value: 'Milheto', label: 'Milheto (Pennisetum americanum)', grupo: 'Outros' },
@@ -179,8 +187,20 @@ const MS_DIA = 86_400_000;
 /** 'YYYY-MM-DD' (ou ISO) → meia-noite LOCAL daquele dia (evita o desvio de fuso do `new Date('YYYY-MM-DD')`). */
 function diaLocal(value: unknown): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
-  if (!m) return null;
+  if (!m) {
+    return null;
+  }
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+/** Dias inteiros desde uma data (YYYY-MM-DD, fuso local); null se a data for inválida. */
+export function diasDesdeData(value: unknown, hoje: Date = new Date()): number | null {
+  const d = diaLocal(value);
+  if (!d) {
+    return null;
+  }
+  const hoje0 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  return Math.round((hoje0.getTime() - d.getTime()) / MS_DIA);
 }
 
 export interface CarenciaPasto {
@@ -207,17 +227,27 @@ export function carenciaDoPasto(
 
   const fert = diaLocal(pasto?.data_ultima_fertilizacao);
   if (fert) {
-    candidatas.push({ ate: new Date(fert.getTime() + CARENCIA_QUIMICA_DIAS * MS_DIA), origem: 'adubação' });
+    candidatas.push({
+      ate: new Date(fert.getTime() + CARENCIA_QUIMICA_DIAS * MS_DIA),
+      origem: 'adubação',
+    });
   }
   const prod = diaLocal(pasto?.carencia_ate);
   if (prod) {
     candidatas.push({ ate: prod, origem: 'produto (herbicida/defensivo)' });
   }
-  if (candidatas.length === 0) return { ativa: false, diasRestantes: 0, ate: null, origem: '' };
+  if (candidatas.length === 0) {
+    return { ativa: false, diasRestantes: 0, ate: null, origem: '' };
+  }
 
   const maior = candidatas.reduce((a, b) => (b.ate.getTime() > a.ate.getTime() ? b : a));
   const diasRestantes = Math.round((maior.ate.getTime() - hoje0.getTime()) / MS_DIA);
-  return { ativa: diasRestantes > 0, diasRestantes: Math.max(0, diasRestantes), ate: maior.ate, origem: maior.origem };
+  return {
+    ativa: diasRestantes > 0,
+    diasRestantes: Math.max(0, diasRestantes),
+    ate: maior.ate,
+    origem: maior.origem,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -230,9 +260,15 @@ export const PRESSAO_LIMITE_PCT = 100;
 export type PressaoNivel = 'subutilizada' | 'ideal' | 'atencao' | 'superlotada';
 
 export function pressaoNivel(pct: number): { nivel: PressaoNivel; label: string } {
-  if (pct > PRESSAO_LIMITE_PCT) return { nivel: 'superlotada', label: 'Superlotação!' };
-  if (pct > PRESSAO_ATENCAO_PCT) return { nivel: 'atencao', label: 'Pressão Alta' };
-  if (pct >= PRESSAO_IDEAL_MIN_PCT) return { nivel: 'ideal', label: 'Pressão Ideal' };
+  if (pct > PRESSAO_LIMITE_PCT) {
+    return { nivel: 'superlotada', label: 'Superlotação!' };
+  }
+  if (pct > PRESSAO_ATENCAO_PCT) {
+    return { nivel: 'atencao', label: 'Pressão Alta' };
+  }
+  if (pct >= PRESSAO_IDEAL_MIN_PCT) {
+    return { nivel: 'ideal', label: 'Pressão Ideal' };
+  }
   return { nivel: 'subutilizada', label: 'Subutilizada' };
 }
 
@@ -266,7 +302,9 @@ export function uaFromPeso(peso: unknown): number {
 export function capacidadeTotalUA(area: unknown, capacidadeUaHa: unknown): number {
   const a = parseFloat(String(area ?? ''));
   const c = parseFloat(String(capacidadeUaHa ?? ''));
-  if (!Number.isFinite(a) || a <= 0) return 0;
+  if (!Number.isFinite(a) || a <= 0) {
+    return 0;
+  }
   return a * (Number.isFinite(c) && c > 0 ? c : CAPACIDADE_UA_HA_PADRAO);
 }
 
@@ -327,8 +365,7 @@ export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
   { raca: 'Pardo-Suíço', dias: 284, grupo: 'Leiteiro' },
 ];
 
-const semAcento = (s: string) =>
-  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 
 /** Dias de gestação para a raça: valor editado pela fazenda > referência da raça > padrão geral. */
 export function diasGestacaoPorRaca(
@@ -340,11 +377,15 @@ export function diasGestacaoPorRaca(
     if (overrides) {
       for (const [k, v] of Object.entries(overrides)) {
         const n = Number(v);
-        if (semAcento(k) === alvo && n >= 250 && n <= 320) {return n;}
+        if (semAcento(k) === alvo && n >= 250 && n <= 320) {
+          return n;
+        }
       }
     }
     const ref = RACAS_GESTACAO.find((r) => semAcento(r.raca) === alvo);
-    if (ref) {return ref.dias;}
+    if (ref) {
+      return ref.dias;
+    }
   }
   return GESTACAO_DIAS_PADRAO;
 }
@@ -372,7 +413,9 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     rendimentoCarcacaPct: numEntre(c.rendimentoCarcaca, 40, 65, RENDIMENTO_CARCACA_PADRAO),
     quebraEmbarquePct: numEntre(c.quebraEmbarquePct, 0, 10, QUEBRA_EMBARQUE_PADRAO),
     caLimites: faixasOk ? { excelente, adequado, alto } : { ...CA_LIMITES_PADRAO },
-    gestacaoPorRaca: (c.gestacaoPorRaca && typeof c.gestacaoPorRaca === 'object' ? c.gestacaoPorRaca : {}) as Record<string, number | string>,
+    gestacaoPorRaca: (c.gestacaoPorRaca && typeof c.gestacaoPorRaca === 'object'
+      ? c.gestacaoPorRaca
+      : {}) as Record<string, number | string>,
   };
 }
 
@@ -386,8 +429,12 @@ export function pesoVivoParaArrobas(
   base: 'viva' | 'carcaca' = 'carcaca',
   rendimentoCarcacaPct: number = RENDIMENTO_CARCACA_PADRAO
 ): number {
-  if (!Number.isFinite(pesoVivoKg) || pesoVivoKg <= 0) {return 0;}
-  if (base === 'viva') {return pesoVivoKg / (KG_POR_ARROBA * 2);}
+  if (!Number.isFinite(pesoVivoKg) || pesoVivoKg <= 0) {
+    return 0;
+  }
+  if (base === 'viva') {
+    return pesoVivoKg / (KG_POR_ARROBA * 2);
+  }
   const rend = rendimentoCarcacaPct > 0 ? rendimentoCarcacaPct : RENDIMENTO_CARCACA_PADRAO;
   return (pesoVivoKg * (rend / 100)) / KG_POR_ARROBA;
 }

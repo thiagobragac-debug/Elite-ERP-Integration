@@ -12,7 +12,11 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { logAudit } from '../../utils/audit';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
-import { ANIMAL_STATUS_ATIVO, PASTURE_STATUS, CARENCIA_PRODUTO_MAX_DIAS } from '../../constants/livestock';
+import {
+  ANIMAL_STATUS_ATIVO,
+  PASTURE_STATUS,
+  CARENCIA_PRODUTO_MAX_DIAS,
+} from '../../constants/livestock';
 
 /** Tipos de manejo que usam produto químico com carência de bula (dias informados pelo usuário). */
 const TIPOS_COM_CARENCIA_PRODUTO = ['Herbicida', 'Defensivo'];
@@ -67,13 +71,6 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
   const canFetch = !!activeTenantId && (!!activeFarmId || isGlobalMode);
 
   useEffect(() => {
-    if (isOpen && canFetch) {
-      fetchPastures();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, activeFarmId, isGlobalMode, activeTenantId]);
-
-  useEffect(() => {
     if (isOpen) {
       setFormData(emptyForm(initialPastureId));
     }
@@ -99,6 +96,14 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (isOpen && canFetch) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial ao abrir o painel
+      fetchPastures();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeFarmId, isGlobalMode, activeTenantId]);
+
   const selectedPasture = pastures.find((p) => p.id === formData.pasto_id);
   const emReforma = selectedPasture?.status === PASTURE_STATUS.RENOVATION;
 
@@ -120,7 +125,9 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
     const comCarenciaProduto = TIPOS_COM_CARENCIA_PRODUTO.includes(formData.tipo_manejo);
     const carenciaDias = parseInt(String(formData.carencia_dias), 10);
     if (comCarenciaProduto && !(carenciaDias >= 1 && carenciaDias <= CARENCIA_PRODUTO_MAX_DIAS)) {
-      toast.error(`Informe a carência do produto em dias, conforme a bula (1 a ${CARENCIA_PRODUTO_MAX_DIAS}).`);
+      toast.error(
+        `Informe a carência do produto em dias, conforme a bula (1 a ${CARENCIA_PRODUTO_MAX_DIAS}).`
+      );
       return;
     }
     if (emReforma && formData.novo_status) {
@@ -203,7 +210,12 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
             ...(formData.novo_status ? { status: formData.novo_status } : {}),
             tipo_manejo: formData.tipo_manejo,
             data_manejo: formData.data_manejo,
-            ...(comCarenciaProduto ? { carencia_dias: carenciaDias, carencia_ate: update.carencia_ate ?? selectedPasture.carencia_ate } : {}),
+            ...(comCarenciaProduto
+              ? {
+                  carencia_dias: carenciaDias,
+                  carencia_ate: update.carencia_ate ?? selectedPasture.carencia_ate,
+                }
+              : {}),
             observacoes: formData.observacoes,
           },
         });
@@ -284,7 +296,8 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
           {TIPOS_COM_CARENCIA_PRODUTO.includes(formData.tipo_manejo) && (
             <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
               <label className="tauze-label">
-                <Lock size={14} /> Carência do produto (dias) <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+                <Lock size={14} /> Carência do produto (dias){' '}
+                <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
               </label>
               <input
                 type="number"
@@ -296,7 +309,8 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
                 onChange={(e) => setFormData({ ...formData, carencia_dias: e.target.value })}
               />
               <p style={{ margin: '6px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
-                O pasto fica bloqueado para entrada de animais até o fim da carência (data da aplicação + dias).
+                O pasto fica bloqueado para entrada de animais até o fim da carência (data da
+                aplicação + dias).
               </p>
             </div>
           )}
@@ -319,7 +333,10 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
             <label className="tauze-label">
               <Activity size={14} /> Status da Área após o manejo
             </label>
-            <div className="tauze-form-radio-group" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+            <div
+              className="tauze-form-radio-group"
+              style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}
+            >
               {statusOption('', 'Manter', Lock)}
               {statusOption('grazing', 'Pastejo', Trees)}
               {statusOption('resting', 'Descanso', Calendar)}
