@@ -62,12 +62,14 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
   const weightSum = filteredAnimals.reduce((acc, curr) => acc + (curr.currentWeight || 0), 0);
   const avgWeight = filteredAnimals.length > 0 ? weightSum / filteredAnimals.length : 0;
 
+  // Desvio padrão amostral (n−1), o mesmo critério do CV do lote (loteIndicadores/handler).
   const variance =
-    filteredAnimals.length > 0
+    filteredAnimals.length > 1
       ? filteredAnimals.reduce(
           (acc, curr) => acc + Math.pow((curr.currentWeight || 0) - avgWeight, 2),
           0
-        ) / filteredAnimals.length
+        ) /
+        (filteredAnimals.length - 1)
       : 0;
   const stdDev = Math.sqrt(variance);
 
