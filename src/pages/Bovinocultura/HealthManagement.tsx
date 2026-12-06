@@ -700,15 +700,33 @@ export const HealthManagement: React.FC = () => {
     let linhas: HealthRecord[] = events;
     if (activeTenantId) {
       try {
-        const all = await fetchReportDataById(
-          'sanidade-animal',
-          activeTenantId,
-          activeFarmId || undefined,
-          1,
-          5000,
-          serverFilters
-        );
-        linhas = (all.data || []) as unknown as HealthRecord[];
+        // Em blocos de 500: o PostgREST limita a resposta (db-max-rows) e um pedido único
+        // de 5000 linhas podia vir truncado sem aviso.
+        const BLOCO = 500;
+        const LIMITE = 20000;
+        const acumulado: HealthRecord[] = [];
+        let total = Infinity;
+        for (let pagina = 1; acumulado.length < Math.min(total, LIMITE); pagina++) {
+          // eslint-disable-next-line no-await-in-loop
+          const bloco = await fetchReportDataById(
+            'sanidade-animal',
+            activeTenantId,
+            activeFarmId || undefined,
+            pagina,
+            BLOCO,
+            serverFilters
+          );
+          const dados = (bloco.data || []) as unknown as HealthRecord[];
+          total = Number(bloco.totalCount ?? dados.length);
+          acumulado.push(...dados);
+          if (dados.length < BLOCO) {
+            break;
+          }
+        }
+        linhas = acumulado;
+        if (total > LIMITE) {
+          toast.error(`Exportação limitada a ${LIMITE} linhas de ${total}. Refine os filtros.`);
+        }
       } catch (err) {
         console.error('Erro ao buscar todos os registros para exportação:', err);
       }

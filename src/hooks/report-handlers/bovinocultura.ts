@@ -214,13 +214,6 @@ export const sanidadeAnimal: ReportHandler = async (
 
     // ── Filtros no SERVIDOR (busca, status, tipo, período, carência, bloqueados) ──
     // Antes só a página de 12 registros era filtrada no navegador.
-    const NIL_UUID = '00000000-0000-0000-0000-000000000000';
-    const safe = (v: unknown) =>
-      String(v ?? '')
-        .trim()
-        .replace(/[,()%*\\:"']/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
     const fStatus = filters.status && filters.status !== 'all' ? String(filters.status) : '';
     const fTipo = filters.tipo && filters.tipo !== 'all' ? String(filters.tipo) : '';
     const fTab = filters.tab === 'PROTOCOLOS';
@@ -231,65 +224,8 @@ export const sanidadeAnimal: ReportHandler = async (
       ? String(filters.dateEnd)
       : '';
     const fMinCar = Math.max(0, Math.floor(Number(filters.minCarencia) || 0));
-    const fTerm = safe(filters.searchTerm);
+    const fTerm = String(filters.searchTerm ?? '').trim();
 
-    let idsBloqueados: string[] | null = null;
-    if (filters.onlyBlocked) {
-      const { data: cand } = await supabase
-        .from('sanidade')
-        .select('id, data_manejo, carencia_dias, carencia_abate_dias')
-        .match(scope)
-        .is('deleted_at', null)
-        .eq('status', 'REALIZADO');
-      idsBloqueados = (cand || [])
-        .filter((r: any) => {
-          const lib = calcLiberacaoCarencia(r.data_manejo, carenciaAbateEfetiva(r), today);
-          return !!lib?.bloqueado;
-        })
-        .map((r: any) => r.id);
-    }
-
-    let termFilter = '';
-    if (fTerm) {
-      const like = `%${fTerm}%`;
-      const [an, lo, pr] = await Promise.all([
-        applyScope(supabase.from('animais').select('id'), tenantId, fazendaId)
-          .or(`brinco.ilike.${like},nome.ilike.${like}`)
-          .limit(200),
-        applyScope(supabase.from('lotes').select('id'), tenantId, fazendaId)
-          .ilike('nome', like)
-          .limit(200),
-        supabase
-          .from('produtos')
-          .select('id')
-          .eq('tenant_id', tenantId)
-          .ilike('nome', like)
-          .limit(200),
-      ]);
-      const parts = [`titulo.ilike.${like}`, `produto.ilike.${like}`];
-      const anIds = (an.data || []).map((x: any) => x.id);
-      const loIds = (lo.data || []).map((x: any) => x.id);
-      const prIds = (pr.data || []).map((x: any) => x.id);
-      if (anIds.length) {
-        parts.push(`animal_id.in.(${anIds.join(',')})`);
-      }
-      if (loIds.length) {
-        parts.push(`lote_id.in.(${loIds.join(',')})`);
-      }
-      if (prIds.length) {
-        parts.push(`produto_id.in.(${prIds.join(',')})`);
-      }
-      termFilter = parts.join(',');
-    }
-
-    let listQuery = supabase
-      .from('sanidade')
-      .select('*, animais:animal_id(brinco, nome), lotes:lote_id(nome)', { count: 'exact' })
-      .match(scope)
-      .is('deleted_at', null);
-    if (fStatus) {
-      listQuery = listQuery.eq('status', fStatus);
-    }
     // O banco guarda o tipo ora em minúsculas (formulário: vacina/medicamento/cirurgia),
     // ora em maiúsculas (PROTOCOLO) — o filtro compara sem diferenciar caixa.
     const TIPOS_ALIAS: Record<string, string[]> = {
@@ -298,37 +234,32 @@ export const sanidadeAnimal: ReportHandler = async (
       cirurgia: ['cirurgia'],
       protocolo: ['protocolo'],
     };
-    if (fTipo) {
-      const lista = TIPOS_ALIAS[fTipo.toLowerCase()];
-      listQuery = lista
-        ? listQuery.or(lista.map((t) => `tipo.ilike.${t}`).join(','))
-        : listQuery.eq('tipo', fTipo);
-    }
-    if (fTab) {
-      listQuery = listQuery.ilike('tipo', 'protocolo');
-    }
-    if (fStart) {
-      listQuery = listQuery.gte('data_manejo', fStart);
-    }
-    if (fEnd) {
-      listQuery = listQuery.lte('data_manejo', fEnd);
-    }
-    if (fMinCar > 0) {
-      listQuery = listQuery.or(`carencia_abate_dias.gte.${fMinCar},carencia_dias.gte.${fMinCar}`);
-    }
-    if (idsBloqueados) {
-      listQuery = listQuery.in('id', idsBloqueados.length ? idsBloqueados : [NIL_UUID]);
-    }
-    if (termFilter) {
-      listQuery = listQuery.or(termFilter);
-    }
+    const fTipos = fTipo ? (TIPOS_ALIAS[fTipo.toLowerCase()] ?? [fTipo.toLowerCase()]) : null;
+
+    // Busca, bloqueados e demais filtros rodam no BANCO (sanidade_listar_filtrado): antes os ids
+    // voltavam pela URL (limite de 200 por tipo / 1000 linhas / tamanho da URL).
+    const listPromise = (supabase.rpc('sanidade_listar_filtrado', {
+      p_tenant_id: tenantId,
+      p_fazenda_id: fazendaId ?? null,
+      p_termo: fTerm || null,
+      p_apenas_bloqueados: !!filters.onlyBlocked,
+      p_status: fStatus || null,
+      p_tipos: fTipos,
+      p_aba_protocolos: fTab,
+      p_data_ini: fStart || null,
+      p_data_fim: fEnd || null,
+      p_min_carencia: fMinCar,
+      p_hoje: toLocalISODate(today),
+      p_limit: pageSize,
+      p_offset: from,
+    }) as unknown as Promise<any>).then((res: any) => ({
+      data: res.data?.rows ?? [],
+      count: Number(res.data?.total ?? 0),
+      error: res.error,
+    }));
 
     const [sanidadeRes, statsRes, animalTotalRes, carenciaAtiva] = await Promise.all([
-      withTimeout(
-        listQuery
-          .order('data_manejo', { ascending: false })
-          .range(from, to) as unknown as Promise<any>
-      ),
+      withTimeout(listPromise),
       withTimeout(
         supabase.rpc('get_sanitary_coverage', {
           p_tenant_id: tenantId,
