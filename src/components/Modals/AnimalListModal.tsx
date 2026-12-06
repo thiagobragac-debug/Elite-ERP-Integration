@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { X, Search, Beef, Scale } from 'lucide-react';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { SidePanel } from '../Layout/SidePanel';
@@ -24,41 +25,32 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
   filterValue,
   icon: Icon = Beef,
 }) => {
-  const [animals, setAnimals] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    if (isOpen && filterValue) {
-      fetchAnimals();
-    }
-  }, [isOpen, filterValue]);
+  const { data: animals = [], isLoading: loading } = useQuery({
+    queryKey: ['animal-list-modal', filterField, filterValue],
+    enabled: isOpen && !!filterValue,
+    queryFn: async (): Promise<any[]> => {
+      let query = supabase
+        .from('animais')
+        .select('*, pesagens(peso)')
+        .eq(filterField, filterValue)
+        .is('deleted_at', null);
+      // Em um lote, só os animais que ainda estão nele (não abatidos/mortos/vendidos).
+      if (filterField === 'lote_id') {
+        query = query.not('status', 'in', '("ABATIDO","MORTO","VENDIDO")');
+      }
+      const { data } = await query;
 
-  const fetchAnimals = async () => {
-    setLoading(true);
-    let query = supabase
-      .from('animais')
-      .select('*, pesagens(peso)')
-      .eq(filterField, filterValue)
-      .is('deleted_at', null);
-    // Em um lote, só os animais que ainda estão nele (não abatidos/mortos/vendidos).
-    if (filterField === 'lote_id') {
-      query = query.not('status', 'in', '("ABATIDO","MORTO","VENDIDO")');
-    }
-    const { data } = await query;
-
-    if (data) {
-      const animalsWithWeight = data.map((animal) => {
+      return (data || []).map((animal) => {
         const latestWeight =
           animal.pesagens && animal.pesagens.length > 0
             ? animal.pesagens[animal.pesagens.length - 1].peso
             : 0;
         return { ...animal, currentWeight: latestWeight };
       });
-      setAnimals(animalsWithWeight);
-    }
-    setLoading(false);
-  };
+    },
+  });
 
   const filteredAnimals = animals.filter(
     (a) =>

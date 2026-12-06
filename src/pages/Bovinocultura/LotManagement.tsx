@@ -92,9 +92,9 @@ export const LotManagement: React.FC = () => {
   const [lotToView, setLotToView] = useState<any>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const rawTab = (searchParams.get('tab') || 'ATIVO').toUpperCase();
-  const activeTab = (['ATIVO', 'PENDENTE', 'ARQUIVADO', 'FINALIZADO'].includes(rawTab)
-    ? rawTab
-    : 'ATIVO') as 'ATIVO' | 'PENDENTE' | 'ARQUIVADO' | 'FINALIZADO';
+  const activeTab = (
+    ['ATIVO', 'PENDENTE', 'ARQUIVADO', 'FINALIZADO'].includes(rawTab) ? rawTab : 'ATIVO'
+  ) as 'ATIVO' | 'PENDENTE' | 'ARQUIVADO' | 'FINALIZADO';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -150,9 +150,19 @@ export const LotManagement: React.FC = () => {
     ...filterValues,
   };
   const filtersKey = JSON.stringify(serverFilters);
-  useEffect(() => {
+  // Ajuste de estado durante a renderização (padrão do React; evita efeito + render extra).
+  const [prevFiltersKey, setPrevFiltersKey] = useState(filtersKey);
+  if (prevFiltersKey !== filtersKey) {
+    setPrevFiltersKey(filtersKey);
     setPage(1);
-  }, [filtersKey]);
+  }
+
+  // Relógio para o SLA dos lotes pendentes (Date.now() não pode ser chamado no render).
+  const [agora, setAgora] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setAgora(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   const {
     data: fetchedLotsRaw = [],
@@ -169,8 +179,6 @@ export const LotManagement: React.FC = () => {
 
   const tabCounts: Record<string, number> = meta?.tabCounts || {};
   const pendingAlertCount: number = meta?.pendingAlertCount || 0;
-
-
 
   const handleOpenCreate = () => {
     setSelectedLot(null);
@@ -194,7 +202,11 @@ export const LotManagement: React.FC = () => {
       newStatus: string;
       isArchived: boolean;
     }) => {
-      const { error } = await supabase.from('lotes').update({ status: newStatus }).eq('id', lot.id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('lotes')
+        .update({ status: newStatus })
+        .eq('id', lot.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -339,9 +351,9 @@ export const LotManagement: React.FC = () => {
       // Soft delete com deleção lógica do timestamp
       const { error } = await supabase
         .from('lotes')
-        .update({ 
+        .update({
           status: 'FINALIZADO',
-          deleted_at: new Date().toISOString()
+          deleted_at: new Date().toISOString(),
         })
         .eq('id', id)
         .eq('tenant_id', activeTenantId);
@@ -353,7 +365,9 @@ export const LotManagement: React.FC = () => {
       await queryClient.cancelQueries({ queryKey: ['report'] });
       const previousQueries = queryClient.getQueriesData({ queryKey: ['report'] });
       queryClient.setQueriesData({ queryKey: ['report'] }, (old: any) => {
-        if (!old) {return old;}
+        if (!old) {
+          return old;
+        }
         return {
           ...old,
           data: old.data ? old.data.filter((item: any) => item.id !== deletedId) : [],
@@ -390,9 +404,7 @@ export const LotManagement: React.FC = () => {
       return;
     }
     if (count && count > 0) {
-      toast.error(
-        `Este lote possui ${count} animal(is). Remaneje os animais antes de excluir.`
-      );
+      toast.error(`Este lote possui ${count} animal(is). Remaneje os animais antes de excluir.`);
       return;
     }
 
@@ -428,7 +440,11 @@ export const LotManagement: React.FC = () => {
   const saveLotMutation = useMutation({
     mutationFn: async (payload: any) => {
       if (selectedLot) {
-        const { error } = await supabase.from('lotes').update(payload).eq('id', selectedLot.id).eq('tenant_id', activeTenantId);
+        const { error } = await supabase
+          .from('lotes')
+          .update(payload)
+          .eq('id', selectedLot.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -485,14 +501,13 @@ export const LotManagement: React.FC = () => {
       peso_carcaca_alvo: parseFloat(data.peso_carcaca_alvo) || null,
       exige_rastreabilidade: data.exige_rastreabilidade || false,
       // Campos NF/SLA — persistidos apenas quando PENDENTE (mas enviados sempre; banco ignora null)
-      data_limite:           data.data_limite || null,
-      fornecedor:            data.fornecedor || null,
-      nf_numero:             data.nf_numero || null,
-      quantidade_nota:       parseInt(data.quantidade_nota) || null,
+      data_limite: data.data_limite || null,
+      fornecedor: data.fornecedor || null,
+      nf_numero: data.nf_numero || null,
+      quantidade_nota: parseInt(data.quantidade_nota) || null,
       custo_total_aquisicao: parseFloat(data.custo_total_aquisicao) || null,
-      custo_por_cabeca:      parseFloat(data.custo_por_cabeca) || null,
+      custo_por_cabeca: parseFloat(data.custo_por_cabeca) || null,
     };
-
 
     // Optimistic insert/update removido
 
@@ -705,7 +720,9 @@ export const LotManagement: React.FC = () => {
               textTransform: 'uppercase',
             }}
           >
-            {item.gmd_real != null ? `Real ${Number(item.gmd_real).toFixed(2).replace('.', ',')}` : 'Real ---'}
+            {item.gmd_real != null
+              ? `Real ${Number(item.gmd_real).toFixed(2).replace('.', ',')}`
+              : 'Real ---'}
           </span>
         </div>
       ),
@@ -768,15 +785,16 @@ export const LotManagement: React.FC = () => {
         const st = (item.status || 'ATIVO').toUpperCase();
         const isActive = st === 'ATIVO';
         const label =
-          st === 'ATIVO' ? 'EM USO'
-          : st === 'PENDENTE' ? 'PENDENTE (NF)'
-          : st === 'FINALIZADO' ? 'FINALIZADO'
-          : 'ARQUIVADO';
+          st === 'ATIVO'
+            ? 'EM USO'
+            : st === 'PENDENTE'
+              ? 'PENDENTE (NF)'
+              : st === 'FINALIZADO'
+                ? 'FINALIZADO'
+                : 'ARQUIVADO';
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span className={`status-pill ${isActive ? 'active' : 'warning'}`}>
-              {label}
-            </span>
+            <span className={`status-pill ${isActive ? 'active' : 'warning'}`}>{label}</span>
           </div>
         );
       },
@@ -789,7 +807,10 @@ export const LotManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Bovinocultura', href: '/bovinocultura/dashboard' }, { label: 'Lotes' }]}
+            paths={[
+              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Lotes' },
+            ]}
           />
           <h1 className="page-title">Lotes</h1>
           <p className="page-subtitle">
@@ -833,7 +854,9 @@ export const LotManagement: React.FC = () => {
             onClick={() => setActiveTab('ATIVO')}
           >
             Lotes Ativos
-            {(tabCounts.ATIVO || 0) > 0 && <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>{tabCounts.ATIVO}</span>}
+            {(tabCounts.ATIVO || 0) > 0 && (
+              <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>{tabCounts.ATIVO}</span>
+            )}
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'PENDENTE' ? 'active' : ''}`}
@@ -845,7 +868,8 @@ export const LotManagement: React.FC = () => {
               <span
                 style={{
                   fontSize: '10px',
-                  background: pendingAlertCount > 0 ? 'hsl(var(--danger, 0 84% 60%))' : 'hsl(var(--warning))',
+                  background:
+                    pendingAlertCount > 0 ? 'hsl(var(--danger, 0 84% 60%))' : 'hsl(var(--warning))',
                   color: '#fff',
                   padding: '2px 6px',
                   borderRadius: '10px',
@@ -861,14 +885,22 @@ export const LotManagement: React.FC = () => {
             onClick={() => setActiveTab('FINALIZADO')}
           >
             Finalizados
-            {(tabCounts.FINALIZADO || 0) > 0 && <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>{tabCounts.FINALIZADO}</span>}
+            {(tabCounts.FINALIZADO || 0) > 0 && (
+              <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>
+                {tabCounts.FINALIZADO}
+              </span>
+            )}
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'ARQUIVADO' ? 'active' : ''}`}
             onClick={() => setActiveTab('ARQUIVADO')}
           >
             Arquivados
-            {(tabCounts.ARQUIVADO || 0) > 0 && <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>{tabCounts.ARQUIVADO}</span>}
+            {(tabCounts.ARQUIVADO || 0) > 0 && (
+              <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>
+                {tabCounts.ARQUIVADO}
+              </span>
+            )}
           </button>
         </div>
 
@@ -911,8 +943,13 @@ export const LotManagement: React.FC = () => {
             {hasActiveFilters && (
               <span
                 style={{
-                  position: 'absolute', top: 6, right: 6, width: 8, height: 8,
-                  borderRadius: '50%', background: '#f59e0b',
+                  position: 'absolute',
+                  top: 6,
+                  right: 6,
+                  width: 8,
+                  height: 8,
+                  borderRadius: '50%',
+                  background: '#f59e0b',
                 }}
               />
             )}
@@ -1009,7 +1046,8 @@ export const LotManagement: React.FC = () => {
                 <button
                   className="action-dot info"
                   onClick={() => handleViewDetails(item)}
-                  title="Detalhes do lote" aria-label="Detalhes do lote"
+                  title="Detalhes do lote"
+                  aria-label="Detalhes do lote"
                 >
                   <Eye size={18} />
                 </button>
@@ -1017,7 +1055,8 @@ export const LotManagement: React.FC = () => {
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
-                    title="Editar lote" aria-label="Editar lote"
+                    title="Editar lote"
+                    aria-label="Editar lote"
                   >
                     <Edit3 size={18} />
                   </button>
@@ -1044,7 +1083,8 @@ export const LotManagement: React.FC = () => {
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
-                    title="Excluir lote" aria-label="Excluir lote"
+                    title="Excluir lote"
+                    aria-label="Excluir lote"
                   >
                     <Trash2 size={18} />
                   </button>
@@ -1118,7 +1158,13 @@ export const LotManagement: React.FC = () => {
                   <button
                     className="glass-btn secondary"
                     onClick={clearAllFilters}
-                    style={{ fontSize: '10.5px', padding: '6px 12px', height: '30px', marginTop: '4px', minHeight: 'auto' }}
+                    style={{
+                      fontSize: '10.5px',
+                      padding: '6px 12px',
+                      height: '30px',
+                      marginTop: '4px',
+                      minHeight: 'auto',
+                    }}
                   >
                     Limpar filtros
                   </button>
@@ -1143,16 +1189,24 @@ export const LotManagement: React.FC = () => {
               filteredLots.map((l) => {
                 if (activeTab === 'PENDENTE') {
                   // SLA dinâmico — nunca usa data fixa
-                  const now = Date.now();
+                  const now = agora;
                   const limite = l.data_limite ? new Date(l.data_limite).getTime() : null;
-                  const isSlaExpired  = limite !== null && limite < now;
-                  const isSlaWarning  = limite !== null && !isSlaExpired && limite < now + 3 * 24 * 60 * 60 * 1000;
-                  const daysLeft = limite !== null
-                    ? Math.ceil((limite - now) / (1000 * 60 * 60 * 24))
-                    : null;
+                  const isSlaExpired = limite !== null && limite < now;
+                  const isSlaWarning =
+                    limite !== null && !isSlaExpired && limite < now + 3 * 24 * 60 * 60 * 1000;
+                  const daysLeft =
+                    limite !== null ? Math.ceil((limite - now) / (1000 * 60 * 60 * 24)) : null;
 
-                  const slaBorderColor = isSlaExpired ? '#ef4444' : isSlaWarning ? '#f59e0b' : '#10b981';
-                  const slaCardClass   = isSlaExpired ? 'danger-badge' : isSlaWarning ? 'warning-badge' : 'info-badge';
+                  const slaBorderColor = isSlaExpired
+                    ? '#ef4444'
+                    : isSlaWarning
+                      ? '#f59e0b'
+                      : '#10b981';
+                  const slaCardClass = isSlaExpired
+                    ? 'danger-badge'
+                    : isSlaWarning
+                      ? 'warning-badge'
+                      : 'info-badge';
                   return (
                     <div
                       key={l.id}
@@ -1161,7 +1215,11 @@ export const LotManagement: React.FC = () => {
                     >
                       <div
                         style={{
-                          position: 'absolute', left: 0, top: 0, bottom: 0, width: '6px',
+                          position: 'absolute',
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: '6px',
                           backgroundColor: slaBorderColor,
                           boxShadow: `4px 0 15px ${slaBorderColor}55`,
                           zIndex: 2,
@@ -1171,13 +1229,17 @@ export const LotManagement: React.FC = () => {
                         <div
                           className="card-avatar"
                           style={{
-                            backgroundColor: isSlaExpired ? 'rgba(239,68,68,0.1)'
-                              : isSlaWarning  ? 'rgba(245,158,11,0.1)'
-                              :                 'rgba(16,185,129,0.1)',
+                            backgroundColor: isSlaExpired
+                              ? 'rgba(239,68,68,0.1)'
+                              : isSlaWarning
+                                ? 'rgba(245,158,11,0.1)'
+                                : 'rgba(16,185,129,0.1)',
                             color: isSlaExpired ? '#ef4444' : isSlaWarning ? '#f59e0b' : '#10b981',
-                            borderColor: isSlaExpired ? 'rgba(239,68,68,0.2)'
-                              : isSlaWarning  ? 'rgba(245,158,11,0.2)'
-                              :                 'rgba(16,185,129,0.2)',
+                            borderColor: isSlaExpired
+                              ? 'rgba(239,68,68,0.2)'
+                              : isSlaWarning
+                                ? 'rgba(245,158,11,0.2)'
+                                : 'rgba(16,185,129,0.2)',
                           }}
                         >
                           <Truck size={28} />
@@ -1234,18 +1296,29 @@ export const LotManagement: React.FC = () => {
                           </div>
                           <span
                             className={`status-pill mini ${
-                              isSlaExpired ? 'stopped'
-                              : isSlaWarning ? 'pending'
-                              : 'active'
+                              isSlaExpired ? 'stopped' : isSlaWarning ? 'pending' : 'active'
                             }`}
-                            style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '9px', fontWeight: 800 }}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 4,
+                              fontSize: '9px',
+                              fontWeight: 800,
+                            }}
                           >
-                            {isSlaExpired
-                              ? <><AlertTriangle size={10} /> SLA EXPIRADO</>
-                              : isSlaWarning
-                              ? <><Clock size={10} /> VENCENDO</>
-                              : <><CheckCircle2 size={10} /> AGUARDANDO</>
-                            }
+                            {isSlaExpired ? (
+                              <>
+                                <AlertTriangle size={10} /> SLA EXPIRADO
+                              </>
+                            ) : isSlaWarning ? (
+                              <>
+                                <Clock size={10} /> VENCENDO
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 size={10} /> AGUARDANDO
+                              </>
+                            )}
                           </span>
                         </div>
 
@@ -1262,24 +1335,70 @@ export const LotManagement: React.FC = () => {
                           }}
                         >
                           <div>
-                            <div style={{ fontSize: '9px', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>Animais na NF</div>
-                            <div style={{ fontSize: '14px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
+                            <div
+                              style={{
+                                fontSize: '9px',
+                                fontWeight: 800,
+                                color: '#94a3b8',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              Animais na NF
+                            </div>
+                            <div
+                              style={{
+                                fontSize: '14px',
+                                fontWeight: 900,
+                                color: 'hsl(var(--text-main))',
+                              }}
+                            >
                               {l.quantidade_nota ?? '---'} Cab.
                             </div>
                           </div>
                           <div>
-                            <div style={{ fontSize: '9px', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>Custo/Cab.</div>
+                            <div
+                              style={{
+                                fontSize: '9px',
+                                fontWeight: 800,
+                                color: '#94a3b8',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              Custo/Cab.
+                            </div>
                             <div style={{ fontSize: '13px', fontWeight: 900, color: '#10b981' }}>
                               {l.custo_por_cabeca
-                                ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(l.custo_por_cabeca)
+                                ? new Intl.NumberFormat('pt-BR', {
+                                    style: 'currency',
+                                    currency: 'BRL',
+                                  }).format(l.custo_por_cabeca)
                                 : '---'}
                             </div>
                           </div>
                           <div>
-                            <div style={{ fontSize: '9px', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>Total NF</div>
-                            <div style={{ fontSize: '13px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
+                            <div
+                              style={{
+                                fontSize: '9px',
+                                fontWeight: 800,
+                                color: '#94a3b8',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              Total NF
+                            </div>
+                            <div
+                              style={{
+                                fontSize: '13px',
+                                fontWeight: 900,
+                                color: 'hsl(var(--text-main))',
+                              }}
+                            >
                               {l.custo_total_aquisicao
-                                ? new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact' }).format(l.custo_total_aquisicao)
+                                ? new Intl.NumberFormat('pt-BR', {
+                                    style: 'currency',
+                                    currency: 'BRL',
+                                    notation: 'compact',
+                                  }).format(l.custo_total_aquisicao)
                                 : '---'}
                             </div>
                           </div>
@@ -1297,7 +1416,11 @@ export const LotManagement: React.FC = () => {
                             style={{
                               fontSize: '11px',
                               fontWeight: 700,
-                              color: isSlaExpired ? '#ef4444' : isSlaWarning ? '#f59e0b' : 'hsl(var(--text-muted))',
+                              color: isSlaExpired
+                                ? '#ef4444'
+                                : isSlaWarning
+                                  ? '#f59e0b'
+                                  : 'hsl(var(--text-muted))',
                               display: 'flex',
                               alignItems: 'center',
                               gap: '4px',
@@ -1307,8 +1430,8 @@ export const LotManagement: React.FC = () => {
                             {isSlaExpired
                               ? `Expirado em ${l.data_limite ? new Date(l.data_limite).toLocaleDateString('pt-BR') : '---'}`
                               : daysLeft !== null
-                              ? `${daysLeft}d restante${daysLeft !== 1 ? 's' : ''}`
-                              : 'Sem prazo'}
+                                ? `${daysLeft}d restante${daysLeft !== 1 ? 's' : ''}`
+                                : 'Sem prazo'}
                           </span>
 
                           <button
@@ -1416,7 +1539,8 @@ export const LotManagement: React.FC = () => {
                             e.stopPropagation();
                             handleViewDetails(l);
                           }}
-                          title="Detalhes do lote" aria-label="Detalhes do lote"
+                          title="Detalhes do lote"
+                          aria-label="Detalhes do lote"
                         >
                           <Eye size={14} />
                         </button>
@@ -1427,7 +1551,8 @@ export const LotManagement: React.FC = () => {
                               e.stopPropagation();
                               handleOpenEdit(l);
                             }}
-                            title="Editar lote" aria-label="Editar lote"
+                            title="Editar lote"
+                            aria-label="Editar lote"
                           >
                             <Edit3 size={14} />
                           </button>
@@ -1464,7 +1589,8 @@ export const LotManagement: React.FC = () => {
                               e.stopPropagation();
                               handleDelete(l.id);
                             }}
-                            title="Excluir lote" aria-label="Excluir lote"
+                            title="Excluir lote"
+                            aria-label="Excluir lote"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1522,17 +1648,27 @@ export const LotManagement: React.FC = () => {
                         <div className="card-perf-grid">
                           <div title="GMD médio dos animais do lote (última pesagem) contra a meta">
                             <span className="perf-label">GMD real</span>
-                            <strong>{gmdReal != null ? gmdReal.toFixed(2).replace('.', ',') : '---'}</strong>
+                            <strong>
+                              {gmdReal != null ? gmdReal.toFixed(2).replace('.', ',') : '---'}
+                            </strong>
                             <span className="perf-sub">
-                              {l.gmd_alvo ? `meta ${Number(l.gmd_alvo).toFixed(2).replace('.', ',')}` : 'sem meta'}
+                              {l.gmd_alvo
+                                ? `meta ${Number(l.gmd_alvo).toFixed(2).replace('.', ',')}`
+                                : 'sem meta'}
                             </span>
                           </div>
                           <div title="Dias desde o início do lote e dias até o fim previsto">
                             <span className="perf-label">Ciclo</span>
-                            <strong>{diasEmUso != null ? `${Math.max(diasEmUso, 0)}d` : '---'}</strong>
+                            <strong>
+                              {diasEmUso != null ? `${Math.max(diasEmUso, 0)}d` : '---'}
+                            </strong>
                             <span
                               className="perf-sub"
-                              style={diasRestantes != null && diasRestantes < 0 ? { color: '#ef4444' } : undefined}
+                              style={
+                                diasRestantes != null && diasRestantes < 0
+                                  ? { color: '#ef4444' }
+                                  : undefined
+                              }
                             >
                               {diasRestantes == null
                                 ? 'sem prazo'
@@ -1545,17 +1681,26 @@ export const LotManagement: React.FC = () => {
                             <span className="perf-label">Peso-alvo</span>
                             <strong>{l.peso_alvo ? `${Math.round(l.peso_alvo)} kg` : '---'}</strong>
                             <span className="perf-sub">
-                              {projecao ? `proj. ${projecao.split('-').reverse().slice(0, 2).join('/')}` : 'sem projeção'}
+                              {projecao
+                                ? `proj. ${projecao.split('-').reverse().slice(0, 2).join('/')}`
+                                : 'sem projeção'}
                             </span>
                           </div>
                         </div>
                       )}
 
                       {alertas.length > 0 && (
-                        <div className="card-alerts" title={alertas.map((a) => `• ${a.texto}`).join('\n')}>
+                        <div
+                          className="card-alerts"
+                          title={alertas.map((a) => `• ${a.texto}`).join('\n')}
+                        >
                           {alertas.slice(0, 2).map((a, i) => (
                             <span key={i} className={`lot-alert ${a.nivel}`}>
-                              {a.nivel === 'info' ? <AlertCircle size={11} /> : <AlertTriangle size={11} />}
+                              {a.nivel === 'info' ? (
+                                <AlertCircle size={11} />
+                              ) : (
+                                <AlertTriangle size={11} />
+                              )}
                               {a.texto}
                             </span>
                           ))}
