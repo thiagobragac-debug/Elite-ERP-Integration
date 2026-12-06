@@ -71,4 +71,48 @@ describe('buildPastureAlerts', () => {
     expect(alertas[0].itens.map((i) => i.nome)).toEqual(['A', 'B']);
     expect(alertas[0].itens[0].detalhe).toBe('12.0 / 10.0 UA');
   });
+
+  describe('manejo avançado', () => {
+    const seca = new Date(2026, 6, 15); // julho
+    const aguas = new Date(2026, 11, 15); // dezembro
+
+    it('acusa lotação acima da capacidade da seca sem ser superlotação', () => {
+      const pasto = { ...base, ua_alocada: 8, cabecas_alocadas: 8 }; // total 10 UA; seca 6 UA
+      expect(buildPastureAlerts([pasto], seca).map((a) => a.key)).toEqual(['acima-da-seca']);
+      expect(buildPastureAlerts([pasto], aguas)).toEqual([]);
+    });
+
+    it('não duplica: superlotação já cobre o excesso', () => {
+      const pasto = { ...base, ua_alocada: 12, cabecas_alocadas: 12 };
+      expect(buildPastureAlerts([pasto], seca).map((a) => a.key)).toEqual(['superlotacao']);
+    });
+
+    it('acusa degradação moderada/severa, mas não leve nem em reforma', () => {
+      expect(
+        buildPastureAlerts([{ ...base, nivel_degradacao: 3 }], aguas).map((a) => a.key)
+      ).toEqual(['degradacao']);
+      expect(buildPastureAlerts([{ ...base, nivel_degradacao: 2 }], aguas)).toEqual([]);
+      expect(
+        buildPastureAlerts([{ ...base, status: 'em_reforma', nivel_degradacao: 4 }], aguas)
+      ).toEqual([]);
+    });
+
+    it('acusa o dia de mover o gado e a véspera da troca, só com animais dentro', () => {
+      const rot = {
+        ...base,
+        sistema_pastejo: 'Rotacionado',
+        num_piquetes: 4,
+        dias_ocupacao: 3,
+        data_inicio_rotacao: '2026-12-12', // 15/12 é o dia 3: o gado entra hoje no piquete 2
+        cabecas_alocadas: 5,
+        ua_alocada: 2,
+      };
+      const alertas = buildPastureAlerts([rot], aguas);
+      expect(alertas.map((a) => a.key)).toEqual(['troca-piquete']);
+      expect(alertas[0].itens[0].detalhe).toMatch(/piquete 2\/4 hoje/);
+      const vespera = { ...rot, data_inicio_rotacao: '2026-12-13' }; // dia 2: última noite
+      expect(buildPastureAlerts([vespera], aguas)[0].itens[0].detalhe).toMatch(/troca amanhã/);
+      expect(buildPastureAlerts([{ ...rot, cabecas_alocadas: 0 }], aguas)).toEqual([]);
+    });
+  });
 });

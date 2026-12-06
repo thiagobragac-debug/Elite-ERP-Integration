@@ -1,0 +1,335 @@
+/**
+ * Regras puras de manejo de pastagem (sem React, sem banco): capacidade por forrageira e estação,
+ * calendário de rotação, escala de degradação, situação operacional, custo por ha e KML/polígono.
+ */
+import { PASTURE_STATUS, capacidadeTotalUA, normalizePastureStatus } from '../constants/livestock';
+
+const MS_DIA = 86_400_000;
+
+/** 'YYYY-MM-DD' (ou ISO) → meia-noite local; null se inválido. */
+function diaLocal(value: unknown): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
+  if (!m) {
+    return null;
+  }
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function meiaNoite(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+// ---------------------------------------------------------------------------
+// Capacidade por forrageira e estação
+// ---------------------------------------------------------------------------
+
+/** Lotação de referência (UA/ha) nas águas por forrageira. Valores de partida — o produtor ajusta no pasto. */
+export const CAPACIDADE_UA_HA_FORRAGEIRA: Record<string, number> = {
+  brachiaria: 1.5,
+  braquiaria: 1.5,
+  brizantha: 1.5,
+  marandu: 1.5,
+  humidicola: 1.2,
+  decumbens: 1.2,
+  mombaca: 3,
+  mombaça: 3,
+  tanzania: 3,
+  tanzânia: 3,
+  panicum: 3,
+  massai: 2.2,
+  tifton: 4,
+  cynodon: 4,
+  capim_elefante: 4,
+  elefante: 4,
+  andropogon: 1.2,
+};
+
+/** Fração da capacidade das águas que o pasto sustenta na seca (abr–set no Brasil Central). */
+export const FATOR_CAPACIDADE_SECA = 0.6;
+
+export type EstacaoPasto = 'aguas' | 'seca';
+
+/** Águas: outubro a março. Seca: abril a setembro. */
+export function estacaoDoAno(hoje: Date = new Date()): EstacaoPasto {
+  const mes = hoje.getMonth() + 1;
+  return mes >= 10 || mes <= 3 ? 'aguas' : 'seca';
+}
+
+function normalizaForrageira(tipo: unknown): string {
+  return String(tipo ?? '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z]+/g, '_')
+    .replace(/^_|_$/g, '');
+}
+
+/** Lotação sugerida (UA/ha) para a forrageira, ou null se não houver referência. */
+export function capacidadeSugeridaUaHa(tipoCapim: unknown): number | null {
+  const chave = normalizaForrageira(tipoCapim);
+  if (!chave) {
+    return null;
+  }
+  if (CAPACIDADE_UA_HA_FORRAGEIRA[chave] !== undefined) {
+    return CAPACIDADE_UA_HA_FORRAGEIRA[chave];
+  }
+  const parcial = Object.keys(CAPACIDADE_UA_HA_FORRAGEIRA).find((k) => chave.includes(k));
+  return parcial ? CAPACIDADE_UA_HA_FORRAGEIRA[parcial] : null;
+}
+
+/** Capacidade total (UA) do pasto na estação informada: nas águas = total; na seca = total × fator. */
+export function capacidadeNaEstacaoUA(
+  pasto: { area?: unknown; capacidade_ua?: unknown },
+  estacao: EstacaoPasto
+): number {
+  const total = capacidadeTotalUA(pasto.area, pasto.capacidade_ua);
+  return estacao === 'seca' ? total * FATOR_CAPACIDADE_SECA : total;
+}
+
+// ---------------------------------------------------------------------------
+// Calendário de rotação (piquetes)
+// ---------------------------------------------------------------------------
+
+export interface CalendarioRotacao {
+  /** Piquete ocupado hoje (1..N). */
+  piqueteAtual: number;
+  totalPiquetes: number;
+  /** Dias já ocupados no piquete atual (0 no dia da entrada). */
+  diaNoPiquete: number;
+  /** Dias até a troca para o próximo piquete (1 = última noite no piquete atual). */
+  diasParaTroca: number;
+  proximaTroca: Date;
+  /** Dias de ciclo completo (piquetes × dias de ocupação). */
+  cicloDias: number;
+  /** Descanso real de cada piquete = (N − 1) × ocupação. */
+  descansoPorPiqueteDias: number;
+}
+
+/**
+ * Calendário de um pasto rotacionado a partir da data de início da rotação (piquete 1 no dia 0).
+ * Retorna null se não for rotacionado, faltar dado ou a data de início estiver no futuro.
+ */
+export function calendarioRotacao(
+  pasto: {
+    sistema_pastejo?: unknown;
+    num_piquetes?: unknown;
+    dias_ocupacao?: unknown;
+    data_inicio_rotacao?: unknown;
+  },
+  hoje: Date = new Date()
+): CalendarioRotacao | null {
+  if (pasto.sistema_pastejo !== 'Rotacionado') {
+    return null;
+  }
+  const n = parseInt(String(pasto.num_piquetes ?? ''), 10);
+  const ocup = parseInt(String(pasto.dias_ocupacao ?? ''), 10);
+  const inicio = diaLocal(pasto.data_inicio_rotacao);
+  if (!(n >= 2) || !(ocup >= 1) || !inicio) {
+    return null;
+  }
+  const hoje0 = meiaNoite(hoje);
+  const decorridos = Math.round((hoje0.getTime() - inicio.getTime()) / MS_DIA);
+  if (decorridos < 0) {
+    return null;
+  }
+  const cicloDias = n * ocup;
+  const noCiclo = decorridos % cicloDias;
+  const piqueteAtual = Math.floor(noCiclo / ocup) + 1;
+  const diaNoPiquete = noCiclo % ocup;
+  const diasParaTroca = ocup - diaNoPiquete;
+  return {
+    piqueteAtual,
+    totalPiquetes: n,
+    diaNoPiquete,
+    diasParaTroca,
+    proximaTroca: new Date(hoje0.getTime() + diasParaTroca * MS_DIA),
+    cicloDias,
+    descansoPorPiqueteDias: (n - 1) * ocup,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Escala de degradação
+// ---------------------------------------------------------------------------
+
+export const DEGRADACAO_NIVEIS = [
+  { valor: 1, label: 'Sem sinais', cor: '#16a34a' },
+  { valor: 2, label: 'Leve', cor: '#ca8a04' },
+  { valor: 3, label: 'Moderada', cor: '#ea580c' },
+  { valor: 4, label: 'Severa', cor: '#dc2626' },
+] as const;
+
+export function degradacaoInfo(
+  nivel: unknown
+): { valor: number; label: string; cor: string } | null {
+  const n = Number(nivel);
+  return DEGRADACAO_NIVEIS.find((d) => d.valor === n) ?? null;
+}
+
+/** Degradação moderada ou severa pede intervenção (reforma, descanso, adubação). */
+export function degradacaoPedeIntervencao(nivel: unknown): boolean {
+  return Number(nivel) >= 3;
+}
+
+// ---------------------------------------------------------------------------
+// Situação operacional derivada (o que o pasto É, independente do status digitado)
+// ---------------------------------------------------------------------------
+
+export type SituacaoOperacional = 'reforma' | 'degradado' | 'em_uso' | 'descanso' | 'vazio';
+
+export const SITUACAO_LABEL: Record<SituacaoOperacional, string> = {
+  reforma: 'Em reforma',
+  degradado: 'Degradado',
+  em_uso: 'Em uso',
+  descanso: 'Em descanso',
+  vazio: 'Vago',
+};
+
+/**
+ * Deriva a situação a partir de fatos: reforma (status), degradação avaliada ≥ 3,
+ * animais dentro (em uso) e, sem animais, descanso (rotação/diferimento/descanso declarado) ou vago.
+ */
+export function situacaoOperacional(pasto: {
+  status?: unknown;
+  cabecas_alocadas?: unknown;
+  nivel_degradacao?: unknown;
+  sistema_pastejo?: unknown;
+}): SituacaoOperacional {
+  const status = normalizePastureStatus(String(pasto.status ?? ''));
+  if (status === PASTURE_STATUS.RENOVATION) {
+    return 'reforma';
+  }
+  if (degradacaoPedeIntervencao(pasto.nivel_degradacao) || status === PASTURE_STATUS.DEGRADED) {
+    return 'degradado';
+  }
+  if ((Number(pasto.cabecas_alocadas) || 0) > 0) {
+    return 'em_uso';
+  }
+  if (status === PASTURE_STATUS.RESTING || pasto.sistema_pastejo === 'Diferido') {
+    return 'descanso';
+  }
+  return 'vazio';
+}
+
+/** Situação derivada que contradiz o status gravado (ex.: gravado "descanso" mas com gado dentro). */
+export function statusInconsistente(
+  pasto: Parameters<typeof situacaoOperacional>[0]
+): string | null {
+  const status = normalizePastureStatus(String(pasto.status ?? ''));
+  const situacao = situacaoOperacional(pasto);
+  if (status === PASTURE_STATUS.RESTING && situacao === 'em_uso') {
+    return 'Marcado como descanso, mas há animais dentro';
+  }
+  if (status === PASTURE_STATUS.GRAZING && situacao === 'vazio') {
+    return 'Marcado como em pastejo, mas está vago';
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Custo por hectare / por UA
+// ---------------------------------------------------------------------------
+
+export interface CustoPasto {
+  /** R$/ha/ano de manutenção; null se não informado. */
+  manutencaoHaAno: number | null;
+  /** R$/ha de formação; null se não informado. */
+  formacaoHa: number | null;
+  /** R$/ano de manutenção do pasto inteiro; null sem área ou custo. */
+  manutencaoAno: number | null;
+  /** R$/UA/ano de manutenção sobre a UA alocada; null sem animais. */
+  manutencaoUaAno: number | null;
+}
+
+function numeroOuNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === '') {
+    return null;
+  }
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+export function custoDoPasto(pasto: {
+  area?: unknown;
+  ua_alocada?: unknown;
+  custo_formacao_ha?: unknown;
+  custo_manutencao_ha_ano?: unknown;
+}): CustoPasto {
+  const area = numeroOuNull(pasto.area);
+  const manHa = numeroOuNull(pasto.custo_manutencao_ha_ano);
+  const ua = numeroOuNull(pasto.ua_alocada);
+  const manutencaoAno = area && area > 0 && manHa !== null ? area * manHa : null;
+  return {
+    manutencaoHaAno: manHa,
+    formacaoHa: numeroOuNull(pasto.custo_formacao_ha),
+    manutencaoAno,
+    manutencaoUaAno: manutencaoAno !== null && ua && ua > 0 ? manutencaoAno / ua : null,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// KML / polígono
+// ---------------------------------------------------------------------------
+
+export type PontoLatLng = [number, number];
+
+/**
+ * Extrai o primeiro polígono de um KML (`<coordinates>` com "lng,lat[,alt]" separados por espaço).
+ * Remove o ponto de fechamento repetido. Retorna null se houver menos de 3 pontos válidos.
+ */
+export function parseKmlPoligono(kml: string): PontoLatLng[] | null {
+  const bloco = /<coordinates[^>]*>([\s\S]*?)<\/coordinates>/i.exec(kml ?? '');
+  if (!bloco) {
+    return null;
+  }
+  const pontos: PontoLatLng[] = [];
+  for (const trio of bloco[1].trim().split(/\s+/)) {
+    const [lngS, latS] = trio.split(',');
+    const lng = Number(lngS);
+    const lat = Number(latS);
+    if (
+      lngS === undefined ||
+      latS === undefined ||
+      !Number.isFinite(lat) ||
+      !Number.isFinite(lng) ||
+      Math.abs(lat) > 90 ||
+      Math.abs(lng) > 180
+    ) {
+      return null;
+    }
+    pontos.push([lat, lng]);
+  }
+  if (pontos.length > 1) {
+    const [a, b] = [pontos[0], pontos[pontos.length - 1]];
+    if (a[0] === b[0] && a[1] === b[1]) {
+      pontos.pop();
+    }
+  }
+  return pontos.length >= 3 ? pontos : null;
+}
+
+/** Área em hectares (projeção equiretangular local — erro desprezível para áreas de fazenda). */
+export function areaHectares(pontos: PontoLatLng[]): number {
+  if (pontos.length < 3) {
+    return 0;
+  }
+  const lat0 = pontos.reduce((s, p) => s + p[0], 0) / pontos.length;
+  const R = 6_371_008.8;
+  const kx = (Math.PI / 180) * R * Math.cos((lat0 * Math.PI) / 180);
+  const ky = (Math.PI / 180) * R;
+  let soma = 0;
+  for (let i = 0; i < pontos.length; i++) {
+    const [lat1, lng1] = pontos[i];
+    const [lat2, lng2] = pontos[(i + 1) % pontos.length];
+    soma += lng1 * kx * (lat2 * ky) - lng2 * kx * (lat1 * ky);
+  }
+  return Math.abs(soma) / 2 / 10_000;
+}
+
+/** Centro do polígono (média dos vértices) no formato "lat, lng" usado no campo Coordenadas. */
+export function centroideTexto(pontos: PontoLatLng[]): string {
+  const lat = pontos.reduce((s, p) => s + p[0], 0) / pontos.length;
+  const lng = pontos.reduce((s, p) => s + p[1], 0) / pontos.length;
+  return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+}

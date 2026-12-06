@@ -1,0 +1,164 @@
+import { describe, it, expect } from 'vitest';
+import {
+  areaHectares,
+  calendarioRotacao,
+  capacidadeNaEstacaoUA,
+  capacidadeSugeridaUaHa,
+  centroideTexto,
+  custoDoPasto,
+  degradacaoInfo,
+  degradacaoPedeIntervencao,
+  estacaoDoAno,
+  parseKmlPoligono,
+  situacaoOperacional,
+  statusInconsistente,
+} from './pastagem';
+
+const dia = (y: number, m: number, d: number) => new Date(y, m - 1, d);
+
+describe('estação e capacidade', () => {
+  it('águas de outubro a março, seca de abril a setembro', () => {
+    expect(estacaoDoAno(dia(2026, 10, 1))).toBe('aguas');
+    expect(estacaoDoAno(dia(2026, 3, 31))).toBe('aguas');
+    expect(estacaoDoAno(dia(2026, 4, 1))).toBe('seca');
+    expect(estacaoDoAno(dia(2026, 9, 30))).toBe('seca');
+  });
+
+  it('sugere lotação por forrageira, tolerando acento e variações', () => {
+    expect(capacidadeSugeridaUaHa('Brachiaria')).toBe(1.5);
+    expect(capacidadeSugeridaUaHa('Mombaça')).toBe(3);
+    expect(capacidadeSugeridaUaHa('Panicum maximum cv. Tanzânia')).toBe(3);
+    expect(capacidadeSugeridaUaHa('Capim Elefante')).toBe(4);
+    expect(capacidadeSugeridaUaHa('forrageira desconhecida')).toBeNull();
+    expect(capacidadeSugeridaUaHa('')).toBeNull();
+  });
+
+  it('reduz a capacidade na seca', () => {
+    const p = { area: 10, capacidade_ua: 2 };
+    expect(capacidadeNaEstacaoUA(p, 'aguas')).toBe(20);
+    expect(capacidadeNaEstacaoUA(p, 'seca')).toBeCloseTo(12);
+  });
+});
+
+describe('calendarioRotacao', () => {
+  const pasto = {
+    sistema_pastejo: 'Rotacionado',
+    num_piquetes: 4,
+    dias_ocupacao: 3,
+    data_inicio_rotacao: '2026-06-01',
+  };
+
+  it('no dia do início está no piquete 1, com troca em 3 dias', () => {
+    const c = calendarioRotacao(pasto, dia(2026, 6, 1))!;
+    expect(c.piqueteAtual).toBe(1);
+    expect(c.diaNoPiquete).toBe(0);
+    expect(c.diasParaTroca).toBe(3);
+    expect(c.cicloDias).toBe(12);
+    expect(c.descansoPorPiqueteDias).toBe(9);
+  });
+
+  it('avança de piquete e volta ao 1 depois do ciclo', () => {
+    expect(calendarioRotacao(pasto, dia(2026, 6, 4))!.piqueteAtual).toBe(2);
+    expect(calendarioRotacao(pasto, dia(2026, 6, 11))!.piqueteAtual).toBe(4);
+    expect(calendarioRotacao(pasto, dia(2026, 6, 13))!.piqueteAtual).toBe(1);
+  });
+
+  it('troca hoje quando completou os dias de ocupação', () => {
+    const c = calendarioRotacao(pasto, dia(2026, 6, 3))!;
+    expect(c.piqueteAtual).toBe(1);
+    expect(c.diasParaTroca).toBe(1);
+  });
+
+  it('retorna null sem dados, fora de rotação ou com início no futuro', () => {
+    expect(calendarioRotacao({ ...pasto, sistema_pastejo: 'Contínuo' })).toBeNull();
+    expect(calendarioRotacao({ ...pasto, num_piquetes: 1 })).toBeNull();
+    expect(calendarioRotacao({ ...pasto, data_inicio_rotacao: '' })).toBeNull();
+    expect(calendarioRotacao(pasto, dia(2026, 5, 1))).toBeNull();
+  });
+});
+
+describe('degradação e situação operacional', () => {
+  it('mapeia a escala 1-4 e pede intervenção a partir do nível 3', () => {
+    expect(degradacaoInfo(2)?.label).toBe('Leve');
+    expect(degradacaoInfo(9)).toBeNull();
+    expect(degradacaoInfo(null)).toBeNull();
+    expect(degradacaoPedeIntervencao(2)).toBe(false);
+    expect(degradacaoPedeIntervencao(3)).toBe(true);
+  });
+
+  it('deriva a situação dos fatos', () => {
+    expect(situacaoOperacional({ status: 'em_reforma', cabecas_alocadas: 0 })).toBe('reforma');
+    expect(situacaoOperacional({ status: 'grazing', nivel_degradacao: 3 })).toBe('degradado');
+    expect(situacaoOperacional({ status: 'degraded' })).toBe('degradado');
+    expect(situacaoOperacional({ status: 'resting', cabecas_alocadas: 4 })).toBe('em_uso');
+    expect(situacaoOperacional({ status: 'resting', cabecas_alocadas: 0 })).toBe('descanso');
+    expect(situacaoOperacional({ status: 'grazing', sistema_pastejo: 'Diferido' })).toBe(
+      'descanso'
+    );
+    expect(situacaoOperacional({ status: 'grazing', cabecas_alocadas: 0 })).toBe('vazio');
+  });
+
+  it('aponta status gravado que contradiz a realidade', () => {
+    expect(statusInconsistente({ status: 'resting', cabecas_alocadas: 2 })).toMatch(/descanso/);
+    expect(statusInconsistente({ status: 'grazing', cabecas_alocadas: 0 })).toMatch(/vago/);
+    expect(statusInconsistente({ status: 'grazing', cabecas_alocadas: 3 })).toBeNull();
+    expect(statusInconsistente({ status: 'resting', cabecas_alocadas: 0 })).toBeNull();
+  });
+});
+
+describe('custoDoPasto', () => {
+  it('calcula custo anual e por UA', () => {
+    const c = custoDoPasto({
+      area: 20,
+      ua_alocada: 40,
+      custo_manutencao_ha_ano: 150,
+      custo_formacao_ha: 2800,
+    });
+    expect(c.manutencaoAno).toBe(3000);
+    expect(c.manutencaoUaAno).toBe(75);
+    expect(c.formacaoHa).toBe(2800);
+  });
+
+  it('devolve null sem dados ou sem animais, e ignora negativos', () => {
+    expect(custoDoPasto({ area: 20 }).manutencaoAno).toBeNull();
+    expect(
+      custoDoPasto({ area: 20, ua_alocada: 0, custo_manutencao_ha_ano: 100 }).manutencaoUaAno
+    ).toBeNull();
+    expect(custoDoPasto({ area: 20, custo_manutencao_ha_ano: -5 }).manutencaoHaAno).toBeNull();
+  });
+});
+
+describe('KML / polígono', () => {
+  // ~ 0,01° × 0,01° na linha do equador ≈ 1113 m × 1113 m ≈ 123,9 ha
+  const kml = `<kml><Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>
+    0,0,0 0.01,0,0 0.01,0.01,0 0,0.01,0 0,0,0
+  </coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>`;
+
+  it('lê o polígono e remove o ponto de fechamento', () => {
+    const pts = parseKmlPoligono(kml)!;
+    expect(pts).toHaveLength(4);
+    expect(pts[1]).toEqual([0, 0.01]);
+  });
+
+  it('calcula a área em hectares', () => {
+    expect(areaHectares(parseKmlPoligono(kml)!)).toBeCloseTo(123.9, 0);
+  });
+
+  it('rejeita KML sem coordenadas, com poucos pontos ou fora da faixa', () => {
+    expect(parseKmlPoligono('<kml></kml>')).toBeNull();
+    expect(parseKmlPoligono('<coordinates>0,0 1,1</coordinates>')).toBeNull();
+    expect(parseKmlPoligono('<coordinates>0,95 1,1 2,2</coordinates>')).toBeNull();
+    expect(parseKmlPoligono('<coordinates>a,b c,d e,f</coordinates>')).toBeNull();
+  });
+
+  it('formata o centro como "lat, lng"', () => {
+    expect(
+      centroideTexto([
+        [0, 0],
+        [0, 2],
+        [2, 2],
+        [2, 0],
+      ])
+    ).toBe('1.000000, 1.000000');
+  });
+});

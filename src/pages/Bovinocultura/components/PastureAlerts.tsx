@@ -9,6 +9,13 @@ import {
   diasDesdeData,
   normalizePastureStatus,
 } from '../../../constants/livestock';
+import {
+  calendarioRotacao,
+  capacidadeNaEstacaoUA,
+  degradacaoInfo,
+  degradacaoPedeIntervencao,
+  estacaoDoAno,
+} from '../../../utils/pastagem';
 
 export interface PastureAlert {
   key: string;
@@ -22,7 +29,11 @@ const CARENCIA_LIBERA_EM_DIAS = 3;
  * Alertas operacionais derivados dos pastos já carregados (sem consulta extra):
  * superlotação, carência terminando, adubação vencida e pasto em descanso/reforma com animais.
  */
-export function buildPastureAlerts(pastures: any[]): PastureAlert[] {
+export function buildPastureAlerts(pastures: any[], hoje: Date = new Date()): PastureAlert[] {
+  const estacao = estacaoDoAno(hoje);
+  const acimaDaSeca: PastureAlert['itens'] = [];
+  const degradados: PastureAlert['itens'] = [];
+  const trocaPiquete: PastureAlert['itens'] = [];
   const superlotados: PastureAlert['itens'] = [];
   const carenciaFim: PastureAlert['itens'] = [];
   const adubacao: PastureAlert['itens'] = [];
@@ -38,6 +49,33 @@ export function buildPastureAlerts(pastures: any[]): PastureAlert[] {
     const maxUa = capacidadeTotalUA(p.area, p.capacidade_ua);
     if (maxUa > 0 && (ua / maxUa) * 100 > PRESSAO_LIMITE_PCT) {
       superlotados.push({ ...base, detalhe: `${ua.toFixed(1)} / ${maxUa.toFixed(1)} UA` });
+    }
+
+    const maxSeca = capacidadeNaEstacaoUA(p, 'seca');
+    const superlotado = maxUa > 0 && (ua / maxUa) * 100 > PRESSAO_LIMITE_PCT;
+    if (estacao === 'seca' && !superlotado && maxSeca > 0 && ua > maxSeca) {
+      acimaDaSeca.push({
+        ...base,
+        detalhe: `${ua.toFixed(1)} UA para ${maxSeca.toFixed(1)} UA sustentáveis na seca`,
+      });
+    }
+
+    if (degradacaoPedeIntervencao(p.nivel_degradacao) && status !== PASTURE_STATUS.RENOVATION) {
+      degradados.push({
+        ...base,
+        detalhe: `degradação ${degradacaoInfo(p.nivel_degradacao)?.label.toLowerCase()}`,
+      });
+    }
+
+    const rot = calendarioRotacao(p, hoje);
+    if (rot && cabecas > 0 && (rot.diaNoPiquete === 0 || rot.diasParaTroca === 1)) {
+      trocaPiquete.push({
+        ...base,
+        detalhe:
+          rot.diaNoPiquete === 0
+            ? `mover o gado para o piquete ${rot.piqueteAtual}/${rot.totalPiquetes} hoje`
+            : `troca amanhã (piquete ${rot.piqueteAtual}/${rot.totalPiquetes})`,
+      });
     }
 
     const carencia = carenciaDoPasto(p);
@@ -60,7 +98,10 @@ export function buildPastureAlerts(pastures: any[]): PastureAlert[] {
 
   const alertas: PastureAlert[] = [
     { key: 'superlotacao', titulo: 'Superlotação', itens: superlotados },
+    { key: 'acima-da-seca', titulo: 'Acima da capacidade da seca', itens: acimaDaSeca },
     { key: 'reforma-com-gado', titulo: 'Em reforma com animais', itens: reformaComGado },
+    { key: 'troca-piquete', titulo: 'Troca de piquete', itens: trocaPiquete },
+    { key: 'degradacao', titulo: 'Degradação a tratar', itens: degradados },
     { key: 'descanso-com-gado', titulo: 'Em descanso com animais', itens: descansoComGado },
     { key: 'carencia-fim', titulo: 'Carência terminando', itens: carenciaFim },
     { key: 'adubacao', titulo: 'Adubação vencida', itens: adubacao },

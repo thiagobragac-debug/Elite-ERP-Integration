@@ -31,6 +31,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { PastureAlerts } from './components/PastureAlerts';
+import { PastureDetalhesManejo } from './components/PastureDetalhesManejo';
 import { PastureFilterModal } from './components/PastureFilterModal';
 import { PastureForm } from '../../components/Forms/PastureForm';
 import { PastureManejoForm } from '../../components/Forms/PastureManejoForm';
@@ -476,6 +477,14 @@ const PastureManagement: React.FC = () => {
       dias_descanso: data.dias_descanso ? parseInt(data.dias_descanso) : null,
       // Campo condicional — Diferido
       data_diferimento: data.data_diferimento || null,
+      // Manejo avançado (colunas da migration 20261206200000)
+      data_inicio_rotacao: data.data_inicio_rotacao || null,
+      nivel_degradacao: data.nivel_degradacao ? parseInt(data.nivel_degradacao) : null,
+      custo_formacao_ha: data.custo_formacao_ha ? parseFloat(data.custo_formacao_ha) : null,
+      custo_manutencao_ha_ano: data.custo_manutencao_ha_ano
+        ? parseFloat(data.custo_manutencao_ha_ano)
+        : null,
+      poligono: Array.isArray(data.poligono) && data.poligono.length >= 3 ? data.poligono : null,
       fazenda_id: data.fazenda_id || activeFarmId,
       tenant_id: activeTenantId,
       especie_id: 'bovino',
@@ -1275,6 +1284,7 @@ const PastureManagement: React.FC = () => {
                             </div>
                           ) : null;
                         })()}
+                        <PastureDetalhesManejo pasto={p} />
                       </div>
 
                       <div className="card-occupation-section">

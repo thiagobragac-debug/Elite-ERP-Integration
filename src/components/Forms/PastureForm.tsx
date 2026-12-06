@@ -31,6 +31,15 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { DateInput } from '../../components/Form/DateInput';
+import {
+  DEGRADACAO_NIVEIS,
+  FATOR_CAPACIDADE_SECA,
+  areaHectares,
+  calendarioRotacao,
+  capacidadeSugeridaUaHa,
+  centroideTexto,
+  parseKmlPoligono,
+} from '../../utils/pastagem';
 import toast from 'react-hot-toast';
 import {
   FORRAGEIRAS_OPTIONS,
@@ -106,6 +115,12 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     dias_descanso: '',
     // Campo condicional — Diferido
     data_diferimento: '',
+    // Manejo avançado
+    data_inicio_rotacao: '',
+    nivel_degradacao: '',
+    custo_formacao_ha: '',
+    custo_manutencao_ha_ano: '',
+    poligono: null as [number, number][] | null,
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -179,6 +194,11 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       dias_ocupacao: initialData.dias_ocupacao?.toString() || '',
       dias_descanso: initialData.dias_descanso?.toString() || '',
       data_diferimento: initialData.data_diferimento || '',
+      data_inicio_rotacao: initialData.data_inicio_rotacao || '',
+      nivel_degradacao: initialData.nivel_degradacao?.toString() || '',
+      custo_formacao_ha: initialData.custo_formacao_ha?.toString() || '',
+      custo_manutencao_ha_ano: initialData.custo_manutencao_ha_ano?.toString() || '',
+      poligono: Array.isArray(initialData.poligono) ? initialData.poligono : null,
     });
   }, [isOpen, initialData]);
 
@@ -187,6 +207,51 @@ export const PastureForm: React.FC<PastureFormProps> = ({
   const capNum = parseFloat(formData.capacidade_ua) || 0;
 
   const totalCapacity = areaNum > 0 && capNum > 0 ? (areaNum * capNum).toFixed(1) : null;
+
+  // Lotação sugerida para a forrageira e importação de KML
+  const capacidadeSugerida = capacidadeSugeridaUaHa(formData.tipo_capim);
+  const calendarioPreview = React.useMemo(
+    () =>
+      calendarioRotacao({
+        sistema_pastejo: formData.sistema_pastejo,
+        num_piquetes: formData.num_piquetes,
+        dias_ocupacao: formData.dias_ocupacao,
+        data_inicio_rotacao: formData.data_inicio_rotacao,
+      }),
+    [
+      formData.sistema_pastejo,
+      formData.num_piquetes,
+      formData.dias_ocupacao,
+      formData.data_inicio_rotacao,
+    ]
+  );
+
+  const handleKmlFile = async (file: File | undefined) => {
+    if (!file) {
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Arquivo KML muito grande (máximo 5 MB).');
+      return;
+    }
+    const pontos = parseKmlPoligono(await file.text());
+    if (!pontos) {
+      toast.error('Não encontrei um polígono válido (mínimo 3 pontos) neste KML.');
+      return;
+    }
+    const ha = areaHectares(pontos);
+    setFormData({
+      ...formData,
+      poligono: pontos,
+      coordenadas: centroideTexto(pontos),
+      area: formData.area ? formData.area : ha.toFixed(2),
+    });
+    toast.success(
+      `Polígono importado: ${pontos.length} pontos, ${ha.toFixed(2)} ha.${
+        formData.area ? ' A área informada foi mantida.' : ' Área preenchida pelo polígono.'
+      }`
+    );
+  };
 
   // Dias desde a última fertilização
   const daysSinceFertilization = React.useMemo(() => {
@@ -321,6 +386,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       num_piquetes: isRotacionado ? formData.num_piquetes : '',
       dias_ocupacao: isRotacionado ? formData.dias_ocupacao : '',
       data_diferimento: isDiferido ? formData.data_diferimento : '',
+      data_inicio_rotacao: isRotacionado ? formData.data_inicio_rotacao : '',
     };
 
     setLoading(true);
@@ -446,6 +512,29 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               onChange={(e) => setFormData({ ...formData, capacidade_ua: e.target.value })}
               required
             />
+            {capacidadeSugerida !== null &&
+              String(capacidadeSugerida) !== formData.capacidade_ua && (
+                <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                  Referência para {formData.tipo_capim}: {capacidadeSugerida} UA/ha nas águas (≈{' '}
+                  {(capacidadeSugerida * FATOR_CAPACIDADE_SECA).toFixed(1)} na seca).{' '}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFormData({ ...formData, capacidade_ua: String(capacidadeSugerida) })
+                    }
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: 'hsl(var(--brand))',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Usar
+                  </button>
+                </p>
+              )}
           </div>
 
           {/* Coordenadas com validação */}
@@ -489,6 +578,87 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 <CheckCircle size={12} /> Coordenadas válidas
               </p>
             )}
+          </div>
+
+          {/* Polígono (KML) */}
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <MapPin size={14} /> Contorno (arquivo KML)
+            </label>
+            <input
+              className="tauze-input"
+              type="file"
+              accept=".kml,application/vnd.google-earth.kml+xml"
+              onChange={(e) => {
+                handleKmlFile(e.target.files?.[0]);
+                e.target.value = '';
+              }}
+            />
+            {formData.poligono && (
+              <p style={{ margin: '4px 0 0', fontSize: 11, color: '#10b981' }}>
+                <CheckCircle size={12} /> Polígono com {formData.poligono.length} pontos ({' '}
+                {areaHectares(formData.poligono).toFixed(2)} ha){' '}
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, poligono: null })}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    padding: 0,
+                    color: '#ef4444',
+                    cursor: 'pointer',
+                  }}
+                >
+                  Remover
+                </button>
+              </p>
+            )}
+          </div>
+
+          {/* Degradação */}
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Activity size={14} /> Degradação da Pastagem
+            </label>
+            <SearchableSelect
+              value={formData.nivel_degradacao}
+              onChange={(val: any) => setFormData({ ...formData, nivel_degradacao: val })}
+              options={[
+                { value: '', label: 'Não avaliada' },
+                ...DEGRADACAO_NIVEIS.map((d) => ({
+                  value: String(d.valor),
+                  label: `${d.valor} — ${d.label}`,
+                })),
+              ]}
+            />
+          </div>
+
+          {/* Custos */}
+          <div className="tauze-field-group">
+            <label className="tauze-label">Custo de Formação (R$/ha)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="0.00"
+              value={formData.custo_formacao_ha}
+              onChange={(e) => setFormData({ ...formData, custo_formacao_ha: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Custo de Manutenção (R$/ha/ano)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="0.00"
+              value={formData.custo_manutencao_ha_ano}
+              onChange={(e) =>
+                setFormData({ ...formData, custo_manutencao_ha_ano: e.target.value })
+              }
+            />
           </div>
         </div>
       </section>
@@ -675,6 +845,25 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                     <Info size={11} /> (Nº piquetes - 1) × dias de ocupação
                   </p>
                 )}
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Calendar size={14} /> Início da Rotação (piquete 1)
+                </label>
+                <DateInput
+                  className="tauze-input"
+                  type="date"
+                  value={formData.data_inicio_rotacao}
+                  onChange={(e: any) =>
+                    setFormData({ ...formData, data_inicio_rotacao: e.target.value })
+                  }
+                />
+                <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                  {calendarioPreview
+                    ? `Hoje: piquete ${calendarioPreview.piqueteAtual} de ${calendarioPreview.totalPiquetes}; troca em ${calendarioPreview.diasParaTroca} dia(s).`
+                    : 'Informe a data em que o gado entrou no piquete 1 para ver o calendário.'}
+                </p>
               </div>
             </>
           )}
