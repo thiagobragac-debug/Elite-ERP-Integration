@@ -31,6 +31,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usePermissions } from '../../hooks/usePermissions';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { pesoVivoParaArrobas } from '../../constants/livestock';
 import { DateInput } from '../../components/Form/DateInput';
@@ -243,6 +244,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   initialData,
 }) => {
   const { activeFarmId, activeTenantId } = useFarmFilter();
+  const { can } = usePermissions();
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
 
@@ -580,6 +582,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     );
   // Só oferece cadastrar quando o nome é novo e o documento (se houver) é válido.
   const podeCadastrarComprador =
+    can('comercial', 'write') &&
     !isEdit &&
     !compradorConhecido &&
     nomeNorm.length >= 3 &&

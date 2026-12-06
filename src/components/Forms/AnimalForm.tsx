@@ -93,7 +93,7 @@ const getInitialForm = (tenantSettings?: any) => ({
   fazenda_id: '',
   lote_id: '',
   pasto_id: '',
-  status: 'Ativo',
+  status: 'ATIVO',
   peso_inicial: '',
   pelagem: '',
   origem: 'Nascido',
@@ -247,7 +247,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         fazenda_id: initialData.fazenda_id || '',
         lote_id: initialData.lote_id || '',
         pasto_id: initialData.pasto_id || '',
-        status: initialData.status || 'Ativo',
+        status: initialData.status || 'ATIVO',
         peso_inicial: initialData.peso_inicial
           ? initialData.peso_inicial.toString().replace(/[^\d.-]/g, '')
           : '',
@@ -476,7 +476,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       .select('id, nome')
       .eq('tenant_id', activeTenantId)
       .eq('is_supplier', true)
-      .eq('status', 'Ativo')
+      .eq('status', 'ATIVO')
       .order('nome');
     if (data) {
       setFornecedores(data);
