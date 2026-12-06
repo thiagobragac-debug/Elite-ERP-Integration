@@ -38,7 +38,8 @@ import {
   ANIMAL_STATUS_ATIVO,
   PASTURE_STATUS,
   normalizePastureStatus,
-  CARENCIA_QUIMICA_DIAS,
+  carenciaDoPasto,
+  pressaoNivel,
   CAPACIDADE_UA_HA_PADRAO,
   CAPACIDADE_UA_HA_PADRAO_TXT,
   uaFromPeso,
@@ -82,6 +83,7 @@ interface PastoOption {
   capacidade_ua?: number;
   status?: string;
   data_ultima_fertilizacao?: string | null;
+  carencia_ate?: string | null;
   _currentUa: number;
   _maxUa: number;
   _cabecas: number; // nº de animais já alocados
@@ -229,8 +231,9 @@ function CapacityBarUa({
   const beforePct = Math.min((current / max) * 100, 100);
   // totalPct NÃO é limitado a 100 (decide "Superlotação"); só a barra é limitada abaixo.
   const totalPct = ((current + adding) / max) * 100;
-  const color = totalPct > 100 ? '#ef4444' : totalPct > 85 ? '#f59e0b' : '#10b981';
-  const label = totalPct > 100 ? 'Superlotação!' : totalPct > 85 ? 'Quase no limite' : 'Capacidade OK';
+  const { nivel } = pressaoNivel(totalPct);
+  const color = nivel === 'superlotada' ? '#ef4444' : nivel === 'atencao' ? '#f59e0b' : '#10b981';
+  const label = nivel === 'superlotada' ? 'Superlotação!' : nivel === 'atencao' ? 'Quase no limite' : 'Capacidade OK';
 
   return (
     <div style={{ padding: '14px 16px', background: 'hsl(var(--bg-main))', borderRadius: '12px', border: '1px solid hsl(var(--border))' }}>
@@ -298,7 +301,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
       const { data: pastosData, error } = await applyFarmFilter(
         supabase
           .from('pastos')
-          .select('id, nome, area, capacidade_ua, status, data_ultima_fertilizacao').eq('tenant_id', activeTenantId)
+          .select('*').eq('tenant_id', activeTenantId)
           .is('deleted_at', null)
           .order('nome')
       );
@@ -398,17 +401,13 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
     }
 
     // Bloqueio: carência química
-    if (pasto.data_ultima_fertilizacao) {
-      const diasDesdeFert = Math.floor(
-        (Date.now() - new Date(pasto.data_ultima_fertilizacao).getTime()) / (1000 * 60 * 60 * 24)
+    const carencia = carenciaDoPasto(pasto);
+    if (carencia.ativa) {
+      setDestBloqueio('carencia');
+      setDestBloqueioMsg(
+        `Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação.`
       );
-      if (diasDesdeFert >= 0 && diasDesdeFert < CARENCIA_QUIMICA_DIAS) {
-        setDestBloqueio('carencia');
-        setDestBloqueioMsg(
-          `Pasto em carência química (${diasDesdeFert} dia${diasDesdeFert !== 1 ? 's' : ''} desde a última fertilização). Aguardar ${CARENCIA_QUIMICA_DIAS - diasDesdeFert} dia(s) para liberação.`
-        );
-        return;
-      }
+      return;
     }
 
     setDestBloqueio(null);

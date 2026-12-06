@@ -12,7 +12,10 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { logAudit } from '../../utils/audit';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
-import { ANIMAL_STATUS_ATIVO, PASTURE_STATUS } from '../../constants/livestock';
+import { ANIMAL_STATUS_ATIVO, PASTURE_STATUS, CARENCIA_PRODUTO_MAX_DIAS } from '../../constants/livestock';
+
+/** Tipos de manejo que usam produto químico com carência de bula (dias informados pelo usuário). */
+const TIPOS_COM_CARENCIA_PRODUTO = ['Herbicida', 'Defensivo'];
 
 interface PastureManejoFormProps {
   isOpen: boolean;
@@ -39,6 +42,7 @@ const emptyForm = (pastoId = '') => ({
   tipo_manejo: 'Adubação',
   data_manejo: todayIso(),
   novo_status: '' as NovoStatus,
+  carencia_dias: '',
   observacoes: '',
 });
 
@@ -80,7 +84,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
     const { data, error } = await applyFarmFilter(
       supabase
         .from('pastos')
-        .select('id, nome, status, data_ultima_fertilizacao')
+        .select('*')
         .eq('tenant_id', activeTenantId)
         .is('deleted_at', null)
         .order('nome')
@@ -113,6 +117,12 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
       toast.error('A data da intervenção não pode ser futura.');
       return;
     }
+    const comCarenciaProduto = TIPOS_COM_CARENCIA_PRODUTO.includes(formData.tipo_manejo);
+    const carenciaDias = parseInt(String(formData.carencia_dias), 10);
+    if (comCarenciaProduto && !(carenciaDias >= 1 && carenciaDias <= CARENCIA_PRODUTO_MAX_DIAS)) {
+      toast.error(`Informe a carência do produto em dias, conforme a bula (1 a ${CARENCIA_PRODUTO_MAX_DIAS}).`);
+      return;
+    }
     if (emReforma && formData.novo_status) {
       // Em reforma o status é controlado pelo fluxo de Reforma; não pode ser trocado aqui.
       toast.error('Este pasto está em reforma. Conclua a reforma para alterar o status.');
@@ -133,7 +143,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
         if (count && count > 0) {
           const ok = await confirm({
             title: `Pasto "${selectedPasture.nome}" tem animais`,
-            description: `Há ${count} animal(is) alocado(s) neste pasto. Marcá-lo como ${STATUS_LABEL[formData.novo_status]} sem remanejá-los deixa a lotação inconsistente. Confirmar mesmo assim?`,
+            description: `Há ${count} ${count === 1 ? 'animal alocado' : 'animais alocados'} neste pasto. Marcá-lo como ${STATUS_LABEL[formData.novo_status]} sem remanejá-los deixa a lotação inconsistente. Confirmar mesmo assim?`,
             confirmText: 'Confirmar mesmo assim',
             cancelText: 'Voltar',
             variant: 'warning',
@@ -153,6 +163,17 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
         const atual: string | null = selectedPasture.data_ultima_fertilizacao;
         if (!atual || formData.data_manejo >= atual) {
           update.data_ultima_fertilizacao = formData.data_manejo;
+        }
+      }
+      // Carência do produto (herbicida/defensivo): fim = data da aplicação + dias da bula.
+      // Nunca encurta uma carência que já termina mais tarde.
+      if (comCarenciaProduto) {
+        const [y, m, d] = formData.data_manejo.split('-').map(Number);
+        const fim = new Date(y, m - 1, d + carenciaDias);
+        const fimIso = `${fim.getFullYear()}-${String(fim.getMonth() + 1).padStart(2, '0')}-${String(fim.getDate()).padStart(2, '0')}`;
+        const atualFim: string | null = selectedPasture.carencia_ate ?? null;
+        if (!atualFim || fimIso > atualFim) {
+          update.carencia_ate = fimIso;
         }
       }
 
@@ -182,6 +203,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
             ...(formData.novo_status ? { status: formData.novo_status } : {}),
             tipo_manejo: formData.tipo_manejo,
             data_manejo: formData.data_manejo,
+            ...(comCarenciaProduto ? { carencia_dias: carenciaDias, carencia_ate: update.carencia_ate ?? selectedPasture.carencia_ate } : {}),
             observacoes: formData.observacoes,
           },
         });
@@ -254,9 +276,30 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
                 { value: `Calagem`, label: `Calagem` },
                 { value: `Roçada`, label: `Roçada` },
                 { value: `Herbicida`, label: `Herbicida` },
+                { value: `Defensivo`, label: `Defensivo (inseticida/fungicida)` },
               ]}
             />
           </div>
+
+          {TIPOS_COM_CARENCIA_PRODUTO.includes(formData.tipo_manejo) && (
+            <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+              <label className="tauze-label">
+                <Lock size={14} /> Carência do produto (dias) <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={CARENCIA_PRODUTO_MAX_DIAS}
+                className="tauze-input"
+                placeholder="Conforme a bula do produto (ex.: 14)"
+                value={formData.carencia_dias}
+                onChange={(e) => setFormData({ ...formData, carencia_dias: e.target.value })}
+              />
+              <p style={{ margin: '6px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                O pasto fica bloqueado para entrada de animais até o fim da carência (data da aplicação + dias).
+              </p>
+            </div>
+          )}
 
           <div className="tauze-field-group">
             <label className="tauze-label">

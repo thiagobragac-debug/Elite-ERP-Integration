@@ -32,7 +32,8 @@ import { DateInput } from '../../components/Form/DateInput';
 import {
   MOTIVOS_REMANEJAMENTO,
   ANIMAL_STATUS_ATIVO,
-  CARENCIA_QUIMICA_DIAS,
+  carenciaDoPasto,
+  pressaoNivel,
   PASTURE_STATUS,
   normalizePastureStatus,
   CAPACIDADE_UA_HA_PADRAO,
@@ -188,8 +189,8 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
   // Só a largura das barras é limitada.
   const pct = cap.max > 0 ? (total / cap.max) * 100 : 0;
   const beforePct = cap.max > 0 ? Math.min((cap.current / cap.max) * 100, 100) : 0;
-  const color = pct > 100 ? '#ef4444' : pct > 85 ? '#f59e0b' : '#10b981';
-  const status = pct > 100 ? 'Superlotação!' : pct > 85 ? 'Pressão Alta' : pct > 50 ? 'Pressão Moderada' : 'Pressão Ideal';
+  const { nivel, label: status } = pressaoNivel(pct);
+  const color = nivel === 'superlotada' ? '#ef4444' : nivel === 'atencao' ? '#f59e0b' : '#10b981';
 
   return (
     <div style={{ padding: '14px 16px', background: 'hsl(var(--bg-main))', borderRadius: '12px', border: '1px solid hsl(var(--border))' }}>
@@ -331,7 +332,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   // ── Fetchers ─────────────────────────────────────────────────────────────
   const fetchPastures = useCallback(async () => {
     const { data, error } = await applyFarmFilter(
-      supabase.from('pastos').select('id, nome, area, capacidade_ua, status, data_ultima_fertilizacao').eq('tenant_id', activeTenantId).is('deleted_at', null).order('nome')
+      supabase.from('pastos').select('*').eq('tenant_id', activeTenantId).is('deleted_at', null).order('nome')
     );
     if (error) console.error('[PastureRelocateForm] fetchPastures error:', error);
     if (data) setPastures(data);
@@ -387,15 +388,11 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     }
 
     // Bloqueio de carência química
-    if (pasture.data_ultima_fertilizacao) {
-      const diasDesdeFert = Math.floor(
-        (Date.now() - new Date(pasture.data_ultima_fertilizacao).getTime()) / (1000 * 60 * 60 * 24)
-      );
-      if (diasDesdeFert >= 0 && diasDesdeFert < CARENCIA_QUIMICA_DIAS) {
-        setDestBloqueio('carencia');
-        setDestBloqueioMsg(`Pasto em carência química (${diasDesdeFert} dias desde última fertilização). Aguardar ${CARENCIA_QUIMICA_DIAS - diasDesdeFert} dia(s) para liberação segura.`);
-        return;
-      }
+    const carencia = carenciaDoPasto(pasture);
+    if (carencia.ativa) {
+      setDestBloqueio('carencia');
+      setDestBloqueioMsg(`Pasto em carência química (${carencia.origem}). Aguardar ${carencia.diasRestantes} dia(s) para liberação segura.`);
+      return;
     }
 
     setDestBloqueio(null);

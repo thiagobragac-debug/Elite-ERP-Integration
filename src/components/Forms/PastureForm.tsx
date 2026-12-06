@@ -45,12 +45,21 @@ import {
   CARENCIA_QUIMICA_DIAS,
   CARENCIA_ATENCAO_DIAS,
   CAPACIDADE_UA_HA_PADRAO,
+  pressaoNivel,
 } from '../../constants/livestock';
 
 // ---------------------------------------------------------------------------
 // Regex de validação de coordenadas  Ex: -15.7801, -47.9292
 // ---------------------------------------------------------------------------
 const COORDS_REGEX = /^-?\d{1,3}(\.\d+)?,\s*-?\d{1,3}(\.\d+)?$/;
+
+/** Formato válido E dentro dos limites geográficos (lat −90..90, long −180..180). */
+const coordenadasValidas = (value: string): boolean => {
+  const v = value.trim();
+  if (!COORDS_REGEX.test(v)) return false;
+  const [lat, lng] = v.split(',').map((n) => parseFloat(n));
+  return Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+};
 
 interface PastureFormProps {
   isOpen: boolean;
@@ -202,6 +211,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     return ((lotacaoNum / cap) * 100).toFixed(0);
   }, [initialData, totalCapacity]);
 
+  const pressaoNv = pressaoPastejo !== null ? pressaoNivel(parseInt(pressaoPastejo)).nivel : null;
+
   // Condições que recomendam status não-pastejo
   const needsAttention =
     formData.plantas_daninhas === 'Alta Infestação' ||
@@ -212,8 +223,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
   // ── Validação de coordenadas ─────────────────────────────────────────────
   const handleCoordsChange = (value: string) => {
     setFormData({ ...formData, coordenadas: value });
-    if (value && !COORDS_REGEX.test(value.trim())) {
-      setCoordsError('Formato inválido. Use: -15.7801, -47.9292');
+    if (value && !coordenadasValidas(value)) {
+      setCoordsError('Coordenada inválida. Use "latitude, longitude" (lat até ±90, long até ±180). Ex: -15.7801, -47.9292');
     } else {
       setCoordsError('');
     }
@@ -224,22 +235,50 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     e.preventDefault();
 
     const pastureSchema = z.object({
-      nome: z.string().min(3, "O nome do pasto é obrigatório e deve ter no mínimo 3 letras"),
+      nome: z.string().trim().min(2, "O nome do pasto é obrigatório (mínimo 2 caracteres)"),
       area: z.coerce.number().min(0.01, "A área do pasto deve ser maior que zero"),
       capacidade_ua: z.coerce.number().min(0.1, "A capacidade deve ser de pelo menos 0,1 UA/ha"),
+      tipo_capim: z.string().trim().min(2, "Informe a forrageira / capim do pasto"),
     });
 
     try {
       pastureSchema.parse({
         nome: formData.nome,
         area: formData.area,
-        capacidade_ua: formData.capacidade_ua
+        capacidade_ua: formData.capacidade_ua,
+        tipo_capim: formData.tipo_capim ?? '',
       });
     } catch (err) {
       if (err instanceof z.ZodError) {
         showValidationAlert(err);
         return;
       }
+    }
+
+    if (formData.coordenadas && !coordenadasValidas(formData.coordenadas)) {
+      toast.error('Coordenadas inválidas: latitude até ±90 e longitude até ±180 (ex.: -15.7801, -47.9292).');
+      return;
+    }
+
+    // Nome duplicado na mesma fazenda (ignorando maiúsculas e o próprio registro em edição)
+    try {
+      const nomeBusca = formData.nome.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
+      const fazendaAlvo = formData.fazenda_id || activeFarmId || '';
+      let dupQuery = supabase
+        .from('pastos')
+        .select('id')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .ilike('nome', nomeBusca)
+        .limit(5);
+      if (fazendaAlvo) dupQuery = dupQuery.eq('fazenda_id', fazendaAlvo);
+      const { data: dups } = await dupQuery;
+      if ((dups || []).some((d: any) => d.id !== initialData?.id)) {
+        toast.error(`Já existe um pasto chamado "${formData.nome.trim()}" nesta fazenda. Use outro nome.`);
+        return;
+      }
+    } catch {
+      // checagem de duplicidade é auxiliar: se a consulta falhar, o servidor segue valendo
     }
 
     // O que aparece na tela é o que grava: o descanso calculado vale quando o
@@ -773,8 +812,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               <div style={{
                 padding: '12px 14px', background: 'hsl(var(--bg-card))',
                 borderRadius: 10, border: `1px solid ${
-                  parseInt(pressaoPastejo) > 100 ? '#fecaca' :
-                  parseInt(pressaoPastejo) > 80 ? '#fde68a' : 'hsl(var(--border))'
+                  pressaoNv === 'superlotada' ? '#fecaca' :
+                  pressaoNv === 'atencao' ? '#fde68a' : 'hsl(var(--border))'
                 }`,
               }}>
                 <p style={{ margin: 0, fontSize: 10, color: 'hsl(var(--text-muted))', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
@@ -782,14 +821,15 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 </p>
                 <p style={{
                   margin: '4px 0 0', fontSize: 22, fontWeight: 900,
-                  color: parseInt(pressaoPastejo) > 100 ? '#dc2626' :
-                         parseInt(pressaoPastejo) > 80 ? '#d97706' : '#10b981',
+                  color: pressaoNv === 'superlotada' ? '#dc2626' :
+                         pressaoNv === 'atencao' ? '#d97706' : '#10b981',
                 }}>
                   {pressaoPastejo}<span style={{ fontSize: 12, fontWeight: 600 }}>%</span>
                 </p>
                 <p style={{ margin: '2px 0 0', fontSize: 10, color: 'hsl(var(--text-muted))' }}>
-                  {parseInt(pressaoPastejo) > 100 ? '🔴 Superlotada' :
-                   parseInt(pressaoPastejo) > 80 ? '🟡 Limite Ideal' : '✅ Subutilizada'}
+                  {pressaoNv === 'superlotada' ? '🔴 Superlotada' :
+                   pressaoNv === 'atencao' ? '🟡 Pressão alta' :
+                   pressaoNv === 'ideal' ? '✅ Pressão ideal' : '⚪ Subutilizada'}
                 </p>
               </div>
             ) : (

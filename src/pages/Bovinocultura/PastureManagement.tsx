@@ -42,7 +42,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { normalizePastureStatus, PASTURE_STATUS, PASTURE_STATUS_LABEL, ANIMAL_STATUS_ATIVO, CARENCIA_QUIMICA_DIAS, CAPACIDADE_UA_HA_PADRAO, capacidadeTotalUA } from '../../constants/livestock';
+import { normalizePastureStatus, PASTURE_STATUS, PASTURE_STATUS_LABEL, ANIMAL_STATUS_ATIVO, CARENCIA_ATENCAO_DIAS, CAPACIDADE_UA_HA_PADRAO, capacidadeTotalUA, carenciaDoPasto, PRESSAO_ATENCAO_PCT, PRESSAO_LIMITE_PCT } from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
 
 const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
@@ -57,8 +57,8 @@ function getPastureDisplay(
   if (ns === PASTURE_STATUS.RESTING)    {return { badgeText: 'DESCANSO',    badgeClass: 'info-badge',    borderClass: 'info-badge',    statusPill: 'info' };}
   if (ns === PASTURE_STATUS.DEGRADED)   {return { badgeText: 'DEGRADADO',   badgeClass: 'warning-badge', borderClass: 'warning-badge', statusPill: 'warning' };}
   if (ns === PASTURE_STATUS.RENOVATION) {return { badgeText: 'REFORMA',     badgeClass: 'stopped',       borderClass: 'danger-badge',  statusPill: 'danger' };}
-  if (occupancyPercent > 100) {return { badgeText: 'SUPERLOTAÇÃO', badgeClass: 'stopped',       borderClass: 'danger-badge',  statusPill: 'danger' };}
-  if (occupancyPercent > 80)  {return { badgeText: 'ATENÇÃO',      badgeClass: 'warning-badge', borderClass: 'warning-badge', statusPill: 'warning' };}
+  if (occupancyPercent > PRESSAO_LIMITE_PCT) {return { badgeText: 'SUPERLOTAÇÃO', badgeClass: 'stopped',       borderClass: 'danger-badge',  statusPill: 'danger' };}
+  if (occupancyPercent > PRESSAO_ATENCAO_PCT)  {return { badgeText: 'ATENÇÃO',      badgeClass: 'warning-badge', borderClass: 'warning-badge', statusPill: 'warning' };}
   if (occupancyPercent === 0) {return { badgeText: 'LIVRE',        badgeClass: 'active',        borderClass: 'active',        statusPill: 'success' };}
   return                               { badgeText: 'IDEAL',        badgeClass: 'active',        borderClass: 'active',        statusPill: 'success' };
 }
@@ -153,6 +153,7 @@ const PastureManagement: React.FC = () => {
         .select('*')
         .eq('entity', 'lotes')
         .eq('tenant_id', activeTenantId)
+        .or(`new_data->>pasto_id.eq.${selectedPastureId},old_data->>pasto_id.eq.${selectedPastureId}`)
         .order('created_at', { ascending: false })
         .limit(200);
 
@@ -491,7 +492,7 @@ const PastureManagement: React.FC = () => {
       if (p.data_ultima_fertilizacao) {
         const lastFert = new Date(p.data_ultima_fertilizacao);
         const diffDays = (new Date().getTime() - lastFert.getTime()) / (1000 * 60 * 60 * 24);
-        matchesFertilization = diffDays > 90 || p.needs_fertilization === true;
+        matchesFertilization = diffDays > CARENCIA_ATENCAO_DIAS || p.needs_fertilization === true;
       } else {
         matchesFertilization = true;
       }
@@ -589,7 +590,7 @@ const PastureManagement: React.FC = () => {
               (1000 * 3600 * 24)
           );
         }
-        const needsFert = item.needs_fertilization || fertDays > 120;
+        const needsFert = item.needs_fertilization || fertDays > CARENCIA_ATENCAO_DIAS;
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
@@ -1031,12 +1032,8 @@ const PastureManagement: React.FC = () => {
                 const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
 
                 // P2: carência química
-                let emCarencia = false;
-                let diasCarencia = 0;
-                if (p.data_ultima_fertilizacao) {
-                  diasCarencia = Math.floor((Date.now() - new Date(p.data_ultima_fertilizacao).getTime()) / 86400000);
-                  emCarencia = diasCarencia >= 0 && diasCarencia < CARENCIA_QUIMICA_DIAS;
-                }
+                const carencia = carenciaDoPasto(p);
+                const emCarencia = carencia.ativa;
 
                 const { badgeText, badgeClass, borderClass } = getPastureDisplay(p.status || '', occupancyPercent);
 
@@ -1107,7 +1104,7 @@ const PastureManagement: React.FC = () => {
                           {/* P2: Indicador de carência química */}
                           {emCarencia && (
                             <span
-                              title={`Carência química ativa: ${diasCarencia} de ${CARENCIA_QUIMICA_DIAS} dias`}
+                              title={`Carência ativa (${carencia.origem}): faltam ${carencia.diasRestantes} dia(s)`}
                               style={{
                                 display: 'inline-flex', alignItems: 'center', gap: '3px',
                                 fontSize: '10px', fontWeight: 800, color: '#d97706',
@@ -1116,7 +1113,7 @@ const PastureManagement: React.FC = () => {
                               }}
                             >
                               <AlertTriangle size={10} />
-                              CARÊNCIA {CARENCIA_QUIMICA_DIAS - diasCarencia}d
+                              CARÊNCIA {carencia.diasRestantes}d
                             </span>
                           )}
                         </div>
@@ -1125,20 +1122,38 @@ const PastureManagement: React.FC = () => {
                           style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                         >
                           <span className={`status-pill mini ${badgeClass}`}>{badgeText}</span>
-                          <div className="card-type-meta">{p.tipo_capim || 'Capim Padrão'}</div>
+                          <div className="card-type-meta">{p.tipo_capim || 'Não informado'}</div>
                         </div>
+                        {(() => {
+                          // Parâmetros de manejo informados no cadastro passam a aparecer no card.
+                          let texto = '';
+                          if (p.sistema_pastejo === 'Rotacionado') {
+                            const partes = [
+                              p.num_piquetes ? `${p.num_piquetes} piquetes` : '',
+                              p.dias_ocupacao ? `ocupação ${p.dias_ocupacao} d` : '',
+                              p.dias_descanso ? `descanso ${p.dias_descanso} d` : '',
+                            ].filter(Boolean);
+                            texto = ['Rotacionado', ...partes].join(' · ');
+                          } else if (p.sistema_pastejo === 'Diferido') {
+                            const dif = String(p.data_diferimento ?? '').slice(0, 10).split('-').reverse().join('/');
+                            texto = dif ? `Diferido desde ${dif}` : 'Diferido';
+                          }
+                          return texto ? (
+                            <div className="card-type-meta" style={{ opacity: 0.8 }}>{texto}</div>
+                          ) : null;
+                        })()}
                       </div>
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
                           <span>OCUPAÇÃO ATUAL</span>
-                          <span className={occupancyPercent > 100 ? 'critical' : ''}>
+                          <span className={occupancyPercent > PRESSAO_LIMITE_PCT ? 'critical' : ''}>
                             {Math.round(occupancyPercent)}%
                           </span>
                         </div>
                         <div className="occ-bar-container">
                           <div
-                            className={`occ-bar-fill ${occupancyPercent > 100 ? 'critical' : occupancyPercent > 80 ? 'warning' : ''}`}
+                            className={`occ-bar-fill ${occupancyPercent > PRESSAO_LIMITE_PCT ? 'critical' : occupancyPercent > PRESSAO_ATENCAO_PCT ? 'warning' : ''}`}
                             style={{ width: `${Math.min(occupancyPercent, 100)}%` }}
                           />
                         </div>

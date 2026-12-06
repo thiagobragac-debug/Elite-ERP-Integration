@@ -171,6 +171,70 @@ export const PLANTAS_DANINHAS_OPTIONS = [
 
 export const CARENCIA_QUIMICA_DIAS = 30; // dias mínimos de carência
 export const CARENCIA_ATENCAO_DIAS = 90; // dias para alerta de re-adubação
+/** Limite de segurança para a carência informada de um produto (bula). */
+export const CARENCIA_PRODUTO_MAX_DIAS = 365;
+
+const MS_DIA = 86_400_000;
+
+/** 'YYYY-MM-DD' (ou ISO) → meia-noite LOCAL daquele dia (evita o desvio de fuso do `new Date('YYYY-MM-DD')`). */
+function diaLocal(value: unknown): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value ?? ''));
+  if (!m) return null;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+
+export interface CarenciaPasto {
+  ativa: boolean;
+  /** Dias que faltam para a liberação (0 quando não há carência). */
+  diasRestantes: number;
+  /** Data (local) em que a carência termina; null sem carência registrada. */
+  ate: Date | null;
+  /** 'adubação' | 'produto (herbicida/defensivo)' — o que mantém a carência. */
+  origem: string;
+}
+
+/**
+ * Carência de um pasto — fonte única para card, Associar, Remanejar e servidor.
+ * Vale a que termina por último entre: (1) última adubação + CARENCIA_QUIMICA_DIAS e
+ * (2) `carencia_ate`, informada no Manejo conforme a bula do produto.
+ */
+export function carenciaDoPasto(
+  pasto: { data_ultima_fertilizacao?: unknown; carencia_ate?: unknown } | null | undefined,
+  hoje: Date = new Date()
+): CarenciaPasto {
+  const hoje0 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  const candidatas: { ate: Date; origem: string }[] = [];
+
+  const fert = diaLocal(pasto?.data_ultima_fertilizacao);
+  if (fert) {
+    candidatas.push({ ate: new Date(fert.getTime() + CARENCIA_QUIMICA_DIAS * MS_DIA), origem: 'adubação' });
+  }
+  const prod = diaLocal(pasto?.carencia_ate);
+  if (prod) {
+    candidatas.push({ ate: prod, origem: 'produto (herbicida/defensivo)' });
+  }
+  if (candidatas.length === 0) return { ativa: false, diasRestantes: 0, ate: null, origem: '' };
+
+  const maior = candidatas.reduce((a, b) => (b.ate.getTime() > a.ate.getTime() ? b : a));
+  const diasRestantes = Math.round((maior.ate.getTime() - hoje0.getTime()) / MS_DIA);
+  return { ativa: diasRestantes > 0, diasRestantes: Math.max(0, diasRestantes), ate: maior.ate, origem: maior.origem };
+}
+
+// ---------------------------------------------------------------------------
+// Pressão de pastejo (ocupação = UA alocada ÷ capacidade total) — faixas únicas
+// ---------------------------------------------------------------------------
+export const PRESSAO_IDEAL_MIN_PCT = 50;
+export const PRESSAO_ATENCAO_PCT = 80;
+export const PRESSAO_LIMITE_PCT = 100;
+
+export type PressaoNivel = 'subutilizada' | 'ideal' | 'atencao' | 'superlotada';
+
+export function pressaoNivel(pct: number): { nivel: PressaoNivel; label: string } {
+  if (pct > PRESSAO_LIMITE_PCT) return { nivel: 'superlotada', label: 'Superlotação!' };
+  if (pct > PRESSAO_ATENCAO_PCT) return { nivel: 'atencao', label: 'Pressão Alta' };
+  if (pct >= PRESSAO_IDEAL_MIN_PCT) return { nivel: 'ideal', label: 'Pressão Ideal' };
+  return { nivel: 'subutilizada', label: 'Subutilizada' };
+}
 
 // ---------------------------------------------------------------------------
 // Status do Animal (normalizados — evitar strings triplicadas no código)

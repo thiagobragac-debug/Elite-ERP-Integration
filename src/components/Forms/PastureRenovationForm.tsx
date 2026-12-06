@@ -28,6 +28,8 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
+import toast from 'react-hot-toast';
+import { ANIMAL_STATUS_ATIVO } from '../../constants/livestock';
 
 interface PastureRenovationFormProps {
   isOpen: boolean;
@@ -54,7 +56,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   initialData,
   actionId,
 }) => {
-  const { activeFarm } = useTenant();
+  const { activeFarm, activeTenantId } = useTenant();
 
   // Master Reforma State
   const [reforma, setReforma] = usePersistentState('PastureRenovationForm_reforma', {
@@ -179,6 +181,23 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
     e.preventDefault();
     setLoading(true);
     try {
+      // Reforma (revolvimento do solo, calagem, plantio) com gado dentro é inviável:
+      // exige o pasto vazio antes de registrar qualquer etapa.
+      if (pastoId && activeTenantId) {
+        const { count } = await supabase
+          .from('animais')
+          .select('*', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('pasto_id', pastoId)
+          .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
+        if (count && count > 0) {
+          toast.error(
+            `Há ${count} ${count === 1 ? 'animal alocado' : 'animais alocados'} neste pasto. Remaneje ${count === 1 ? 'o animal' : 'os animais'} antes de registrar etapas de reforma.`
+          );
+          return;
+        }
+      }
+
       // Build the payload
       const payload = {
         reforma: {
