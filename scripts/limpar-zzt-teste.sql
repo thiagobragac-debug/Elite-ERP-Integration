@@ -1,36 +1,45 @@
--- Limpeza FÍSICA dos dados de teste "ZZT" (somente os que já estão em soft-delete).
--- Rodar no SQL Editor do Supabase. Por padrão termina em ROLLBACK (simulação):
--- confira as contagens e troque o último ROLLBACK por COMMIT para aplicar.
+-- Limpeza FÍSICA dos dados de teste "ZZT" (somente os animais que já estão em soft-delete).
+-- Executada em 2026-12-06 (autorizada): 17 animais, 1 pesagem e 2 registros de sanidade.
 -- Não toca em dados ZZ*/ZZR*/ZZS* de outras sessões.
 --
--- ATENÇÃO — o que NÃO dá para apagar:
+-- Atomicidade: tudo numa transação (o bloco DO aborta se as contagens fugirem do esperado).
+--
+-- O que NÃO dá para apagar:
 --  * movimentacoes_estoque é imutável (trg_block_movimentacoes_delete). O produto
 --    "ZZT VERMIFUGO TESTE" e os depósitos "ZZT-DEPOSITO" / "ZZT-DEPOSITO-2" têm
 --    movimentações, então ficam SOFT-DELETADOS (deleted_at preenchido) para sempre.
 --    Isso é o comportamento correto do razão; não precisa fazer nada.
---  * Se o DELETE de animais reclamar de FK (pesagens, sanidade_animais, custos...),
---    o erro indica a tabela filha: apague as linhas dela com o mesmo animal_id antes.
 
-BEGIN;
+DO $$
+DECLARE
+    v_tenant CONSTANT UUID := '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
+    v_ids    UUID[];
+    v_pes    INT;
+    v_san    INT;
+    v_ani    INT;
+BEGIN
+    SELECT array_agg(id) INTO v_ids
+      FROM public.animais
+     WHERE tenant_id = v_tenant AND deleted_at IS NOT NULL AND brinco LIKE 'ZZT-%';
 
--- 1) Simulação: o que será apagado
-SELECT 'animais ZZT soft-deletados' AS item, count(*) FROM public.animais
- WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3'
-   AND deleted_at IS NOT NULL
-   AND brinco LIKE 'ZZT-%'
-UNION ALL
-SELECT 'produto ZZT (soft-delete, mantido)', count(*) FROM public.produtos
- WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3'
-   AND nome = 'ZZT VERMIFUGO TESTE'
-UNION ALL
-SELECT 'depósitos ZZT (soft-delete, mantidos)', count(*) FROM public.depositos
- WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3'
-   AND nome LIKE 'ZZT-DEPOSITO%';
+    IF v_ids IS NULL OR array_length(v_ids, 1) <> 17 THEN
+        RAISE EXCEPTION 'Esperava 17 animais ZZT soft-deletados, achei %. Abortando.',
+            coalesce(array_length(v_ids, 1), 0);
+    END IF;
 
--- 2) Apagar animais de teste (já em soft-delete)
-DELETE FROM public.animais
- WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3'
-   AND deleted_at IS NOT NULL
-   AND brinco LIKE 'ZZT-%';
+    DELETE FROM public.pesagens WHERE animal_id = ANY (v_ids);
+    GET DIAGNOSTICS v_pes = ROW_COUNT;
 
-ROLLBACK;  -- trocar por COMMIT depois de conferir a simulação
+    DELETE FROM public.sanidade WHERE animal_id = ANY (v_ids);
+    GET DIAGNOSTICS v_san = ROW_COUNT;
+
+    DELETE FROM public.animais WHERE id = ANY (v_ids);
+    GET DIAGNOSTICS v_ani = ROW_COUNT;
+
+    IF v_pes > 5 OR v_san > 5 OR v_ani <> 17 THEN
+        RAISE EXCEPTION 'Contagens inesperadas (pesagens=%, sanidade=%, animais=%). Abortando.',
+            v_pes, v_san, v_ani;
+    END IF;
+
+    RAISE NOTICE 'OK: pesagens=%, sanidade=%, animais=%', v_pes, v_san, v_ani;
+END $$;
