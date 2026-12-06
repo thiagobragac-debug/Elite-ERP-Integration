@@ -44,6 +44,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { usePermissions } from '../../hooks/usePermissions';
 export const WarehouseManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const { confirm } = useConfirm();
@@ -59,10 +60,25 @@ export const WarehouseManagement: React.FC = () => {
   } = useFarmFilter();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
-  const [isModalOpen, setIsModalOpen] = usePersistentState(
+  // A matriz de perfis chama o módulo de "Estoque & Armazéns" de `logistica`:
+  // criar/editar depósito exige `write`; excluir exige `delete`.
+  const { can } = usePermissions();
+  const podeEscrever = can('logistica', 'write');
+  const podeExcluir = can('logistica', 'delete');
+  const [isModalOpenRaw, setIsModalOpenRaw] = usePersistentState(
     'WarehouseManagement_isModalOpen',
     false
   );
+  // Todo ponto que ABRE o painel passa por aqui; fechar sempre é permitido.
+  const setIsModalOpen = (aberto: boolean) => {
+    if (aberto && !podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar ou editar depósitos.');
+      return;
+    }
+    setIsModalOpenRaw(aberto);
+  };
+  // Rascunho aberto persistido de uma sessão anterior não deve aparecer para quem só lê.
+  const isModalOpen = isModalOpenRaw && podeEscrever;
   const [selectedWarehouse, setSelectedWarehouse] = useState<any>(null);
   const [viewMode, setViewMode] = useViewMode('inventory-warehouse-management', 'grid');
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
@@ -251,6 +267,10 @@ export const WarehouseManagement: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar ou editar depósitos.');
+      return;
+    }
     if (!canCreate && !selectedWarehouse) {
       toast.error(
         '⚠️ Selecione uma unidade específica para criar um novo depósito. No modo Visão Global, o cadastro requer uma fazenda definida.'
@@ -304,6 +324,10 @@ export const WarehouseManagement: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir depósitos.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Tem certeza que deseja excluir este depósito?',
@@ -516,18 +540,20 @@ export const WarehouseManagement: React.FC = () => {
             Configuração de almoxarifados, silos e centros de distribuição vinculados à unidade.
           </p>
         </div>
-        <div className="page-actions">
-          <button
-            className="primary-btn"
-            onClick={() => {
-              setSelectedWarehouse(null);
-              setIsModalOpen(true);
-            }}
-          >
-            <Plus size={18} />
-            NOVO DEPÓSITO
-          </button>
-        </div>
+        {podeEscrever && (
+          <div className="page-actions">
+            <button
+              className="primary-btn"
+              onClick={() => {
+                setSelectedWarehouse(null);
+                setIsModalOpen(true);
+              }}
+            >
+              <Plus size={18} />
+              NOVO DEPÓSITO
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="next-gen-kpi-grid">
@@ -699,11 +725,15 @@ export const WarehouseManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhum depósito cadastrado"
                   description="Não há áreas de armazenagem registradas nesta unidade. Comece cadastrando o primeiro depósito."
-                  actionLabel="Novo Depósito"
-                  onAction={() => {
-                    setSelectedWarehouse(null);
-                    setIsModalOpen(true);
-                  }}
+                  actionLabel={podeEscrever ? 'Novo Depósito' : undefined}
+                  onAction={
+                    podeEscrever
+                      ? () => {
+                          setSelectedWarehouse(null);
+                          setIsModalOpen(true);
+                        }
+                      : undefined
+                  }
                   icon={Boxes}
                 />
               ) : (
@@ -720,18 +750,22 @@ export const WarehouseManagement: React.FC = () => {
             hideHeader={true}
             actions={(item) => (
               <div className="modern-actions">
-                <button
-                  className="action-dot edit"
-                  onClick={() => {
-                    setSelectedWarehouse(item);
-                    setIsModalOpen(true);
-                  }}
-                >
-                  <Edit3 size={18} />
-                </button>
-                <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
-                  <Trash2 size={18} />
-                </button>
+                {podeEscrever && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => {
+                      setSelectedWarehouse(item);
+                      setIsModalOpen(true);
+                    }}
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
+                  <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />
@@ -793,7 +827,7 @@ export const WarehouseManagement: React.FC = () => {
                     ? 'Não há áreas de armazenagem registradas nesta unidade.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {warehouses.length === 0 && (
+                {warehouses.length === 0 && podeEscrever && (
                   <button
                     className="primary-btn"
                     onClick={() => {
@@ -835,23 +869,27 @@ export const WarehouseManagement: React.FC = () => {
                       >
                         <ListIcon size={14} />
                       </button>
-                      <button
-                        className="action-icon-btn edit"
-                        onClick={() => {
-                          setSelectedWarehouse(w);
-                          setIsModalOpen(true);
-                        }}
-                        title="Editar"
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      <button
-                        className="action-icon-btn delete"
-                        onClick={() => handleDelete(w.id)}
-                        title="Excluir"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {podeEscrever && (
+                        <button
+                          className="action-icon-btn edit"
+                          onClick={() => {
+                            setSelectedWarehouse(w);
+                            setIsModalOpen(true);
+                          }}
+                          title="Editar"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                      )}
+                      {podeExcluir && (
+                        <button
+                          className="action-icon-btn delete"
+                          onClick={() => handleDelete(w.id)}
+                          title="Excluir"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -950,16 +988,18 @@ export const WarehouseManagement: React.FC = () => {
                 </div>
               ))
             )}
-            <button
-              className="add-warehouse-card-premium"
-              onClick={() => {
-                setSelectedWarehouse(null);
-                setIsModalOpen(true);
-              }}
-            >
-              <Plus size={32} />
-              <span>NOVO DEPÓSITO</span>
-            </button>
+            {podeEscrever && (
+              <button
+                className="add-warehouse-card-premium"
+                onClick={() => {
+                  setSelectedWarehouse(null);
+                  setIsModalOpen(true);
+                }}
+              >
+                <Plus size={32} />
+                <span>NOVO DEPÓSITO</span>
+              </button>
+            )}
           </div>
         )}
       </div>

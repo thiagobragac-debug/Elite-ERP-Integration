@@ -19,6 +19,10 @@ vi.mock('../../hooks/useFarmFilter', () => ({
   }),
 }));
 
+vi.mock('../../hooks/usePermissions', () => ({
+  usePermissions: () => ({ can: () => true }),
+}));
+
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ tenant: { id: 'tenant-1' } }),
 }));

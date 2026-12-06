@@ -78,11 +78,17 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export const MovementManagement: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter, canCreate, activeFarm } =
     useFarmFilter();
   const { confirm } = useConfirm();
+  // A matriz de perfis chama o módulo de "Estoque & Armazéns" de `logistica`.
+  // Lançar movimento exige `write`; estornar (reverte saldo) exige `delete`.
+  const { can } = usePermissions();
+  const podeEscrever = can('logistica', 'write');
+  const podeEstornar = can('logistica', 'delete');
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState<'in' | 'out' | 'transfer'>('in');
@@ -161,10 +167,10 @@ export const MovementManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
+    if (!activeTenantId || isModalOpen || !podeEscrever) return;
     if (hasDraftForKey(`movement_form_${activeTenantId}`)) setIsModalOpen(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTenantId]);
+  }, [activeTenantId, podeEscrever]);
 
   const queryClient = useQueryClient();
 
@@ -309,6 +315,10 @@ export const MovementManagement: React.FC = () => {
 
 
   const handleOpenCreate = (type: 'in' | 'out' | 'transfer') => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para lançar movimentações de estoque.');
+      return;
+    }
     if (!activeFarmId || isGlobalMode) {
       toast.error(
         '⚠️ Selecione uma unidade/fazenda específica no menu superior para lançar movimentações. Não é possível movimentar no modo Visão Global.'
@@ -321,6 +331,10 @@ export const MovementManagement: React.FC = () => {
   };
 
   const handleEstornar = async (move: any) => {
+    if (!podeEstornar) {
+      toast.error('Seu perfil não tem permissão para estornar movimentações.');
+      return;
+    }
     if (!activeFarmId || isGlobalMode) {
       toast.error('⚠️ Selecione uma unidade/fazenda específica para realizar o estorno.');
       return;
@@ -360,6 +374,10 @@ export const MovementManagement: React.FC = () => {
 
   const handleSubmit = async (formData: any) => {
     if (!activeFarm) {
+      return;
+    }
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para lançar movimentações de estoque.');
       return;
     }
 
@@ -720,20 +738,22 @@ export const MovementManagement: React.FC = () => {
             Rastreabilidade total de entradas, saídas e transferências de insumos em tempo real.
           </p>
         </div>
-        <div className="page-actions">
-          <button className="glass-btn secondary" onClick={() => handleOpenCreate('transfer')}>
-            <ArrowRightLeft size={18} />
-            TRANSFERÊNCIA
-          </button>
-          <button className="glass-btn secondary" onClick={() => handleOpenCreate('out')}>
-            <Plus size={18} />
-            LANÇAR SAÍDA
-          </button>
-          <button className="primary-btn" onClick={() => handleOpenCreate('in')}>
-            <Plus size={18} />
-            LANÇAR ENTRADA
-          </button>
-        </div>
+        {podeEscrever && (
+          <div className="page-actions">
+            <button className="glass-btn secondary" onClick={() => handleOpenCreate('transfer')}>
+              <ArrowRightLeft size={18} />
+              TRANSFERÊNCIA
+            </button>
+            <button className="glass-btn secondary" onClick={() => handleOpenCreate('out')}>
+              <Plus size={18} />
+              LANÇAR SAÍDA
+            </button>
+            <button className="primary-btn" onClick={() => handleOpenCreate('in')}>
+              <Plus size={18} />
+              LANÇAR ENTRADA
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="next-gen-kpi-grid">
@@ -874,8 +894,10 @@ export const MovementManagement: React.FC = () => {
                     ? 'O log de movimentações está vazio no momento.'
                     : 'Não há dados suficientes para a análise de fluxo.'
                 }
-                actionLabel={activeTab === 'LOG' ? 'Lançar Entrada' : undefined}
-                onAction={activeTab === 'LOG' ? () => handleOpenCreate('in') : undefined}
+                actionLabel={activeTab === 'LOG' && podeEscrever ? 'Lançar Entrada' : undefined}
+                onAction={
+                  activeTab === 'LOG' && podeEscrever ? () => handleOpenCreate('in') : undefined
+                }
                 icon={ArrowRightLeft}
               />
             ) : (
@@ -904,7 +926,8 @@ export const MovementManagement: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              {(!item.origem_destino ||
+              {podeEstornar &&
+                (!item.origem_destino ||
                 (!item.origem_destino.includes('[REF:') &&
                   !item.origem_destino.includes('Nota Fiscal') &&
                   !item.origem_destino.includes('Manejo') &&

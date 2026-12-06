@@ -89,9 +89,15 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export const InventoryManagement: React.FC = () => {
   const { confirm } = useConfirm();
+  // A matriz de perfis chama o módulo de "Estoque & Armazéns" de `logistica`:
+  // cadastrar/editar/movimentar/solicitar compra exige `write`; excluir exige `delete`.
+  const { can } = usePermissions();
+  const podeEscrever = can('logistica', 'write');
+  const podeExcluir = can('logistica', 'delete');
   const {
     activeFarm,
     isGlobalMode,
@@ -145,10 +151,10 @@ export const InventoryManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
+    if (!activeTenantId || isModalOpen || !podeEscrever) return;
     if (hasDraftForKey(`product_form_${activeTenantId}`)) setIsModalOpen(true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTenantId]);
+  }, [activeTenantId, podeEscrever]);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
 
@@ -226,11 +232,19 @@ export const InventoryManagement: React.FC = () => {
   const { totalCount } = queryData;
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para cadastrar itens de estoque.');
+      return;
+    }
     setSelectedProduct(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = async (product: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para editar itens de estoque.');
+      return;
+    }
     setSelectedProduct(product);
     setIsModalOpen(true);
 
@@ -339,6 +353,10 @@ export const InventoryManagement: React.FC = () => {
   });
 
   const handleSubmit = async (data: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para cadastrar ou editar itens de estoque.');
+      return;
+    }
     if (!canCreate && !selectedProduct) {
       toast.error(
         '⚠️ Selecione uma unidade específica para cadastrar um novo produto. No modo Visão Global, a fazenda deve ser definida.'
@@ -382,6 +400,10 @@ export const InventoryManagement: React.FC = () => {
   });
 
   const handleMovementSubmit = async (data: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para lançar movimentações de estoque.');
+      return;
+    }
     processMovementMutation.mutate(data);
   };
 
@@ -529,6 +551,10 @@ export const InventoryManagement: React.FC = () => {
   });
 
   const handleDelete = async (item: any) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir itens de estoque.');
+      return;
+    }
     deleteProductMutation.mutate(item);
   };
 
@@ -565,6 +591,10 @@ export const InventoryManagement: React.FC = () => {
   });
 
   const handleAutoPurchaseRequest = async (product: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para solicitar compras.');
+      return;
+    }
     autoPurchaseMutation.mutate(product);
   };
 
@@ -913,27 +943,29 @@ export const InventoryManagement: React.FC = () => {
             Rastreabilidade de estoque, custo médio e predição de suprimentos em tempo real.
           </p>
         </div>
-        <div className="page-actions">
-          <button
-            className="glass-btn secondary"
-            onClick={() => {
-              if (!activeFarmId || isGlobalMode) {
-                toast.error(
-                  '⚠️ Selecione uma unidade/fazenda específica no menu superior para lançar movimentações. Não é possível movimentar no modo Visão Global.'
-                );
-                return;
-              }
-              setIsMovementModalOpen(true);
-            }}
-          >
-            <ArrowRightLeft size={18} />
-            MOVIMENTAÇÃO
-          </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO ITEM
-          </button>
-        </div>
+        {podeEscrever && (
+          <div className="page-actions">
+            <button
+              className="glass-btn secondary"
+              onClick={() => {
+                if (!activeFarmId || isGlobalMode) {
+                  toast.error(
+                    '⚠️ Selecione uma unidade/fazenda específica no menu superior para lançar movimentações. Não é possível movimentar no modo Visão Global.'
+                  );
+                  return;
+                }
+                setIsMovementModalOpen(true);
+              }}
+            >
+              <ArrowRightLeft size={18} />
+              MOVIMENTAÇÃO
+            </button>
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO ITEM
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="next-gen-kpi-grid">
@@ -1081,8 +1113,8 @@ export const InventoryManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhum item cadastrado"
                   description="Esta unidade ainda não possui insumos ou serviços cadastrados. Cadastre o primeiro item para iniciar o monitoramento."
-                  actionLabel="Novo Item"
-                  onAction={handleOpenCreate}
+                  actionLabel={podeEscrever ? 'Novo Item' : undefined}
+                  onAction={podeEscrever ? handleOpenCreate : undefined}
                   icon={Package}
                 />
               ) : (
@@ -1110,7 +1142,7 @@ export const InventoryManagement: React.FC = () => {
 
               return (
                 <div className="modern-actions">
-                  {isCritical && (
+                  {isCritical && podeEscrever && (
                     <button
                       className={`action-dot ${isRequested ? 'success' : 'warning'}`}
                       onClick={() => !isRequested && !isLoading && handleAutoPurchaseRequest(item)}
@@ -1151,20 +1183,24 @@ export const InventoryManagement: React.FC = () => {
                   >
                     <ArrowRightLeft size={18} />
                   </button>
-                  <button
-                    className="action-dot edit"
-                    onClick={() => handleOpenEdit(item)}
-                    title="Editar"
-                  >
-                    <Edit3 size={18} />
-                  </button>
-                  <button
-                    className="action-dot delete"
-                    onClick={() => handleDelete(item)}
-                    title="Excluir/Inativar"
-                  >
-                    <Trash2 size={18} />
-                  </button>
+                  {podeEscrever && (
+                    <button
+                      className="action-dot edit"
+                      onClick={() => handleOpenEdit(item)}
+                      title="Editar"
+                    >
+                      <Edit3 size={18} />
+                    </button>
+                  )}
+                  {podeExcluir && (
+                    <button
+                      className="action-dot delete"
+                      onClick={() => handleDelete(item)}
+                      title="Excluir/Inativar"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  )}
                 </div>
               );
             }}
@@ -1231,7 +1267,7 @@ export const InventoryManagement: React.FC = () => {
                     ? 'Não há insumos ou serviços cadastrados nesta unidade.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {!searchTerm && filterValues.categoria === 'all' && (
+                {!searchTerm && filterValues.categoria === 'all' && podeEscrever && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1287,21 +1323,25 @@ export const InventoryManagement: React.FC = () => {
                         >
                           <ArrowRightLeft size={14} />
                         </button>
-                        <button
-                          className="action-icon-btn edit"
-                          onClick={() => handleOpenEdit(p)}
-                          title="Editar"
-                        >
-                          <Edit3 size={14} />
-                        </button>
-                        <button
-                          className="action-icon-btn delete"
-                          onClick={() => handleDelete(p)}
-                          title="Excluir/Inativar"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                        {isCritical && (
+                        {podeEscrever && (
+                          <button
+                            className="action-icon-btn edit"
+                            onClick={() => handleOpenEdit(p)}
+                            title="Editar"
+                          >
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {podeExcluir && (
+                          <button
+                            className="action-icon-btn delete"
+                            onClick={() => handleDelete(p)}
+                            title="Excluir/Inativar"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                        {isCritical && podeEscrever && (
                           <button
                             className={`action-icon-btn ${requestedProducts[p.id] ? 'success' : 'warning'}`}
                             onClick={() =>
@@ -1487,10 +1527,12 @@ export const InventoryManagement: React.FC = () => {
                 );
               })
             )}
-            <button className="add-product-card-premium" onClick={handleOpenCreate}>
-              <Plus size={32} />
-              <span>NOVO ITEM</span>
-            </button>
+            {podeEscrever && (
+              <button className="add-product-card-premium" onClick={handleOpenCreate}>
+                <Plus size={32} />
+                <span>NOVO ITEM</span>
+              </button>
+            )}
           </motion.div>
         )}
       </div>
@@ -1735,7 +1777,7 @@ export const InventoryManagement: React.FC = () => {
       `}</style>
 
       <ProductForm
-        isOpen={isModalOpen}
+        isOpen={isModalOpen && podeEscrever}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
         initialData={selectedProduct}
@@ -1743,7 +1785,7 @@ export const InventoryManagement: React.FC = () => {
       />
 
       <MovementForm
-        isOpen={isMovementModalOpen}
+        isOpen={isMovementModalOpen && podeEscrever}
         onClose={() => setIsMovementModalOpen(false)}
         onSubmit={handleMovementSubmit}
         defaultType="out"
