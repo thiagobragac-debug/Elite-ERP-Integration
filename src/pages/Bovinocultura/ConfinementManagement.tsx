@@ -48,7 +48,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { parseLocalDate } from '../../utils/zootecnia';
+import { addDaysISO, carenciaAbateEfetiva, parseLocalDate } from '../../utils/zootecnia';
 
 // Datas 'YYYY-MM-DD' como dia local: new Date('YYYY-MM-DD') é UTC e exibia 1 dia a menos em GMT-3.
 const fmtData = (value?: string | null) =>
@@ -335,6 +335,113 @@ export const ConfinementManagement: React.FC = () => {
     }
   };
 
+  // Grava o peso de saída (média do lote) como pesagem de cada animal do lote, para o
+  // GMD e o histórico individual refletirem o ciclo. Não desfaz o check-out se falhar:
+  // devolve quantos animais foram pesados / se houve problema.
+  // Carência de abate ainda vigente no lote na data do check-out (mesma regra do romaneio).
+  const verificarCarenciaDoLote = async (loteId: string, dataFim: string) => {
+    try {
+      const { data: animais } = await supabase
+        .from('animais')
+        .select('id')
+        .eq('tenant_id', activeTenantId)
+        .eq('lote_id', loteId)
+        .is('deleted_at', null);
+      const ids = (animais ?? []).map((a: any) => a.id);
+      if (ids.length === 0) {
+        return { bloqueados: 0, liberacao: null as string | null };
+      }
+      const { data: manejos } = await supabase
+        .from('sanidade')
+        .select('animal_id, lote_id, data_manejo, carencia_dias, carencia_abate_dias, status')
+        .eq('tenant_id', activeTenantId)
+        .eq('status', 'REALIZADO')
+        .is('deleted_at', null)
+        .or(`lote_id.eq.${loteId},animal_id.in.(${ids.join(',')})`);
+      const bloqueados = new Set<string>();
+      let liberacao: string | null = null;
+      for (const m of manejos ?? []) {
+        const lib = addDaysISO(m.data_manejo, carenciaAbateEfetiva(m) + 1);
+        if (!lib || carenciaAbateEfetiva(m) <= 0 || lib <= dataFim) {
+          continue;
+        }
+        (m.animal_id ? [m.animal_id] : ids).forEach((id: string) => bloqueados.add(id));
+        if (!liberacao || lib > liberacao) {
+          liberacao = lib;
+        }
+      }
+      return { bloqueados: bloqueados.size, liberacao };
+    } catch {
+      return { bloqueados: 0, liberacao: null as string | null };
+    }
+  };
+
+  const registrarPesagemDeSaida = async (data: any) => {
+    const resultado = { pesados: 0, falhou: false, liberados: 0 };
+    if (!data.lote_id || !(data.peso_final > 0)) {
+      return resultado;
+    }
+    try {
+      const { data: animais, error: errAnimais } = await supabase
+        .from('animais')
+        .select('id')
+        .eq('tenant_id', activeTenantId)
+        .eq('lote_id', data.lote_id)
+        .is('deleted_at', null);
+      if (errAnimais) {
+        throw errAnimais;
+      }
+      const ids = (animais ?? []).map((a: any) => a.id);
+      if (ids.length === 0) {
+        return resultado;
+      }
+      // Animal que já tem pesagem nesse dia fica como está (índice único tenant+animal+data).
+      const { data: jaPesados } = await supabase
+        .from('pesagens')
+        .select('animal_id')
+        .eq('tenant_id', activeTenantId)
+        .eq('data_pesagem', data.data_fim)
+        .in('animal_id', ids)
+        .is('deleted_at', null);
+      const pulados = new Set((jaPesados ?? []).map((p: any) => p.animal_id));
+      const linhas = ids
+        .filter((id: string) => !pulados.has(id))
+        .map((id: string) => ({
+          tenant_id: activeTenantId,
+          fazenda_id: activeFarm?.id || null,
+          animal_id: id,
+          peso: data.peso_final,
+          data_pesagem: data.data_fim,
+          observacao: 'Saída do confinamento (peso médio do lote)',
+        }));
+      if (linhas.length > 0) {
+        const { error: errIns } = await supabase.from('pesagens').insert(linhas);
+        if (errIns) {
+          throw errIns;
+        }
+      }
+      resultado.pesados = linhas.length;
+      // Destino "Recria/Pasto": os animais voltam ao rebanho ativo sem lote de confinamento.
+      // Abate, venda e outros NÃO alteram o animal aqui: abate/venda têm fluxo próprio
+      // (romaneio, carência) e a decisão fica com o usuário.
+      if (data.destino === 'PASTO') {
+        const { error: errLib } = await supabase
+          .from('animais')
+          .update({ lote_id: null })
+          .eq('tenant_id', activeTenantId)
+          .in('id', ids);
+        if (errLib) {
+          throw errLib;
+        }
+        resultado.liberados = ids.length;
+      }
+    } catch (err) {
+      console.error('Pesagem de saída não registrada:', err);
+      resultado.falhou = true;
+    }
+    return resultado;
+  };
+
   const checkOutMutation = useMutation({
     mutationFn: async (data: any) => {
       const { data: atualizados, error } = await supabase
@@ -365,12 +472,24 @@ export const ConfinementManagement: React.FC = () => {
           'Este curral não está mais ativo (já foi encerrado ou excluído). Atualize a página.'
         );
       }
+      return registrarPesagemDeSaida(data);
     },
     // O painel de check-out continua aberto para mostrar a tela de conclusão e é
     // fechado pelo usuário (antes fechava na hora e a tela de sucesso nunca aparecia).
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Check-out realizado com sucesso!');
+      toast.success(
+        r?.pesados
+          ? `✅ Check-out realizado. Pesagem de saída em ${r.pesados} animal(is)${
+              r.liberados ? ` e ${r.liberados} liberado(s) do lote para o pasto` : ''
+            }.`
+          : '✅ Check-out realizado com sucesso!'
+      );
+      if (r?.falhou) {
+        toast.warning(
+          'O check-out foi salvo, mas a pesagem de saída dos animais não pôde ser registrada.'
+        );
+      }
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao realizar check-out: ${err.message}`);
@@ -1594,6 +1713,7 @@ export const ConfinementManagement: React.FC = () => {
         onClose={() => setCheckOutPens([])}
         activePens={checkOutPens}
         onCheckOut={handleCheckOut}
+        onVerificarCarencia={verificarCarenciaDoLote}
         activeFarm={activeFarm}
       />
     </div>

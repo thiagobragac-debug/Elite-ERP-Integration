@@ -19,6 +19,7 @@ import { DateInput } from '../../../components/Form/DateInput';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { daysBetween, parseLocalDate } from '../../../utils/zootecnia';
 import { getTodayStr } from '../../../utils/date';
+import { useConfirm } from '../../../contexts/ConfirmContext';
 
 // Limites biológicos de saída do confinamento (bloqueantes).
 const PESO_MAX_KG = 1500;
@@ -30,6 +31,11 @@ interface CheckOutModalProps {
   activePens: any[];
   onCheckOut: (data: any) => void;
   activeFarm?: any;
+  /** Carência de abate ainda vigente no lote na data de saída. */
+  onVerificarCarencia?: (
+    loteId: string,
+    dataFim: string
+  ) => Promise<{ bloqueados: number; liberacao: string | null }>;
 }
 
 export const CheckOutModal: React.FC<CheckOutModalProps> = ({
@@ -38,7 +44,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   activePens,
   onCheckOut,
   activeFarm,
+  onVerificarCarencia,
 }) => {
+  const { confirm } = useConfirm();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const [selectedPenId, setSelectedPenId] = useState('');
   const [checkOutDate, setCheckOutDate] = useState(getTodayStr());
@@ -78,8 +86,26 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
     submittingRef.current = true;
     setLoading(true);
     try {
+      if (destination === 'ABATE' && selectedPen?.lote_id && onVerificarCarencia) {
+        const c = await onVerificarCarencia(selectedPen.lote_id, checkOutDate);
+        if (c.bloqueados > 0) {
+          const ok = await confirm({
+            title: 'Animais em carência de abate',
+            description: `${c.bloqueados} animal(is) do lote ainda estão em carência de abate${
+              c.liberacao ? ` (liberação em ${c.liberacao.split('-').reverse().join('/')})` : ''
+            }. Encerrar mesmo assim? O romaneio vai bloquear o embarque desses animais.`,
+            confirmText: 'Encerrar mesmo assim',
+            cancelText: 'Voltar',
+            variant: 'danger',
+          });
+          if (!ok) {
+            return;
+          }
+        }
+      }
       await onCheckOut({
         id: selectedPenId,
+        lote_id: selectedPen?.lote_id ?? null,
         data_fim: checkOutDate,
         peso_final: parseFloat(finalWeight),
         destino: destination,
@@ -571,6 +597,15 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                       { value: 'OUTRO', label: 'Outro Destino' },
                     ]}
                   />
+                </div>
+                <div
+                  style={{ gridColumn: 'span 2', fontSize: 12, color: 'var(--text-secondary)' }}
+                >
+                  {destination === 'PASTO'
+                    ? 'Os animais saem do lote e voltam ao rebanho ativo (sem lote).'
+                    : destination === 'ABATE'
+                      ? 'Os animais continuam no lote até o romaneio de embarque (que checa a carência).'
+                      : 'Os animais não são alterados; atualize o status deles no módulo de animais.'}
                 </div>
                 {needsGta && (
                   <div className="tauze-field-group">
