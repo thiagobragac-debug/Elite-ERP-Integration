@@ -39,8 +39,20 @@ vi.mock('@tanstack/react-query', async () => {
     ...(actual as any),
     useQueryClient: vi.fn(() => ({ invalidateQueries: vi.fn() })),
     useMutation: vi.fn(() => ({ mutate: vi.fn(), isPending: false })),
+    // O useQuery real devolve a MESMA referência entre renders; devolver objetos novos
+    // a cada chamada fazia o useEffect dos KPIs (setStats) entrar em loop infinito.
     useQuery: vi.fn((options: any) => {
       const key = options.queryKey[0];
+      const cache: Map<string, any> = ((globalThis as any).__mmQueryCache ||= new Map());
+      if (!cache.has(key)) {
+        cache.set(key, buildResult(key));
+      }
+      return cache.get(key);
+    }),
+  };
+
+  function buildResult(key: string) {
+    {
       if (key === 'movements') {
         return {
           data: {
@@ -79,8 +91,8 @@ vi.mock('@tanstack/react-query', async () => {
         };
       }
       return { data: { data: [], count: 0 }, isLoading: false };
-    }),
-  };
+    }
+  }
 });
 
 describe('MovementManagement', () => {
@@ -117,8 +129,8 @@ describe('MovementManagement', () => {
     expect(screen.getAllByText('3').length).toBeGreaterThan(0);
 
     // Entradas = 1, Saídas = 1
-    expect(screen.getByText('Entradas (Pág.)')).toBeInTheDocument();
-    expect(screen.getByText('Saídas (Pág.)')).toBeInTheDocument();
+    expect(screen.getAllByText('Entradas').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Saídas').length).toBeGreaterThan(0);
   });
 
   it('renders movement list in table', () => {

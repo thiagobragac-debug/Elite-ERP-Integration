@@ -17,6 +17,10 @@ vi.mock('../../hooks/useFarmFilter', () => ({
   }),
 }));
 
+vi.mock('../../hooks/usePermissions', () => ({
+  usePermissions: () => ({ can: () => true }),
+}));
+
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ tenant: { id: 'tenant-1' } }),
 }));
@@ -46,7 +50,7 @@ vi.mock('@tanstack/react-query', async () => {
               categoria: 'Estoque Geral',
               status: 'completed',
               accuracy: 99,
-              data: '2026-06-08',
+              data: new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10),
             },
             {
               id: '2',
@@ -55,7 +59,7 @@ vi.mock('@tanstack/react-query', async () => {
               categoria: 'Sementes',
               status: 'in_progress',
               accuracy: 88,
-              data: '2026-06-07',
+              data: new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10),
             },
           ],
           isLoading: false,
