@@ -1,0 +1,249 @@
+/**
+ * Regras de negócio puras da compra de animais (sem acesso a banco/React).
+ * Mantidas aqui para a tela, o formulário e as ações de linha usarem a mesma conta.
+ */
+
+export type FormaPagamento = 'avista' | 'prazo' | 'entrada_parcelas' | 'troca';
+
+const num = (v: unknown): number => {
+  const n = typeof v === 'number' ? v : parseFloat(String(v ?? ''));
+  return Number.isFinite(n) ? n : 0;
+};
+
+export const round2 = (v: number): number => Math.round((v + Number.EPSILON) * 100) / 100;
+
+/** Interpreta 'YYYY-MM-DD' no calendário local (new Date('YYYY-MM-DD') seria UTC e voltaria 1 dia). */
+export const parseLocalDate = (iso: string): Date => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+
+export const toISODate = (d: Date): string => {
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+};
+
+export const addDays = (iso: string, days: number): string => {
+  const d = parseLocalDate(iso);
+  d.setDate(d.getDate() + days);
+  return toISODate(d);
+};
+
+export const todayISO = (): string => toISODate(new Date());
+
+interface CustoInput {
+  valor_total?: unknown;
+  valor_desconto?: unknown;
+  valor_frete?: unknown;
+  frete_por_conta?: string | null;
+  comissao_corretor?: unknown;
+}
+
+/** Valor líquido devido ao vendedor dos animais (valor do lote − desconto). */
+export const valorLiquidoVendedor = (c: CustoInput): number =>
+  Math.max(0, round2(num(c.valor_total) - num(c.valor_desconto)));
+
+/**
+ * Custo real de aquisição do lote.
+ * Frete só compõe o custo quando é FOB (comprador paga). Em CIF o frete já está
+ * embutido no preço do vendedor — somar de novo contava o frete em dobro.
+ */
+export const custoTotalAquisicao = (c: CustoInput): number => {
+  const frete = c.frete_por_conta === 'FOB' ? num(c.valor_frete) : 0;
+  return round2(valorLiquidoVendedor(c) + frete + num(c.comissao_corretor));
+};
+
+/** Arroba viva = 30 kg de peso vivo (convenção já adotada nesta tela). */
+export const KG_POR_ARROBA_VIVA = 30;
+
+export interface ParcelaCompra {
+  descricao: string;
+  valor_total: number;
+  data_vencimento: string;
+}
+
+interface ParcelasInput extends CustoInput {
+  forma_pagamento: FormaPagamento | string;
+  data_compra: string;
+  data_primeiro_vencimento?: string | null;
+  valor_entrada?: unknown;
+  num_parcelas?: unknown;
+  intervalo_parcelas_dias?: unknown;
+}
+
+export const prefixoDescricaoCompra = (loteId: string): string =>
+  `Compra de animais #${loteId.slice(0, 8).toUpperCase()}`;
+
+/**
+ * Gera as parcelas do Contas a Pagar da compra. Retorna lista vazia em "troca de gado"
+ * (não há desembolso) ou quando o valor líquido é zero. A soma das parcelas é sempre
+ * igual ao valor líquido (a última parcela absorve o arredondamento).
+ */
+export const gerarParcelasCompra = (
+  loteId: string,
+  nf: string | null,
+  input: ParcelasInput
+): ParcelaCompra[] => {
+  const liquido = valorLiquidoVendedor(input);
+  if (liquido <= 0 || input.forma_pagamento === 'troca') {
+    return [];
+  }
+
+  const base = `${prefixoDescricaoCompra(loteId)}${nf ? ` (NF ${nf})` : ''}`;
+
+  if (input.forma_pagamento === 'avista') {
+    return [
+      { descricao: `${base} - À vista`, valor_total: liquido, data_vencimento: input.data_compra },
+    ];
+  }
+
+  const primeiro = input.data_primeiro_vencimento || '';
+  if (!primeiro) {
+    return [];
+  }
+
+  if (input.forma_pagamento === 'prazo') {
+    return [
+      { descricao: `${base} - Parcela 1/1`, valor_total: liquido, data_vencimento: primeiro },
+    ];
+  }
+
+  // entrada + parcelas
+  const entrada = Math.min(round2(num(input.valor_entrada)), liquido);
+  const n = Math.max(1, Math.floor(num(input.num_parcelas)) || 1);
+  const intervalo = Math.max(1, Math.floor(num(input.intervalo_parcelas_dias)) || 30);
+  const restante = round2(liquido - entrada);
+  const out: ParcelaCompra[] = [];
+
+  if (entrada > 0) {
+    out.push({
+      descricao: `${base} - Entrada`,
+      valor_total: entrada,
+      data_vencimento: input.data_compra,
+    });
+  }
+  if (restante > 0) {
+    const cada = Math.floor((restante / n) * 100) / 100;
+    let acumulado = 0;
+    for (let i = 0; i < n; i++) {
+      const valor = i === n - 1 ? round2(restante - acumulado) : cada;
+      acumulado = round2(acumulado + valor);
+      out.push({
+        descricao: `${base} - Parcela ${i + 1}/${n}`,
+        valor_total: valor,
+        data_vencimento: addDays(primeiro, i * intervalo),
+      });
+    }
+  }
+  return out;
+};
+
+export interface ValidacaoCompra {
+  etapa: 'negociacao' | 'financeiro' | 'destino' | 'desmembramento';
+  mensagem: string;
+}
+
+/** Validações de negócio da compra. Retorna o primeiro problema encontrado (ou null). */
+export const validarCompra = (f: {
+  fornecedor_id: string;
+  data_compra: string;
+  gta_emissao: string;
+  gta_validade: string;
+  data_chegada: string;
+  quantidade_cabecas: string;
+  peso_total_kg: string;
+  preco_arroba: string;
+  valor_total: string;
+  valor_desconto: string;
+  integracao_financeira: string;
+  forma_pagamento: string;
+  valor_entrada: string;
+  num_parcelas: string;
+  data_primeiro_vencimento: string;
+  fazenda_destino_id: string;
+  placa_veiculo: string;
+}): ValidacaoCompra | null => {
+  if (!f.fornecedor_id) {
+    return { etapa: 'negociacao', mensagem: 'Selecione um fornecedor (Etapa 1).' };
+  }
+  if (!f.data_compra) {
+    return { etapa: 'negociacao', mensagem: 'Informe a data da compra (Etapa 1).' };
+  }
+  if (f.data_compra > todayISO()) {
+    return {
+      etapa: 'negociacao',
+      mensagem:
+        'A data da compra não pode ser futura. Para compra programada, use a previsão de chegada.',
+    };
+  }
+  if (f.gta_emissao && f.gta_validade && f.gta_validade < f.gta_emissao) {
+    return { etapa: 'negociacao', mensagem: 'A validade da GTA não pode ser anterior à emissão.' };
+  }
+  if (f.gta_validade && f.gta_validade < (f.data_chegada || f.data_compra)) {
+    return {
+      etapa: 'negociacao',
+      mensagem:
+        'GTA vencida: a validade é anterior à chegada dos animais. Corrija a GTA antes de registrar a compra.',
+    };
+  }
+
+  const qtd = parseInt(f.quantidade_cabecas);
+  if (!qtd || qtd < 1) {
+    return {
+      etapa: 'financeiro',
+      mensagem: 'Informe a quantidade de cabeças (mínimo 1) na Etapa 2.',
+    };
+  }
+  const valor = num(f.valor_total);
+  if (valor <= 0) {
+    return {
+      etapa: 'financeiro',
+      mensagem: 'Informe o valor total do lote (maior que zero) na Etapa 2.',
+    };
+  }
+  if (num(f.valor_desconto) > valor) {
+    return {
+      etapa: 'financeiro',
+      mensagem: 'O desconto não pode ser maior que o valor total do lote.',
+    };
+  }
+  if (num(f.preco_arroba) > 0 && num(f.peso_total_kg) <= 0) {
+    return {
+      etapa: 'financeiro',
+      mensagem: 'Para usar o preço por @ informe também o peso total da balança.',
+    };
+  }
+
+  if (f.integracao_financeira === 'new') {
+    if (
+      (f.forma_pagamento === 'prazo' || f.forma_pagamento === 'entrada_parcelas') &&
+      !f.data_primeiro_vencimento
+    ) {
+      return { etapa: 'financeiro', mensagem: 'Informe a data do 1º vencimento (Etapa 2).' };
+    }
+    if (f.forma_pagamento === 'entrada_parcelas') {
+      const liquido = valor - num(f.valor_desconto);
+      const entrada = num(f.valor_entrada);
+      if (entrada < 0 || entrada >= liquido) {
+        return {
+          etapa: 'financeiro',
+          mensagem:
+            'A entrada deve ser maior ou igual a zero e menor que o valor líquido da compra.',
+        };
+      }
+      const n = parseInt(f.num_parcelas);
+      if (!n || n < 1 || n > 120) {
+        return { etapa: 'financeiro', mensagem: 'Número de parcelas inválido (1 a 120).' };
+      }
+    }
+  }
+
+  if (!f.fazenda_destino_id) {
+    return { etapa: 'destino', mensagem: 'Selecione a fazenda de destino (Etapa 3).' };
+  }
+  if (f.placa_veiculo && !/^[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}$/.test(f.placa_veiculo.trim())) {
+    return { etapa: 'destino', mensagem: 'Placa inválida. Use o formato ABC-1234 ou ABC1D23.' };
+  }
+  return null;
+};

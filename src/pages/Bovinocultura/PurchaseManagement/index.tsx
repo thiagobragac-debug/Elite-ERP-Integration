@@ -9,7 +9,7 @@ import {
   FileText,
   Search,
   Filter,
-  History,
+  XCircle,
   Edit3,
   Trash2,
   MapPin,
@@ -28,6 +28,12 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import {
+  custoTotalAquisicao,
+  prefixoDescricaoCompra,
+  todayISO,
+  KG_POR_ARROBA_VIVA,
+} from './utils/purchaseRules';
 
 type TabKey = 'TODOS' | 'PENDENTE' | 'EM_TRANSITO' | 'CONCLUIDO' | 'CANCELADO';
 
@@ -57,28 +63,44 @@ export const PurchaseManagement: React.FC = () => {
     'Purchase_showFilters',
     false
   );
-  const [filterValues, setFilterValues] = usePersistentState(
-    'Purchase_filterValues',
-    { fornecedor: 'all', dateStart: '', dateEnd: '' }
-  );
+  const [filterValues, setFilterValues] = usePersistentState('Purchase_filterValues', {
+    fornecedor: 'all',
+    dateStart: '',
+    dateEnd: '',
+  });
 
-  // Reset page when tab/search changes
-  useEffect(() => { setPage(1); }, [activeTab, searchTerm, JSON.stringify(filterValues)]);
+  // Volta para a página 1 quando aba/busca/filtros mudam (ajuste durante a renderização, sem efeito)
+  const pageResetKey = `${activeTab}|${searchTerm}|${JSON.stringify(filterValues)}`;
+  const [lastPageResetKey, setLastPageResetKey] = useState(pageResetKey);
+  if (lastPageResetKey !== pageResetKey) {
+    setLastPageResetKey(pageResetKey);
+    setPage(1);
+  }
 
-  const { data: lotes = [], isLoading: loading } = useQuery({
+  const {
+    data: lotes = [],
+    isLoading: loading,
+    isError,
+    error: loadError,
+    refetch,
+  } = useQuery({
     queryKey: ['lotes_compra', activeTenantId],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('lotes_compra')
-        .select(`
+        .select(
+          `
           *,
-          parceiro:fornecedor_id (nome_razao, fantasia),
+          parceiro:fornecedor_id (nome, fantasia),
           fazenda_destino:fazenda_destino_id (nome)
-        `)
+        `
+        )
         .eq('tenant_id', activeTenantId)
         .order('data_compra', { ascending: false });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: !!activeTenantId,
@@ -88,7 +110,9 @@ export const PurchaseManagement: React.FC = () => {
   const sparkline = useMemo(() => {
     const byMonth: Record<string, number> = {};
     lotes.forEach((l: any) => {
-      if (!l.data_compra) return;
+      if (!l.data_compra || l.status === 'CANCELADO') {
+        return;
+      }
       const key = l.data_compra.slice(0, 7); // YYYY-MM
       byMonth[key] = (byMonth[key] || 0) + (l.quantidade_cabecas || 0);
     });
@@ -97,17 +121,22 @@ export const PurchaseManagement: React.FC = () => {
       .slice(-8)
       .map(([month, value]) => ({
         value,
-        label: new Date(month + '-01').toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }),
+        label: new Date(
+          Number(month.slice(0, 4)),
+          Number(month.slice(5, 7)) - 1,
+          1
+        ).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }),
       }));
   }, [lotes]);
 
   const filteredLotes = useMemo(() => {
     return lotes.filter((lote: any) => {
       const fornecedorNome = Array.isArray(lote.parceiro)
-        ? lote.parceiro[0]?.nome_razao
-        : lote.parceiro?.nome_razao;
+        ? lote.parceiro[0]?.nome
+        : lote.parceiro?.nome;
 
-      const searchStr = `${lote.nota_fiscal || ''} ${fornecedorNome || ''} ${lote.id || ''}`.toLowerCase();
+      const searchStr =
+        `${lote.nota_fiscal || ''} ${fornecedorNome || ''} ${(lote.id || '').slice(0, 8)}`.toLowerCase();
       const matchesSearch = !searchTerm || searchStr.includes(searchTerm.toLowerCase());
       const matchesTab = activeTab === 'TODOS' || lote.status === activeTab;
       const matchesFornecedor =
@@ -117,7 +146,17 @@ export const PurchaseManagement: React.FC = () => {
       const matchesDateEnd =
         !filterValues.dateEnd || (lote.data_compra && lote.data_compra <= filterValues.dateEnd);
 
-      return matchesSearch && matchesTab && matchesFornecedor && matchesDateStart && matchesDateEnd;
+      const statusesSel: string[] = (filterValues as any).statuses || [];
+      const matchesStatuses = statusesSel.length === 0 || statusesSel.includes(lote.status);
+
+      return (
+        matchesSearch &&
+        matchesTab &&
+        matchesStatuses &&
+        matchesFornecedor &&
+        matchesDateStart &&
+        matchesDateEnd
+      );
     });
   }, [lotes, searchTerm, activeTab, filterValues]);
 
@@ -129,18 +168,30 @@ export const PurchaseManagement: React.FC = () => {
   const uniqueFornecedores = useMemo(() => {
     const nomes = lotes.map((l: any) => {
       const p = Array.isArray(l.parceiro) ? l.parceiro[0] : l.parceiro;
-      return p?.nome_razao || '';
+      return p?.nome || '';
     });
     return Array.from(new Set(nomes)).filter(Boolean) as string[];
   }, [lotes]);
 
   const isAdvancedFilterActive = useMemo(() => {
-    return filterValues.fornecedor !== 'all' || !!filterValues.dateStart || !!filterValues.dateEnd;
+    return (
+      filterValues.fornecedor !== 'all' ||
+      !!filterValues.dateStart ||
+      !!filterValues.dateEnd ||
+      !!(filterValues as any).statuses?.length
+    );
   }, [filterValues]);
 
   const stats = useMemo(() => {
-    const totalCabecas = lotes.reduce((acc: number, curr: any) => acc + (curr.quantidade_cabecas || 0), 0);
-    const investimentoTotal = lotes.reduce((acc: number, curr: any) => acc + (curr.valor_total || 0), 0);
+    const validos = lotes.filter((l: any) => l.status !== 'CANCELADO');
+    const totalCabecas = validos.reduce(
+      (acc: number, curr: any) => acc + (curr.quantidade_cabecas || 0),
+      0
+    );
+    const investimentoTotal = validos.reduce(
+      (acc: number, curr: any) => acc + custoTotalAquisicao(curr),
+      0
+    );
     const emTransito = lotes.filter((l: any) => l.status === 'EM_TRANSITO').length;
     const concluidos = lotes.filter((l: any) => l.status === 'CONCLUIDO').length;
     const custoMedioCabeca = totalCabecas > 0 ? investimentoTotal / totalCabecas : 0;
@@ -151,9 +202,9 @@ export const PurchaseManagement: React.FC = () => {
         value: totalCabecas > 0 ? totalCabecas.toLocaleString('pt-BR') : '0',
         icon: Truck,
         color: '#3b82f6',
-        subtitle: 'Cabeças no período',
-        change: lotes.length > 0 ? `${lotes.length} lotes` : 'Sem compras',
-        trend: lotes.length > 0 ? ('up' as const) : ('down' as const),
+        subtitle: 'Cabeças (exclui cancelados)',
+        change: validos.length > 0 ? `${validos.length} lotes` : 'Sem compras',
+        trend: validos.length > 0 ? ('up' as const) : ('down' as const),
         sparkline,
         periodLabel: 'Histórico',
       },
@@ -165,7 +216,7 @@ export const PurchaseManagement: React.FC = () => {
             : `R$ ${investimentoTotal.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
         icon: FileText,
         color: '#10b981',
-        subtitle: 'Valor total registrado',
+        subtitle: 'Custo real: lote − desconto + frete FOB + comissão',
         change: concluidos > 0 ? `${concluidos} concluídos` : 'Nenhum concluído',
         trend: concluidos > 0 ? ('up' as const) : ('down' as const),
         periodLabel: 'Histórico',
@@ -182,14 +233,15 @@ export const PurchaseManagement: React.FC = () => {
       },
       {
         label: 'Custo Médio / Cabeça',
-        value: custoMedioCabeca > 0
-          ? `R$ ${custoMedioCabeca.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-          : 'R$ 0,00',
+        value:
+          custoMedioCabeca > 0
+            ? `R$ ${custoMedioCabeca.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : 'R$ 0,00',
         icon: TrendingDown,
         color: '#8b5cf6',
-        subtitle: 'Baseado no total investido',
-        change: totalCabecas > 0 ? 'Calculado do rebanho' : 'Sem dados',
-        trend: 'neutral' as const,
+        subtitle: 'Custo real ÷ cabeças compradas',
+        change: totalCabecas > 0 ? `${totalCabecas.toLocaleString('pt-BR')} cabeças` : 'Sem dados',
+        trend: undefined,
         periodLabel: 'Histórico',
       },
     ];
@@ -201,7 +253,10 @@ export const PurchaseManagement: React.FC = () => {
         header: 'Lote / NF-e',
         accessor: (item: any) => (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-            <span className="main-text" style={{ fontWeight: 800, fontFamily: 'monospace', fontSize: '13px' }}>
+            <span
+              className="main-text"
+              style={{ fontWeight: 800, fontFamily: 'monospace', fontSize: '13px' }}
+            >
               #{item.id.slice(0, 8).toUpperCase()}
             </span>
             <span className="sub-meta">
@@ -219,11 +274,11 @@ export const PurchaseManagement: React.FC = () => {
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
               <span className="main-text" style={{ fontWeight: 700 }}>
-                {fornecedor?.nome_razao || '---'}
+                {fornecedor?.nome || '---'}
               </span>
               <span className="sub-meta">
                 {item.data_compra
-                  ? new Date(item.data_compra + 'T00:00:00').toLocaleDateString('pt-BR')
+                  ? new Date(`${item.data_compra}T00:00:00`).toLocaleDateString('pt-BR')
                   : '—'}
                 {item.municipio_origem && ` · ${item.municipio_origem}/${item.uf_origem || ''}`}
               </span>
@@ -241,10 +296,21 @@ export const PurchaseManagement: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
               <span className="main-text" style={{ fontWeight: 800 }}>
                 {item.quantidade_cabecas || 0} cb
-                {pesoMed && <span style={{ fontWeight: 500, fontSize: '11px', marginLeft: '6px', color: 'hsl(var(--text-muted))' }}>({pesoMed})</span>}
+                {pesoMed && (
+                  <span
+                    style={{
+                      fontWeight: 500,
+                      fontSize: '11px',
+                      marginLeft: '6px',
+                      color: 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    ({pesoMed})
+                  </span>
+                )}
               </span>
               <span className="sub-meta">
-                {arrobas ? `${arrobas} @` : (item.categoria_predominante || '—')}
+                {arrobas ? `${arrobas} @` : item.categoria_predominante || '—'}
               </span>
             </div>
           );
@@ -254,7 +320,11 @@ export const PurchaseManagement: React.FC = () => {
       {
         header: 'Valor / Custo @',
         accessor: (item: any) => {
-          const custoArroba = item.preco_arroba || (item.total_arrobas && item.valor_total ? item.valor_total / item.total_arrobas : null);
+          // Custo real por @ viva (inclui desconto, comissão e frete FOB) — mesma conta do formulário.
+          const arrobas =
+            item.total_arrobas ||
+            (item.peso_total_kg ? Number(item.peso_total_kg) / KG_POR_ARROBA_VIVA : 0);
+          const custoArroba = arrobas > 0 ? custoTotalAquisicao(item) / Number(arrobas) : null;
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
               <span className="main-text" style={{ fontWeight: 700 }}>
@@ -263,7 +333,9 @@ export const PurchaseManagement: React.FC = () => {
                   : '—'}
               </span>
               <span className="sub-meta">
-                {custoArroba ? `R$ ${Number(custoArroba).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/@` : '—'}
+                {custoArroba
+                  ? `R$ ${custoArroba.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/@ viva`
+                  : '—'}
               </span>
             </div>
           );
@@ -273,14 +345,29 @@ export const PurchaseManagement: React.FC = () => {
       {
         header: 'Destino',
         accessor: (item: any) => {
-          const fazenda = Array.isArray(item.fazenda_destino) ? item.fazenda_destino[0] : item.fazenda_destino;
+          const fazenda = Array.isArray(item.fazenda_destino)
+            ? item.fazenda_destino[0]
+            : item.fazenda_destino;
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
               <span className="main-text" style={{ fontWeight: 600, fontSize: '12px' }}>
                 {fazenda?.nome || '—'}
               </span>
               {item.exige_quarentena && (
-                <span style={{ fontSize: '10px', fontWeight: 700, color: '#f59e0b', background: 'hsl(38 92% 50% / 0.12)', padding: '2px 6px', borderRadius: '4px', display: 'inline-flex', alignItems: 'center', gap: '3px', width: 'fit-content' }}>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    color: '#f59e0b',
+                    background: 'hsl(38 92% 50% / 0.12)',
+                    padding: '2px 6px',
+                    borderRadius: '4px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px',
+                    width: 'fit-content',
+                  }}
+                >
                   ⚠ QUARENTENA
                 </span>
               )}
@@ -294,14 +381,14 @@ export const PurchaseManagement: React.FC = () => {
         accessor: (item: any) => {
           const s = item.status || 'PENDENTE';
           const cls =
-            s === 'CONCLUIDO' ? 'success' :
-            s === 'EM_TRANSITO' ? 'pending' :
-            s === 'CANCELADO' ? 'stopped' : 'info';
-          return (
-            <span className={`status-pill ${cls}`}>
-              {STATUS_LABEL[s] || s}
-            </span>
-          );
+            s === 'CONCLUIDO'
+              ? 'success'
+              : s === 'EM_TRANSITO'
+                ? 'pending'
+                : s === 'CANCELADO'
+                  ? 'stopped'
+                  : 'info';
+          return <span className={`status-pill ${cls}`}>{STATUS_LABEL[s] || s}</span>;
         },
         align: 'center' as const,
       },
@@ -317,18 +404,150 @@ export const PurchaseManagement: React.FC = () => {
     setSelectedLote(item);
     setIsModalOpen(true);
   };
-  const handleDelete = async (id: string) => {
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
+
+  // Valida os efeitos da compra (animais ainda no rebanho + parcelas do Contas a Pagar).
+  // Bloqueia se algum animal já saiu do rebanho ou se há parcela paga.
+  const desfazerEfeitos = async (item: any) => {
+    const { data: animais, error: aErr } = await supabase
+      .from('animais')
+      .select('id, status')
+      .eq('tenant_id', activeTenantId)
+      .eq('lote_compra_id', item.id)
+      .is('deleted_at', null);
+    if (aErr) {
+      throw aErr;
+    }
+    const fora = (animais || []).filter(
+      (a: any) => !['ATIVO', 'QUARENTENA'].includes(String(a.status).toUpperCase())
+    );
+    if (fora.length > 0) {
+      throw new Error(
+        `${fora.length} animal(is) desta compra já foram vendidos, abatidos, movimentados ou baixados. Não é possível desfazer a compra.`
+      );
+    }
+    const { data: contas, error: cErr } = await supabase
+      .from('contas_pagar')
+      .select('id, status')
+      .eq('tenant_id', activeTenantId)
+      .ilike('descricao', `${prefixoDescricaoCompra(item.id)}%`);
+    if (cErr) {
+      throw cErr;
+    }
+    if ((contas || []).some((c: any) => String(c.status).toUpperCase() === 'PAGO')) {
+      throw new Error(
+        'Existem parcelas desta compra já pagas. Estorne o pagamento no Financeiro primeiro.'
+      );
+    }
+    return { animais: animais || [], contas: contas || [] };
+  };
+
+  const aplicarEfeitos = async (item: any, ef: { animais: any[]; contas: any[] }) => {
+    if (ef.contas.length > 0) {
+      const { error } = await supabase
+        .from('contas_pagar')
+        .delete()
+        .eq('tenant_id', activeTenantId)
+        .in(
+          'id',
+          ef.contas.map((c: any) => c.id)
+        );
+      if (error) {
+        throw error;
+      }
+    }
+    if (ef.animais.length > 0) {
+      const { error } = await supabase
+        .from('animais')
+        .update({ deleted_at: new Date().toISOString(), status: 'EXCLUIDO' })
+        .eq('tenant_id', activeTenantId)
+        .eq('lote_compra_id', item.id)
+        .is('deleted_at', null);
+      if (error) {
+        throw error;
+      }
+    }
+  };
+
+  const handleDelete = async (item: any) => {
+    if (busyId) {
+      return;
+    }
+    setBusyId(item.id);
     try {
+      const ef = await desfazerEfeitos(item);
+      const ok = window.confirm(
+        `Excluir definitivamente esta compra?\n\n• ${ef.animais.length} animal(is) serão removidos do rebanho\n• ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas\n• A nota de entrada gerada por esta compra também será apagada\n\nEsta ação não pode ser desfeita. Para manter o histórico, prefira "Cancelar compra".`
+      );
+      if (!ok) {
+        return;
+      }
+      await aplicarEfeitos(item, ef);
       const { error } = await supabase
         .from('lotes_compra')
         .delete()
-        .eq('id', id)
+        .eq('id', item.id)
         .eq('tenant_id', activeTenantId);
-      if (error) throw error;
-      queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
-      toast.success('✅ Lote excluído!');
+      if (error) {
+        throw error;
+      }
+      if (item.nota_entrada_id) {
+        await supabase
+          .from('notas_entrada')
+          .delete()
+          .eq('tenant_id', activeTenantId)
+          .eq('id', item.nota_entrada_id);
+      }
+      invalidate();
+      toast.success('✅ Compra excluída.');
     } catch (err: any) {
-      toast.error(`❌ Erro ao excluir: ${err.message}`);
+      toast.error(`❌ ${err.message}`, { duration: 8000 });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleStatus = async (item: any, novo: 'EM_TRANSITO' | 'CONCLUIDO' | 'CANCELADO') => {
+    if (busyId) {
+      return;
+    }
+    setBusyId(item.id);
+    try {
+      const patch: Record<string, any> = { status: novo };
+      if (novo === 'CANCELADO') {
+        const ef = await desfazerEfeitos(item);
+        const ok = window.confirm(
+          `Cancelar esta compra?\n\n• ${ef.animais.length} animal(is) serão removidos do rebanho\n• ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas\n• A compra fica no histórico como Cancelada (a nota de entrada, se houver, é mantida)`
+        );
+        if (!ok) {
+          return;
+        }
+        await aplicarEfeitos(item, ef);
+      } else if (novo === 'CONCLUIDO') {
+        patch.data_chegada = item.data_chegada || todayISO();
+      }
+      const { error } = await supabase
+        .from('lotes_compra')
+        .update(patch)
+        .eq('id', item.id)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
+      invalidate();
+      toast.success(
+        novo === 'EM_TRANSITO'
+          ? '🚚 Embarque registrado.'
+          : novo === 'CONCLUIDO'
+            ? '✅ Chegada registrada — compra concluída.'
+            : 'Compra cancelada.'
+      );
+    } catch (err: any) {
+      toast.error(`❌ ${err.message}`, { duration: 8000 });
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -339,17 +558,23 @@ export const PurchaseManagement: React.FC = () => {
       return {
         ID_Lote: item.id,
         Nota_Fiscal: item.nota_fiscal || '',
-        Fornecedor: fornecedor?.nome_razao || '',
+        Fornecedor: fornecedor?.nome || '',
         Data_Compra: item.data_compra || '',
         Quantidade_Cabecas: item.quantidade_cabecas || 0,
         Valor_Total: item.valor_total || 0,
         Status: item.status || '',
-        Destino: item.fazenda_destino || '',
+        Destino:
+          (Array.isArray(item.fazenda_destino) ? item.fazenda_destino[0] : item.fazenda_destino)
+            ?.nome || '',
       };
     });
-    if (format === 'csv') exportToCSV(exportData, 'compras_entrada');
-    else if (format === 'excel') exportToExcel(exportData, 'compras_entrada');
-    else exportToPDF(exportData, 'compras_entrada', 'Compras & Entrada');
+    if (format === 'csv') {
+      exportToCSV(exportData, 'compras_entrada');
+    } else if (format === 'excel') {
+      exportToExcel(exportData, 'compras_entrada');
+    } else {
+      exportToPDF(exportData, 'compras_entrada', 'Compras & Entrada');
+    }
     toast.success('Exportação concluída!', { id: 'export-toast' });
   };
 
@@ -382,24 +607,31 @@ export const PurchaseManagement: React.FC = () => {
       {/* 2. KPI GRID */}
       <div className="next-gen-kpi-grid">
         {loading
-          ? Array(4).fill(0).map((_, i) => <KPISkeleton key={i} />)
-          : stats.map((stat, idx) => <TauzeStatCard key={idx} {...stat} />)
-        }
+          ? Array(4)
+              .fill(0)
+              .map((_, i) => <KPISkeleton key={i} />)
+          : stats.map((stat, idx) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
 
       {/* 3. CONTROLS ROW */}
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
-          {([
-            { key: 'TODOS', label: 'Todos', icon: ShoppingCart },
-            { key: 'PENDENTE', label: 'Pendentes', icon: Clock },
-            { key: 'EM_TRANSITO', label: 'Em Trânsito', icon: Truck },
-            { key: 'CONCLUIDO', label: 'Concluídos', icon: CheckCircle },
-          ] as const).map(({ key, label }) => (
+          {(
+            [
+              { key: 'TODOS', label: 'Todos', icon: ShoppingCart },
+              { key: 'PENDENTE', label: 'Pendentes', icon: Clock },
+              { key: 'EM_TRANSITO', label: 'Em Trânsito', icon: Truck },
+              { key: 'CONCLUIDO', label: 'Concluídos', icon: CheckCircle },
+              { key: 'CANCELADO', label: 'Cancelados', icon: XCircle },
+            ] as const
+          ).map(({ key, label }) => (
             <button
               key={key}
               className={`tauze-tab-item ${activeTab === key ? 'active' : ''}`}
-              onClick={() => { setActiveTab(key); setPage(1); }}
+              onClick={() => {
+                setActiveTab(key);
+                setPage(1);
+              }}
             >
               {label}
             </button>
@@ -444,14 +676,37 @@ export const PurchaseManagement: React.FC = () => {
             <button
               className="icon-btn-secondary"
               title="Exportar"
-              onClick={() => document.getElementById('export-menu-compras')?.classList.toggle('active')}
+              onClick={() =>
+                document.getElementById('export-menu-compras')?.classList.toggle('active')
+              }
             >
               <FileText size={20} />
             </button>
             <div id="export-menu-compras" className="export-menu">
-              <button onClick={() => { handleExport('csv'); document.getElementById('export-menu-compras')?.classList.remove('active'); }}>Excel (.CSV)</button>
-              <button onClick={() => { handleExport('excel'); document.getElementById('export-menu-compras')?.classList.remove('active'); }}>Excel (.xlsx)</button>
-              <button onClick={() => { handleExport('pdf'); document.getElementById('export-menu-compras')?.classList.remove('active'); }}>PDF</button>
+              <button
+                onClick={() => {
+                  handleExport('csv');
+                  document.getElementById('export-menu-compras')?.classList.remove('active');
+                }}
+              >
+                Excel (.CSV)
+              </button>
+              <button
+                onClick={() => {
+                  handleExport('excel');
+                  document.getElementById('export-menu-compras')?.classList.remove('active');
+                }}
+              >
+                Excel (.xlsx)
+              </button>
+              <button
+                onClick={() => {
+                  handleExport('pdf');
+                  document.getElementById('export-menu-compras')?.classList.remove('active');
+                }}
+              >
+                PDF
+              </button>
             </div>
           </div>
         </div>
@@ -469,35 +724,87 @@ export const PurchaseManagement: React.FC = () => {
           onPageChange={setPage}
           itemsPerPage={pageSize}
           emptyState={
-            <EmptyState
-              title="Nenhuma compra encontrada"
-              description={
-                activeTab !== 'TODOS'
-                  ? `Não há lotes com status "${STATUS_LABEL[activeTab] || activeTab}" registrados.`
-                  : 'Você ainda não registrou nenhum lote de compra. Clique em Nova Compra para começar.'
-              }
-              actionLabel="NOVA COMPRA"
-              onAction={handleOpenCreate}
-              icon={Truck}
-            />
+            isError ? (
+              <EmptyState
+                title="Não foi possível carregar as compras"
+                description={`Ocorreu um erro ao consultar os lotes${(loadError as any)?.message ? ` (${(loadError as any).message})` : ''}. Isto não significa que não haja compras registradas.`}
+                actionLabel="TENTAR NOVAMENTE"
+                onAction={() => refetch()}
+                icon={Truck}
+              />
+            ) : (
+              <EmptyState
+                title="Nenhuma compra encontrada"
+                description={
+                  activeTab !== 'TODOS'
+                    ? `Não há lotes com status "${STATUS_LABEL[activeTab] || activeTab}" registrados.`
+                    : 'Você ainda não registrou nenhum lote de compra. Clique em Nova Compra para começar.'
+                }
+                actionLabel="NOVA COMPRA"
+                onAction={handleOpenCreate}
+                icon={Truck}
+              />
+            )
           }
-          actions={(item) => (
-            <div className="modern-actions">
-              <button className="action-dot info" title="Detalhes">
-                <History size={18} />
-              </button>
-              {can('bovinocultura', 'edit') && (
-                <button className="action-dot edit" onClick={() => handleOpenEdit(item)} title="Editar">
-                  <Edit3 size={18} />
-                </button>
-              )}
-              {can('bovinocultura', 'delete') && (
-                <button className="action-dot delete" onClick={() => handleDelete(item.id)} title="Excluir">
-                  <Trash2 size={18} />
-                </button>
-              )}
-            </div>
-          )}
+          actions={(item) => {
+            const st = item.status || 'PENDENTE';
+            const aberto = st === 'PENDENTE' || st === 'EM_TRANSITO';
+            const podeEditar = can('bovinocultura', 'edit');
+            const bloqueado = busyId === item.id;
+            return (
+              <div className="modern-actions">
+                {podeEditar && st === 'PENDENTE' && (
+                  <button
+                    className="action-dot info"
+                    disabled={bloqueado}
+                    onClick={() => handleStatus(item, 'EM_TRANSITO')}
+                    title="Registrar embarque (Em Trânsito)"
+                  >
+                    <Truck size={18} />
+                  </button>
+                )}
+                {podeEditar && aberto && (
+                  <button
+                    className="action-dot info"
+                    disabled={bloqueado}
+                    onClick={() => handleStatus(item, 'CONCLUIDO')}
+                    title="Registrar chegada (Concluir)"
+                  >
+                    <CheckCircle size={18} />
+                  </button>
+                )}
+                {podeEditar && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeEditar && aberto && (
+                  <button
+                    className="action-dot delete"
+                    disabled={bloqueado}
+                    onClick={() => handleStatus(item, 'CANCELADO')}
+                    title="Cancelar compra"
+                  >
+                    <XCircle size={18} />
+                  </button>
+                )}
+                {can('bovinocultura', 'delete') && (
+                  <button
+                    className="action-dot delete"
+                    disabled={bloqueado}
+                    onClick={() => handleDelete(item)}
+                    title="Excluir"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                )}
+              </div>
+            );
+          }}
         />
       </div>
 
@@ -518,7 +825,6 @@ export const PurchaseManagement: React.FC = () => {
         onSubmit={() => {
           setIsModalOpen(false);
           queryClient.invalidateQueries({ queryKey: ['lotes_compra', activeTenantId] });
-          toast.success('✅ Compra registrada com sucesso!');
         }}
         initialData={selectedLote}
       />
