@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { parseLocalDate } from '../../../utils/zootecnia';
 import {
   ShieldCheck,
   Plus,
@@ -380,8 +381,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       return [];
     }
 
-    const baseDate = new Date(startDate);
-    if (isNaN(baseDate.getTime())) {
+    // Calendário LOCAL: new Date('YYYY-MM-DD') lê como UTC e mostrava o D0 um dia antes.
+    const baseDate = parseLocalDate(startDate);
+    if (!baseDate) {
       return [];
     }
 
