@@ -1,5 +1,8 @@
 import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../../lib/supabase';
 import {
+  Clock,
   FileText,
   Truck,
   Calendar,
@@ -59,6 +62,40 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
   romaneio,
   onDownloadPDF,
 }) => {
+  // Linha do tempo (gravada pelo trigger do banco a cada mudança de status).
+  const { data: historico = [] } = useQuery({
+    queryKey: ['romaneio_historico', romaneio?.id],
+    enabled: isOpen && !!romaneio?.id,
+    staleTime: 30 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('romaneio_historico')
+        .select('id, status_anterior, status_novo, observacao, created_at, usuario_id')
+        .eq('romaneio_id', romaneio.id)
+        .order('created_at', { ascending: true });
+      if (error) {
+        throw error;
+      }
+      const ids = [...new Set((data || []).map((h) => h.usuario_id).filter(Boolean))] as string[];
+      const nomes: Record<string, string> = {};
+      if (ids.length > 0) {
+        const { data: perfis } = await supabase
+          .from('profiles')
+          .select('id, full_name')
+          .in('id', ids);
+        (perfis || []).forEach((p: any) => {
+          if (p.full_name) {
+            nomes[p.id] = p.full_name;
+          }
+        });
+      }
+      return (data || []).map((h) => ({
+        ...h,
+        usuario: h.usuario_id ? nomes[h.usuario_id] : null,
+      }));
+    },
+  });
+
   if (!isOpen || !romaneio) {
     return null;
   }
@@ -172,6 +209,21 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
             {romaneio.status}
           </span>
         </div>
+
+        {romaneio.status === 'Cancelado' && romaneio.motivo_cancelamento && (
+          <div
+            style={{
+              background: 'hsl(348 83% 47% / 0.08)',
+              border: '1px solid hsl(348 83% 47% / 0.3)',
+              borderRadius: '14px',
+              padding: '10px 14px',
+              fontSize: '13px',
+              color: 'hsl(var(--text-main))',
+            }}
+          >
+            <strong>Motivo do cancelamento:</strong> {romaneio.motivo_cancelamento}
+          </div>
+        )}
 
         {/* Informações Gerais */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
@@ -447,6 +499,71 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
             />
           </div>
         </div>
+
+        {/* Linha do tempo */}
+        {historico.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <h4
+              style={{
+                margin: 0,
+                fontSize: '11px',
+                fontWeight: 900,
+                textTransform: 'uppercase',
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              Histórico
+            </h4>
+            <ol
+              style={{
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '8px',
+              }}
+            >
+              {historico.map((h) => (
+                <li
+                  key={h.id}
+                  style={{
+                    display: 'flex',
+                    gap: '10px',
+                    alignItems: 'flex-start',
+                    padding: '8px 12px',
+                    border: '1px solid hsl(var(--border))',
+                    borderRadius: '12px',
+                    background: 'hsl(var(--bg-main)/0.4)',
+                  }}
+                >
+                  <Clock
+                    size={14}
+                    style={{ marginTop: '2px', color: 'hsl(var(--text-muted))', flexShrink: 0 }}
+                  />
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                    <span
+                      style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}
+                    >
+                      {h.status_anterior
+                        ? `${h.status_anterior} → ${h.status_novo}`
+                        : h.status_novo}
+                    </span>
+                    {h.observacao && (
+                      <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                        {h.observacao}
+                      </span>
+                    )}
+                    <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                      {new Date(h.created_at).toLocaleString('pt-BR')}
+                      {h.usuario ? ` · ${h.usuario}` : ''}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
       </div>
     </SidePanel>
   );

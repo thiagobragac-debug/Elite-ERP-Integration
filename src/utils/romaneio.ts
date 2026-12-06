@@ -111,3 +111,66 @@ export const CAPACIDADE_VEICULO_PADRAO: Record<string, number> = {
   BITREM: 32,
   RODOTREM: 45,
 };
+
+// ── Validações de documentos do embarque ─────────────────────────────────────
+
+const soDigitos = (v: string) => v.replace(/\D/g, '');
+
+/** Placa brasileira: padrão antigo (ABC1234) ou Mercosul (ABC1D23). Aceita hífen/espaço. */
+export function placaValida(placa: string): boolean {
+  const p = placa.toUpperCase().replace(/[\s-]/g, '');
+  return /^[A-Z]{3}\d{4}$/.test(p) || /^[A-Z]{3}\d[A-Z]\d{2}$/.test(p);
+}
+
+function digitoVerificador(base: string, pesos: number[]): number {
+  const soma = base.split('').reduce((s, d, i) => s + Number(d) * pesos[i], 0);
+  const resto = soma % 11;
+  return resto < 2 ? 0 : 11 - resto;
+}
+
+export function cpfValido(valor: string): boolean {
+  const d = soDigitos(valor);
+  if (d.length !== 11 || /^(\d)\1{10}$/.test(d)) {
+    return false;
+  }
+  const d1 = digitoVerificador(d.slice(0, 9), [10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = digitoVerificador(d.slice(0, 10), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return d1 === Number(d[9]) && d2 === Number(d[10]);
+}
+
+export function cnpjValido(valor: string): boolean {
+  const d = soDigitos(valor);
+  if (d.length !== 14 || /^(\d)\1{13}$/.test(d)) {
+    return false;
+  }
+  const d1 = digitoVerificador(d.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = digitoVerificador(d.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return d1 === Number(d[12]) && d2 === Number(d[13]);
+}
+
+/** CPF (11 dígitos) ou CNPJ (14) com dígitos verificadores corretos. */
+export function cpfCnpjValido(valor: string): boolean {
+  const d = soDigitos(valor);
+  return d.length === 11 ? cpfValido(valor) : d.length === 14 ? cnpjValido(valor) : false;
+}
+
+/** GTA: 3 a 20 caracteres alfanuméricos (aceita ponto, hífen e barra do número impresso). */
+export function gtaValida(gta: string): boolean {
+  return /^[A-Za-z0-9][A-Za-z0-9.\-/]{2,19}$/.test(gta.trim());
+}
+
+/** Dias inteiros entre uma data (YYYY-MM-DD ou ISO) e hoje; null se inválida. */
+export function diasDesde(data?: string | null, hoje: Date = new Date()): number | null {
+  if (!data) {
+    return null;
+  }
+  const t = new Date(`${String(data).slice(0, 10)}T00:00:00`).getTime();
+  if (Number.isNaN(t)) {
+    return null;
+  }
+  const h = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()).getTime();
+  return Math.round((h - t) / 86400000);
+}
+
+/** Pesagem mais velha que isso gera alerta no embarque (peso define arrobas e valor). */
+export const DIAS_PESAGEM_VELHA = 60;

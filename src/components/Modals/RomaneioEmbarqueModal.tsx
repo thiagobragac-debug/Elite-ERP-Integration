@@ -34,7 +34,15 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { pesoVivoParaArrobas } from '../../constants/livestock';
 import { DateInput } from '../../components/Form/DateInput';
-import { CAPACIDADE_VEICULO_PADRAO } from '../../utils/romaneio';
+import {
+  CAPACIDADE_VEICULO_PADRAO,
+  DIAS_PESAGEM_VELHA,
+  cpfCnpjValido,
+  diasDesde,
+  gtaValida,
+  placaValida,
+} from '../../utils/romaneio';
+import { useConfirm } from '../../contexts/ConfirmContext';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -49,6 +57,8 @@ interface Animal {
   lote_id?: string;
   lote_nome?: string;
   em_carencia?: boolean;
+  /** Data da última pesagem usada como peso atual (YYYY-MM-DD), se houver. */
+  data_pesagem?: string | null;
 }
 
 interface Lote {
@@ -233,6 +243,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   initialData,
 }) => {
   const { activeFarmId, activeTenantId } = useFarmFilter();
+  const { confirm } = useConfirm();
   const queryClient = useQueryClient();
 
   // Modo edição: só dados documentais/logísticos de romaneio Pendente/Em Trânsito.
@@ -386,6 +397,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           lote_id: a.lote_id,
           lote_nome: a.lotes?.nome,
           peso_atual,
+          data_pesagem: sortedPesagens.length > 0 ? sortedPesagens[0].data_pesagem : null,
           categoria,
           em_carencia:
             carenciaAnimais.has(a.id) || (a.lote_id ? carenciaLotes.has(a.lote_id) : false),
@@ -626,6 +638,21 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     setSearchQuery('');
   };
 
+  // Formato dos documentos (opcionais só precisam estar corretos se preenchidos).
+  // Devolve a mensagem do primeiro problema, ou null se estiver tudo certo.
+  const validarDocumentos = (): string | null => {
+    if (formData.gta_numero.trim() && !gtaValida(formData.gta_numero)) {
+      return 'Número da GTA inválido: use de 3 a 20 letras/números, sem espaços.';
+    }
+    if (formData.placa_veiculo.trim() && !placaValida(formData.placa_veiculo)) {
+      return 'Placa inválida. Use o formato ABC-1234 ou ABC1D23 (Mercosul).';
+    }
+    if (formData.comprador_cnpj.trim() && !cpfCnpjValido(formData.comprador_cnpj)) {
+      return 'CPF/CNPJ do comprador inválido (confira os dígitos).';
+    }
+    return null;
+  };
+
   // ── Save ─────────────────────────────────────────────────────────────────
   const saveRomaneio = async () => {
     if (!activeFarmId || !activeTenantId) {
@@ -646,6 +673,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     }
     if (!formData.gta_numero.trim()) {
       toast.error('O número da GTA é obrigatório para confirmar o embarque.');
+      return;
+    }
+    const erroDocumento = validarDocumentos();
+    if (erroDocumento) {
+      toast.error(erroDocumento);
       return;
     }
     const semPeso = animaisSelecionados.filter((a) => !(a.peso_atual > 0));
@@ -676,12 +708,17 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
 
     // Validações de configuração da fazenda
     if (fazendaSettings) {
+      // Peso mínimo de abate vale por animal e só para ABATE (venda/transferência
+      // podem levar animais leves; a média escondia animais abaixo do mínimo).
       const pesoMinimoConfig = fazendaSettings.peso_minimo_abate_kg;
-      if (pesoMinimoConfig && pesoTotal / animaisSelecionados.length < pesoMinimoConfig) {
-        toast.error(
-          `O peso médio (${(pesoTotal / animaisSelecionados.length).toFixed(1)} kg) está abaixo do mínimo configurado (${pesoMinimoConfig} kg).`
-        );
-        return;
+      if (pesoMinimoConfig && formData.tipo_destino === 'ABATE') {
+        const leves = animaisSelecionados.filter((a) => a.peso_atual < pesoMinimoConfig);
+        if (leves.length > 0) {
+          toast.error(
+            `${leves.length} animal(is) abaixo do peso mínimo de abate (${pesoMinimoConfig} kg), ex.: brinco ${leves[0].brinco} com ${leves[0].peso_atual} kg. Remova-os ou escolha Venda/Transferência.`
+          );
+          return;
+        }
       }
 
       // Chaves iguais aos valores do <select> de tipo de veículo e do CHECK do banco.
@@ -696,6 +733,24 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         toast.error(
           `A capacidade máxima configurada para o veículo ${formData.tipo_veiculo} é de ${maxPermitido} animais. Foram selecionados ${animaisSelecionados.length}.`
         );
+        return;
+      }
+    }
+
+    // Pesagem antiga: o peso define arrobas e valor; pede confirmação (não bloqueia).
+    const pesagemVelha = animaisSelecionados.filter((a) => {
+      const dias = diasDesde(a.data_pesagem);
+      return dias !== null && dias > DIAS_PESAGEM_VELHA;
+    });
+    if (pesagemVelha.length > 0) {
+      const ok = await confirm({
+        title: 'Pesagens antigas na carga',
+        description: `${pesagemVelha.length} animal(is) foram pesados há mais de ${DIAS_PESAGEM_VELHA} dias (ex.: brinco ${pesagemVelha[0].brinco}). O peso usado no romaneio pode estar defasado. Embarcar mesmo assim?`,
+        confirmText: 'Embarcar mesmo assim',
+        cancelText: 'Voltar e revisar',
+        variant: 'warning',
+      });
+      if (!ok) {
         return;
       }
     }
@@ -794,6 +849,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         toast.error('Informe a Data do Embarque.');
         return;
       }
+    }
+    const erroDocumento = validarDocumentos();
+    if (erroDocumento) {
+      toast.error(erroDocumento);
+      return;
     }
     if (!initialData.tipo_destino && !formData.tipo_destino) {
       toast.error('Este romaneio é antigo: informe o Tipo de destino para poder concluí-lo.');
