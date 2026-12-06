@@ -1,0 +1,247 @@
+﻿/* ==========================================================================
+   Shell responsivo (celular, < 768px)
+   --------------------------------------------------------------------------
+   Regras só para telas estreitas; o desktop não é alterado.
+   Os seletores usam `.layout` / `body` na frente de propósito: o CSS de cada
+   página carrega depois (chunks lazy) e, com a mesma especificidade, venceria.
+   Ao mudar o ponto de corte, ajustar também MOBILE_SHELL_QUERY (useMediaQuery.ts).
+   ========================================================================== */
+
+@media (max-width: 767px) {
+  /* ── Cabeçalho da página ───────────────────────────────── */
+  .layout .page-header {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .layout .page-title {
+    font-size: 1.75rem;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+
+  .layout .page-subtitle {
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+
+  .layout .page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .layout .page-actions > .glass-btn,
+  .layout .page-actions > .primary-btn,
+  .layout .page-actions > button {
+    flex: 1 1 calc(50% - 8px);
+    min-width: 0;
+    padding-left: 12px;
+    padding-right: 12px;
+    white-space: normal;
+  }
+
+  /* ── KPIs ──────────────────────────────────────────────── */
+  .layout .next-gen-kpi-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px;
+  }
+
+  .layout .tauze-kpi-card {
+    min-height: 0;
+    padding: 14px;
+  }
+
+  /* ── Abas, busca e filtros ─────────────────────────────── */
+  .layout .tauze-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px;
+    margin-bottom: 16px;
+    border-radius: 16px;
+  }
+
+  .layout .tauze-tab-group {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .layout .tauze-tab-group::-webkit-scrollbar {
+    display: none;
+  }
+
+  .layout .tauze-tab-item {
+    flex: 1 0 auto;
+    padding: 10px 14px;
+    font-size: 12px;
+  }
+
+  .layout .tauze-search-wrapper {
+    max-width: none;
+    width: 100%;
+  }
+
+  .layout .tauze-filter-group {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* ── Tabelas: a rolagem horizontal fica dentro do cartão ── */
+  .layout .modern-table-container {
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .layout .table-header-row {
+    flex-wrap: wrap;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .layout .table-wrapper {
+    min-height: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .layout .modern-table th,
+  .layout .modern-table td {
+    padding: 10px 12px;
+  }
+
+  .layout .management-content,
+  .layout .hub-content {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* ── Modais em tela cheia ──────────────────────────────── */
+  body .modal-overlay,
+  body .tauze-modal-overlay {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  body .modal-content,
+  body .tauze-modal-container {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+
+  body .modal-header,
+  body .tauze-modal-header {
+    padding: 14px 16px;
+  }
+
+  body .tauze-modal-content {
+    padding: 16px;
+    gap: 20px;
+  }
+
+  body .tauze-modal-footer {
+    padding: 12px 16px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  /* ── Painéis laterais (SidePanel): muitos formulários usam grids/flex com
+        estilo inline de várias colunas; no celular viram uma coluna / quebram linha ── */
+  body .tauze-sidepanel-content > *,
+  body .tauze-sidepanel-content fieldset > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  body .tauze-sidepanel-content [style*='grid-template-columns'] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body .tauze-sidepanel-content [style*='display: flex']:not([style*='flex-direction: column']),
+  body .tauze-sidepanel-footer {
+    flex-wrap: wrap;
+  }
+
+  /* Assistentes em etapas (Dieta, Confinamento, Sanidade, Reprodução, Frota…): colunas
+     "passos (220px) + cartão"; no celular os passos viram uma faixa rolável no topo. */
+  body .tauze-sidepanel-content div:has(> div[style*='width: 220px'][style*='flex-shrink: 0']) {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    gap: 12px !important;
+  }
+
+  body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0'] {
+    width: 100% !important;
+    flex-direction: row !important;
+    gap: 6px !important;
+    padding: 4px 0 !important;
+    border-right: 0 !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0']::-webkit-scrollbar {
+    display: none;
+  }
+
+  body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0'] > button {
+    flex: 1 0 auto;
+    padding: 8px 10px !important;
+    gap: 8px !important;
+    white-space: nowrap;
+    box-shadow: none !important;
+  }
+
+  /* a descrição do passo ativo e a seta só ocupam espaço aqui */
+  body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0'] > button > div:nth-child(2) > span:nth-child(2),
+  body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0'] > button > svg {
+    display: none;
+  }
+
+  body .tauze-sidepanel-content [style*='padding: 24px;'] {
+    padding: 14px !important;
+  }
+
+  body .tauze-sidepanel-content [style*='display: flex'] > *,
+  body .tauze-sidepanel-content [style*='display: grid'] > * {
+    min-width: 0;
+  }
+
+  body .tauze-sidepanel-footer > button {
+    flex: 1 1 auto;
+  }
+
+  body .tauze-input-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  body .tauze-field-group.span-2,
+  body .tauze-field-group.span-3,
+  body .form-group.span-2,
+  body .form-group.span-3 {
+    grid-column: 1 / -1;
+  }
+
+  body .grid-col-2,
+  body .grid-col-3,
+  body .grid-col-4,
+  body .grid-col-5 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+

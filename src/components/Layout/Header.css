@@ -255,3 +255,77 @@
   background: #fef2f2;
   color: #ef4444;
 }
+
+/* O botão de menu só existe em telas estreitas */
+.header-menu-btn {
+  display: none;
+}
+
+/* ── Telas estreitas (< 768px) ─────────────────────────── */
+@media (max-width: 767px) {
+  .header {
+    margin: 8px 8px 0 8px;
+    top: 8px;
+    padding: 0 10px;
+    gap: 8px;
+    border-radius: 1rem;
+    min-width: 0;
+  }
+
+  .header-menu-btn {
+    display: flex;
+    flex-shrink: 0;
+  }
+
+  .header-search,
+  .header-search:focus-within {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+    padding: 0 12px;
+  }
+
+  .search-icon {
+    margin-right: 8px;
+    flex-shrink: 0;
+  }
+
+  .header-actions {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* o que não cabe em 375px sai do cabeçalho (continua acessível no desktop / menu) */
+  .header > .cepea-badge,
+  .header-actions .sync-status,
+  .header-actions > .action-btn[title^='Ativar Modo Kiosk'],
+  .header-actions > .action-btn[title^='Ajuda'],
+  .user-info {
+    display: none;
+  }
+
+  .action-btn {
+    width: 38px;
+    height: 38px;
+  }
+
+  .user-profile-wrapper {
+    padding-left: 8px;
+    margin-left: 2px;
+  }
+
+  .user-profile {
+    padding: 2px;
+    gap: 0;
+  }
+
+  .user-avatar-container {
+    width: 36px;
+    height: 36px;
+  }
+
+  .user-dropdown {
+    right: 0;
+    max-width: calc(100vw - 24px);
+  }
+}

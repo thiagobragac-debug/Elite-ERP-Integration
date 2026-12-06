@@ -21,7 +21,7 @@ export function VirtualGrid<T>({
 
   useEffect(() => {
     const observer = new ResizeObserver((entries) => {
-      for (let entry of entries) {
+      for (const entry of entries) {
         const width = entry.contentRect.width;
         // Calculate how many columns fit
         const newCols = Math.max(1, Math.floor((width + gap) / (minColumnWidth + gap)));
@@ -68,7 +68,8 @@ export function VirtualGrid<T>({
                 height: `${itemHeight}px`,
                 transform: `translateY(${virtualRow.start}px)`,
                 display: 'grid',
-                gridTemplateColumns: `repeat(${columns}, 1fr)`,
+                // minmax(0, 1fr): sem o 0 o cartão impõe a largura mínima do conteúdo e estoura a tela
+                gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
                 gap: `${gap}px`,
               }}
             >

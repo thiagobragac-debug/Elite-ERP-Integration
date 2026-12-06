@@ -15,6 +15,44 @@
   flex-direction: column;
   min-height: 100vh;
   position: relative;
+  /* sem isto o item flex nunca encolhe abaixo do conteúdo (tabelas largas estouravam a tela) */
+  min-width: 0;
+}
+
+/* Overlay da gaveta: só existe no DOM em telas estreitas com a gaveta aberta */
+.sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.55);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  z-index: 9998;
+  animation: sidebarOverlayIn 0.2s ease-out;
+}
+
+@keyframes sidebarOverlayIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+body.mobile-nav-open {
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  .main-content {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .layout .page-container {
+    padding: 12px;
+  }
+
+  .layout .global-broadcast-banner {
+    padding: 10px 14px;
+    font-size: 12px;
+  }
 }
 
 .page-container {
@@ -54,87 +92,6 @@
 @keyframes slideDown {
   from { transform: translateY(-100%); }
   to { transform: translateY(0); }
-}
-
-/* Celular: menu vira gaveta (fechado por padrão) e o conteúdo ocupa a tela toda. */
-.mobile-menu-btn {
-  display: none;
-}
-
-@media (max-width: 768px) {
-  .main-content {
-    margin-left: 0;
-    padding-top: 56px;
-    min-width: 0;
-  }
-
-  .page-container {
-    padding: 16px 12px;
-  }
-
-  .sidebar {
-    transform: translateX(calc(-100% - 2rem));
-  }
-
-  .layout.mobile-sidebar-open .sidebar {
-    transform: none;
-  }
-
-  .mobile-menu-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: fixed;
-    top: 10px;
-    left: 10px;
-    width: 40px;
-    height: 40px;
-    z-index: 9000;
-    border-radius: 12px;
-    border: 1px solid hsl(var(--border) / 0.2);
-    background: hsl(var(--bg-card));
-    color: hsl(var(--text-main));
-    box-shadow: var(--shadow-lg);
-    cursor: pointer;
-  }
-
-  .mobile-backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 9998;
-    background: rgba(0, 0, 0, 0.5);
-  }
-}
-
-/* Celular: nada pode alargar a página além da tela; o que for largo rola dentro do próprio bloco. */
-@media (max-width: 768px) {
-  .header {
-    padding: 0 8px;
-    margin: 0.5rem 0.75rem 0 0.75rem;
-    gap: 8px;
-  }
-
-  .header-search {
-    display: none;
-  }
-
-  .header-actions {
-    margin-left: auto;
-    gap: 6px;
-    max-width: 100%;
-    overflow-x: auto;
-    flex-wrap: nowrap;
-  }
-
-  .tauze-tab-group {
-    max-width: 100%;
-    overflow-x: auto;
-  }
-
-  .table-wrapper {
-    overflow-x: auto;
-    max-width: 100%;
-  }
 }
 
 /* Celular: grades de 2 colunas com largura fixa viram 1 coluna; filhos de flex/grid podem encolher. */

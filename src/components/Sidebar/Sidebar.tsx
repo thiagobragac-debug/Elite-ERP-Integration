@@ -15,6 +15,7 @@ import {
   Building2,
   ChevronLeft,
   BarChart3,
+  X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Link, useLocation } from 'react-router-dom';
@@ -226,9 +227,21 @@ const AlertBadge = React.memo<AlertBadgeProps>(({ count, color = '#ef4444', text
 ));
 AlertBadge.displayName = 'AlertBadge';
 
-export const Sidebar: React.FC<{ isCollapsed?: boolean; onToggleCollapse?: () => void }> = React.memo(({
+interface SidebarProps {
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
+  /** Tela estreita: a sidebar vira gaveta fora da tela. */
+  isMobile?: boolean;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = React.memo(({
   isCollapsed,
   onToggleCollapse,
+  isMobile = false,
+  isMobileOpen = false,
+  onCloseMobile,
 }) => {
   const location = useLocation();
   const { settings } = useSystemSettings();
@@ -376,7 +389,11 @@ export const Sidebar: React.FC<{ isCollapsed?: boolean; onToggleCollapse?: () =>
   }, []);
 
   return (
-    <aside className={`sidebar ${isCollapsed ? 'collapsed' : ''}`}>
+    <aside
+      id="app-sidebar"
+      className={`sidebar ${isCollapsed ? 'collapsed' : ''} ${isMobileOpen ? 'mobile-open' : ''}`}
+      aria-hidden={isMobile && !isMobileOpen ? true : undefined}
+    >
       <div className="sidebar-header">
         <div className="logo-container">
           {settings.logo_base64 ? (
@@ -401,9 +418,25 @@ export const Sidebar: React.FC<{ isCollapsed?: boolean; onToggleCollapse?: () =>
             {isCollapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
           </button>
         )}
+        {onCloseMobile && (
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={onCloseMobile}
+            aria-label="Fechar menu de navegação"
+          >
+            <X size={20} />
+          </button>
+        )}
       </div>
 
-      <nav className="sidebar-nav">
+      <nav
+        className="sidebar-nav"
+        onClick={(e) => {
+          // Tocar num link da gaveta fecha-a (inclusive quando o destino é a mesma rota).
+          if (onCloseMobile && (e.target as HTMLElement).closest('a')) onCloseMobile();
+        }}
+      >
         {filteredMenuItems.map((item) => (
           <div key={item.title} className="menu-group">
             {item.subItems ? (

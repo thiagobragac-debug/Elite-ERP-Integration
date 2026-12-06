@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from './Header';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, Outlet } from 'react-router-dom';
-import { Maximize2, Minimize2, AlertTriangle, Menu } from 'lucide-react';
+import { Maximize2, Minimize2, AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
 import { BillingBanner } from '../Billing/BillingBanner';
@@ -12,32 +12,23 @@ import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
 import { useTenantCore } from '../../contexts/TenantContext';
 import './Layout.css';
+import '../../styles/mobile.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
-
-const MOBILE_QUERY = '(max-width: 768px)';
-const temMatchMedia = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function';
-const subscribeMobile = (cb: () => void) => {
-  if (!temMatchMedia()) {
-    return () => {};
-  }
-  const mql = window.matchMedia(MOBILE_QUERY);
-  mql.addEventListener('change', cb);
-  return () => mql.removeEventListener('change', cb);
-};
-const getIsMobile = () => temMatchMedia() && window.matchMedia(MOBILE_QUERY).matches;
+import { useMediaQuery, MOBILE_SHELL_QUERY } from '../../hooks/useMediaQuery';
 
 export const Layout: React.FC = () => {
   useLiveSync();
   usePageLoadTracking(); // Track page load performance for all routes
   const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const isMobile = useSyncExternalStore(subscribeMobile, getIsMobile, () => false);
-  // Gaveta do menu no celular: guarda a rota em que foi aberta; ao navegar a rota muda e
-  // a gaveta fecha sozinha (sem efeito/setState).
-  const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
-  const isMobileMenuOpen = isMobile && mobileMenuPath === location.pathname;
   const [isKioskMode, setIsKioskMode] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const isMobile = useMediaQuery(MOBILE_SHELL_QUERY);
+  // A gaveta guarda a rota em que foi aberta: ao navegar, a rota muda e ela
+  // fecha sozinha (derivado, sem setState em effect).
+  const [mobileNavOpenAt, setMobileNavOpenAt] = useState<string | null>(null);
+  const isMobileNavOpen = isMobile && mobileNavOpenAt === location.pathname;
+  const closeMobileNav = () => setMobileNavOpenAt(null);
   const { tenant, isTrialExpired, trialDaysLeft } = useTenantCore();
   const { settings } = useSystemSettings();
 
@@ -67,38 +58,35 @@ export const Layout: React.FC = () => {
       }
       if (e.key === 'Escape') {
         setIsKioskMode(false);
+        setMobileNavOpenAt(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  // Com a gaveta aberta o fundo não rola.
+  useEffect(() => {
+    if (!isMobileNavOpen) return;
+    document.body.classList.add('mobile-nav-open');
+    return () => document.body.classList.remove('mobile-nav-open');
+  }, [isMobileNavOpen]);
+
   return (
     <div
-      className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed && !isMobile ? 'sidebar-collapsed' : ''} ${isMobileMenuOpen ? 'mobile-sidebar-open' : ''}`}
+      className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
     >
       <OfflineSyncBanner />
       
-      {isMobile && (
-        <button
-          type="button"
-          className="mobile-menu-btn"
-          aria-label="Abrir menu"
-          onClick={() => setMobileMenuPath(location.pathname)}
-        >
-          <Menu size={20} />
-        </button>
-      )}
-      {isMobileMenuOpen && (
-        <div
-          className="mobile-backdrop"
-          role="presentation"
-          onClick={() => setMobileMenuPath(null)}
-        />
+      {isMobileNavOpen && (
+        <div className="sidebar-overlay" onClick={closeMobileNav} aria-hidden="true" />
       )}
       <Sidebar
         isCollapsed={isSidebarCollapsed && !isMobile}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+        isMobile={isMobile}
+        isMobileOpen={isMobileNavOpen}
+        onCloseMobile={closeMobileNav}
       />
       <main className="main-content">
         {settings.broadcast_active && settings.broadcast_message && (
@@ -110,6 +98,8 @@ export const Layout: React.FC = () => {
           </div>
         )}
         <Header
+          onOpenMobileMenu={() => setMobileNavOpenAt(location.pathname)}
+          isMobileMenuOpen={isMobileNavOpen}
           onOpenProfile={() => setIsProfileOpen(true)}
           onToggleKiosk={() => setIsKioskMode(true)}
           onOpenCommandPalette={() => window.dispatchEvent(new CustomEvent('open-command-palette'))}

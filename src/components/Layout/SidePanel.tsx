@@ -166,22 +166,25 @@ export const SidePanel: React.FC<SidePanelProps> = ({
           }
           .tauze-sidepanel-container {
             width: 100% !important;
-            height: 90vh !important;
-            border-radius: 24px 24px 0 0;
+            height: 100vh !important;
+            height: 100dvh !important;
+            border-radius: 0;
             animation: slideUpBottom 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
             border-left: none;
-            border-top: 1px solid hsl(var(--border) / 0.5);
-            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.3);
+            border-top: none;
+            box-shadow: none;
           }
           .tauze-sidepanel-header {
-            padding: 20px 24px;
-            border-radius: 24px 24px 0 0;
+            padding: 14px 16px;
+            border-radius: 0;
           }
           .tauze-sidepanel-content {
-            padding: 24px;
+            padding: ${contentPadding !== undefined ? (typeof contentPadding === 'number' ? `${contentPadding}px` : contentPadding) : '16px'};
           }
           .tauze-sidepanel-footer {
-            padding: 20px 24px;
+            padding: 12px 16px;
+            gap: 10px;
+            flex-wrap: wrap;
           }
         }
       `}</style>

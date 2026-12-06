@@ -9,6 +9,7 @@ import {
   GitBranch,
   User,
   Maximize2,
+  Menu,
 } from 'lucide-react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
@@ -23,9 +24,18 @@ interface HeaderProps {
   onOpenProfile?: () => void;
   onToggleKiosk?: () => void;
   onOpenCommandPalette?: () => void;
+  /** Abre a gaveta de navegação (só aparece em telas < 768px, via CSS). */
+  onOpenMobileMenu?: () => void;
+  isMobileMenuOpen?: boolean;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onOpenProfile = () => {}, onToggleKiosk, onOpenCommandPalette }) => {
+export const Header: React.FC<HeaderProps> = ({
+  onOpenProfile = () => {},
+  onToggleKiosk,
+  onOpenCommandPalette,
+  onOpenMobileMenu,
+  isMobileMenuOpen = false,
+}) => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { userProfile } = useTenantProfile();
@@ -57,6 +67,18 @@ export const Header: React.FC<HeaderProps> = ({ onOpenProfile = () => {}, onTogg
 
   return (
     <header className="header">
+      {onOpenMobileMenu && (
+        <button
+          type="button"
+          className="action-btn header-menu-btn"
+          onClick={onOpenMobileMenu}
+          aria-label="Abrir menu de navegação"
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="app-sidebar"
+        >
+          <Menu size={20} />
+        </button>
+      )}
       <div
         className="header-search"
         onClick={onOpenCommandPalette}

@@ -383,6 +383,81 @@
   margin: 6px 8px;
 }
 
+/* O botão de fechar só existe na gaveta (telas estreitas) */
+.sidebar-close-btn {
+  display: none;
+}
+
+/* ── Gaveta (< 768px) ───────────────────────────────────── */
+@media (max-width: 767px) {
+  .sidebar {
+    left: 0;
+    top: 0;
+    width: min(300px, 86vw);
+    height: 100vh;
+    height: 100dvh;
+    border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+    transform: translateX(-105%);
+    visibility: hidden;
+    /* visibility só some depois que a gaveta terminou de sair (e some junto na volta) */
+    transition:
+      transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0s linear 0.28s;
+  }
+
+  .sidebar.mobile-open {
+    transform: none;
+    visibility: visible;
+    transition:
+      transform 0.28s cubic-bezier(0.16, 1, 0.3, 1),
+      visibility 0s;
+  }
+
+  .sidebar-collapse-btn {
+    display: none;
+  }
+
+  .sidebar-close-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--sidebar-font-custom, white);
+    border: 1px solid hsl(var(--border) / 0.1);
+    cursor: pointer;
+  }
+
+  .sidebar-header {
+    padding: 14px 16px;
+    gap: 12px;
+  }
+
+  /* alvos de toque confortáveis */
+  .menu-button {
+    min-height: 44px;
+  }
+
+  .submenu-item {
+    padding: 11px 14px;
+  }
+
+  .farm-dropdown {
+    max-height: 50vh;
+    overflow-y: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar.mobile-open {
+    transition: none;
+  }
+}
+
 @keyframes pulse {
   0% {
     transform: scale(1);
