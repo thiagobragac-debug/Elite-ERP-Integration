@@ -25,6 +25,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { usePermissions } from '../../hooks/usePermissions';
 import { useCepea } from '../../contexts/CepeaContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import './LivestockDashboard.css';
@@ -61,6 +62,11 @@ export const LivestockDashboard: React.FC = () => {
   const hasSanidade = hasModule('Sanidade');
 
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
+
+  // Custo por @ e margem são dado financeiro: exigem a permissão 'financeiro' (leitura),
+  // checada aqui e também no servidor (get_dashboard_custeio devolve sem_permissao).
+  const { can } = usePermissions();
+  const podeVerFinanceiro = can('financeiro', 'read');
 
   // Lista de animais em carência de abate (mesma regra do contador do card).
   const {
@@ -163,6 +169,7 @@ export const LivestockDashboard: React.FC = () => {
         throw error;
       }
       return data as {
+        sem_permissao?: boolean;
         animais_total: number;
         animais_na_base: number;
         animais_sem_custo: number;
@@ -170,11 +177,12 @@ export const LivestockDashboard: React.FC = () => {
         margem_cabeca: number | null;
       };
     },
-    enabled: isReady && !!activeTenantId,
+    enabled: isReady && !!activeTenantId && podeVerFinanceiro,
     staleTime: 10 * 60 * 1000,
     retry: 1,
   });
 
+  const mostrarCusto = podeVerFinanceiro && !custeio?.sem_permissao;
   const fmtReais = (v: number) =>
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
   const custoArroba = custeio?.custo_arroba ?? null;
@@ -402,6 +410,7 @@ export const LivestockDashboard: React.FC = () => {
                     />
                   );
                 })}
+              {mostrarCusto && (
               <TauzeStatCard
                 label="Custo por @ (carcaça)"
                 value={
@@ -418,6 +427,8 @@ export const LivestockDashboard: React.FC = () => {
                 change={custoArroba !== null ? 'Compra + nutrição + sanidade' : 'Sem custo registrado'}
                 periodLabel="Custo registrado"
               />
+              )}
+              {mostrarCusto && (
               <TauzeStatCard
                 label="Margem Est. (Cab)"
                 value={
@@ -440,6 +451,7 @@ export const LivestockDashboard: React.FC = () => {
                 change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
                 periodLabel="Estimativa"
               />
+              )}
             </>
           )}
       </div>
