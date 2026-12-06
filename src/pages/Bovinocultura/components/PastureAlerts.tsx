@@ -1,0 +1,126 @@
+import React from 'react';
+import { AlertTriangle } from 'lucide-react';
+import {
+  CARENCIA_ATENCAO_DIAS,
+  PASTURE_STATUS,
+  PRESSAO_LIMITE_PCT,
+  capacidadeTotalUA,
+  carenciaDoPasto,
+  diasDesdeData,
+  normalizePastureStatus,
+} from '../../../constants/livestock';
+
+export interface PastureAlert {
+  key: string;
+  titulo: string;
+  itens: { id: string; nome: string; detalhe: string }[];
+}
+
+const CARENCIA_LIBERA_EM_DIAS = 3;
+
+/**
+ * Alertas operacionais derivados dos pastos já carregados (sem consulta extra):
+ * superlotação, carência terminando, adubação vencida e pasto em descanso/reforma com animais.
+ */
+export function buildPastureAlerts(pastures: any[]): PastureAlert[] {
+  const superlotados: PastureAlert['itens'] = [];
+  const carenciaFim: PastureAlert['itens'] = [];
+  const adubacao: PastureAlert['itens'] = [];
+  const descansoComGado: PastureAlert['itens'] = [];
+  const reformaComGado: PastureAlert['itens'] = [];
+
+  for (const p of pastures) {
+    const status = normalizePastureStatus(p.status || '');
+    const cabecas = Number(p.cabecas_alocadas) || 0;
+    const ua = Number(p.ua_alocada) || 0;
+    const base = { id: String(p.id), nome: String(p.nome) };
+
+    const maxUa = capacidadeTotalUA(p.area, p.capacidade_ua);
+    if (maxUa > 0 && (ua / maxUa) * 100 > PRESSAO_LIMITE_PCT) {
+      superlotados.push({ ...base, detalhe: `${ua.toFixed(1)} / ${maxUa.toFixed(1)} UA` });
+    }
+
+    const carencia = carenciaDoPasto(p);
+    if (carencia.ativa && carencia.diasRestantes <= CARENCIA_LIBERA_EM_DIAS) {
+      carenciaFim.push({ ...base, detalhe: `libera em ${carencia.diasRestantes} dia(s)` });
+    }
+
+    const dias = diasDesdeData(p.data_ultima_fertilizacao);
+    if (status !== PASTURE_STATUS.RENOVATION && dias !== null && dias > CARENCIA_ATENCAO_DIAS) {
+      adubacao.push({ ...base, detalhe: `${dias} dias sem adubação` });
+    }
+
+    if (status === PASTURE_STATUS.RESTING && cabecas > 0) {
+      descansoComGado.push({ ...base, detalhe: `${cabecas} animal(is) dentro` });
+    }
+    if (status === PASTURE_STATUS.RENOVATION && cabecas > 0) {
+      reformaComGado.push({ ...base, detalhe: `${cabecas} animal(is) dentro` });
+    }
+  }
+
+  const alertas: PastureAlert[] = [
+    { key: 'superlotacao', titulo: 'Superlotação', itens: superlotados },
+    { key: 'reforma-com-gado', titulo: 'Em reforma com animais', itens: reformaComGado },
+    { key: 'descanso-com-gado', titulo: 'Em descanso com animais', itens: descansoComGado },
+    { key: 'carencia-fim', titulo: 'Carência terminando', itens: carenciaFim },
+    { key: 'adubacao', titulo: 'Adubação vencida', itens: adubacao },
+  ];
+  return alertas.filter((a) => a.itens.length > 0);
+}
+
+export const PastureAlerts: React.FC<{ pastures: any[] }> = ({ pastures }) => {
+  const alertas = React.useMemo(() => buildPastureAlerts(pastures), [pastures]);
+  if (alertas.length === 0) {
+    return null;
+  }
+
+  return (
+    <section
+      aria-label="Alertas dos pastos"
+      style={{
+        margin: '0 0 16px',
+        padding: '12px 16px',
+        borderRadius: 12,
+        border: '1px solid hsl(var(--border))',
+        background: 'hsl(var(--bg-card))',
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 16,
+      }}
+    >
+      {alertas.map((a) => (
+        <div key={a.key} style={{ minWidth: 200, flex: '1 1 220px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 11,
+              fontWeight: 800,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+              color: '#d97706',
+              marginBottom: 6,
+            }}
+          >
+            <AlertTriangle size={12} aria-hidden="true" />
+            {a.titulo} ({a.itens.length})
+          </div>
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
+            {a.itens.slice(0, 4).map((i) => (
+              <li key={i.id} style={{ fontSize: 12, color: 'hsl(var(--text-main))' }}>
+                <strong>{i.nome}</strong>{' '}
+                <span style={{ color: 'hsl(var(--text-muted))' }}>· {i.detalhe}</span>
+              </li>
+            ))}
+            {a.itens.length > 4 && (
+              <li style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                +{a.itens.length - 4} outro(s)
+              </li>
+            )}
+          </ul>
+        </div>
+      ))}
+    </section>
+  );
+};

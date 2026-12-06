@@ -30,6 +30,7 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { PastureAlerts } from './components/PastureAlerts';
 import { PastureFilterModal } from './components/PastureFilterModal';
 import { PastureForm } from '../../components/Forms/PastureForm';
 import { PastureManejoForm } from '../../components/Forms/PastureManejoForm';
@@ -179,8 +180,8 @@ const PastureManagement: React.FC = () => {
     if (!activeTenantId || isFormOpen) {
       return;
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reabre o formulário quando há rascunho salvo
     if (hasDraftForKey(`pasture_form_${activeTenantId}`)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reabre o formulário quando há rascunho salvo
       setIsFormOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -872,6 +873,8 @@ const PastureManagement: React.FC = () => {
               .map((_, i) => <KPISkeleton key={i} />)
           : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
+
+      {!loading && <PastureAlerts pastures={fetchedPastures} />}
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
