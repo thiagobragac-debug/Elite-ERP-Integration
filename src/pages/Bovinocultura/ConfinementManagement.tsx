@@ -48,6 +48,57 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { parseLocalDate } from '../../utils/zootecnia';
+
+// Datas 'YYYY-MM-DD' como dia local: new Date('YYYY-MM-DD') é UTC e exibia 1 dia a menos em GMT-3.
+const fmtData = (value?: string | null) =>
+  parseLocalDate(value)?.toLocaleDateString('pt-BR') ?? 'N/A';
+
+// Fase operacional única (tabela, cards, filtro e exportação usavam regras diferentes).
+// Encerrado vence tudo; depois adaptação (primeiros 15 dias), terminação (> 90% do DOF)
+// e engorda.
+const faseDoCurral = (p: { status?: string; dof?: number; progress?: number | null }) => {
+  if (p.status === 'archived') {
+    return { label: 'Encerrado', pill: 'stopped', border: 'danger-badge' };
+  }
+  if (p.dof !== undefined && p.dof <= 15) {
+    return { label: 'Adaptação', pill: 'pending', border: 'pending' };
+  }
+  if ((p.progress ?? 0) > 90) {
+    return { label: 'Terminação', pill: 'warning-badge', border: 'warning-badge' };
+  }
+  return { label: 'Engorda', pill: 'active', border: 'active' };
+};
+
+// Traduz erros crus do Postgres/PostgREST (a tela mostrava "value ... is out of range
+// for type integer" e nomes de constraint) para mensagens que o usuário entende.
+const traduzirErroBanco = (err: any): string => {
+  const msg = String(err?.message || '');
+  if (err?.code === '22003' || /out of range/i.test(msg)) {
+    return 'Algum valor numérico está fora do limite permitido. Confira capacidade, peso e DOF.';
+  }
+  if (err?.code === '23505' || /duplicate key/i.test(msg)) {
+    if (/lote_ativo/.test(msg)) {
+      return 'Este lote já está confinado em outro curral ativo.';
+    }
+    return 'Já existe um curral ativo com este nome nesta fazenda.';
+  }
+  if (err?.code === '23514' || /check constraint/i.test(msg)) {
+    return 'Algum dado está fora dos limites permitidos. Confira os valores informados.';
+  }
+  if (err?.code === '42501' || /row-level security/i.test(msg)) {
+    return 'Você não tem permissão para esta operação.';
+  }
+  return msg || 'Erro inesperado ao salvar.';
+};
+
+// Colunas que podem não existir ainda no banco (migration 20260908100000). Se não
+// existirem, o app grava sem elas e avisa, em vez de falhar o ciclo inteiro.
+const COLUNAS_OPCIONAIS = ['categoria', 'gmd_projetado', 'observacoes'] as const;
+const isColunaAusente = (err: any) =>
+  err?.code === 'PGRST204' ||
+  err?.code === '42703' ||
+  COLUNAS_OPCIONAIS.some((c) => String(err?.message || '').includes(c));
 
 interface ConfinementLot {
   id: string;
@@ -60,6 +111,9 @@ interface ConfinementLot {
   progress?: number;
   projectedWeight?: number;
   cpd?: number;
+  diasAtraso?: number;
+  gmd_realizado?: number | null;
+  arrobas_produzidas?: number | null;
   lotes?: { nome: string };
   tenant_id?: string;
   fazenda_id?: string;
@@ -93,23 +147,17 @@ export const ConfinementManagement: React.FC = () => {
       { replace: true }
     );
   };
-  const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
-    'ConfinementManagement_isHistoryModalOpen',
-    false
-  );
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [viewMode, setViewMode] = useViewMode('pecuaria-confinamento', 'grid');
-  const [isModalOpen, setIsModalOpen] = usePersistentState(
-    'ConfinementManagement_isModalOpen',
-    false
-  );
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPen, setSelectedPen] = useState<any>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [checkOutPens, setCheckOutPens] = useState<any[]>([]);
   const isCheckOutModalOpen = checkOutPens.length > 0;
-  
+
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'ConfinementManagement_showAdvancedFilters',
     false
@@ -128,9 +176,14 @@ export const ConfinementManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) {return;}
-    if (hasDraftForKey(`confinement_form_${activeTenantId}`)) {setIsModalOpen(true);}
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (hasDraftForKey(`confinement_form_${activeTenantId}`)) {
+      setIsModalOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -146,80 +199,142 @@ export const ConfinementManagement: React.FC = () => {
 
   const confinements = (rawConfinements || []) as unknown as ConfinementLot[];
 
-  const addPenMutation = useMutation({
-    mutationFn: async (payload: any) => {
-      const { error } = await supabase.from('confinamento').insert([payload]);
-      if (error) {
-        throw error;
+  // Grava (insert ou update) tolerando a ausência das colunas opcionais.
+  const gravarCurral = async (payload: any, editId?: string) => {
+    const run = (p: any) =>
+      editId
+        ? supabase.from('confinamento').update(p).eq('id', editId).eq('tenant_id', activeTenantId)
+        : supabase.from('confinamento').insert([p]);
+    let { error } = await run(payload);
+    if (error && isColunaAusente(error)) {
+      const semOpcionais = { ...payload };
+      COLUNAS_OPCIONAIS.forEach((c) => delete semOpcionais[c]);
+      ({ error } = await run(semOpcionais));
+      if (!error) {
+        toast(
+          'Categoria, GMD projetado e observações não foram salvos: falta aplicar a migration no banco.',
+          { icon: '⚠️' }
+        );
       }
-    },
+    }
+    if (error) {
+      throw new Error(traduzirErroBanco(error));
+    }
+  };
+
+  const fecharFormulario = () => {
+    setIsModalOpen(false);
+    setSelectedPen(null);
+    setIsEditMode(false);
+  };
+
+  const handleOpenNew = () => {
+    setSelectedPen(null);
+    setIsEditMode(false);
+    setIsModalOpen(true);
+  };
+
+  const addPenMutation = useMutation({
+    mutationFn: async (payload: any) => gravarCurral(payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      setIsModalOpen(false);
-      setSelectedPen(null);
-      setIsEditMode(false);
-      toast.success(isEditMode ? '✅ Curral atualizado com sucesso!' : '✅ Check-in realizado com sucesso!');
+      fecharFormulario();
+      toast.success('✅ Check-in realizado com sucesso!');
     },
-    onError: (err: any) => {
-      toast.error(`❌ Erro ao realizar check-in: ${err.message}`);
-    },
+    // Sem onError: o formulário já exibe o erro (antes saíam dois toasts, um deles cru).
   });
 
   const handleAddPen = async (data: any) => {
-    // Se o form trouxer a fazenda (herdada do lote), usamos ela. Senão usamos o filtro ativo.
-    const targetFarmId = data.fazenda_id || activeFarmId;
+    // Se o form trouxer a fazenda (herdada do lote), usamos ela. Em edição vale a
+    // fazenda do próprio curral; senão usamos o filtro ativo.
+    const targetFarmId =
+      data.fazenda_id || (isEditMode ? selectedPen?.fazenda_id : null) || activeFarmId;
 
     // Validate UUID format manually just in case
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!targetFarmId || !uuidRegex.test(targetFarmId)) {
-      throw new Error('⚠️ Você precisa selecionar um Lote ou estar em uma Fazenda específica para realizar o check-in.');
+      throw new Error(
+        '⚠️ Você precisa selecionar um Lote ou estar em uma Fazenda específica para realizar o check-in.'
+      );
     }
 
-    if (!isEditMode) {
-      const { data: existing, error: checkError } = await supabase
+    const nomeCurral = String(data.nome_curral || '').trim();
+    // Escapa curingas do ilike (% _ \) para comparar o nome literalmente, sem diferenciar maiúsculas.
+    const nomeLike = nomeCurral.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+    const editId: string | undefined = isEditMode ? selectedPen?.id : undefined;
+
+    // Duplicidade de nome e de lote ativo, também na edição (ignorando o próprio curral).
+    // Excluídos (deleted_at) e encerrados não contam.
+    let nomeQuery = supabase
+      .from('confinamento')
+      .select('id')
+      .eq('tenant_id', activeTenantId)
+      .eq('fazenda_id', targetFarmId)
+      .ilike('nome_curral', nomeLike)
+      .neq('status', 'archived')
+      .is('deleted_at', null);
+    if (editId) {
+      nomeQuery = nomeQuery.neq('id', editId);
+    }
+    const { data: existing, error: checkError } = await nomeQuery.limit(1);
+    if (checkError) {
+      throw new Error(`Falha na validação: ${checkError.message}`);
+    }
+    if (existing && existing.length > 0) {
+      throw new Error('Já existe um curral ativo com este nome nesta fazenda.');
+    }
+
+    if (data.lote_id) {
+      let loteQuery = supabase
         .from('confinamento')
-        .select('id').eq('tenant_id', activeTenantId)
-        .eq('nome_curral', data.nome_curral)
-        .eq('fazenda_id', targetFarmId)
+        .select('id, nome_curral')
         .eq('tenant_id', activeTenantId)
-        .limit(1);
-        
-      if (checkError) {
-        throw new Error(`Falha na validação: ${checkError.message}`);
+        .eq('lote_id', data.lote_id)
+        .neq('status', 'archived')
+        .is('deleted_at', null);
+      if (editId) {
+        loteQuery = loteQuery.neq('id', editId);
       }
-      if (existing && existing.length > 0) {
-        throw new Error('Já existe um curral ativo com este nome nesta fazenda.');
+      const { data: activeForLote, error: loteCheckError } = await loteQuery.limit(1);
+      if (loteCheckError) {
+        throw new Error(`Falha na validação: ${loteCheckError.message}`);
+      }
+      if (activeForLote && activeForLote.length > 0) {
+        throw new Error(`Este lote já está confinado no curral "${activeForLote[0].nome_curral}".`);
       }
     }
 
+    const gmdProjetado = parseFloat(String(data.gmd_projetado ?? '').replace(',', '.'));
     const payload = {
-      ...(isEditMode ? { id: selectedPen.id } : {}),
-      nome_curral: data.nome_curral,
+      nome_curral: nomeCurral,
       capacidade_animais: parseInt(data.capacidade_animais),
       peso_entrada: data.peso_entrada ? parseFloat(data.peso_entrada) : null,
       dof_alvo: parseInt(data.dof_alvo),
       data_inicio: data.data_inicio,
       lote_id: data.lote_id || null,
+      categoria: data.categoria || null,
+      gmd_projetado: Number.isFinite(gmdProjetado) ? gmdProjetado : null,
+      observacoes: String(data.observacoes || '').trim() || null,
       ...insertPayload,
       fazenda_id: targetFarmId, // Garantindo o targetFarmId validado
       especie_id: 'bovino',
       aptidao_id: 'corte',
     };
 
-    if (isEditMode) {
-        const { error } = await supabase.from('confinamento').update(payload).eq('id', selectedPen.id).eq('tenant_id', activeTenantId);
-        if (error) {throw error;}
-        toast.success('✅ Curral atualizado com sucesso!');
-        setIsModalOpen(false);
-        refresh();
+    if (editId) {
+      await gravarCurral(payload, editId);
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+      fecharFormulario();
+      refresh();
+      toast.success('✅ Curral atualizado com sucesso!');
     } else {
-        await addPenMutation.mutateAsync(payload);
+      await addPenMutation.mutateAsync(payload);
     }
   };
 
   const checkOutMutation = useMutation({
     mutationFn: async (data: any) => {
-      const { error } = await supabase
+      const { data: atualizados, error } = await supabase
         .from('confinamento')
         .update({
           data_fim: data.data_fim,
@@ -230,17 +345,28 @@ export const ConfinementManagement: React.FC = () => {
           dof_real: data.dof_real,
           arrobas_produzidas: data.arrobas_produzidas,
           custo_total_ciclo: data.custo_total_ciclo,
-          gta: data.gta
+          gta: data.gta,
         })
         .eq('id', data.id)
-        .eq('tenant_id', activeTenantId);
+        .eq('tenant_id', activeTenantId)
+        // Só encerra ciclo ativo: evita reencerrar (e sobrescrever os dados reais) em
+        // duplo clique ou com a lista desatualizada.
+        .neq('status', 'archived')
+        .is('deleted_at', null)
+        .select('id');
       if (error) {
-        throw error;
+        throw new Error(traduzirErroBanco(error));
+      }
+      if (!atualizados || atualizados.length === 0) {
+        throw new Error(
+          'Este curral não está mais ativo (já foi encerrado ou excluído). Atualize a página.'
+        );
       }
     },
+    // O painel de check-out continua aberto para mostrar a tela de conclusão e é
+    // fechado pelo usuário (antes fechava na hora e a tela de sucesso nunca aparecia).
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      setCheckOutPens([]);
       toast.success('✅ Check-out realizado com sucesso!');
     },
     onError: (err: any) => {
@@ -255,61 +381,61 @@ export const ConfinementManagement: React.FC = () => {
   const handleViewDetails = async (pen: any) => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
-    
+
     setTimeout(() => {
-        const items = [
-          {
-            id: '1',
-            date: pen.data_inicio,
-            title: 'Início do Ciclo',
-            subtitle: 'Check-in de lote no curral',
-            value: `${pen.capacidade_animais} cab.`,
-            status: 'success',
-          },
-          {
-            id: '2',
-            date: pen.data_inicio,
-            title: 'Lote Vinculado',
-            subtitle: pen.lotes?.nome || 'N/A',
-            value: pen.peso_entrada ? `${pen.peso_entrada} kg (Entrada)` : 'N/A',
-            status: 'info',
-          }
-        ];
+      const items = [
+        {
+          id: '1',
+          date: pen.data_inicio,
+          title: 'Início do Ciclo',
+          subtitle: 'Check-in de lote no curral',
+          value: `${pen.capacidade_animais} cab.`,
+          status: 'success',
+        },
+        {
+          id: '2',
+          date: pen.data_inicio,
+          title: 'Lote Vinculado',
+          subtitle: pen.lotes?.nome || 'N/A',
+          value: pen.peso_entrada ? `${pen.peso_entrada} kg (Entrada)` : 'N/A',
+          status: 'info',
+        },
+      ];
 
-        if (pen.status === 'archived') {
-          items.push({
-            id: '3',
-            date: pen.data_fim || pen.data_inicio,
-            title: 'Check-out (Ciclo Finalizado)',
-            subtitle: `GMD: ${pen.gmd_realizado?.toFixed(2) || 0} kg/dia`,
-            value: `${pen.peso_final} kg (Saída)`,
-            status: 'warning'
-          });
-        }
+      if (pen.status === 'archived') {
+        items.push({
+          id: '3',
+          date: pen.data_fim || pen.data_inicio,
+          title: 'Check-out (Ciclo Finalizado)',
+          subtitle: `GMD: ${pen.gmd_realizado?.toFixed(2) || 0} kg/dia`,
+          value: `${pen.peso_final} kg (Saída)`,
+          status: 'warning',
+        });
+      }
 
-        setHistoryItems(items);
-        setHistoryLoading(false);
+      setHistoryItems(items);
+      setHistoryLoading(false);
     }, 300);
   };
 
   const handleOpenEdit = (item: any) => {
-      setSelectedPen(item);
-      setIsEditMode(true);
-      setIsModalOpen(true);
+    setSelectedPen(item);
+    setIsEditMode(true);
+    setIsModalOpen(true);
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = confinements.map((item) => ({
       Curral: item.nome_curral,
       Lote: item.lotes?.nome || 'N/A',
-      Data_Inicio: item.data_inicio ? new Date(item.data_inicio).toLocaleDateString() : 'N/A',
+      Data_Inicio: fmtData(item.data_inicio),
       Animais: item.capacidade_animais || 0,
       DOF_Atual: item.dof || 0,
       DOF_Alvo: item.dof_alvo || 0,
       Progresso: `${Math.round(item.progress || 0)}%`,
       Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1)}kg`,
       CPD: `R$ ${(item.cpd || 0).toFixed(2)}`,
-      Status: (item.progress ?? 0) > 90 ? 'Terminação' : 'Engorda',
+      Status: faseDoCurral(item).label,
     }));
 
     if (format === 'csv') {
@@ -322,31 +448,43 @@ export const ConfinementManagement: React.FC = () => {
   };
 
   const filteredConfinements = useMemo(() => {
+    // Busca por curral OU lote, sempre com o mesmo termo (o debounced). Antes o
+    // memo ignorava o debounced nas dependências: a 1ª tecla não filtrava nada e
+    // o filtro de lote ficava sempre um termo atrasado.
+    const termo = debouncedSearchTerm.trim().toLowerCase();
     return confinements.filter((p) => {
-      const matchesSearch = (p.nome_curral || '').toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch =
+        !termo ||
+        (p.nome_curral || '').toLowerCase().includes(termo) ||
+        (p.lotes?.nome || '').toLowerCase().includes(termo);
       const matchesTab = activeTab === 'ATIVOS' ? p.status !== 'archived' : p.status === 'archived';
 
+      // Mesma regra de fase mostrada na tela (faseDoCurral): o filtro e o selo
+      // não podem discordar (antes "Adaptação" caía em Engorda e o encerrado
+      // contava como "pronto para saída").
+      const fase = faseDoCurral(p).label;
       const matchesStatus =
         filterValues.status === 'all' ||
-        (filterValues.status === 'ENGORDA' && (p.progress ?? 0) <= 90) ||
-        (filterValues.status === 'TERMINACAO' && (p.progress ?? 0) > 90) ||
-        (filterValues.status === 'CHECKOUT' && (p.progress ?? 0) >= 98);
+        (filterValues.status === 'ADAPTACAO' && fase === 'Adaptação') ||
+        (filterValues.status === 'ENGORDA' && fase === 'Engorda') ||
+        (filterValues.status === 'TERMINACAO' && fase === 'Terminação') ||
+        (filterValues.status === 'CHECKOUT' && p.status !== 'archived' && (p.progress ?? 0) >= 98);
 
+      // Mínimo sempre vale; o máximo só filtra quando não está no teto do controle
+      // (antes, com o máximo no teto, o mínimo era ignorado junto).
+      const dof = p.dof ?? 0;
       const matchesDOF =
-        filterValues.maxDOF >= 180 || ((p.dof ?? 0) >= filterValues.minDOF && (p.dof ?? 0) <= filterValues.maxDOF);
+        dof >= filterValues.minDOF && (filterValues.maxDOF >= 180 || dof <= filterValues.maxDOF);
+      const peso = p.projectedWeight || 0;
       const matchesWeight =
-        filterValues.maxWeight >= 800 ||
-        ((p.projectedWeight || 0) >= filterValues.minWeight &&
-          (p.projectedWeight || 0) <= filterValues.maxWeight);
+        peso >= filterValues.minWeight &&
+        (filterValues.maxWeight >= 800 || peso <= filterValues.maxWeight);
       const matchesCPD = filterValues.maxCPD >= 30 || (p.cpd || 0) <= filterValues.maxCPD;
       const matchesActive =
         activeTab === 'HISTORICO' ? true : !filterValues.onlyActive || p.status !== 'archived';
 
-      const lote = (p.lotes?.nome || '').toLowerCase();
-      const matchesLote = lote.includes(debouncedSearchTerm.toLowerCase());
-
       return (
-        (matchesSearch || matchesLote) &&
+        matchesSearch &&
         matchesTab &&
         matchesStatus &&
         matchesDOF &&
@@ -355,165 +493,165 @@ export const ConfinementManagement: React.FC = () => {
         matchesActive
       );
     });
-  }, [confinements, searchTerm, activeTab, filterValues]);
+  }, [confinements, debouncedSearchTerm, activeTab, filterValues]);
 
-  const tableColumns = useMemo(() => [
-    {
-      header: 'Curral / Código',
-      accessor: (item: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
-            {item.nome_curral}
-          </span>
-          <span
-            className="sub-meta"
-            style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
-          >
-            ID: {item.id?.slice(0, 8).toUpperCase()}
-          </span>
-        </div>
-      ),
-      align: 'left' as const,
-    },
-    {
-      header: 'Lote Ativo',
-      accessor: (item: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
-            {item.lotes?.nome || 'Sem Lote'}
-          </span>
-          <span
-            className="sub-meta"
-            style={{
-              color: '#94a3b8',
-              fontSize: '9px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-            }}
-          >
-            Confinamento
-          </span>
-        </div>
-      ),
-      align: 'left' as const,
-    },
-    {
-      header: 'Início do Ciclo',
-      accessor: (item: any) => (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            color: '#64748b',
-            fontWeight: 600,
-            fontSize: '12px',
-          }}
-        >
-          <Calendar size={14} />
-          <span>{item.data_inicio ? new Date(item.data_inicio).toLocaleDateString() : 'N/A'}</span>
-        </div>
-      ),
-      align: 'center' as const,
-    },
-    {
-      header: 'Ocupação Curral',
-      accessor: (item: any) => (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '6px',
-            color: '#1e293b',
-            fontWeight: 800,
-          }}
-        >
-          <Beef size={14} color="#10b981" />
-          <span>{item.capacidade_animais || 0} cab</span>
-        </div>
-      ),
-      align: 'center' as const,
-    },
-    {
-      header: 'Performance DOF',
-      accessor: (item: any) => (
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '4px',
-            minWidth: '135px',
-            textAlign: 'left',
-          }}
-        >
+  const tableColumns = useMemo(
+    () => [
+      {
+        header: 'Curral / Código',
+        accessor: (item: any) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+            <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
+              {item.nome_curral}
+            </span>
+            <span
+              className="sub-meta"
+              style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
+            >
+              ID: {item.id?.slice(0, 8).toUpperCase()}
+            </span>
+          </div>
+        ),
+        align: 'left' as const,
+      },
+      {
+        header: 'Lote Ativo',
+        accessor: (item: any) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+              {item.lotes?.nome || 'Sem Lote'}
+            </span>
+            <span
+              className="sub-meta"
+              style={{
+                color: '#94a3b8',
+                fontSize: '9px',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+              }}
+            >
+              Confinamento
+            </span>
+          </div>
+        ),
+        align: 'left' as const,
+      },
+      {
+        header: 'Início do Ciclo',
+        accessor: (item: any) => (
           <div
             style={{
               display: 'flex',
-              justifyContent: 'space-between',
               alignItems: 'center',
-              fontSize: '10px',
-              fontWeight: 900,
+              justifyContent: 'center',
+              gap: '6px',
               color: '#64748b',
+              fontWeight: 600,
+              fontSize: '12px',
             }}
           >
-            <span>
-              DOF {item.dof} / {item.dof_alvo}
-            </span>
-            <span style={{ color: item.progress > 90 ? '#f59e0b' : '#10b981' }}>
-              {Math.round(item.progress)}%
-            </span>
+            <Calendar size={14} />
+            <span>{fmtData(item.data_inicio)}</span>
           </div>
+        ),
+        align: 'center' as const,
+      },
+      {
+        header: 'Ocupação Curral',
+        accessor: (item: any) => (
           <div
             style={{
-              height: '6px',
-              width: '100%',
-              backgroundColor: '#f1f5f9',
-              borderRadius: '99px',
-              overflow: 'hidden',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              color: '#1e293b',
+              fontWeight: 800,
+            }}
+          >
+            <Beef size={14} color="#10b981" />
+            <span>{item.capacidade_animais || 0} cab</span>
+          </div>
+        ),
+        align: 'center' as const,
+      },
+      {
+        header: 'Performance DOF',
+        accessor: (item: any) => (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+              minWidth: '135px',
+              textAlign: 'left',
             }}
           >
             <div
               style={{
-                height: '100%',
-                transition: 'width 0.5s',
-                backgroundColor: item.progress > 90 ? '#f59e0b' : '#10b981',
-                width: `${item.progress}%`,
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: '10px',
+                fontWeight: 900,
+                color: '#64748b',
               }}
-            />
-          </div>
-        </div>
-      ),
-      align: 'left' as const,
-    },
-    {
-      header: 'Status Operacional',
-      accessor: (item: any) => {
-        let status = item.progress > 90 ? 'Terminação' : 'Engorda';
-        let pillClass = item.progress > 90 ? 'active' : 'info';
-        
-        // M6: Adaptation phase (first 15 days of DOF)
-        if (item.dof !== undefined && item.dof <= 15) {
-            status = 'Adaptação';
-            pillClass = 'pending';
-        }
-
-        return (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span className={`status-pill ${pillClass}`}>
-                {status}
+            >
+              <span>
+                DOF {item.dof} / {item.dof_alvo}
+                {item.diasAtraso > 0 && (
+                  <span style={{ color: '#ef4444' }}> · +{item.diasAtraso}d acima da meta</span>
+                )}
+              </span>
+              <span style={{ color: item.progress > 90 ? '#f59e0b' : '#10b981' }}>
+                {Math.round(item.progress)}%
               </span>
             </div>
-        );
+            <div
+              style={{
+                height: '6px',
+                width: '100%',
+                backgroundColor: '#f1f5f9',
+                borderRadius: '99px',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  height: '100%',
+                  transition: 'width 0.5s',
+                  backgroundColor: item.progress > 90 ? '#f59e0b' : '#10b981',
+                  width: `${item.progress}%`,
+                }}
+              />
+            </div>
+          </div>
+        ),
+        align: 'left' as const,
       },
-      align: 'center' as const,
-    },
-  ], []);
+      {
+        header: 'Status Operacional',
+        accessor: (item: any) => {
+          const fase = faseDoCurral(item);
+
+          return (
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <span className={`status-pill ${fase.pill}`}>{fase.label}</span>
+            </div>
+          );
+        },
+        align: 'center' as const,
+      },
+    ],
+    []
+  );
 
   const deleteConfinementMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.rpc('rpc_soft_delete_confinamento', { p_id: id, p_tenant_id: activeTenantId });
+      const { error } = await supabase.rpc('rpc_soft_delete_confinamento', {
+        p_id: id,
+        p_tenant_id: activeTenantId,
+      });
       if (error) {
         throw error;
       }
@@ -522,7 +660,9 @@ export const ConfinementManagement: React.FC = () => {
       await queryClient.cancelQueries({ queryKey: ['report'] });
       const previousData = queryClient.getQueryData(['report']);
       queryClient.setQueryData(['report'], (old: any) => {
-        if (!old) {return old;}
+        if (!old) {
+          return old;
+        }
         return {
           ...old,
           data: old.data ? old.data.filter((item: any) => item.id !== deletedId) : [],
@@ -543,12 +683,14 @@ export const ConfinementManagement: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
-    const pen = confinements.find(p => p.id === id);
+    const pen = confinements.find((p) => p.id === id);
     if (pen?.status === 'archived' || (pen?.dof || 0) > 0) {
-      toast.error('❌ Não é possível excluir um curral que já possui histórico. Use o Check-out ou edite os dados.');
+      toast.error(
+        '❌ Não é possível excluir um curral que já possui histórico. Use o Check-out ou edite os dados.'
+      );
       return;
     }
-    
+
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir este curral?',
@@ -567,7 +709,10 @@ export const ConfinementManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Bovinocultura', href: '/bovinocultura/dashboard' }, { label: 'Confinamento' }]}
+            paths={[
+              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Confinamento' },
+            ]}
           />
           <h1 className="page-title">Confinamento</h1>
           <p className="page-subtitle">
@@ -575,16 +720,16 @@ export const ConfinementManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {can('bovinocultura', 'create') && (
+          {can('bovinocultura', 'write') && (
             <>
-              <button 
-                className="glass-btn secondary" 
-                onClick={() => setCheckOutPens(confinements.filter((p) => p.status !== 'archived' && p.lote_id))}
+              <button
+                className="glass-btn secondary"
+                onClick={() => setCheckOutPens(confinements.filter((p) => p.status !== 'archived'))}
               >
                 <Scale size={18} />
                 Check-out Lote
               </button>
-              <button className="primary-btn" onClick={() => setIsModalOpen(true)}>
+              <button className="primary-btn" onClick={handleOpenNew}>
                 <Plus size={18} />
                 NOVO REGISTRO
               </button>
@@ -733,7 +878,7 @@ export const ConfinementManagement: React.FC = () => {
                   title="Nenhum ciclo de confinamento"
                   description="Não há currais ativos para esta unidade. Inicie a terminação intensiva realizando o primeiro check-in."
                   actionLabel="Novo Check-in"
-                  onAction={() => setIsModalOpen(true)}
+                  onAction={handleOpenNew}
                   icon={Building2}
                 />
               ) : (
@@ -762,22 +907,26 @@ export const ConfinementManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura', 'edit') && (
-                  <button className="action-dot edit" onClick={() => handleOpenEdit(item)} title="Editar">
+                {can('bovinocultura', 'write') && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'edit') && item.status !== 'archived' && (
-                  <button 
-                    className="action-dot warning" 
-                    onClick={() => setCheckOutPens([item])} 
+                {can('bovinocultura', 'write') && item.status !== 'archived' && (
+                  <button
+                    className="action-dot warning"
+                    onClick={() => setCheckOutPens([item])}
                     title="Realizar Check-out"
                     style={{ backgroundColor: 'hsl(38 92% 50% / 0.1)', color: 'hsl(38 92% 50%)' }}
                   >
                     <LogOut size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && (
+                {can('bovinocultura', 'delete') && item.status !== 'archived' && (
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
@@ -850,7 +999,7 @@ export const ConfinementManagement: React.FC = () => {
                 {confinements.length === 0 && (
                   <button
                     className="primary-btn"
-                    onClick={() => setIsModalOpen(true)}
+                    onClick={handleOpenNew}
                     style={{
                       fontSize: '10.5px',
                       padding: '6px 12px',
@@ -866,23 +1015,10 @@ export const ConfinementManagement: React.FC = () => {
             ) : (
               filteredConfinements.map((p) => {
                 const progress = p.progress || 0;
-                let badgeClass = 'active'; // green
-                let badgeText = 'ENGORDA';
-                let borderClass = 'active';
-
-                if (p.dof !== undefined && p.dof <= 15) {
-                    badgeClass = 'pending';
-                    badgeText = 'ADAPTAÇÃO';
-                    borderClass = 'pending';
-                } else if (progress > 90) {
-                  badgeClass = 'warning-badge';
-                  badgeText = 'TERMINAÇÃO';
-                  borderClass = 'warning-badge';
-                } else if (p.status === 'archived') {
-                  badgeClass = 'stopped';
-                  badgeText = 'ARQUIVADO';
-                  borderClass = 'danger-badge';
-                }
+                const fase = faseDoCurral(p);
+                const badgeClass = fase.pill;
+                const badgeText = fase.label.toUpperCase();
+                const borderClass = fase.border;
 
                 return (
                   <div key={p.id} className={`confinement-card-premium ${borderClass}`}>
@@ -898,7 +1034,7 @@ export const ConfinementManagement: React.FC = () => {
                         >
                           <History size={14} />
                         </button>
-                        {can('bovinocultura', 'edit') && (
+                        {can('bovinocultura', 'write') && (
                           <button
                             className="action-icon-btn edit"
                             onClick={() => handleOpenEdit(p)}
@@ -907,17 +1043,17 @@ export const ConfinementManagement: React.FC = () => {
                             <Edit3 size={14} />
                           </button>
                         )}
-                        {can('bovinocultura', 'edit') && p.status !== 'archived' && (
-                          <button 
-                            className="action-icon-btn warning" 
-                            onClick={() => setCheckOutPens([p])} 
+                        {can('bovinocultura', 'write') && p.status !== 'archived' && (
+                          <button
+                            className="action-icon-btn warning"
+                            onClick={() => setCheckOutPens([p])}
                             title="Realizar Check-out"
                             style={{ color: 'hsl(38 92% 50%)' }}
                           >
                             <LogOut size={14} />
                           </button>
                         )}
-                        {can('bovinocultura', 'delete') && (
+                        {can('bovinocultura', 'delete') && p.status !== 'archived' && (
                           <button
                             className="action-icon-btn delete"
                             onClick={() => handleDelete(p.id)}
@@ -968,13 +1104,26 @@ export const ConfinementManagement: React.FC = () => {
                             style={{ width: `${Math.min(progress, 100)}%` }}
                           />
                         </div>
-                        <div className="occ-footer">
+                        <div
+                          className="occ-footer"
+                          style={(p.diasAtraso ?? 0) > 0 ? { color: '#ef4444' } : undefined}
+                        >
                           {p.dof}d / {p.dof_alvo}d DOF
+                          {(p.diasAtraso ?? 0) > 0 && ` · +${p.diasAtraso}d acima da meta`}
                         </div>
                       </div>
 
-                      <div className="card-footer-meta" style={{ flexDirection: 'column', gap: '8px', alignItems: 'stretch' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div
+                        className="card-footer-meta"
+                        style={{ flexDirection: 'column', gap: '8px', alignItems: 'stretch' }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          }}
+                        >
                           <div className="meta-item">
                             <Activity size={12} />
                             <span>{p.capacidade_animais || 0} cab.</span>
@@ -986,15 +1135,58 @@ export const ConfinementManagement: React.FC = () => {
                             </span>
                           </div>
                         </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'hsl(var(--bg-main))', padding: '6px 8px', borderRadius: '8px', fontSize: '10px' }}>
-                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                             <span style={{ color: 'hsl(var(--text-muted))' }}>Peso Proj.</span>
-                             <span style={{ fontWeight: 800, color: 'hsl(var(--brand))' }}>{p.projectedWeight ? `${p.projectedWeight.toFixed(1)} kg` : '---'}</span>
-                           </div>
-                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'right' }}>
-                             <span style={{ color: 'hsl(var(--text-muted))' }}>Custo Diária</span>
-                             <span style={{ fontWeight: 800, color: 'hsl(var(--warning))' }}>{p.cpd ? `R$ ${p.cpd.toFixed(2)}` : '---'}</span>
-                           </div>
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            background: 'hsl(var(--bg-main))',
+                            padding: '6px 8px',
+                            borderRadius: '8px',
+                            fontSize: '10px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                            <span style={{ color: 'hsl(var(--text-muted))' }}>
+                              {p.status === 'archived' ? 'Peso Saída' : 'Peso Proj.'}
+                            </span>
+                            <span style={{ fontWeight: 800, color: 'hsl(var(--brand))' }}>
+                              {p.projectedWeight ? `${p.projectedWeight.toFixed(1)} kg` : '---'}
+                            </span>
+                          </div>
+                          {p.status === 'archived' ? (
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '2px',
+                                textAlign: 'right',
+                              }}
+                            >
+                              <span style={{ color: 'hsl(var(--text-muted))' }}>GMD Realizado</span>
+                              <span style={{ fontWeight: 800, color: 'hsl(var(--success))' }}>
+                                {p.gmd_realizado != null
+                                  ? `${Number(p.gmd_realizado).toFixed(2)} kg/d`
+                                  : '---'}
+                                {p.arrobas_produzidas != null &&
+                                  ` · +${Number(p.arrobas_produzidas).toFixed(1)} @`}
+                              </span>
+                            </div>
+                          ) : (
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '2px',
+                                textAlign: 'right',
+                              }}
+                            >
+                              <span style={{ color: 'hsl(var(--text-muted))' }}>Custo Diária</span>
+                              <span style={{ fontWeight: 800, color: 'hsl(var(--warning))' }}>
+                                {p.cpd ? `R$ ${p.cpd.toFixed(2)}` : '---'}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1002,7 +1194,7 @@ export const ConfinementManagement: React.FC = () => {
                 );
               })
             )}
-            <button className="add-confinement-card-premium" onClick={() => setIsModalOpen(true)}>
+            <button className="add-confinement-card-premium" onClick={handleOpenNew}>
               <Plus size={32} />
               <span>NOVO CHECK-IN</span>
             </button>
@@ -1366,7 +1558,9 @@ export const ConfinementManagement: React.FC = () => {
 
       <ConfinementForm
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={fecharFormulario}
+        initialData={selectedPen}
+        isEditMode={isEditMode}
         actionId={formActionId}
         onSubmit={handleAddPen}
         loading={addPenMutation.isPending || checkOutMutation.isPending}

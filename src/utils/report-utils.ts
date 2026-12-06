@@ -59,9 +59,16 @@ export const periodoBR = (): string => {
  * Retorna todayBR() se a data for nula ou inválida.
  */
 export const fmtDateBR = (dateStr?: string | null): string => {
-  if (!dateStr) return todayBR();
+  if (!dateStr) {
+    return todayBR();
+  }
   try {
-    return new Date(dateStr).toLocaleDateString('pt-BR', {
+    // 'YYYY-MM-DD' (coluna DATE) é lido como UTC por new Date() e aparece 1 dia
+    // antes no fuso do Brasil — interpreta como data local (meio-dia).
+    const base = /^\d{4}-\d{2}-\d{2}$/.test(dateStr)
+      ? new Date(`${dateStr}T12:00:00`)
+      : new Date(dateStr);
+    return base.toLocaleDateString('pt-BR', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -73,10 +80,15 @@ export const fmtDateBR = (dateStr?: string | null): string => {
 
 /** Retorna a data mais recente (formatada em pt-BR) de um array de registros. */
 export const latestDate = (records: DbRecord[], dateField: string): string | null => {
-  if (!records || records.length === 0) return null;
+  if (!records || records.length === 0) {
+    return null;
+  }
   const sorted = [...records]
     .filter((r) => r[dateField])
-    .sort((a, b) => new Date(b[dateField] as string).getTime() - new Date(a[dateField] as string).getTime());
+    .sort(
+      (a, b) =>
+        new Date(b[dateField] as string).getTime() - new Date(a[dateField] as string).getTime()
+    );
   return sorted.length > 0 ? fmtDateBR(sorted[0][dateField] as string) : null;
 };
 
@@ -86,10 +98,15 @@ export const earliestPending = (
   dateField: string,
   pendingStatuses: string[] = [...PENDING_STATUSES]
 ): string | null => {
-  const pending = records.filter((r) => r[dateField] && pendingStatuses.includes(String(r.status ?? '')));
-  if (pending.length === 0) return null;
+  const pending = records.filter(
+    (r) => r[dateField] && pendingStatuses.includes(String(r.status ?? ''))
+  );
+  if (pending.length === 0) {
+    return null;
+  }
   const sorted = pending.sort(
-    (a, b) => new Date(a[dateField] as string).getTime() - new Date(b[dateField] as string).getTime()
+    (a, b) =>
+      new Date(a[dateField] as string).getTime() - new Date(b[dateField] as string).getTime()
   );
   return fmtDateBR(sorted[0][dateField] as string);
 };
@@ -101,9 +118,12 @@ export const latestPaid = (
   paidStatuses: string[] = [...PAID_STATUSES]
 ): string | null => {
   const paid = records.filter((r) => r[dateField] && paidStatuses.includes(String(r.status ?? '')));
-  if (paid.length === 0) return null;
+  if (paid.length === 0) {
+    return null;
+  }
   const sorted = paid.sort(
-    (a, b) => new Date(b[dateField] as string).getTime() - new Date(a[dateField] as string).getTime()
+    (a, b) =>
+      new Date(b[dateField] as string).getTime() - new Date(a[dateField] as string).getTime()
   );
   return fmtDateBR(sorted[0][dateField] as string);
 };
@@ -123,9 +143,9 @@ export const withTimeout = <T>(
 ): Promise<T> => {
   return Promise.race([
     promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error('TIMEOUT')), timeoutMs)
-    ),
+    new Promise<T>((_, reject) => {
+      setTimeout(() => reject(new Error('TIMEOUT')), timeoutMs);
+    }),
   ]);
 };
 
@@ -135,6 +155,10 @@ export interface SparklinePoint {
   value: number;
   label: string;
 }
+
+/** Data 'AAAA-MM-DD' (coluna DATE) como dia LOCAL; new Date() a leria em UTC e recuaria 1 dia no Brasil. */
+const parseDay = (v: string): Date =>
+  /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T12:00:00`) : new Date(v);
 
 /**
  * Gera dados de sparkline a partir de registros reais agrupados por período de tempo.
@@ -151,16 +175,23 @@ export function buildSparkline(
   valueField: string | null,
   buckets: number = 7
 ): SparklinePoint[] {
-  if (!records || records.length === 0) return [];
+  if (!records || records.length === 0) {
+    return [];
+  }
 
   const sorted = [...records]
     .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField] as string).getTime() - new Date(b[dateField] as string).getTime());
+    .sort(
+      (a, b) =>
+        parseDay(a[dateField] as string).getTime() - parseDay(b[dateField] as string).getTime()
+    );
 
-  if (sorted.length === 0) return [];
+  if (sorted.length === 0) {
+    return [];
+  }
 
-  const first = new Date(sorted[0][dateField] as string).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField] as string).getTime();
+  const first = parseDay(sorted[0][dateField] as string).getTime();
+  const last = parseDay(sorted[sorted.length - 1][dateField] as string).getTime();
   const totalMs = Math.max(last - first, 1);
   const bucketMs = totalMs / buckets;
 
@@ -168,7 +199,7 @@ export function buildSparkline(
     const bStart = first + i * bucketMs;
     const bEnd = bStart + bucketMs;
     const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField] as string).getTime();
+      const t = parseDay(r[dateField] as string).getTime();
       return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
     });
 
@@ -181,9 +212,9 @@ export function buildSparkline(
 
     const d =
       i === buckets - 1 && inBucket.length > 0
-        ? new Date(inBucket[inBucket.length - 1][dateField] as string)
+        ? parseDay(inBucket[inBucket.length - 1][dateField] as string)
         : i === 0 && inBucket.length > 0
-          ? new Date(inBucket[0][dateField] as string)
+          ? parseDay(inBucket[0][dateField] as string)
           : new Date(bStart + bucketMs / 2);
 
     return {
@@ -200,7 +231,13 @@ export const fmtBRL = (val: number): string =>
   val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /** Aplica escopo de tenant/fazenda a uma query Supabase */
-export const applyScope = (query: SupabaseQuery, tenantId: string, fazendaId?: string | null): SupabaseQuery => {
-  if (fazendaId) return query.eq('fazenda_id', fazendaId);
+export const applyScope = (
+  query: SupabaseQuery,
+  tenantId: string,
+  fazendaId?: string | null
+): SupabaseQuery => {
+  if (fazendaId) {
+    return query.eq('fazenda_id', fazendaId);
+  }
   return query.eq('tenant_id', tenantId);
 };

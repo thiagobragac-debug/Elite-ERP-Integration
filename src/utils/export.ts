@@ -1,10 +1,34 @@
-import * as XLSX from 'xlsx';
-import { jsPDF } from 'jspdf';
-import autoTable from 'jspdf-autotable';
+// xlsx, jspdf e jspdf-autotable (~700 KB) são carregados só quando o usuário exporta.
 import toast from 'react-hot-toast';
+
+/** Data de hoje (AAAA-MM-DD) no fuso local — toISOString() usa UTC e, no Brasil, vira "amanhã" após as 21h. */
+const hojeLocal = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Neutraliza "injeção de fórmula" em planilhas: texto digitado por usuário que começa
+ * com = + - @ (ou TAB/CR) é executado como fórmula pelo Excel/Calc. O prefixo `'`
+ * força texto. Números de verdade (tipo number ou texto numérico simples, ex. "-5,2")
+ * não são alterados.
+ */
+const neutralizarFormula = (val: unknown): string => {
+  const s = String(val);
+  if (typeof val === 'number') {
+    return s;
+  }
+  if (/^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+([.,]\d+)?$/.test(s)) {
+    return `'${s}`;
+  }
+  return s;
+};
 
 /**
  * Utility to export data to CSV format
+ *
+ * Formato para o Excel brasileiro: BOM UTF-8 (senão "ç/ã" abrem quebrados) e ponto e
+ * vírgula como separador (com vírgula o Excel pt-BR joga tudo numa coluna só).
  */
 export const exportToCSV = (data: any[], filename: string) => {
   if (!data || data.length === 0) {
@@ -12,9 +36,10 @@ export const exportToCSV = (data: any[], filename: string) => {
     return;
   }
 
+  const SEP = ';';
   const headers = Object.keys(data[0]);
   const csvRows = [];
-  csvRows.push(headers.join(','));
+  csvRows.push(headers.join(SEP));
 
   for (const row of data) {
     const values = headers.map((header) => {
@@ -22,19 +47,19 @@ export const exportToCSV = (data: any[], filename: string) => {
       if (val === null || val === undefined) {
         return '""';
       }
-      const stringVal = String(val).replace(/"/g, '""');
+      const stringVal = neutralizarFormula(val).replace(/"/g, '""');
       return `"${stringVal}"`;
     });
-    csvRows.push(values.join(','));
+    csvRows.push(values.join(SEP));
   }
 
-  const csvContent = csvRows.join('\n');
+  const csvContent = `\uFEFF${csvRows.join('\n')}`;
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
 
   link.setAttribute('href', url);
-  link.setAttribute('download', `${filename}_${new Date().toISOString().split('T')[0]}.csv`);
+  link.setAttribute('download', `${filename}_${hojeLocal()}.csv`);
   link.style.visibility = 'hidden';
 
   document.body.appendChild(link);
@@ -45,29 +70,34 @@ export const exportToCSV = (data: any[], filename: string) => {
 /**
  * Utility to export data to Excel format (.xlsx)
  */
-export const exportToExcel = (data: any[], filename: string) => {
+export const exportToExcel = async (data: any[], filename: string): Promise<void> => {
   if (!data || data.length === 0) {
     toast.error('Não há dados para exportar.');
     return;
   }
 
+  const XLSX = await import('xlsx');
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, 'Dados');
 
   // Download file
-  XLSX.writeFile(workbook, `${filename}_${new Date().toISOString().split('T')[0]}.xlsx`);
+  XLSX.writeFile(workbook, `${filename}_${hojeLocal()}.xlsx`);
 };
 
 /**
  * Utility to export data to a professional PDF format
  */
-export const exportToPDF = (data: any[], filename: string, title: string) => {
+export const exportToPDF = async (data: any[], filename: string, title: string): Promise<void> => {
   if (!data || data.length === 0) {
     toast.error('Não há dados para exportar.');
     return;
   }
 
+  const [{ jsPDF }, { default: autoTable }] = await Promise.all([
+    import('jspdf'),
+    import('jspdf-autotable'),
+  ]);
   const doc = new jsPDF({
     orientation: 'landscape',
     unit: 'mm',
@@ -125,7 +155,7 @@ export const exportToPDF = (data: any[], filename: string, title: string) => {
     );
   }
 
-  doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
+  doc.save(`${filename}_${hojeLocal()}.pdf`);
 };
 
 /**
@@ -175,4 +205,3 @@ export const exportToBrazilianCSV = (data: any[], columns: any[], title: string)
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 };
-

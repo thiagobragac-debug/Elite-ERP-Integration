@@ -1,4 +1,5 @@
 import { showValidationAlert } from '../../utils/validationAlert';
+import { getTodayStr } from '../../utils/date';
 import React, { useState, useEffect, useMemo } from 'react';
 import toast from 'react-hot-toast';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -54,9 +55,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       nome_curral: '',
       capacidade_animais: '100',
       dof_alvo: '90',
-      data_inicio: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
+      data_inicio: getTodayStr(),
       peso_entrada: '420',
       gmd_projetado: '1.5',
       lote_id: '',
@@ -81,17 +80,12 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     { id: 'planejamento', label: '2. Planejamento', icon: TrendingUp, color: '#10b981' },
   ];
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchLots();
-    }
-  }, [isOpen, activeFarm, activeTenantId]);
-
   const fetchLots = async () => {
     const { data } = await applyFarmFilter(
       supabase
         .from('lotes')
-        .select('id, nome, fazenda_id, fazendas(nome)').eq('tenant_id', activeTenantId)
+        .select('id, nome, fazenda_id, fazendas(nome)')
+        .eq('tenant_id', activeTenantId)
         .eq('status', 'ATIVO')
     );
     if (data) {
@@ -99,17 +93,25 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      fetchLots();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeFarm, activeTenantId]);
+
   const confinementSchema = z.object({
-    nome: z.string().min(3, "O nome do curral deve ter no mínimo 3 caracteres"),
-    capacidade_animais: z.coerce.number().min(1, "A capacidade deve ser maior que zero"),
-    dof_alvo: z.coerce.number().min(1, "Dias de confinamento (DOF) devem ser maiores que zero"),
-    gmd_projetado: z.coerce.number().min(0, "O GMD projetado não pode ser negativo"),
-    peso_entrada: z.coerce.number().min(0, "O peso de entrada estimado não pode ser negativo")
+    nome: z.string().min(3, 'O nome do curral deve ter no mínimo 3 caracteres'),
+    capacidade_animais: z.coerce.number().min(1, 'A capacidade deve ser maior que zero'),
+    dof_alvo: z.coerce.number().min(1, 'Dias de confinamento (DOF) devem ser maiores que zero'),
+    gmd_projetado: z.coerce.number().min(0, 'O GMD projetado não pode ser negativo'),
+    peso_entrada: z.coerce.number().min(0, 'O peso de entrada estimado não pode ser negativo'),
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     try {
       confinementSchema.parse(formData);
     } catch (err) {
@@ -145,41 +147,63 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const gmd = parseFloat(String(formData.gmd_projetado).replace(',', '.')) || 0;
     const dof = parseInt(String(formData.dof_alvo)) || 0;
     const capacidade = parseInt(String(formData.capacidade_animais)) || 0;
-    const cotacaoArroba = 250; 
+    const cotacaoArroba = 250;
 
     const pesoFinal = pesoEntrada + gmd * dof;
     const rendimentoCarcaca = 0.52;
-    
-    const arrobas = (pesoFinal * rendimentoCarcaca) / 15; 
+
+    const arrobas = (pesoFinal * rendimentoCarcaca) / 15;
     const ganhoArrobasPorAnimal = ((pesoFinal - pesoEntrada) * rendimentoCarcaca) / 15;
     const arrobasGanhosLote = ganhoArrobasPorAnimal * capacidade;
     const receitaBruta = arrobasGanhosLote * cotacaoArroba;
 
     let dataSaidaStr = '--/--/----';
     if (formData.data_inicio && dof > 0) {
-      const dataSaida = new Date(formData.data_inicio + 'T12:00:00');
+      const dataSaida = new Date(`${formData.data_inicio}T12:00:00`);
       dataSaida.setDate(dataSaida.getDate() + dof);
       dataSaidaStr = dataSaida.toLocaleDateString('pt-BR');
     }
 
     const alertas: string[] = [];
-    
+
     // Retroactive check
-    const todayStr = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+    const todayStr = getTodayStr();
     const isRetroactive = formData.data_inicio < todayStr;
     if (isRetroactive) {
-        alertas.push('Data de início retroativa. Certifique-se de que o check-in está correto.');
+      alertas.push('Data de início retroativa. Certifique-se de que o check-in está correto.');
     }
 
     // Category based validation
-    let minPeso = 150, maxPeso = 320;
-    let minGMD = 0.6, maxGMD = 1.4;
-    
+    let minPeso = 150,
+      maxPeso = 320;
+    let minGMD = 0.6,
+      maxGMD = 1.4;
+
     switch (formData.categoria) {
-        case 'bezerro': minPeso = 150; maxPeso = 320; minGMD = 0.6; maxGMD = 1.4; break;
-        case 'novilho': minPeso = 280; maxPeso = 440; minGMD = 1.0; maxGMD = 2.0; break;
-        case 'boi_gordo': minPeso = 380; maxPeso = 560; minGMD = 1.2; maxGMD = 2.2; break;
-        case 'vaca_descarte': minPeso = 300; maxPeso = 520; minGMD = 0.8; maxGMD = 1.6; break;
+      case 'bezerro':
+        minPeso = 150;
+        maxPeso = 320;
+        minGMD = 0.6;
+        maxGMD = 1.4;
+        break;
+      case 'novilho':
+        minPeso = 280;
+        maxPeso = 440;
+        minGMD = 1.0;
+        maxGMD = 2.0;
+        break;
+      case 'boi_gordo':
+        minPeso = 380;
+        maxPeso = 560;
+        minGMD = 1.2;
+        maxGMD = 2.2;
+        break;
+      case 'vaca_descarte':
+        minPeso = 300;
+        maxPeso = 520;
+        minGMD = 0.8;
+        maxGMD = 1.6;
+        break;
     }
 
     const catLabel = (formData.categoria || 'novilho').replace('_', ' ');
@@ -188,11 +212,13 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       alertas.push(`Peso de entrada baixo para ${catLabel}. Risco de estadia prolongada.`);
     }
     if (pesoEntrada > maxPeso) {
-        alertas.push(`Peso de entrada muito alto para ${catLabel}.`);
+      alertas.push(`Peso de entrada muito alto para ${catLabel}.`);
     }
 
     if (gmd > maxGMD) {
-      alertas.push(`GMD projetado muito alto para ${catLabel}. Verifique a viabilidade nutricional.`);
+      alertas.push(
+        `GMD projetado muito alto para ${catLabel}. Verifique a viabilidade nutricional.`
+      );
     } else if (gmd > 0 && gmd < minGMD) {
       alertas.push(`GMD projetado muito baixo para ${catLabel} em confinamento intensivo.`);
     }
@@ -204,7 +230,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     formData.dof_alvo,
     formData.data_inicio,
     formData.capacidade_animais,
-    formData.categoria
+    formData.categoria,
   ]);
 
   return (
@@ -212,7 +238,10 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       size="850px"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title="Novo Curral de Confinamento"
       subtitle="Inicie um novo ciclo de terminação intensiva."
@@ -221,7 +250,6 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
       submitLabel="Iniciar Ciclo"
       submitDisabled={!isDadosDone || !isPlanejamentoDone}
     >
-
       <div style={{ display: 'flex', gap: '24px' }}>
         {/* Left Sidebar - Phase Navigation */}
         <div
@@ -250,11 +278,13 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                 key={et.id}
                 type="button"
                 onClick={() => {
-                   if (et.id === 'planejamento' && !isDadosDone) {
-                       import('react-hot-toast').then(m => m.default.error('Preencha os campos obrigatórios da etapa anterior.'));
-                       return;
-                   }
-                   setActiveEtapa(et.id)
+                  if (et.id === 'planejamento' && !isDadosDone) {
+                    import('react-hot-toast').then((m) =>
+                      m.default.error('Preencha os campos obrigatórios da etapa anterior.')
+                    );
+                    return;
+                  }
+                  setActiveEtapa(et.id);
                 }}
                 style={{
                   display: 'flex',
@@ -458,7 +488,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                         { value: ``, label: `Selecionar Lote...` },
                         ...(lots || []).map((lot) => ({
                           value: String(lot.id),
-                          label: String(lot.nome) + (!activeFarm && lot.fazendas?.nome ? ` (${lot.fazendas.nome})` : ''),
+                          label:
+                            String(lot.nome) +
+                            (!activeFarm && lot.fazendas?.nome ? ` (${lot.fazendas.nome})` : ''),
                           fazenda_id: lot.fazenda_id, // guardando referencia extra
                         })),
                       ]}
@@ -471,7 +503,8 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                         <AlertTriangle size={14} /> Atenção
                       </label>
                       <p style={{ fontSize: '13px', color: '#ef4444', marginTop: 0 }}>
-                        No modo Global, você deve selecionar um lote para que o sistema saiba em qual fazenda registrar este ciclo.
+                        No modo Global, você deve selecionar um lote para que o sistema saiba em
+                        qual fazenda registrar este ciclo.
                       </p>
                     </div>
                   )}
@@ -480,7 +513,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                     <label className="tauze-label">
                       <FileText size={14} /> Observações do Check-in
                     </label>
-                      <textarea
+                    <textarea
                       className="tauze-input tauze-textarea"
                       placeholder="Notas sobre o estado dos animais na entrada..."
                       value={formData.observacoes}
@@ -488,7 +521,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       rows={3}
                     />
                   </div>
-                  
+
                   {/* Oráculo de Planejamento */}
                   {predicao.pesoFinal > 0 && (
                     <div
@@ -510,7 +543,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           fontWeight: 800,
                           fontSize: '13px',
                           marginBottom: '8px',
-                          textTransform: 'uppercase'
+                          textTransform: 'uppercase',
                         }}
                       >
                         <Target size={18} /> Projeção do Lote
@@ -526,19 +559,32 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                         }}
                       >
                         <div>
-                           Peso de Saída (Média): <strong>{predicao.pesoFinal.toFixed(1)} kg ({predicao.arrobas.toFixed(1)} @)</strong><br />
-                           Previsão de Saída: <strong>{predicao.dataSaidaStr}</strong>
+                          Peso de Saída (Média):{' '}
+                          <strong>
+                            {predicao.pesoFinal.toFixed(1)} kg ({predicao.arrobas.toFixed(1)} @)
+                          </strong>
+                          <br />
+                          Previsão de Saída: <strong>{predicao.dataSaidaStr}</strong>
                         </div>
                         <div>
-                           Total Ganho Lote: <strong>+{predicao.arrobasGanhosLote.toFixed(1)} @</strong><br />
-                           Receita Bruta Est.: <strong style={{ color: '#10b981' }}>R$ {predicao.receitaBruta.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</strong>
+                          Total Ganho Lote:{' '}
+                          <strong>+{predicao.arrobasGanhosLote.toFixed(1)} @</strong>
+                          <br />
+                          Receita Bruta Est.:{' '}
+                          <strong style={{ color: '#10b981' }}>
+                            R${' '}
+                            {predicao.receitaBruta.toLocaleString('pt-BR', {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </strong>
                         </div>
                       </div>
                     </div>
                   )}
 
                   {predicao.alertas.length > 0 && (
-                     <div
+                    <div
                       style={{
                         gridColumn: 'span 2',
                         marginTop: '12px',
@@ -561,10 +607,19 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                       >
                         <AlertTriangle size={18} /> ALERTAS DE VIABILIDADE
                       </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '8px', fontSize: '13px', color: 'hsl(var(--text-main))' }}>
-                         {predicao.alertas.map((a, i) => (
-                            <div key={i}>• {a}</div>
-                         ))}
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '4px',
+                          marginTop: '8px',
+                          fontSize: '13px',
+                          color: 'hsl(var(--text-main))',
+                        }}
+                      >
+                        {predicao.alertas.map((a, i) => (
+                          <div key={i}>• {a}</div>
+                        ))}
                       </div>
                     </div>
                   )}

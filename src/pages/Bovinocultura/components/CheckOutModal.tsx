@@ -43,8 +43,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const [step, setStep] = useState(1);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setStep(1);
       if (activePens.length === 1) {
         setSelectedPenId(activePens[0].id);
@@ -76,8 +76,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         gmd_realizado: fechamentoStats?.gmdRealizado || 0,
         dof_real: fechamentoStats?.dofReal || 0,
         arrobas_produzidas: fechamentoStats?.arrobasProduzidas || 0,
-        custo_total_ciclo: (selectedPen.custo_por_dia || 0) * (fechamentoStats?.dofReal || 0) * (selectedPen.capacidade_animais || 0),
-        gta: gta || null
+        custo_total_ciclo:
+          (selectedPen.custo_por_dia || 0) *
+          (fechamentoStats?.dofReal || 0) *
+          (selectedPen.capacidade_animais || 0),
+        gta: gta || null,
       });
       setStep(3);
     } catch (err) {
@@ -103,7 +106,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
 
     const cabecas = selectedPen.capacidade_animais || 0;
     const pesoGanhoTotal = (pesoSaida - pesoEntrada) * cabecas;
-    
+
     const rendimentoCarcaca = activeFarm?.rendimento_carcaca || 52;
     // Arrobas Produzidas (Ganho em @ Carcaça)
     const arrobasProduzidas = pesoSaida > 0 ? (pesoGanhoTotal * (rendimentoCarcaca / 100)) / 15 : 0;
@@ -121,7 +124,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
       isWeightReasonable,
       pesoSaida,
       pesoEntrada,
-      rendimentoCarcaca
+      rendimentoCarcaca,
     };
   }, [selectedPen, checkOutDate, finalWeight, step, activeFarm]);
 
@@ -129,7 +132,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const hasValidGta = !needsGta || gta.trim().length > 0;
 
   const canSubmitStep2 = fechamentoStats
-    ? fechamentoStats.isDateValid && fechamentoStats.isWeightValid && fechamentoStats.pesoSaida > 0 && hasValidGta
+    ? fechamentoStats.isDateValid &&
+      fechamentoStats.isWeightValid &&
+      fechamentoStats.pesoSaida > 0 &&
+      hasValidGta
     : false;
 
   const stats = selectedPen
@@ -523,7 +529,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                 </div>
                 {needsGta && (
                   <div className="tauze-field-group">
-                    <label className="tauze-label">Nº GTA <span style={{color: 'hsl(0 84% 60%)'}}>*</span></label>
+                    <label className="tauze-label">
+                      Nº GTA <span style={{ color: 'hsl(0 84% 60%)' }}>*</span>
+                    </label>
                     <input
                       type="text"
                       className="tauze-input"
@@ -582,7 +590,9 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     Resumo do Fechamento
                   </div>
 
-                  {!fechamentoStats.isDateValid || !fechamentoStats.isWeightValid || !hasValidGta ? (
+                  {!fechamentoStats.isDateValid ||
+                  !fechamentoStats.isWeightValid ||
+                  !hasValidGta ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {!fechamentoStats.isDateValid && (
                         <div
@@ -630,89 +640,118 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     </div>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                      
                       {/* Warnings biológicos não-bloqueantes */}
                       {(!fechamentoStats.isWeightReasonable || fechamentoStats.dofReal < 30) && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 8 }}>
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: 6,
+                            marginBottom: 8,
+                          }}
+                        >
                           {!fechamentoStats.isWeightReasonable && (
-                             <div style={{ display: 'flex', gap: 8, color: 'hsl(38 92% 50%)', fontSize: 12, fontWeight: 700 }}>
-                               <AlertTriangle size={14} style={{marginTop: 1}}/>
-                               Atenção: Peso de saída parece fora do padrão biológico comercial.
-                             </div>
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                color: 'hsl(38 92% 50%)',
+                                fontSize: 12,
+                                fontWeight: 700,
+                              }}
+                            >
+                              <AlertTriangle size={14} style={{ marginTop: 1 }} />
+                              Atenção: Peso de saída parece fora do padrão biológico comercial.
+                            </div>
                           )}
                           {fechamentoStats.dofReal < 30 && (
-                             <div style={{ display: 'flex', gap: 8, color: 'hsl(38 92% 50%)', fontSize: 12, fontWeight: 700 }}>
-                               <AlertTriangle size={14} style={{marginTop: 1}}/>
-                               Atenção: Ciclo de terminação muito curto ({fechamentoStats.dofReal} dias).
-                             </div>
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 8,
+                                color: 'hsl(38 92% 50%)',
+                                fontSize: 12,
+                                fontWeight: 700,
+                              }}
+                            >
+                              <AlertTriangle size={14} style={{ marginTop: 1 }} />
+                              Atenção: Ciclo de terminação muito curto ({
+                                fechamentoStats.dofReal
+                              }{' '}
+                              dias).
+                            </div>
                           )}
                         </div>
                       )}
 
                       <div style={{ display: 'flex', gap: 16 }}>
-                      <div
-                        style={{
-                          flex: 1,
-                          background: 'hsl(var(--bg-card))',
-                          padding: '14px',
-                          borderRadius: '10px',
-                          boxShadow: '0 4px 10px rgba(0,0,0,0.03)',
-                        }}
-                      >
                         <div
                           style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            color: 'hsl(var(--text-muted))',
-                            marginBottom: 4,
+                            flex: 1,
+                            background: 'hsl(var(--bg-card))',
+                            padding: '14px',
+                            borderRadius: '10px',
+                            boxShadow: '0 4px 10px rgba(0,0,0,0.03)',
                           }}
                         >
-                          GMD REALIZADO
+                          <div
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              color: 'hsl(var(--text-muted))',
+                              marginBottom: 4,
+                            }}
+                          >
+                            GMD REALIZADO
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 20,
+                              fontWeight: 900,
+                              color:
+                                fechamentoStats.gmdRealizado >= 1.5
+                                  ? '#10b981'
+                                  : fechamentoStats.gmdRealizado >= 1.0
+                                    ? 'hsl(var(--brand))'
+                                    : '#f59e0b',
+                            }}
+                          >
+                            {fechamentoStats.gmdRealizado.toFixed(3)}{' '}
+                            <span style={{ fontSize: 12, fontWeight: 700 }}>kg/d</span>
+                          </div>
                         </div>
                         <div
                           style={{
-                            fontSize: 20,
-                            fontWeight: 900,
-                            color:
-                              fechamentoStats.gmdRealizado >= 1.5
-                                ? '#10b981'
-                                : fechamentoStats.gmdRealizado >= 1.0
-                                  ? 'hsl(var(--brand))'
-                                  : '#f59e0b',
+                            flex: 1,
+                            background: 'hsl(var(--bg-card))',
+                            padding: '14px',
+                            borderRadius: '10px',
+                            boxShadow: '0 4px 10px rgba(0,0,0,0.03)',
                           }}
                         >
-                          {fechamentoStats.gmdRealizado.toFixed(3)}{' '}
-                          <span style={{ fontSize: 12, fontWeight: 700 }}>kg/d</span>
-                        </div>
-                      </div>
-                      <div
-                        style={{
-                          flex: 1,
-                          background: 'hsl(var(--bg-card))',
-                          padding: '14px',
-                          borderRadius: '10px',
-                          boxShadow: '0 4px 10px rgba(0,0,0,0.03)',
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            color: 'hsl(var(--text-muted))',
-                            marginBottom: 4,
-                          }}
-                        >
-                          ARROBAS PRODUZIDAS
-                        </div>
-                        <div
-                          style={{ fontSize: 20, fontWeight: 900, color: 'hsl(var(--text-main))' }}
-                        >
-                          +{fechamentoStats.arrobasProduzidas.toFixed(1)}{' '}
-                          <span style={{ fontSize: 12, fontWeight: 700 }}>@</span>
+                          <div
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 700,
+                              color: 'hsl(var(--text-muted))',
+                              marginBottom: 4,
+                            }}
+                          >
+                            ARROBAS PRODUZIDAS
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 20,
+                              fontWeight: 900,
+                              color: 'hsl(var(--text-main))',
+                            }}
+                          >
+                            +{fechamentoStats.arrobasProduzidas.toFixed(1)}{' '}
+                            <span style={{ fontSize: 12, fontWeight: 700 }}>@</span>
+                          </div>
                         </div>
                       </div>
                     </div>
-                  </div>
                   )}
                 </div>
               )}

@@ -106,11 +106,29 @@ describe('exportToCSV', () => {
     exportToCSV(testData, filename);
 
     expect(blobSpy).toHaveBeenCalled();
-    expect(capturedBlobContent).toContain('name,age,city');
-    expect(capturedBlobContent).toContain('"John Doe","30","São Paulo"');
-    expect(capturedBlobContent).toContain('"Jane Smith","25","Rio de Janeiro"');
+    expect(capturedBlobContent).toContain('name;age;city');
+    expect(capturedBlobContent).toContain('"John Doe";"30";"São Paulo"');
+    expect(capturedBlobContent).toContain('"Jane Smith";"25";"Rio de Janeiro"');
     expect(createElementSpy).toHaveBeenCalledWith('a');
     expect(clickSpy).toHaveBeenCalled();
+  });
+
+  it('should start with a UTF-8 BOM so Brazilian Excel reads accents correctly', () => {
+    exportToCSV([{ nome: 'Ação' }], 'test');
+    expect(capturedBlobContent.charCodeAt(0)).toBe(0xfeff);
+  });
+
+  it('should neutralize spreadsheet formula injection in text cells', () => {
+    exportToCSV([{ a: '=HYPERLINK("http://x")', b: '+cmd', c: '-cmd', d: '@SUM(A1)' }], 'test');
+    expect(capturedBlobContent).toContain('"\'=HYPERLINK(""http://x"")"');
+    expect(capturedBlobContent).toContain('"\'+cmd"');
+    expect(capturedBlobContent).toContain('"\'-cmd"');
+    expect(capturedBlobContent).toContain('"\'@SUM(A1)"');
+  });
+
+  it('should not alter real negative or signed numbers', () => {
+    exportToCSV([{ n: -5, s: '-5,2', p: '+3' }], 'test');
+    expect(capturedBlobContent).toContain('"-5";"-5,2";"+3"');
   });
 
   it('should handle empty array by showing error toast', () => {
@@ -161,7 +179,7 @@ describe('exportToCSV', () => {
   it('should handle data with numeric values', () => {
     const testData = [{ id: 1, price: 99.99, quantity: 10 }];
     exportToCSV(testData, 'test');
-    expect(capturedBlobContent).toContain('"1","99.99","10"');
+    expect(capturedBlobContent).toContain('"1";"99.99";"10"');
   });
 });
 
@@ -178,13 +196,13 @@ describe('exportToExcel', () => {
     vi.clearAllMocks();
   });
 
-  it('should export data to Excel with sample data', () => {
+  it('should export data to Excel with sample data', async () => {
     const testData = [
       { animal_id: 'A001', breed: 'Nelore', weight: 450 },
       { animal_id: 'A002', breed: 'Angus', weight: 480 },
     ];
 
-    exportToExcel(testData, 'animals-export');
+    await exportToExcel(testData, 'animals-export');
 
     expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(testData);
     expect(XLSX.utils.book_new).toHaveBeenCalled();
@@ -192,56 +210,56 @@ describe('exportToExcel', () => {
     expect(XLSX.writeFile).toHaveBeenCalled();
   });
 
-  it('should handle empty array by showing error toast', () => {
-    exportToExcel([], 'test');
+  it('should handle empty array by showing error toast', async () => {
+    await exportToExcel([], 'test');
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
     expect(XLSX.utils.json_to_sheet).not.toHaveBeenCalled();
   });
 
-  it('should handle null data by showing error toast', () => {
-    exportToExcel(null as any, 'test');
+  it('should handle null data by showing error toast', async () => {
+    await exportToExcel(null as any, 'test');
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
   });
 
-  it('should handle undefined data by showing error toast', () => {
-    exportToExcel(undefined as any, 'test');
+  it('should handle undefined data by showing error toast', async () => {
+    await exportToExcel(undefined as any, 'test');
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
   });
 
-  it('should export data with various data types', () => {
+  it('should export data with various data types', async () => {
     const testData = [{ name: 'Test', id: 123, active: true, weight: 456.78, notes: null }];
-    exportToExcel(testData, 'mixed-data');
+    await exportToExcel(testData, 'mixed-data');
     expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(testData);
   });
 
-  it('should include date in filename', () => {
+  it('should include date in filename', async () => {
     const testData = [{ name: 'Test' }];
-    exportToExcel(testData, 'test-export');
+    await exportToExcel(testData, 'test-export');
     const writeFileArgs = vi.mocked(XLSX.writeFile).mock.calls[0];
     expect(writeFileArgs[1]).toMatch(/test-export_\d{4}-\d{2}-\d{2}\.xlsx/);
   });
 
-  it('should create worksheet with correct sheet name', () => {
+  it('should create worksheet with correct sheet name', async () => {
     const testData = [{ id: 1, name: 'Test' }];
-    exportToExcel(testData, 'test');
+    await exportToExcel(testData, 'test');
     expect(XLSX.utils.book_append_sheet).toHaveBeenCalledWith(mockWorkbook, mockWorksheet, 'Dados');
   });
 
-  it('should handle large dataset', () => {
+  it('should handle large dataset', async () => {
     const largeData = Array.from({ length: 1000 }, (_, i) => ({
       id: i,
       name: `Item ${i}`,
       value: Math.random() * 1000,
     }));
 
-    exportToExcel(largeData, 'large-export');
+    await exportToExcel(largeData, 'large-export');
     expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(largeData);
     expect(XLSX.writeFile).toHaveBeenCalled();
   });
 
-  it('should handle data with nested objects', () => {
+  it('should handle data with nested objects', async () => {
     const testData = [{ id: 1, details: { color: 'red', size: 'large' } }];
-    exportToExcel(testData, 'nested-data');
+    await exportToExcel(testData, 'nested-data');
     expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(testData);
   });
 });
@@ -253,13 +271,13 @@ describe('exportToPDF', () => {
     mockDoc.internal.getNumberOfPages.mockReturnValue(1);
   });
 
-  it('should export data to PDF with correct table structure', () => {
+  it('should export data to PDF with correct table structure', async () => {
     const testData = [
       { name: 'John', age: 30, city: 'São Paulo' },
       { name: 'Jane', age: 25, city: 'Rio' },
     ];
 
-    exportToPDF(testData, 'test-report', 'User Report');
+    await exportToPDF(testData, 'test-report', 'User Report');
 
     expect(jsPDF).toHaveBeenCalledWith({
       orientation: 'landscape',
@@ -276,25 +294,25 @@ describe('exportToPDF', () => {
     ]);
   });
 
-  it('should handle empty array by showing error toast', () => {
-    exportToPDF([], 'test', 'Test Report');
+  it('should handle empty array by showing error toast', async () => {
+    await exportToPDF([], 'test', 'Test Report');
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
     expect(jsPDF).not.toHaveBeenCalled();
   });
 
-  it('should handle null data by showing error toast', () => {
-    exportToPDF(null as any, 'test', 'Test Report');
+  it('should handle null data by showing error toast', async () => {
+    await exportToPDF(null as any, 'test', 'Test Report');
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
   });
 
-  it('should handle undefined data by showing error toast', () => {
-    exportToPDF(undefined as any, 'test', 'Test Report');
+  it('should handle undefined data by showing error toast', async () => {
+    await exportToPDF(undefined as any, 'test', 'Test Report');
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
   });
 
-  it('should create PDF with header design', () => {
+  it('should create PDF with header design', async () => {
     const testData = [{ name: 'Test' }];
-    exportToPDF(testData, 'test', 'Test Report');
+    await exportToPDF(testData, 'test', 'Test Report');
 
     expect(mockDoc.setFillColor).toHaveBeenCalledWith(15, 23, 42);
     expect(mockDoc.rect).toHaveBeenCalledWith(0, 0, 297, 40, 'F');
@@ -303,9 +321,9 @@ describe('exportToPDF', () => {
     expect(mockDoc.text).toHaveBeenCalledWith('TAUZE ERP v5.0', 14, 18);
   });
 
-  it('should include report title and timestamp in header', () => {
+  it('should include report title and timestamp in header', async () => {
     const testData = [{ id: 1 }];
-    exportToPDF(testData, 'finance', 'Financial Report');
+    await exportToPDF(testData, 'finance', 'Financial Report');
 
     const textCalls = mockDoc.text.mock.calls;
     const titleCall = textCalls.find((call: any) => call[0].includes('FINANCIAL REPORT'));
@@ -315,9 +333,9 @@ describe('exportToPDF', () => {
     expect(timestampCall).toBeDefined();
   });
 
-  it('should configure autoTable with correct styling', () => {
+  it('should configure autoTable with correct styling', async () => {
     const testData = [{ col1: 'value1', col2: 'value2' }];
-    exportToPDF(testData, 'test', 'Test');
+    await exportToPDF(testData, 'test', 'Test');
 
     const autoTableArgs = vi.mocked(autoTable).mock.calls[0];
     const config = autoTableArgs[1];
@@ -331,11 +349,11 @@ describe('exportToPDF', () => {
     expect(config.headStyles.halign).toBe('center');
   });
 
-  it('should add footer with page numbers', () => {
+  it('should add footer with page numbers', async () => {
     mockDoc.internal.getNumberOfPages.mockReturnValue(3);
     const testData = [{ id: 1 }];
 
-    exportToPDF(testData, 'test', 'Test');
+    await exportToPDF(testData, 'test', 'Test');
 
     expect(mockDoc.setPage).toHaveBeenCalledTimes(3);
     expect(mockDoc.setPage).toHaveBeenCalledWith(1);
@@ -348,12 +366,12 @@ describe('exportToPDF', () => {
     expect(footerTextCalls.length).toBeGreaterThan(0);
   });
 
-  it('should handle different table structures', () => {
+  it('should handle different table structures', async () => {
     const testData1 = [
       { a: 1, b: 2 },
       { a: 3, b: 4 },
     ];
-    exportToPDF(testData1, 'simple', 'Simple Table');
+    await exportToPDF(testData1, 'simple', 'Simple Table');
 
     const autoTableArgs1 = vi.mocked(autoTable).mock.calls[0];
     expect(autoTableArgs1[1].head).toEqual([['a', 'b']]);
@@ -365,30 +383,30 @@ describe('exportToPDF', () => {
     vi.clearAllMocks();
 
     const testData2 = [{ name: 'John', age: 30, city: 'SP', country: 'BR' }];
-    exportToPDF(testData2, 'complex', 'Complex Table');
+    await exportToPDF(testData2, 'complex', 'Complex Table');
 
     const autoTableArgs2 = vi.mocked(autoTable).mock.calls[0];
     expect(autoTableArgs2[1].head).toEqual([['name', 'age', 'city', 'country']]);
     expect(autoTableArgs2[1].body).toEqual([['John', 30, 'SP', 'BR']]);
   });
 
-  it('should format data with null and undefined values', () => {
+  it('should format data with null and undefined values', async () => {
     const testData = [{ name: 'Test', value: null, status: undefined }];
-    exportToPDF(testData, 'test', 'Test');
+    await exportToPDF(testData, 'test', 'Test');
 
     const autoTableArgs = vi.mocked(autoTable).mock.calls[0];
     expect(autoTableArgs[1].body).toEqual([['Test', null, undefined]]);
   });
 
-  it('should handle single row data', () => {
+  it('should handle single row data', async () => {
     const testData = [{ id: 1, name: 'Single Row' }];
-    exportToPDF(testData, 'single', 'Single Row Report');
+    await exportToPDF(testData, 'single', 'Single Row Report');
 
     expect(autoTable).toHaveBeenCalled();
     expect(mockDoc.save).toHaveBeenCalled();
   });
 
-  it('should handle data with many columns', () => {
+  it('should handle data with many columns', async () => {
     const testData = [
       {
         col1: 'A',
@@ -404,23 +422,23 @@ describe('exportToPDF', () => {
       },
     ];
 
-    exportToPDF(testData, 'wide', 'Wide Table');
+    await exportToPDF(testData, 'wide', 'Wide Table');
 
     const autoTableArgs = vi.mocked(autoTable).mock.calls[0];
     expect(autoTableArgs[1].head[0].length).toBe(10);
   });
 
-  it('should include date in filename', () => {
+  it('should include date in filename', async () => {
     const testData = [{ name: 'Test' }];
-    exportToPDF(testData, 'report', 'Report');
+    await exportToPDF(testData, 'report', 'Report');
 
     const saveArgs = mockDoc.save.mock.calls[0];
     expect(saveArgs[0]).toMatch(/report_\d{4}-\d{2}-\d{2}\.pdf/);
   });
 
-  it('should use landscape orientation for wide tables', () => {
+  it('should use landscape orientation for wide tables', async () => {
     const testData = [{ a: 1 }];
-    exportToPDF(testData, 'test', 'Test');
+    await exportToPDF(testData, 'test', 'Test');
 
     expect(jsPDF).toHaveBeenCalledWith(expect.objectContaining({ orientation: 'landscape' }));
   });
