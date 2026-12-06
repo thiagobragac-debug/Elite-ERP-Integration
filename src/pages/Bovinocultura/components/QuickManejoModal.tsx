@@ -14,7 +14,6 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
-
 interface QuickManejoModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -70,8 +69,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
 
   // Reset forms on open/change animal
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isOpen && animals && animals.length > 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setErrorMsg(null);
       // Se for apenas 1 animal, pré-preenche o peso. Se for em lote, deixa em branco (aplicará o mesmo peso a todos).
       const defaultPeso = animals.length === 1 && animals[0].peso_atual ? animals[0].peso_atual.toString() : '';
@@ -105,6 +104,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         .select('id, nome, unidade, custo_medio')
         .eq('tenant_id', activeTenantId)
         .eq('is_storable', true)
+        .is('deleted_at', null)
         .order('nome')
         .then(({ data }) => {
           if (data) {
@@ -143,6 +143,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         data_pesagem: weightData.data_pesagem,
         observacao: weightData.observacao || (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
         ...insertPayload,
+        // Em modo Multi-Fazenda/global, insertPayload.fazenda_id vem null —
+        // cai pro fazenda_id do próprio animal em vez de gravar sem fazenda.
+        fazenda_id: insertPayload.fazenda_id || (anim as any).fazenda_id || null,
       }));
 
       const { error } = await supabase.from('pesagens').insert(payloads);
@@ -174,61 +177,41 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     setErrorMsg(null);
 
     try {
-      const sanidadePayloads = animals.map(anim => ({
-        animal_id: anim.id,
-        lote_id: anim.lote_id || null,
-        tipo: healthData.tipo,
-        titulo: healthData.titulo,
-        data_manejo: healthData.data_manejo,
-        produto: healthData.produto,
-        dose: healthData.dose || null,
-        via_aplicacao: healthData.via_aplicacao || null,
-        local_aplicacao: healthData.local_aplicacao || null,
-        carencia_dias: parseInt(healthData.carencia_dias) || 0,
-        observacao: healthData.observacao || (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
-        status: healthData.status,
-        ...insertPayload,
-      }));
-
-      const { data: sanidadeData, error } = await supabase
-        .from('sanidade')
-        .insert(sanidadePayloads)
-        .select();
-      if (error) {
-        throw error;
+      // Mesma RPC transacional da tela de Sanidade: grava o manejo, o custo por animal
+      // e a BAIXA DE ESTOQUE (convertendo a dose p/ a unidade do cadastro do produto),
+      // com carência de abate herdada do produto e validações no servidor. Antes este
+      // caminho inseria direto nas tabelas: não baixava estoque e, se o custo falhasse,
+      // só dava console.error (manejo gravado sem custo).
+      const porFazenda = new Map<string, any[]>();
+      for (const anim of animals) {
+        const fazendaId = (insertPayload.fazenda_id || (anim as any).fazenda_id || activeFarmId) as string;
+        const itemPayload = {
+          animal_id: anim.id,
+          tipo: healthData.tipo,
+          titulo: healthData.titulo,
+          data_manejo: healthData.data_manejo,
+          produto: healthData.produto,
+          produto_id: healthData.produto_id,
+          dose: healthData.dose || null,
+          via_aplicacao: healthData.via_aplicacao || null,
+          local_aplicacao: healthData.local_aplicacao || null,
+          carencia_abate_dias: parseInt(healthData.carencia_dias) || 0,
+          observacao:
+            healthData.observacao ||
+            (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
+          status: healthData.status,
+        };
+        porFazenda.set(fazendaId, [...(porFazenda.get(fazendaId) || []), itemPayload]);
       }
 
-      // Cascata: gravar em sanidade_animais com custo real do estoque
-      if (sanidadeData && sanidadeData.length > 0) {
-        // Busca custo_medio atualizado do produto
-        const { data: prod } = await supabase
-          .from('produtos')
-          .select('custo_medio').eq('tenant_id', activeTenantId)
-          .eq('id', healthData.produto_id)
-          .eq('tenant_id', activeTenantId)
-          .maybeSingle();
-
-        const custoMedio = Number(prod?.custo_medio || healthData.produto_custo_medio || 0);
-        const parsedDose = Number(String(healthData.dose || '1').replace(/[^0-9.]/g, '')) || 1;
-        const totalCost = parsedDose * custoMedio;
-
-        const saPayloads = sanidadeData.map(sd => ({
-          tenant_id: activeTenantId,
-          fazenda_id: activeFarmId,
-          sanidade_id: sd.id,
-          animal_id: sd.animal_id,
-          produto_id: healthData.produto_id,
-          quantidade_dose: parsedDose,
-          valor_unitario_aplicado: custoMedio,
-          valor_total_aplicado: totalCost,
-          data_aplicacao: healthData.data_manejo,
-          fase: 'RECRIA',
-        }));
-
-        const { error: saError } = await supabase.from('sanidade_animais').insert(saPayloads);
-
-        if (saError) {
-          console.error('Erro na cascata sanidade_animais:', saError);
+      for (const [fazendaId, itens] of porFazenda) {
+        const { error } = await supabase.rpc('register_health_event', {
+          p_payload: itens,
+          p_tenant_id: activeTenantId,
+          p_fazenda_id: fazendaId,
+        });
+        if (error) {
+          throw error;
         }
       }
 

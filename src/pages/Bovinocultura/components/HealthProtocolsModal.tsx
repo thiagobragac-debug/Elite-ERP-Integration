@@ -41,6 +41,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   const [isEditingId, setIsEditingId] = useState<string | null>(null);
   const [targetType, setTargetType] = useState<'ANIMAL' | 'LOTE'>('ANIMAL');
   const [targetId, setTargetId] = useState('');
+  const [stepProdutos, setStepProdutos] = useState<Record<number, string>>({});
   const [animalOptions, setAnimalOptions] = useState<{value: string, label: string}[]>([]);
   const [loteOptions, setLoteOptions] = useState<{value: string, label: string}[]>([]);
   const [loadingTargets, setLoadingTargets] = useState(false);
@@ -116,7 +117,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
         .from('protocolo_sanitario_templates')
         .select(`
           *,
-          protocolo_sanitario_etapas (*).eq('tenant_id', activeTenantId)
+          protocolo_sanitario_etapas (*)
         `)
         .eq('status', 'ativo')
         .or(`is_sistema.eq.true,tenant_id.eq.${activeTenantId}`)
@@ -155,21 +156,26 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     try {
       const tenantId = activeTenantId || activeFarm?.tenantId;
       
+      // A tabela animais não tem `identificacao` (é `brinco`) e o status é gravado
+      // em MAIÚSCULAS; animal em QUARENTENA também precisa receber protocolo.
+      // Sem .limit(): o PostgREST corta em 1000 linhas.
       const { data: animais } = await supabase
         .from('animais')
-        .select('id, identificacao, nome')
+        .select('id, brinco, nome')
         .eq('tenant_id', tenantId)
-        .eq('status', 'Ativo');
-        
+        .is('deleted_at', null)
+        .in('status', ['ATIVO', 'QUARENTENA'])
+        .order('brinco');
+
       if (animais) {
-        setAnimalOptions(animais.map(a => ({ value: a.id, label: `${a.identificacao} ${a.nome ? `- ${a.nome}` : ''}` })));
+        setAnimalOptions(animais.map(a => ({ value: a.id, label: `#${a.brinco}${a.nome ? ` - ${a.nome}` : ''}` })));
       }
 
       const { data: lotes } = await supabase
         .from('lotes')
         .select('id, nome')
         .eq('tenant_id', tenantId)
-        .eq('status', 'ativo');
+        .ilike('status', 'ativo');
         
       if (lotes) {
         setLoteOptions(lotes.map(l => ({ value: l.id, label: l.nome })));
@@ -182,8 +188,8 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   };
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchProducts();
       fetchProtocols();
       fetchTargets();
@@ -334,11 +340,36 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     }
   };
 
+  // Etapas dos protocolos do sistema não têm produto de estoque (cada fazenda tem os
+  // seus). Na aplicação o usuário vincula; sem vínculo a etapa é registrada mas NÃO
+  // baixa estoque nem gera custo. Sugere o produto cujo nome casa com o da etapa.
+  const sugestaoProduto = (step: any): string => {
+    const nome = String(step?.product || '').trim().toLowerCase();
+    if (!nome) {
+      return '';
+    }
+    const achado = availableProducts.find((p: any) => {
+      const l = String(p.label || '').toLowerCase();
+      return l === nome || l.includes(nome) || nome.includes(l);
+    });
+    return achado ? String(achado.value) : '';
+  };
+  const produtoDaEtapa = (step: any, idx: number): string =>
+    step?.produto_id ? String(step.produto_id) : (stepProdutos[idx] ?? sugestaoProduto(step));
+
   const handleConfirmApplication = () => {
     if (!targetId) {
       return toast.error('Selecione um animal ou lote');
     }
-    onApply({ protocol: selectedProtocol, targetType, targetId, startDate });
+    const protocolComEstoque = {
+      ...selectedProtocol,
+      steps: selectedProtocol.steps.map((step: any, idx: number) => {
+        const pid = produtoDaEtapa(step, idx);
+        const prod = availableProducts.find((p: any) => String(p.value) === pid);
+        return pid ? { ...step, produto_id: pid, product: prod?.label || step.product } : step;
+      }),
+    };
+    onApply({ protocol: protocolComEstoque, targetType, targetId, startDate });
     setIsApplying(false);
     onClose();
   };
@@ -472,6 +503,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                     }}
                     onClick={() => {
                       setSelectedProtocol(p);
+                      setStepProdutos({});
                       setIsCreating(false);
                       setIsApplying(false);
                       setIsEditingId(null);
@@ -649,6 +681,41 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       />
                     </div>
                   </div>
+
+                  {selectedProtocol?.steps?.some((s: any) => !s.produto_id) && (
+                    <div style={{ marginTop: '16px' }} data-testid="vinculo-estoque">
+                      <div
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 900,
+                          color: 'hsl(var(--text-muted))',
+                          textTransform: 'uppercase',
+                          marginBottom: '8px',
+                        }}
+                      >
+                        Produto do estoque por etapa
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginBottom: '10px' }}>
+                        Etapas com produto baixam o estoque e geram custo quando realizadas. Sem produto, o
+                        manejo é só registrado.
+                      </div>
+                      {selectedProtocol.steps.map((step: any, idx: number) =>
+                        step.produto_id ? null : (
+                          <div key={`vinculo-${idx}`} className="tauze-field-group" style={{ marginBottom: '10px' }}>
+                            <label className="tauze-label">
+                              D{step.day} · {step.product || 'Etapa'} {step.dose ? `(${step.dose})` : ''}
+                            </label>
+                            <SearchableSelect
+                              options={availableProducts}
+                              value={produtoDaEtapa(step, idx)}
+                              onChange={(v: string) => setStepProdutos((prev) => ({ ...prev, [idx]: v }))}
+                              placeholder="Sem baixa de estoque"
+                            />
+                          </div>
+                        )
+                      )}
+                    </div>
+                  )}
 
                   <div style={{ marginTop: '16px' }}>
                     <div

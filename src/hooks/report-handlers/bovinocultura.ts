@@ -197,8 +197,7 @@ export const sanidadeAnimal: ReportHandler = async (
     { header: 'Data Manejo', accessor: 'data' },
     {
       header: 'Carência',
-      accessor: (row: any) =>
-        row.carenciaAbateDias ? `${row.carenciaAbateDias} dias` : 'Isento',
+      accessor: (row: any) => (row.carenciaAbateDias ? `${row.carenciaAbateDias} dias` : 'Isento'),
     },
     {
       header: 'Status Consumo',
@@ -217,12 +216,20 @@ export const sanidadeAnimal: ReportHandler = async (
     // Antes só a página de 12 registros era filtrada no navegador.
     const NIL_UUID = '00000000-0000-0000-0000-000000000000';
     const safe = (v: unknown) =>
-      String(v ?? '').trim().replace(/[,()%*\\:"']/g, ' ').replace(/\s+/g, ' ').trim();
+      String(v ?? '')
+        .trim()
+        .replace(/[,()%*\\:"']/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
     const fStatus = filters.status && filters.status !== 'all' ? String(filters.status) : '';
     const fTipo = filters.tipo && filters.tipo !== 'all' ? String(filters.tipo) : '';
     const fTab = filters.tab === 'PROTOCOLOS';
-    const fStart = /^\d{4}-\d{2}-\d{2}$/.test(String(filters.dateStart ?? '')) ? String(filters.dateStart) : '';
-    const fEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(filters.dateEnd ?? '')) ? String(filters.dateEnd) : '';
+    const fStart = /^\d{4}-\d{2}-\d{2}$/.test(String(filters.dateStart ?? ''))
+      ? String(filters.dateStart)
+      : '';
+    const fEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(filters.dateEnd ?? ''))
+      ? String(filters.dateEnd)
+      : '';
     const fMinCar = Math.max(0, Math.floor(Number(filters.minCarencia) || 0));
     const fTerm = safe(filters.searchTerm);
 
@@ -252,15 +259,26 @@ export const sanidadeAnimal: ReportHandler = async (
         applyScope(supabase.from('lotes').select('id'), tenantId, fazendaId)
           .ilike('nome', like)
           .limit(200),
-        supabase.from('produtos').select('id').eq('tenant_id', tenantId).ilike('nome', like).limit(200),
+        supabase
+          .from('produtos')
+          .select('id')
+          .eq('tenant_id', tenantId)
+          .ilike('nome', like)
+          .limit(200),
       ]);
       const parts = [`titulo.ilike.${like}`, `produto.ilike.${like}`];
       const anIds = (an.data || []).map((x: any) => x.id);
       const loIds = (lo.data || []).map((x: any) => x.id);
       const prIds = (pr.data || []).map((x: any) => x.id);
-      if (anIds.length) parts.push(`animal_id.in.(${anIds.join(',')})`);
-      if (loIds.length) parts.push(`lote_id.in.(${loIds.join(',')})`);
-      if (prIds.length) parts.push(`produto_id.in.(${prIds.join(',')})`);
+      if (anIds.length) {
+        parts.push(`animal_id.in.(${anIds.join(',')})`);
+      }
+      if (loIds.length) {
+        parts.push(`lote_id.in.(${loIds.join(',')})`);
+      }
+      if (prIds.length) {
+        parts.push(`produto_id.in.(${prIds.join(',')})`);
+      }
       termFilter = parts.join(',');
     }
 
@@ -269,14 +287,41 @@ export const sanidadeAnimal: ReportHandler = async (
       .select('*, animais:animal_id(brinco, nome), lotes:lote_id(nome)', { count: 'exact' })
       .match(scope)
       .is('deleted_at', null);
-    if (fStatus) listQuery = listQuery.eq('status', fStatus);
-    if (fTipo) listQuery = listQuery.eq('tipo', fTipo);
-    if (fTab) listQuery = listQuery.eq('tipo', 'PROTOCOLO');
-    if (fStart) listQuery = listQuery.gte('data_manejo', fStart);
-    if (fEnd) listQuery = listQuery.lte('data_manejo', fEnd);
-    if (fMinCar > 0) listQuery = listQuery.or(`carencia_abate_dias.gte.${fMinCar},carencia_dias.gte.${fMinCar}`);
-    if (idsBloqueados) listQuery = listQuery.in('id', idsBloqueados.length ? idsBloqueados : [NIL_UUID]);
-    if (termFilter) listQuery = listQuery.or(termFilter);
+    if (fStatus) {
+      listQuery = listQuery.eq('status', fStatus);
+    }
+    // O banco guarda o tipo ora em minúsculas (formulário: vacina/medicamento/cirurgia),
+    // ora em maiúsculas (PROTOCOLO) — o filtro compara sem diferenciar caixa.
+    const TIPOS_ALIAS: Record<string, string[]> = {
+      vacina: ['vacina'],
+      medicamento: ['medicamento', 'curativo', 'tratamento'],
+      cirurgia: ['cirurgia'],
+      protocolo: ['protocolo'],
+    };
+    if (fTipo) {
+      const lista = TIPOS_ALIAS[fTipo.toLowerCase()];
+      listQuery = lista
+        ? listQuery.or(lista.map((t) => `tipo.ilike.${t}`).join(','))
+        : listQuery.eq('tipo', fTipo);
+    }
+    if (fTab) {
+      listQuery = listQuery.ilike('tipo', 'protocolo');
+    }
+    if (fStart) {
+      listQuery = listQuery.gte('data_manejo', fStart);
+    }
+    if (fEnd) {
+      listQuery = listQuery.lte('data_manejo', fEnd);
+    }
+    if (fMinCar > 0) {
+      listQuery = listQuery.or(`carencia_abate_dias.gte.${fMinCar},carencia_dias.gte.${fMinCar}`);
+    }
+    if (idsBloqueados) {
+      listQuery = listQuery.in('id', idsBloqueados.length ? idsBloqueados : [NIL_UUID]);
+    }
+    if (termFilter) {
+      listQuery = listQuery.or(termFilter);
+    }
 
     const [sanidadeRes, statsRes, animalTotalRes, carenciaAtiva] = await Promise.all([
       withTimeout(
@@ -314,10 +359,12 @@ export const sanidadeAnimal: ReportHandler = async (
 
     // Fetch product names since sanidade.produto stores UUIDs but lacks FK
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const productIds = registros.map((r: any) => r.produto).filter((p: string) => p && uuidRegex.test(p));
+    const productIds = registros
+      .map((r: any) => r.produto)
+      .filter((p: string) => p && uuidRegex.test(p));
     const uniqueProductIds = [...new Set(productIds)];
     const produtosMap: Record<string, string> = {};
-    
+
     if (uniqueProductIds.length > 0) {
       const prodRes = await supabase.from('produtos').select('id, nome').in('id', uniqueProductIds);
       if (prodRes.data) {
@@ -332,10 +379,16 @@ export const sanidadeAnimal: ReportHandler = async (
     // "Último manejo" = o realizado mais recente; agendamentos (PENDENTE/futuros) não contam.
     const _hojeISO = toLocalISODate(new Date());
     const _realizados = registros
-      .filter((r: any) => String(r.status ?? '').toUpperCase() === 'REALIZADO' && r.data_manejo && String(r.data_manejo) <= _hojeISO)
+      .filter(
+        (r: any) =>
+          String(r.status ?? '').toUpperCase() === 'REALIZADO' &&
+          r.data_manejo &&
+          String(r.data_manejo) <= _hojeISO
+      )
       .map((r: any) => String(r.data_manejo))
       .sort();
-    const _lastManejoDate = _realizados.length > 0 ? fmtDateBR(_realizados[_realizados.length - 1]) : null;
+    const _lastManejoDate =
+      _realizados.length > 0 ? fmtDateBR(_realizados[_realizados.length - 1]) : null;
 
     return {
       data: registros.map((s: any) => {
@@ -349,11 +402,18 @@ export const sanidadeAnimal: ReportHandler = async (
         const isBlocked = !!lib?.bloqueado && s.status === 'REALIZADO';
         const animal = Array.isArray(s.animais) ? s.animais[0] : s.animais;
         const lote = Array.isArray(s.lotes) ? s.lotes[0] : s.lotes;
-        
+
         // Resolve product name from map, fallback to literal
-        const produtoNome = (s.produto && produtosMap[s.produto]) ? produtosMap[s.produto] : s.produto || s.titulo || '---';
-        const animalNomeStr = animal?.nome ? `${animal.nome} #${animal.brinco}` : animal?.brinco ? `#${animal.brinco}` : null;
-        
+        const produtoNome =
+          s.produto && produtosMap[s.produto]
+            ? produtosMap[s.produto]
+            : s.produto || s.titulo || '---';
+        const animalNomeStr = animal?.nome
+          ? `${animal.nome} #${animal.brinco}`
+          : animal?.brinco
+            ? `#${animal.brinco}`
+            : null;
+
         return {
           ...s,
           produto: produtoNome,

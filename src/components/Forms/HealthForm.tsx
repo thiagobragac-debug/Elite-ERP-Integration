@@ -1,4 +1,11 @@
 import { showValidationAlert } from '../../utils/validationAlert';
+import { getTodayStr } from '../../utils/date';
+import {
+  addDaysISO,
+  calcLiberacaoCarencia,
+  parseDoseNumeric,
+  parseLocalDate,
+} from '../../utils/zootecnia';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import './HealthForm.css';
@@ -57,9 +64,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       titulo: '',
       animal_id: '',
       lote_id: '',
-      data_manejo: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
+      data_manejo: getTodayStr(),
       produto: '',
       produto_id: '',
       dose: '',
@@ -134,7 +139,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         supabase
           .from('animais')
           .select('id, brinco, raca, categoria, sexo').eq('tenant_id', activeTenantId)
-          .ilike('status', 'ativo')
+          // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
+          .or('status.ilike.ativo,status.ilike.quarentena')
+          .is('deleted_at', null)
       );
       if (animalData) setAnimals(animalData);
 
@@ -153,6 +160,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           .from('produtos')
           .select('id, nome, unidade, custo_medio, ean, marca, categoria_id, carencia_abate_dias, carencia_leite_dias').eq('tenant_id', activeTenantId)
           .eq('is_storable', true)
+          .is('deleted_at', null)
       );
       if (prodData) setAvailableProducts(prodData);
     } catch (err) {
@@ -162,6 +170,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
   React.useEffect(() => {
     if (isOpen && activeTenantId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchAnimalsAndLots();
     }
   }, [isOpen, activeTenantId]);
@@ -170,6 +179,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     if (!actionId) {
       return;
     } // Ignore on initial mount / refresh
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveEtapa('contexto');
     setAnimalSelected(null);
     setLoteSelected(null);
@@ -217,9 +227,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
             nome: initialData.produto,
             produto_id: initialData.produto_id || null,
             dose: initialData.dose || '',
-            quantidade: initialData.dose
-              ? Number(String(initialData.dose).replace(/[^0-9.]/g, ''))
-              : '',
+            quantidade: initialData.dose ? parseDoseNumeric(initialData.dose) : '',
             via_aplicacao: initialData.via_aplicacao || 'IM',
             local_aplicacao: initialData.local_aplicacao || '',
             carencia_abate_dias: initialData.carencia_abate_dias || 0,
@@ -261,6 +269,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     if (formData.animal_id && animals.length > 0) {
       const animal = animals.find((a) => a.id === formData.animal_id);
       if (animal) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect
         setAnimalSelected(animal);
         setAnimalSearchQuery(animal.brinco);
       }
@@ -281,32 +290,46 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     }
   }, [animals, lots, formData.animal_id, formData.lote_id]);
 
+  // O carrinho (ConsumptionCart) adiciona sozinho uma linha VAZIA quando não há itens.
+  // Só conta como fármaco aplicado a linha com produto do estoque escolhido; senão o
+  // simples ato de abrir a etapa 2 burlava a validação (gravava manejo sem fármaco)
+  // e ainda zerava a carência digitada.
+  const itensValidos = React.useMemo(
+    () => produtosAplicados.filter((p) => !!p.produto_id),
+    [produtosAplicados]
+  );
+  const tinhaItensValidos = React.useRef(false);
+
   // Synchronize carencia_dias when multi-product list changes
   React.useEffect(() => {
-    if (produtosAplicados.length > 0) {
-      const maxCarenciaAbate = Math.max(...produtosAplicados.map((p) => parseInt(p.carencia_abate_dias) || 0));
-      const maxCarenciaLeite = Math.max(...produtosAplicados.map((p) => parseInt(p.carencia_leite_dias) || 0));
+    if (itensValidos.length > 0) {
+      tinhaItensValidos.current = true;
+      const maxCarenciaAbate = Math.max(...itensValidos.map((p) => parseInt(p.carencia_abate_dias) || 0));
+      const maxCarenciaLeite = Math.max(...itensValidos.map((p) => parseInt(p.carencia_leite_dias) || 0));
       setFormData((prev) => ({
         ...prev,
         carencia_abate_dias: maxCarenciaAbate > 0 ? String(maxCarenciaAbate) : '',
         carencia_leite_dias: maxCarenciaLeite > 0 ? String(maxCarenciaLeite) : '',
       }));
-    } else {
-      setFormData(prev => ({ ...prev, carencia_abate_dias: '', carencia_leite_dias: '' }));
+    } else if (tinhaItensValidos.current) {
+      // Só limpa quando os fármacos foram removidos; a linha vazia não apaga o que o usuário digitou.
+      tinhaItensValidos.current = false;
+      setFormData((prev) => ({ ...prev, carencia_abate_dias: '', carencia_leite_dias: '' }));
     }
-  }, [produtosAplicados]);
+  }, [itensValidos]);
 
   const handleAddProduto = () => {
     if (!tempProduct?.id) {
       showValidationAlert('⚠️ Selecione um produto cadastrado no estoque. Produtos avulsos não são permitidos.');
       return;
     }
-    if (!tempDose || Number(String(tempDose).replace(/[^0-9.]/g, '')) <= 0) {
+    if (!tempDose || !/\d/.test(String(tempDose))) {
       showValidationAlert('⚠️ Informe a dosagem aplicada.');
       return;
     }
     const custoUnitario = Number(tempProduct?.custo_medio || 0);
-    const parsedDose = Number(String(tempDose).replace(/[^0-9.]/g, '')) || 1;
+    // Aceita vírgula decimal ("2,5 ml" = 2.5; antes virava 25).
+    const parsedDose = parseDoseNumeric(tempDose);
     if (custoUnitario === 0) {
       toast(
         '⚠️  Custo médio do produto é R$0,00. Será atualizado automaticamente quando uma entrada for registrada no estoque.',
@@ -347,12 +370,22 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     const isAplicacaoDone =
       initialData || formData.tipo === 'cirurgia'
         ? !!formData.produto
-        : produtosAplicados.length > 0;
+        : itensValidos.length > 0;
 
     if (!isAplicacaoDone) {
       showValidationAlert('⚠️  Por favor, adicione ao menos um fármaco ou insumo na etapa de Aplicação.');
       setActiveEtapa('aplicacao');
       return;
+    }
+
+    // Sem quantidade a dose ficaria vazia e o servidor assumiria 1 unidade do estoque.
+    if (!initialData && formData.tipo !== 'cirurgia') {
+      const semDose = itensValidos.find((p) => !(Number(p.quantidade) > 0) && !String(p.dose || '').trim());
+      if (semDose) {
+        showValidationAlert(`⚠️ Informe a dose/quantidade aplicada de "${semDose.nome || semDose.produto}".`);
+        setActiveEtapa('aplicacao');
+        return;
+      }
     }
 
     if (!formData.animal_id && !formData.lote_id) {
@@ -373,7 +406,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     try {
       const payload = {
         ...formData,
-        produtos: initialData || formData.tipo === 'cirurgia' ? [] : produtosAplicados,
+        produtos: initialData || formData.tipo === 'cirurgia' ? [] : itensValidos,
       };
       await onSubmit(payload);
       clearDraft();
@@ -388,30 +421,32 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     let bloqueioLeite = null;
     let dataReforco = null;
 
-    if (formData.data_manejo) {
-      const baseDate = new Date(formData.data_manejo);
-      if (!isNaN(baseDate.getTime())) {
-        // Regra 1: Carência Abate
-        const carenciaAbate = parseInt(formData.carencia_abate_dias);
-        if (carenciaAbate > 0) {
-          const dAbate = new Date(baseDate);
-          dAbate.setDate(dAbate.getDate() + carenciaAbate);
-          bloqueioAbate = dAbate.toLocaleDateString('pt-BR');
-        }
+    // Datas em calendário LOCAL (new Date('AAAA-MM-DD') é UTC e mostrava 1 dia antes).
+    // Regra do romaneio no banco: bloqueado até manejo + carência (inclusive); o
+    // primeiro dia liberado é o seguinte.
+    if (formData.data_manejo && parseLocalDate(formData.data_manejo)) {
+      // Regra 1: Carência Abate
+      const carenciaAbate = parseInt(formData.carencia_abate_dias);
+      const libAbate = calcLiberacaoCarencia(formData.data_manejo, carenciaAbate);
+      if (libAbate) {
+        bloqueioAbate = libAbate.dataLiberacao.toLocaleDateString('pt-BR');
+      }
 
-        // Regra 1.1: Carência Leite
-        const carenciaLeite = parseInt(formData.carencia_leite_dias);
-        if (carenciaLeite > 0) {
-          const dLeite = new Date(baseDate);
-          dLeite.setDate(dLeite.getDate() + carenciaLeite);
-          bloqueioLeite = dLeite.toLocaleDateString('pt-BR');
-        }
+      // Regra 1.1: Carência Leite (último dia de descarte = manejo + carência)
+      const carenciaLeite = parseInt(formData.carencia_leite_dias);
+      const libLeite = calcLiberacaoCarencia(formData.data_manejo, carenciaLeite);
+      if (libLeite) {
+        const ultimoDia = new Date(libLeite.dataLiberacao);
+        ultimoDia.setDate(ultimoDia.getDate() - 1);
+        bloqueioLeite = ultimoDia.toLocaleDateString('pt-BR');
+      }
 
-        // Regra 2: Reforço Vacinal
-        const reforco = parseInt(formData.reforco_dias);
-        if (reforco > 0 && formData.tipo === 'vacina') {
-          const dReforco = new Date(baseDate);
-          dReforco.setDate(dReforco.getDate() + reforco);
+      // Regra 2: Reforço Vacinal
+      const reforco = parseInt(formData.reforco_dias);
+      if (reforco > 0 && formData.tipo === 'vacina') {
+        const iso = addDaysISO(formData.data_manejo, reforco);
+        const dReforco = parseLocalDate(iso);
+        if (dReforco) {
           dataReforco = dReforco.toLocaleDateString('pt-BR');
         }
       }
@@ -485,7 +520,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
   const isContextoDone = !!formData.titulo.trim() && (!!formData.animal_id || !!formData.lote_id);
   const isAplicacaoDone =
-    initialData || formData.tipo === 'cirurgia' ? !!formData.produto : produtosAplicados.length > 0;
+    initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
   const isRegrasDone = !!formData.status;
 
   return (
@@ -1594,7 +1629,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         marginTop: '8px',
                       }}
                     >
-                      Respeitando a carência farmacológica informada, a liberação sanitária oficial para abate só ocorrerá no dia{' '}
+                      Respeitando a carência farmacológica informada, o animal só estará liberado para abate e venda a partir de{' '}
                       <strong style={{ color: 'hsl(0 84% 45%)', fontWeight: 900 }}>
                         {healthStats.bloqueioAbate}
                       </strong>

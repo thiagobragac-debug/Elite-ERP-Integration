@@ -5,6 +5,10 @@ import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { SidePanel } from '../Layout/SidePanel';
 import { EmptyState } from '../Feedback/EmptyState';
 
+/** Data do item: 'YYYY-MM-DD' vira data local (new Date() leria UTC e mostraria 1 dia antes). */
+const asDate = (raw: string): Date =>
+  /^\d{4}-\d{2}-\d{2}$/.test(String(raw)) ? new Date(`${raw}T12:00:00`) : new Date(raw);
+
 interface HistoryItem {
   id: string;
   date: string;
@@ -74,7 +78,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
             {Object.entries(
               items.reduce(
                 (acc, item) => {
-                  const d = new Date(item.date);
+                  const d = asDate(item.date);
                   const monthYear = d.toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
                   const key = monthYear.charAt(0).toUpperCase() + monthYear.slice(1);
                   if (!acc[key]) {
@@ -154,7 +158,7 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                         }}
                       >
                         <Calendar size={12} />
-                        <span>{new Date(item.date).toLocaleDateString()}</span>
+                        <span>{asDate(item.date).toLocaleDateString()}</span>
                       </div>
                     <div
                       style={{

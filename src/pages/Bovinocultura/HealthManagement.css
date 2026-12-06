@@ -187,3 +187,36 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Mobile: barra de controles (abas + busca + filtros) quebra em linhas e a página não rola de lado. */
+@media (max-width: 768px) {
+  .health-mgmt-page {
+    overflow-x: hidden;
+  }
+  .health-mgmt-page .tauze-controls-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 12px;
+  }
+  .health-mgmt-page .tauze-tab-group {
+    width: 100%;
+  }
+  .health-mgmt-page .tauze-tab-item {
+    flex: 1 1 0;
+    padding: 10px 8px;
+    text-align: center;
+  }
+  .health-mgmt-page .tauze-search-wrapper {
+    max-width: none;
+    width: 100%;
+  }
+  .health-mgmt-page .tauze-filter-group {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .health-mgmt-page .page-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+}

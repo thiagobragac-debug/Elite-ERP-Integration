@@ -28,7 +28,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { useReportData } from '../../hooks/useReportData';
+import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { HealthForm } from '../../components/Forms/HealthForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -42,6 +42,16 @@ import toast from 'react-hot-toast';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePermissions } from '../../hooks/usePermissions';
+import {
+  addDaysISO,
+  calcLiberacaoCarencia,
+  carenciaAbateEfetiva,
+  toLocalISODate,
+} from '../../utils/zootecnia';
+import { fmtDateBR } from '../../utils/report-utils';
+
+/** Data 'YYYY-MM-DD' -> dd/mm/aaaa sem deslocamento de fuso; '—' se vazia. */
+const fmtDia = (raw?: string | null): string => (raw ? fmtDateBR(raw) : '—');
 
 interface HealthRecord {
   id: string;
@@ -107,11 +117,22 @@ export const HealthManagement: React.FC = () => {
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
     if (!activeTenantId || isModalOpen) {return;}
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (hasDraftForKey(`health_form_${activeTenantId}`)) {setIsModalOpen(true);}
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
+
+  // Busca/filtros/aba vão para o SERVIDOR (antes só a página de 12 era filtrada).
+  const serverFilters = React.useMemo(
+    () => ({ ...filterValues, searchTerm: debouncedSearchTerm, tab: activeTab }),
+    [filterValues, debouncedSearchTerm, activeTab]
+  );
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPage(1);
+  }, [serverFilters]);
 
   const {
     data: rawEvents,
@@ -120,7 +141,7 @@ export const HealthManagement: React.FC = () => {
     error,
     totalCount,
     refresh,
-  } = useReportData('sanidade-animal', { page, pageSize });
+  } = useReportData('sanidade-animal', { page, pageSize, filters: serverFilters });
   const events = (rawEvents || []) as unknown as HealthRecord[];
 
   const handleOpenCreate = () => {
@@ -232,38 +253,48 @@ export const HealthManagement: React.FC = () => {
     }
 
     // 3. Carência Abate
-    if ((event.carencia_abate_dias || 0) > 0) {
-      const liberacao = new Date(event.data_manejo);
-      liberacao.setDate(liberacao.getDate() + Number(event.carencia_abate_dias));
-      const hoje = new Date();
-      const diasRestantes = Math.ceil((liberacao.getTime() - hoje.getTime()) / 86400000);
+    // Mesma regra do romaneio (banco): bloqueado até o dia em que manejo + carência
+    // vence, inclusive; o primeiro dia liberado é o seguinte. Só vale p/ REALIZADO.
+    const diasAbate = carenciaAbateEfetiva(event);
+    const libAbate = calcLiberacaoCarencia(event.data_manejo, diasAbate);
+    if (libAbate) {
+      const ativo = libAbate.bloqueado && event.status === 'REALIZADO';
+      const ultimoDiaBloqueado = new Date(libAbate.dataLiberacao);
+      ultimoDiaBloqueado.setDate(ultimoDiaBloqueado.getDate() - 1);
       items.push({
         id: '3',
         date: event.data_manejo,
-        title: `🥩 Carência Abate — ${event.carencia_abate_dias} dias`,
-        subtitle: diasRestantes > 0
-          ? `Bloqueio até ${liberacao.toLocaleDateString('pt-BR')} (${diasRestantes}d restantes)`
-          : `Liberado em ${liberacao.toLocaleDateString('pt-BR')}`,
-        value: diasRestantes > 0 ? 'BLOQUEADO' : 'LIBERADO',
-        status: diasRestantes > 0 ? 'warning' : 'success',
+        title: `🥩 Carência Abate — ${diasAbate} dias`,
+        subtitle:
+          event.status !== 'REALIZADO'
+            ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
+            : ativo
+              ? `Bloqueado até ${ultimoDiaBloqueado.toLocaleDateString('pt-BR')} — liberado a partir de ${libAbate.dataLiberacao.toLocaleDateString('pt-BR')} (${libAbate.diasRestantes}d restantes)`
+              : `Liberado desde ${libAbate.dataLiberacao.toLocaleDateString('pt-BR')}`,
+        value: ativo ? 'BLOQUEADO' : event.status === 'REALIZADO' ? 'LIBERADO' : 'AGUARDA',
+        status: ativo ? 'warning' : event.status === 'REALIZADO' ? 'success' : 'info',
       });
     }
 
     // 4. Carência Leite
-    if ((event.carencia_leite_dias || 0) > 0) {
-      const liberacao = new Date(event.data_manejo);
-      liberacao.setDate(liberacao.getDate() + Number(event.carencia_leite_dias));
-      const hoje = new Date();
-      const diasRestantes = Math.ceil((liberacao.getTime() - hoje.getTime()) / 86400000);
+    const diasLeite = Number(event.carencia_leite_dias) || 0;
+    const libLeite = calcLiberacaoCarencia(event.data_manejo, diasLeite);
+    if (libLeite) {
+      const ativo = libLeite.bloqueado && event.status === 'REALIZADO';
+      const ultimoDiaDescarte = new Date(libLeite.dataLiberacao);
+      ultimoDiaDescarte.setDate(ultimoDiaDescarte.getDate() - 1);
       items.push({
         id: '4',
         date: event.data_manejo,
-        title: `🥛 Carência Leite — ${event.carencia_leite_dias} dias`,
-        subtitle: diasRestantes > 0
-          ? `Descarte até ${liberacao.toLocaleDateString('pt-BR')} (${diasRestantes}d restantes)`
-          : `Leite liberado em ${liberacao.toLocaleDateString('pt-BR')}`,
-        value: diasRestantes > 0 ? 'DESCARTE' : 'LIBERADO',
-        status: diasRestantes > 0 ? 'warning' : 'success',
+        title: `🥛 Carência Leite — ${diasLeite} dias`,
+        subtitle:
+          event.status !== 'REALIZADO'
+            ? `Manejo ${event.status || 'PENDENTE'}: a carência só passa a valer quando for realizado.`
+            : ativo
+              ? `Descarte até ${ultimoDiaDescarte.toLocaleDateString('pt-BR')} (${libLeite.diasRestantes}d restantes)`
+              : `Leite liberado desde ${libLeite.dataLiberacao.toLocaleDateString('pt-BR')}`,
+        value: ativo ? 'DESCARTE' : event.status === 'REALIZADO' ? 'LIBERADO' : 'AGUARDA',
+        status: ativo ? 'warning' : event.status === 'REALIZADO' ? 'success' : 'info',
       });
     }
 
@@ -416,10 +447,10 @@ export const HealthManagement: React.FC = () => {
                   letterSpacing: '0.05em',
                 }}
               >
-                Liberação:{' '}
+                Liberado em:{' '}
                 {item.dataLiberacao instanceof Date &&
                 !isNaN(new Date(item.dataLiberacao).getTime())
-                  ? new Date(item.dataLiberacao).toLocaleDateString()
+                  ? new Date(item.dataLiberacao).toLocaleDateString('pt-BR')
                   : '---'}
               </span>
             </div>
@@ -459,7 +490,7 @@ export const HealthManagement: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>{item.data_manejo ? new Date(item.data_manejo).toLocaleDateString() : 'N/I'}</span>
+          <span>{item.data_manejo ? fmtDateBR(item.data_manejo) : 'N/I'}</span>
         </div>
       ),
       align: 'center' as const,
@@ -499,6 +530,23 @@ export const HealthManagement: React.FC = () => {
       if (selectedEvent) {
         const updatePayload = Array.isArray(payload) ? { ...payload[0] } : { ...payload };
         delete updatePayload.produto_id;
+
+        // Fechar um manejo agendado (PENDENTE -> REALIZADO) precisa da baixa de
+        // estoque/custeio por animal que o registro novo já tinha via
+        // register_health_event. A RPC rpc_confirm_health_event SÓ aceita registro
+        // ainda PENDENTE e é ela quem grava REALIZADO — então o UPDATE dos demais
+        // campos vai ANTES e SEM o status (antes o status era gravado primeiro e a
+        // RPC sempre falhava, deixando o manejo REALIZADO sem baixa nem custo).
+        const isConfirming =
+          selectedEvent.status === 'PENDENTE' && updatePayload.status === 'REALIZADO';
+        if (isConfirming) {
+          delete updatePayload.status;
+          const dia = String(updatePayload.data_manejo || selectedEvent.data_manejo || '');
+          if (dia && dia > toLocalISODate(new Date())) {
+            throw new Error('Data futura não permitida para um manejo REALIZADO. Ajuste a data do manejo.');
+          }
+        }
+
         const { error } = await supabase
           .from('sanidade')
           .update(updatePayload)
@@ -507,16 +555,27 @@ export const HealthManagement: React.FC = () => {
         if (error) {
           throw error;
         }
+
+        if (isConfirming) {
+          const { error: confirmError } = await supabase.rpc('rpc_confirm_health_event', {
+            p_id: selectedEvent.id,
+            p_tenant_id: activeTenantId,
+            p_fazenda_id: activeFarmId,
+          });
+          if (confirmError) {
+            console.error('Erro ao confirmar manejo sanitário (baixa de estoque/custeio):', confirmError);
+            throw confirmError;
+          }
+        }
       } else {
         const insertions = Array.isArray(payload)
           ? payload.map((item) => ({ ...item, ...insertPayload }))
           : [{ ...payload, ...insertPayload }];
 
-        const recordsToInsert = insertions.map((p) => {
-          const copy = { ...p };
-          delete copy.produto_id;
-          return copy;
-        });
+        // O produto_id TEM que ir para a RPC: ela baixa o estoque pelo id. Sem ele, a RPC
+        // procurava o produto só pelo nome (ignorando excluídos) e, se não achasse, gravava
+        // o manejo sem produto e sem baixa de estoque.
+        const recordsToInsert = insertions;
 
         const { error } = await supabase.rpc('register_health_event', {
           p_payload: recordsToInsert,
@@ -545,7 +604,35 @@ export const HealthManagement: React.FC = () => {
     },
   });
 
+  // Reforço vacinal: o formulário promete "uma revacinação será cobrada na agenda",
+  // então grava de verdade um manejo PENDENTE em data + reforco_dias para cada
+  // produto (só em registro novo de vacina já REALIZADA).
+  const comReforco = (data: any, base: any[]): any[] => {
+    const dias = parseInt(String(data.reforco_dias));
+    if (selectedEvent || data.tipo !== 'vacina' || data.status !== 'REALIZADO' || !(dias > 0)) {
+      return base;
+    }
+    const dataReforco = addDaysISO(data.data_manejo, dias);
+    if (!dataReforco) {
+      return base;
+    }
+    const reforcos = base.map((p) => ({
+      ...p,
+      titulo: `Reforço: ${p.titulo || p.produto || 'Vacina'}`,
+      data_manejo: dataReforco,
+      status: 'PENDENTE',
+      data_revisao: null,
+      observacao: `Reforço agendado (D+${dias}) do manejo de ${fmtDia(data.data_manejo)}`,
+    }));
+    return [...base, ...reforcos];
+  };
+
   const handleSubmit = async (data: any) => {
+    // Protege contra envio duplo (duplo clique/Enter): o formulário não espera o
+    // `mutate`, então sem isso o mesmo manejo podia ser gravado (e baixado) duas vezes.
+    if (saveHealthMutation.isPending) {
+      return;
+    }
 
     if (Array.isArray(data.produtos) && data.produtos.length > 0) {
       const payload = data.produtos.map((p: any) => {
@@ -561,7 +648,11 @@ export const HealthManagement: React.FC = () => {
           data_manejo: data.data_manejo,
           produto: p.produto || p.nome,
           produto_id: p.produto_id || null,
-          dose: p.dose || String(p.quantidade || ''),
+          // Dose com a unidade do estoque ("2 ml"): o servidor converte p/ a unidade
+          // do cadastro do produto e valida (ver fn_dose_para_estoque).
+          dose:
+            p.dose ||
+            (p.quantidade ? `${p.quantidade}${p.unidade ? ` ${p.unidade}` : ''}` : ''),
           via_aplicacao: p.via_aplicacao || null,
           local_aplicacao: p.local_aplicacao || null,
           carencia_abate_dias: parseInt(p.carencia_abate_dias) || 0,
@@ -576,7 +667,7 @@ export const HealthManagement: React.FC = () => {
           status: data.status,
         };
       });
-      saveHealthMutation.mutate(payload);
+      saveHealthMutation.mutate(comReforco(data, payload));
     } else {
       const payload = {
         tipo: data.tipo,
@@ -604,15 +695,38 @@ export const HealthManagement: React.FC = () => {
     }
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = events.map((item) => ({
-      Data: item.data_manejo ? new Date(item.data_manejo).toLocaleDateString() : 'N/A',
-      Titulo: item.titulo,
-      Produto: item.produto,
-      Dosagem: item.dose,
-      Status: item.status,
-      Carencia: item.carencia_dias ? `${item.carencia_dias} dias` : 'N/A',
-    }));
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // Exporta TODOS os registros do filtro atual (não só a página de 12).
+    let linhas: HealthRecord[] = events;
+    if (activeTenantId) {
+      try {
+        const all = await fetchReportDataById(
+          'sanidade-animal',
+          activeTenantId,
+          activeFarmId || undefined,
+          1,
+          5000,
+          serverFilters
+        );
+        linhas = (all.data || []) as unknown as HealthRecord[];
+      } catch (err) {
+        console.error('Erro ao buscar todos os registros para exportação:', err);
+      }
+    }
+    const exportData = linhas.map((item) => {
+      const dias = carenciaAbateEfetiva(item);
+      const lib = calcLiberacaoCarencia(item.data_manejo, dias);
+      return {
+        Data: item.data_manejo ? fmtDateBR(item.data_manejo) : 'N/A',
+        Alvo: item.targetName || '',
+        Titulo: item.titulo,
+        Produto: item.produto,
+        Dosagem: item.dose,
+        Status: item.status,
+        'Carência abate': dias > 0 ? `${dias} dias` : 'Isento',
+        'Liberado a partir de': lib ? lib.dataLiberacao.toLocaleDateString('pt-BR') : '—',
+      };
+    });
 
     if (format === 'csv') {
       exportToCSV(exportData, 'log_saude');
@@ -622,35 +736,6 @@ export const HealthManagement: React.FC = () => {
       exportToPDF(exportData, 'log_saude', 'Relatório de Manejo Sanitário');
     }
   };
-
-  const filteredEvents = events.filter((e) => {
-    const matchesSearch =
-      (e.titulo || '').toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-      (e.targetName || '').toLowerCase().includes(debouncedSearchTerm.toLowerCase()) ||
-      (e.produto || '').toLowerCase().includes(debouncedSearchTerm.toLowerCase());
-    
-    // Se aba = MANEJOS, mostra tudo. Se aba = PROTOCOLOS, filtra apenas tipo PROTOCOLO ou eventos agrupados.
-    const matchesTab = activeTab === 'MANEJOS' ? true : e.tipo === 'PROTOCOLO';
-
-    const matchesStatus = filterValues.status === 'all' || e.status === filterValues.status;
-    const matchesTipo = filterValues.tipo === 'all' || e.tipo === filterValues.tipo;
-    const matchesBlocked = !filterValues.onlyBlocked || e.isBlocked;
-    const matchesCarencia = (e.carencia_dias || 0) >= filterValues.minCarencia;
-
-    const matchesDate =
-      (!filterValues.dateStart || new Date(e.data_manejo ?? '') >= new Date(filterValues.dateStart)) &&
-      (!filterValues.dateEnd || new Date(e.data_manejo ?? '') <= new Date(filterValues.dateEnd));
-
-    return (
-      matchesSearch &&
-      matchesTab &&
-      matchesStatus &&
-      matchesTipo &&
-      matchesBlocked &&
-      matchesCarencia &&
-      matchesDate
-    );
-  });
 
   return (
     <div className="health-mgmt-page animate-slide-up">
@@ -666,13 +751,13 @@ export const HealthManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {can('bovinocultura', 'view') && (
+          {can('bovinocultura', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
               <ShieldCheck size={18} />
               PROTOCOLOS
             </button>
           )}
-          {can('bovinocultura', 'create') && (
+          {can('bovinocultura', 'write') && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
               NOVO REGISTRO
@@ -786,7 +871,7 @@ export const HealthManagement: React.FC = () => {
               icon={HeartPulse}
             />
           }
-          data={filteredEvents}
+          data={events}
           columns={tableColumns}
           loading={loading}
           hideHeader={true}
@@ -804,7 +889,7 @@ export const HealthManagement: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              {can('bovinocultura', 'edit') && (
+              {can('bovinocultura', 'write') && (
                 <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}
@@ -850,20 +935,22 @@ export const HealthManagement: React.FC = () => {
         onClose={() => setIsProtocolsModalOpen(false)}
         onApply={async (data) => {
           const { protocol, targetType, targetId, startDate } = data;
-          const start = new Date(startDate);
+          const hojeISO = toLocalISODate(new Date());
           const insertions = protocol.steps.map((step: any) => {
-            const manejoDate = new Date(start);
-            manejoDate.setDate(manejoDate.getDate() + step.day);
+            // Calendário local (toISOString() converteria p/ UTC e podia mudar o dia).
+            const dataManejo = addDaysISO(startDate, Number(step.day) || 0) as string;
 
             return {
               ...insertPayload,
               titulo: `Protocolo: ${protocol.name}`,
               tipo: 'PROTOCOLO',
-              data_manejo: manejoDate.toISOString().split('T')[0],
+              data_manejo: dataManejo,
               produto: step.product,
               produto_id: step.produto_id || null,
               dose: step.dose,
-              status: step.day === 0 ? 'REALIZADO' : 'PENDENTE',
+              via_aplicacao: step.via || null,
+              // Etapa só nasce REALIZADA se a data já chegou (o banco recusa REALIZADO futuro).
+              status: dataManejo <= hojeISO && step.day === 0 ? 'REALIZADO' : 'PENDENTE',
               animal_id: targetType === 'ANIMAL' ? targetId : null,
               lote_id: targetType === 'LOTE' ? targetId : null,
               observacao: `Etapa D${step.day} do protocolo ${protocol.name}`,
