@@ -27,6 +27,7 @@ import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../Form/DateInput';
 import { AssignConfirmModal } from './AssignConfirmModal';
+import { loteRestringeSexo, sexoCompativel, sexoPermitidoPlural } from '../../utils/loteRegras';
 import './AnimalPicker.css';
 
 // ─── Constantes ──────────────────────────────────────────────────────────────
@@ -317,7 +318,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({ isOpen, onCl
     try {
       const { data: lotesData, error } = await applyFarmFilter(
         supabase.from('lotes').select('id, nome, capacidade, descricao, sexo_permitido, exige_rastreabilidade, pastos(nome)').eq('tenant_id', activeTenantId).order('nome')
-      ).neq('status', 'ARQUIVADO');
+      ).or('status.eq.ATIVO,status.is.null'); // só lote ATIVO recebe animais (pendente entra por "Processar")
 
       if (error || !lotesData) return;
 
@@ -393,8 +394,8 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({ isOpen, onCl
 
   const isAnimalBlocked = useCallback((a: UnassignedAnimal): { blocked: boolean; reason?: string } => {
     if (!selectedLot) return { blocked: false };
-    if (selectedLot.sexo_permitido && selectedLot.sexo_permitido !== 'MISTO' && a.sexo && a.sexo !== selectedLot.sexo_permitido)
-      return { blocked: true, reason: `Lote permite apenas ${selectedLot.sexo_permitido}S` };
+    if (!sexoCompativel(selectedLot.sexo_permitido, a.sexo))
+      return { blocked: true, reason: `Lote permite apenas ${sexoPermitidoPlural(selectedLot.sexo_permitido)}` };
     if (selectedLot.exige_rastreabilidade && !a.brinco_eletronico)
       return { blocked: true, reason: 'Lote exige brinco eletrônico (RFID)' };
     return { blocked: false };
@@ -534,9 +535,9 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({ isOpen, onCl
                       <MapPin size={10} /> {selectedLot.pasto.nome}
                     </span>
                   )}
-                  {selectedLot.sexo_permitido && selectedLot.sexo_permitido !== 'MISTO' && (
+                  {loteRestringeSexo(selectedLot.sexo_permitido) && (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#eff6ff', color: '#3b82f6', padding: '2px 8px', borderRadius: '6px', fontSize: '10px', fontWeight: 700 }}>
-                      Restrito: {selectedLot.sexo_permitido}S
+                      Restrito: {sexoPermitidoPlural(selectedLot.sexo_permitido)}
                     </span>
                   )}
                   {selectedLot.exige_rastreabilidade && (

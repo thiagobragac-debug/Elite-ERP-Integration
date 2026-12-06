@@ -5,7 +5,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { useReportData } from '../../hooks/useReportData';
+import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   ClipboardList,
@@ -42,6 +42,7 @@ import { LotForm } from '../../components/Forms/LotForm';
 import { RelocateForm } from '../../components/Forms/RelocateForm';
 import { AssignToLoteForm } from '../../components/Forms/AssignToLoteForm';
 import { AnimalListModal } from '../../components/Modals/AnimalListModal';
+import { LoteDetalhesModal } from './components/LoteDetalhesModal';
 import { ProcessarLoteModal } from '../../components/Modals/ProcessarLoteModal';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -56,6 +57,13 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
+
+const EMPTY_TAB_TEXT: Record<string, string> = {
+  ATIVO: 'Não há lotes ativos nesta fazenda.',
+  PENDENTE: 'Nenhum lote aguardando recebimento de nota fiscal.',
+  FINALIZADO: 'Nenhum lote finalizado. Lotes encerrados após a venda ou o abate aparecem aqui.',
+  ARQUIVADO: 'Nenhum lote arquivado.',
+};
 
 export const LotManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -76,22 +84,17 @@ export const LotManagement: React.FC = () => {
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
-  const [isRelocateModalOpen, setIsRelocateModalOpen] = usePersistentState(
-    'LotManagement_isRelocateModalOpen',
-    false
-  );
-  const [isAssignModalOpen, setIsAssignModalOpen] = usePersistentState(
-    'LotManagement_isAssignModalOpen',
-    false
-  );
+  const [isRelocateModalOpen, setIsRelocateModalOpen] = useState(false);
+  const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
   const [selectedLot, setSelectedLot] = useState<any>(null);
-  const [isDetailsModalOpen, setIsDetailsModalOpen] = usePersistentState(
-    'LotManagement_isDetailsModalOpen',
-    false
-  );
+  const [isDetailsModalOpen, setIsDetailsModalOpen] = useState(false);
+  const [isLoteDetailsOpen, setIsLoteDetailsOpen] = useState(false);
   const [lotToView, setLotToView] = useState<any>(null);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'ATIVO' | 'PENDENTE' | 'ARQUIVADO') || 'ATIVO';
+  const rawTab = (searchParams.get('tab') || 'ATIVO').toUpperCase();
+  const activeTab = (['ATIVO', 'PENDENTE', 'ARQUIVADO', 'FINALIZADO'].includes(rawTab)
+    ? rawTab
+    : 'ATIVO') as 'ATIVO' | 'PENDENTE' | 'ARQUIVADO' | 'FINALIZADO';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -102,35 +105,70 @@ export const LotManagement: React.FC = () => {
       { replace: true }
     );
   };
-  const [isProcessModalOpen, setIsProcessModalOpen] = usePersistentState(
-    'LotManagement_isProcessModalOpen',
-    false
-  );
+  const [isProcessModalOpen, setIsProcessModalOpen] = useState(false);
   const [lotToProcess, setLotToProcess] = useState<any>(null);
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'LotManagement_showAdvancedFilters',
     false
   );
   const [filterValues, setFilterValues] = useState({
-    status: 'all',
     dateStart: '',
     dateEnd: '',
     finalidades: [] as string[],
     minOccupancy: 0,
+    uniformityLevel: 'all',
   });
   const [viewMode, setViewMode] = useViewMode('pecuaria-lot-management', 'grid');
 
   const [page, setPage] = useState(1);
   const pageSize = 12;
 
+  const hasActiveFilters =
+    !!debouncedSearchTerm.trim() ||
+    !!filterValues.dateStart ||
+    !!filterValues.dateEnd ||
+    filterValues.finalidades.length > 0 ||
+    filterValues.minOccupancy > 0 ||
+    filterValues.uniformityLevel !== 'all';
+
+  const clearAllFilters = () => {
+    setSearchTerm('');
+    setFilterValues({
+      dateStart: '',
+      dateEnd: '',
+      finalidades: [],
+      minOccupancy: 0,
+      uniformityLevel: 'all',
+    });
+  };
+
+  // Aba, busca e filtros são resolvidos no servidor (paginação, contagens e KPIs
+  // batem com o que aparece). Qualquer mudança volta para a página 1.
+  const serverFilters = {
+    tab: activeTab,
+    search: debouncedSearchTerm.trim(),
+    ...filterValues,
+  };
+  const filtersKey = JSON.stringify(serverFilters);
+  useEffect(() => {
+    setPage(1);
+  }, [filtersKey]);
+
   const {
-    data: fetchedLots = [],
+    data: fetchedLotsRaw = [],
     stats = [],
     loading = false,
     error = null,
     totalCount = 0,
+    meta,
     refresh,
-  } = useReportData('lotes', { page, pageSize });
+  } = useReportData('lotes', { page, pageSize, filters: serverFilters });
+
+  // O hook tipa as linhas como Record<string, unknown>; esta tela usa os campos do lote.
+  const fetchedLots = fetchedLotsRaw as any[];
+
+  const tabCounts: Record<string, number> = meta?.tabCounts || {};
+  const pendingAlertCount: number = meta?.pendingAlertCount || 0;
 
 
 
@@ -164,8 +202,6 @@ export const LotManagement: React.FC = () => {
       if (activeTenantId) {
         await logAudit({
           tenant_id: activeTenantId,
-      especie_id: 'bovino',
-      aptidao_id: 'corte',
           user_id: user?.id,
           action: isArchived ? 'RESTORE' : 'ARCHIVE',
           entity: 'Lote',
@@ -197,7 +233,7 @@ export const LotManagement: React.FC = () => {
         .from('animais')
         .select('*', { count: 'exact', head: true })
         .eq('lote_id', lot.id)
-        .not('status', 'in', '("ABATIDO","MORTALIDADE","VENDIDO")')
+        .not('status', 'in', '("ABATIDO","MORTO","VENDIDO")')
         .eq('tenant_id', activeTenantId);
 
       if (countError) {
@@ -214,11 +250,13 @@ export const LotManagement: React.FC = () => {
     }
 
     const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: `Deseja realmente ${actionText} o lote "${lot.nome}"?`,
-      confirmText: 'Confirmar',
+      title: isArchived ? 'Reativar lote' : 'Arquivar lote',
+      description: isArchived
+        ? `Reativar o lote "${lot.nome}"? Ele volta para a aba Ativos e pode receber animais.`
+        : `Arquivar o lote "${lot.nome}"? Ele sai de uso, mas o histórico é mantido e você pode reativá-lo depois.`,
+      confirmText: isArchived ? 'Reativar' : 'Arquivar',
       cancelText: 'Cancelar',
-      variant: 'danger',
+      variant: 'warning',
     });
     if (!isConfirmed) {
       return;
@@ -227,6 +265,73 @@ export const LotManagement: React.FC = () => {
     // Optimistic update removido para garantir SOT no React Query
 
     toggleArchiveMutation.mutate({ lot, newStatus, isArchived });
+  };
+
+  const finalizeLotMutation = useMutation({
+    mutationFn: async (lot: any) => {
+      const { error } = await supabase
+        .from('lotes')
+        .update({ status: 'FINALIZADO' })
+        .eq('id', lot.id)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
+      if (activeTenantId) {
+        await logAudit({
+          tenant_id: activeTenantId,
+          user_id: user?.id,
+          action: 'FINALIZE',
+          entity: 'Lote',
+          entity_id: lot.id,
+          description: `Lote "${lot.nome}" foi finalizado`,
+          old_data: { status: lot.status || 'ATIVO' },
+          new_data: { status: 'FINALIZADO' },
+        });
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+      setIsLoteDetailsOpen(false);
+      toast.success('Lote finalizado. Ele passa a aparecer na aba Finalizados.');
+    },
+    onError: (err: any) => {
+      toast.error(`Erro ao finalizar lote: ${err.message}`);
+      refresh();
+    },
+  });
+
+  const handleFinalize = async (lot: any) => {
+    // Finalizar encerra o ciclo: só é permitido com o lote vazio (animais já vendidos/abatidos/remanejados).
+    const { count, error: countError } = await supabase
+      .from('animais')
+      .select('*', { count: 'exact', head: true })
+      .eq('lote_id', lot.id)
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .not('status', 'in', '("ABATIDO","MORTO","VENDIDO")');
+
+    if (countError) {
+      toast.error('Não foi possível verificar os animais do lote. Tente novamente.');
+      return;
+    }
+    if (count && count > 0) {
+      toast.error(`Lote "${lot.nome}" ainda tem ${count} animal(is). Remaneje antes de finalizar.`);
+      return;
+    }
+
+    const isConfirmed = await confirm({
+      title: 'Finalizar lote',
+      description: `Finalizar o lote "${lot.nome}"? O ciclo é encerrado e o lote deixa de receber animais. O histórico é mantido.`,
+      confirmText: 'Finalizar',
+      cancelText: 'Cancelar',
+      variant: 'warning',
+    });
+    if (!isConfirmed) {
+      return;
+    }
+
+    finalizeLotMutation.mutate(lot);
   };
 
   const deleteLotMutation = useMutation({
@@ -271,9 +376,30 @@ export const LotManagement: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    // Excluir um lote com animais deixaria esses animais presos a um lote invisível.
+    const { count, error: countError } = await supabase
+      .from('animais')
+      .select('*', { count: 'exact', head: true })
+      .eq('lote_id', id)
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .not('status', 'in', '("ABATIDO","MORTO","VENDIDO")');
+
+    if (countError) {
+      toast.error('Não foi possível verificar os animais do lote. Tente novamente.');
+      return;
+    }
+    if (count && count > 0) {
+      toast.error(
+        `Este lote possui ${count} animal(is). Remaneje os animais antes de excluir.`
+      );
+      return;
+    }
+
     const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: 'Deseja excluir este lote?',
+      title: 'Excluir lote',
+      description:
+        'Deseja excluir este lote? Ele deixará de aparecer nas listas. Para apenas tirá-lo de uso mantendo o histórico, prefira Arquivar.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -287,8 +413,15 @@ export const LotManagement: React.FC = () => {
     deleteLotMutation.mutate(id);
   };
 
+  // "Detalhes" abre o resumo do lote; "Ver animais" abre a lista de animais.
   const handleViewDetails = (lot: any) => {
     setLotToView(lot);
+    setIsLoteDetailsOpen(true);
+  };
+
+  const handleViewAnimals = (lot: any) => {
+    setLotToView(lot);
+    setIsLoteDetailsOpen(false);
     setIsDetailsModalOpen(true);
   };
 
@@ -317,7 +450,11 @@ export const LotManagement: React.FC = () => {
       toast.success(selectedLot ? 'Lote atualizado com sucesso.' : 'Lote cadastrado com sucesso.');
     },
     onError: (err: any) => {
-      toast.error(`Erro ao salvar lote: ${err.message}`);
+      if (err?.code === '23505') {
+        toast.error('Já existe um lote com este nome. Escolha um nome diferente.');
+      } else {
+        toast.error(`Erro ao salvar lote: ${err.message}`);
+      }
       refresh();
     },
   });
@@ -354,8 +491,6 @@ export const LotManagement: React.FC = () => {
       quantidade_nota:       parseInt(data.quantidade_nota) || null,
       custo_total_aquisicao: parseFloat(data.custo_total_aquisicao) || null,
       custo_por_cabeca:      parseFloat(data.custo_por_cabeca) || null,
-      especie_id: 'bovino',
-      aptidao_id: 'corte',
     };
 
 
@@ -364,11 +499,40 @@ export const LotManagement: React.FC = () => {
     saveLotMutation.mutate(payload);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = fetchedLots.map((item) => ({
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // Exporta TODOS os lotes da aba/filtros atuais, não só a página visível.
+    let lotsToExport: any[] = fetchedLots;
+    try {
+      if (activeTenantId) {
+        const all = await fetchReportDataById(
+          'lotes',
+          activeTenantId,
+          activeFarmId || undefined,
+          1,
+          1000,
+          serverFilters
+        );
+        lotsToExport = all.data;
+      }
+    } catch {
+      toast.error('Não foi possível carregar todos os lotes; exportando a página atual.');
+    }
+    if (lotsToExport.length === 0) {
+      toast.error('Não há lotes para exportar nesta aba.');
+      return;
+    }
+
+    const exportData = lotsToExport.map((item: any) => ({
       Nome: item.nome,
       Status: item.status || 'ATIVO',
-      Capacidade: item.capacidade,
+      Finalidade: item.finalidade || '',
+      Animais: item.quantidade_animais ?? 0,
+      Capacidade: item.capacidade || '',
+      Ocupacao_Pct: item.capacidade
+        ? Math.round(((item.quantidade_animais || 0) / item.capacidade) * 100)
+        : '',
+      Peso_Medio_Kg: item.peso_medio ? Math.round(item.peso_medio) : '',
+      CV_Peso_Pct: item.cv_peso != null ? Number(item.cv_peso.toFixed(1)) : '',
       GMD_Alvo: item.gmd_alvo,
       Peso_Alvo: item.peso_alvo,
       Data_Inicio: item.data_inicio,
@@ -383,42 +547,9 @@ export const LotManagement: React.FC = () => {
     }
   };
 
-  // PENDENTES são buscados do banco real via fetchedLots (status = 'PENDENTE')
-  const pendingLots = fetchedLots.filter((l) => (l.status || '').toUpperCase() === 'PENDENTE');
-  const pendingAlertCount = pendingLots.filter((l) => {
-    if (!l.data_limite) {return false;}
-    return new Date(l.data_limite) < new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
-  }).length;
-
-  const filteredLots = fetchedLots.filter((l) => {
-    const matchesSearch = (l.nome || '').toLowerCase().includes(debouncedSearchTerm.toLowerCase());
-    const status = (l.status || '').toUpperCase();
-
-    const matchesTab =
-      activeTab === 'ATIVO'     ? (status === 'ATIVO' || !l.status) :
-      activeTab === 'PENDENTE'  ? status === 'PENDENTE' :
-                                  status === 'ARQUIVADO';
-
-    const matchesStatus =
-      filterValues.status === 'all' ||
-      (l.status || '').toLowerCase() === filterValues.status.toLowerCase();
-
-    const matchesDate =
-      (!filterValues.dateStart || new Date(l.created_at) >= new Date(filterValues.dateStart)) &&
-      (!filterValues.dateEnd || new Date(l.created_at) <= new Date(filterValues.dateEnd));
-
-    // Ocupação real: quantidade_animais do banco (join via useReportData)
-    const occupancy = l.capacidade
-      ? ((l.quantidade_animais || 0) / l.capacidade) * 100
-      : 0;
-    const matchesOccupancy = occupancy >= filterValues.minOccupancy;
-
-    const matchesFinalidade =
-      filterValues.finalidades.length === 0 ||
-      filterValues.finalidades.includes(l.finalidade || '');
-
-    return matchesSearch && matchesTab && matchesStatus && matchesDate && matchesOccupancy && matchesFinalidade;
-  });
+  // Já vem filtrado (aba, busca, finalidade, datas, ocupação, uniformidade) e
+  // paginado do servidor.
+  const filteredLots = fetchedLots;
 
   const tableColumns = [
     {
@@ -574,7 +705,7 @@ export const LotManagement: React.FC = () => {
               textTransform: 'uppercase',
             }}
           >
-            GMD Projetado
+            {item.gmd_real != null ? `Real ${Number(item.gmd_real).toFixed(2).replace('.', ',')}` : 'Real ---'}
           </span>
         </div>
       ),
@@ -609,13 +740,42 @@ export const LotManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
+      header: 'Atenção',
+      accessor: (item: any) => {
+        const lista: Array<{ nivel: string; texto: string }> = item.alertas || [];
+        if (lista.length === 0) {
+          return <span style={{ color: '#94a3b8', fontSize: 11 }}>—</span>;
+        }
+        const primeiro = lista[0];
+        return (
+          <div
+            className="card-alerts"
+            style={{ justifyContent: 'center', flexWrap: 'nowrap' }}
+            title={lista.map((a) => `• ${a.texto}`).join('\n')}
+          >
+            <span className={`lot-alert ${primeiro.nivel}`} style={{ maxWidth: 220 }}>
+              {primeiro.texto}
+            </span>
+            {lista.length > 1 && <span className="lot-alert more">+{lista.length - 1}</span>}
+          </div>
+        );
+      },
+      align: 'center' as const,
+    },
+    {
       header: 'Status Operacional',
       accessor: (item: any) => {
-        const isActive = item.status === 'ATIVO' || !item.status;
+        const st = (item.status || 'ATIVO').toUpperCase();
+        const isActive = st === 'ATIVO';
+        const label =
+          st === 'ATIVO' ? 'EM USO'
+          : st === 'PENDENTE' ? 'PENDENTE (NF)'
+          : st === 'FINALIZADO' ? 'FINALIZADO'
+          : 'ARQUIVADO';
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <span className={`status-pill ${isActive ? 'active' : 'warning'}`}>
-              {isActive ? 'EM USO' : 'ARQUIVADO'}
+              {label}
             </span>
           </div>
         );
@@ -673,6 +833,7 @@ export const LotManagement: React.FC = () => {
             onClick={() => setActiveTab('ATIVO')}
           >
             Lotes Ativos
+            {(tabCounts.ATIVO || 0) > 0 && <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>{tabCounts.ATIVO}</span>}
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'PENDENTE' ? 'active' : ''}`}
@@ -680,7 +841,7 @@ export const LotManagement: React.FC = () => {
             style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             Pendentes
-            {pendingLots.length > 0 && (
+            {(tabCounts.PENDENTE || 0) > 0 && (
               <span
                 style={{
                   fontSize: '10px',
@@ -691,15 +852,23 @@ export const LotManagement: React.FC = () => {
                   fontWeight: 800,
                 }}
               >
-                {pendingLots.length}
+                {tabCounts.PENDENTE}
               </span>
             )}
+          </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'FINALIZADO' ? 'active' : ''}`}
+            onClick={() => setActiveTab('FINALIZADO')}
+          >
+            Finalizados
+            {(tabCounts.FINALIZADO || 0) > 0 && <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>{tabCounts.FINALIZADO}</span>}
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'ARQUIVADO' ? 'active' : ''}`}
             onClick={() => setActiveTab('ARQUIVADO')}
           >
             Arquivados
+            {(tabCounts.ARQUIVADO || 0) > 0 && <span style={{ opacity: 0.6, marginLeft: 6, fontSize: 11 }}>{tabCounts.ARQUIVADO}</span>}
           </button>
         </div>
 
@@ -734,10 +903,19 @@ export const LotManagement: React.FC = () => {
         <div className="tauze-filter-group">
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
-            title="Filtros Avançados"
+            title={hasActiveFilters ? 'Filtros Avançados (há filtros ativos)' : 'Filtros Avançados'}
             onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            style={{ position: 'relative' }}
           >
             <Filter size={20} />
+            {hasActiveFilters && (
+              <span
+                style={{
+                  position: 'absolute', top: 6, right: 6, width: 8, height: 8,
+                  borderRadius: '50%', background: '#f59e0b',
+                }}
+              />
+            )}
           </button>
           <div className="export-dropdown-container">
             <button
@@ -793,19 +971,27 @@ export const LotManagement: React.FC = () => {
         {viewMode === 'list' ? (
           <ModernTable
             emptyState={
-              fetchedLots.length === 0 ? (
+              hasActiveFilters ? (
                 <EmptyState
-                  title="Nenhum lote cadastrado"
-                  description="Nenhum lote operacional foi criado para esta fazenda. Organize o rebanho criando o primeiro lote de manejo."
+                  title="Nenhum lote encontrado"
+                  description="Nenhum lote desta aba atende à busca e aos filtros aplicados."
+                  actionLabel="Limpar filtros"
+                  onAction={clearAllFilters}
+                  icon={Search}
+                />
+              ) : activeTab === 'ATIVO' ? (
+                <EmptyState
+                  title="Nenhum lote ativo"
+                  description="Nenhum lote ativo nesta fazenda. Organize o rebanho criando um lote de manejo."
                   actionLabel="Novo Lote"
                   onAction={handleOpenCreate}
                   icon={Layers}
                 />
               ) : (
                 <EmptyState
-                  title="Nenhum registro encontrado"
-                  description="Sua busca não retornou resultados."
-                  icon={Search}
+                  title="Nada por aqui"
+                  description={EMPTY_TAB_TEXT[activeTab]}
+                  icon={Layers}
                 />
               )
             }
@@ -823,7 +1009,7 @@ export const LotManagement: React.FC = () => {
                 <button
                   className="action-dot info"
                   onClick={() => handleViewDetails(item)}
-                  title="Detalhes"
+                  title="Detalhes do lote" aria-label="Detalhes do lote"
                 >
                   <Eye size={18} />
                 </button>
@@ -831,7 +1017,7 @@ export const LotManagement: React.FC = () => {
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
-                    title="Editar"
+                    title="Editar lote" aria-label="Editar lote"
                   >
                     <Edit3 size={18} />
                   </button>
@@ -842,6 +1028,9 @@ export const LotManagement: React.FC = () => {
                     onClick={() => handleToggleArchive(item)}
                     title={
                       item.status?.toUpperCase() === 'ARQUIVADO' ? 'Reativar Lote' : 'Arquivar Lote'
+                    }
+                    aria-label={
+                      item.status?.toUpperCase() === 'ARQUIVADO' ? 'Reativar lote' : 'Arquivar lote'
                     }
                   >
                     {item.status?.toUpperCase() === 'ARQUIVADO' ? (
@@ -855,7 +1044,7 @@ export const LotManagement: React.FC = () => {
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
-                    title="Excluir"
+                    title="Excluir lote" aria-label="Excluir lote"
                   >
                     <Trash2 size={18} />
                   </button>
@@ -894,7 +1083,7 @@ export const LotManagement: React.FC = () => {
                     justifyContent: 'center',
                   }}
                 >
-                  {fetchedLots.length === 0 ? <Layers size={22} /> : <Search size={22} />}
+                  {hasActiveFilters ? <Search size={22} /> : <Layers size={22} />}
                 </div>
                 <h3
                   style={{
@@ -904,9 +1093,11 @@ export const LotManagement: React.FC = () => {
                     margin: 0,
                   }}
                 >
-                  {fetchedLots.length === 0
-                    ? 'Nenhum lote cadastrado'
-                    : 'Nenhum registro encontrado'}
+                  {hasActiveFilters
+                    ? 'Nenhum lote encontrado'
+                    : activeTab === 'ATIVO'
+                      ? 'Nenhum lote ativo'
+                      : 'Nada por aqui'}
                 </h3>
                 <p
                   style={{
@@ -917,11 +1108,22 @@ export const LotManagement: React.FC = () => {
                     maxWidth: '260px',
                   }}
                 >
-                  {fetchedLots.length === 0
-                    ? 'Não há lotes operacionais registrados.'
-                    : 'Sua busca não retornou resultados.'}
+                  {hasActiveFilters
+                    ? 'Nenhum lote desta aba atende à busca e aos filtros aplicados.'
+                    : activeTab === 'ATIVO'
+                      ? 'Não há lotes ativos nesta fazenda.'
+                      : EMPTY_TAB_TEXT[activeTab]}
                 </p>
-                {fetchedLots.length === 0 && (
+                {hasActiveFilters && (
+                  <button
+                    className="glass-btn secondary"
+                    onClick={clearAllFilters}
+                    style={{ fontSize: '10.5px', padding: '6px 12px', height: '30px', marginTop: '4px', minHeight: 'auto' }}
+                  >
+                    Limpar filtros
+                  </button>
+                )}
+                {!hasActiveFilters && activeTab === 'ATIVO' && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1027,7 +1229,7 @@ export const LotManagement: React.FC = () => {
                                 fontWeight: 600,
                               }}
                             >
-                              Fornecedor: {l.fornecedor}
+                              Fornecedor: {l.fornecedor || 'não informado'}
                             </span>
                           </div>
                           <span
@@ -1137,9 +1339,20 @@ export const LotManagement: React.FC = () => {
                   );
                 }
 
+                const cvPeso = (l as any).cv_peso as number | null | undefined;
+                const pesoMedio = (l as any).peso_medio as number | null | undefined;
+                const animaisPesados = (l as any).animais_pesados as number | undefined;
                 const totalAnimals = l.quantidade_animais !== undefined ? l.quantidade_animais : 0;
                 const capacity = l.capacidade || 0;
                 const occupancyPercent = capacity > 0 ? (totalAnimals / capacity) * 100 : 0;
+                const alertas: Array<{ nivel: 'danger' | 'warning' | 'info'; texto: string }> =
+                  l.alertas || [];
+                const temAlertaCritico = alertas.some((a) => a.nivel === 'danger');
+                const temAlertaAtencao = alertas.some((a) => a.nivel === 'warning');
+                const gmdReal = l.gmd_real as number | null | undefined;
+                const diasEmUso = l.dias_em_uso as number | null | undefined;
+                const diasRestantes = l.dias_restantes as number | null | undefined;
+                const projecao = l.projecao_peso_alvo as string | null | undefined;
 
                 let badgeClass = 'active'; // green
                 let badgeText = 'ATIVO';
@@ -1149,11 +1362,19 @@ export const LotManagement: React.FC = () => {
                   badgeClass = 'stopped';
                   badgeText = 'ARQUIVADO';
                   borderClass = 'danger-badge';
+                } else if (l.status?.toUpperCase() === 'FINALIZADO') {
+                  badgeClass = 'stopped';
+                  badgeText = 'FINALIZADO';
+                  borderClass = '';
                 } else if (occupancyPercent > 100) {
                   badgeClass = 'stopped';
-                  badgeText = 'LIMITADO';
+                  badgeText = 'SUPERLOTADO';
                   borderClass = 'danger-badge';
-                } else if (occupancyPercent > 80) {
+                } else if (temAlertaCritico) {
+                  badgeClass = 'stopped';
+                  badgeText = 'CRÍTICO';
+                  borderClass = 'danger-badge';
+                } else if (occupancyPercent > 80 || temAlertaAtencao) {
                   badgeClass = 'warning-badge';
                   badgeText = 'ATENÇÃO';
                   borderClass = 'warning-badge';
@@ -1195,7 +1416,7 @@ export const LotManagement: React.FC = () => {
                             e.stopPropagation();
                             handleViewDetails(l);
                           }}
-                          title="Detalhes"
+                          title="Detalhes do lote" aria-label="Detalhes do lote"
                         >
                           <Eye size={14} />
                         </button>
@@ -1206,7 +1427,7 @@ export const LotManagement: React.FC = () => {
                               e.stopPropagation();
                               handleOpenEdit(l);
                             }}
-                            title="Editar"
+                            title="Editar lote" aria-label="Editar lote"
                           >
                             <Edit3 size={14} />
                           </button>
@@ -1223,6 +1444,11 @@ export const LotManagement: React.FC = () => {
                                 ? 'Reativar Lote'
                                 : 'Arquivar Lote'
                             }
+                            aria-label={
+                              l.status?.toUpperCase() === 'ARQUIVADO'
+                                ? 'Reativar lote'
+                                : 'Arquivar lote'
+                            }
                           >
                             {l.status?.toUpperCase() === 'ARQUIVADO' ? (
                               <RefreshCw size={14} />
@@ -1238,7 +1464,7 @@ export const LotManagement: React.FC = () => {
                               e.stopPropagation();
                               handleDelete(l.id);
                             }}
-                            title="Excluir"
+                            title="Excluir lote" aria-label="Excluir lote"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1269,7 +1495,7 @@ export const LotManagement: React.FC = () => {
                         >
                           <span className={`status-pill mini ${badgeClass}`}>{badgeText}</span>
                           <div className="card-type-meta">
-                            {l.finalidade || l.descricao || '---'}
+                            {l.finalidade || l.descricao || 'Finalidade não definida'}
                           </div>
                         </div>
                       </div>
@@ -1292,10 +1518,68 @@ export const LotManagement: React.FC = () => {
                         </div>
                       </div>
 
+                      {badgeText !== 'ARQUIVADO' && badgeText !== 'FINALIZADO' && (
+                        <div className="card-perf-grid">
+                          <div title="GMD médio dos animais do lote (última pesagem) contra a meta">
+                            <span className="perf-label">GMD real</span>
+                            <strong>{gmdReal != null ? gmdReal.toFixed(2).replace('.', ',') : '---'}</strong>
+                            <span className="perf-sub">
+                              {l.gmd_alvo ? `meta ${Number(l.gmd_alvo).toFixed(2).replace('.', ',')}` : 'sem meta'}
+                            </span>
+                          </div>
+                          <div title="Dias desde o início do lote e dias até o fim previsto">
+                            <span className="perf-label">Ciclo</span>
+                            <strong>{diasEmUso != null ? `${Math.max(diasEmUso, 0)}d` : '---'}</strong>
+                            <span
+                              className="perf-sub"
+                              style={diasRestantes != null && diasRestantes < 0 ? { color: '#ef4444' } : undefined}
+                            >
+                              {diasRestantes == null
+                                ? 'sem prazo'
+                                : diasRestantes >= 0
+                                  ? `${diasRestantes}d restantes`
+                                  : `${Math.abs(diasRestantes)}d de atraso`}
+                            </span>
+                          </div>
+                          <div title="Peso-alvo de saída; a data é a projeção mantido o GMD real">
+                            <span className="perf-label">Peso-alvo</span>
+                            <strong>{l.peso_alvo ? `${Math.round(l.peso_alvo)} kg` : '---'}</strong>
+                            <span className="perf-sub">
+                              {projecao ? `proj. ${projecao.split('-').reverse().slice(0, 2).join('/')}` : 'sem projeção'}
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {alertas.length > 0 && (
+                        <div className="card-alerts" title={alertas.map((a) => `• ${a.texto}`).join('\n')}>
+                          {alertas.slice(0, 2).map((a, i) => (
+                            <span key={i} className={`lot-alert ${a.nivel}`}>
+                              {a.nivel === 'info' ? <AlertCircle size={11} /> : <AlertTriangle size={11} />}
+                              {a.texto}
+                            </span>
+                          ))}
+                          {alertas.length > 2 && (
+                            <span className="lot-alert more">+{alertas.length - 2}</span>
+                          )}
+                        </div>
+                      )}
+
                       <div className="card-footer-meta">
-                        <div className="meta-item">
+                        <div
+                          className="meta-item"
+                          title={
+                            cvPeso != null && pesoMedio
+                              ? `Peso médio ${Math.round(pesoMedio)} kg · CV (uniformidade) ${cvPeso.toFixed(1)}% em ${animaisPesados} animais`
+                              : 'CV de peso exige ao menos 3 animais pesados no lote'
+                          }
+                        >
                           <TrendingUp size={12} />
-                          <span>CV: 6.8%</span>
+                          <span>
+                            {pesoMedio ? `${Math.round(pesoMedio)} kg` : '--- kg'}
+                            {' · CV '}
+                            {cvPeso != null ? `${cvPeso.toFixed(1)}%` : '---'}
+                          </span>
                         </div>
                         <div className="meta-item">
                           <Activity size={12} />
@@ -1343,6 +1627,15 @@ export const LotManagement: React.FC = () => {
           refresh();
           setIsAssignModalOpen(false);
         }}
+      />
+
+      <LoteDetalhesModal
+        isOpen={isLoteDetailsOpen}
+        onClose={() => setIsLoteDetailsOpen(false)}
+        lote={lotToView}
+        tenantId={activeTenantId}
+        onVerAnimais={handleViewAnimals}
+        onFinalizar={can('bovinocultura', 'edit') ? handleFinalize : undefined}
       />
 
       <AnimalListModal
@@ -1541,6 +1834,32 @@ export const LotManagement: React.FC = () => {
           font-weight: 600;
           color: #94a3b8;
         }
+
+        .card-perf-grid {
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+          gap: 6px;
+          margin: 8px 0 4px;
+          padding: 8px 10px;
+          border-radius: 12px;
+          background: hsl(var(--bg-main) / 0.5);
+          border: 1px solid hsl(var(--border) / 0.6);
+        }
+        .card-perf-grid > div { display: flex; flex-direction: column; min-width: 0; }
+        .perf-label { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; }
+        .card-perf-grid strong { font-size: 14px; font-weight: 900; color: hsl(var(--text-main)); }
+        .perf-sub { font-size: 10px; font-weight: 600; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        .card-alerts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+        .lot-alert {
+          display: inline-flex; align-items: center; gap: 4px;
+          font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+          max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .lot-alert.danger { background: rgba(239,68,68,0.12); color: #ef4444; }
+        .lot-alert.warning { background: rgba(245,158,11,0.14); color: #d97706; }
+        .lot-alert.info { background: rgba(100,116,139,0.12); color: #64748b; }
+        .lot-alert.more { background: transparent; color: #94a3b8; }
 
         .card-footer-meta {
           display: flex;

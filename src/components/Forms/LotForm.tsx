@@ -33,6 +33,20 @@ import { DateInput } from '../../components/Form/DateInput';
 
 const getToday = () => new Date().toLocaleDateString('en-CA');
 
+// 'YYYY-MM-DD' como data LOCAL. `new Date('YYYY-MM-DD')` é meia-noite UTC, o que no
+// Brasil (UTC-3) vira o dia anterior e fazia o término do ciclo sair 1 dia a menos.
+const parseLocalDate = (s: string): Date => {
+  const [y, m, d] = (s || '').split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+};
+const addDays = (start: string, days: number): string => {
+  const dt = parseLocalDate(start);
+  dt.setDate(dt.getDate() + days);
+  return dt.toLocaleDateString('en-CA');
+};
+const diffInDays = (start: string, end: string): number =>
+  Math.round((parseLocalDate(end).getTime() - parseLocalDate(start).getTime()) / 86_400_000);
+
 // ─── Zod Schema para Validação de Regras de Negócio ──────────────────────────
 const lotSchema = z.object({
   nome: z.string().min(1, 'Nome do lote é obrigatório.'),
@@ -235,17 +249,26 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
       if (!dias) return { ...prev, dias_ciclo: '', data_fim_prevista: '' };
       const d = parseInt(dias);
       if (isNaN(d) || d <= 0) return prev;
-      const dataInicio = new Date(prev.data_inicio);
-      dataInicio.setDate(dataInicio.getDate() + d);
-      return { ...prev, dias_ciclo: dias, data_fim_prevista: dataInicio.toLocaleDateString('en-CA') };
+      return { ...prev, dias_ciclo: dias, data_fim_prevista: addDays(prev.data_inicio, d) };
     });
   };
 
   const handleDataFimChange = (dataStr: string) => {
     setFormData((prev) => {
       if (!dataStr) return { ...prev, data_fim_prevista: '', dias_ciclo: '' };
-      const diffDays = Math.ceil((new Date(dataStr).getTime() - new Date(prev.data_inicio).getTime()) / (1000 * 60 * 60 * 24));
+      const diffDays = diffInDays(prev.data_inicio, dataStr);
       return { ...prev, data_fim_prevista: dataStr, dias_ciclo: diffDays > 0 ? diffDays.toString() : '' };
+    });
+  };
+
+  // Mudar o início mantém a duração e move o término (antes o término ficava para trás).
+  const handleDataInicioChange = (dataStr: string) => {
+    setFormData((prev) => {
+      const d = parseInt(prev.dias_ciclo);
+      if (dataStr && !isNaN(d) && d > 0) {
+        return { ...prev, data_inicio: dataStr, data_fim_prevista: addDays(dataStr, d) };
+      }
+      return { ...prev, data_inicio: dataStr };
     });
   };
 
@@ -270,7 +293,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
   const handleNomeBlur = async () => {
     if (!formData.nome?.trim() || !activeTenantId) return;
     try {
-      let q = supabase.from('lotes').select('id').eq('tenant_id', activeTenantId).ilike('nome', formData.nome.trim());
+      let q = supabase.from('lotes').select('id').eq('tenant_id', activeTenantId).ilike('nome', formData.nome.trim().replace(/[\\%_]/g, '\\$&')); // escapa curingas: LOTE_01 != LOTE-01
       if (initialData?.id) q = q.neq('id', initialData.id);
       const { data } = await q.limit(1);
       setDuplicateNome(!!(data && data.length > 0));
@@ -341,7 +364,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
         <SectionBadge step="PASSO 01" label="Informações Básicas" complete={sectionProgress.s1} />
         <div className="tauze-input-grid grid-col-3">
           <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-            <label className="tauze-label"><Layers size={14} /> Nome do Lote</label>
+            <label className="tauze-label"><Layers size={14} /> Nome do Lote <span style={{ color: '#ef4444' }}>*</span></label>
             <input className={`tauze-input${duplicateNome ? ' tauze-input-error' : ''}`} type="text" placeholder="Ex: LOTE-ENGORDA-01" value={formData.nome} onChange={(e) => { setFormData({ ...formData, nome: e.target.value.toUpperCase() }); if (duplicateNome) setDuplicateNome(false); }} onBlur={handleNomeBlur} required />
             {duplicateNome && <span className="tauze-field-error">⚠ Nome já existe — escolha um nome diferente</span>}
           </div>
@@ -359,7 +382,17 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 { value: 'ATIVO',      label: '● Ativo' },
                 { value: 'PENDENTE',   label: '⏳ Pendente (Aguardando NF)' },
                 { value: 'FINALIZADO', label: '■ Finalizado' },
-              ].map(({ value, label }) => (
+              ].filter(({ value }) => {
+                const original = (initialData?.status || '').toUpperCase();
+                // Lote pendente só vira ativo pelo recebimento ("Processar Lote"), que vincula
+                // os animais e grava o histórico; aqui seria um atalho que pula a conferência.
+                if (original === 'PENDENTE') return value === 'PENDENTE';
+                // Lote novo não nasce finalizado.
+                if (!initialData && value === 'FINALIZADO') return false;
+                // Lote ativo/finalizado não volta a pendente.
+                if (original && original !== 'PENDENTE' && value === 'PENDENTE') return false;
+                return true;
+              }).map(({ value, label }) => (
                 <div
                   key={value}
                   className={`tauze-form-radio-item${formData.status === value ? ' active' : ''}`}
@@ -394,8 +427,8 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <SearchableSelect value={formData.pasto_id} onChange={(val: any) => setFormData({ ...formData, pasto_id: val })} disabled={!formData.fazenda_id || loadingPastos} options={[{ value: '', label: !formData.fazenda_id ? 'Selecione a fazenda' : loadingPastos ? 'Carregando pastos...' : 'Lote de Confinamento / Sem Pasto' }, ...pastos.map((p) => ({ value: String(p.id), label: p.nome }))]} />
           </div>
           <div className="tauze-field-group">
-            <label className="tauze-label"><Calendar size={14} /> Data de Início</label>
-            <DateInput className="tauze-input" type="date" value={formData.data_inicio} onChange={(e) => setFormData({ ...formData, data_inicio: e.target.value })} required />
+            <label className="tauze-label"><Calendar size={14} /> Data de Início <span style={{ color: '#ef4444' }}>*</span></label>
+            <DateInput className="tauze-input" type="date" value={formData.data_inicio} onChange={(e) => handleDataInicioChange(e.target.value)} required />
           </div>
         </div>
         <div className="tauze-input-grid grid-col-2">

@@ -21,11 +21,18 @@ export const LotFilterModal: React.FC<LotFilterModalProps> = ({
     return null;
   }
 
-  const finalidades = ['Cria', 'Recria', 'Engorda', 'Confinamento', 'Quarentena'];
-  const statusOptions = [
-    { id: 'all', label: 'Todos' },
-    { id: 'ATIVO', label: 'Em Uso' },
-    { id: 'ARQUIVADO', label: 'Arquivado' },
+  // Mesmas opções do formulário de lote (antes havia "Quarentena", que não existe lá,
+  // e faltavam várias finalidades — esses lotes nunca podiam ser filtrados).
+  const finalidades = [
+    'Cria',
+    'Recria',
+    'Cria e Recria',
+    'Engorda',
+    'Confinamento',
+    'Pastejo Rotacionado',
+    'Reprodução',
+    'Descarte',
+    'Manejo Geral',
   ];
 
   const toggleFinalidade = (fin: string) => {
@@ -37,7 +44,6 @@ export const LotFilterModal: React.FC<LotFilterModalProps> = ({
 
   const handleClear = () => {
     setFilters({
-      status: 'all',
       dateStart: '',
       dateEnd: '',
       finalidades: [],
@@ -100,41 +106,6 @@ export const LotFilterModal: React.FC<LotFilterModalProps> = ({
         </div>
 
         <div className="tauze-sidebar-body">
-          <div className="tauze-filter-section">
-            <label className="tauze-filter-label">
-              Status Operacional <Clock size={14} />
-            </label>
-            <div
-              style={{
-                display: 'flex',
-                background: 'hsl(var(--bg-main))',
-                padding: '4px',
-                borderRadius: '14px',
-                gap: '4px',
-              }}
-            >
-              {statusOptions.map((s) => (
-                <button
-                  key={s.id}
-                  style={{
-                    flex: 1,
-                    padding: '12px 8px',
-                    fontSize: '11px',
-                    fontWeight: 800,
-                    color: filters.status === s.id ? '#8b5cf6' : 'hsl(var(--text-muted))',
-                    background: filters.status === s.id ? 'hsl(var(--bg-card))' : 'transparent',
-                    borderRadius: '10px',
-                    border: 'none',
-                    cursor: 'pointer',
-                  }}
-                  onClick={() => setFilters({ ...filters, status: s.id })}
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
               Ocupação Mínima (%) <Users size={14} />
@@ -237,7 +208,7 @@ export const LotFilterModal: React.FC<LotFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Data de Formação <Calendar size={14} />
+              Data de Início do Lote <Calendar size={14} />
             </label>
             <div
               className="date-range-inputs"

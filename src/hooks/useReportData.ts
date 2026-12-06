@@ -32,6 +32,7 @@ export const fetchReportDataById = async (
       stats: result.stats || [],
       columns: result.columns || [],
       totalCount: result.totalCount || result.data?.length || 0,
+      meta: result.meta,
     };
   })();
 
@@ -54,6 +55,7 @@ interface UseReportDataReturn {
   stats: Array<Record<string, unknown>>;
   columns: Array<Record<string, unknown>>;
   totalCount: number;
+  meta: Record<string, any>;
   healthScore: number;
   loading: boolean;
   error: string | null;
@@ -104,9 +106,11 @@ export const useReportData = (
     stats: data?.stats || [],
     columns: data?.columns || [],
     totalCount: data?.totalCount || 0,
+    meta: (data as any)?.meta || {},
     healthScore: (data as any)?.healthScore || 0,
     loading: isLoading,
-    error: error ? (error as any).message : null,
+    // Também expõe o erro "amigável" devolvido pela camada de resiliência (timeout)
+    error: error ? (error as any).message : ((data as any)?.error ?? null),
     refresh: refetch,
   };
 };

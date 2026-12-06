@@ -1,0 +1,248 @@
+/**
+ * Regras zootécnicas ÚNICAS da pesagem (bovinocultura).
+ *
+ * Antes cada tela mantinha a sua própria cópia (WeightForm, WeightManagement,
+ * BatchWeightModal), com valores diferentes. Tudo que for meta de abate,
+ * rendimento de carcaça, limites de peso, faixas de classe, limiares de GMD e
+ * cálculo de GMD/arroba deve vir DAQUI.
+ *
+ * Convenções (Tauze):
+ *  - @ de carcaça = 15 kg
+ *  - GMD só existe entre duas pesagens em dias DIFERENTES (mesmo dia => null)
+ */
+
+/** Peso (kg) de uma arroba de carcaça. */
+export const ARROBA_CARCACA_KG = 15;
+
+// ── Raça / sexo ─────────────────────────────────────────────────────────────
+
+export const normalizeBreedKey = (raca?: string | null): string =>
+  (raca || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z]/g, '');
+
+export const isFemale = (sexo?: string | null): boolean => {
+  const s = (sexo || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim();
+  return s === 'F' || s === 'FEMEA';
+};
+
+/** Peso vivo-alvo de abate (kg) por raça e sexo. */
+export const SLAUGHTER_TARGET_BY_BREED: Record<string, { macho: number; femea: number }> = {
+  nelore: { macho: 480, femea: 420 },
+  brangus: { macho: 510, femea: 450 },
+  angus: { macho: 520, femea: 460 },
+  brahman: { macho: 500, femea: 430 },
+  simental: { macho: 540, femea: 470 },
+  limousin: { macho: 530, femea: 460 },
+  hereford: { macho: 510, femea: 450 },
+  gir: { macho: 470, femea: 400 },
+  guzera: { macho: 480, femea: 410 },
+  girolando: { macho: 450, femea: 380 },
+  default: { macho: 500, femea: 440 },
+};
+
+/** Rendimento de carcaça estimado (%) por raça. */
+export const CARCASS_YIELD_BY_BREED: Record<string, number> = {
+  nelore: 50,
+  brangus: 54,
+  angus: 58,
+  brahman: 50,
+  simental: 56,
+  limousin: 57,
+  hereford: 55,
+  gir: 49,
+  guzera: 50,
+  girolando: 48,
+  default: 52,
+};
+
+export const getSlaughterTarget = (raca?: string | null, sexo?: string | null): number => {
+  const lookup =
+    SLAUGHTER_TARGET_BY_BREED[normalizeBreedKey(raca)] ?? SLAUGHTER_TARGET_BY_BREED.default;
+  return isFemale(sexo) ? lookup.femea : lookup.macho;
+};
+
+export const getCarcassYield = (raca?: string | null): number =>
+  CARCASS_YIELD_BY_BREED[normalizeBreedKey(raca)] ?? CARCASS_YIELD_BY_BREED.default;
+
+/** Arrobas de CARCAÇA a partir do peso vivo e do rendimento (%). */
+export const arrobasCarcaca = (pesoVivoKg: number, rendimentoPct: number): number =>
+  pesoVivoKg > 0 ? (pesoVivoKg * (rendimentoPct / 100)) / ARROBA_CARCACA_KG : 0;
+
+// ── Limites de peso por categoria ───────────────────────────────────────────
+
+export const WEIGHT_LIMITS: Record<string, { min: number; max: number }> = {
+  BEZERRO: { min: 20, max: 300 },
+  BEZERRA: { min: 20, max: 280 },
+  GARROTE: { min: 80, max: 480 },
+  NOVILHA: { min: 80, max: 420 },
+  NOVILHO: { min: 150, max: 550 },
+  TOURO: { min: 200, max: 900 },
+  VACA: { min: 200, max: 750 },
+  BOI: { min: 200, max: 900 },
+  default: { min: 15, max: 1200 },
+};
+
+export const getWeightLimits = (categoria?: string | null): { min: number; max: number } => {
+  const key = (categoria || '')
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim();
+  return WEIGHT_LIMITS[key] ?? WEIGHT_LIMITS.default;
+};
+
+// ── Variação entre pesagens ─────────────────────────────────────────────────
+
+/** > warnPct: alerta visual. > confirmPct: exige confirmação explícita. */
+export const WEIGHT_VARIATION = { warnPct: 15, confirmPct: 30 } as const;
+
+export type VariationLevel = 'ok' | 'warn' | 'confirm';
+
+export const classifyVariation = (percentChange: number): VariationLevel => {
+  const abs = Math.abs(percentChange);
+  if (abs > WEIGHT_VARIATION.confirmPct) return 'confirm';
+  if (abs > WEIGHT_VARIATION.warnPct) return 'warn';
+  return 'ok';
+};
+
+// ── GMD ─────────────────────────────────────────────────────────────────────
+
+/** Limiares únicos de GMD (kg/dia) para cor, filtro e selo. */
+export const GMD_THRESHOLDS = { high: 0.8, medium: 0.4 } as const;
+
+export type GmdLevel = 'high' | 'medium' | 'low';
+
+export const gmdLevel = (gmd: number): GmdLevel =>
+  gmd >= GMD_THRESHOLDS.high ? 'high' : gmd >= GMD_THRESHOLDS.medium ? 'medium' : 'low';
+
+/** Data 'YYYY-MM-DD' (ou ISO) -> Date ao meio-dia local (sem deslocamento de fuso). */
+export const parseLocalDate = (raw?: string | null): Date | null => {
+  if (!raw) return null;
+  const day = String(raw).split('T')[0];
+  const d = new Date(`${day}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/** Data local 'YYYY-MM-DD' (sem deslocamento de fuso) — o que o <input type="date"> espera. */
+export const toLocalISODate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Soma `dias` a uma data 'YYYY-MM-DD' e devolve 'YYYY-MM-DD' (calendário local). */
+export const addDaysISO = (raw: string | null | undefined, dias: number): string | null => {
+  const base = parseLocalDate(raw);
+  if (!base) return null;
+  base.setDate(base.getDate() + Math.trunc(dias));
+  return toLocalISODate(base);
+};
+
+/**
+ * Carência de ABATE efetiva de um manejo: o maior entre `carencia_dias` (legado)
+ * e `carencia_abate_dias` — mesma regra do romaneio no banco.
+ */
+export const carenciaAbateEfetiva = (s: {
+  carencia_dias?: number | string | null;
+  carencia_abate_dias?: number | string | null;
+}): number => Math.max(Number(s.carencia_dias) || 0, Number(s.carencia_abate_dias) || 0);
+
+export interface LiberacaoCarencia {
+  /** Primeiro dia em que o animal está liberado (manejo + carência + 1). */
+  dataLiberacao: Date;
+  /** Dias até a liberação (> 0 = ainda bloqueado). */
+  diasRestantes: number;
+  bloqueado: boolean;
+}
+
+/**
+ * Liberação após carência. Mesma regra do banco (process_romaneio_embarque):
+ * o animal fica bloqueado até o DIA em que `data_manejo + carência` vence,
+ * inclusive — portanto o primeiro dia liberado é o seguinte. Null sem carência
+ * ou com data inválida.
+ */
+export const calcLiberacaoCarencia = (
+  dataManejo: string | null | undefined,
+  dias: number,
+  hoje: Date = new Date()
+): LiberacaoCarencia | null => {
+  const base = parseLocalDate(dataManejo);
+  if (!base || !(dias > 0)) return null;
+  const dataLiberacao = new Date(base);
+  dataLiberacao.setDate(dataLiberacao.getDate() + Math.trunc(dias) + 1);
+  const ref = new Date(hoje);
+  ref.setHours(12, 0, 0, 0);
+  const diasRestantes = Math.round((dataLiberacao.getTime() - ref.getTime()) / 86400000);
+  return { dataLiberacao, diasRestantes, bloqueado: diasRestantes > 0 };
+};
+
+/**
+ * Número de uma dose digitada: aceita vírgula decimal ("2,5 ml" = 2.5) e usa o
+ * primeiro número do texto ("1ml/50kg" = 1). Sem número ou zero => 1.
+ * Espelha public.parse_dose_numeric (SQL).
+ */
+export const parseDoseNumeric = (raw: unknown): number => {
+  const m = String(raw ?? '').replace(',', '.').match(/\d+(?:\.\d+)?/);
+  const n = m ? Number(m[0]) : 0;
+  return n > 0 ? n : 1;
+};
+
+/** Dias inteiros entre duas datas (b - a); null se alguma for inválida. */
+export const daysBetween = (a?: string | null, b?: string | null): number | null => {
+  const da = parseLocalDate(a);
+  const db = parseLocalDate(b);
+  if (!da || !db) return null;
+  return Math.round((db.getTime() - da.getTime()) / 86400000);
+};
+
+/**
+ * GMD (kg/dia) entre a pesagem anterior e a atual.
+ * Retorna null quando não há anterior, quando as datas são inválidas ou quando
+ * o intervalo é <= 0 dia (pesagens no mesmo dia NÃO geram GMD).
+ */
+export const computeGmd = (
+  pesoAtual: number,
+  dataAtual: string | null | undefined,
+  pesoAnterior: number | null | undefined,
+  dataAnterior: string | null | undefined
+): number | null => {
+  if (pesoAnterior == null || !(pesoAnterior > 0) || !(pesoAtual > 0)) return null;
+  const days = daysBetween(dataAnterior, dataAtual);
+  if (days == null || days <= 0) return null;
+  return (pesoAtual - pesoAnterior) / days;
+};
+
+/**
+ * Dias até atingir o peso-alvo. 0 se já atingiu; null se não há GMD positivo.
+ */
+export const projectDaysToTarget = (
+  pesoAtual: number,
+  alvo: number,
+  gmd: number | null | undefined
+): number | null => {
+  if (pesoAtual >= alvo) return 0;
+  if (gmd == null || !(gmd > 0)) return null;
+  return Math.ceil((alvo - pesoAtual) / gmd);
+};
+
+// ── Classes de peso (curva do lote) ─────────────────────────────────────────
+
+/** Limites (kg) das classes — o SQL (get_lot_weight_performance) usa os mesmos. */
+export const WEIGHT_CLASS_LIMITS = { light: 350, recria: 450, ready: 520 } as const;
+
+export const WEIGHT_CLASS_LABELS = {
+  light: `Bezerros / Leves (< ${WEIGHT_CLASS_LIMITS.light} kg)`,
+  recria: `Recria (${WEIGHT_CLASS_LIMITS.light} – ${WEIGHT_CLASS_LIMITS.recria} kg)`,
+  termination: `Terminação (${WEIGHT_CLASS_LIMITS.recria} – ${WEIGHT_CLASS_LIMITS.ready} kg)`,
+  ready: `Pronto para o abate (≥ ${WEIGHT_CLASS_LIMITS.ready} kg)`,
+} as const;
+
+// ── Chaves de armazenamento de preferências ─────────────────────────────────
+
+/** Preço de referência da @ (R$/@ de carcaça) — por tenant. */
+export const arrobaPriceStorageKey = (tenantId?: string | null) =>
+  `tauze_arroba_price:${tenantId || 'default'}`;

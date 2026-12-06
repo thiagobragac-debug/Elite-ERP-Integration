@@ -1,0 +1,223 @@
+import React from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Layers, Beef, CheckCircle2, ArrowRight } from 'lucide-react';
+import { SidePanel } from '../../../components/Layout/SidePanel';
+import { supabase } from '../../../lib/supabase';
+import { formatDateBR } from '../../../utils/date';
+
+interface LoteDetalhesModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  lote: any | null;
+  tenantId?: string | null;
+  /** Abre a lista de animais do lote. */
+  onVerAnimais: (lote: any) => void;
+  /** Quando informado e o lote puder ser finalizado, mostra o botão "Finalizar lote". */
+  onFinalizar?: (lote: any) => void;
+}
+
+const fmt = (v: unknown, casas = 1, sufixo = ''): string => {
+  const n = Number(v);
+  if (v === null || v === undefined || !Number.isFinite(n) || n === 0) {
+    return '—';
+  }
+  return `${n.toFixed(casas).replace('.', ',')}${sufixo}`;
+};
+
+const cartao: React.CSSProperties = {
+  padding: '14px 16px',
+  background: 'hsl(var(--bg-main)/0.4)',
+  borderRadius: 14,
+  border: '1px solid hsl(var(--border))',
+};
+const rotulo: React.CSSProperties = {
+  fontSize: 10,
+  fontWeight: 800,
+  color: 'hsl(var(--text-muted))',
+  textTransform: 'uppercase',
+  letterSpacing: '0.04em',
+  marginBottom: 6,
+};
+const valor: React.CSSProperties = { fontSize: 18, fontWeight: 800 };
+const tituloSecao: React.CSSProperties = {
+  fontSize: 12,
+  fontWeight: 800,
+  textTransform: 'uppercase',
+  color: 'hsl(var(--text-muted))',
+  margin: '24px 0 10px',
+};
+
+export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
+  isOpen,
+  onClose,
+  lote,
+  tenantId,
+  onVerAnimais,
+  onFinalizar,
+}) => {
+  const loteId: string | undefined = lote?.id;
+
+  const { data: movimentos = [], isLoading } = useQuery({
+    queryKey: ['lote-movimentos', tenantId, loteId],
+    enabled: isOpen && !!loteId && !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('historico_movimentacao_animal')
+        .select(
+          'id, data_movimentacao, motivo, lote_origem_id, lote_destino_id, animais(brinco), lotes_origem:lote_origem_id(nome), lotes_destino:lote_destino_id(nome)'
+        )
+        .eq('tenant_id', tenantId as string)
+        .or(`lote_origem_id.eq.${loteId},lote_destino_id.eq.${loteId}`)
+        .order('data_movimentacao', { ascending: false })
+        .limit(30);
+      if (error) {
+        throw error;
+      }
+      return (data || []) as any[];
+    },
+  });
+
+  if (!lote) {
+    return null;
+  }
+
+  const status = String(lote.status || 'ATIVO').toUpperCase();
+  const qtd = Number(lote.quantidade_animais) || 0;
+  const cap = Number(lote.capacidade) || 0;
+  const alertas: Array<{ nivel: string; texto: string }> = lote.alertas || [];
+  const podeFinalizar = !!onFinalizar && status === 'ATIVO' && qtd === 0;
+
+  const footer = (
+    <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', width: '100%' }}>
+      <button type="button" className="glass-btn secondary" onClick={() => onVerAnimais(lote)}>
+        <Beef size={16} /> Ver animais
+      </button>
+      {podeFinalizar && (
+        <button type="button" className="glass-btn secondary" onClick={() => onFinalizar?.(lote)}>
+          <CheckCircle2 size={16} /> Finalizar lote
+        </button>
+      )}
+      <button type="button" className="primary-btn" onClick={onClose}>
+        Fechar
+      </button>
+    </div>
+  );
+
+  return (
+    <SidePanel
+      isOpen={isOpen}
+      onClose={onClose}
+      title={lote.nome || 'Lote'}
+      subtitle={`${status.charAt(0)}${status.slice(1).toLowerCase()} · ${lote.finalidade || 'Finalidade não definida'}`}
+      icon={Layers}
+      size="large"
+      hideSubmit={true}
+      customFooter={footer}
+    >
+      <div style={{ gridColumn: 'span 4' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+          <div style={cartao}>
+            <div style={rotulo}>Ocupação</div>
+            <div style={valor}>
+              {qtd}
+              {cap > 0 ? ` / ${cap}` : ''} cab.
+            </div>
+          </div>
+          <div style={cartao}>
+            <div style={rotulo}>Peso médio</div>
+            <div style={valor}>{fmt(lote.peso_medio, 1, ' kg')}</div>
+          </div>
+          <div style={cartao}>
+            <div style={rotulo}>GMD real / meta</div>
+            <div style={valor}>
+              {fmt(lote.gmd_real, 3)} / {fmt(lote.gmd_alvo, 2)}
+            </div>
+          </div>
+          <div style={cartao}>
+            <div style={rotulo}>Uniformidade (CV)</div>
+            <div style={valor}>{fmt(lote.cv_peso, 1, '%')}</div>
+          </div>
+          <div style={cartao}>
+            <div style={rotulo}>Início</div>
+            <div style={valor}>{formatDateBR(lote.data_inicio)}</div>
+          </div>
+          <div style={cartao}>
+            <div style={rotulo}>Fim previsto</div>
+            <div style={valor}>{formatDateBR(lote.data_fim_prevista)}</div>
+          </div>
+          <div style={cartao}>
+            <div style={rotulo}>Peso-alvo</div>
+            <div style={valor}>{fmt(lote.peso_alvo, 0, ' kg')}</div>
+          </div>
+          <div style={cartao}>
+            <div style={rotulo}>Projeção do peso-alvo</div>
+            <div style={valor}>{formatDateBR(lote.projecao_peso_alvo)}</div>
+          </div>
+        </div>
+
+        <div style={tituloSecao}>Pontos de atenção</div>
+        {alertas.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+            Nenhum ponto de atenção para este lote.
+          </div>
+        ) : (
+          <div className="card-alerts" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+            {alertas.map((a, i) => (
+              <span key={i} className={`lot-alert ${a.nivel}`} style={{ maxWidth: 'none' }}>
+                {a.texto}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div style={tituloSecao}>Últimas movimentações</div>
+        {isLoading ? (
+          <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>Carregando…</div>
+        ) : movimentos.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+            Nenhuma movimentação registrada para este lote.
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {movimentos.map((m) => {
+              const entrada = m.lote_destino_id === loteId;
+              const brinco = m.animais?.brinco || '—';
+              const outro = entrada
+                ? m.lotes_origem?.nome || 'Sem lote'
+                : m.lotes_destino?.nome || 'Sem lote';
+              return (
+                <div
+                  key={m.id}
+                  style={{
+                    ...cartao,
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    fontSize: 13,
+                  }}
+                >
+                  <span style={{ minWidth: 84, color: 'hsl(var(--text-muted))' }}>
+                    {formatDateBR(m.data_movimentacao)}
+                  </span>
+                  <span style={{ fontWeight: 800, minWidth: 64, color: entrada ? '#16a34a' : '#d97706' }}>
+                    {entrada ? 'Entrada' : 'Saída'}
+                  </span>
+                  <span style={{ fontWeight: 700 }}>{brinco}</span>
+                  <span
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'hsl(var(--text-muted))' }}
+                  >
+                    {entrada ? 'de' : 'para'} <ArrowRight size={12} /> {outro}
+                  </span>
+                  {m.motivo && (
+                    <span style={{ marginLeft: 'auto', color: 'hsl(var(--text-muted))' }}>{m.motivo}</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </SidePanel>
+  );
+};

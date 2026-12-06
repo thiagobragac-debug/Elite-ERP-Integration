@@ -30,6 +30,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { RelocateConfirmModal } from './RelocateConfirmModal';
+import { loteRestringeSexo, sexoCompativel, sexoPermitidoPlural } from '../../utils/loteRegras';
 import './RelocateForm.css';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -482,8 +483,8 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({ isOpen, onClose, onS
   // ── Seleção de animais ────────────────────────────────────────────────────
   const toggleAnimal = (id: string, animalSexo?: string, hasRFID?: boolean) => {
     const targetLot = lots.find((l) => l.id === formData.targetLotId);
-    if (targetLot?.sexo_permitido && targetLot.sexo_permitido !== 'MISTO' && animalSexo && animalSexo !== targetLot.sexo_permitido) {
-      toast.error(`O lote de destino permite apenas ${targetLot.sexo_permitido}S.`);
+    if (!sexoCompativel(targetLot?.sexo_permitido, animalSexo)) {
+      toast.error(`O lote de destino permite apenas ${sexoPermitidoPlural(targetLot?.sexo_permitido)}.`);
       return;
     }
     if (targetLot?.exige_rastreabilidade && !hasRFID) {
@@ -498,7 +499,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({ isOpen, onClose, onS
     let blocked = 0;
     const allowed = list.filter((a) => {
       let ok = true;
-      if (targetLot?.sexo_permitido && targetLot.sexo_permitido !== 'MISTO' && a.sexo && a.sexo !== targetLot.sexo_permitido) ok = false;
+      if (!sexoCompativel(targetLot?.sexo_permitido, a.sexo)) ok = false;
       if (targetLot?.exige_rastreabilidade && !a.brinco_eletronico) ok = false;
       if (!ok) blocked++;
       return ok;
@@ -728,9 +729,9 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({ isOpen, onClose, onS
                         <MapPin size={10} /> {tl.pastos.nome}
                       </div>
                     )}
-                    {tl.sexo_permitido && tl.sexo_permitido !== 'MISTO' && (
+                    {loteRestringeSexo(tl.sexo_permitido) && (
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: '#eff6ff', color: '#3b82f6', padding: '2px 8px', borderRadius: '4px', fontSize: '10px', fontWeight: 700 }}>
-                        Restrito: {tl.sexo_permitido}S
+                        Restrito: {sexoPermitidoPlural(tl.sexo_permitido)}
                       </div>
                     )}
                     {tl.exige_rastreabilidade && (
@@ -931,7 +932,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({ isOpen, onClose, onS
                   {filteredAnimals.map((animal) => {
                     const selected = selectedAnimals.includes(animal.id);
                     const targetLot = lots.find((l) => l.id === formData.targetLotId);
-                    const isSexBlocked = targetLot?.sexo_permitido && targetLot.sexo_permitido !== 'MISTO' && animal.sexo && animal.sexo !== targetLot.sexo_permitido;
+                    const isSexBlocked = !sexoCompativel(targetLot?.sexo_permitido, animal.sexo);
                     const isRFIDBlocked = targetLot?.exige_rastreabilidade && !animal.brinco_eletronico;
                     const isBlocked = isSexBlocked || isRFIDBlocked;
                     const animalLabel = animal.nome || (animal.brinco ? `#${animal.brinco}` : `#${animal.id.slice(0, 6)}`);
@@ -944,7 +945,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({ isOpen, onClose, onS
                         onClick={() => !isBlocked && toggleAnimal(animal.id, animal.sexo, !!animal.brinco_eletronico)}
                         className={`picker-list-item ${selected ? 'active' : ''} ${isBlocked ? 'picker-blocked' : ''}`}
                         title={
-                          isSexBlocked ? `Lote permite apenas ${targetLot?.sexo_permitido}S`
+                          isSexBlocked ? `Lote permite apenas ${sexoPermitidoPlural(targetLot?.sexo_permitido)}`
                             : isRFIDBlocked ? 'Lote exige brinco eletrônico (SISBOV)'
                             : carencia ? `Em carência: ${carencia.produto_nome} (${carencia.dias_restantes}d restantes)`
                             : ''

@@ -36,10 +36,16 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
 
   const fetchAnimals = async () => {
     setLoading(true);
-    const { data } = await supabase
+    let query = supabase
       .from('animais')
       .select('*, pesagens(peso)')
-      .eq(filterField, filterValue);
+      .eq(filterField, filterValue)
+      .is('deleted_at', null);
+    // Em um lote, só os animais que ainda estão nele (não abatidos/mortos/vendidos).
+    if (filterField === 'lote_id') {
+      query = query.not('status', 'in', '("ABATIDO","MORTO","VENDIDO")');
+    }
+    const { data } = await query;
 
     if (data) {
       const animalsWithWeight = data.map((animal) => {

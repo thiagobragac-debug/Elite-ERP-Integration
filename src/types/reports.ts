@@ -17,6 +17,8 @@ export type ReportData = {
   columns: any[];
   totalCount?: number;
   healthScore?: number;
+  /** Dados auxiliares do handler (ex.: contagem por aba) que não cabem em data/stats. */
+  meta?: Record<string, any>;
   loading?: boolean;
   error?: string | null;
 };
