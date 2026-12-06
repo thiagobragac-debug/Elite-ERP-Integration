@@ -42,7 +42,6 @@ import {
   custoTotalAquisicao,
   gerarContaFrete,
   gerarParcelasCompra,
-  prefixoDescricaoCompra,
   validarCompra,
   todayISO,
   KG_POR_ARROBA_VIVA,
@@ -202,6 +201,21 @@ interface PurchaseFormProps {
   loading?: boolean;
   initialData?: any;
 }
+
+/** Traduz erros do banco (RPC transacional) em mensagens que o usuário entende. */
+const mensagemErroCompra = (err: any): string => {
+  const msg = String(err?.message || err || 'erro desconhecido');
+  if (msg.includes('ux_animais_tenant_brinco')) {
+    return 'Já existe no rebanho um animal com um dos brincos informados.';
+  }
+  if (msg.includes('PERIOD_CLOSED')) {
+    return 'O período contábil do vencimento de alguma parcela está fechado. Escolha um vencimento em período aberto.';
+  }
+  if (msg.includes('enforce_tenant_animal_limit') || /limite de animais/i.test(msg)) {
+    return 'O limite de animais do seu plano seria ultrapassado por esta compra.';
+  }
+  return msg.endsWith('.') ? msg : `${msg}.`;
+};
 
 export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   isOpen,
@@ -605,72 +619,6 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     }
 
     setSaving(true);
-    let loteCompraId: string | null = initialData?.id || null;
-    let notaEntradaId: string | null = null;
-    const criados = { lote: false, animais: false, nota: false, contas: false };
-
-    // Desfaz o que já foi gravado quando uma etapa posterior falha (não há transação no cliente).
-    const rollback = async (): Promise<string[]> => {
-      const falhas: string[] = [];
-      if (!loteCompraId || isEdit) {
-        return falhas;
-      }
-      const tentar = async (nome: string, fn: () => PromiseLike<{ error: any }>) => {
-        try {
-          const { error } = await fn();
-          if (error) {
-            falhas.push(`${nome}: ${error.message}`);
-          }
-        } catch (err: any) {
-          falhas.push(`${nome}: ${err?.message || err}`);
-        }
-      };
-      if (criados.contas) {
-        await tentar('contas a pagar', () =>
-          supabase
-            .from('contas_pagar')
-            .delete()
-            .eq('tenant_id', activeTenantId)
-            .ilike('descricao', `${prefixoDescricaoCompra(loteCompraId!)}%`)
-        );
-      }
-      if (criados.animais) {
-        const { error } = await supabase
-          .from('animais')
-          .delete()
-          .eq('tenant_id', activeTenantId)
-          .eq('lote_compra_id', loteCompraId);
-        if (error) {
-          await tentar('animais', () =>
-            supabase
-              .from('animais')
-              .update({ deleted_at: new Date().toISOString(), status: 'EXCLUIDO' })
-              .eq('tenant_id', activeTenantId)
-              .eq('lote_compra_id', loteCompraId!)
-          );
-        }
-      }
-      if (criados.nota && notaEntradaId) {
-        await tentar('nota de entrada', () =>
-          supabase
-            .from('notas_entrada')
-            .delete()
-            .eq('tenant_id', activeTenantId)
-            .eq('id', notaEntradaId!)
-        );
-      }
-      if (criados.lote) {
-        await tentar('lote de compra', () =>
-          supabase
-            .from('lotes_compra')
-            .delete()
-            .eq('tenant_id', activeTenantId)
-            .eq('id', loteCompraId!)
-        );
-      }
-      return falhas;
-    };
-
     try {
       const nf = formData.nota_fiscal.trim() || null;
 
@@ -788,41 +736,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         return;
       }
 
-      // ── CRIAÇÃO: lote → animais → nota → contas a pagar (com rollback se algo falhar) ──
+      // ── CRIAÇÃO: uma única chamada transacional no servidor (lote + animais + nota + contas) ──
+      // Se qualquer parte falhar (brinco duplicado, período contábil fechado, perda de rede...),
+      // o banco desfaz tudo: não sobra lote, animal, nota nem conta órfã.
       const gerarFinanceiro = formData.integracao_financeira === 'new';
-      const { data: inserted, error: loteErr } = await supabase
-        .from('lotes_compra')
-        .insert([
-          {
-            ...payload,
-            status: 'PENDENTE',
-            integracao_financeira: formData.integracao_financeira,
-            forma_pagamento: formData.forma_pagamento,
-            valor_entrada: parseFloat(formData.valor_entrada) || null,
-            num_parcelas: parseInt(formData.num_parcelas) || 1,
-            intervalo_parcelas_dias: parseInt(formData.intervalo_parcelas_dias) || 30,
-            data_primeiro_vencimento: formData.data_primeiro_vencimento || null,
-          },
-        ])
-        .select('id')
-        .single();
-      if (loteErr) {
-        throw loteErr;
-      }
-      loteCompraId = inserted?.id || null;
-      if (!loteCompraId) {
-        throw new Error('O banco não devolveu o id do lote criado.');
-      }
-      criados.lote = true;
-
-      // Animais
+      const loteCompraId = crypto.randomUUID(); // o id nomeia os brincos provisórios e as parcelas
       const fazendaId = formData.fazenda_destino_id || activeFarmId || null;
       const loteId = formData.lote_destino_id || null;
       const valorPorCabeca = custoCabeca ? Math.round(custoCabeca * 100) / 100 : null;
       const statusAnimal = formData.exige_quarentena ? 'QUARENTENA' : 'ATIVO';
       const base = {
-        tenant_id: activeTenantId,
-        lote_compra_id: loteCompraId,
         fazenda_id: fazendaId,
         lote_id: loteId,
         raca: formData.raca_predominante || null,
@@ -844,27 +767,14 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             }))
           : Array.from({ length: qty }, (_, i) => ({
               ...base,
-              brinco: `COMPRA-${loteCompraId!.slice(0, 8).toUpperCase()}-${String(i + 1).padStart(3, '0')}`,
+              brinco: `COMPRA-${loteCompraId.slice(0, 8).toUpperCase()}-${String(i + 1).padStart(3, '0')}`,
               peso_inicial: pesoMedio || null,
               peso_atual: pesoMedio || null,
             }));
-      criados.animais = true; // marca antes: um cadastro parcial também precisa ser desfeito
-      for (let i = 0; i < animaisPayload.length; i += 500) {
-        const { error: animErr } = await supabase
-          .from('animais')
-          .insert(animaisPayload.slice(i, i + 500));
-        if (animErr) {
-          throw new Error(`Não foi possível cadastrar os animais: ${animErr.message}`);
-        }
-      }
 
-      // Nota de entrada (só quando há NF e o financeiro vai ser gerado aqui)
-      if (nf && gerarFinanceiro) {
-        const { data: nfData, error: nfError } = await supabase
-          .from('notas_entrada')
-          .insert([
-            {
-              tenant_id: activeTenantId,
+      const notaPayload =
+        nf && gerarFinanceiro
+          ? {
               fazenda_id: activeFarmId || null,
               fornecedor_id: formData.fornecedor_id,
               numero_nota: nf,
@@ -873,74 +783,59 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               valor_liquido: parseFloat(formData.valor_total) || 0,
               valor_total: parseFloat(formData.valor_total) || 0,
               observacoes: '📦 [Origem: Pecuária / Recepção de Gado]',
-            },
-          ])
-          .select('id')
-          .single();
-        if (nfError) {
-          throw new Error(`Não foi possível criar a nota de entrada: ${nfError.message}`);
-        }
-        notaEntradaId = nfData?.id || null;
-        criados.nota = !!notaEntradaId;
-      }
+            }
+          : null;
 
-      // Contas a pagar (parcelas)
-      let totalParcelas = 0;
+      let contasPayload: Record<string, any>[] = [];
       if (gerarFinanceiro) {
         const contaFrete = gerarContaFrete(loteCompraId, nf, formData);
         const parcelas = [
           ...gerarParcelasCompra(loteCompraId, nf, formData),
           ...(contaFrete ? [contaFrete] : []),
         ];
-        if (parcelas.length > 0) {
-          criados.contas = true;
-          const { error: cpErr } = await supabase.from('contas_pagar').insert(
-            parcelas.map((p) => ({
-              tenant_id: activeTenantId,
-              fazenda_id: activeFarmId || null,
-              fornecedor_id: p.semFornecedor ? null : formData.fornecedor_id,
-              descricao: p.descricao,
-              valor_total: p.valor_total,
-              data_vencimento: p.data_vencimento,
-              status: 'PENDENTE',
-            }))
-          );
-          if (cpErr) {
-            throw new Error(`Não foi possível gerar o Contas a Pagar: ${cpErr.message}`);
-          }
-          totalParcelas = parcelas.length;
-        }
+        contasPayload = parcelas.map((p) => ({
+          fazenda_id: activeFarmId || null,
+          fornecedor_id: p.semFornecedor ? null : formData.fornecedor_id,
+          descricao: p.descricao,
+          valor_total: p.valor_total,
+          data_vencimento: p.data_vencimento,
+        }));
       }
 
-      if (notaEntradaId) {
-        const { error: linkErr } = await supabase
-          .from('lotes_compra')
-          .update({ nota_entrada_id: notaEntradaId })
-          .eq('id', loteCompraId)
-          .eq('tenant_id', activeTenantId);
-        if (linkErr) {
-          throw new Error(`Não foi possível vincular a nota ao lote: ${linkErr.message}`);
+      const { data: resultado, error: rpcErr } = await supabase.rpc(
+        'rpc_registrar_compra_animais',
+        {
+          p_tenant_id: activeTenantId,
+          p_lote: {
+            ...payload,
+            id: loteCompraId,
+            status: 'PENDENTE',
+            integracao_financeira: formData.integracao_financeira,
+            forma_pagamento: formData.forma_pagamento,
+            valor_entrada: parseFloat(formData.valor_entrada) || null,
+            num_parcelas: parseInt(formData.num_parcelas) || 1,
+            intervalo_parcelas_dias: parseInt(formData.intervalo_parcelas_dias) || 30,
+            data_primeiro_vencimento: formData.data_primeiro_vencimento || null,
+          },
+          p_animais: animaisPayload,
+          p_nota: notaPayload,
+          p_contas: contasPayload,
         }
+      );
+      if (rpcErr) {
+        throw rpcErr;
       }
 
+      const totalAnimais = resultado?.animais ?? animaisPayload.length;
+      const totalParcelas = resultado?.contas ?? contasPayload.length;
       toast.success(
-        `✅ Compra registrada: ${animaisPayload.length} animais${totalParcelas ? ` e ${totalParcelas} parcela(s) no Contas a Pagar` : ''}.`
+        `✅ Compra registrada: ${totalAnimais} animais${totalParcelas ? ` e ${totalParcelas} parcela(s) no Contas a Pagar` : ''}.`
       );
       onSubmit(payload);
     } catch (err: any) {
-      const falhas = await rollback();
-      if (falhas.length > 0) {
-        toast.error(
-          `❌ ${err.message}. Atenção: não foi possível desfazer tudo (${falhas.join('; ')}). Confira Animais, Notas de Entrada e Contas a Pagar.`,
-          { duration: 12000 }
-        );
-      } else if (criados.lote) {
-        toast.error(`❌ ${err.message}. Nada foi gravado (a operação foi desfeita).`, {
-          duration: 8000,
-        });
-      } else {
-        toast.error(`❌ Erro: ${err.message}`);
-      }
+      toast.error(`❌ ${mensagemErroCompra(err)}${isEdit ? '' : ' Nada foi gravado.'}`, {
+        duration: 8000,
+      });
     } finally {
       setSaving(false);
     }

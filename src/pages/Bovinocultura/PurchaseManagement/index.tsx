@@ -28,12 +28,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
-import {
-  custoTotalAquisicao,
-  prefixoDescricaoCompra,
-  todayISO,
-  KG_POR_ARROBA_VIVA,
-} from './utils/purchaseRules';
+import { custoTotalAquisicao, todayISO, KG_POR_ARROBA_VIVA } from './utils/purchaseRules';
 
 type TabKey = 'TODOS' | 'PENDENTE' | 'EM_TRANSITO' | 'CONCLUIDO' | 'CANCELADO';
 
@@ -432,7 +427,7 @@ export const PurchaseManagement: React.FC = () => {
       .from('contas_pagar')
       .select('id, status')
       .eq('tenant_id', activeTenantId)
-      .ilike('descricao', `${prefixoDescricaoCompra(item.id)}%`);
+      .eq('compra_id', item.id);
     if (cErr) {
       throw cErr;
     }
@@ -442,33 +437,6 @@ export const PurchaseManagement: React.FC = () => {
       );
     }
     return { animais: animais || [], contas: contas || [] };
-  };
-
-  const aplicarEfeitos = async (item: any, ef: { animais: any[]; contas: any[] }) => {
-    if (ef.contas.length > 0) {
-      const { error } = await supabase
-        .from('contas_pagar')
-        .delete()
-        .eq('tenant_id', activeTenantId)
-        .in(
-          'id',
-          ef.contas.map((c: any) => c.id)
-        );
-      if (error) {
-        throw error;
-      }
-    }
-    if (ef.animais.length > 0) {
-      const { error } = await supabase
-        .from('animais')
-        .update({ deleted_at: new Date().toISOString(), status: 'EXCLUIDO' })
-        .eq('tenant_id', activeTenantId)
-        .eq('lote_compra_id', item.id)
-        .is('deleted_at', null);
-      if (error) {
-        throw error;
-      }
-    }
   };
 
   const handleDelete = async (item: any) => {
@@ -484,21 +452,13 @@ export const PurchaseManagement: React.FC = () => {
       if (!ok) {
         return;
       }
-      await aplicarEfeitos(item, ef);
-      const { error } = await supabase
-        .from('lotes_compra')
-        .delete()
-        .eq('id', item.id)
-        .eq('tenant_id', activeTenantId);
+      // Uma única transação no servidor: contas + animais + lote + nota de entrada.
+      const { error } = await supabase.rpc('rpc_excluir_compra_animais', {
+        p_tenant_id: activeTenantId,
+        p_lote_id: item.id,
+      });
       if (error) {
         throw error;
-      }
-      if (item.nota_entrada_id) {
-        await supabase
-          .from('notas_entrada')
-          .delete()
-          .eq('tenant_id', activeTenantId)
-          .eq('id', item.nota_entrada_id);
       }
       invalidate();
       toast.success('✅ Compra excluída.');
@@ -515,7 +475,6 @@ export const PurchaseManagement: React.FC = () => {
     }
     setBusyId(item.id);
     try {
-      const patch: Record<string, any> = { status: novo };
       if (novo === 'CANCELADO') {
         const ef = await desfazerEfeitos(item);
         const ok = window.confirm(
@@ -524,17 +483,27 @@ export const PurchaseManagement: React.FC = () => {
         if (!ok) {
           return;
         }
-        await aplicarEfeitos(item, ef);
-      } else if (novo === 'CONCLUIDO') {
-        patch.data_chegada = item.data_chegada || todayISO();
-      }
-      const { error } = await supabase
-        .from('lotes_compra')
-        .update(patch)
-        .eq('id', item.id)
-        .eq('tenant_id', activeTenantId);
-      if (error) {
-        throw error;
+        // Uma única transação no servidor: remove contas e animais e marca como CANCELADO.
+        const { error: cancelErr } = await supabase.rpc('rpc_cancelar_compra_animais', {
+          p_tenant_id: activeTenantId,
+          p_lote_id: item.id,
+        });
+        if (cancelErr) {
+          throw cancelErr;
+        }
+      } else {
+        const patch: Record<string, any> = { status: novo };
+        if (novo === 'CONCLUIDO') {
+          patch.data_chegada = item.data_chegada || todayISO();
+        }
+        const { error } = await supabase
+          .from('lotes_compra')
+          .update(patch)
+          .eq('id', item.id)
+          .eq('tenant_id', activeTenantId);
+        if (error) {
+          throw error;
+        }
       }
       invalidate();
       toast.success(
