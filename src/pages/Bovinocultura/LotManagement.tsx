@@ -575,7 +575,26 @@ export const LotManagement: React.FC = () => {
     } else if (format === 'excel') {
       exportToExcel(exportData, 'log_lotes');
     } else if (format === 'pdf') {
-      exportToPDF(exportData, 'log_lotes', 'Relatório de Lotes');
+      // No PDF as 12 colunas disputam a largura da folha: rótulos curtos e legíveis
+      // (os nomes internos como "Ocupacao_Pct" apareciam crus e quebrados no meio da palavra).
+      const decimalBR = (v: unknown) => (typeof v === 'number' ? String(v).replace('.', ',') : v);
+      const pdfData = exportData.map((row) => ({
+        Nome: row.Nome,
+        Status: row.Status,
+        Finalidade: row.Finalidade,
+        Animais: row.Animais,
+        'Cap.': row.Capacidade,
+        'Ocup. %': row.Ocupacao_Pct,
+        'Peso méd. kg': row.Peso_Medio_Kg,
+        'CV %': decimalBR(row.CV_Peso_Pct),
+        'GMD real': decimalBR(row.GMD_Real),
+        'GMD meta': decimalBR(row.GMD_Alvo),
+        'Peso alvo': decimalBR(row.Peso_Alvo),
+        Início: row.Data_Inicio
+          ? new Date(`${row.Data_Inicio}T12:00:00`).toLocaleDateString('pt-BR')
+          : '',
+      }));
+      exportToPDF(pdfData, 'log_lotes', 'Relatório de Lotes');
     }
   };
 
