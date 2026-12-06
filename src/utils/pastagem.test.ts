@@ -29,6 +29,12 @@ describe('estação e capacidade', () => {
     expect(capacidadeSugeridaUaHa('Mombaça')).toBe(3);
     expect(capacidadeSugeridaUaHa('Panicum maximum cv. Tanzânia')).toBe(3);
     expect(capacidadeSugeridaUaHa('Capim Elefante')).toBe(4);
+    // a referência mais específica vence a genérica
+    expect(capacidadeSugeridaUaHa('Brachiaria decumbens')).toBe(1.2);
+    expect(capacidadeSugeridaUaHa('Brachiaria brizantha (Marandu/Piatã)')).toBe(1.5);
+    expect(capacidadeSugeridaUaHa('Brachiaria ruziziensis')).toBe(1.5);
+    expect(capacidadeSugeridaUaHa('Zuri (Panicum maximum)')).toBe(3);
+    expect(capacidadeSugeridaUaHa('Tifton 85 (Cynodon sp.)')).toBe(4);
     expect(capacidadeSugeridaUaHa('forrageira desconhecida')).toBeNull();
     expect(capacidadeSugeridaUaHa('')).toBeNull();
   });

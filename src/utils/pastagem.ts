@@ -45,6 +45,9 @@ export const CAPACIDADE_UA_HA_FORRAGEIRA: Record<string, number> = {
   andropogon: 1.2,
 };
 
+/** Chaves que são só o gênero: servem de último recurso quando não há espécie/cultivar conhecida. */
+const GENEROS_GENERICOS = new Set(['brachiaria', 'braquiaria', 'panicum', 'cynodon']);
+
 /** Fração da capacidade das águas que o pasto sustenta na seca (abr–set no Brasil Central). */
 export const FATOR_CAPACIDADE_SECA = 0.6;
 
@@ -74,7 +77,9 @@ export function capacidadeSugeridaUaHa(tipoCapim: unknown): number | null {
   if (CAPACIDADE_UA_HA_FORRAGEIRA[chave] !== undefined) {
     return CAPACIDADE_UA_HA_FORRAGEIRA[chave];
   }
-  const parcial = Object.keys(CAPACIDADE_UA_HA_FORRAGEIRA).find((k) => chave.includes(k));
+  // Espécie/cultivar vence o gênero: 'Brachiaria decumbens' é decumbens (1,2), não o genérico brachiaria.
+  const achadas = Object.keys(CAPACIDADE_UA_HA_FORRAGEIRA).filter((k) => chave.includes(k));
+  const parcial = achadas.find((k) => !GENEROS_GENERICOS.has(k)) ?? achadas[0];
   return parcial ? CAPACIDADE_UA_HA_FORRAGEIRA[parcial] : null;
 }
 
