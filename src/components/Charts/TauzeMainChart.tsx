@@ -80,13 +80,26 @@ export const TauzeMainChart: React.FC<TauzeMainChartProps> = ({
   }
 
   // Smart Y-axis domain with padding
-  const vals = data.map((d) => d.value);
-  const rawMax = Math.max(...vals);
-  const rawMin = Math.min(...vals);
-  const range = rawMax - rawMin || rawMax || 1;
+  // Pontos sem dado (value null, ex.: semana sem pesagem) ficam como lacuna e NÃO entram
+  // no cálculo do eixo (antes viravam 0 e esticavam a escala).
+  const vals = data
+    .map((d) => d.value)
+    .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  const rawMax = vals.length ? Math.max(...vals) : 0;
+  const rawMin = vals.length ? Math.min(...vals) : 0;
+  const range = rawMax - rawMin || Math.abs(rawMax) || 1;
   const pad = range * 0.18;
-  const domainMin = Math.max(0, Math.floor(rawMin - pad));
-  const domainMax = Math.ceil(rawMax + pad * 0.5);
+  // Valores pequenos (ex.: GMD ~0,8 kg/dia) precisam de eixo com casas decimais;
+  // arredondar para inteiro deixava a linha achatada entre 0 e 1.
+  const casas = rawMax <= 10 && rawMin >= -10 ? 1 : 0;
+  const passo = Math.pow(10, casas);
+  const domainMin =
+    casas > 0
+      ? Math.floor((rawMin - pad) * passo) / passo
+      : Math.max(0, Math.floor(rawMin - pad));
+  const domainMax =
+    casas > 0 ? Math.ceil((rawMax + pad * 0.5) * passo) / passo : Math.ceil(rawMax + pad * 0.5);
+  const fmtTick = (v: number) => `${String(Number(Number(v).toFixed(2))).replace('.', ',')}${unit}`;
 
   // Recharts needs { label, value } → use as-is (recharts uses dataKey)
   const chartData = data.map((d) => ({ name: d.label, value: d.value }));
@@ -116,7 +129,7 @@ export const TauzeMainChart: React.FC<TauzeMainChartProps> = ({
             />
             <YAxis
               domain={[domainMin, domainMax]}
-              tickFormatter={(v) => `${v}${unit}`}
+              tickFormatter={fmtTick}
               tick={{
                 fontSize: 10,
                 fill: '#94a3b8',
@@ -183,7 +196,7 @@ export const TauzeMainChart: React.FC<TauzeMainChartProps> = ({
 
           <YAxis
             domain={[domainMin, domainMax]}
-            tickFormatter={(v) => `${v}${unit}`}
+            tickFormatter={fmtTick}
             tick={{
               fontSize: 10,
               fill: '#94a3b8',

@@ -6,6 +6,7 @@ import * as governanca from './governanca';
 import * as comercial from './comercial';
 import * as ia from './ia';
 import * as panorama from './panorama';
+import { livestockOverview } from './livestockOverview';
 
 export const handlers: Record<string, ReportHandler> = {
   // Panorama / Geral
@@ -21,7 +22,7 @@ export const handlers: Record<string, ReportHandler> = {
   animais: bovinocultura.animais,
   lotes: bovinocultura.lotes,
   pesagens: bovinocultura.pesagens,
-  'livestock-overview': bovinocultura.dashboardOverview,
+  'livestock-overview': livestockOverview,
 
   // Financeiro - Diamond Precision 5.0
   'fluxo-caixa': financeiro.fluxoCaixa,

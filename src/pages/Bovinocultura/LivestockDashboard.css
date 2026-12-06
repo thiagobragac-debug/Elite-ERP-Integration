@@ -240,8 +240,29 @@
   color: #10b981;
 }
 
+/* Drill-down: cards e mini-cards navegáveis (mouse e teclado) */
+.livestock-dashboard .tauze-kpi-card[role='button'],
+.livestock-dashboard .mini-card[role='button'] {
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+.livestock-dashboard .tauze-kpi-card[role='button']:hover,
+.livestock-dashboard .mini-card[role='button']:hover {
+  box-shadow: 0 6px 18px -6px rgb(0 0 0 / 0.18);
+}
+.livestock-dashboard .tauze-kpi-card[role='button']:focus-visible,
+.livestock-dashboard .mini-card[role='button']:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
 @media (max-width: 1200px) {
   .dashboard-main-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .quick-stats-mini {
     grid-template-columns: 1fr;
   }
 }

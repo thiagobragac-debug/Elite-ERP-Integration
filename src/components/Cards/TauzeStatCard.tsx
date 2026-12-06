@@ -10,7 +10,7 @@ interface TauzeStatCardProps {
   icon: LucideIcon;
   color: string;
   change?: string;
-  trend?: 'up' | 'down';
+  trend?: 'up' | 'down' | 'none' | 'neutral';
   progress?: number;
   sparkline?: { value: number; label?: string }[];
   loading?: boolean;
@@ -19,6 +19,10 @@ interface TauzeStatCardProps {
   children?: React.ReactNode;
   interpolate?: boolean;
   isEmpty?: boolean;
+  /** Torna o card navegável (drill-down): vira role="button", com foco e Enter/Espaço. */
+  onClick?: () => void;
+  /** Texto de acessibilidade/tooltip do drill-down (ex.: "Abrir Animais"). */
+  clickHint?: string;
 }
 
 const SPARKLINE_H = 44; // px — must match CSS
@@ -39,6 +43,8 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
   children,
   interpolate = false,
   isEmpty = false,
+  onClick,
+  clickHint,
 }) => {
   const effectiveColor = isEmpty ? '#94a3b8' : color;
 
@@ -70,6 +76,22 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className={`tauze-kpi-card ${className}`}
+      {...(onClick
+        ? {
+            role: 'button',
+            tabIndex: 0,
+            title: clickHint,
+            'aria-label': clickHint ? `${label}: ${clickHint}` : label,
+            style: { cursor: 'pointer' },
+            onClick,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onClick();
+              }
+            },
+          }
+        : {})}
     >
       <div className="kpi-main-content">
         <div className="viz-circle-wrapper">
@@ -115,7 +137,7 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
           )}
           {change && (
             <div className={`kpi-trend-tauze ${isEmpty ? 'neutral' : trend || 'up'}`} style={isEmpty ? { background: 'hsl(var(--bg-main) / 0.5)', color: 'hsl(var(--text-muted))' } : {}}>
-              {!isEmpty && trend !== 'none' && (
+              {!isEmpty && trend !== 'none' && trend !== 'neutral' && (
                 trend === 'down' ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />
               )}
               <span>{change}</span>

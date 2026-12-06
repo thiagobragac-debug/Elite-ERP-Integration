@@ -10,8 +10,30 @@ import './CepeaBadge.css';
 export const CepeaBadge: React.FC = () => {
   const { live, loading } = useCepea();
 
+  // Cotação defasada: o badge não pode parecer "de hoje" quando a última do banco é antiga.
+  const diasDefasada = (() => {
+    if (!live?.isoDate) {
+      return null;
+    }
+    const d = new Date(`${live.isoDate}T00:00:00`);
+    if (Number.isNaN(d.getTime())) {
+      return null;
+    }
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    return Math.round((hoje.getTime() - d.getTime()) / 86400000);
+  })();
+  const defasada = diasDefasada !== null && diasDefasada > 7;
+
   return (
-    <div className="cepea-badge" title="Última cotação Boi Gordo · CEPEA/ESALQ">
+    <div
+      className="cepea-badge"
+      title={
+        defasada
+          ? `Última cotação disponível, de ${diasDefasada} dias atrás · CEPEA/ESALQ. Pode não refletir o mercado de hoje.`
+          : 'Última cotação Boi Gordo · CEPEA/ESALQ'
+      }
+    >
       <div className="cepea-badge-icon">@</div>
 
       <div className="cepea-badge-content">
@@ -30,6 +52,11 @@ export const CepeaBadge: React.FC = () => {
               <span className="cepea-badge-date">
                 <Calendar size={9} />
                 {live.data}
+                {defasada && (
+                  <span style={{ color: '#f59e0b', fontWeight: 700, marginLeft: 4 }}>
+                    · há {diasDefasada} d
+                  </span>
+                )}
               </span>
             )}
           </>
