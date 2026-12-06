@@ -156,7 +156,8 @@ export function cpfCnpjValido(valor: string): boolean {
 
 /** GTA: 3 a 20 caracteres alfanuméricos (aceita ponto, hífen e barra do número impresso). */
 export function gtaValida(gta: string): boolean {
-  return /^[A-Za-z0-9][A-Za-z0-9.\-/]{2,19}$/.test(gta.trim());
+  const g = gta.trim();
+  return /^[A-Za-z0-9][A-Za-z0-9.\-/]{2,19}$/.test(g);
 }
 
 /** Dias inteiros entre uma data (YYYY-MM-DD ou ISO) e hoje; null se inválida. */
@@ -174,3 +175,14 @@ export function diasDesde(data?: string | null, hoje: Date = new Date()): number
 
 /** Pesagem mais velha que isso gera alerta no embarque (peso define arrobas e valor). */
 export const DIAS_PESAGEM_VELHA = 60;
+
+/**
+ * Quebra de peso do transporte, em % do peso embarcado (positiva = perdeu peso).
+ * Retorna null quando falta um dos pesos. Ex.: 10.000 kg → 9.700 kg = 3,0%.
+ */
+export function quebraPesoPct(pesoEmbarqueKg: number, pesoChegadaKg: number): number | null {
+  if (!(pesoEmbarqueKg > 0) || !(pesoChegadaKg > 0)) {
+    return null;
+  }
+  return ((pesoEmbarqueKg - pesoChegadaKg) / pesoEmbarqueKg) * 100;
+}

@@ -35,6 +35,7 @@ import { RomaneioEmbarqueModal } from '../../components/Modals/RomaneioEmbarqueM
 import { RomaneioFilterModal } from './components/RomaneioFilterModal';
 import { RomaneioDetailsModal } from './components/RomaneioDetailsModal';
 import { RomaneioCancelModal } from './components/RomaneioCancelModal';
+import { RomaneioChegadaModal, type DadosChegada } from './components/RomaneioChegadaModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import {
@@ -391,18 +392,23 @@ export default function RomaneioManagement() {
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
   });
 
+  const [concludeTarget, setConcludeTarget] = useState<any | null>(null);
+
   const concludeMutation = useMutation({
-    mutationFn: async (row: any) => {
+    mutationFn: async ({ row, chegada }: { row: any; chegada: DadosChegada }) => {
       const { error } = await supabase.rpc('conclude_romaneio', {
         p_id: row.id,
         p_tipo_destino: row.tipo_destino,
         p_tenant_id: activeTenantId,
+        p_chegada: chegada,
       });
       if (error) {
         throw error;
       }
+      return { row, chegada };
     },
-    onSuccess: (_data, row) => {
+    onSuccess: ({ row, chegada }) => {
+      setConcludeTarget(null);
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
       queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
@@ -411,8 +417,11 @@ export default function RomaneioManagement() {
         VENDA: 'Vendidos',
         TRANSFERENCIA: 'Transferidos',
       };
+      const mortos = chegada.animais_mortos.length;
       toast.success(
-        `Romaneio concluído! Animais registrados como ${finais[row.tipo_destino] || 'concluídos'}.`
+        `Romaneio concluído! Animais registrados como ${finais[row.tipo_destino] || 'concluídos'}${
+          mortos > 0 ? ` (${mortos} morto${mortos > 1 ? 's' : ''} no transporte)` : ''
+        }.`
       );
     },
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
@@ -440,24 +449,8 @@ export default function RomaneioManagement() {
       );
       return;
     }
-    const statusFinal =
-      row.tipo_destino === 'TRANSFERENCIA'
-        ? 'TRANSFERIDO'
-        : row.tipo_destino === 'VENDA'
-          ? 'VENDIDO'
-          : 'ABATIDO';
-    const ok = await confirm({
-      title: 'Confirmar Chegada e Concluir',
-      description: `Confirma a chegada do Romaneio ${row.codigo || row.id} no destino final (${
-        TIPO_DESTINO_LABEL[row.tipo_destino] || row.tipo_destino
-      })? Os animais serão marcados como ${statusFinal}. Esta ação não pode ser desfeita.`,
-      confirmText: 'Confirmar Conclusão',
-      cancelText: 'Cancelar',
-      variant: 'warning',
-    });
-    if (ok) {
-      concludeMutation.mutate(row);
-    }
+    // Abre o modal de chegada (data, peso, mortes no transporte); a conclusão roda ao confirmar lá.
+    setConcludeTarget(row);
   };
 
   const [cancelTarget, setCancelTarget] = useState<any | null>(null);
@@ -756,6 +749,8 @@ export default function RomaneioManagement() {
     'Valor estimado (R$)': Number(r.valor_estimado || 0),
     Status: r.status,
     'Data de chegada': r.data_chegada ? formatarDataBR(r.data_chegada) : '',
+    'Peso na chegada (kg)': r.peso_chegada_kg ? Number(r.peso_chegada_kg) : '',
+    'Mortos no transporte': Number(r.mortos_qtd || 0),
   }));
 
   return (
@@ -982,6 +977,15 @@ export default function RomaneioManagement() {
           queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
         }}
       />
+
+      {concludeTarget && (
+        <RomaneioChegadaModal
+          romaneio={concludeTarget}
+          saving={concludeMutation.isPending}
+          onClose={() => setConcludeTarget(null)}
+          onConfirm={(chegada) => concludeMutation.mutate({ row: concludeTarget, chegada })}
+        />
+      )}
 
       {cancelTarget && (
         <RomaneioCancelModal

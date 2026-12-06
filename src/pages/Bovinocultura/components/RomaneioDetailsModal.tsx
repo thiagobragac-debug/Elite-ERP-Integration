@@ -17,7 +17,12 @@ import {
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
-import { formatarDataBR, normalizarComposicao, TIPO_DESTINO_LABEL } from '../../../utils/romaneio';
+import {
+  formatarDataBR,
+  normalizarComposicao,
+  quebraPesoPct,
+  TIPO_DESTINO_LABEL,
+} from '../../../utils/romaneio';
 
 interface RomaneioDetailsModalProps {
   isOpen: boolean;
@@ -380,6 +385,63 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Chegada (só em romaneio concluído) */}
+        {romaneio.status === 'Concluído' && (
+          <div
+            style={{
+              background: 'hsl(142 71% 45% / 0.06)',
+              border: '1px solid hsl(142 71% 45% / 0.25)',
+              borderRadius: '16px',
+              padding: '14px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+              fontSize: '13px',
+              color: 'hsl(var(--text-main))',
+            }}
+          >
+            <h4
+              style={{
+                margin: 0,
+                fontSize: '11px',
+                fontWeight: 900,
+                textTransform: 'uppercase',
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              Chegada
+            </h4>
+            <span>
+              <strong>Data:</strong>{' '}
+              {romaneio.data_chegada ? formatarDataBR(romaneio.data_chegada) : '—'}
+            </span>
+            {romaneio.peso_chegada_kg ? (
+              <span>
+                <strong>Peso na chegada:</strong>{' '}
+                {Number(romaneio.peso_chegada_kg).toLocaleString('pt-BR', {
+                  maximumFractionDigits: 1,
+                })}{' '}
+                kg
+                {(() => {
+                  const embarcado = composicao.reduce((s, i) => s + i.peso_total, 0);
+                  const q = quebraPesoPct(embarcado, Number(romaneio.peso_chegada_kg));
+                  return q === null
+                    ? ''
+                    : ` · ${q >= 0 ? 'quebra' : 'ganho'} de ${Math.abs(q).toFixed(1).replace('.', ',')}%`;
+                })()}
+              </span>
+            ) : null}
+            <span>
+              <strong>Mortos no transporte:</strong> {Number(romaneio.mortos_qtd || 0)}
+            </span>
+            {romaneio.observacao_chegada && (
+              <span>
+                <strong>Obs.:</strong> {romaneio.observacao_chegada}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Valores e Cargas */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>

@@ -547,6 +547,78 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   );
   const carenciaCount = animaisDisponiveis.filter((a) => a.em_carencia).length;
 
+  // ── Cadastro de compradores (clientes em `parceiros`) ────────────────────
+  const { data: compradores = [] } = useQuery({
+    queryKey: ['compradores_romaneio', activeTenantId],
+    enabled: !!activeTenantId && isOpen && !isEdit,
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('parceiros')
+        .select('id, nome, cnpj_cpf')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_customer', true)
+        .eq('status', 'ATIVO')
+        .order('nome')
+        .limit(500);
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string; cnpj_cpf: string | null }[];
+    },
+  });
+  const [cadastrarComprador, setCadastrarComprador] = useState(true);
+  const apenasDigitos = (v: string) => v.replace(/\D/g, '');
+  const nomeNorm = formData.comprador.trim().toLowerCase();
+  const compradorConhecido =
+    !!nomeNorm &&
+    compradores.some(
+      (c) =>
+        c.nome.trim().toLowerCase() === nomeNorm ||
+        (!!apenasDigitos(formData.comprador_cnpj) &&
+          apenasDigitos(c.cnpj_cpf || '') === apenasDigitos(formData.comprador_cnpj))
+    );
+  // Só oferece cadastrar quando o nome é novo e o documento (se houver) é válido.
+  const podeCadastrarComprador =
+    !isEdit &&
+    !compradorConhecido &&
+    nomeNorm.length >= 3 &&
+    (!formData.comprador_cnpj.trim() || cpfCnpjValido(formData.comprador_cnpj));
+
+  const aoDigitarComprador = (valor: string) => {
+    const c = compradores.find((x) => x.nome.trim().toLowerCase() === valor.trim().toLowerCase());
+    // Escolheu um cliente da lista: completa o CPF/CNPJ se ainda estiver vazio.
+    setFormData({
+      ...formData,
+      comprador: valor,
+      comprador_cnpj:
+        c && !formData.comprador_cnpj.trim() ? c.cnpj_cpf || '' : formData.comprador_cnpj,
+    });
+  };
+
+  const cadastrarCompradorSeNovo = async () => {
+    if (!cadastrarComprador || !podeCadastrarComprador || !activeTenantId) {
+      return;
+    }
+    const { error } = await supabase.from('parceiros').insert({
+      tenant_id: activeTenantId,
+      nome: formData.comprador.trim(),
+      cnpj_cpf: formData.comprador_cnpj.trim() || null,
+      is_customer: true,
+      is_supplier: false,
+      is_global: true,
+      status: 'ATIVO',
+    });
+    if (error) {
+      // O romaneio já foi criado; falha no cadastro não deve desfazê-lo.
+      toast('Romaneio criado, mas não foi possível salvar o comprador no cadastro.', {
+        icon: '⚠️',
+      });
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ['compradores_romaneio'] });
+  };
+
   // ── Reset on close ───────────────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) {
@@ -811,6 +883,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
       queryClient.invalidateQueries({ queryKey: ['animais_embarque'] });
       queryClient.invalidateQueries({ queryKey: ['animais'] });
+
+      await cadastrarCompradorSeNovo();
 
       onGerarNF({
         comprador: formData.comprador,
@@ -2198,12 +2272,52 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         <input
                           className="tauze-input"
                           type="text"
+                          list="romaneio-compradores"
+                          autoComplete="off"
                           placeholder="Nome ou razão social"
                           value={formData.comprador}
-                          onChange={(e) => setFormData({ ...formData, comprador: e.target.value })}
+                          onChange={(e) => aoDigitarComprador(e.target.value)}
                           disabled={emTransito}
                           required
                         />
+                        <datalist id="romaneio-compradores">
+                          {compradores.map((c) => (
+                            <option key={c.id} value={c.nome}>
+                              {c.cnpj_cpf || ''}
+                            </option>
+                          ))}
+                        </datalist>
+                        {podeCadastrarComprador && (
+                          <label
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              fontSize: '11px',
+                              marginTop: '4px',
+                              color: 'hsl(var(--text-muted))',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={cadastrarComprador}
+                              onChange={(e) => setCadastrarComprador(e.target.checked)}
+                            />
+                            Salvar no cadastro de clientes para os próximos embarques
+                          </label>
+                        )}
+                        {compradorConhecido && (
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              color: 'hsl(142 71% 35%)',
+                              marginTop: '4px',
+                            }}
+                          >
+                            Cliente já cadastrado
+                          </span>
+                        )}
                       </div>
                       <div className="tauze-field-group">
                         <label className="tauze-label">CPF / CNPJ</label>
