@@ -35,7 +35,15 @@ import {
   CARENCIA_QUIMICA_DIAS,
   PASTURE_STATUS,
   normalizePastureStatus,
+  CAPACIDADE_UA_HA_PADRAO,
+  CAPACIDADE_UA_HA_PADRAO_TXT,
+  uaFromPeso,
+  capacidadeTotalUA,
 } from '../../constants/livestock';
+
+/** O banco guarda sexo como 'M'/'F'; aceita também 'MACHO'/'FEMEA' de registros antigos. */
+const isMacho = (sexo?: string | null) => (sexo || '').trim().toUpperCase().startsWith('M');
+const isFemea = (sexo?: string | null) => (sexo || '').trim().toUpperCase().startsWith('F');
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -160,7 +168,7 @@ function PastureSearch({
                 </div>
                 {item.capacidade_ua && (
                   <span style={{ fontSize: '10px', fontWeight: 600, color: 'hsl(var(--text-muted))', flexShrink: 0, marginLeft: '8px' }}>
-                    cap. {item.capacidade_ua} UA
+                    cap. {capacidadeTotalUA(item.area, item.capacidade_ua).toFixed(1)} UA
                   </span>
                 )}
               </div>
@@ -176,7 +184,9 @@ function PastureSearch({
 function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }) {
   const total = cap.current + adding;
   const uaHa = cap.area > 0 ? (total / cap.area).toFixed(2) : '—';
-  const pct = cap.max > 0 ? Math.min((total / cap.max) * 100, 100) : 0;
+  // pct NÃO é limitado a 100: é ele que decide "Superlotação" e o alerta vermelho.
+  // Só a largura das barras é limitada.
+  const pct = cap.max > 0 ? (total / cap.max) * 100 : 0;
   const beforePct = cap.max > 0 ? Math.min((cap.current / cap.max) * 100, 100) : 0;
   const color = pct > 100 ? '#ef4444' : pct > 85 ? '#f59e0b' : '#10b981';
   const status = pct > 100 ? 'Superlotação!' : pct > 85 ? 'Pressão Alta' : pct > 50 ? 'Pressão Moderada' : 'Pressão Ideal';
@@ -187,7 +197,7 @@ function PressureMeter({ cap, adding }: { cap: PastureCapacity; adding: number }
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', padding: '6px 10px', background: 'hsl(var(--warning)/0.08)', borderRadius: '8px', border: '1px solid hsl(var(--warning)/0.2)' }}>
           <Info size={12} style={{ color: 'hsl(var(--warning))', flexShrink: 0 }} />
           <span style={{ fontSize: '11px', fontWeight: 600, color: 'hsl(var(--warning))' }}>
-            Capacidade do pasto não configurada — usando estimativa de 2,5 UA/ha.
+            Capacidade do pasto não configurada — usando estimativa de {CAPACIDADE_UA_HA_PADRAO_TXT} UA/ha.
           </span>
         </div>
       )}
@@ -321,7 +331,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   // ── Fetchers ─────────────────────────────────────────────────────────────
   const fetchPastures = useCallback(async () => {
     const { data, error } = await applyFarmFilter(
-      supabase.from('pastos').select('id, nome, area, capacidade_ua, status, data_ultima_fertilizacao').eq('tenant_id', activeTenantId).order('nome')
+      supabase.from('pastos').select('id, nome, area, capacidade_ua, status, data_ultima_fertilizacao').eq('tenant_id', activeTenantId).is('deleted_at', null).order('nome')
     );
     if (error) console.error('[PastureRelocateForm] fetchPastures error:', error);
     if (data) setPastures(data);
@@ -348,7 +358,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     const area = parseFloat(pasture.area) || 0;
     const capUaInformada = parseFloat(pasture.capacidade_ua);
     const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
-    const capUa = capacidadeInformada ? capUaInformada : area * 2.5;
+    // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
+    const capUa = capacidadeInformada ? area * capUaInformada : area * CAPACIDADE_UA_HA_PADRAO;
 
     // Buscar UA atual do destino
     const { data } = await supabase
@@ -360,10 +371,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
     let currentUa = 0;
     if (data) {
-      currentUa = data.reduce((acc, a) => {
-        const p = parseFloat(a.peso_atual);
-        return acc + (!isNaN(p) && p > 0 ? p / 450 : 1);
-      }, 0);
+      currentUa = data.reduce((acc, a) => acc + uaFromPeso(a.peso_atual), 0);
     }
 
     setDestCap({ current: currentUa, max: capUa, area, capacidadeInformada });
@@ -414,16 +422,14 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         (a.raca || '').toLowerCase().includes(q) ||
         (a.categoria || '').toLowerCase().includes(q) ||
         (a.sexo || '').toLowerCase().includes(q);
-      const matchSexo = !filterSexo || a.sexo === filterSexo;
+      const matchSexo =
+        !filterSexo || (filterSexo === 'M' ? isMacho(a.sexo) : isFemea(a.sexo));
       const matchCategoria = !filterCategoria || a.categoria === filterCategoria;
       return matchSearch && matchSexo && matchCategoria;
     });
   }, [animals, searchTerm, filterSexo, filterCategoria]);
 
-  const getAnimalUa = (animal: any) => {
-    const peso = parseFloat(animal.peso_atual);
-    return !isNaN(peso) && peso > 0 ? peso / 450 : 1;
-  };
+  const getAnimalUa = (animal: any) => uaFromPeso(animal.peso_atual);
 
   const selectedUaTotal = useMemo(
     () => selectedAnimals.reduce((acc, id) => acc + (animals.find((a) => a.id === id) ? getAnimalUa(animals.find((a) => a.id === id)) : 0), 0),
@@ -487,8 +493,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
     const ok = await confirm({
       title: 'Confirmar Remanejamento',
-      description: `${selectedAnimals.length} animais (${selectedUaTotal.toFixed(1)} UA) serão transferidos de "${sourceName}" para "${targetName}".\nMotivo: ${motivo}\nData: ${new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')}${pressaoStr}`,
-      confirmText: `Transferir ${selectedAnimals.length} animais`,
+      description: `${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'} (${selectedUaTotal.toFixed(1)} UA) ${selectedAnimals.length === 1 ? 'será transferido' : 'serão transferidos'} de "${sourceName}" para "${targetName}".\nMotivo: ${motivo}\nData: ${new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR')}${pressaoStr}`,
+      confirmText: `Transferir ${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal' : 'animais'}`,
       cancelText: 'Voltar e revisar',
       variant: afterPct && afterPct > 100 ? 'warning' : 'primary',
     });
@@ -542,7 +548,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
           );
         }
 
-        toast.success(`✅ ${selectedAnimals.length} animais remanejados com sucesso!`);
+        toast.success(`✅ ${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`);
         onSubmit({ count: selectedAnimals.length, source: sourcePastureId, target: targetPastureId });
         onClose();
       } else {
@@ -771,8 +777,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                   onChange={(e) => setFilterSexo(e.target.value)}
                 >
                   <option value="">Qualquer Sexo</option>
-                  <option value="MACHO">Machos</option>
-                  <option value="FEMEA">Fêmeas</option>
+                  <option value="M">Machos</option>
+                  <option value="F">Fêmeas</option>
                 </select>
                 {/* Categoria — dinâmica */}
                 <select
@@ -830,8 +836,8 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                       <span className="p-raca-adv" style={{ minWidth: '90px', fontSize: '11px' }}>{animal.raca || '\u2014'}</span>
                       {animal.categoria && <span className="p-tag">{animal.categoria}</span>}
                       {animal.sexo && (
-                        <span className="p-tag" style={{ background: animal.sexo === 'MACHO' ? '#eff6ff' : '#fdf2f8', color: animal.sexo === 'MACHO' ? '#3b82f6' : '#ec4899' }}>
-                          {animal.sexo === 'MACHO' ? 'M' : 'F'}
+                        <span className="p-tag" style={{ background: isMacho(animal.sexo) ? '#eff6ff' : '#fdf2f8', color: isMacho(animal.sexo) ? '#3b82f6' : '#ec4899' }}>
+                          {isMacho(animal.sexo) ? 'M' : 'F'}
                         </span>
                       )}
                     </div>

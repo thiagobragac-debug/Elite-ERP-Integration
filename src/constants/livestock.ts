@@ -13,7 +13,9 @@ export const PASTURE_STATUS = {
   GRAZING: 'grazing',
   RESTING: 'resting',
   DEGRADED: 'degraded',
-  RENOVATION: 'renovation',
+  // O CHECK pastos_status_check do banco só aceita resting|grazing|degraded|em_reforma.
+  // O valor antigo 'renovation' nunca coube na coluna (gravar falhava).
+  RENOVATION: 'em_reforma',
 } as const;
 
 export type PastureStatusKey = (typeof PASTURE_STATUS)[keyof typeof PASTURE_STATUS];
@@ -22,15 +24,15 @@ export const PASTURE_STATUS_LABEL: Record<PastureStatusKey, string> = {
   grazing: 'Em Pastejo',
   resting: 'Em Descanso',
   degraded: 'Degradado',
-  renovation: 'Em Reforma',
+  em_reforma: 'Em Reforma',
 };
 
-// Aliases usados historicamente no banco (normalizar gradualmente)
+// Aliases usados historicamente (normalizar gradualmente)
 export const PASTURE_STATUS_ALIASES: Record<string, PastureStatusKey> = {
   descanso: 'resting',
   degradado: 'degraded',
-  reforma: 'renovation',
-  em_reforma: 'renovation',
+  reforma: 'em_reforma',
+  renovation: 'em_reforma',
   free: 'grazing',
   occupied: 'grazing',
 };
@@ -176,6 +178,155 @@ export const CARENCIA_ATENCAO_DIAS = 90; // dias para alerta de re-adubação
 
 /** Array para .in('status', ANIMAL_STATUS_ATIVO) — cobre variações históricas */
 export const ANIMAL_STATUS_ATIVO = ['ATIVO', 'Ativo', 'ativo'] as const;
+
+// ---------------------------------------------------------------------------
+// Constantes zootécnicas — fonte única (não redefinir nos componentes)
+// ---------------------------------------------------------------------------
+
+/** 1 arroba = 15 kg de CARCAÇA (unidade oficial do mercado de boi gordo). */
+export const KG_POR_ARROBA = 15;
+
+/** Rendimento de carcaça padrão (%) p/ converter peso vivo em carcaça. Zebuíno terminado: 50–54%. */
+export const RENDIMENTO_CARCACA_PADRAO = 52;
+
+/** 1 UA (Unidade Animal) = 450 kg de peso vivo. */
+export const UA_KG = 450;
+
+/** UA de um animal pelo peso vivo; sem peso informado conta 1 UA (estimativa conservadora). */
+export function uaFromPeso(peso: unknown): number {
+  const p = typeof peso === 'number' ? peso : parseFloat(String(peso ?? ''));
+  return Number.isFinite(p) && p > 0 ? p / UA_KG : 1;
+}
+
+/** Capacidade de suporte total do pasto (UA) = área × UA/ha (padrão se não informado). */
+export function capacidadeTotalUA(area: unknown, capacidadeUaHa: unknown): number {
+  const a = parseFloat(String(area ?? ''));
+  const c = parseFloat(String(capacidadeUaHa ?? ''));
+  if (!Number.isFinite(a) || a <= 0) return 0;
+  return a * (Number.isFinite(c) && c > 0 ? c : CAPACIDADE_UA_HA_PADRAO);
+}
+
+/**
+ * Capacidade de suporte assumida (UA/ha) quando o pasto não tem valor
+ * informado. 1,0 é conservador e próximo da média nacional; o valor 2,5
+ * usado antes só é atingível com pasto bem adubado/rotacionado na águas.
+ */
+export const CAPACIDADE_UA_HA_PADRAO = 1.0;
+
+/** Texto pt-BR do padrão de capacidade (ex.: "1,0") para avisos na tela. */
+export const CAPACIDADE_UA_HA_PADRAO_TXT = CAPACIDADE_UA_HA_PADRAO.toLocaleString('pt-BR', {
+  minimumFractionDigits: 1,
+});
+
+/** Gestação média bovina: 283 d (taurinos) a ~290 d (zebuínos). */
+export const GESTACAO_DIAS_PADRAO = 285;
+
+// ---------------------------------------------------------------------------
+// Parâmetros zootécnicos configuráveis (Configurações > Bovinocultura)
+// Guardados em fazendas.configuracoes.pecuaria; valores ausentes/inválidos
+// caem nestes padrões.
+// ---------------------------------------------------------------------------
+
+/** Quebra de peso (jejum + transporte) padrão entre a balança da fazenda e a entrega, em %. */
+export const QUEBRA_EMBARQUE_PADRAO = 3;
+
+/** Faixas de conversão alimentar (kg MS / kg ganho). Ajustáveis ao padrão da fazenda. */
+export const CA_LIMITES_PADRAO = { excelente: 6, adequado: 7.5, alto: 9 } as const;
+
+export type CaLimites = { excelente: number; adequado: number; alto: number };
+
+/**
+ * Gestação média por raça (dias) — valores de REFERÊNCIA da literatura,
+ * editáveis em Configurações > Bovinocultura. Zebuínos gestam mais que taurinos.
+ */
+export const RACAS_GESTACAO: { raca: string; dias: number; grupo: string }[] = [
+  { raca: 'Nelore', dias: 290, grupo: 'Zebuíno' },
+  { raca: 'Gir', dias: 289, grupo: 'Zebuíno' },
+  { raca: 'Guzerá', dias: 289, grupo: 'Zebuíno' },
+  { raca: 'Brahman', dias: 292, grupo: 'Zebuíno' },
+  { raca: 'Tabapuã', dias: 289, grupo: 'Zebuíno' },
+  { raca: 'Indubrasil', dias: 290, grupo: 'Zebuíno' },
+  { raca: 'Sindi', dias: 288, grupo: 'Zebuíno' },
+  { raca: 'Angus', dias: 283, grupo: 'Taurino de corte' },
+  { raca: 'Hereford', dias: 285, grupo: 'Taurino de corte' },
+  { raca: 'Charolês', dias: 287, grupo: 'Taurino de corte' },
+  { raca: 'Limousin', dias: 289, grupo: 'Taurino de corte' },
+  { raca: 'Simental', dias: 287, grupo: 'Taurino de corte' },
+  { raca: 'Senepol', dias: 285, grupo: 'Taurino de corte' },
+  { raca: 'Brangus', dias: 287, grupo: 'Composto' },
+  { raca: 'Braford', dias: 288, grupo: 'Composto' },
+  { raca: 'Santa Gertrudis', dias: 289, grupo: 'Composto' },
+  { raca: 'Cruzado (corte)', dias: 286, grupo: 'Composto' },
+  { raca: 'Girolando', dias: 281, grupo: 'Leiteiro' },
+  { raca: 'Holandês', dias: 279, grupo: 'Leiteiro' },
+  { raca: 'Jersey', dias: 279, grupo: 'Leiteiro' },
+  { raca: 'Pardo-Suíço', dias: 284, grupo: 'Leiteiro' },
+];
+
+const semAcento = (s: string) =>
+  s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+/** Dias de gestação para a raça: valor editado pela fazenda > referência da raça > padrão geral. */
+export function diasGestacaoPorRaca(
+  raca?: string | null,
+  overrides?: Record<string, number | string> | null
+): number {
+  if (raca) {
+    const alvo = semAcento(raca);
+    if (overrides) {
+      for (const [k, v] of Object.entries(overrides)) {
+        const n = Number(v);
+        if (semAcento(k) === alvo && n >= 250 && n <= 320) {return n;}
+      }
+    }
+    const ref = RACAS_GESTACAO.find((r) => semAcento(r.raca) === alvo);
+    if (ref) {return ref.dias;}
+  }
+  return GESTACAO_DIAS_PADRAO;
+}
+
+export interface ParametrosPecuaria {
+  rendimentoCarcacaPct: number;
+  quebraEmbarquePct: number;
+  caLimites: CaLimites;
+  gestacaoPorRaca: Record<string, number | string>;
+}
+
+const numEntre = (v: unknown, min: number, max: number, padrao: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= min && n <= max ? n : padrao;
+};
+
+/** Mescla o JSON salvo em configuracoes.pecuaria com os padrões, descartando valores inválidos. */
+export function resolverParametrosPecuaria(raw?: Record<string, any> | null): ParametrosPecuaria {
+  const c = raw || {};
+  const excelente = numEntre(c.caExcelenteAte, 2, 20, CA_LIMITES_PADRAO.excelente);
+  const adequado = numEntre(c.caAdequadoAte, 2, 20, CA_LIMITES_PADRAO.adequado);
+  const alto = numEntre(c.caAltoAte, 2, 25, CA_LIMITES_PADRAO.alto);
+  const faixasOk = excelente < adequado && adequado < alto;
+  return {
+    rendimentoCarcacaPct: numEntre(c.rendimentoCarcaca, 40, 65, RENDIMENTO_CARCACA_PADRAO),
+    quebraEmbarquePct: numEntre(c.quebraEmbarquePct, 0, 10, QUEBRA_EMBARQUE_PADRAO),
+    caLimites: faixasOk ? { excelente, adequado, alto } : { ...CA_LIMITES_PADRAO },
+    gestacaoPorRaca: (c.gestacaoPorRaca && typeof c.gestacaoPorRaca === 'object' ? c.gestacaoPorRaca : {}) as Record<string, number | string>,
+  };
+}
+
+/**
+ * Converte peso vivo (kg) em arrobas.
+ *  - 'viva'    → convenção de mercado "@ viva" = 30 kg de peso vivo (≈ 50% de rendimento)
+ *  - 'carcaca' → peso vivo × rendimento ÷ 15 kg (rendimento em %, padrão 52)
+ */
+export function pesoVivoParaArrobas(
+  pesoVivoKg: number,
+  base: 'viva' | 'carcaca' = 'carcaca',
+  rendimentoCarcacaPct: number = RENDIMENTO_CARCACA_PADRAO
+): number {
+  if (!Number.isFinite(pesoVivoKg) || pesoVivoKg <= 0) {return 0;}
+  if (base === 'viva') {return pesoVivoKg / (KG_POR_ARROBA * 2);}
+  const rend = rendimentoCarcacaPct > 0 ? rendimentoCarcacaPct : RENDIMENTO_CARCACA_PADRAO;
+  return (pesoVivoKg * (rend / 100)) / KG_POR_ARROBA;
+}
 
 // ---------------------------------------------------------------------------
 // Motivos de Remanejamento de Pasto

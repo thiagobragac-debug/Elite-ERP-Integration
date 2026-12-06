@@ -39,6 +39,9 @@ import {
   PASTURE_STATUS,
   normalizePastureStatus,
   CARENCIA_QUIMICA_DIAS,
+  CAPACIDADE_UA_HA_PADRAO,
+  CAPACIDADE_UA_HA_PADRAO_TXT,
+  uaFromPeso,
 } from '../../constants/livestock';
 import './AnimalPicker.css';
 
@@ -61,8 +64,7 @@ function animalLabel(a: { brinco?: string | null; id: string }): string {
 }
 
 function getUa(pesoAtual: number | null | undefined): number {
-  const p = parseFloat(String(pesoAtual));
-  return !isNaN(p) && p > 0 ? p / 450 : 1;
+  return uaFromPeso(pesoAtual);
 }
 
 function todayIso() {
@@ -225,7 +227,8 @@ function CapacityBarUa({
 }: { current: number; max: number; adding: number; capacidadeInformada: boolean }) {
   if (!max || max <= 0) return null;
   const beforePct = Math.min((current / max) * 100, 100);
-  const totalPct = Math.min(((current + adding) / max) * 100, 100);
+  // totalPct NÃO é limitado a 100 (decide "Superlotação"); só a barra é limitada abaixo.
+  const totalPct = ((current + adding) / max) * 100;
   const color = totalPct > 100 ? '#ef4444' : totalPct > 85 ? '#f59e0b' : '#10b981';
   const label = totalPct > 100 ? 'Superlotação!' : totalPct > 85 ? 'Quase no limite' : 'Capacidade OK';
 
@@ -235,7 +238,7 @@ function CapacityBarUa({
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', padding: '6px 10px', background: 'hsl(var(--warning)/0.08)', borderRadius: '8px', border: '1px solid hsl(var(--warning)/0.2)' }}>
           <Info size={12} style={{ color: 'hsl(var(--warning))', flexShrink: 0 }} />
           <span style={{ fontSize: '11px', fontWeight: 600, color: 'hsl(var(--warning))' }}>
-            Capacidade do pasto não configurada — pressão calculada com estimativa de 2,5 UA/ha.
+            Capacidade do pasto não configurada — pressão calculada com estimativa de {CAPACIDADE_UA_HA_PADRAO_TXT} UA/ha.
           </span>
         </div>
       )}
@@ -296,6 +299,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
         supabase
           .from('pastos')
           .select('id, nome, area, capacidade_ua, status, data_ultima_fertilizacao').eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
           .order('nome')
       );
       if (error || !pastosData) return;
@@ -321,7 +325,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
       setPastos(pastosData.map((p: any) => {
         const capUaInformada = parseFloat(p.capacidade_ua);
         const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
-        const maxUa = capacidadeInformada ? capUaInformada : (parseFloat(p.area) || 0) * 2.5;
+        const areaPasto = parseFloat(p.area) || 0;
+        // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
+        const maxUa = capacidadeInformada ? areaPasto * capUaInformada : areaPasto * CAPACIDADE_UA_HA_PADRAO;
         return {
           ...p,
           _currentUa: uaMap[p.id] || 0,
@@ -430,7 +436,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
         || (a.raca || '').toLowerCase().includes(searchTerm.toLowerCase())
         || (a.categoria || '').toLowerCase().includes(searchTerm.toLowerCase());
       return matchSearch
-        && (!filterSexo || a.sexo === filterSexo)
+        && (!filterSexo || (a.sexo || '').trim().toUpperCase().startsWith(filterSexo))
         && (!filterCategoria || a.categoria === filterCategoria);
     });
   }, [animals, searchTerm, filterSexo, filterCategoria]);
@@ -730,7 +736,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
                     </div>
                     <div style={{ flex: 1 }}>
                       <SearchableSelect value={filterSexo} onChange={(v: string) => setFilterSexo(v)}
-                        options={[{ value: '', label: 'Todos os Sexos' }, { value: 'MACHO', label: 'Machos' }, { value: 'FEMEA', label: 'Fêmeas' }]} />
+                        options={[{ value: '', label: 'Todos os Sexos' }, { value: 'M', label: 'Machos' }, { value: 'F', label: 'Fêmeas' }]} />
                     </div>
                     <div style={{ flex: 1 }}>
                       <SearchableSelect value={filterCategoria} onChange={(v: string) => setFilterCategoria(v)}
@@ -745,7 +751,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
             <div className="animal-picker-container">
               {selectedIds.length > 0 && (
                 <div className="picker-sticky-summary">
-                  <span>{selectedIds.length} {selectedIds.length === 1 ? 'animal selecionado' : 'animais selecionados'} \u00b7 {selectedAddingUa.toFixed(1)} UA</span>
+                  <span>{selectedIds.length} {selectedIds.length === 1 ? 'animal selecionado' : 'animais selecionados'} · {selectedAddingUa.toFixed(1)} UA</span>
                   <button type="button" onClick={() => setSelectedIds([])}>Limpar seleção</button>
                 </div>
               )}
@@ -797,8 +803,8 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({ isOpen, on
                           {animal.raca && <span className="p-raca-adv">{animal.raca}</span>}
                           {animal.categoria && <span className="p-tag">{animal.categoria}</span>}
                           {animal.sexo && (
-                            <span className="p-tag" style={{ background: animal.sexo === 'MACHO' ? '#eff6ff' : '#fdf2f8', color: animal.sexo === 'MACHO' ? '#3b82f6' : '#ec4899' }}>
-                              {animal.sexo === 'MACHO' ? 'M' : 'F'}
+                            <span className="p-tag" style={{ background: /^M/i.test(animal.sexo || '') ? '#eff6ff' : '#fdf2f8', color: /^M/i.test(animal.sexo || '') ? '#3b82f6' : '#ec4899' }}>
+                              {/^M/i.test(animal.sexo || '') ? 'M' : 'F'}
                             </span>
                           )}
                         </div>

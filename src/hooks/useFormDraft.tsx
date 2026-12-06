@@ -98,6 +98,15 @@ function hasContent<T>(data: T): boolean {
   });
 }
 
+/** true quando o formulário ainda é idêntico ao estado inicial (nada foi digitado). */
+function isSameAsInitial<T>(data: T, initial: T): boolean {
+  try {
+    return JSON.stringify(data) === JSON.stringify(initial);
+  } catch {
+    return false;
+  }
+}
+
 export function useFormDraft<T>({
   key,
   initialState,
@@ -107,6 +116,9 @@ export function useFormDraft<T>({
 }: UseFormDraftOptions<T>): UseFormDraftReturn<T> {
   const [formData, setFormData] = useState<T>(initialState);
   const [hasDraft, setHasDraft] = useState(false);
+  // Timer do auto-save: precisa ser cancelável pelo clearDraft (senão um salvamento
+  // feito em <800 ms após a última digitação é regravado depois de limpo).
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Ref estável para initialState — evita re-triggers desnecessários nos effects
   const initialStateRef = useRef(initialState);
@@ -143,7 +155,9 @@ export function useFormDraft<T>({
         savedAt: string;
       };
 
-      if (!hasContent(data)) {
+      // Vazio, ou só os valores padrão (rascunho antigo gravado sem o usuário digitar nada)
+      if (!hasContent(data) || isSameAsInitial(data, initialStateRef.current)) {
+        sessionStorage.removeItem(storageKey);
         setFormData(initialStateRef.current);
         setHasDraft(false);
         return;
@@ -254,9 +268,11 @@ export function useFormDraft<T>({
   // ── Auto-save com debounce ───────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen || !enabled || isEditMode) return;
-    if (!hasContent(formData)) return;
+    // Sem nada digitado (só valores padrão) não há o que guardar
+    if (!hasContent(formData) || isSameAsInitial(formData, initialStateRef.current)) return;
 
     const timeout = setTimeout(() => {
+      saveTimerRef.current = null;
       try {
         sessionStorage.setItem(
           storageKey,
@@ -266,12 +282,17 @@ export function useFormDraft<T>({
         // sessionStorage cheio ou indisponível — silent fail
       }
     }, 800);
+    saveTimerRef.current = timeout;
 
     return () => clearTimeout(timeout);
   }, [formData, isOpen, enabled, isEditMode, storageKey]);
 
   // ── clearDraft — chamar no submit bem-sucedido ───────────────────────────
   const clearDraft = useCallback(() => {
+    if (saveTimerRef.current) {
+      clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
     sessionStorage.removeItem(storageKey);
     setHasDraft(false);
     toast.dismiss(toastId);

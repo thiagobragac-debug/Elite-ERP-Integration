@@ -1,5 +1,31 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
+import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
+import {
+  diasGestacaoPorRaca,
+  normalizePastureStatus,
+  PASTURE_STATUS,
+  PASTURE_STATUS_LABEL,
+  uaFromPeso,
+  capacidadeTotalUA,
+} from '../../constants/livestock';
+import {
+  computeGmd,
+  parseLocalDate,
+  daysBetween,
+  calcLiberacaoCarencia,
+  carenciaAbateEfetiva,
+  toLocalISODate,
+} from '../../utils/zootecnia';
+import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
+import { getTodayStr } from '../../utils/date';
+import { analisarCiclo } from '../../utils/reproducao';
+import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import {
+  CATEGORIAS_CALCULADAS,
+  normalizarTexto,
+  categoriaExibidaDaLinha,
+} from '../../utils/animalUtils';
 import { Beef, Scale, Skull, TrendingUp, Activity, Map as MapIcon, Calendar } from 'lucide-react';
 import {
   todayBR,
@@ -170,7 +196,8 @@ export const sanidadeAnimal: ReportHandler = async (
     { header: 'Data Manejo', accessor: 'data' },
     {
       header: 'Carência',
-      accessor: (row: any) => (row.carencia_dias ? `${row.carencia_dias} dias` : 'Isento'),
+      accessor: (row: any) =>
+        row.carenciaAbateDias ? `${row.carenciaAbateDias} dias` : 'Isento',
     },
     {
       header: 'Status Consumo',
@@ -185,12 +212,13 @@ export const sanidadeAnimal: ReportHandler = async (
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const today = new Date();
 
-    const [sanidadeRes, statsRes, animalTotalRes] = await Promise.all([
+    const [sanidadeRes, statsRes, animalTotalRes, carenciaAtiva] = await Promise.all([
       withTimeout(
         supabase
           .from('sanidade')
-          .select('*, animais:animal_id(brinco), lotes:lote_id(nome)', { count: 'exact' })
+          .select('*, animais:animal_id(brinco, nome), lotes:lote_id(nome)', { count: 'exact' })
           .match(scope)
+          .is('deleted_at', null)
           .order('data_manejo', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       ),
@@ -206,6 +234,8 @@ export const sanidadeAnimal: ReportHandler = async (
           .select('id', { count: 'exact', head: true })
           .match(scope) as unknown as Promise<any>
       ),
+      // Carência de ABATE no rebanho todo (não só na página de 12): animais e lotes legados.
+      fetchCarenciaAbate(tenantId, fazendaId),
     ]);
 
     if (sanidadeRes.error) {
@@ -216,7 +246,9 @@ export const sanidadeAnimal: ReportHandler = async (
     const cobertura = Number(statsRes.data?.cobertura || 0);
     const aplicacoesMes = Number(statsRes.data?.aplicacoes_mes || 0);
     const custoUA = Number(statsRes.data?.custo_ua || 0);
-    const totalAnimais = animalTotalRes.count || 0;
+    const totalAnimais = Number(statsRes.data?.animais_total ?? animalTotalRes.count ?? 0);
+    const animaisEmCarencia = carenciaAtiva.animalIds.size;
+    const lotesEmCarencia = carenciaAtiva.loteIds.size;
 
     // Fetch product names since sanidade.produto stores UUIDs but lacks FK
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -233,27 +265,20 @@ export const sanidadeAnimal: ReportHandler = async (
       }
     }
 
-    // Alertas de carência reais: registros REALIZADOS que ainda estão em período de carência
-    const alertasCarencia = registros.filter((s: any) => {
-      if (!s.carencia_dias || s.carencia_dias === 0) {
-        return false;
-      }
-      const dataManejo = new Date(s.data_manejo);
-      const dataLiberacao = new Date(dataManejo);
-      dataLiberacao.setDate(dataLiberacao.getDate() + s.carencia_dias);
-      return dataLiberacao > today && s.status === 'REALIZADO';
-    }).length;
+    const alertasCarencia = animaisEmCarencia + lotesEmCarencia;
 
     const _lastManejoDate = registros.length > 0 ? fmtDateBR(registros[0].data_manejo) : null;
 
     return {
       data: registros.map((s: any) => {
-        const dataManejo = s.data_manejo ? new Date(s.data_manejo) : new Date();
-        const dataLiberacao = new Date(dataManejo);
-        dataLiberacao.setDate(dataLiberacao.getDate() + (s.carencia_dias || 0));
-        const diffTime = dataLiberacao.getTime() - today.getTime();
-        const diasRestantes = Math.ceil(diffTime / 86400000);
-        const isBlocked = diasRestantes > 0 && s.status === 'REALIZADO';
+        // Data local (sem deslocamento de fuso) e carência EFETIVA (maior entre
+        // carencia_dias e carencia_abate_dias) — mesma regra do romaneio no banco.
+        const dataManejo = parseLocalDate(s.data_manejo) ?? new Date();
+        const carenciaAbateDias = carenciaAbateEfetiva(s);
+        const lib = calcLiberacaoCarencia(s.data_manejo, carenciaAbateDias, today);
+        const dataLiberacao = lib?.dataLiberacao ?? dataManejo;
+        const diasRestantes = lib ? Math.max(lib.diasRestantes, 0) : 0;
+        const isBlocked = !!lib?.bloqueado && s.status === 'REALIZADO';
         const animal = Array.isArray(s.animais) ? s.animais[0] : s.animais;
         const lote = Array.isArray(s.lotes) ? s.lotes[0] : s.lotes;
         
@@ -267,6 +292,7 @@ export const sanidadeAnimal: ReportHandler = async (
           vacina: produtoNome,
           lote: lote?.nome || '---',
           data: dataManejo.toLocaleDateString('pt-BR'),
+          carenciaAbateDias,
           dataLiberacao,
           diasRestantes,
           isBlocked,
@@ -283,7 +309,7 @@ export const sanidadeAnimal: ReportHandler = async (
             : `Calculado em ${todayBR()}`,
           sparkline: buildSparkline(registros, 'data_manejo', null),
           value: cobertura > 0 ? `${cobertura.toFixed(1)}%` : totalAnimais > 0 ? '0%' : '---',
-          change: cobertura > 0 ? 'Animais vacinados' : 'Sem registros',
+          change: cobertura > 0 ? 'Vacinados nos últimos 12 meses' : 'Sem vacinas registradas',
           trend:
             cobertura >= 90
               ? ('up' as const)
@@ -297,13 +323,8 @@ export const sanidadeAnimal: ReportHandler = async (
           label: 'Aplicações (Mês)',
           subtitle: `Refer\u00eancia: ${monthYearBR()}`,
           sparkline: buildSparkline(registros, 'data_manejo', null),
-          value:
-            aplicacoesMes > 0
-              ? String(aplicacoesMes)
-              : registros.length > 0
-                ? String(registros.length)
-                : '---',
-          change: aplicacoesMes > 0 ? 'Mês atual' : 'Período total',
+          value: String(aplicacoesMes),
+          change: aplicacoesMes > 0 ? 'Manejos realizados no mês' : 'Nenhum manejo no mês',
           trend: 'neutral' as const,
           icon: Scale,
           color: 'hsl(var(--brand))',
@@ -320,13 +341,15 @@ export const sanidadeAnimal: ReportHandler = async (
         },
         {
           label: 'Em Carência Ativa',
-          subtitle:
-            alertasCarencia > 0 && _lastManejoDate
-              ? `Desde ${_lastManejoDate}`
-              : `Status em ${todayBR()}`,
+          subtitle: `Abate/venda bloqueados em ${todayBR()}`,
           sparkline: buildSparkline(registros, 'data_manejo', null),
-          value: alertasCarencia > 0 ? String(alertasCarencia) : '0',
-          change: alertasCarencia > 0 ? 'Consumo bloqueado' : 'Todos liberados',
+          value: String(animaisEmCarencia),
+          change:
+            alertasCarencia > 0
+              ? lotesEmCarencia > 0
+                ? `Animais bloqueados (+${lotesEmCarencia} lote${lotesEmCarencia > 1 ? 's' : ''} sem detalhe)`
+                : 'Animais bloqueados'
+              : 'Todos liberados',
           trend: alertasCarencia > 0 ? ('down' as const) : ('up' as const),
           icon: Activity,
           color: alertasCarencia > 0 ? 'hsl(var(--danger))' : 'hsl(var(--success))',
@@ -355,13 +378,8 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
     },
     { header: 'Lotação Atual', accessor: 'lotacao' },
     {
-      header: 'Status Ocupação',
-      accessor: (row: any) =>
-        row.status === 'resting'
-          ? '🟢 Descanso'
-          : row.status === 'occupied'
-            ? '🔴 Ocupado'
-            : `${row.status || '---'}`,
+      header: 'Status',
+      accessor: (row: any) => PASTURE_STATUS_LABEL[normalizePastureStatus(row.status || '')],
     },
   ];
 
@@ -374,8 +392,11 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
       withTimeout(
         supabase
           .from('pastos')
-          .select('*, lotes(id, animais(count))', { count: 'exact' })
+          // Lotação vem de animais.pasto_id (mesma fonte do Remanejar/Associar),
+          // não de lotes.pasto_id. Pastos excluídos (deleted_at) ficam de fora.
+          .select('*, fazendas(nome), animais(peso_atual, status, deleted_at)', { count: 'exact' })
           .match(scope)
+          .is('deleted_at', null)
           .order('created_at', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       ),
@@ -391,38 +412,57 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
       throw pastosRes.error;
     }
 
-    const pastos = pastosRes.data || [];
-    const areaTotal =
-      Number(summaryRes.data?.area_total || 0) ||
-      pastos.reduce((a: number, p: any) => a + Number(p.area || 0), 0);
-    const mediaLotacao = Number(summaryRes.data?.media_lotacao || 0);
-    const pastosDescanso =
-      Number(summaryRes.data?.pastos_descanso || 0) ||
-      pastos.filter((p: any) => p.status === 'resting').length;
+    // Linhas: lotação em UA reais (peso/450) dos animais ATIVOS ligados ao pasto.
+    const pastos = (pastosRes.data || []).map((p: any) => {
+      const { animais, fazendas, ...rest } = p;
+      const ativos = (animais || []).filter(
+        (a: any) => !a.deleted_at && String(a.status || '').toUpperCase() === 'ATIVO'
+      );
+      const ua = ativos.reduce((acc: number, a: any) => acc + uaFromPeso(a.peso_atual), 0);
+      return {
+        ...rest,
+        fazenda_nome: fazendas?.nome || null,
+        cabecas_alocadas: ativos.length,
+        ua_alocada: ua,
+      };
+    });
+
+    // KPIs: o RPC novo traz o total da fazenda inteira (não só desta página).
+    // Se a migração ainda não foi aplicada (RPC sem `ua_total`), calcula pelas linhas.
+    const summary = summaryRes.data;
+    const hasNewSummary = !!summary && !summaryRes.error && summary.ua_total !== undefined;
+    const sum = (fn: (p: any) => number) => pastos.reduce((acc: number, p: any) => acc + fn(p), 0);
+
+    const pastosTotal = hasNewSummary ? Number(summary.pastos_total || 0) : pastosRes.count || 0;
+    const areaTotal = hasNewSummary ? Number(summary.area_total || 0) : sum((p) => Number(p.area || 0));
+    const uaTotal = hasNewSummary ? Number(summary.ua_total || 0) : sum((p) => p.ua_alocada);
+    const capacidadeTotal = hasNewSummary
+      ? Number(summary.capacidade_total || 0)
+      : sum((p) => capacidadeTotalUA(p.area, p.capacidade_ua));
+    const mediaLotacao = hasNewSummary
+      ? Number(summary.media_lotacao || 0)
+      : areaTotal > 0
+        ? uaTotal / areaTotal
+        : 0;
+    const countStatus = (st: string) =>
+      pastos.filter((p: any) => normalizePastureStatus(p.status || '') === st).length;
+    const pastosDescanso = hasNewSummary
+      ? Number(summary.pastos_descanso || 0)
+      : countStatus(PASTURE_STATUS.RESTING);
+    const pastosReforma = hasNewSummary
+      ? Number(summary.pastos_reforma || 0)
+      : countStatus(PASTURE_STATUS.RENOVATION);
+    const pctCapacidade = capacidadeTotal > 0 ? (uaTotal / capacidadeTotal) * 100 : 0;
 
     const _lastPastoDate = pastos.length > 0 ? latestDate(pastos, 'created_at') : null;
 
-    // Capacidade suporte real: soma de (area * capacidade_ua) por pasto
-    const capacidadeTotal = pastos.reduce(
-      (acc: number, p: any) => acc + Number(p.area || 0) * Number(p.capacidade_ua || 0),
-      0
-    );
-
     return {
-      data: pastos.map((p: any) => {
-        const totalAnimais =
-          p.lotes?.reduce(
-            (acc: number, l: any) =>
-              acc + ((Array.isArray(l.animais) ? l.animais[0] : l.animais)?.count || 0),
-            0
-          ) || 0;
-        return {
-          ...p,
-          nome: p.nome || '---',
-          area: `${Number(p.area || 0).toFixed(2)} ha`,
-          lotacao: totalAnimais > 0 ? `${totalAnimais} UA` : '---',
-        };
-      }),
+      data: pastos.map((p: any) => ({
+        ...p,
+        nome: p.nome || '---',
+        area: `${Number(p.area || 0).toFixed(2)} ha`,
+        lotacao: p.ua_alocada > 0 ? `${p.ua_alocada.toFixed(2)} UA` : '---',
+      })),
       columns,
       stats: [
         {
@@ -441,18 +481,30 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
             ? `Calculado em ${_lastPastoDate}`
             : `Verificado em ${todayBR()}`,
           sparkline: buildSparkline(pastos, 'created_at', 'capacidade_ua'),
-          value: mediaLotacao > 0 ? `${mediaLotacao.toFixed(2)} UA/ha` : '---',
-          change: mediaLotacao > 0 ? 'Pressão de pastejo' : 'Sem dados',
+          value: pastosTotal > 0 ? `${mediaLotacao.toFixed(2)} UA/ha` : '---',
+          change:
+            pastosTotal === 0
+              ? 'Sem pastos'
+              : uaTotal > 0
+                ? `${Math.round(pctCapacidade)}% da capacidade · ${uaTotal.toFixed(1)} UA`
+                : 'Sem animais alocados',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--success))',
         },
         {
           label: 'Pastos em Descanso',
-          subtitle: `Status em ${todayBR()}`,
+          subtitle: pastosReforma > 0
+            ? `${pastosReforma} em reforma · ${todayBR()}`
+            : `Status em ${todayBR()}`,
           sparkline: buildSparkline(pastos, 'created_at', null),
-          value: pastosRes.count !== null ? String(pastosDescanso) : '---',
-          change: pastosDescanso > 0 ? `de ${pastosRes.count || 0} total` : 'Todos ocupados',
+          value: pastosTotal > 0 ? String(pastosDescanso) : '---',
+          change:
+            pastosTotal === 0
+              ? 'Sem pastos'
+              : pastosDescanso > 0
+                ? `de ${pastosTotal} total`
+                : 'Nenhum em descanso',
           trend: 'neutral' as const,
           icon: TrendingUp,
           color: 'hsl(var(--warning))',
@@ -488,7 +540,7 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
     {
       header: 'Data Entrada',
       accessor: (row: any) =>
-        row.data_inicio ? new Date(row.data_inicio).toLocaleDateString('pt-BR') : '---',
+        parseLocalDate(row.data_inicio)?.toLocaleDateString('pt-BR') ?? '---',
     },
     {
       header: 'Peso Entrada',
@@ -531,6 +583,13 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
           .from('confinamento')
           .select('*, lotes(id, nome, animais(count))', { count: 'exact' })
           .match(scope)
+          // Excluídos (soft delete) continuam visíveis pela policy global de tenant
+          // (policies permissivas se somam): filtrar aqui, senão voltam como "ativos".
+          .is('deleted_at', null)
+          // Ativos primeiro e ordem estável: sem ORDER BY a paginação repetia/pulava linhas.
+          .order('status', { ascending: true })
+          .order('data_inicio', { ascending: false })
+          .order('id', { ascending: true })
           .range(from, to) as unknown as Promise<any>
       ),
       withTimeout(
@@ -564,22 +623,37 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
           nutricao.length
         : null;
 
-    // Animais confinados reais: sum of capacidade_animais for active pens
+    // Animais confinados reais: soma da contagem real de animais do lote
+    // vinculado (já vem no join lotes(animais(count))), não a capacidade
+    // digitada no check-in — que nunca reflete morte/venda/adição de animais.
     const animaisConfinados = conf
       .filter((c: any) => c.status !== 'archived')
-      .reduce((acc: number, c: any) => acc + (c.capacidade_animais || 0), 0);
+      .reduce((acc: number, c: any) => acc + (c.lotes?.animais?.[0]?.count ?? c.capacidade_animais ?? 0), 0);
 
     const _lastNutricaoDate = nutricao.length > 0 ? fmtDateBR(nutricao[0].data_consumo) : null;
     const _lastConfDate = conf.length > 0 ? latestDate(conf, 'data_inicio') : null;
+    const todayStr = getTodayStr();
 
     return {
       data: conf.map((c: any) => {
-        const startDate = new Date(c.data_inicio || new Date());
-        const dof = Math.ceil(Math.abs(new Date().getTime() - startDate.getTime()) / 86400000);
+        const arquivado = c.status === 'archived';
+        // Datas 'YYYY-MM-DD' lidas como dia LOCAL (new Date('YYYY-MM-DD') é UTC e
+        // dava 1 dia a mais/menos em GMT-3). Max(0): data_inicio futura não gera DOF.
+        const fimCiclo = arquivado ? c.data_fim || todayStr : todayStr;
+        const dofCalculado = Math.max(0, daysBetween(c.data_inicio, fimCiclo) ?? 0);
+        // Ciclo encerrado: o DOF congela no valor realizado (dof_real do check-out),
+        // em vez de continuar crescendo todo dia até "hoje".
+        const dof = arquivado ? Number(c.dof_real) || dofCalculado : dofCalculado;
         const progress = c.dof_alvo ? Math.min(100, (dof / c.dof_alvo) * 100) : null;
-        // Peso projetado = peso entrada + dias × GMD real (se disponível)
-        const projectedWeight =
-          c.peso_entrada && gmdReal > 0 ? Number(c.peso_entrada) + dof * gmdReal : null;
+        // Ciclo encerrado mostra o peso de saída real; ativo projeta peso entrada +
+        // dias × GMD (se disponível).
+        const projectedWeight = arquivado
+          ? c.peso_final
+            ? Number(c.peso_final)
+            : null
+          : c.peso_entrada && gmdReal > 0
+            ? Number(c.peso_entrada) + dof * gmdReal
+            : null;
         return {
           ...c,
           dof,
@@ -680,7 +754,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
           applyScope(
             supabase
               .from('sanidade')
-              .select('data_manejo, carencia_dias, status')
+              .select('data_manejo, carencia_dias, carencia_abate_dias, carencia_leite_dias, status')
               .eq('status', 'REALIZADO')
               .gte('data_manejo', sixtyDaysAgo.toISOString().split('T')[0]),
             tenantId,
@@ -721,8 +795,9 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
 
     // Carências ativas reais
     const activeWithdrawals = (healthRes.data || []).filter((e: any) => {
+      const diasCarencia = Math.max(e.carencia_dias || 0, e.carencia_abate_dias || 0, e.carencia_leite_dias || 0);
       const releaseDate = new Date(e.data_manejo);
-      releaseDate.setDate(releaseDate.getDate() + (e.carencia_dias || 0));
+      releaseDate.setDate(releaseDate.getDate() + diasCarencia);
       return releaseDate > new Date();
     }).length;
 
@@ -744,7 +819,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
       const lote = Array.isArray(m.lotes) ? m.lotes[0] : m.lotes;
       return {
         id: m.id || String(i),
-        type: m.tipo_manejo || 'MANEJO',
+        type: m.tipo || 'MANEJO',
         title: m.produto || m.titulo || 'Manejo Agendado',
         target: lote?.nome || 'Rebanho Geral',
         date: dataManejo
@@ -848,6 +923,9 @@ export const dietas: ReportHandler = async (tenantId, fazendaId, page = 1, pageS
         .from('dietas')
         .select('*', { count: 'exact' })
         .match(scope)
+        // A 2ª policy de RLS (isolamento global) é permissiva e não filtra
+        // deleted_at: sem isto, dietas excluídas continuam aparecendo na lista.
+        .is('deleted_at', null)
         .range(from, to) as unknown as Promise<any>
     );
 
@@ -875,24 +953,26 @@ export const dietas: ReportHandler = async (tenantId, fazendaId, page = 1, pageS
 
     // ── Queries opcionais: falha silenciosa, nunca quebra os KPIs 1 e 2 ──
     const [nutricaoRes, pesagensRes] = await Promise.all([
-      supabase
-        .from('nutricao_animais')
-        .select('quantidade_kg, data_consumo, animal_id, dieta_id')
-        .match(scope)
-        .gte('data_consumo', dataInicio)
-        .limit(1000)
-        .then((r: any) => r.data || [])
-        .catch(() => [] as any[]),
+      Promise.resolve(
+        supabase
+          .from('nutricao_animais')
+          .select('quantidade_kg, data_consumo, animal_id, dieta_id')
+          .match(scope)
+          .gte('data_consumo', dataInicio)
+          .limit(1000)
+          .then((r: any) => r.data || [])
+      ).catch(() => [] as any[]),
 
-      supabase
-        .from('pesagens')
-        .select('animal_id, data_pesagem, peso')
-        .match(scope)
-        .gte('data_pesagem', dataInicio)
-        .order('data_pesagem', { ascending: true })
-        .limit(500)
-        .then((r: any) => r.data || [])
-        .catch(() => [] as any[]),
+      Promise.resolve(
+        supabase
+          .from('pesagens')
+          .select('animal_id, data_pesagem, peso')
+          .match(scope)
+          .gte('data_pesagem', dataInicio)
+          .order('data_pesagem', { ascending: true })
+          .limit(500)
+          .then((r: any) => r.data || [])
+      ).catch(() => [] as any[]),
     ]);
 
     const nutricaoData: any[] = nutricaoRes as any[];
@@ -1024,6 +1104,54 @@ export const dietas: ReportHandler = async (tenantId, fazendaId, page = 1, pageS
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Gestão de Animais
 // ─────────────────────────────────────────────────────────────
+/**
+ * Animais (e lotes, só p/ registros legados) em carência de ABATE — mesma regra
+ * do romaneio/banco (process_romaneio_embarque): só manejo REALIZADO, vale o
+ * maior entre carencia_dias e carencia_abate_dias, e o animal é o que foi
+ * realmente tratado (animal direto > sanidade_animais > lote legado).
+ * Usado pela lista de animais, pelos filtros e pela exportação.
+ */
+export async function fetchCarenciaAbate(
+  tenantId: string,
+  fazendaId?: string | null
+): Promise<{ animalIds: Set<string>; loteIds: Set<string> }> {
+  const animalIds = new Set<string>();
+  const loteIds = new Set<string>();
+  try {
+    let q = supabase
+      .from('sanidade')
+      .select('lote_id, animal_id, data_manejo, carencia_dias, carencia_abate_dias, sanidade_animais(animal_id)')
+      .eq('status', 'REALIZADO')
+      .is('deleted_at', null);
+    q = applyScope(q, tenantId, fazendaId);
+    const { data } = await withTimeout(q as unknown as Promise<any>);
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    (data || []).forEach((s: any) => {
+      const dias = Math.max(Number(s.carencia_dias) || 0, Number(s.carencia_abate_dias) || 0);
+      if (!s.data_manejo || dias <= 0) {
+        return;
+      }
+      const release = new Date(s.data_manejo);
+      release.setDate(release.getDate() + dias);
+      if (release < today) {
+        return;
+      }
+      const tratados: any[] = s.sanidade_animais || [];
+      if (s.animal_id) {
+        animalIds.add(s.animal_id);
+      } else if (tratados.length > 0) {
+        tratados.forEach((t) => t.animal_id && animalIds.add(t.animal_id));
+      } else if (s.lote_id) {
+        loteIds.add(s.lote_id);
+      }
+    });
+  } catch (err) {
+    console.error('[fetchCarenciaAbate]', err);
+  }
+  return { animalIds, loteIds };
+}
+
 export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20, filters: Record<string, unknown> = {}) => {
   const columns = [
     { header: 'Brinco', accessor: 'brinco' },
@@ -1049,50 +1177,112 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
-    let animaisQuery = supabase.from('vw_animais_metricas_dashboard').select('*, lotes(nome)', { count: 'exact' });
-    animaisQuery = applyScope(animaisQuery, tenantId, fazendaId);
-
     // ── Server-side filters ───────────────────────────────────────────────
-    // Status filter: normalize case (Ativo = ATIVO)
-    if (filters.status && filters.status !== 'all') {
-      const statusVal = String(filters.status);
-      // Handle both 'Ativo' and 'ATIVO' by using ilike or explicit OR
-      if (statusVal === 'Ativo' || statusVal === 'ATIVO') {
-        animaisQuery = animaisQuery.in('status', ['Ativo', 'ATIVO']);
-      } else {
-        animaisQuery = animaisQuery.eq('status', statusVal);
+    // Mesmos filtros para a consulta da página e para a pré-busca por categoria.
+    const aplicarFiltrosBase = (q: any) => {
+      let r = applyScope(q, tenantId, fazendaId);
+      // Status filter: normalize case (Ativo = ATIVO)
+      if (filters.status && filters.status !== 'all') {
+        const statusVal = String(filters.status);
+        if (statusVal === 'Ativo' || statusVal === 'ATIVO') {
+          r = r.in('status', ['Ativo', 'ATIVO']);
+        } else {
+          r = r.eq('status', statusVal);
+        }
+      }
+      if (filters.sexo && filters.sexo !== 'all') {
+        r = r.eq('sexo', String(filters.sexo));
+      }
+      if (Array.isArray(filters.racas) && (filters.racas as string[]).length > 0) {
+        r = r.in('raca', filters.racas as string[]);
+      }
+      if (filters.minWeight && Number(filters.minWeight) > 0) {
+        r = r.gte('peso_atual', Number(filters.minWeight));
+      }
+      if (filters.lote && filters.lote !== 'all') {
+        r = r.eq('lote_id', String(filters.lote));
+      }
+      return r;
+    };
+
+    // Termo de busca (brinco, RFID, raça ou categoria). Entra numa string de
+    // filtro do PostgREST: vírgula, parênteses e curingas quebram a sintaxe (ou
+    // injetam condições) — remove-os antes.
+    const term = String(filters.searchTerm ?? '')
+      .trim()
+      .replace(/[,()%*\\:"']/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    // Carência de ABATE por animal (mesma regra do romaneio). Calculada antes
+    // da consulta principal porque o filtro "ocultar em carência" precisa dos ids.
+    const blocked = await fetchCarenciaAbate(tenantId, fazendaId);
+
+    // A categoria mostrada na tela é RECALCULADA (idade/peso/castração/partos);
+    // a coluna gravada envelhece (uma "Novilha" de 3 anos já é "Vaca"). Quando o
+    // termo casa com o nome de uma categoria, a busca decide pela categoria
+    // exibida, não pela gravada.
+    const termoNorm = normalizarTexto(term);
+    const categoriaBuscada =
+      termoNorm.length >= 3 &&
+      CATEGORIAS_CALCULADAS.some((c) => normalizarTexto(c).includes(termoNorm));
+    let idsDaPagina: string[] | null = null;
+    let totalPorCategoria = 0;
+
+    let animaisQuery = supabase.from('vw_animais_metricas_dashboard').select('*, lotes(nome)', { count: 'exact' });
+    animaisQuery = aplicarFiltrosBase(animaisQuery);
+
+    if (categoriaBuscada) {
+      const candidatos = await fetchAllRows<any>(
+        (f, t) =>
+          aplicarFiltrosBase(
+            supabase
+              .from('vw_animais_metricas_dashboard')
+              .select(
+                'id, brinco, raca, brinco_eletronico, sexo, categoria, categoria_manual, castrado, partos, finalidade, peso_atual, peso_inicial, computed_weight, computed_age_months, data_nascimento, created_at'
+              )
+          )
+            .order('created_at', { ascending: false })
+            .order('id')
+            .range(f, t) as any,
+        1000,
+        20000
+      );
+      const casaTexto = (v: unknown) => normalizarTexto(v).includes(termoNorm);
+      const casados = candidatos.filter((r) => {
+        if (filters.sanidadeOk === true && blocked.animalIds.has(r.id)) {
+          return false;
+        }
+        return (
+          casaTexto(r.brinco) ||
+          casaTexto(r.raca) ||
+          casaTexto(r.brinco_eletronico) ||
+          casaTexto(categoriaExibidaDaLinha(r))
+        );
+      });
+      totalPorCategoria = casados.length;
+      idsDaPagina = casados.slice(from, to + 1).map((r) => r.id);
+      // .in com lista vazia não é válido no PostgREST: força zero linhas.
+      animaisQuery = animaisQuery.in(
+        'id',
+        idsDaPagina.length > 0 ? idsDaPagina : ['00000000-0000-0000-0000-000000000000']
+      );
+    } else {
+      if (term) {
+        animaisQuery = animaisQuery.or(
+          `brinco.ilike.%${term}%,raca.ilike.%${term}%,categoria.ilike.%${term}%,brinco_eletronico.ilike.%${term}%`
+        );
+      }
+      if (filters.sanidadeOk === true && blocked.animalIds.size > 0) {
+        animaisQuery = animaisQuery.not('id', 'in', `(${[...blocked.animalIds].join(',')})`);
       }
     }
-    // Sexo filter
-    if (filters.sexo && filters.sexo !== 'all') {
-      animaisQuery = animaisQuery.eq('sexo', String(filters.sexo));
-    }
-    // Raças filter (array)
-    if (Array.isArray(filters.racas) && (filters.racas as string[]).length > 0) {
-      animaisQuery = animaisQuery.in('raca', filters.racas as string[]);
-    }
-    // Min weight filter
-    if (filters.minWeight && Number(filters.minWeight) > 0) {
-      animaisQuery = animaisQuery.gte('peso_atual', Number(filters.minWeight));
-    }
-    // Search term filter (brinco or raca)
-    if (filters.searchTerm && String(filters.searchTerm).trim()) {
-      const term = String(filters.searchTerm).trim();
-      animaisQuery = animaisQuery.or(`brinco.ilike.%${term}%,raca.ilike.%${term}%`);
-    }
 
-    let sanidadeQuery = supabase
-      .from('sanidade')
-      .select('animal_id, lote_id, data_manejo, carencia_dias, status')
-      .eq('status', 'REALIZADO')
-      .gt('carencia_dias', 0);
-    sanidadeQuery = applyScope(sanidadeQuery, tenantId, fazendaId);
-
-    const [dataRes, statsRes, sanidadeRes, gmdRes] = await Promise.all([
+    const [dataRes, statsRes, gmdRes] = await Promise.all([
       withTimeout(
-        animaisQuery
-          .order('created_at', { ascending: false })
-          .range(from, to) as unknown as Promise<any>
+        (idsDaPagina
+          ? animaisQuery.order('created_at', { ascending: false })
+          : animaisQuery.order('created_at', { ascending: false }).range(from, to)) as unknown as Promise<any>
       ),
       withTimeout(
         supabase.rpc('get_animal_stats', {
@@ -1100,7 +1290,6 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
           p_fazenda_id: fazendaId,
         }) as unknown as Promise<any>
       ),
-      withTimeout(sanidadeQuery as unknown as Promise<any>),
       withTimeout(
         supabase.rpc('calculate_herd_gmd', {
           p_tenant_id: tenantId,
@@ -1113,10 +1302,16 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
       throw dataRes.error;
     }
 
-    const totalAnimals = dataRes.count || 0;
+    // "Total Rebanho" é o rebanho vivo do tenant/fazenda (não a contagem filtrada
+    // pela aba/busca). get_animal_stats ≥ migração 4 devolve total_live; antes
+    // dela cai na contagem filtrada.
+    const filteredCount = idsDaPagina ? totalPorCategoria : dataRes.count || 0;
+    const totalAnimals = Number(statsRes.data?.total_live ?? filteredCount);
     const activeAnimals = Number(statsRes.data?.active || 0);
+    const quarantineAnimals = Number(statsRes.data?.quarantine || 0);
     const deadAnimals = Number(statsRes.data?.dead || 0);
     const soldAnimals = Number(statsRes.data?.sold || 0);
+    const slaughteredAnimals = Number(statsRes.data?.slaughtered || 0);
     const gmdGlobal = Number(gmdRes.data || 0);
 
     // ── Peso Médio: usar RPC se disponível; fallback JS excluindo zeros ─────
@@ -1131,27 +1326,14 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
     // Prefer RPC value if it looks correct (> 50kg); otherwise use JS calc
     const avgWeight = (rpcAvgWeight > 50) ? rpcAvgWeight : jsAvgWeight;
 
-    // Carências ativas: calcular quais animais/lotes estão em período de carência
-    const activeSanidades = (sanidadeRes?.data || []).filter((s: any) => {
-      if (!s.data_manejo || !s.carencia_dias) {
-        return false;
-      }
-      const releaseDate = new Date(s.data_manejo);
-      releaseDate.setDate(releaseDate.getDate() + Number(s.carencia_dias));
-      return releaseDate > new Date();
-    });
-
     const _lastAnimalDate = pageRows[0]?.created_at
       ? fmtDateBR(pageRows[0].created_at)
       : null;
-    const blockedAnimalIds = new Set(
-      activeSanidades.filter((s: any) => s.animal_id).map((s: any) => s.animal_id)
-    );
-    const blockedLoteIds = new Set(
-      activeSanidades.filter((s: any) => s.lote_id).map((s: any) => s.lote_id)
-    );
+    const blockedAnimalIds = blocked.animalIds;
+    const blockedLoteIds = blocked.loteIds;
 
-    // Arroba padrão CEPEA: 1@ = 30 kg (peso vivo comercial)
+    // "@ viva": convenção de 30 kg de peso vivo (≈ 50% de rendimento de
+    // carcaça). A arroba oficial/CEPEA é 15 kg de CARCAÇA — não confundir.
     const ARROBA_DIVISOR = 30;
     const totalArrobas = avgWeight > 0 && activeAnimals > 0
       ? ((avgWeight * activeAnimals) / ARROBA_DIVISOR).toFixed(0)
@@ -1173,7 +1355,10 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
             : `Inventário em ${todayBR()}`,
           sparkline: buildSparkline(pageRows, 'created_at', null),
           value: totalAnimals > 0 ? totalAnimals.toLocaleString() : '---',
-          change: activeAnimals > 0 ? `${activeAnimals} ativos` : 'Sem animais',
+          change:
+            activeAnimals > 0
+              ? `${activeAnimals} ativos${quarantineAnimals > 0 ? ` · ${quarantineAnimals} em quarentena` : ''}`
+              : 'Sem animais',
           trend: 'neutral' as const,
           icon: Beef,
           color: 'hsl(var(--brand))',
@@ -1181,7 +1366,7 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
         {
           label: 'Peso Médio',
           subtitle: avgWeight > 50
-            ? `≈ ${(avgWeight / ARROBA_DIVISOR).toFixed(1)}@ por cabeça (CEPEA)`
+            ? `≈ ${(avgWeight / ARROBA_DIVISOR).toFixed(1)}@ viva por cabeça (30 kg/@)`
             : 'Cadastre pesagens para calcular',
           sparkline: buildSparkline(pageRows, 'created_at', 'peso_atual'),
           value: avgWeight > 0 ? `${avgWeight.toFixed(1)} kg` : '---',
@@ -1193,13 +1378,14 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
           color: 'hsl(var(--warning))',
         },
         {
-          label: 'Abatidos / Vendidos',
+          label: 'Saídas do Rebanho',
           subtitle: `Saídas registradas até ${todayBR()}`,
           sparkline: buildSparkline(pageRows, 'created_at', null),
-          value: (deadAnimals + soldAnimals) > 0 ? String(deadAnimals + soldAnimals) : '0',
-          change: deadAnimals > 0 || soldAnimals > 0
-            ? `${deadAnimals} abatidos · ${soldAnimals} vendidos`
-            : 'Nenhuma saída registrada',
+          value: String(deadAnimals + soldAnimals + slaughteredAnimals),
+          change:
+            deadAnimals + soldAnimals + slaughteredAnimals > 0
+              ? `${slaughteredAnimals} abatidos · ${soldAnimals} vendidos · ${deadAnimals} mortos`
+              : 'Nenhuma saída registrada',
           trend: 'neutral' as const,
           icon: Skull,
           color: 'hsl(var(--danger))',
@@ -1226,7 +1412,13 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Gestão de Lotes
 // ─────────────────────────────────────────────────────────────
-export const lotes: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20) => {
+export const lotes: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  page = 1,
+  pageSize = 20,
+  filters: Record<string, unknown> = {}
+) => {
   const columns = [
     { header: 'Nome do Lote', accessor: 'nome' },
     {
@@ -1242,42 +1434,225 @@ export const lotes: ReportHandler = async (tenantId, fazendaId, page = 1, pageSi
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
-    let query = supabase.from('lotes').select('*, animais(count)', { count: 'exact' });
-    query = applyScope(query, tenantId, fazendaId);
+    // Ocupam o lote só os animais que não saíram (abatido/morto/vendido) nem foram
+    // excluídos. Antes o count embutido contava todos e inflava a lotação.
+    const ANIMAIS_SAIRAM = '("ABATIDO","MORTO","VENDIDO")';
+    const MIN_ANIMAIS_CV = 3; // CV com menos de 3 pesos não significa nada
+    const isAtivoStatus = (s?: string | null) => !s || s.toUpperCase() === 'ATIVO';
+    const contagemAnimais = (l: any): number =>
+      Array.isArray(l.animais) ? l.animais[0]?.count || 0 : l.animais?.count || 0;
+
+    // ── Filtros vindos da tela (resolvidos AQUI: paginação e contagens do servidor
+    //    precisam bater com o que o usuário vê) ──────────────────────────────────
+    const tab = String(filters.tab || 'ATIVO').toUpperCase();
+    const search = String(filters.search || '').trim();
+    const finalidades = Array.isArray(filters.finalidades) ? (filters.finalidades as string[]) : [];
+    const dateStart = filters.dateStart ? String(filters.dateStart) : '';
+    const dateEnd = filters.dateEnd ? String(filters.dateEnd) : '';
+    const minOccupancy = Number(filters.minOccupancy) || 0;
+    const uniformity = String(filters.uniformityLevel || 'all'); // all | Alta | Média | Baixa
+    // Ocupação e uniformidade só existem depois de contar animais/pesos: nesse caso
+    // buscamos o conjunto filtrado inteiro e paginamos em memória.
+    const precisaMemoria = minOccupancy > 0 || uniformity !== 'all';
+
+    // ── 1) Visão geral (todos os lotes do escopo): KPIs e contagem das abas ──────
+    const todos: any[] = await fetchAllRows<any>((a, b) =>
+      applyScope(
+        supabase
+          .from('lotes')
+          .select('id, status, capacidade, created_at, data_limite, animais(count)')
+          .is('deleted_at', null)
+          .not('animais.status', 'in', ANIMAIS_SAIRAM)
+          .is('animais.deleted_at', null),
+        tenantId,
+        fazendaId
+      )
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(a, b) as any
+    );
+
+    const tabCounts = { ATIVO: 0, PENDENTE: 0, ARQUIVADO: 0, FINALIZADO: 0 };
+    let pendingAlertCount = 0;
+    const limiteAlerta = Date.now() + 3 * 24 * 60 * 60 * 1000;
+    todos.forEach((l: any) => {
+      const st = (l.status || 'ATIVO').toUpperCase() as keyof typeof tabCounts;
+      if (st in tabCounts) {
+        tabCounts[st] += 1;
+      }
+      if (st === 'PENDENTE' && l.data_limite && new Date(l.data_limite).getTime() < limiteAlerta) {
+        pendingAlertCount += 1;
+      }
+    });
+
+    // ── 2) Lotes da aba/busca/filtros (página ou conjunto inteiro) ───────────────
+    let query = applyScope(
+      supabase
+        .from('lotes')
+        .select('*, animais(count)', { count: 'exact' })
+        .is('deleted_at', null)
+        .not('animais.status', 'in', ANIMAIS_SAIRAM)
+        .is('animais.deleted_at', null),
+      tenantId,
+      fazendaId
+    );
+    if (tab === 'ATIVO') {
+      query = query.or('status.is.null,status.ilike.ATIVO');
+    } else {
+      query = query.ilike('status', tab);
+    }
+    if (search) {
+      query = query.ilike('nome', `%${search.replace(/[\\%_]/g, '\\$&')}%`);
+    }
+    if (finalidades.length > 0) {
+      query = query.in('finalidade', finalidades);
+    }
+    if (dateStart) {
+      query = query.gte('data_inicio', dateStart);
+    }
+    if (dateEnd) {
+      query = query.lte('data_inicio', dateEnd);
+    }
+    query = query.order('created_at', { ascending: false }).order('id');
 
     const { data, count, error } = await withTimeout(
-      query.order('created_at', { ascending: false }).range(from, to) as unknown as Promise<any>
+      (precisaMemoria ? query.range(0, 999) : query.range(from, to)) as unknown as Promise<any>
     );
     if (error) {
       throw error;
     }
+    const linhas: any[] = data || [];
 
-    const mappedData = (data || []).map((l: any) => {
-      const animalCount = Array.isArray(l.animais)
-        ? l.animais[0]?.count || 0
-        : l.animais?.count || 0;
-      return { ...l, quantidade_animais: animalCount };
+    // ── 3) Animais dos lotes → peso médio, CV, GMD real e carência ───────────────
+    // (lotes da lista + lotes ativos p/ o KPI). A view já traz o GMD de cada animal.
+    // Falha aqui não derruba a tela: só deixa esses indicadores vazios.
+    const idsAtivos = todos.filter((l: any) => isAtivoStatus(l.status)).map((l: any) => l.id);
+    const idsPesos = Array.from(new Set<string>([...linhas.map((l: any) => l.id), ...idsAtivos]));
+    const pesosPorLote: Record<string, number[]> = {};
+    const gmdsPorLote: Record<string, number[]> = {};
+    const carenciaPorLote: Record<string, number> = {};
+    try {
+      const carencia = await fetchCarenciaAbate(tenantId, fazendaId);
+      for (const ids of chunk(idsPesos, 100)) {
+        const rows = await fetchAllRows<any>(
+          (a, b) =>
+            supabase
+              .from('vw_animais_metricas_dashboard')
+              .select('id, lote_id, peso_atual, computed_gmd')
+              .eq('tenant_id', tenantId)
+              .in('lote_id', ids)
+              .is('deleted_at', null)
+              .not('status', 'in', ANIMAIS_SAIRAM)
+              .order('id')
+              .range(a, b) as any
+        );
+        rows.forEach((r: any) => {
+          const peso = Number(r.peso_atual);
+          if (peso > 0) {
+            (pesosPorLote[r.lote_id] ||= []).push(peso);
+          }
+          if (r.computed_gmd !== null && r.computed_gmd !== undefined && Number.isFinite(Number(r.computed_gmd))) {
+            (gmdsPorLote[r.lote_id] ||= []).push(Number(r.computed_gmd));
+          }
+          if (carencia.animalIds.has(r.id) || carencia.loteIds.has(r.lote_id)) {
+            carenciaPorLote[r.lote_id] = (carenciaPorLote[r.lote_id] || 0) + 1;
+          }
+        });
+      }
+    } catch {
+      /* peso médio, CV, GMD e carência ficam indisponíveis */
+    }
+
+    const estatisticaPeso = (id: string) => {
+      const pesos = pesosPorLote[id] || [];
+      const n = pesos.length;
+      const media = n > 0 ? pesos.reduce((a, b) => a + b, 0) / n : null;
+      let cv: number | null = null;
+      if (media && n >= MIN_ANIMAIS_CV) {
+        const variancia = pesos.reduce((a, p) => a + (p - media) ** 2, 0) / (n - 1);
+        cv = (Math.sqrt(variancia) / media) * 100;
+      }
+      return { animais_pesados: n, peso_medio: media, cv_peso: cv };
+    };
+
+    const hojeISO = toLocalISODate(new Date());
+    let mappedData = linhas.map((l: any) => {
+      const quantidade_animais = contagemAnimais(l);
+      const est = estatisticaPeso(l.id);
+      const ind = calcularIndicadoresLote(
+        {
+          ...l,
+          quantidade_animais,
+          peso_medio: est.peso_medio,
+          gmds: gmdsPorLote[l.id] || [],
+          animais_em_carencia: carenciaPorLote[l.id] || 0,
+        },
+        hojeISO
+      );
+      return { ...l, quantidade_animais, ...est, ...ind };
     });
 
-    // KPIs calculados dos dados reais
-    const activeLots = mappedData.filter(
-      (l: any) => l.status?.toUpperCase() !== 'ARQUIVADO'
-    ).length;
-    const totalAnimalsInLots = mappedData.reduce(
-      (acc: number, l: any) => acc + (l.quantidade_animais || 0),
+    let totalLista = count || 0;
+    if (precisaMemoria) {
+      mappedData = mappedData.filter((l: any) => {
+        if (minOccupancy > 0) {
+          const ocupacao = l.capacidade ? (l.quantidade_animais / l.capacidade) * 100 : 0;
+          if (ocupacao < minOccupancy) {
+            return false;
+          }
+        }
+        if (uniformity !== 'all') {
+          // CV do peso: Alta ≤ 8% · Média 8–12% · Baixa > 12%. Sem CV (poucos pesos) não entra.
+          if (l.cv_peso === null) {
+            return false;
+          }
+          const nivel = l.cv_peso <= 8 ? 'Alta' : l.cv_peso <= 12 ? 'Média' : 'Baixa';
+          if (nivel !== uniformity) {
+            return false;
+          }
+        }
+        return true;
+      });
+      totalLista = mappedData.length;
+      mappedData = mappedData.slice(from, to + 1);
+    }
+
+    // ── KPIs sobre TODOS os lotes ativos (não só a página) ──────────────────────
+    const lotesAtivosList = todos.filter((l: any) => isAtivoStatus(l.status));
+    const activeLots = lotesAtivosList.length;
+    const totalAnimalsInLots = lotesAtivosList.reduce(
+      (acc: number, l: any) => acc + contagemAnimais(l),
       0
     );
 
-    const _lastLoteDate = mappedData.length > 0 ? fmtDateBR(mappedData[0].created_at) : null;
+    const _lastLoteDate = todos.length > 0 ? fmtDateBR(todos[0].created_at) : null;
 
-    // Taxa de ocupação = lotes com animais / total de lotes
-    const lotesComAnimais = mappedData.filter((l: any) => l.quantidade_animais > 0).length;
+    // Taxa de ocupação = animais / capacidade, só dos lotes ativos que têm capacidade
+    // definida (antes era "lotes com animais ÷ lotes", que não mede lotação).
+    const lotesComCapacidade = lotesAtivosList.filter((l: any) => (l.capacidade || 0) > 0);
+    const capacidadeTotal = lotesComCapacidade.reduce(
+      (acc: number, l: any) => acc + l.capacidade,
+      0
+    );
+    const animaisEmLotesComCapacidade = lotesComCapacidade.reduce(
+      (acc: number, l: any) => acc + contagemAnimais(l),
+      0
+    );
     const taxaOcupacao =
-      count && count > 0 ? `${((lotesComAnimais / count) * 100).toFixed(0)}%` : '---';
+      capacidadeTotal > 0
+        ? `${((animaisEmLotesComCapacidade / capacidadeTotal) * 100).toFixed(0)}%`
+        : '---';
+
+    // Uniformidade = CV médio do peso nos lotes ativos com ≥3 animais pesados (menor é melhor).
+    const cvs = idsAtivos
+      .map((id: string) => estatisticaPeso(id).cv_peso)
+      .filter((v: number | null): v is number => v !== null);
+    const cvMedio = cvs.length > 0 ? cvs.reduce((a, b) => a + b, 0) / cvs.length : null;
 
     return {
       data: mappedData,
       columns,
+      meta: { tabCounts, pendingAlertCount },
       stats: [
         {
           label: 'Lotes Operacionais',
@@ -1285,7 +1660,7 @@ export const lotes: ReportHandler = async (tenantId, fazendaId, page = 1, pageSi
             ? `Último cadastro em ${_lastLoteDate}`
             : `Status em ${todayBR()}`,
           sparkline: buildSparkline(mappedData, 'created_at', null),
-          value: count !== null && count > 0 ? String(count) : '---',
+          value: todos.length > 0 ? String(todos.length) : '---',
           change: activeLots > 0 ? `${activeLots} ativos` : 'Sem lotes',
           trend: 'neutral' as const,
           icon: MapIcon,
@@ -1296,7 +1671,10 @@ export const lotes: ReportHandler = async (tenantId, fazendaId, page = 1, pageSi
           subtitle: `Verificado em ${todayBR()}`,
           sparkline: buildSparkline(mappedData, 'created_at', 'quantidade_animais'),
           value: taxaOcupacao,
-          change: taxaOcupacao !== '---' ? 'Lotes com animais' : 'Sem dados',
+          change:
+            taxaOcupacao !== '---'
+              ? `${animaisEmLotesComCapacidade} de ${capacidadeTotal} cab.`
+              : 'Defina a capacidade dos lotes',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--success))',
@@ -1313,16 +1691,16 @@ export const lotes: ReportHandler = async (tenantId, fazendaId, page = 1, pageSi
         },
         {
           label: 'Uniformidade Lotes',
-          subtitle: 'Calcular via pesagens do rebanho',
+          subtitle: 'CV médio do peso (lotes com 3+ animais pesados)',
           sparkline: buildSparkline(mappedData, 'created_at', null),
-          value: '---',
-          change: 'Calcular via pesagens',
+          value: cvMedio !== null ? `${cvMedio.toFixed(1)}%` : '---',
+          change: cvMedio !== null ? 'Menor é mais uniforme' : 'Sem pesagens suficientes',
           trend: 'neutral' as const,
           icon: TrendingUp,
           color: 'hsl(var(--warning))',
         },
       ],
-      totalCount: count || 0,
+      totalCount: totalLista,
     };
   } catch (error: any) {
     console.error('Error:', error);
@@ -1332,8 +1710,19 @@ export const lotes: ReportHandler = async (tenantId, fazendaId, page = 1, pageSi
 
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Gestão de Reprodução
+//
+// - O histórico completo (eventos concluídos e não excluídos) alimenta o ciclo
+//   da matriz e os KPIs — nunca só a página visível.
+// - Filtros, busca e a aba "Previsão de Partos" são resolvidos AQUI (servidor),
+//   senão a paginação e a contagem divergem do que o usuário vê.
 // ─────────────────────────────────────────────────────────────
-export const reproducao: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20) => {
+export const reproducao: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  page = 1,
+  pageSize = 20,
+  filters: Record<string, any> = {}
+) => {
   const columns = [
     {
       header: 'Matriz / Brinco',
@@ -1342,8 +1731,7 @@ export const reproducao: ReportHandler = async (tenantId, fazendaId, page = 1, p
     { header: 'Tipo Evento', accessor: 'tipo_evento' },
     {
       header: 'Data Evento',
-      accessor: (row: any) =>
-        row.data_evento ? new Date(row.data_evento).toLocaleDateString('pt-BR') : '---',
+      accessor: (row: any) => (row.data_evento ? fmtDateBR(row.data_evento) : '---'),
     },
     { header: 'Resultado', accessor: 'resultado' },
     {
@@ -1371,57 +1759,134 @@ export const reproducao: ReportHandler = async (tenantId, fazendaId, page = 1, p
   ];
 
   try {
+    const visao = filters?.visao === 'PARTOS' ? 'PARTOS' : 'ESTACAO';
+    const busca = String(filters?.busca ?? '').trim();
+    const tipoFiltro = String(filters?.tipo_evento ?? 'all');
+    const resultadosFiltro: string[] = Array.isArray(filters?.results) ? filters.results : [];
+    const minECC = Number(filters?.minECC ?? 1);
+    const maxECC = Number(filters?.maxECC ?? 5);
+    const dateStart = String(filters?.dateStart ?? '');
+    const dateEnd = String(filters?.dateEnd ?? '');
+    const nearParto = !!filters?.nearParto;
+
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
+    const hojeStr = getTodayStr();
+    const hoje = parseLocalDate(hojeStr) ?? new Date();
 
-    let query = supabase
-      .from('eventos_reprodutivos')
-      .select('*, animais(id, brinco)', { count: 'exact' });
-    query = applyScope(query, tenantId, fazendaId);
+    const parametros = await fetchParametrosPecuaria(tenantId);
+    const gestacaoDias = (raca?: string | null) =>
+      diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca);
 
-    const { data, count, error } = await withTimeout(
-      query.order('data_evento', { ascending: false }).range(from, to) as unknown as Promise<any>
-    );
-    if (error) {
-      throw error;
+    // ── Histórico completo para ciclo e KPIs ──────────────────────────────
+    const historicoBruto = await fetchAllRows<any>((a, b) => {
+      let q = supabase
+        .from('eventos_reprodutivos')
+        .select(
+          'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(brinco, raca)'
+        );
+      q = applyScope(q, tenantId, fazendaId);
+      return withTimeout(
+        q
+          .is('deleted_at', null)
+          .or('status.eq.completed,status.is.null')
+          .order('data_evento', { ascending: false })
+          .order('id')
+          .range(a, b) as unknown as Promise<any>
+      );
+    });
+    const historico = historicoBruto.map((e: any) => ({
+      ...e,
+      animais: Array.isArray(e.animais) ? e.animais[0] : e.animais,
+    }));
+    const analise = analisarCiclo(historico, gestacaoDias, hojeStr);
+
+    const enriquecer = (item: any) => {
+      const animal = Array.isArray(item.animais) ? item.animais[0] : item.animais;
+      const info = analise.porEvento.get(item.id);
+      return {
+        ...item,
+        animais: animal,
+        previsaoParto: info?.previsaoParto ?? null,
+        progressoGestacao: info?.progressoGestacao ?? 0,
+        diasGestacao: info?.diasGestacao ?? 0,
+        situacaoGestacao: info?.situacao ?? null,
+        dataDesfecho: info?.dataDesfecho ?? null,
+        atrasada: info?.atrasada ?? false,
+        concepcaoEstimada: info?.concepcaoEstimada ?? false,
+      };
+    };
+
+    // ── Linhas da tabela ───────────────────────────────────────────────────
+    let enrichedData: any[] = [];
+    let totalLinhas = 0;
+
+    if (visao === 'PARTOS') {
+      const termo = busca.toLowerCase();
+      const candidatas = analise.ativas
+        .filter((a) => !termo || (a.animais?.brinco || '').toLowerCase().includes(termo))
+        .filter((a) => !nearParto || (a.progressoGestacao > 80 && a.progressoGestacao < 100))
+        .sort((x, y) => {
+          const px = x.previsaoParto ? x.previsaoParto.getTime() : Number.MAX_SAFE_INTEGER;
+          const py = y.previsaoParto ? y.previsaoParto.getTime() : Number.MAX_SAFE_INTEGER;
+          return px - py; // mais próximas (e atrasadas) primeiro
+        });
+      totalLinhas = candidatas.length;
+      const ids = candidatas.slice(from, to + 1).map((a) => a.id);
+      if (ids.length > 0) {
+        const { data, error } = await withTimeout(
+          supabase
+            .from('eventos_reprodutivos')
+            .select('*, animais(id, brinco, raca)')
+            .in('id', ids) as unknown as Promise<any>
+        );
+        if (error) {throw error;}
+        const porId = new Map((data || []).map((r: any) => [r.id, r]));
+        enrichedData = ids
+          .map((id) => porId.get(id))
+          .filter(Boolean)
+          .map(enriquecer);
+      }
+    } else {
+      let query = supabase
+        .from('eventos_reprodutivos')
+        .select('*, animais!inner(id, brinco, raca)', { count: 'exact' })
+        .is('deleted_at', null);
+      query = applyScope(query, tenantId, fazendaId);
+      if (tipoFiltro !== 'all') {query = query.eq('tipo_evento', tipoFiltro);}
+      if (resultadosFiltro.length > 0) {query = query.in('resultado', resultadosFiltro);}
+      if (dateStart) {query = query.gte('data_evento', dateStart);}
+      if (dateEnd) {query = query.lte('data_evento', dateEnd);}
+      if ((minECC > 1 || maxECC < 5) && Number.isFinite(minECC) && Number.isFinite(maxECC)) {
+        query = query.or(`ecc.is.null,and(ecc.gte.${minECC},ecc.lte.${maxECC})`);
+      }
+      if (busca) {query = query.ilike('animais.brinco', `%${busca.replace(/[%,()]/g, '')}%`);}
+
+      const { data, count, error } = await withTimeout(
+        query
+          .order('data_evento', { ascending: false })
+          .order('created_at', { ascending: false })
+          .range(from, to) as unknown as Promise<any>
+      );
+      if (error) {throw error;}
+      enrichedData = (data || []).map(enriquecer);
+      totalLinhas = count || 0;
     }
 
-    const rawData = data || [];
-    const gestacaoMedia = 285; // dias de gestação bovina padrão
-
-    const enrichedData = rawData.map((item: any) => {
-      let previsaoParto = null;
-      let progressoGestacao = 0;
-      let diasGestacao = 0;
-
-      if (item.resultado === 'Prenha' && item.data_evento) {
-        const dataConcepcao = new Date(item.data_evento);
-        previsaoParto = new Date(dataConcepcao);
-        previsaoParto.setDate(previsaoParto.getDate() + gestacaoMedia);
-        const diffTime = Math.max(0, new Date().getTime() - dataConcepcao.getTime());
-        diasGestacao = Math.floor(diffTime / 86400000);
-        progressoGestacao = Math.min(100, (diasGestacao / gestacaoMedia) * 100);
-      }
-
-      const animal = Array.isArray(item.animais) ? item.animais[0] : item.animais;
-      return { ...item, previsaoParto, progressoGestacao, diasGestacao, animais: animal };
-    });
-
-    const _lastEventDate = rawData.length > 0 ? fmtDateBR(rawData[0].data_evento) : null;
-
-    // KPIs calculados dos dados reais
-    const prenhas = rawData.filter((r: any) => r.resultado === 'Prenha').length;
-    const totalEventos = count || rawData.length;
+    // ── KPIs sobre o histórico completo ────────────────────────────────────
+    const _lastEventDate = historico.length > 0 ? fmtDateBR(historico[0].data_evento) : null;
+    const totalPrenhas = analise.ativas.length;
+    const diagnosticadas = totalPrenhas + analise.vazias;
     const taxaPrenhez =
-      totalEventos > 0 ? `${((prenhas / totalEventos) * 100).toFixed(1)}%` : '---';
+      diagnosticadas > 0 ? `${((totalPrenhas / diagnosticadas) * 100).toFixed(1)}%` : '---';
 
-    // Partos previstos nos próximos 30 dias
-    const hoje = new Date();
-    const daqui30 = new Date();
+    const daqui30 = new Date(hoje.getTime());
     daqui30.setDate(daqui30.getDate() + 30);
-    const partosPrevistosProximo = enrichedData.filter(
-      (e: any) => e.previsaoParto && e.previsaoParto >= hoje && e.previsaoParto <= daqui30
+    const partosProx = analise.ativas.filter(
+      (a) => a.previsaoParto && a.previsaoParto >= hoje && a.previsaoParto <= daqui30
     ).length;
+    const atrasadas = analise.ativas.filter((a) => a.atrasada).length;
+    const iep = analise.intervaloEntrePartos;
 
     return {
       data: enrichedData,
@@ -1429,50 +1894,62 @@ export const reproducao: ReportHandler = async (tenantId, fazendaId, page = 1, p
       stats: [
         {
           label: 'Taxa de Prenhez',
-          subtitle: _lastEventDate
-            ? `Último evento em ${_lastEventDate}`
-            : `Apurada em ${todayBR()}`,
-          sparkline: buildSparkline(rawData, 'data_evento', null),
+          subtitle: 'Prenhas ÷ matrizes com diagnóstico (último toque)',
+          sparkline: buildSparkline(historico, 'data_evento', null),
           value: taxaPrenhez,
-          change: totalEventos > 0 ? `${prenhas} prenhas de ${totalEventos}` : 'Sem eventos',
-          trend: prenhas > 0 ? ('up' as const) : ('neutral' as const),
+          change:
+            diagnosticadas > 0
+              ? `${totalPrenhas} prenhas de ${diagnosticadas} diagnosticadas`
+              : 'Sem diagnósticos',
+          trend: totalPrenhas > 0 ? ('up' as const) : ('neutral' as const),
           icon: TrendingUp,
           color: 'hsl(var(--success))',
         },
         {
           label: 'Partos Previstos (30d)',
-          subtitle: 'Previsão: próximos 30 dias',
-          sparkline: buildSparkline(rawData, 'data_evento', null),
-          value: totalEventos > 0 ? String(partosPrevistosProximo) : '---',
-          change: partosPrevistosProximo > 0 ? 'Próximos 30 dias' : 'Nenhum previsto',
-          trend: 'neutral' as const,
+          subtitle: 'Gestações ativas com parto previsto nos próximos 30 dias',
+          sparkline: buildSparkline(historico, 'data_evento', null),
+          value: totalPrenhas > 0 || historico.length > 0 ? String(partosProx) : '---',
+          change:
+            atrasadas > 0
+              ? `${atrasadas} atrasada${atrasadas > 1 ? 's' : ''} (previsão vencida)`
+              : partosProx > 0
+                ? 'Próximos 30 dias'
+                : 'Nenhum previsto',
+          trend: atrasadas > 0 ? ('down' as const) : ('neutral' as const),
           icon: Calendar,
           color: 'hsl(var(--brand))',
         },
         {
           label: 'Total Prenhas',
           subtitle: _lastEventDate
-            ? `Base: evento de ${_lastEventDate}`
+            ? `Matrizes em gestação · último evento em ${_lastEventDate}`
             : `Inventário em ${todayBR()}`,
-          sparkline: buildSparkline(rawData, 'data_evento', null),
-          value: prenhas > 0 ? String(prenhas) : '---',
-          change: prenhas > 0 ? 'Em gestação' : 'Sem prenhas',
+          sparkline: buildSparkline(historico, 'data_evento', null),
+          value: totalPrenhas > 0 ? String(totalPrenhas) : '---',
+          change: totalPrenhas > 0 ? 'Em gestação' : 'Sem prenhas',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--warning))',
         },
         {
           label: 'Intervalo Entre Partos',
-          subtitle: 'Requer histórico de partos registrados',
-          sparkline: buildSparkline(rawData, 'data_evento', null),
-          value: '---',
-          change: 'Requer histórico de partos',
-          trend: 'neutral' as const,
+          subtitle: iep
+            ? `Média de ${iep.amostra} intervalo${iep.amostra > 1 ? 's' : ''} · meta ≈ 365 dias`
+            : 'Requer ao menos 2 partos da mesma matriz',
+          sparkline: buildSparkline(historico, 'data_evento', null),
+          value: iep ? `${iep.dias} d` : '---',
+          change: iep
+            ? iep.dias <= 395
+              ? 'Dentro da meta'
+              : 'Acima da meta'
+            : 'Requer histórico de partos',
+          trend: iep ? (iep.dias <= 395 ? ('up' as const) : ('down' as const)) : ('neutral' as const),
           icon: Scale,
           color: 'hsl(var(--brand))',
         },
       ],
-      totalCount: count || 0,
+      totalCount: totalLinhas,
     };
   } catch (error) {
     console.error('[Reproducao] Error:', error);
@@ -1483,7 +1960,25 @@ export const reproducao: ReportHandler = async (tenantId, fazendaId, page = 1, p
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Gestão de Pesagens
 // ─────────────────────────────────────────────────────────────
-export const pesagens: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20) => {
+/** Filtros aceitos pela listagem de pesagens (aplicados NO SERVIDOR, antes da paginação). */
+export interface PesagensFilters {
+  search?: string;
+  loteId?: string;
+  minWeight?: number;
+  maxWeight?: number;
+  dateStart?: string;
+  dateEnd?: string;
+  /** Somente animais cuja ÚLTIMA pesagem foi há pelo menos N dias. */
+  daysSinceLastWeighing?: number;
+}
+
+export const pesagens: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  page = 1,
+  pageSize = 20,
+  filters: PesagensFilters = {}
+) => {
   const columns = [
     {
       header: 'Brinco',
@@ -1494,14 +1989,16 @@ export const pesagens: ReportHandler = async (tenantId, fazendaId, page = 1, pag
       accessor: (row: any) => (row.peso ? `${Number(row.peso).toFixed(1)} kg` : '---'),
     },
     {
-      header: 'GMD Calculado',
+      header: 'GMD (vs. pesagem anterior)',
       accessor: (row: any) =>
         row.gmd !== null && row.gmd !== undefined ? `${Number(row.gmd).toFixed(3)} kg/dia` : '---',
     },
     {
       header: 'Data da Pesagem',
       accessor: (row: any) =>
-        row.data_pesagem ? new Date(row.data_pesagem).toLocaleDateString('pt-BR') : '---',
+        row.data_pesagem
+          ? (parseLocalDate(row.data_pesagem) ?? new Date(row.data_pesagem)).toLocaleDateString('pt-BR')
+          : '---',
     },
   ];
 
@@ -1509,15 +2006,38 @@ export const pesagens: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
+    const f: PesagensFilters = filters || {};
+    const search = (f.search || '').replace(/[%,()*\\]/g, '').trim();
+    const loteId = f.loteId && f.loteId !== 'all' ? f.loteId : '';
+    const daysSince = Number(f.daysSinceLastWeighing) || 0;
+    // Filtros que dependem do animal exigem INNER JOIN (senão o PostgREST só "esconde" o embed)
+    const needsAnimalFilter = !!(search || loteId || daysSince > 0);
+    const selectStr = `*, animais${needsAnimalFilter ? '!inner' : ''}(id, brinco, lote_id, raca, sexo, categoria, data_ultima_pesagem)`;
+
+    let listQuery: any = applyScope(
+      supabase.from('pesagens').select(selectStr, { count: 'exact' }) as any,
+      tenantId,
+      fazendaId
+    );
+    if (search) listQuery = listQuery.ilike('animais.brinco', `%${search}%`);
+    if (loteId) listQuery = listQuery.eq('animais.lote_id', loteId);
+    if (Number(f.minWeight) > 0) listQuery = listQuery.gte('peso', Number(f.minWeight));
+    if (Number(f.maxWeight) > 0 && Number(f.maxWeight) < 1000) {
+      listQuery = listQuery.lte('peso', Number(f.maxWeight));
+    }
+    if (f.dateStart) listQuery = listQuery.gte('data_pesagem', f.dateStart);
+    if (f.dateEnd) listQuery = listQuery.lte('data_pesagem', f.dateEnd);
+    if (daysSince > 0) {
+      const cutoff = new Date(Date.now() - daysSince * 86400000);
+      const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, '0')}-${String(cutoff.getDate()).padStart(2, '0')}`;
+      listQuery = listQuery.lte('animais.data_ultima_pesagem', cutoffStr);
+    }
 
     const [pesagensRes, gmdRes, weightRes] = await Promise.all([
       withTimeout(
-        applyScope(
-          supabase.from('pesagens').select('*, animais(id, brinco, lote_id)', { count: 'exact' }),
-          tenantId,
-          fazendaId
-        )
+        listQuery
           .order('data_pesagem', { ascending: false })
+          .order('created_at', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       ),
       withTimeout(
@@ -1542,29 +2062,58 @@ export const pesagens: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     const gmdGlobal = Number(gmdRes.data || 0);
     const pesoTotal = Number(weightRes.data || 0);
 
-    // GMD por pesagem: diferença em relação à pesagem anterior do mesmo animal
-    const enrichedData = data.map((curr: any, idx: number) => {
-      const prev = data.slice(idx + 1).find((w: any) => w.animal_id === curr.animal_id);
-      let gmd: number | null = null;
-      if (prev) {
-        const days =
-          (new Date(curr.data_pesagem).getTime() - new Date(prev.data_pesagem).getTime()) /
-          86400000;
-        if (days > 0) {
-          gmd = (Number(curr.peso) - Number(prev.peso)) / days;
-        }
-      }
+    // GMD por pesagem = (peso − peso anterior) / dias, onde "anterior" é a pesagem
+    // imediatamente anterior DO MESMO ANIMAL — buscada no banco inteiro (não só nas
+    // linhas da página, senão quase tudo virava "—"). Mesmo dia => sem GMD.
+    const pageAnimalIds = [
+      ...new Set(data.map((r: any) => r.animal_id).filter(Boolean)),
+    ] as string[];
+    let history: any[] = [];
+    if (pageAnimalIds.length > 0) {
+      const newest = data.reduce(
+        (max: string, r: any) => (r.data_pesagem > max ? r.data_pesagem : max),
+        data[0].data_pesagem
+      );
+      const { data: hist } = await supabase
+        .from('pesagens')
+        .select('animal_id, peso, data_pesagem, created_at')
+        .eq('tenant_id', tenantId)
+        .in('animal_id', pageAnimalIds)
+        .lte('data_pesagem', newest)
+        .order('data_pesagem', { ascending: false })
+        .limit(1000);
+      history = hist || [];
+    }
+
+    const enrichedData = data.map((curr: any) => {
+      // history está em ordem decrescente: o 1º com data estritamente menor é o anterior
+      const prev = history.find(
+        (w: any) => w.animal_id === curr.animal_id && w.data_pesagem < curr.data_pesagem
+      );
+      const gmd = prev
+        ? computeGmd(Number(curr.peso), curr.data_pesagem, Number(prev.peso), prev.data_pesagem)
+        : null;
       const animal = Array.isArray(curr.animais) ? curr.animais[0] : curr.animais;
-      return { ...curr, gmd, animais: animal };
+      return {
+        ...curr,
+        gmd,
+        peso_anterior: prev ? Number(prev.peso) : null,
+        data_anterior: prev ? prev.data_pesagem : null,
+        animais: animal,
+      };
     });
 
     const _lastPesagemDate = data.length > 0 ? fmtDateBR(data[0].data_pesagem) : null;
 
-    // Peso médio dos dados da página atual
-    const pesoMedioPagina =
-      data.length > 0
-        ? data.reduce((a: number, p: any) => a + Number(p.peso || 0), 0) / data.length
-        : 0;
+    // Peso médio POR ANIMAL ATIVO do rebanho (mesma base do "Peso Total Rebanho":
+    // soma do último peso de cada animal ATIVO ÷ nº de animais ativos).
+    const { count: animaisAtivosCount } = await applyScope(
+      supabase.from('animais').select('id', { count: 'exact', head: true }) as any,
+      tenantId,
+      fazendaId
+    ).eq('status', 'ATIVO');
+    const animaisAtivos = animaisAtivosCount || 0;
+    const pesoMedioRebanho = animaisAtivos > 0 ? pesoTotal / animaisAtivos : 0;
 
     return {
       data: enrichedData,
@@ -1584,13 +2133,13 @@ export const pesagens: ReportHandler = async (tenantId, fazendaId, page = 1, pag
           color: 'hsl(var(--brand))',
         },
         {
-          label: 'GMD Médio Global',
+          label: 'GMD Médio (30 dias)',
           subtitle: _lastPesagemDate
-            ? `Base: pesagem de ${_lastPesagemDate}`
+            ? `Pesagens dos últimos 30 dias · última em ${_lastPesagemDate}`
             : 'Sem base de cálculo',
           sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
           value: gmdGlobal > 0 ? `${gmdGlobal.toFixed(3)} kg/dia` : '---',
-          change: gmdGlobal > 0 ? 'Rebanho completo' : 'Sem base de cálculo',
+          change: gmdGlobal > 0 ? 'Média dos intervalos no rebanho' : 'Sem base de cálculo',
           trend: gmdGlobal > 0 ? ('up' as const) : ('neutral' as const),
           icon: TrendingUp,
           color: 'hsl(var(--success))',
@@ -1608,13 +2157,11 @@ export const pesagens: ReportHandler = async (tenantId, fazendaId, page = 1, pag
           color: 'hsl(var(--brand))',
         },
         {
-          label: 'Peso Médio (Página)',
-          subtitle: _lastPesagemDate
-            ? `Última pesagem: ${_lastPesagemDate}`
-            : `Média em ${todayBR()}`,
+          label: 'Peso Médio por Animal',
+          subtitle: 'Último peso de cada animal ativo',
           sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
-          value: pesoMedioPagina > 0 ? `${pesoMedioPagina.toFixed(1)} kg` : '---',
-          change: pesoMedioPagina > 0 ? `${data.length} registros exibidos` : 'Sem dados',
+          value: pesoMedioRebanho > 0 ? `${pesoMedioRebanho.toFixed(1)} kg` : '---',
+          change: animaisAtivos > 0 ? `${animaisAtivos} animais ativos` : 'Sem dados',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--warning))',
@@ -1623,7 +2170,9 @@ export const pesagens: ReportHandler = async (tenantId, fazendaId, page = 1, pag
       totalCount: pesagensRes.count || 0,
     };
   } catch (error: any) {
-    console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // Antes o erro era engolido e a tela mostrava "Nenhuma pesagem registrada",
+    // escondendo falhas reais. Agora propaga para a UI exibir erro + "tentar de novo".
+    console.error('[pesagens] Erro ao carregar:', error);
+    throw error;
   }
 };

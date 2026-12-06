@@ -44,6 +44,7 @@ import {
   PASTURE_STATUS,
   CARENCIA_QUIMICA_DIAS,
   CARENCIA_ATENCAO_DIAS,
+  CAPACIDADE_UA_HA_PADRAO,
 } from '../../constants/livestock';
 
 // ---------------------------------------------------------------------------
@@ -71,15 +72,17 @@ export const PastureForm: React.FC<PastureFormProps> = ({
   const INITIAL_FORM = {
     nome: '',
     area: '',
-    capacidade_ua: '2.5',
+    capacidade_ua: String(CAPACIDADE_UA_HA_PADRAO),
     tipo_capim: '',
-    status: PASTURE_STATUS.GRAZING,
+    status: PASTURE_STATUS.GRAZING as string,
     data_ultima_fertilizacao: '',
     topografia: 'Plano',
     tipo_solo: 'Latossolo',
     agua: 'Natural (Rios/Nascentes)',
     observacoes: '',
-    fazenda_id: '',
+    // A fazenda ativa já vem selecionada: faz parte do estado inicial, senão só
+    // abrir o formulário já contaria como "rascunho" digitado.
+    fazenda_id: activeFarmId || '',
     estado_cerca: 'Bom',
     sombreamento: 'Natural (Árvores)',
     plantas_daninhas: 'Baixa Infestação',
@@ -137,7 +140,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     setFormData({
       nome: initialData.nome || '',
       area: initialData.area ? initialData.area.toString().replace(/[^\d.-]/g, '') : '',
-      capacidade_ua: initialData.capacidade_ua?.toString() || '2.5',
+      capacidade_ua: initialData.capacidade_ua?.toString() || String(CAPACIDADE_UA_HA_PADRAO),
       tipo_capim: initialData.tipo_capim || '',
       status: initialData.status || PASTURE_STATUS.GRAZING,
       data_ultima_fertilizacao: initialData.data_ultima_fertilizacao || '',
@@ -223,7 +226,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     const pastureSchema = z.object({
       nome: z.string().min(3, "O nome do pasto é obrigatório e deve ter no mínimo 3 letras"),
       area: z.coerce.number().min(0.01, "A área do pasto deve ser maior que zero"),
-      capacidade_ua: z.coerce.number().min(0, "A capacidade em UA não pode ser negativa"),
+      capacidade_ua: z.coerce.number().min(0.1, "A capacidade deve ser de pelo menos 0,1 UA/ha"),
     });
 
     try {
@@ -239,9 +242,21 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       }
     }
 
+    // O que aparece na tela é o que grava: o descanso calculado vale quando o
+    // campo foi deixado em branco, e campos de outro sistema de pastejo não vazam.
+    const payload = {
+      ...formData,
+      dias_descanso: isRotacionado
+        ? formData.dias_descanso || (periodoDescansoCalculado?.toString() ?? '')
+        : '',
+      num_piquetes: isRotacionado ? formData.num_piquetes : '',
+      dias_ocupacao: isRotacionado ? formData.dias_ocupacao : '',
+      data_diferimento: isDiferido ? formData.data_diferimento : '',
+    };
+
     setLoading(true);
     try {
-      await onSubmit(formData);
+      await onSubmit(payload);
       clearDraft();
     } finally {
       setLoading(false);
@@ -350,7 +365,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               type="number"
               step="0.1"
               min="0.1"
-              placeholder="2.5"
+              placeholder="1.0"
               value={formData.capacidade_ua}
               onChange={(e) => setFormData({ ...formData, capacidade_ua: e.target.value })}
               required

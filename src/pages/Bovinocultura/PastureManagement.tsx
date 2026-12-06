@@ -42,8 +42,11 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { normalizePastureStatus, PASTURE_STATUS, ANIMAL_STATUS_ATIVO, CARENCIA_QUIMICA_DIAS } from '../../constants/livestock';
+import { normalizePastureStatus, PASTURE_STATUS, PASTURE_STATUS_LABEL, ANIMAL_STATUS_ATIVO, CARENCIA_QUIMICA_DIAS, CAPACIDADE_UA_HA_PADRAO, capacidadeTotalUA } from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
+
+const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
+const PASTURES_PAGE_SIZE = 12;
 
 // ─── Helper: display unificado de status (usa enum — sem strings hardcoded) ───
 function getPastureDisplay(
@@ -71,9 +74,9 @@ const PastureManagement: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [page, setPage] = useState(1);
-  const pageSize = 12;
+  const pageSize = PASTURES_PAGE_SIZE;
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'all' | 'resting' | 'occupied') || 'all';
+  const activeTab = (searchParams.get('tab') as 'all' | 'resting' | 'occupied' | 'renovation') || 'all';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -268,6 +271,7 @@ const PastureManagement: React.FC = () => {
       .eq('pasto_id', pasture.id)
       .eq('status', 'em_andamento')
       .order('created_at', { ascending: false, foreignTable: 'reforma_etapas' })
+      .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
 
@@ -277,14 +281,21 @@ const PastureManagement: React.FC = () => {
 
   const deletePastureMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('pastos').update({ status: 'INATIVO' }).eq('id', id).eq('tenant_id', activeTenantId);
+      // Exclusão lógica: o histórico (movimentações, reformas, auditoria) continua
+      // apontando para o pasto. A coluna de status tem CHECK e não aceita "INATIVO".
+      const { error } = await supabase
+        .from('pastos')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Pasto inativado para manter histórico.');
+      refresh();
+      toast.success('✅ Pasto excluído. O histórico foi mantido.');
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao excluir pasto: ${err.message}`);
@@ -304,7 +315,7 @@ const PastureManagement: React.FC = () => {
 
     if (count && count > 0) {
       toast.error(
-        `Impossível excluir "${pasture.nome}": ${count} animal(is) ainda alocado(s). Remaneie-os primeiro.`,
+        `Impossível excluir "${pasture.nome}": ${count} ${count === 1 ? 'animal ainda alocado' : 'animais ainda alocados'}. Remaneje-${count === 1 ? 'o' : 'os'} primeiro.`,
         { duration: 5000 }
       );
       return;
@@ -315,8 +326,8 @@ const PastureManagement: React.FC = () => {
 
     const isConfirmed = await confirm({
       title: `Excluir "${pasture.nome}"?`,
-      description: `Esta ação removerá permanentemente o pasto "${pasture.nome}" (${area} ha | ${pasture.tipo_capim || 'capim não informado'}). Essa operação não pode ser desfeita.`,
-      confirmText: 'Excluir permanentemente',
+      description: `O pasto "${pasture.nome}" (${area} ha | ${pasture.tipo_capim || 'capim não informado'}) deixará de aparecer nas listas e nos cálculos. O histórico de movimentações e manejos é mantido para auditoria.`,
+      confirmText: 'Excluir pasto',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
@@ -357,7 +368,7 @@ const PastureManagement: React.FC = () => {
     const payload = {
       nome: data.nome,
       area: parseFloat(data.area) || 0,
-      capacidade_ua: parseFloat(data.capacidade_ua) || 2.5,
+      capacidade_ua: parseFloat(data.capacidade_ua) || CAPACIDADE_UA_HA_PADRAO,
       tipo_capim: data.tipo_capim,
       status: data.status || PASTURE_STATUS.GRAZING,
       sistema_pastejo: data.sistema_pastejo || 'Contínuo',
@@ -412,65 +423,16 @@ const PastureManagement: React.FC = () => {
     saveRenovationMutation.mutate(data);
   };
 
-  const vazioSanitarioMutation = useMutation({
-    mutationFn: async (pastureId: string) => {
-      const { error } = await supabase
-        .from('pastos')
-        .update({
-          status: 'resting',
-          lotacao: '0.00 UA',
-        })
-        .eq('id', pastureId);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Vazio sanitário iniciado!');
-    },
-    onError: (err: any) => {
-      toast.error(`❌ Erro ao iniciar vazio sanitário: ${err.message}`);
-      refresh();
-    },
-  });
-
-  const handleVazioSanitario = async (pasture: any) => {
-    // P0: verificar se há animais alocados — Vazio Sanitário requer pasto vazio
-    const { count } = await supabase
-      .from('animais')
-      .select('*', { count: 'exact', head: true })
-      .eq('pasto_id', pasture.id)
-      .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
-
-    if (count && count > 0) {
-      toast.error(
-        `"${pasture.nome}" ainda possui ${count} animal(is) alocado(s). Remaneie-os usando o botão REMANEJAR antes de iniciar o Vazio Sanitário.`,
-        { duration: 6000 }
-      );
-      return;
-    }
-
-    const isConfirmed = await confirm({
-      title: `Iniciar Vazio Sanitário em "${pasture.nome}"?`,
-      description: `O pasto será colocado em período de Descanso/Vazio Sanitário. Nenhum animal poderá ser alocado durante o período. Confirma?`,
-      confirmText: 'Iniciar Vazio Sanitário',
-      cancelText: 'Cancelar',
-      variant: 'warning',
-    });
-    if (!isConfirmed) {return;}
-
-    vazioSanitarioMutation.mutate(pasture.id);
-  };
-
+  // Traz todos os pastos da fazenda de uma vez: abas, busca, filtros avançados,
+  // paginação e exportação precisam enxergar o conjunto inteiro (antes só
+  // operavam sobre a página de 12 itens que o servidor devolvia).
   const {
-    data: fetchedPastures = [],
+    data: fetchedPastures = [] as any[],
     stats,
     loading,
     error,
-    totalCount,
     refresh,
-  } = useReportData('pastagens', { page, pageSize });
+  } = useReportData('pastagens', { page: 1, pageSize: PASTURES_FETCH_LIMIT });
 
   const filteredPastures = fetchedPastures.filter((p) => {
     const matchesSearch = p.nome?.toLowerCase().includes(searchTerm.toLowerCase());
@@ -546,7 +508,22 @@ const PastureManagement: React.FC = () => {
     );
   });
 
+  // Paginação local sobre o resultado já filtrado (lista e grade usam a mesma)
+  const filteredCount = filteredPastures.length;
+  const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedPastures = filteredPastures.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  // Voltar à 1ª página quando busca/aba/filtros mudam (senão pode cair numa página vazia)
+  useEffect(() => {
+    setPage(1);
+  }, [searchTerm, activeTab, filterValues]);
+
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+    // Exporta TODOS os pastos do filtro atual (não só a página visível)
     const exportData = filteredPastures.map((p) => {
       const area = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
       const uas = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, '')) || 0;
@@ -559,10 +536,12 @@ const PastureManagement: React.FC = () => {
         'Nome do Pasto': p.nome,
         'Área (ha)': area,
         'Forrageira': p.tipo_capim || 'Não informado',
-        'Status': normalizePastureStatus(p.status || ''),
+        'Status': PASTURE_STATUS_LABEL[normalizePastureStatus(p.status || '')],
         'Sistema de Pastejo': p.sistema_pastejo || 'Não informado',
         'Lotação (UA)': uas,
-        'Capacidade (UA)': p.capacidade_ua || 'Não configurado',
+        'Cabeças alocadas': p.cabecas_alocadas ?? 0,
+        'Capacidade (UA/ha)': p.capacidade_ua || 'Não configurado',
+        'Capacidade total (UA)': Number(capacidadeTotalUA(area, p.capacidade_ua).toFixed(2)),
         'Pressão (UA/ha)': density,
         'Tipo de Solo': p.tipo_solo || 'Não informado',
         'Topografia': p.topografia || 'Não informado',
@@ -730,9 +709,10 @@ const PastureManagement: React.FC = () => {
       accessor: (item: any) => {
         const uasNum = parseFloat((item.lotacao || '').toString().replace(/[^\d.-]/g, ''));
         const uas = isNaN(uasNum) ? 0 : uasNum;
-        // P0: usa capacidade_ua total (não multiplica por área)
+        // capacidade_ua é UA/ha (mesma semântica do form de cadastro e do KPI
+        // agregado "Capacidade Suporte") — precisa multiplicar pela área.
         const area = parseFloat((item.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
-        const maxUa = item.capacidade_ua > 0 ? item.capacidade_ua : area * 2.5;
+        const maxUa = capacidadeTotalUA(area, item.capacidade_ua);
         const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
         const { badgeText, statusPill } = getPastureDisplay(item.status || '', occupancyPercent);
 
@@ -910,12 +890,12 @@ const PastureManagement: React.FC = () => {
                 />
               )
             }
-            data={filteredPastures}
+            data={pagedPastures}
             columns={tableColumns}
             loading={loading}
             hideHeader={true}
-            totalCount={totalCount}
-            currentPage={page}
+            totalCount={filteredCount}
+            currentPage={currentPage}
             onPageChange={setPage}
             itemsPerPage={pageSize}
             actions={(item) => (
@@ -1038,15 +1018,16 @@ const PastureManagement: React.FC = () => {
                 )}
               </div>
             ) : (
-              filteredPastures.map((p) => {
+              pagedPastures.map((p) => {
                 const uasNum = parseFloat((p.lotacao || '').toString().replace(/[^\d.-]/g, ''));
                 const uas = isNaN(uasNum) ? 0 : uasNum;
 
                 const areaNum = parseFloat((p.area || '').toString().replace(/[^\d.-]/g, ''));
                 const area = isNaN(areaNum) ? 0 : areaNum;
 
-                // P0: capacidade_ua é o total de UA do pasto (não multiplica por área)
-                const maxUa = p.capacidade_ua > 0 ? p.capacidade_ua : area * 2.5;
+                // capacidade_ua é UA/ha — precisa multiplicar pela área (ver
+                // comentário na coluna "Status Pastejo" acima).
+                const maxUa = capacidadeTotalUA(area, p.capacidade_ua);
                 const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
 
                 // P2: carência química
@@ -1180,7 +1161,7 @@ const PastureManagement: React.FC = () => {
                         <div className="meta-item">
                           <Activity size={12} />
                           <span className="card-farm-meta">
-                            {isGlobalMode ? 'Multi-Fazenda' : activeFarm?.name || 'Fazenda 01'}
+                            {p.fazenda_nome || activeFarm?.name || 'Sem fazenda'}
                           </span>
                         </div>
                       </div>
@@ -1192,6 +1173,41 @@ const PastureManagement: React.FC = () => {
             <button className="add-pasture-card-premium" onClick={handleOpenCreate}>
               <Plus size={32} />
               <span>NOVO PASTO</span>
+            </button>
+          </div>
+        )}
+
+        {viewMode === 'grid' && totalPages > 1 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '16px',
+              padding: '16px 0 4px',
+              fontSize: '12px',
+              fontWeight: 600,
+              color: 'hsl(var(--text-muted))',
+            }}
+          >
+            <button
+              type="button"
+              className="glass-btn secondary"
+              disabled={currentPage === 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              Anterior
+            </button>
+            <span>
+              Página <b>{currentPage}</b> de <b>{totalPages}</b> · {filteredCount} pastos
+            </span>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              disabled={currentPage === totalPages}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Próxima
             </button>
           </div>
         )}

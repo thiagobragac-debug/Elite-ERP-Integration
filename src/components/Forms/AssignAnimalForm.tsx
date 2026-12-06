@@ -1045,7 +1045,7 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
                         Exige RFID
                       </div>
                     )}
-                    {!isLoteMode && (dest.status === 'resting' || dest.status === 'renovation') && (
+                    {!isLoteMode && (dest.status === 'resting' || dest.status === 'em_reforma' || dest.status === 'renovation') && (
                       <div
                         style={{
                           display: 'flex',

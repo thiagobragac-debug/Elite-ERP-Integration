@@ -58,6 +58,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
 
   // Master Reforma State
   const [reforma, setReforma] = usePersistentState('PastureRenovationForm_reforma', {
+    id: '', // vazio = reforma nova; preenchido = continua a reforma em andamento
     objetivo: 'Reforma Total',
     data_inicio: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
       .toISOString()
@@ -99,6 +100,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   useEffect(() => {
     if (initialData) {
       setReforma({
+        id: initialData.id || '',
         objetivo: initialData.objetivo || 'Reforma Total',
         data_inicio:
           initialData.data_inicio ||
@@ -116,6 +118,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
       }
     } else {
       setReforma({
+        id: '',
         objetivo: 'Reforma Total',
         data_inicio: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
           .toISOString()
@@ -440,7 +443,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                   onChange={(e) => setReforma({ ...reforma, status: e.target.value })}
                 >
                   <option value="em_andamento">Continuar em Reforma</option>
-                  <option value="concluida">Concluir e Liberar Pasto (Pastejo)</option>
+                  <option value="concluida">Concluir Reforma (pasto passa para Descanso)</option>
                 </select>
               </div>
             )}

@@ -58,7 +58,7 @@ export const AssignConfirmModal: React.FC<AssignConfirmModalProps> = ({
   const formattedDate = new Date(`${date}T12:00:00`).toLocaleDateString('pt-BR');
 
   const animalCountLabel = isPasto && selectedUa != null
-    ? `${selectedCount} animais (${selectedUa.toFixed(1)} UA)`
+    ? `${selectedCount} ${selectedCount === 1 ? 'animal' : 'animais'} (${selectedUa.toFixed(1)} UA)`
     : `${selectedCount} ${selectedCount === 1 ? 'animal' : 'animais'}`;
 
   return createPortal(
