@@ -121,6 +121,8 @@ function getPastureDisplay(
 const PastureManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
+  // Criar, associar, remanejar, manejar e reformar mudam dados: exigem permissão de escrita (o servidor também confere).
+  const podeEditar = can('bovinocultura', 'edit');
   const { activeTenantId, activeFarmId, canCreate, insertPayload, activeFarm, isGlobalMode } =
     useFarmFilter();
   const queryClient = useQueryClient();
@@ -860,18 +862,22 @@ const PastureManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary" onClick={() => setIsAssignOpen(true)}>
-            <UserPlus size={18} />
-            ASSOCIAR ANIMAIS
-          </button>
-          <button className="glass-btn secondary" onClick={() => setIsRelocateOpen(true)}>
-            <RefreshCw size={18} />
-            REMANEJAR
-          </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            Novo Pasto
-          </button>
+          {podeEditar && (
+            <>
+              <button className="glass-btn secondary" onClick={() => setIsAssignOpen(true)}>
+                <UserPlus size={18} />
+                ASSOCIAR ANIMAIS
+              </button>
+              <button className="glass-btn secondary" onClick={() => setIsRelocateOpen(true)}>
+                <RefreshCw size={18} />
+                REMANEJAR
+              </button>
+              <button className="primary-btn" onClick={handleOpenCreate}>
+                <Plus size={18} />
+                Novo Pasto
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -1019,20 +1025,24 @@ const PastureManagement: React.FC = () => {
             itemsPerPage={pageSize}
             actions={(item) => (
               <div className="modern-actions">
-                <button
-                  className="action-dot info"
-                  title="Manejo / Rotação"
-                  onClick={() => handleOpenManejo(item)}
-                >
-                  <Maximize2 size={18} />
-                </button>
-                <button
-                  className="action-dot warning"
-                  title="Reforma Agronômica"
-                  onClick={() => handleOpenRenovation(item)}
-                >
-                  <Sprout size={18} />
-                </button>
+                {podeEditar && (
+                  <>
+                    <button
+                      className="action-dot info"
+                      title="Manejo / Rotação"
+                      onClick={() => handleOpenManejo(item)}
+                    >
+                      <Maximize2 size={18} />
+                    </button>
+                    <button
+                      className="action-dot warning"
+                      title="Reforma Agronômica"
+                      onClick={() => handleOpenRenovation(item)}
+                    >
+                      <Sprout size={18} />
+                    </button>
+                  </>
+                )}
                 <button
                   className="action-dot success"
                   title="Histórico"
@@ -1119,7 +1129,7 @@ const PastureManagement: React.FC = () => {
                     ? 'Não há áreas de pastagem registradas nesta unidade.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {fetchedPastures.length === 0 && (
+                {fetchedPastures.length === 0 && podeEditar && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1165,20 +1175,24 @@ const PastureManagement: React.FC = () => {
                         <Trees size={28} />
                       </div>
                       <div className="card-bottom-actions">
-                        <button
-                          className="action-icon-btn info"
-                          title="Manejo / Rotação"
-                          onClick={() => handleOpenManejo(p)}
-                        >
-                          <Maximize2 size={14} />
-                        </button>
-                        <button
-                          className="action-icon-btn warning"
-                          title="Reforma Agronômica"
-                          onClick={() => handleOpenRenovation(p)}
-                        >
-                          <Sprout size={14} />
-                        </button>
+                        {podeEditar && (
+                          <>
+                            <button
+                              className="action-icon-btn info"
+                              title="Manejo / Rotação"
+                              onClick={() => handleOpenManejo(p)}
+                            >
+                              <Maximize2 size={14} />
+                            </button>
+                            <button
+                              className="action-icon-btn warning"
+                              title="Reforma Agronômica"
+                              onClick={() => handleOpenRenovation(p)}
+                            >
+                              <Sprout size={14} />
+                            </button>
+                          </>
+                        )}
                         <button
                           className="action-icon-btn success"
                           title="Histórico"
@@ -1335,10 +1349,12 @@ const PastureManagement: React.FC = () => {
                 );
               })
             )}
-            <button className="add-pasture-card-premium" onClick={handleOpenCreate}>
-              <Plus size={32} />
-              <span>NOVO PASTO</span>
-            </button>
+            {podeEditar && (
+              <button className="add-pasture-card-premium" onClick={handleOpenCreate}>
+                <Plus size={32} />
+                <span>NOVO PASTO</span>
+              </button>
+            )}
           </div>
         )}
 
