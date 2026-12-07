@@ -20,6 +20,7 @@ import {
   LayoutGrid,
   List as ListIcon,
   Truck,
+  Calendar,
 } from 'lucide-react';
 import { calculateIdadeMeses, calculateAnimalCategory } from '../../utils/animalUtils';
 
@@ -118,7 +119,14 @@ export const AnimalManagement: React.FC = () => {
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
     if (!activeTenantId || isModalOpen) {return;}
-    if (hasDraftForFullKey(`draft_animal_${activeTenantId}_new`)) {setIsModalOpen(true);}
+    if (!hasDraftForFullKey(`draft_animal_${activeTenantId}_new`)) {return;}
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) {setIsModalOpen(true);}
+    });
+    return () => {
+      cancelled = true;
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
@@ -130,11 +138,14 @@ export const AnimalManagement: React.FC = () => {
     status: activeTab !== 'TODOS' ? activeTab : (filterValues.status !== 'all' ? filterValues.status : 'all'),
   }), [filterValues, debouncedSearchTerm, activeTab]);
 
-  // Reset page when any filter changes (prevents stale pagination)
-  useEffect(() => {
+  // Reset page when any filter changes (prevents stale pagination).
+  // Ajuste de estado durante a renderização (padrão do React): evita buscar com a página antiga.
+  const filterKey = `${debouncedSearchTerm}|${activeTab}|${JSON.stringify(filterValues)}`;
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (prevFilterKey !== filterKey) {
+    setPrevFilterKey(filterKey);
     setPage(1);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearchTerm, activeTab, JSON.stringify(filterValues)]);
+  }
 
   const {
     data: _rawAnimals = [],
@@ -149,18 +160,6 @@ export const AnimalManagement: React.FC = () => {
   const stats = _rawStats as unknown[];
 
   const [searchParams] = useSearchParams();
-
-  // Deep Linking: Abre o animal automaticamente se vier com ?id=
-  useEffect(() => {
-    const id = searchParams.get('id');
-    if (id && animals?.length > 0) {
-      const animal = animals.find((a) => a.id === id);
-      if (animal) {
-        handleOpenEdit(animal);
-        window.history.replaceState({}, '', window.location.pathname);
-      }
-    }
-  }, [searchParams, animals]);
 
   const { tenant } = useTenantCore();
   const animalsLimit = tenant?.plan_details?.animals_limit || 999999;
@@ -185,6 +184,23 @@ export const AnimalManagement: React.FC = () => {
     setFormActionId(Date.now());
     setIsModalOpen(true);
   };
+
+  // Deep Linking: Abre o animal automaticamente se vier com ?id=
+  useEffect(() => {
+    const id = searchParams.get('id');
+    if (!id || !(animals?.length > 0)) {return;}
+    const animal = animals.find((a) => a.id === id);
+    if (!animal) {return;}
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) {return;}
+      handleOpenEdit(animal);
+      window.history.replaceState({}, '', window.location.pathname);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, animals]);
 
   const saveAnimalMutation = useMutation({
     mutationFn: async (payload: any) => {

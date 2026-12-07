@@ -55,6 +55,19 @@
     padding: 14px;
   }
 
+  /* ── Cartões de animais: o rodapé tem 4 itens em linha; no celular encolhem com reticências ── */
+  .layout .card-footer-meta,
+  .layout .card-footer-meta > .meta-item {
+    min-width: 0;
+  }
+
+  .layout .card-footer-meta > .meta-item > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* ── Abas, busca e filtros ─────────────────────────────── */
   .layout .tauze-controls-row {
     flex-direction: column;
