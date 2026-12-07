@@ -402,6 +402,9 @@ export const AnimalManagement: React.FC = () => {
         msg =
           'Permissão negada. O sistema tentou salvar mas o banco de dados rejeitou. (A fazenda selecionada pertence ao seu tenant?)';
       }
+      if (msg?.includes('ux_animais_tenant_rfid')) {
+        msg = 'Já existe outro animal com este brinco eletrônico (RFID). Confira o número do chip.';
+      }
       toast.error(`Erro ao salvar animal: ${msg}`);
     },
   });

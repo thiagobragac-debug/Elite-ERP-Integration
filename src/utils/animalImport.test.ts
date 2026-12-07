@@ -348,3 +348,31 @@ describe('lerPlanilha (XLSX real)', () => {
     await expect(lerPlanilha(new File(['x'], 'rebanho.pdf'))).rejects.toThrow(/Formato não suportado/);
   });
 });
+
+describe('validarPlanilha — RFID (SISBOV fase 1)', () => {
+  const H = ['brinco', 'brinco_eletronico', 'sexo', 'raca'];
+  const rodar = (...linhas: string[][]) => validarPlanilha([H, ...linhas], ctx);
+
+  it('aceita 15 dígitos (mesmo formatado) e grava só os dígitos', () => {
+    const r = rodar(['1', '076 123456789012', 'M', 'Nelore']);
+    expect(r.linhas[0].erros).toEqual([]);
+    expect(r.linhas[0].payload?.brinco_eletronico).toBe('076123456789012');
+  });
+
+  it('só o prefixo 076 equivale a sem RFID', () => {
+    const r = rodar(['1', '076', 'M', 'Nelore']);
+    expect(r.linhas[0].erros).toEqual([]);
+    expect(r.linhas[0].payload?.brinco_eletronico).toBeNull();
+  });
+
+  it('recusa RFID parcial', () => {
+    const r = rodar(['1', '076123', 'M', 'Nelore']);
+    expect(r.linhas[0].erros.join(' ')).toMatch(/15 dígitos/);
+  });
+
+  it('recusa RFID repetido na planilha, apontando a outra linha', () => {
+    const r = rodar(['1', '076123456789012', 'M', 'Nelore'], ['2', '076 123456789012', 'F', 'Nelore']);
+    expect(r.linhas[0].erros.join(' ')).toMatch(/repetido/i);
+    expect(r.linhas[1].erros.join(' ')).toMatch(/repetido/i);
+  });
+});

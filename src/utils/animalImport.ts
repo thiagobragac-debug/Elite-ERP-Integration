@@ -6,6 +6,7 @@
  *
  * As regras de validação espelham as da RPC (que continua sendo a palavra final).
  */
+import { RFID_DIGITOS, normalizarRfid } from './sisbov';
 import { CATEGORIAS_CALCULADAS, normalizarTexto } from './animalUtils';
 
 export const IMPORT_COLUMNS = [
@@ -496,6 +497,15 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
     }
   });
 
+  // RFID repetido na própria planilha (comparado só pelos dígitos)
+  const linhasPorRfid = new Map<string, number[]>();
+  brutas.forEach(({ linha, cels }) => {
+    const r = normalizarRfid(celula(cels, 'brinco_eletronico'));
+    if (r) {
+      linhasPorRfid.set(r, [...(linhasPorRfid.get(r) ?? []), linha]);
+    }
+  });
+
   const linhas: ImportRowResult[] = brutas.map(({ linha, cels }) => {
     const erros: string[] = [];
     const avisos: string[] = [];
@@ -566,6 +576,16 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
       avisos.push('Data da pesagem ignorada porque não há peso.');
     }
 
+    const rfid = normalizarRfid(celula(cels, 'brinco_eletronico'));
+    if (rfid && rfid.length !== RFID_DIGITOS) {
+      erros.push(`Brinco eletrônico (RFID) deve ter ${RFID_DIGITOS} dígitos (veio com ${rfid.length}).`);
+    } else if (rfid) {
+      const iguais = (linhasPorRfid.get(rfid) ?? []).filter((l) => l !== linha);
+      if (iguais.length > 0) {
+        erros.push(`RFID repetido na planilha (linha ${iguais.join(', ')}).`);
+      }
+    }
+
     const valor = parseNumero(celula(cels, 'valor_compra'));
     if (!valor.ok) {
       erros.push('Valor de compra inválido.');
@@ -622,7 +642,7 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
       ? {
           linha,
           brinco,
-          brinco_eletronico: texto(celula(cels, 'brinco_eletronico')) || null,
+          brinco_eletronico: rfid || null,
           sexo: sexo as 'M' | 'F',
           raca,
           data_nascimento: nasc.ok ? nasc.value : null,
