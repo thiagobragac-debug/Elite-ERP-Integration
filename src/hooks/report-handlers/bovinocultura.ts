@@ -2081,7 +2081,13 @@ export const reproducao: ReportHandler = async (
     },
     { header: 'Touro/Sêmen', accessor: (row: any) => row.touro || row.partida_semen || '---' },
     { header: 'Inseminador', accessor: (row: any) => row.tecnico || '---' },
-    { header: 'Cria', accessor: (row: any) => row.sexo_cria ? `${row.sexo_cria} ${row.peso_nascimento ? `(${row.peso_nascimento}kg)` : ''}` : '---' },
+    {
+      header: 'Cria',
+      accessor: (row: any) =>
+        row.sexo_cria
+          ? `${row.sexo_cria} ${row.peso_nascimento ? `(${row.peso_nascimento}kg)` : ''}`
+          : '---',
+    },
     {
       header: 'Observações',
       accessor: (row: any) => row.observacoes || '---',
@@ -2118,7 +2124,7 @@ export const reproducao: ReportHandler = async (
       let q = supabase
         .from('eventos_reprodutivos')
         .select(
-          'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(brinco, raca)'
+          'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(brinco, raca, status, deleted_at)'
         );
       q = applyScope(q, tenantId, fazendaId);
       return withTimeout(
@@ -2134,11 +2140,18 @@ export const reproducao: ReportHandler = async (
       ...e,
       animais: Array.isArray(e.animais) ? e.animais[0] : e.animais,
     }));
-    const analise = analisarCiclo(historico, gestacaoDias, hojeStr);
+    // Ciclo, taxa de prenhez, gestações ativas e alertas valem para o REBANHO ATUAL:
+    // matriz vendida/morta/abatida não pode ficar "prenha" para sempre nem gerar alerta.
+    // O intervalo entre partos usa o histórico completo (partos passados contam).
+    const animalAtivo = (e: any) =>
+      !e.animais?.deleted_at && ['ATIVO', 'QUARENTENA'].includes(String(e.animais?.status || 'ATIVO').toUpperCase());
+    const historicoAtivo = historico.filter(animalAtivo);
+    const analise = analisarCiclo(historicoAtivo, gestacaoDias, hojeStr);
+    const analiseCompleta = analisarCiclo(historico, gestacaoDias, hojeStr);
 
     const enriquecer = (item: any) => {
       const animal = Array.isArray(item.animais) ? item.animais[0] : item.animais;
-      const info = analise.porEvento.get(item.id);
+      const info = analise.porEvento.get(item.id) ?? analiseCompleta.porEvento.get(item.id);
       return {
         ...item,
         animais: animal,
@@ -2175,7 +2188,9 @@ export const reproducao: ReportHandler = async (
             .select('*, animais(id, brinco, raca)')
             .in('id', ids) as unknown as Promise<any>
         );
-        if (error) {throw error;}
+        if (error) {
+          throw error;
+        }
         const porId = new Map((data || []).map((r: any) => [r.id, r]));
         enrichedData = ids
           .map((id) => porId.get(id))
@@ -2188,14 +2203,24 @@ export const reproducao: ReportHandler = async (
         .select('*, animais!inner(id, brinco, raca)', { count: 'exact' })
         .is('deleted_at', null);
       query = applyScope(query, tenantId, fazendaId);
-      if (tipoFiltro !== 'all') {query = query.eq('tipo_evento', tipoFiltro);}
-      if (resultadosFiltro.length > 0) {query = query.in('resultado', resultadosFiltro);}
-      if (dateStart) {query = query.gte('data_evento', dateStart);}
-      if (dateEnd) {query = query.lte('data_evento', dateEnd);}
+      if (tipoFiltro !== 'all') {
+        query = query.eq('tipo_evento', tipoFiltro);
+      }
+      if (resultadosFiltro.length > 0) {
+        query = query.in('resultado', resultadosFiltro);
+      }
+      if (dateStart) {
+        query = query.gte('data_evento', dateStart);
+      }
+      if (dateEnd) {
+        query = query.lte('data_evento', dateEnd);
+      }
       if ((minECC > 1 || maxECC < 5) && Number.isFinite(minECC) && Number.isFinite(maxECC)) {
         query = query.or(`ecc.is.null,and(ecc.gte.${minECC},ecc.lte.${maxECC})`);
       }
-      if (busca) {query = query.ilike('animais.brinco', `%${busca.replace(/[%,()]/g, '')}%`);}
+      if (busca) {
+        query = query.ilike('animais.brinco', `%${busca.replace(/[%,()]/g, '')}%`);
+      }
 
       const { data, count, error } = await withTimeout(
         query
@@ -2203,7 +2228,9 @@ export const reproducao: ReportHandler = async (
           .order('created_at', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       );
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
       enrichedData = (data || []).map(enriquecer);
       totalLinhas = count || 0;
     }
@@ -2221,11 +2248,12 @@ export const reproducao: ReportHandler = async (
       (a) => a.previsaoParto && a.previsaoParto >= hoje && a.previsaoParto <= daqui30
     ).length;
     const atrasadas = analise.ativas.filter((a) => a.atrasada).length;
-    const iep = analise.intervaloEntrePartos;
+    const iep = analiseCompleta.intervaloEntrePartos;
 
     return {
       data: enrichedData,
       columns,
+      meta: { alertasRepro: analise.alertas },
       stats: [
         {
           label: 'Taxa de Prenhez',
@@ -2279,7 +2307,11 @@ export const reproducao: ReportHandler = async (
               ? 'Dentro da meta'
               : 'Acima da meta'
             : 'Requer histórico de partos',
-          trend: iep ? (iep.dias <= 395 ? ('up' as const) : ('down' as const)) : ('neutral' as const),
+          trend: iep
+            ? iep.dias <= 395
+              ? ('up' as const)
+              : ('down' as const)
+            : ('neutral' as const),
           icon: Scale,
           color: 'hsl(var(--brand))',
         },

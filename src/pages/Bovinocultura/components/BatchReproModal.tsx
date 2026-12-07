@@ -26,6 +26,7 @@ import { DateInput } from '../../../components/Form/DateInput';
 import toast from 'react-hot-toast';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
+import { getTodayStr, formatDateBR } from '../../../utils/date';
 
 interface BatchReproModalProps {
   isOpen: boolean;
@@ -33,6 +34,33 @@ interface BatchReproModalProps {
   onBatchSubmit: (data: any) => void;
   activeFarmId: string;
   tenantId: string;
+}
+
+/** Período de espera pós-parto antes de cobrir/inseminar de novo (dias). */
+const ESPERA_POS_PARTO_DIAS = 45;
+
+/** sexo_permitido vem como FEMEA/MACHO/MISTO (às vezes com acento); sem valor = aceita. */
+function loteAceitaFemeas(sexoPermitido?: string | null): boolean {
+  const s = String(sexoPermitido ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toUpperCase();
+  return s !== 'MACHO';
+}
+
+/**
+ * Motivo pelo qual a matriz NÃO deve entrar por padrão no manejo. Só vale para
+ * rodadas de cobertura (IATF/Monta): fêmea prenha, ou parida há menos que o
+ * período de espera. "Lactação" por si só NÃO impede — em corte, a vaca com
+ * bezerro ao pé é exatamente a que se insemina na estação seguinte.
+ */
+function motivoInelegivel(animal: any, tipo: string): string | null {
+  if (tipo !== 'IATF' && tipo !== 'Monta') {return null;}
+  if (animal.fase_atual === 'Prenha') {return 'Prenha';}
+  if (animal.diasPosParto != null && animal.diasPosParto < ESPERA_POS_PARTO_DIAS) {
+    return `Parto há ${animal.diasPosParto} d (< ${ESPERA_POS_PARTO_DIAS})`;
+  }
+  return null;
 }
 
 export const BatchReproModal: React.FC<BatchReproModalProps> = ({
@@ -51,7 +79,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   );
 
   // Mutantes
-  const [protocolo, setProtocolo] = useState('Ovsynch');
+  const [protocolo, setProtocolo] = useState(''); // sem padrão fixo: 'Ovsynch' é protocolo de leite e pode nem existir
+  const [periodoSecagem, setPeriodoSecagem] = useState('60');
+  const [totalLancado, setTotalLancado] = useState(0);
   const [touro, setTouro] = useState('');
   const [inseminador, setInseminador] = useState('');
 
@@ -76,9 +106,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     );
       
     if (data) {
-      const activeLots = data.filter(lot => 
+      // sexo_permitido é gravado como FEMEA/MACHO/MISTO (sem acento, caixa alta);
+      // a lista antiga comparava 'Fêmea' e excluía todo lote de fêmeas.
+      const activeLots = data.filter((lot: { status?: string | null; sexo_permitido?: string | null }) =>
         (lot.status === 'ATIVO' || !lot.status) && 
-        ['Fêmea', 'MISTO', 'Misto', 'Ambos'].includes(lot.sexo_permitido)
+        loteAceitaFemeas(lot.sexo_permitido)
       );
       setLots(activeLots);
     }
@@ -105,23 +137,58 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     setLotAnimals([]);
     const { data, count } = await supabase
       .from('animais')
-      .select('id, brinco, raca, categoria, idade_meses', { count: 'exact' })
+      .select('id, brinco, raca, categoria, fase_atual', { count: 'exact' })
       .eq('lote_id', lotId)
-      .eq('status', 'ativo')
-      .eq('sexo', 'Fêmea')
+      .ilike('status', 'ativo')
+      .eq('sexo', 'F')
       .eq('tenant_id', tenantId)
       .order('brinco');
     setLotAnimalCount(count || 0);
     if (data) {
-      setLotAnimals(data.map(animal => ({ 
-        ...animal, 
-        selected: true,
-        diagnostico: 'Prenha', 
-        dias_gestacao: '',
-        condicao_parto: 'Normal'
-      })));
+      // Último parto de cada matriz: define o período de espera pós-parto.
+      const ultimoParto = new Map<string, string>();
+      if (data.length > 0) {
+        const { data: partos } = await supabase
+          .from('eventos_reprodutivos')
+          .select('animal_id, data_evento')
+          .eq('tenant_id', tenantId)
+          .eq('tipo_evento', 'Parto')
+          .is('deleted_at', null)
+          .in('animal_id', data.map((a) => a.id))
+          .order('data_evento', { ascending: false });
+        for (const p of partos || []) {
+          if (!ultimoParto.has(p.animal_id)) {ultimoParto.set(p.animal_id, p.data_evento);}
+        }
+      }
+      const base = data.map((animal) => {
+        const dp = ultimoParto.get(animal.id);
+        return {
+          ...animal,
+          diasPosParto: dp
+            ? Math.round(
+                (new Date(`${getTodayStr()}T12:00:00`).getTime() - new Date(`${dp}T12:00:00`).getTime()) /
+                  86400000
+              )
+            : null,
+          diagnostico: 'Prenha',
+          dias_gestacao: '',
+          condicao_parto: 'Normal',
+        };
+      });
+      setLotAnimals(
+        base.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) }))
+      );
     }
   };
+
+  // Elegibilidade depende do TIPO de manejo, que o usuário escolhe na etapa 2 —
+  // por isso é recalculada quando o tipo muda (antes ficava fixa pelo valor
+  // padrão "IATF" no momento de escolher o lote).
+  useEffect(() => {
+    setLotAnimals((prev) =>
+      prev.length === 0 ? prev : prev.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) }))
+    );
+  }, [eventType]);
 
   const handleSubmit = async () => {
     if (!selectedLotId) {
@@ -134,6 +201,23 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       return;
     }
     
+    if (eventDate > getTodayStr()) {
+      toast.error('Não é possível lançar em lote um evento com data futura.');
+      return;
+    }
+    if (eventType === 'Palpação') {
+      const invalida = selectedAnimals.find(
+        (a) =>
+          a.diagnostico === 'Prenha' &&
+          a.dias_gestacao !== '' &&
+          (Number(a.dias_gestacao) < 1 || Number(a.dias_gestacao) > 300)
+      );
+      if (invalida) {
+        toast.error(`Dias de gestação inválidos para o brinco ${invalida.brinco} (1 a 300).`);
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -167,7 +251,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           tipo_evento: eventType,
           data_evento: eventDate,
           resultado: eventType === 'IATF' ? protocolo : '',
-          touro: eventType === 'IATF' ? touro : '',
+          touro: eventType === 'IATF' || eventType === 'Monta' ? touro : '',
+          periodo_secagem: eventType === 'Secagem' ? periodoSecagem : undefined,
           tecnico: inseminador,
           status: 'completed',
           fazenda_id: activeFarmId,
@@ -177,11 +262,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
       if (batchData.length > 0) {
         await onBatchSubmit(batchData);
+        setTotalLancado(batchData.length);
         setStep(3);
       }
     } catch (error: any) {
+      // O toast de erro já é exibido pela mutation da página; o modal permanece
+      // na etapa 2 para o usuário tentar de novo (o lote é atômico: nada foi gravado).
       console.error(error);
-      toast.error(error.message || 'Erro ao registrar eventos em lote.');
     } finally {
       setLoading(false);
     }
@@ -196,9 +283,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
     if (eventType === 'IATF') {
       summary = `Você está prestes a aplicar IATF${protocolo ? ` (${protocolo})` : ''} em ${selectedCount} matrizes selecionadas do ${lotName}${touro ? ` usando sêmen ${touro}` : ''}.`;
-      const prev = new Date(eventDate);
+      // 'AAAA-MM-DD' como data local (new Date(eventDate) é UTC e recuava 1 dia)
+      const prev = new Date(`${eventDate}T12:00:00`);
       prev.setDate(prev.getDate() + 30);
-      predictedDate = `Previsão de Toque coletivo: ${prev.toLocaleDateString('pt-BR')}`;
+      predictedDate = `Diagnóstico (ultrassom) a partir de: ${formatDateBR(prev)}`;
     } else if (eventType === 'Palpação') {
       summary = `Lançamento de diagnóstico individualizado para ${selectedCount} matrizes selecionadas do ${lotName}.`;
     } else {
@@ -284,7 +372,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 {lots.map((lot) => {
                   // Como já filtramos na query, isEligible sempre será true,
                   // mas vamos manter a lógica visual caso decidam mostrar os inelegíveis depois
-                  const isEligible = ['Fêmea', 'MISTO', 'Misto', 'Ambos'].includes(lot.sexo_permitido);
+                  const isEligible = loteAceitaFemeas(lot.sexo_permitido);
                   const isSelected = selectedLotId === lot.id;
                   return (
                     <button
@@ -314,7 +402,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                       <div style={{ flex: 1 }}>
                         <div style={{ fontSize: '14px', fontWeight: 800 }}>{lot.nome}</div>
                         <div style={{ fontSize: '10px', fontWeight: 600, opacity: 0.6 }}>
-                          {lot.sexo_permitido === 'Macho' ? 'LOTE DE MACHOS (INELEGÍVEL)' : 'LOTE DE MATRIZES'}
+                          {!isEligible ? 'LOTE DE MACHOS (INELEGÍVEL)' : 'LOTE DE MATRIZES'}
                         </div>
                       </div>
                     <div
@@ -380,9 +468,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                   <label className="tauze-label">Tipo de Manejo Coletivo</label>
                   <div
-                    style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}
                   >
-                    {['IATF', 'Palpação', 'Parto', 'Secagem'].map((type) => (
+                    {['IATF', 'Monta', 'Palpação', 'Parto', 'Secagem'].map((type) => (
                       <button
                         key={type}
                         type="button"
@@ -416,24 +504,26 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                   />
                 </div>
 
-                {/* Mutantes IATF */}
-                {eventType === 'IATF' && (
+                {/* Mutantes IATF / Monta */}
+                {(eventType === 'IATF' || eventType === 'Monta') && (
                   <>
+                    {eventType === 'IATF' && (
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">
+                          <Activity size={14} /> Protocolo Hormonal (opcional)
+                        </label>
+                        <AsyncSearchableSelect
+                          value={protocolo}
+                          onChange={setProtocolo}
+                          loadOptions={loadProtocolos}
+                          defaultOptions={true}
+                          placeholder="Busque o protocolo..."
+                        />
+                      </div>
+                    )}
                     <div className="tauze-field-group">
                       <label className="tauze-label">
-                        <Activity size={14} /> Protocolo Hormonal
-                      </label>
-                      <AsyncSearchableSelect
-                        value={protocolo}
-                        onChange={setProtocolo}
-                        loadOptions={loadProtocolos}
-                        defaultOptions={true}
-                        placeholder="Busque o protocolo..."
-                      />
-                    </div>
-                    <div className="tauze-field-group">
-                      <label className="tauze-label">
-                        <Hash size={14} /> Partida de Sêmen / Touro
+                        <Hash size={14} /> {eventType === 'IATF' ? 'Partida de Sêmen / Touro' : 'Touro (reprodutor)'}
                       </label>
                       <input
                         className="tauze-input"
@@ -456,7 +546,23 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                   </>
                 )}
 
-                {/* TÉCNICO PARA PALPAÇÃO/PARTO/SECAGEM */}
+                {eventType === 'Secagem' && (
+                  <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                    <label className="tauze-label">
+                      <CalendarDays size={14} /> Período esperado de secagem (dias)
+                    </label>
+                    <input
+                      className="tauze-input"
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={periodoSecagem}
+                      onChange={(e) => setPeriodoSecagem(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                {/* TÉCNICO PARA PALPAÇÃO/PARTO/SECAGEM/MONTA */}
                 {eventType !== 'IATF' && (
                   <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                     <label className="tauze-label">
@@ -524,7 +630,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                           {
                             header: 'Animal',
                             accessor: (item: any) => (
-                              <span style={{ fontWeight: 600 }}>{item.brinco} <span style={{fontWeight: 400, color: 'hsl(var(--text-muted))'}}>({item.categoria || '-'})</span></span>
+                              <span style={{ fontWeight: 600 }}>{item.brinco} <span style={{fontWeight: 400, color: 'hsl(var(--text-muted))'}}>({item.categoria || '-'})</span>{motivoInelegivel(item, eventType) && (<span style={{ marginLeft: 8, fontSize: 10, fontWeight: 800, color: '#b45309', background: '#fef3c7', borderRadius: 6, padding: '2px 6px' }}>{motivoInelegivel(item, eventType)}</span>)}</span>
                             )
                           },
                           ...(eventType === 'Palpação' ? [
@@ -547,7 +653,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                   >
                                     <option value="Prenha">Prenha</option>
                                     <option value="Vazia">Vazia</option>
-                                    <option value="Pendente">Pendente</option>
+                                    <option value="Duvidosa">Duvidosa (re-toque)</option>
                                   </select>
                                 )
                               }
@@ -697,7 +803,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
               </h3>
               <p style={{ fontSize: '14px', color: 'hsl(var(--text-muted))' }}>
                 O protocolo de {eventType} foi gravado com sucesso no histórico de{' '}
-                <strong>{lotAnimalCount} matrizes</strong>.
+                <strong>{totalLancado} matrizes</strong>.
               </p>
             </motion.div>
           )}

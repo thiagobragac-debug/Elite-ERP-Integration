@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Loader2 } from 'lucide-react';
 
-interface Option {
+export interface Option {
   value: string;
   label: string;
 }
@@ -11,7 +11,10 @@ interface AsyncSearchableSelectProps {
   value: string;
   onChange: (value: string, label: string) => void;
   loadOptions: (inputValue: string) => Promise<Option[]>;
-  defaultOptions?: Option[];
+  /** Opções iniciais; `true` é aceito por compatibilidade (carrega ao abrir). */
+  defaultOptions?: Option[] | boolean;
+  /** Rótulo do valor atual quando ele ainda não está nas opções carregadas (ex.: edição). */
+  selectedLabel?: string;
   placeholder?: string;
   icon?: React.ReactNode;
   creatable?: boolean;
@@ -24,6 +27,7 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
   onChange,
   loadOptions,
   defaultOptions = [],
+  selectedLabel,
   placeholder = 'Digite para buscar...',
   icon,
   creatable = false,
@@ -32,13 +36,16 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
-  const [options, setOptions] = useState<Option[]>(defaultOptions);
+  const [options, setOptions] = useState<Option[]>(Array.isArray(defaultOptions) ? defaultOptions : []);
   const [loading, setLoading] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const safeOptions = Array.isArray(options) ? options : [];
-  const selectedOption = safeOptions.find((opt) => opt.value === value) || { value, label: value };
+  const selectedOption = safeOptions.find((opt) => opt.value === value) || {
+    value,
+    label: selectedLabel || value,
+  };
   const displayPlaceholder = value && selectedOption && selectedOption.label !== value ? selectedOption.label : placeholder;
 
   useEffect(() => {

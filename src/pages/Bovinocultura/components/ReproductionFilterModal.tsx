@@ -35,10 +35,10 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
   const eventTypes = [
     { id: 'all', label: 'Todos', icon: Filter },
     { id: 'IATF', label: 'IATF', icon: Zap },
-    { id: 'Monta Natural', label: 'Monta Natural', icon: Activity },
-    { id: 'Inseminação', label: 'Inseminação', icon: Heart },
+    { id: 'Monta', label: 'Monta Natural', icon: Activity },
     { id: 'Palpação', label: 'Palpação/Toque', icon: Thermometer },
     { id: 'Parto', label: 'Parto', icon: Baby },
+    { id: 'Secagem', label: 'Secagem', icon: Heart },
   ];
 
   const results = ['Prenha', 'Vazia', 'Duvidosa', 'Aborto'];

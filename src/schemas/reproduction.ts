@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { getTodayStr } from '../utils/date';
 
 export const reproductionEventSchema = z.object({
   animal_id: z.string().min(1, 'Selecione um animal.'),
@@ -25,23 +26,18 @@ export const reproductionEventSchema = z.object({
   periodo_secagem: z.union([z.string(), z.number()]).optional(),
   teat_sealant: z.boolean().optional(),
 }).superRefine((data, ctx) => {
-  if (data.status === 'completed' && new Date(data.data_evento) > new Date()) {
+  // Compara texto AAAA-MM-DD com o dia local de hoje. Antes usava
+  // new Date('AAAA-MM-DD') (UTC) contra "agora", o que falha perto da virada do dia.
+  if (data.status === 'completed' && data.data_evento > getTodayStr()) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: 'Não é possível concluir um evento com data no futuro.',
+      message: 'Não é possível concluir um evento com data no futuro. Use o status "Agendado".',
       path: ['data_evento'],
     });
   }
 
-  if (data.tipo_evento === 'IATF' || data.tipo_evento === 'Monta') {
-    if (!data.resultado) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'O Protocolo Hormonal é obrigatório.',
-        path: ['resultado'],
-      });
-    }
-  }
+  // Protocolo hormonal é da IATF (monta natural não tem) e é OPCIONAL: exigi-lo
+  // travava o lançamento em fazendas que ainda não cadastraram protocolos.
 
   if (data.tipo_evento === 'Palpação') {
     if (!data.resultado_diagnostico) {
@@ -49,6 +45,27 @@ export const reproductionEventSchema = z.object({
         code: z.ZodIssueCode.custom,
         message: 'O diagnóstico é obrigatório.',
         path: ['resultado_diagnostico'],
+      });
+    }
+    if (data.resultado_diagnostico === 'Prenha' && data.dias_gestacao) {
+      const dias = Number(data.dias_gestacao);
+      if (!Number.isFinite(dias) || dias < 1 || dias > 300) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Dias de gestação deve estar entre 1 e 300.',
+          path: ['dias_gestacao'],
+        });
+      }
+    }
+  }
+
+  if (data.tipo_evento === 'Parto' && data.peso_nascimento) {
+    const peso = Number(data.peso_nascimento);
+    if (!Number.isFinite(peso) || peso <= 0 || peso > 90) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Peso ao nascer deve estar entre 1 e 90 kg.',
+        path: ['peso_nascimento'],
       });
     }
   }

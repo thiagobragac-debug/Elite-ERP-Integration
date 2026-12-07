@@ -68,7 +68,7 @@ interface EtapaProtocolo {
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 const fmtDate = (d?: string | null) =>
-  d ? new Date(d).toLocaleDateString('pt-BR') : '---';
+  d ? new Date(String(d).length <= 10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR') : '---';
 
 const STATUS_CONFIG: Record<string, { label: string; cls: string; icon: React.ElementType }> = {
   ativo:      { label: 'Ativo',      cls: 'active',  icon: Play        },
@@ -123,7 +123,7 @@ export const ProtocolManagement: React.FC<{
   );
 
   const [templateFormOpen, setTemplateFormOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState<(Omit<Template, 'id'> & { id?: string }) | null>(null);
 
   // Sync external template open trigger from parent header button
   useEffect(() => {
@@ -223,8 +223,8 @@ export const ProtocolManagement: React.FC<{
   const handleDeleteTemplate = async (t: Template) => {
     const ok = await confirm({
       title: 'Excluir Template',
-      message: `Excluir "${t.nome}"? Esta ação não poderá ser desfeita.`,
-      confirmLabel: 'Excluir',
+      description: `Excluir "${t.nome}"? Esta ação não poderá ser desfeita.`,
+      confirmText: 'Excluir',
       variant: 'danger',
     });
     if (ok) {deleteTemplateMutation.mutate(t.id);}
@@ -316,8 +316,8 @@ export const ProtocolManagement: React.FC<{
   const handleCancel = async (id: string) => {
     const ok = await confirm({
       title: 'Cancelar Protocolo',
-      message: 'Tem certeza? Esta ação não poderá ser desfeita.',
-      confirmLabel: 'Cancelar Protocolo',
+      description: 'Tem certeza? Esta ação não poderá ser desfeita.',
+      confirmText: 'Cancelar Protocolo',
       variant: 'danger',
     });
     if (ok) {cancelMutation.mutate(id);}
@@ -485,7 +485,7 @@ export const ProtocolManagement: React.FC<{
         }
 
         const diff = Math.ceil(
-          (new Date(proxima.data_prevista).getTime() - Date.now()) / 86400000
+          (new Date(`${String(proxima.data_prevista).slice(0, 10)}T00:00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000
         );
         const isAtrasada = diff < 0;
         const isHoje = diff === 0;
@@ -645,7 +645,7 @@ export const ProtocolManagement: React.FC<{
                 </button>
               ) : (
                 <>
-                  {can('bovinocultura', 'edit') && (
+                  {can('bovinocultura', 'write') && (
                     <button
                       className="action-dot edit"
                       title={t.is_sistema ? "Editar Template do Sistema (Super Admin)" : "Editar Template"}
@@ -701,7 +701,7 @@ export const ProtocolManagement: React.FC<{
               >
                 <Eye size={16} />
               </button>
-              {can('bovinocultura', 'edit') && p.status === 'ativo' && (
+              {can('bovinocultura', 'write') && p.status === 'ativo' && (
                 <button
                   className="action-dot edit"
                   title="Executar Próxima Etapa"
@@ -738,7 +738,7 @@ export const ProtocolManagement: React.FC<{
       <TemplateForm
         isOpen={templateFormOpen}
         onClose={() => { setTemplateFormOpen(false); setEditingTemplate(null); }}
-        initialData={editingTemplate}
+        initialData={editingTemplate as React.ComponentProps<typeof TemplateForm>['initialData']}
       />
     </>
   );

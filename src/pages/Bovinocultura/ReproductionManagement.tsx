@@ -28,7 +28,7 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
-import { useReportData } from '../../hooks/useReportData';
+import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ReproductionForm } from '../../components/Forms/ReproductionForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -36,6 +36,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { BatchReproModal } from './components/BatchReproModal';
 import { ReproductionFilterModal } from './components/ReproductionFilterModal';
+import { ReproductionAlerts } from './components/ReproductionAlerts';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
@@ -44,6 +45,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { ProtocolManagement } from './ProtocolManagement';
 import { ProtocolForm } from './ProtocolForm';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR, getTodayStr } from '../../utils/date';
 
 interface ReproductionRecord {
   id: string;
@@ -65,6 +67,22 @@ interface ReproductionRecord {
   animais?: { brinco?: string; [key: string]: unknown };
   [key: string]: unknown;
 }
+
+const STATUS_LABEL: Record<string, string> = {
+  completed: 'Concluído',
+  pending: 'Agendado',
+  draft: 'Em andamento',
+  cancelled: 'Cancelado',
+  CANCELADO: 'Cancelado',
+};
+const STATUS_COLOR: Record<string, string> = {
+  completed: '#10b981',
+  pending: '#3b82f6',
+  draft: '#f59e0b',
+  cancelled: '#94a3b8',
+  CANCELADO: '#94a3b8',
+};
+const statusLabel = (s?: string | null) => STATUS_LABEL[s ?? 'completed'] ?? String(s);
 
 export const ReproductionManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -125,6 +143,20 @@ export const ReproductionManagement: React.FC = () => {
 
   const [page, setPage] = useState(1);
   const pageSize = 15;
+  const [showExportMenu, setShowExportMenu] = useState(false);
+
+  // Busca com debounce: o filtro roda no servidor, não a cada tecla.
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(searchTerm.trim()), 400);
+    return () => clearTimeout(t);
+  }, [searchTerm]);
+
+  // Qualquer mudança de aba/busca/filtro volta para a página 1 (senão a página
+  // pedida pode nem existir mais no novo resultado).
+  useEffect(() => {
+    setPage(1);
+  }, [activeTab, debouncedSearch, filterValues]);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -136,11 +168,22 @@ export const ReproductionManagement: React.FC = () => {
   const {
     data: rawEvents,
     stats,
+    meta,
     loading,
     error,
     totalCount,
     refresh,
-  } = useReportData('reproducao', { page, pageSize });
+  } = useReportData('reproducao', {
+    page,
+    pageSize,
+    // Busca, filtros e a aba "Previsão de Partos" são aplicados no servidor,
+    // antes da paginação (antes filtravam só as 15 linhas já carregadas).
+    filters: {
+      visao: activeTab === 'PARTOS' ? 'PARTOS' : 'ESTACAO',
+      busca: debouncedSearch,
+      ...filterValues,
+    },
+  });
 
   const events = (rawEvents || []) as unknown as ReproductionRecord[];
 
@@ -183,50 +226,100 @@ export const ReproductionManagement: React.FC = () => {
   });
 
   const handleSubmit = async (data: any) => {
+    const tipo = data.tipo_evento;
+    const ehPalpacao = tipo === 'Palpação';
+    const ehParto = tipo === 'Parto';
+    const ehCobertura = tipo === 'IATF' || tipo === 'Monta';
+    const ehAborto = ehParto && data.resultado === 'Aborto';
 
+    // `resultado` depende do TIPO (antes: data.resultado || diagnóstico, o que
+    // gravava lixo de outro tipo como se fosse o diagnóstico):
+    //   IATF → protocolo | Palpação → diagnóstico | Parto → condição | demais → vazio
+    const resultado: string | null = ehPalpacao
+      ? data.resultado_diagnostico || null
+      : ehParto || tipo === 'IATF'
+        ? data.resultado || null
+        : null;
+
+    // Só envia os campos que pertencem ao tipo do evento.
     const payload = {
       animal_id: data.animal_id,
-      tipo_evento: data.tipo_evento,
+      tipo_evento: tipo,
       data_evento: data.data_evento,
-      resultado: data.resultado || data.resultado_diagnostico,
+      resultado,
       observacoes: data.observacoes || '',
       status: data.status,
       tecnico: data.tecnico || null,
-      partida_semen: data.partida_semen || null,
-      metodo_diagnostico: data.metodo_diagnostico || null,
-      numero_fetos: data.numero_fetos || null,
-      peso_nascimento: data.peso_nascimento ? parseFloat(data.peso_nascimento) : null,
-      retencao_placenta: data.retencao_placenta || false,
-      dificuldade_parto: data.dificuldade_parto || null,
-      teat_sealant: data.teat_sealant || false,
-      periodo_secagem: data.periodo_secagem ? parseInt(data.periodo_secagem) : null,
-      dias_gestacao: data.dias_gestacao ? parseInt(data.dias_gestacao) : null,
-      sexo_cria: data.sexo_cria || null,
-      id_cria: data.id_cria || null,
-      touro: data.touro || null,
+      partida_semen: ehCobertura ? data.partida_semen || null : null,
+      touro: ehCobertura ? data.touro || null : null,
+      metodo_diagnostico: ehPalpacao ? data.metodo_diagnostico || null : null,
+      numero_fetos: ehPalpacao && resultado === 'Prenha' ? data.numero_fetos || null : null,
+      dias_gestacao:
+        ehPalpacao && resultado === 'Prenha' && data.dias_gestacao
+          ? parseInt(data.dias_gestacao, 10)
+          : null,
+      data_parto_previsto: ehCobertura || (ehPalpacao && resultado === 'Prenha') ? data.data_parto_previsto || null : null,
+      peso_nascimento:
+        ehParto && !ehAborto && data.peso_nascimento ? parseFloat(data.peso_nascimento) : null,
+      retencao_placenta: ehParto && !ehAborto ? !!data.retencao_placenta : false,
+      dificuldade_parto: ehParto && !ehAborto ? Number(data.dificuldade_parto) || null : null,
+      sexo_cria: ehParto && !ehAborto ? data.sexo_cria || null : null,
+      id_cria: ehParto && !ehAborto ? data.id_cria || null : null,
+      teat_sealant: tipo === 'Secagem' ? !!data.teat_sealant : false,
+      periodo_secagem:
+        tipo === 'Secagem' && data.periodo_secagem ? parseInt(data.periodo_secagem, 10) : null,
       ecc: data.ecc ? parseFloat(data.ecc) : null,
+      // Parto vivo com brinco informado cadastra o bezerro (mãe, lote, genealogia, peso).
+      criar_bezerro: ehParto && !ehAborto && !!String(data.id_cria || '').trim(),
+      // Na edição o formulário carrega os fármacos já aplicados; a lista enviada SUBSTITUI
+      // a anterior (estorno do estoque + nova baixa), em vez de somar e duplicar.
+      substituir_produtos: !!data.substituir_produtos,
     };
 
-    saveReproMutation.mutate({
+    // mutateAsync: o formulário só descarta o rascunho/fecha se realmente gravou.
+    await saveReproMutation.mutateAsync({
       reproPayload: payload,
       animalId: data.animal_id,
-      resultado: data.resultado || data.resultado_diagnostico,
+      resultado: resultado ?? '',
       produtos: data.produtos || [],
     });
   };
 
   const batchSaveReproMutation = useMutation({
     mutationFn: async (batchData: any[]) => {
-      const { error } = await supabase
-        .from('eventos_reprodutivos')
-        .insert(batchData.map((d) => ({ ...d, ...insertPayload })));
-      if (error) {
-        throw error;
-      }
+      // UMA chamada, UMA transação: se qualquer matriz falhar, nada é gravado
+      // (antes eram N chamadas soltas — falha no meio deixava o lote pela metade
+      // e a nova tentativa duplicava as já gravadas).
+      const eventos = batchData.map((d) => {
+        const ehPalpacao = d.tipo_evento === 'Palpação';
+        const resultado: string | null = ehPalpacao
+          ? d.resultado_diagnostico || null
+          : d.tipo_evento === 'Parto' || d.tipo_evento === 'IATF'
+            ? d.resultado || null
+            : null;
+        const prenha = ehPalpacao && resultado === 'Prenha';
+        return {
+          animal_id: d.animal_id,
+          tipo_evento: d.tipo_evento,
+          data_evento: d.data_evento,
+          resultado,
+          status: d.status,
+          tecnico: d.tecnico || null,
+          touro: d.touro || null,
+          dias_gestacao: prenha && d.dias_gestacao ? parseInt(d.dias_gestacao, 10) : null,
+          numero_fetos: null,
+          periodo_secagem: d.tipo_evento === 'Secagem' ? d.periodo_secagem ?? null : null,
+        };
+      });
+      const { error } = await supabase.rpc('register_reproduction_events_batch', {
+        p_eventos: eventos,
+        p_insert_payload: insertPayload,
+      });
+      if (error) {throw error;}
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      setIsBatchModalOpen(false);
+      // O modal permanece aberto na etapa "Concluído" (o usuário fecha).
       toast.success('✅ Lançamento em lote salvo!');
     },
     onError: (err: any) => {
@@ -234,8 +327,10 @@ export const ReproductionManagement: React.FC = () => {
     },
   });
 
+  // Aguarda de verdade: o modal só mostra "Concluído" se o lote foi gravado e
+  // exibe erro (mantendo-se aberto) se falhou.
   const handleBatchSubmit = async (batchData: any[]) => {
-    batchSaveReproMutation.mutate(batchData);
+    await batchSaveReproMutation.mutateAsync(batchData);
   };
 
   const deleteReproMutation = useMutation({
@@ -257,11 +352,16 @@ export const ReproductionManagement: React.FC = () => {
     },
   });
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (item: any) => {
+    const id: string = item.id;
+    const brinco = item.animais?.brinco ? `#${item.animais.brinco}` : 'a matriz';
+    const quando = formatDateBR(item.data_evento, 'sem data');
     const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: 'Deseja excluir este evento?',
-      confirmText: 'Confirmar',
+      title: 'Excluir evento reprodutivo?',
+      description:
+        `${item.tipo_evento} de ${brinco} em ${quando} será removido do histórico e a fase ` +
+        'reprodutiva da matriz será recalculada a partir dos eventos restantes.',
+      confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
@@ -269,16 +369,36 @@ export const ReproductionManagement: React.FC = () => {
     deleteReproMutation.mutate(id);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = events.map((item) => ({
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // Exporta TODOS os registros do filtro/aba atuais, não só as 15 linhas da página.
+    let linhas: ReproductionRecord[] = events;
+    if (activeTenantId) {
+      try {
+        const todos = await fetchReportDataById(
+          'reproducao',
+          activeTenantId,
+          activeFarmId || undefined,
+          1,
+          5000,
+          { visao: activeTab === 'PARTOS' ? 'PARTOS' : 'ESTACAO', busca: debouncedSearch, ...filterValues }
+        );
+        linhas = (todos.data || []) as unknown as ReproductionRecord[];
+      } catch {
+        toast.error('Não foi possível carregar todos os registros; exportando só a página atual.');
+      }
+    }
+    const exportData = linhas.map((item) => ({
       Animal: item.animais?.brinco || 'N/A',
       Evento: item.tipo_evento,
-      Data: item.data_evento ? new Date(item.data_evento).toLocaleDateString() : 'N/A',
-      Resultado: item.resultado || 'Aguardando',
+      Data: formatDateBR(item.data_evento, 'N/A'),
+      Resultado:
+        item.resultado ||
+        (item.tipo_evento === 'IATF' || item.tipo_evento === 'Monta' ? 'Aguardando diagnóstico' : '-'),
+      Status: statusLabel(item.status),
       ECC: item.ecc || '-',
       Touro: item.touro || '-',
-      Prev_Parto: item.previsaoParto ? new Date(item.previsaoParto).toLocaleDateString() : '-',
-      Gestacao_Dias: item.diasGestacao || 0,
+      Prev_Parto: item.previsaoParto ? formatDateBR(item.previsaoParto as Date | string) : '-',
+      Gestacao_Dias: item.resultado === 'Prenha' ? item.diasGestacao || 0 : '-',
       Observacoes: item.observacoes || '',
     }));
 
@@ -296,27 +416,89 @@ export const ReproductionManagement: React.FC = () => {
     setHistoryLoading(true);
 
     try {
+      // Sem `deleted_at IS NULL` os eventos excluídos reapareciam no dossiê.
       const { data, error } = await supabase
         .from('eventos_reprodutivos')
         .select('*')
+        .eq('tenant_id', activeTenantId)
         .eq('animal_id', event.animal_id || event.animais?.id)
+        .is('deleted_at', null)
         .order('data_evento', { ascending: false });
 
       if (error) {throw error;}
 
-      const items = (data || []).map((e: any) => {
-        let nextStep = 'Novo Ciclo';
-        if (e.tipo_evento === 'IATF') {nextStep = 'Palpação em 60 dias';}
-        else if (e.tipo_evento === 'Palpação' && e.resultado === 'Prenha') {
-          nextStep = e.previsaoParto ? `Parição em ${new Date(e.previsaoParto).toLocaleDateString()}` : 'Monitorar Parição';
+      const addDias = (iso: string, dias: number) => {
+        const d = new Date(`${iso}T12:00:00`);
+        d.setDate(d.getDate() + dias);
+        return d;
+      };
+
+      const formatISO = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const hojeIso = getTodayStr();
+      // Linha do tempo em ordem cronológica: o "próximo passo" de cada evento depende do
+      // que veio DEPOIS dele (um IATF já diagnosticado não pede mais diagnóstico).
+      const cronologico = [...(data || [])].sort((x: any, y: any) =>
+        x.data_evento === y.data_evento
+          ? String(x.created_at || '').localeCompare(String(y.created_at || ''))
+          : String(x.data_evento).localeCompare(String(y.data_evento))
+      );
+      const depois = (e: any) => cronologico.slice(cronologico.findIndex((x: any) => x.id === e.id) + 1);
+      const ehCobertura = (x: any) => x.tipo_evento === 'IATF' || x.tipo_evento === 'Monta';
+      const ehToqueConclusivo = (x: any) =>
+        x.tipo_evento === 'Palpação' && (x.resultado === 'Prenha' || x.resultado === 'Vazia');
+      const passoDe = (e: any): string => {
+        const seg = depois(e);
+        const proxCob = seg.find(ehCobertura);
+        if (ehCobertura(e)) {
+          const diag = seg.find((x: any) => x.tipo_evento === 'Palpação');
+          if (diag) {
+            return `Diagnosticada em ${formatDateBR(diag.data_evento)} (${diag.resultado || '—'})`;
+          }
+          const dataDiag = addDias(e.data_evento, 30);
+          const venceu = e.data_evento && formatISO(dataDiag) < hojeIso;
+          return `Diagnóstico a partir de ${formatDateBR(dataDiag)}${venceu ? ' — já pode ser feito' : ''}`;
         }
+        if (e.tipo_evento === 'Palpação' && e.resultado === 'Prenha') {
+          const fim = seg.find((x: any) => x.tipo_evento === 'Parto' || ehToqueConclusivo(x));
+          if (fim?.tipo_evento === 'Parto') {
+            return `Encerrada: ${fim.resultado === 'Aborto' ? 'aborto' : 'parto'} em ${formatDateBR(fim.data_evento)}`;
+          }
+          if (fim) {return `Substituída pelo toque de ${formatDateBR(fim.data_evento)} (${fim.resultado})`;}
+          if (e.data_parto_previsto) {
+            return e.data_parto_previsto < hojeIso
+              ? `Previsão de parição vencida (${formatDateBR(e.data_parto_previsto)}) — verificar a matriz`
+              : `Parição prevista em ${formatDateBR(e.data_parto_previsto)}`;
+          }
+          return 'Monitorar parição';
+        }
+        if (e.tipo_evento === 'Palpação' && e.resultado === 'Vazia') {
+          return proxCob
+            ? `Recoberta em ${formatDateBR(proxCob.data_evento)}`
+            : 'Recobrir ou reentrar em protocolo de IATF';
+        }
+        if (e.tipo_evento === 'Palpação' && e.resultado === 'Duvidosa') {
+          const res = seg.find(ehToqueConclusivo);
+          return res ? `Resolvido em ${formatDateBR(res.data_evento)} (${res.resultado})` : 'Repetir o diagnóstico';
+        }
+        if (e.tipo_evento === 'Parto') {
+          if (proxCob) {return `Recoberta em ${formatDateBR(proxCob.data_evento)}`;}
+          if (e.resultado === 'Aborto') {return 'Investigar a causa do aborto e recobrir quando a matriz estiver apta';}
+          return `Recobrir a partir de ${formatDateBR(addDias(e.data_evento, 45))} (espera pós-parto de 45–60 dias)`;
+        }
+        if (e.tipo_evento === 'Secagem') {return 'Acompanhar até o parto';}
+        return 'Novo ciclo';
+      };
+
+      const items = (data || []).map((e: any) => {
+        const nextStep = passoDe(e);
 
         return {
           id: e.id,
           date: e.data_evento,
           title: `Evento: ${e.tipo_evento}`,
-          subtitle: `Próximo Passo: ${nextStep} | ECC: ${e.ecc || '-'}`,
-          value: e.resultado || 'Pendente',
+          subtitle: `Próximo passo: ${nextStep} | ECC: ${e.ecc ?? '-'} | ${statusLabel(e.status)}`,
+          value: e.resultado || (e.status === 'completed' ? '—' : statusLabel(e.status)),
           status: e.status === 'completed' ? 'success' : 'pending',
         };
       });
@@ -329,41 +511,97 @@ export const ReproductionManagement: React.FC = () => {
     }
   };
 
-  const filteredEvents = events.filter((e) => {
-    const matchesSearch =
-      (e.animais?.brinco || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (e.tipo_evento || '').toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesTab =
-      activeTab === 'ESTACAO' ? e.tipo_evento !== 'Parto' : e.resultado === 'Prenha';
+  // Busca, filtros e aba "Previsão de Partos" já vêm resolvidos do servidor
+  // (paginados): `events` é exatamente o que deve ser exibido.
 
-    const matchesTipo =
-      filterValues.tipo_evento === 'all' || e.tipo_evento === filterValues.tipo_evento;
-    const matchesResults =
-      filterValues.results.length === 0 || filterValues.results.includes(e.resultado ?? '');
+  const resultadoCelula = (item: any) => {
+    if (item.tipo_evento === 'Palpação' && item.resultado === 'Prenha') {
+      const encerrada = item.situacaoGestacao && item.situacaoGestacao !== 'ATIVA';
+      const textoDesfecho: Record<string, string> = {
+        PARTO: 'Encerrada · parto',
+        ABORTO: 'Encerrada · aborto',
+        REVERTIDA: 'Revertida · toque vazio',
+        RECONFIRMADA: 'Reconfirmada em novo toque',
+      };
+      const prev = item.previsaoParto ? formatDateBR(item.previsaoParto) : null;
 
-    const ecc = Number(e.ecc || 0);
-    const matchesECC =
-      filterValues.maxECC >= 5 ||
-      !e.ecc ||
-      (ecc >= filterValues.minECC && ecc <= filterValues.maxECC);
+      if (encerrada) {
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center' }}>
+            <span className="status-pill info">Prenha</span>
+            <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 600 }}>
+              {textoDesfecho[item.situacaoGestacao] ?? 'Encerrada'}
+              {item.dataDesfecho ? ` em ${formatDateBR(item.dataDesfecho)}` : ''}
+            </span>
+          </div>
+        );
+      }
 
-    const matchesNearParto =
-      !filterValues.nearParto || ((e.progressoGestacao ?? 0) > 80 && (e.progressoGestacao ?? 0) < 100);
+      const progresso = Math.min(100, item.progressoGestacao || 0);
+      const cor = item.atrasada ? '#ef4444' : progresso > 80 ? '#f59e0b' : '#ec4899';
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '150px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              fontSize: '10px',
+              fontWeight: 800,
+              color: item.atrasada ? '#ef4444' : '#475569',
+            }}
+          >
+            <span>{prev ? `Parto: ${prev}` : 'Sem previsão'}</span>
+            <span>{Math.round(progresso)}%</span>
+          </div>
+          <div
+            style={{
+              height: '6px',
+              width: '100%',
+              backgroundColor: '#f1f5f9',
+              borderRadius: '99px',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                height: '100%',
+                transition: 'width 0.7s',
+                backgroundColor: cor,
+                width: `${progresso}%`,
+              }}
+            />
+          </div>
+          <span style={{ fontSize: '9px', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>
+            {item.diasGestacao || 0} dias de gestação
+            {item.atrasada ? ' · PREVISÃO VENCIDA' : ''}
+            {item.concepcaoEstimada ? ' · estimado pela data do toque' : ''}
+          </span>
+        </div>
+      );
+    }
 
-    const matchesDate =
-      (!filterValues.dateStart || new Date(e.data_evento ?? '') >= new Date(filterValues.dateStart)) &&
-      (!filterValues.dateEnd || new Date(e.data_evento ?? '') <= new Date(filterValues.dateEnd));
-
+    const resultado = item.resultado as string | null;
+    if (!resultado) {
+      return (
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <span style={{ fontSize: '11px', color: '#94a3b8' }}>—</span>
+        </div>
+      );
+    }
+    const classe =
+      resultado === 'Vazia' || resultado === 'Distocia'
+        ? 'warning'
+        : resultado === 'Aborto'
+          ? 'danger'
+          : 'info';
+    const rotulo =
+      item.tipo_evento === 'IATF' ? `Protocolo: ${resultado}` : resultado;
     return (
-      matchesSearch &&
-      matchesTab &&
-      matchesTipo &&
-      matchesResults &&
-      matchesECC &&
-      matchesNearParto &&
-      matchesDate
+      <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <span className={`status-pill ${classe}`}>{rotulo}</span>
+      </div>
     );
-  });
+  };
 
   const columns = [
     {
@@ -377,14 +615,14 @@ export const ReproductionManagement: React.FC = () => {
             className="sub-meta"
             style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
           >
-            ID: {item.animal_id?.slice(0, 8).toUpperCase() || item.id?.slice(0, 8).toUpperCase()}
+            {item.animais?.raca || 'Raça não informada'}
           </span>
         </div>
       ),
       align: 'left' as const,
     },
     {
-      header: 'Evento / Protocolo',
+      header: 'Evento',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', textAlign: 'left' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -430,74 +668,14 @@ export const ReproductionManagement: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>{item.data_evento ? new Date(item.data_evento).toLocaleDateString() : 'N/A'}</span>
+          <span>{formatDateBR(item.data_evento, 'N/A')}</span>
         </div>
       ),
       align: 'center' as const,
     },
     {
       header: 'Resultado / Gestação',
-      accessor: (item: any) => {
-        if (item.resultado === 'Prenha') {
-          return (
-            <div
-              style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: '140px' }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  fontSize: '10px',
-                  fontWeight: 800,
-                  color: '#475569',
-                }}
-              >
-                <span>
-                  {item.previsaoParto instanceof Date
-                    ? item.previsaoParto.toLocaleDateString()
-                    : 'Prev. Parto'}
-                </span>
-                <span>{Math.round(item.progressoGestacao || 0)}%</span>
-              </div>
-              <div
-                style={{
-                  height: '6px',
-                  width: '100%',
-                  backgroundColor: '#f1f5f9',
-                  borderRadius: '99px',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    height: '100%',
-                    transition: 'width 0.7s',
-                    backgroundColor: (item.progressoGestacao || 0) > 80 ? '#f59e0b' : '#ec4899',
-                    width: `${item.progressoGestacao || 0}%`,
-                  }}
-                />
-              </div>
-              <span
-                style={{
-                  fontSize: '9px',
-                  fontWeight: 800,
-                  color: '#94a3b8',
-                  textTransform: 'uppercase',
-                }}
-              >
-                {item.diasGestacao || 0} dias
-              </span>
-            </div>
-          );
-        }
-        return (
-          <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span className={`status-pill ${item.resultado === 'Vazia' ? 'warning' : 'info'}`}>
-              {item.resultado || 'Aguardando'}
-            </span>
-          </div>
-        );
-      },
+      accessor: resultadoCelula,
       align: 'center' as const,
     },
     {
@@ -509,10 +687,10 @@ export const ReproductionManagement: React.FC = () => {
               fontSize: '10px',
               fontWeight: 800,
               textTransform: 'uppercase',
-              color: item.status === 'completed' ? '#10b981' : '#f59e0b',
+              color: STATUS_COLOR[item.status ?? 'completed'] ?? '#94a3b8',
             }}
           >
-            {item.status === 'completed' ? 'Concluído' : 'Pendente'}
+            {statusLabel(item.status)}
           </span>
         </div>
       ),
@@ -573,6 +751,8 @@ export const ReproductionManagement: React.FC = () => {
           : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
 
+      {!loading && <ReproductionAlerts alertas={(meta as any)?.alertasRepro} />}
+
       {/* Controls Row — 3 abas principais + busca + filtro */}
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
@@ -604,7 +784,7 @@ export const ReproductionManagement: React.FC = () => {
             placeholder={
               activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES'
                 ? 'Buscar protocolo ou template...'
-                : 'Buscar por animal ou tipo de evento...'
+                : 'Buscar pelo brinco da matriz...'
             }
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -623,17 +803,14 @@ export const ReproductionManagement: React.FC = () => {
             <button
               className="icon-btn-secondary"
               title="Exportar"
-              onClick={() => {
-                const menu = document.getElementById('export-menu-repro');
-                if (menu) {menu.classList.toggle('active');}
-              }}
+              onClick={() => setShowExportMenu((v) => !v)}
             >
               <FileText size={20} />
             </button>
-            <div id="export-menu-repro" className="export-menu">
-              <button onClick={() => { handleExport('csv'); document.getElementById('export-menu-repro')?.classList.remove('active'); }}>Excel (.CSV)</button>
-              <button onClick={() => { handleExport('excel'); document.getElementById('export-menu-repro')?.classList.remove('active'); }}>Excel (.xlsx)</button>
-              <button onClick={() => { handleExport('pdf'); document.getElementById('export-menu-repro')?.classList.remove('active'); }}>PDF</button>
+            <div className={`export-menu ${showExportMenu ? 'active' : ''}`}>
+              <button onClick={() => { handleExport('csv'); setShowExportMenu(false); }}>CSV</button>
+              <button onClick={() => { handleExport('excel'); setShowExportMenu(false); }}>Excel (.xlsx)</button>
+              <button onClick={() => { handleExport('pdf'); setShowExportMenu(false); }}>PDF</button>
             </div>
           </div>
         </div>
@@ -662,15 +839,36 @@ export const ReproductionManagement: React.FC = () => {
         <div className="management-content">
           <ModernTable
             emptyState={
-              <EmptyState
-                title="Nenhum evento reprodutivo"
-                description="Não há registros reprodutivos para esta unidade. Inicie o controle registrando a primeira inseminação ou diagnóstico."
-                actionLabel="Novo Evento"
-                onAction={handleOpenCreate}
-                icon={Heart}
-              />
+              debouncedSearch ||
+              filterValues.tipo_evento !== 'all' ||
+              filterValues.results.length > 0 ||
+              filterValues.dateStart ||
+              filterValues.dateEnd ||
+              filterValues.nearParto ||
+              filterValues.minECC > 1 ||
+              filterValues.maxECC < 5 ? (
+                <EmptyState
+                  title="Nenhum resultado para os filtros"
+                  description="Nenhum evento corresponde à busca ou aos filtros aplicados. Ajuste ou limpe os filtros."
+                  icon={Search}
+                />
+              ) : activeTab === 'PARTOS' ? (
+                <EmptyState
+                  title="Nenhuma gestação ativa"
+                  description="Quando um toque confirmar prenhez (e ainda não houver parto lançado), a matriz aparece aqui ordenada pela data prevista do parto."
+                  icon={Baby}
+                />
+              ) : (
+                <EmptyState
+                  title="Nenhum evento reprodutivo"
+                  description="Não há registros reprodutivos para esta unidade. Inicie o controle registrando a primeira inseminação ou diagnóstico."
+                  actionLabel="Novo Evento"
+                  onAction={handleOpenCreate}
+                  icon={Heart}
+                />
+              )
             }
-            data={filteredEvents}
+            data={events}
             columns={columns}
             loading={loading}
             hideHeader={true}
@@ -700,7 +898,7 @@ export const ReproductionManagement: React.FC = () => {
                 {can('bovinocultura', 'delete') && (
                   <button
                     className="action-dot delete"
-                    onClick={() => handleDelete(item.id)}
+                    onClick={() => handleDelete(item)}
                     title="Excluir"
                   >
                     <Trash2 size={18} />

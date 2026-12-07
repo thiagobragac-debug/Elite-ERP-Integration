@@ -415,8 +415,11 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
       setLoading(false);
     },
+    // Depende só do ID: o objeto `user` é recriado a cada renovação de token/foco da janela, e isso
+    // refazia o fetch com `loading=true`, trocando a tela por spinner nos guards e fechando
+    // qualquer formulário aberto. Só id/email do usuário são usados aqui.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [user]
+    [user?.id]
   );
 
   const refreshProfile = useCallback(async () => {

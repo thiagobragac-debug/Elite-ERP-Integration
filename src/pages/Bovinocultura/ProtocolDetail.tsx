@@ -18,7 +18,7 @@ import { ProtocolStepExecutor } from './components/ProtocolStepExecutor';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
 const fmtDate = (d?: string | null) =>
-  d ? new Date(d).toLocaleDateString('pt-BR') : '---';
+  d ? new Date(String(d).length <= 10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR') : '---';
 
 const STATUS_COLOR: Record<string, string> = {
   realizada: 'hsl(142 71% 45%)',
@@ -272,7 +272,7 @@ export const ProtocolDetail: React.FC = () => {
               const isLast = idx === etapas.length - 1;
               const isNext = proximaEtapa?.id === etapa.id;
               const diff = Math.ceil(
-                (new Date(etapa.data_prevista).getTime() - Date.now()) / 86400000
+                (new Date(`${String(etapa.data_prevista).slice(0, 10)}T00:00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000
               );
 
               return (

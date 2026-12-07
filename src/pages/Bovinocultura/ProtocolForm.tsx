@@ -693,7 +693,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                           style={{ padding: '6px 12px', fontSize: '12px', fontWeight: 600, borderRadius: '6px', cursor: 'pointer', border: 'none', background: selMode === m.id ? 'var(--bg-card)' : 'transparent', color: selMode === m.id ? 'hsl(var(--text-primary))' : 'hsl(var(--text-muted))', boxShadow: selMode === m.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none', transition: 'all 0.2s' }}
                           onClick={async () => { 
                             if (selectedAnimais.length > 0) {
-                              const isConfirmed = await confirm('Mudar o modo de seleção limpará os animais selecionados. Continuar?');
+                              const isConfirmed = await confirm({ title: 'Mudar modo de seleção', description: 'Mudar o modo de seleção limpará os animais selecionados. Continuar?', variant: 'warning' });
                               if (!isConfirmed) {return;}
                             }
                             setSelMode(m.id as any); setSelectedAnimais([]); setSelectedLoteId(''); 
@@ -983,7 +983,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
       <TemplateForm
         isOpen={templateFormOpen}
         onClose={() => { setTemplateFormOpen(false); setEditingTemplate(null); }}
-        initialData={editingTemplate}
+        initialData={editingTemplate as React.ComponentProps<typeof TemplateForm>['initialData']}
       />
     </SidePanel>
   );

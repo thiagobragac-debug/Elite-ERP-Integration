@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, Play, FlaskConical, Check, Minus, ChevronDown,
 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 
@@ -16,6 +17,12 @@ interface ProtocolStepExecutorProps {
   animais: any[];
   onSuccess: () => void;
 }
+
+// Data local (toISOString usa UTC e vira o dia depois das 21h no Brasil)
+const hojeLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const MOTIVOS_PULO = ['Doença', 'Saiu do Lote', 'Morte', 'Recusa', 'Outro'];
 
@@ -29,11 +36,21 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
 }) => {
   const { activeTenantId, activeFarmId, insertPayload } = useFarmFilter();
   const [dataRealizada, setDataRealizada] = useState(
-    new Date().toISOString().split('T')[0]
+    hojeLocal()
   );
   const [notas, setNotas] = useState('');
   // Estado individual de cada animal: 'aplicado' | 'pulado'
   const [animalStatus, setAnimalStatus] = useState<Record<string, { status: 'aplicado' | 'pulado'; motivo?: string }>>({});
+
+  // O componente fica montado entre etapas: sem este reset, o "pulado" de uma etapa
+  // (e as notas/data) vazava para a seguinte e descartava eventos sem o usuário pedir.
+  useEffect(() => {
+    if (isOpen) {
+      setAnimalStatus({});
+      setNotas('');
+      setDataRealizada(hojeLocal());
+    }
+  }, [isOpen, etapa?.id]);
 
   const getStatus = (animalId: string) =>
     animalStatus[animalId] ?? { status: 'aplicado' };
@@ -71,46 +88,114 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     mutationFn: async () => {
       if (!etapa || !protocolo) {return;}
 
+      // protocolo_etapas e protocolo_animais não têm tenant_id (o isolamento é por RLS via protocolo);
+      // filtrar por essa coluna fazia o UPDATE falhar sem ninguém perceber, porque o erro era ignorado.
+
       // 1. Atualizar etapa como realizada
-      await supabase
+      const { error: errEtapa } = await supabase
         .from('protocolo_etapas')
         .update({
           status: 'realizada',
           data_realizada: dataRealizada,
           notas,
         })
-        .eq('id', etapa.id)
-        .eq('tenant_id', activeTenantId);
+        .eq('id', etapa.id);
+      if (errEtapa) {throw errEtapa;}
 
-      // 2. Gerar 1 evento_reprodutivo por animal aplicado
+      const tipoEvento =
+        etapa.tipo_acao === 'ia' ? 'IATF' : etapa.tipo_acao === 'diagnostico' ? 'Palpação' : 'Protocolo';
+
+      // 2. Eventos dos aplicados: conclui o evento "Agendado" criado com o protocolo e,
+      //    onde não houver, cria um novo (evita duplicar o lançamento).
       if (aplicados.length > 0) {
-        const eventos = aplicados.map((pa) => ({
-          animal_id: pa.animal_id,
-          tipo_evento: etapa.tipo_acao === 'ia' ? 'IATF' : etapa.tipo_acao === 'diagnostico' ? 'Toque' : 'Protocolo',
-          data_evento: dataRealizada,
-          status: 'completed',
-          observacoes: `Etapa "${etapa.nome_etapa}" do protocolo "${protocolo.nome}"`,
-          protocolo_etapa_id: etapa.id,
-          tenant_id: activeTenantId,
-          fazenda_id: activeFarmId,
-        }));
-        await supabase.from('eventos_reprodutivos').insert(eventos);
+        const idsAplicados = aplicados.map((pa) => pa.animal_id);
+        const { data: existentes, error: errSel } = await supabase
+          .from('eventos_reprodutivos')
+          .select('id, animal_id')
+          .eq('protocolo_etapa_id', etapa.id)
+          .is('deleted_at', null)
+          .in('animal_id', idsAplicados);
+        if (errSel) {throw errSel;}
+
+        if (existentes && existentes.length > 0) {
+          const { error: errUpd } = await supabase
+            .from('eventos_reprodutivos')
+            .update({ status: 'completed', data_evento: dataRealizada })
+            .in('id', existentes.map((e) => e.id));
+          if (errUpd) {throw errUpd;}
+        }
+
+        const comEvento = new Set((existentes || []).map((e) => e.animal_id));
+        const novos = aplicados
+          .filter((pa) => !comEvento.has(pa.animal_id))
+          .map((pa) => ({
+            animal_id: pa.animal_id,
+            tipo_evento: tipoEvento,
+            data_evento: dataRealizada,
+            status: 'completed',
+            observacoes: `Etapa "${etapa.nome_etapa}" do protocolo "${protocolo.nome}"`,
+            protocolo_etapa_id: etapa.id,
+            tenant_id: activeTenantId,
+            fazenda_id: activeFarmId,
+          }));
+        if (novos.length > 0) {
+          const { error: errIns } = await supabase.from('eventos_reprodutivos').insert(novos);
+          if (errIns) {throw errIns;}
+        }
       }
 
-      // 3. Atualizar protocolo_animais dos pulados (adicionar observação)
+      // 3. Pulados: descarta o evento agendado e anota o motivo em protocolo_animais
+      if (pulados.length > 0) {
+        const { error: errDel } = await supabase
+          .from('eventos_reprodutivos')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('protocolo_etapa_id', etapa.id)
+          .is('deleted_at', null)
+          .neq('status', 'completed')
+          .in('animal_id', pulados.map((pa) => pa.animal_id));
+        if (errDel) {throw errDel;}
+      }
+      // 4. Etapa de fármaco: conclui (ou cancela, se pulado) o registro de sanidade PENDENTE
+      //    criado junto com o protocolo, identificado pela referência [PROTOCOLO:id] + nome da etapa.
+      if (etapa.tipo_acao === 'farmaco') {
+        const ref = `%[PROTOCOLO:${protocolo.id}]%`;
+        if (aplicados.length > 0) {
+          const { error: errSan } = await supabase
+            .from('sanidade')
+            .update({ status: 'REALIZADO', data_manejo: dataRealizada })
+            .eq('status', 'PENDENTE')
+            .eq('titulo', etapa.nome_etapa)
+            .like('observacao', ref)
+            .in('animal_id', aplicados.map((pa) => pa.animal_id));
+          if (errSan) {throw errSan;}
+        }
+        if (pulados.length > 0) {
+          const { error: errSan } = await supabase
+            .from('sanidade')
+            .update({ status: 'CANCELADO' })
+            .eq('status', 'PENDENTE')
+            .eq('titulo', etapa.nome_etapa)
+            .like('observacao', ref)
+            .in('animal_id', pulados.map((pa) => pa.animal_id));
+          if (errSan) {throw errSan;}
+        }
+      }
       for (const pa of pulados) {
         const motivo = getStatus(pa.animal_id).motivo || 'Outro';
-        await supabase
+        const { error: errPa } = await supabase
           .from('protocolo_animais')
           .update({
             observacoes: `Pulado na etapa "${etapa.nome_etapa}" — motivo: ${motivo}`,
           })
-          .eq('id', pa.id)
-          .eq('tenant_id', activeTenantId);
+          .eq('id', pa.id);
+        if (errPa) {throw errPa;}
       }
     },
     onSuccess,
-    onError: (err: any) => console.error('Erro ao executar etapa:', err),
+    onError: (err: any) => {
+      console.error('Erro ao executar etapa:', err);
+      toast.error(`Não foi possível registrar a etapa: ${err?.message || 'erro desconhecido'}`);
+    },
   });
 
   if (!isOpen || !etapa) {return null;}

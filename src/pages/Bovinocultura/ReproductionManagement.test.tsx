@@ -75,6 +75,8 @@ vi.mock('../../lib/supabase', () => ({
       update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
       delete: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
     })),
+    // lançamento (individual e em lote) usa register_reproduction_event
+    rpc: vi.fn().mockResolvedValue({ data: 'evt-1', error: null }),
   },
 }));
 

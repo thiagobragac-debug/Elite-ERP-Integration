@@ -12,7 +12,8 @@ const LotManagement = React.lazy(() => import('../pages/Bovinocultura/LotManagem
 const PastureManagement = React.lazy(() => import('../pages/Bovinocultura/PastureManagement'));
 const WeightManagement = React.lazy(() => import('../pages/Bovinocultura/WeightManagement').then((m) => ({ default: m.WeightManagement })));
 const ReproductionManagement = React.lazy(() => import('../pages/Bovinocultura/ReproductionManagement').then((m) => ({ default: m.ReproductionManagement })));
-const NutritionManagement = React.lazy(() => import('../pages/Bovinocultura/NutritionManagement').then((m) => ({ default: m.NutritionManagement })));
+const ProtocolDetail = React.lazy(() => import('../pages/Bovinocultura/ProtocolDetail').then((m) => ({ default: m.ProtocolDetail })));
+const NutritionManagement =React.lazy(() => import('../pages/Bovinocultura/NutritionManagement').then((m) => ({ default: m.NutritionManagement })));
 const HealthManagement = React.lazy(() => import('../pages/Bovinocultura/HealthManagement').then((m) => ({ default: m.HealthManagement })));
 const ConfinementManagement = React.lazy(() => import('../pages/Bovinocultura/ConfinementManagement').then((m) => ({ default: m.ConfinementManagement })));
 const PurchaseManagement = React.lazy(() => import('../pages/Bovinocultura/PurchaseManagement').then((m) => ({ default: m.PurchaseManagement })));
@@ -31,6 +32,7 @@ export const bovinoculturaRoutes = (
     <Route path="lote" element={<PermissionGuard permission="bovinocultura_animais"><React.Suspense fallback={S('Carregando lotes...')}><LotManagement /></React.Suspense></PermissionGuard>} />
     <Route path="pasto" element={<PermissionGuard permission="bovinocultura_animais"><React.Suspense fallback={S('Carregando pastos...')}><PastureManagement /></React.Suspense></PermissionGuard>} />
     <Route path="pesagem" element={<PermissionGuard permission="bovinocultura_animais"><React.Suspense fallback={S('Carregando pesagens...')}><WeightManagement /></React.Suspense></PermissionGuard>} />
+    <Route path="reproducao/protocolos/:id" element={<PermissionGuard permission="bovinocultura_saude"><React.Suspense fallback={S('Carregando protocolo...')}><ProtocolDetail /></React.Suspense></PermissionGuard>} />
     <Route path="reproducao" element={<PermissionGuard permission="bovinocultura_saude"><React.Suspense fallback={S('Carregando reprodução...')}><ReproductionManagement /></React.Suspense></PermissionGuard>} />
     <Route path="nutricao" element={<PermissionGuard permission="bovinocultura_saude"><React.Suspense fallback={S('Carregando nutrição...')}><NutritionManagement /></React.Suspense></PermissionGuard>} />
     <Route path="sanidade" element={<PermissionGuard permission="bovinocultura_saude"><React.Suspense fallback={S('Carregando sanidade...')}><HealthManagement /></React.Suspense></PermissionGuard>} />
