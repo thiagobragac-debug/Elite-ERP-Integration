@@ -113,15 +113,19 @@ export const WarehouseManagement: React.FC = () => {
   // Track selected structure type to show dynamic fields
   const [selectedType, setSelectedType] = useState<string>('Galpão');
   const [selectedUnit, setSelectedUnit] = useState<string>('m²');
+  // Categorias que o depósito aceita (vazio = qualquer). O servidor recusa entrada de outra categoria.
+  const [selectedCats, setSelectedCats] = useState<string[]>([]);
 
   useEffect(() => {
     queueMicrotask(() => {
       if (selectedWarehouse) {
         setSelectedType(selectedWarehouse.tipo || 'Galpão');
         setSelectedUnit(selectedWarehouse.unidade_capacidade || 'un');
+        setSelectedCats(selectedWarehouse.categorias_permitidas || []);
       } else {
         setSelectedType('Galpão');
         setSelectedUnit('m²');
+        setSelectedCats([]);
       }
     });
   }, [selectedWarehouse]);
@@ -205,6 +209,26 @@ export const WarehouseManagement: React.FC = () => {
         throw error;
       }
       return (data || []) as any[];
+    },
+    enabled: !!activeTenantId,
+  });
+
+  // Categorias de estoque (nível principal) para a regra de categorias aceitas
+  const { data: categoriasEstoque = [] } = useQuery({
+    queryKey: ['warehouse_categorias', activeTenantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('categorias_sistema')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('modulo', 'estoque')
+        .eq('is_active', true)
+        .is('parent_id', null)
+        .order('nome');
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string }[];
     },
     enabled: !!activeTenantId,
   });
@@ -315,6 +339,7 @@ export const WarehouseManagement: React.FC = () => {
       unidade_capacidade: formData.get('unidade_capacidade') || 'un',
       tipo: formData.get('tipo'),
       localizacao_tecnica: formData.get('localizacao_tecnica'),
+      categorias_permitidas: selectedCats.length > 0 ? selectedCats : null,
       tenant_id: activeTenantId,
     };
 
@@ -1512,6 +1537,51 @@ export const WarehouseManagement: React.FC = () => {
                 )}
               </select>
             </div>
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Boxes size={14} className="text-muted" /> CATEGORIAS ACEITAS
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+              {categoriasEstoque.map((c) => {
+                const marcada = selectedCats.includes(c.id);
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() =>
+                      setSelectedCats((atual) =>
+                        atual.includes(c.id) ? atual.filter((x) => x !== c.id) : [...atual, c.id]
+                      )
+                    }
+                    aria-pressed={marcada}
+                    style={{
+                      padding: '4px 10px',
+                      borderRadius: '999px',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      border: marcada ? '1px solid #16a34a' : '1px solid #cbd5e1',
+                      background: marcada ? '#dcfce7' : '#fff',
+                      color: marcada ? '#166534' : '#475569',
+                    }}
+                  >
+                    {c.nome}
+                  </button>
+                );
+              })}
+              {categoriasEstoque.length === 0 && (
+                <span style={{ fontSize: '12px', color: '#64748b' }}>
+                  Nenhuma categoria de estoque cadastrada.
+                </span>
+              )}
+            </div>
+            <span style={{ fontSize: '11px', color: '#64748b' }}>
+              {selectedCats.length === 0
+                ? 'Sem seleção: o depósito aceita qualquer categoria.'
+                : 'O sistema recusa a entrada de itens de outras categorias neste depósito.'}
+            </span>
           </div>
 
           <div className="tauze-field-group">

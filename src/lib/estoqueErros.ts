@@ -11,6 +11,10 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (m.includes('NEGATIVE_STOCK_PREVENTION')) {
     return 'estoque insuficiente neste depósito.';
   }
+  const regra = /REGRA_DEPOSITO_(?:CATEGORIA|CAPACIDADE): (.*)$/s.exec(m);
+  if (regra) {
+    return regra[1].trim();
+  }
   if (m.includes('DEPOSITO_OBRIGATORIO')) {
     return 'informe o depósito da movimentação.';
   }
