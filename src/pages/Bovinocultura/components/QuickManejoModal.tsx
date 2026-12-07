@@ -14,6 +14,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
+import { STATUS_SEM_PESAGEM } from '../../../utils/zootecnia';
 /** Faixa aceita pelo banco (chk_pesagens_peso_faixa). */
 const PESO_MIN_KG = 5;
 const PESO_MAX_KG = 1500;
@@ -32,12 +33,20 @@ interface QuickManejoModalProps {
 export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   isOpen,
   onClose,
-  animals,
+  animals: animaisRecebidos,
   activeTenantId,
   activeFarmId,
   insertPayload,
   onSuccess,
 }) => {
+  // Animal baixado (vendido, morto, abatido, descartado…) não recebe pesagem nem manejo.
+  // O servidor também não barra, então o filtro fica aqui (inclui o manejo em massa).
+  const animals = React.useMemo(
+    () => (animaisRecebidos || []).filter((a) => !STATUS_SEM_PESAGEM.includes(String(a?.status ?? ''))),
+    [animaisRecebidos]
+  );
+  // Chave estável: o pai (ex.: dossiê) recria o array a cada render e isso zerava o peso digitado.
+  const animalIdsKey = animals.map((a) => a.id).join(',');
   const [activeTab, setActiveTab] = useState<'PESO' | 'SANIDADE'>('PESO');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -124,7 +133,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
           }
         });
     }
-  }, [isOpen, animals, activeTenantId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, animalIdsKey, activeTenantId]);
 
   if (!isOpen || !animals || animals.length === 0) {
     return null;

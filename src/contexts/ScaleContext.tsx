@@ -19,7 +19,12 @@ export interface ScaleState {
   brand: ScaleBrand;
   connectionType: ScaleConnectionType;
   deviceName: string | null;
+  /** Última leitura recebida (instantânea, oscila com o animal se mexendo). */
   currentWeight: number | null;
+  /** Último peso ESTÁVEL (leituras consecutivas iguais). Use este para gravar pesagem. */
+  stableWeight: number | null;
+  /** Incrementa a cada novo peso estável — consumidores reagem a ele, não ao foco/render. */
+  stableSeq: number;
   rawLog: string[];
   errorMessage: string | null;
 }
@@ -30,6 +35,7 @@ type ScaleAction =
   | { type: 'SET_CONNECTION_TYPE'; payload: ScaleConnectionType }
   | { type: 'SET_DEVICE_NAME'; payload: string | null }
   | { type: 'EMIT_WEIGHT'; payload: number }
+  | { type: 'EMIT_STABLE'; payload: number }
   | { type: 'ADD_LOG'; payload: string }
   | { type: 'SET_ERROR'; payload: string }
   | { type: 'DISCONNECT' };
@@ -171,27 +177,71 @@ function ts(): string {
   return new Date().toLocaleTimeString('pt-BR', { hour12: false });
 }
 
-// BLE packets can be fragmented (MTU ≈ 20 bytes). This buffer accumulates
-// partial lines and only calls the callback once a complete line is formed.
-function makeBleLineBuffer(onLine: (line: string) => void): (chunk: string) => void {
+// Pacotes BLE/serial chegam fragmentados (MTU ≈ 20 bytes). Este buffer acumula pedaços
+// e só chama o callback quando uma linha completa se forma. Aceita \r\n, \n e \r isolado
+// como terminador (várias balanças terminam só com \r; antes tudo ficava retido).
+export function makeLineBuffer(onLine: (line: string) => void): (chunk: string) => void {
   let buf = '';
   return (chunk: string) => {
     buf += chunk;
-    const lines = buf.split(/\r?\n/);
-    buf = lines.pop() ?? ''; // keep last incomplete fragment
+    const lines = buf.split(/\r\n|\r|\n/);
+    buf = lines.pop() ?? ''; // guarda o último fragmento incompleto
     for (const line of lines) {
       if (line.trim()) {
         onLine(line);
       }
     }
-    // Safety: if buffer grows > 256 chars without a newline (malformed protocol),
-    // attempt to parse whatever we have and clear.
+    // Proteção: protocolo sem terminador — processa o que houver e limpa.
     if (buf.length > 256) {
       if (buf.trim()) {
         onLine(buf);
       }
       buf = '';
     }
+  };
+}
+
+// ─── Detector de estabilidade ─────────────────────────────────────────────────
+//
+// Balança de tronco transmite sem parar enquanto o animal se mexe; gravar a primeira
+// leitura grava peso errado. O detector só declara "estável" após N leituras
+// consecutivas dentro da tolerância, e só declara de novo quando o peso se afasta
+// do último estável (entrou outro animal) — o mesmo animal não é lançado duas vezes.
+
+export const STABLE_READINGS = 3;
+export const STABLE_TOLERANCE_KG = 0.2;
+export const STABLE_REARM_KG = 2;
+
+export function createStabilityDetector(
+  readings = STABLE_READINGS,
+  tolerance = STABLE_TOLERANCE_KG,
+  rearm = STABLE_REARM_KG
+) {
+  let win: number[] = [];
+  let lastStable: number | null = null;
+  return {
+    /** Devolve o peso estável (uma única vez por animal) ou null. */
+    push(peso: number): number | null {
+      if (lastStable !== null && Math.abs(peso - lastStable) > rearm) {
+        lastStable = null; // outro animal / mudança grande: rearma
+      }
+      win.push(peso);
+      if (win.length > readings) {
+        win.shift();
+      }
+      if (lastStable !== null || win.length < readings) {
+        return null;
+      }
+      if (Math.max(...win) - Math.min(...win) > tolerance) {
+        return null;
+      }
+      lastStable = win[win.length - 1];
+      return lastStable;
+    },
+    reset() {
+      win = [];
+      lastStable = null;
+    },
   };
 }
 
@@ -203,6 +253,8 @@ const initialState: ScaleState = {
   connectionType: (localStorage.getItem('tauze_scale_type') as ScaleConnectionType) || 'BLUETOOTH',
   deviceName: null,
   currentWeight: null,
+  stableWeight: null,
+  stableSeq: 0,
   rawLog: [],
   errorMessage: null,
 };
@@ -218,19 +270,31 @@ function reducer(state: ScaleState, action: ScaleAction): ScaleState {
     case 'SET_DEVICE_NAME':
       return { ...state, deviceName: action.payload };
     case 'EMIT_WEIGHT':
-      return { ...state, currentWeight: action.payload };
+      // A balança repete a mesma leitura várias vezes por segundo: sem mudança, não re-renderiza o app.
+      return state.currentWeight === action.payload
+        ? state
+        : { ...state, currentWeight: action.payload };
+    case 'EMIT_STABLE':
+      return { ...state, stableWeight: action.payload, stableSeq: state.stableSeq + 1 };
     case 'ADD_LOG': {
+      const last = state.rawLog[state.rawLog.length - 1];
+      // ignora linha idêntica consecutiva (desconsiderando o horário)
+      if (last && last.replace(/^\[[^\]]*\] /, '') === action.payload) {
+        return state;
+      }
       const log = [...state.rawLog, `[${ts()}] ${action.payload}`];
       return { ...state, rawLog: log.slice(-50) };
     }
     case 'SET_ERROR':
-      return { ...state, status: 'ERROR', errorMessage: action.payload };
+      // erro: dispositivo inutilizável — não mostrar nome "pareado" com ✓
+      return { ...state, status: 'ERROR', errorMessage: action.payload, deviceName: null };
     case 'DISCONNECT':
       return {
         ...state,
         status: 'IDLE',
         deviceName: null,
         currentWeight: null,
+        stableWeight: null,
         rawLog: [],
         errorMessage: null,
       };
@@ -260,8 +324,14 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
   // Refs hold active hardware references across renders
   const btDeviceRef = useRef<BluetoothDevice | null>(null);
   const btCharRef = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
+  const btRxHandlerRef = useRef<((ev: Event) => void) | null>(null);
+  const btLostHandlerRef = useRef<(() => void) | null>(null);
   const serialPortRef = useRef<SerialPort | null>(null);
   const serialReaderRef = useRef<ReadableStreamDefaultReader<string> | null>(null);
+  const serialPipeRef = useRef<Promise<void> | null>(null);
+  // true enquanto o usuário está desconectando de propósito: impede a reconexão automática
+  const manualRef = useRef(false);
+  const stabilityRef = useRef(createStabilityDetector());
 
   // ── Setters ───────────────────────────────────────────────────────────────
 
@@ -286,7 +356,11 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
     const peso = parseWeightString(raw, brand);
     if (peso !== null) {
       dispatch({ type: 'EMIT_WEIGHT', payload: peso });
-      dispatch({ type: 'ADD_LOG', payload: `✓ PESO CAPTURADO: ${peso} kg` });
+      const estavel = stabilityRef.current.push(peso);
+      if (estavel !== null) {
+        dispatch({ type: 'EMIT_STABLE', payload: estavel });
+        dispatch({ type: 'ADD_LOG', payload: `✓ PESO ESTÁVEL: ${estavel} kg` });
+      }
     }
   }, []);
 
@@ -323,6 +397,58 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  // ── BLE: liga o ouvinte de dados numa característica ──────────────────────
+  // Usado na conexão inicial E na reconexão (a característica é um objeto novo
+  // depois de reconectar; sem religar o ouvinte, a tela dizia "reconectado" mas
+  // nenhum peso chegava mais).
+  //
+  // BLE MTU é 20–247 bytes: a linha de peso pode vir quebrada em várias notificações,
+  // então bufferizamos até o terminador. latin1 para firmware antigo que manda bytes 0x80–0xFF.
+
+  const attachBleRx = useCallback(
+    async (rxChar: BluetoothRemoteGATTCharacteristic, brand: ScaleBrand) => {
+      const prev = btCharRef.current;
+      if (prev && btRxHandlerRef.current) {
+        prev.removeEventListener('characteristicvaluechanged', btRxHandlerRef.current);
+      }
+      const decoder = new TextDecoder('latin1');
+      const pushChunk = makeLineBuffer((line) => handleRawData(line, brand));
+      const handler = (event: Event) => {
+        const target = event.target as BluetoothRemoteGATTCharacteristic;
+        if (target.value) {
+          pushChunk(decoder.decode(target.value, { stream: true }));
+        }
+      };
+      btRxHandlerRef.current = handler;
+      rxChar.addEventListener('characteristicvaluechanged', handler);
+      btCharRef.current = rxChar; // antes do await: releaseBluetooth() remove o ouvinte se falhar
+      await rxChar.startNotifications();
+    },
+    [handleRawData]
+  );
+
+  /** Solta o GATT e os ouvintes do dispositivo BLE atual (sem mexer no estado da tela). */
+  const releaseBluetooth = useCallback(() => {
+    const device = btDeviceRef.current;
+    if (device && btLostHandlerRef.current) {
+      device.removeEventListener('gattserverdisconnected', btLostHandlerRef.current);
+    }
+    btLostHandlerRef.current = null;
+    if (btCharRef.current && btRxHandlerRef.current) {
+      btCharRef.current.removeEventListener('characteristicvaluechanged', btRxHandlerRef.current);
+    }
+    btRxHandlerRef.current = null;
+    btCharRef.current = null;
+    if (device?.gatt?.connected) {
+      try {
+        device.gatt.disconnect();
+      } catch {
+        /* ignora falha ao desconectar GATT */
+      }
+    }
+    btDeviceRef.current = null;
+  }, []);
+
   // ── Bluetooth connection ──────────────────────────────────────────────────
 
   const connectBluetooth = useCallback(async () => {
@@ -332,6 +458,8 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
     }
 
     const { brand } = state;
+    manualRef.current = false;
+    stabilityRef.current.reset();
 
     try {
       dispatch({ type: 'SET_STATUS', payload: 'CONNECTING' });
@@ -346,49 +474,57 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
       btDeviceRef.current = device;
 
-      // ── Auto-reconnect on unexpected disconnect ────────────────────────────
-      // The 'gattserverdisconnected' event fires when BT signal is lost or
-      // the scale is turned off. We attempt one silent reconnect before giving up.
-      device.addEventListener('gattserverdisconnected', async () => {
-        dispatch({ type: 'ADD_LOG', payload: 'Conexão perdida. Tentando reconectar...' });
-        try {
-          const server = await device.gatt!.connect();
-          const dispLog = (msg: string) => dispatch({ type: 'ADD_LOG', payload: msg });
-          const rxChar = await discoverRxCharacteristic(server, dispLog);
-          await rxChar.startNotifications();
-          btCharRef.current = rxChar;
-          dispatch({ type: 'ADD_LOG', payload: '✓ Reconectado com sucesso.' });
-          toast('Balança reconectada.', { icon: '🔄' });
-        } catch {
-          dispatch({ type: 'DISCONNECT' });
-          toast.error(`Balança ${device.name ?? ''} desconectada. Reconexão falhou.`);
+      // ── Reconexão automática ────────────────────────────────────────────────
+      // 'gattserverdisconnected' dispara quando o sinal cai ou a balança desliga — e
+      // TAMBÉM quando o próprio usuário desconecta. Nesse caso (manualRef) não pode
+      // reconectar (antes a balança religava sozinha e ficava presa a esta aba).
+      // Tenta até 3 vezes com espera crescente (balança fora de alcance leva segundos).
+      const onLost = async () => {
+        if (manualRef.current || btDeviceRef.current !== device) {
+          return;
         }
-      });
+        dispatch({ type: 'ADD_LOG', payload: 'Conexão perdida. Tentando reconectar...' });
+        for (let tentativa = 1; tentativa <= 3; tentativa++) {
+          if (manualRef.current || btDeviceRef.current !== device) {
+            return;
+          }
+          try {
+            const server = await device.gatt!.connect();
+            if (manualRef.current || btDeviceRef.current !== device) {
+              server.disconnect();
+              return;
+            }
+            const rxChar = await discoverRxCharacteristic(server, (msg) =>
+              dispatch({ type: 'ADD_LOG', payload: msg })
+            );
+            stabilityRef.current.reset();
+            await attachBleRx(rxChar, brand);
+            dispatch({ type: 'ADD_LOG', payload: '✓ Reconectado com sucesso.' });
+            toast('Balança reconectada.', { icon: '🔄' });
+            return;
+          } catch {
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, 1500 * tentativa);
+            });
+          }
+        }
+        if (manualRef.current || btDeviceRef.current !== device) {
+          return;
+        }
+        releaseBluetooth();
+        dispatch({ type: 'DISCONNECT' });
+        toast.error(`Balança ${device.name ?? ''} desconectada. Reconexão falhou.`);
+      };
+      btLostHandlerRef.current = onLost;
+      device.addEventListener('gattserverdisconnected', onLost);
 
       const server = await device.gatt!.connect();
       dispatch({ type: 'ADD_LOG', payload: 'GATT conectado.' });
 
-      const dispLog = (msg: string) => dispatch({ type: 'ADD_LOG', payload: msg });
-      const rxChar = await discoverRxCharacteristic(server, dispLog);
-
-      // ── BLE data handler with line buffer ─────────────────────────────────
-      // BLE MTU is 20-247 bytes. Weight strings can be split across multiple
-      // characteristic notifications. We buffer until we see \r\n or \n.
-      // Using latin1 (ISO-8859-1) for maximum compatibility with older firmware
-      // that may send byte values 0x80–0xFF in status fields.
-      const decoder = new TextDecoder('latin1');
-      const flushLine = makeBleLineBuffer((line) => handleRawData(line, brand));
-
-      rxChar.addEventListener('characteristicvaluechanged', (event: Event) => {
-        const target = event.target as BluetoothRemoteGATTCharacteristic;
-        if (target.value) {
-          const chunk = decoder.decode(target.value, { stream: true });
-          flushLine(chunk);
-        }
-      });
-
-      await rxChar.startNotifications();
-      btCharRef.current = rxChar;
+      const rxChar = await discoverRxCharacteristic(server, (msg) =>
+        dispatch({ type: 'ADD_LOG', payload: msg })
+      );
+      await attachBleRx(rxChar, brand);
 
       dispatch({ type: 'SET_STATUS', payload: 'CONNECTED' });
       dispatch({ type: 'ADD_LOG', payload: '✓ LINK ESTABELECIDO — AGUARDANDO PESAGEM...' });
@@ -397,6 +533,9 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem('tauze_scale_brand', brand);
       localStorage.setItem('tauze_scale_type', 'BLUETOOTH');
     } catch (err: any) {
+      // Falhou depois de escolher o dispositivo: solta o GATT (senão a balança, que só
+      // aceita uma conexão, fica ocupada até desligar).
+      releaseBluetooth();
       // User closed the device picker without selecting — not an error
       if (err.name === 'NotFoundError') {
         dispatch({ type: 'SET_STATUS', payload: 'IDLE' });
@@ -407,9 +546,38 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
       toast.error(`Erro Bluetooth: ${msg}`);
       dispatch({ type: 'ADD_LOG', payload: `ERRO: ${msg}` });
     }
-  }, [state.brand, handleRawData]);
+  }, [state.brand, attachBleRx, releaseBluetooth]);
 
   // ── Serial connection ─────────────────────────────────────────────────────
+
+  /** Fecha a porta serial na ordem certa (cancela leitor → espera o pipe → fecha a porta). */
+  const releaseSerial = useCallback(async () => {
+    const reader = serialReaderRef.current;
+    serialReaderRef.current = null;
+    if (reader) {
+      try {
+        await reader.cancel();
+      } catch {
+        /* ignora falha ao cancelar leitor */
+      }
+    }
+    // port.close() falha enquanto o pipe ainda segura o stream: precisa esperar ele terminar,
+    // senão a porta fica aberta e a próxima conexão dá "The port is already open".
+    const pipe = serialPipeRef.current;
+    serialPipeRef.current = null;
+    if (pipe) {
+      await pipe.catch(() => {});
+    }
+    const port = serialPortRef.current;
+    serialPortRef.current = null;
+    if (port) {
+      try {
+        await port.close();
+      } catch {
+        /* ignora falha ao fechar porta */
+      }
+    }
+  }, []);
 
   const connectSerial = useCallback(
     async (baudRate: number) => {
@@ -419,6 +587,8 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
       }
 
       const { brand } = state;
+      manualRef.current = false;
+      stabilityRef.current.reset();
 
       try {
         dispatch({ type: 'SET_STATUS', payload: 'CONNECTING' });
@@ -436,6 +606,13 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
           (info as any).usbProductId?.toString(16).toUpperCase().padStart(4, '0') ?? '????';
         const label = `USB Serial — VID:${vid} PID:${pid} @ ${baudRate} baud`;
 
+        // Pipe through TextDecoderStream using latin1 for RS-232 compatibility
+        const textDecoder = new TextDecoderStream('latin1');
+        const pipe = port.readable!.pipeTo(textDecoder.writable);
+        serialPipeRef.current = pipe;
+        const reader = textDecoder.readable.getReader();
+        serialReaderRef.current = reader;
+
         dispatch({ type: 'SET_DEVICE_NAME', payload: label });
         dispatch({ type: 'SET_STATUS', payload: 'CONNECTED' });
         dispatch({ type: 'ADD_LOG', payload: `✓ Porta aberta. ${label}` });
@@ -445,35 +622,32 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
         localStorage.setItem('tauze_scale_brand', brand);
         localStorage.setItem('tauze_scale_type', 'USB');
 
-        // Pipe through TextDecoderStream using latin1 for RS-232 compatibility
-        const textDecoder = new TextDecoderStream('latin1');
-        const readableStreamClosed = port.readable!.pipeTo(textDecoder.writable);
-        const reader = textDecoder.readable.getReader();
-        serialReaderRef.current = reader;
-
-        let buffer = '';
+        const pushChunk = makeLineBuffer((line) => handleRawData(line, brand));
         try {
           while (true) {
             const { value, done } = await reader.read();
             if (done) {
               break;
             }
-            buffer += value;
-            const lines = buffer.split(/\r?\n/);
-            buffer = lines.pop() ?? '';
-            for (const line of lines) {
-              if (line.trim()) {
-                handleRawData(line, brand);
-              }
-            }
+            pushChunk(value);
           }
         } catch {
-          // Reader cancelled on disconnect — expected
+          // Leitura abortada: cancelamento do usuário ou cabo removido (tratado abaixo)
         } finally {
           reader.releaseLock();
-          await readableStreamClosed.catch(() => {});
+        }
+
+        // Se o leitor ainda é o atual, ninguém chamou disconnect(): a porta caiu
+        // (cabo solto / balança desligada). Antes a tela seguia "conectada" para sempre.
+        if (serialReaderRef.current === reader) {
+          serialReaderRef.current = null;
+          await releaseSerial();
+          dispatch({ type: 'SET_ERROR', payload: 'A porta serial foi desconectada (cabo ou balança).' });
+          dispatch({ type: 'ADD_LOG', payload: 'ERRO: porta serial desconectada.' });
+          toast.error('Balança desconectada: verifique o cabo USB.');
         }
       } catch (err: any) {
+        await releaseSerial();
         if (err.name === 'NotFoundError') {
           dispatch({ type: 'SET_STATUS', payload: 'IDLE' });
           return;
@@ -484,81 +658,38 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
         dispatch({ type: 'ADD_LOG', payload: `ERRO: ${msg}` });
       }
     },
-    [state.brand, handleRawData]
+    [state.brand, handleRawData, releaseSerial]
   );
 
   // ── Disconnect ────────────────────────────────────────────────────────────
 
   const disconnect = useCallback(async () => {
-    // Limpa as refs ANTES do await (evita corrida) e usa cópias locais.
+    manualRef.current = true; // impede a reconexão automática do BLE
     const btChar = btCharRef.current;
     if (btChar) {
-      btCharRef.current = null;
       try {
         await btChar.stopNotifications();
       } catch {
         /* ignora falha ao parar notificações */
       }
     }
-    if (btDeviceRef.current?.gatt?.connected) {
-      try {
-        btDeviceRef.current.gatt.disconnect();
-      } catch {
-        /* ignora falha ao desconectar GATT */
-      }
-      btDeviceRef.current = null;
-    }
-    const serialReader = serialReaderRef.current;
-    if (serialReader) {
-      serialReaderRef.current = null;
-      try {
-        await serialReader.cancel();
-      } catch {
-        /* ignora falha ao cancelar leitor */
-      }
-    }
-    const serialPort = serialPortRef.current;
-    if (serialPort) {
-      serialPortRef.current = null;
-      try {
-        await serialPort.close();
-      } catch {
-        /* ignora falha ao fechar porta */
-      }
-    }
-    localStorage.removeItem('tauze_scale_brand');
-    localStorage.removeItem('tauze_scale_type');
+    releaseBluetooth();
+    await releaseSerial();
+    stabilityRef.current.reset();
+    // Marca e modelo escolhidos continuam salvos: são preferência do usuário, não da sessão.
     dispatch({ type: 'DISCONNECT' });
     toast('Balança desconectada.', { icon: '🔌' });
-  }, []);
+  }, [releaseBluetooth, releaseSerial]);
 
   // ── Cleanup on provider unmount ───────────────────────────────────────────
 
   useEffect(() => {
     return () => {
-      if (btDeviceRef.current?.gatt?.connected) {
-        try {
-          btDeviceRef.current.gatt.disconnect();
-        } catch {
-          /* ignora */
-        }
-      }
-      if (serialReaderRef.current) {
-        try {
-          serialReaderRef.current.cancel();
-        } catch {
-          /* ignora */
-        }
-      }
-      if (serialPortRef.current) {
-        try {
-          serialPortRef.current.close();
-        } catch {
-          /* ignora */
-        }
-      }
+      manualRef.current = true;
+      releaseBluetooth();
+      void releaseSerial();
     };
-  }, []);
+  }, [releaseBluetooth, releaseSerial]);
 
   return (
     <ScaleContext.Provider

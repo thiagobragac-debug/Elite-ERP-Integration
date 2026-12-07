@@ -207,8 +207,13 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
                 <input
                   type="number"
                   className="tauze-input"
-                  value={filters.minUA}
-                  onChange={(e) => setFilters({ ...filters, minUA: parseFloat(e.target.value) })}
+                  value={Number.isFinite(filters.minUA) ? filters.minUA : ''}
+                  onChange={(e) =>
+                    setFilters({
+                      ...filters,
+                      minUA: e.target.value === '' ? 0 : parseFloat(e.target.value),
+                    })
+                  }
                 />
               </div>
               <div className="filter-field">
@@ -218,8 +223,13 @@ export const PastureFilterModal: React.FC<PastureFilterModalProps> = ({
                 <input
                   type="number"
                   className="tauze-input"
-                  value={filters.maxUA}
-                  onChange={(e) => setFilters({ ...filters, maxUA: parseFloat(e.target.value) })}
+                  value={Number.isFinite(filters.maxUA) ? filters.maxUA : ''}
+                  onChange={(e) =>
+                    setFilters({
+                      ...filters,
+                      maxUA: e.target.value === '' ? 100 : parseFloat(e.target.value),
+                    })
+                  }
                 />
               </div>
             </div>

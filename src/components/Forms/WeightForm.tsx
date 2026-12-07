@@ -410,14 +410,17 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     if (animalSelected?.data_nascimento) {
       min = animalSelected.data_nascimento.split('T')[0];
     }
-    if (lastWeighing?.data_pesagem && !lastWeighing.isInitial) {
+    // Na EDIÇÃO, "última pesagem" é a mais recente das OUTRAS: corrigir uma pesagem antiga
+    // (peso/observação) ficava bloqueado por "anterior à última pesagem". O servidor só barra
+    // data futura e anterior à entrada do animal.
+    if (!initialData && lastWeighing?.data_pesagem && !lastWeighing.isInitial) {
       const lwDate = lastWeighing.data_pesagem.split('T')[0];
       if (lwDate > min) {
         min = lwDate;
       }
     }
     return min;
-  }, [animalSelected, lastWeighing]);
+  }, [animalSelected, lastWeighing, initialData]);
 
   const handleSubmit = async (e: React.FormEvent, saveAndNext = false) => {
     e.preventDefault();

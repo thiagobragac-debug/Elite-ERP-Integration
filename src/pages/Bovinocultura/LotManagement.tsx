@@ -254,7 +254,7 @@ export const LotManagement: React.FC = () => {
         .from('animais')
         .select('*', { count: 'exact', head: true })
         .eq('lote_id', lot.id)
-        .not('status', 'in', '("ABATIDO","MORTO","VENDIDO")')
+        .not('status', 'in', '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO")')
         .is('deleted_at', null)
         .eq('tenant_id', activeTenantId);
 
@@ -331,7 +331,7 @@ export const LotManagement: React.FC = () => {
       .eq('lote_id', lot.id)
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
-      .not('status', 'in', '("ABATIDO","MORTO","VENDIDO")');
+      .not('status', 'in', '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO")');
 
     if (countError) {
       toast.error('Não foi possível verificar os animais do lote. Tente novamente.');
@@ -407,7 +407,7 @@ export const LotManagement: React.FC = () => {
       .eq('lote_id', id)
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
-      .not('status', 'in', '("ABATIDO","MORTO","VENDIDO")');
+      .not('status', 'in', '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO")');
 
     if (countError) {
       toast.error('Não foi possível verificar os animais do lote. Tente novamente.');

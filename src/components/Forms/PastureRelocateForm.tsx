@@ -29,7 +29,7 @@ import { logAudit } from '../../utils/audit';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { fetchAllRows, chunk } from '../../utils/supabasePaging';
 import {
   STATUS_OCUPA_PASTO,
   atualizarStatusPasto,
@@ -712,6 +712,19 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       showValidationAlert('Informe o motivo do remanejamento.');
       return;
     }
+    // Origem = destino: o seletor só esconde o item, então dava para escolher o mesmo pasto
+    // e gravar movimentação/auditoria falsas ("remanejados com sucesso").
+    if (sourcePastureId && targetPastureId === sourcePastureId) {
+      showValidationAlert('O pasto de destino precisa ser diferente do pasto de origem.');
+      return;
+    }
+    // O campo de data é texto: não há `max` que funcione — data futura iria para o histórico.
+    const d = new Date();
+    const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (date > hoje) {
+      showValidationAlert('A data do remanejamento não pode ser futura.');
+      return;
+    }
     if (destBloqueio === 'renovation') {
       toast.error('Transferência bloqueada: pasto de destino em Reforma.');
       return;
@@ -761,11 +774,43 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      const { error } = await supabase
-        .from('animais')
-        .update({ pasto_id: targetPastureId })
-        .eq('tenant_id', activeTenantId)
-        .in('id', selectedAnimals);
+      // Só move quem AINDA está na origem, vivo e ocupando pasto (outro usuário pode ter vendido/
+      // remanejado entre abrir e confirmar). Em blocos de 100 ids: "marcar todos" com centenas
+      // de animais estourava o tamanho da URL. O resultado devolve os ids realmente movidos,
+      // e só eles vão para histórico/auditoria.
+      let error: unknown = null;
+      const movidos: string[] = [];
+      for (const bloco of chunk(selectedAnimals, 100)) {
+        let q = supabase
+          .from('animais')
+          .update({ pasto_id: targetPastureId })
+          .eq('tenant_id', activeTenantId)
+          .in('id', bloco)
+          .in('status', STATUS_OCUPA_PASTO as unknown as string[])
+          .is('deleted_at', null);
+        if (sourcePastureId) {
+          q = q.eq('pasto_id', sourcePastureId);
+        }
+        const { data: atualizados, error: erroBloco } = await q.select('id');
+        if (erroBloco) {
+          error = erroBloco;
+          break;
+        }
+        movidos.push(...(atualizados || []).map((r: { id: string }) => r.id));
+      }
+
+      if (!error && movidos.length === 0) {
+        toast.error('Nenhum animal foi remanejado: eles já mudaram de pasto ou saíram do rebanho.');
+        onSubmit({ count: 0, source: sourcePastureId, target: targetPastureId });
+        onClose();
+        return;
+      }
+      if (!error && movidos.length < selectedAnimals.length) {
+        toast(
+          `${movidos.length} de ${selectedAnimals.length} animais foram remanejados; os demais já tinham mudado de pasto.`,
+          { icon: '⚠️' }
+        );
+      }
 
       if (!error) {
         // Histórico (saída da origem + entrada no destino na mesma data). Não derruba o remanejamento.
@@ -774,7 +819,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
           activeTenantId as string,
           activeFarmId || pastoDestino?.fazenda_id || null,
           user?.id,
-          selectedAnimals.map((animalId) => ({
+          movidos.map((animalId) => ({
             animal_id: animalId,
             pasto_origem_id: sourcePastureId || null,
             pasto_destino_id: targetPastureId,
@@ -804,13 +849,13 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             action: 'TRANSFER_BATCH',
             entity: 'Pasto',
             entity_id: sourcePastureId,
-            description: `Transferência de ${selectedAnimals.length} animais (${selectedUaTotal.toFixed(1)} UA) do pasto "${sourceName}" para "${targetName}" | Motivo: ${motivo} | Data: ${date} | Pressão pós: ${afterUaHa} UA/ha`,
-            old_data: { pasto_id: sourcePastureId, animals_count: selectedAnimals.length },
+            description: `Transferência de ${movidos.length} animais (${selectedUaTotal.toFixed(1)} UA) do pasto "${sourceName}" para "${targetName}" | Motivo: ${motivo} | Data: ${date} | Pressão pós: ${afterUaHa} UA/ha`,
+            old_data: { pasto_id: sourcePastureId, animals_count: movidos.length },
             new_data: { pasto_id: targetPastureId, motivo, data: date },
           });
 
           await Promise.all(
-            selectedAnimals.map((animalId) => {
+            movidos.map((animalId) => {
               const animal = animals.find((a) => a.id === animalId);
               return logAudit({
                 tenant_id: activeTenantId,
@@ -827,7 +872,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         }
 
         toast.success(
-          `✅ ${selectedAnimals.length} ${selectedAnimals.length === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`
+          `✅ ${movidos.length} ${movidos.length === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`
         );
         // Origem ficou vazia: sugere o descanso (quem decide é o usuário).
         if (sourcePastureId && activeTenantId) {
@@ -854,13 +899,15 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         }
 
         onSubmit({
-          count: selectedAnimals.length,
+          count: movidos.length,
           source: sourcePastureId,
           target: targetPastureId,
         });
         onClose();
       } else {
-        toast.error('Erro ao salvar remanejamento. Tente novamente.');
+        const msg = (error as { message?: string })?.message;
+        // Mostra o motivo do servidor (pasto em carência/reforma barrado pelo gatilho)
+        toast.error(msg ? `Erro ao salvar remanejamento: ${msg}` : 'Erro ao salvar remanejamento. Tente novamente.');
       }
     } catch (err) {
       console.error(err);

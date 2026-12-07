@@ -36,11 +36,17 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
  * @param config - limites zootécnicos da fazenda (opcional)
  * @param ctx - castrado, nº de partos registrados e finalidade (opcional)
  */
+export interface LimitesCategoria {
+  pesoBoiGordo?: number;
+  pesoVaca?: number;
+  idadeVaca?: number;
+}
+
 export function calculateAnimalCategory(
   sexo: string,
   pesoAtual: number,
   idadeMeses: number,
-  config?: { pesoBoiGordo?: number; pesoVaca?: number; idadeVaca?: number },
+  config?: LimitesCategoria,
   ctx?: { castrado?: boolean | null; partos?: number | null; finalidade?: string | null }
 ): string {
   const pesoBoiGordo = config?.pesoBoiGordo || 500;
@@ -113,11 +119,17 @@ export function normalizarTexto(s: unknown): string {
  * manualmente (`categoria_manual`), senão a recalculada por sexo/idade/peso/
  * castração/partos. Única fonte para lista, exportação e busca.
  */
-export function categoriaDoAnimal(item: any, peso: number, idadeMeses: number): string {
+export function categoriaDoAnimal(
+  item: any,
+  peso: number,
+  idadeMeses: number,
+  /** Limites da fazenda (useParametrosPecuaria); sem eles valem os padrões do sistema. */
+  limites?: LimitesCategoria
+): string {
   if (item?.categoria_manual && item?.categoria) {
     return item.categoria as string;
   }
-  const calc = calculateAnimalCategory(item?.sexo, peso, idadeMeses, undefined, {
+  const calc = calculateAnimalCategory(item?.sexo, peso, idadeMeses, limites, {
     castrado: item?.castrado,
     partos: item?.partos,
     finalidade: item?.finalidade,
@@ -126,10 +138,10 @@ export function categoriaDoAnimal(item: any, peso: number, idadeMeses: number): 
 }
 
 /** Mesma conta da tela: peso/idade calculados na view, com fallback no cadastro. */
-export function categoriaExibidaDaLinha(row: any): string {
+export function categoriaExibidaDaLinha(row: any, limites?: LimitesCategoria): string {
   const peso = Number(row?.computed_weight ?? (row?.peso_atual || row?.peso_inicial || 0));
   const idade = Number(row?.computed_age_months ?? calculateIdadeMeses(row?.data_nascimento));
-  return categoriaDoAnimal(row, peso, idade);
+  return categoriaDoAnimal(row, peso, idade, limites);
 }
 
 /** Status em caixa alta (o banco grava ATIVO; dados antigos podem ter "Ativo"). */
@@ -170,8 +182,13 @@ export function totalParaPaginacao(
   totalHandler: number,
   page: number,
   pageSize: number,
-  linhasNaPagina: number
+  linhasNaPagina: number,
+  /** Total exato do filtro vindo do handler (meta.filteredCount); quando existe, prevalece. */
+  totalFiltrado?: number
 ): number {
+  if (typeof totalFiltrado === 'number' && totalFiltrado >= 0) {
+    return Math.max(totalFiltrado, (page - 1) * pageSize + linhasNaPagina);
+  }
   if (linhasNaPagina < pageSize) {
     return (page - 1) * pageSize + linhasNaPagina;
   }

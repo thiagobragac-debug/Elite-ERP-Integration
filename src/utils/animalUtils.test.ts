@@ -111,4 +111,22 @@ describe('baixa de animal e paginação', () => {
     expect(totalParaPaginacao(500, 1, 50, 50)).toBe(500);
     expect(totalParaPaginacao(10, 2, 50, 50)).toBe(100);
   });
+
+  it('total da paginação: quando o handler informa o total do filtro, ele prevalece', () => {
+    // 137 animais no filtro, página cheia: antes mostrava só o rebanho vivo (500) ou page*size
+    expect(totalParaPaginacao(500, 1, 50, 50, 137)).toBe(137);
+    expect(totalParaPaginacao(500, 3, 50, 37, 137)).toBe(137);
+    // nunca menos do que já foi exibido
+    expect(totalParaPaginacao(500, 3, 50, 37, 10)).toBe(137);
+    expect(totalParaPaginacao(500, 1, 50, 0, 0)).toBe(0);
+  });
+
+  it('limites da fazenda mudam boi gordo e vaca na categoria exibida', () => {
+    const boi = { sexo: 'M', computed_weight: 480, computed_age_months: 30 };
+    expect(categoriaExibidaDaLinha(boi)).toBe('Boi Magro'); // padrão: 500 kg
+    expect(categoriaExibidaDaLinha(boi, { pesoBoiGordo: 450 })).toBe('Boi Gordo');
+    const femea = { sexo: 'F', computed_weight: 400, computed_age_months: 30 };
+    expect(categoriaExibidaDaLinha(femea)).toBe('Novilha'); // padrão: 450 kg / 36 meses
+    expect(categoriaExibidaDaLinha(femea, { idadeVaca: 24 })).toBe('Vaca');
+  });
 });

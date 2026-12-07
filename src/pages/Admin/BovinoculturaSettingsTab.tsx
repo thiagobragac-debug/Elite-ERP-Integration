@@ -259,17 +259,6 @@ export const BovinoculturaSettingsTab: React.FC<{
                 onChange={(e) => setFormData({ ...formData, pesoBoiGordo: Number(e.target.value) })}
               />
             </div>
-            <div className="tauze-input-group">
-              <label className="tauze-label">Idade (Meses)</label>
-              <input
-                type="number"
-                className="tauze-input"
-                value={formData.idadeBoiGordo}
-                onChange={(e) =>
-                  setFormData({ ...formData, idadeBoiGordo: Number(e.target.value) })
-                }
-              />
-            </div>
           </div>
           <span
             style={{
@@ -279,7 +268,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               display: 'block',
             }}
           >
-            Acima destes valores, o animal é classificado automaticamente como "Boi Gordo".
+            Macho acima deste peso (e com mais de 12 meses) é classificado automaticamente como "Boi
+            Gordo". Touros inteiros de reprodução continuam como "Touro".
           </span>
         </div>
 
@@ -333,7 +323,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               display: 'block',
             }}
           >
-            Acima destes valores, o animal é classificado automaticamente como "Vaca".
+            Fêmea que já pariu, ou acima do peso ou da idade informados, é classificada
+            automaticamente como "Vaca".
           </span>
         </div>
       </div>

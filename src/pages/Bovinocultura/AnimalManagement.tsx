@@ -5,6 +5,8 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { showValidationAlert } from '../../utils/validationAlert';
 import {
   Plus,
   Scale,
@@ -254,8 +256,16 @@ export const AnimalManagement: React.FC = () => {
     loading = false,
     error = null,
     totalCount = 0,
+    meta: _reportMeta,
     refresh,
   } = useReportData('animais', { page, pageSize, filters: serverFilters });
+
+  // Limites de boi gordo/vaca configurados na fazenda (Configurações > Bovinocultura)
+  const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
+  const limitesCategoria = useMemo(
+    () => ({ pesoBoiGordo, pesoVaca, idadeVaca }),
+    [pesoBoiGordo, pesoVaca, idadeVaca]
+  );
 
   const animals = _rawAnimals as unknown[] as Animal[];
   const stats = _rawStats as unknown[];
@@ -339,9 +349,18 @@ export const AnimalManagement: React.FC = () => {
   const saveAnimalMutation = useMutation({
     mutationFn: async (payload: any) => {
       if (selectedAnimal) {
+        // Edição não reenvia campos que o formulário não carrega: `valor_venda` (sempre 0 → apagava
+        // a receita de animal vendido), `status`, `peso_inicial` e `tenant_id`.
+        const {
+          valor_venda: _vv,
+          status: _st,
+          peso_inicial: _pi,
+          tenant_id: _tn,
+          ...camposEditaveis
+        } = payload;
         const { error } = await supabase
           .from('animais')
-          .update(payload)
+          .update(camposEditaveis)
           .eq('id', selectedAnimal.id)
           .eq('tenant_id', activeTenantId);
         if (error) {
@@ -387,6 +406,13 @@ export const AnimalManagement: React.FC = () => {
   });
 
   const handleSubmit = async (formData: any) => {
+    // RFID bovino = 15 dígitos (o formulário começa com o prefixo "076"): só prefixo ou vazio = sem RFID;
+    // parcial = erro (antes todo animal ia para o banco com brinco_eletronico "076").
+    const rfidDigitos = String(formData.brinco_eletronico || '').replace(/\D/g, '');
+    if (rfidDigitos.length > 3 && rfidDigitos.length < 15) {
+      showValidationAlert('Brinco eletrônico incompleto: informe os 15 dígitos ou deixe em branco.');
+      return;
+    }
     const payload = {
       ...insertPayload,
       tenant_id: activeTenantId,
@@ -409,7 +435,7 @@ export const AnimalManagement: React.FC = () => {
       valor_venda: parseFloat(formData.valor_venda) || 0,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
-      brinco_eletronico: formData.brinco_eletronico || null,
+      brinco_eletronico: rfidDigitos.length >= 15 ? formData.brinco_eletronico : null,
       especie_id: formData.especie_id || 'bovino',
       aptidao_id: formData.aptidao_id || 'corte',
     };
@@ -491,7 +517,7 @@ export const AnimalManagement: React.FC = () => {
         return {
           Brinco: item.brinco,
           Brinco_Eletronico: item.brinco_eletronico || '',
-          Categoria: categoriaExibidaDaLinha(item),
+          Categoria: categoriaExibidaDaLinha(item, limitesCategoria),
           Raca: item.raca,
           Sexo: item.sexo === 'M' ? 'Macho' : item.sexo === 'F' ? 'Fêmea' : 'N/I',
           Idade: item.data_nascimento ? `${idadeMeses} meses` : 'N/I',
@@ -599,7 +625,7 @@ export const AnimalManagement: React.FC = () => {
       const currentWeight = item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0);
       const ageMonths = item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento);
       // Mesma regra da exportação e da busca: respeita categoria_manual, castração e partos
-      const category = categoriaExibidaDaLinha(item);
+      const category = categoriaExibidaDaLinha(item, limitesCategoria);
       const gain = item.computed_gain ?? currentWeight - (item.peso_inicial || 0);
       const daysOnFarm =
         (item.computed_days_on_farm != null ? Math.floor(Number(item.computed_days_on_farm)) : null) ??
@@ -621,12 +647,18 @@ export const AnimalManagement: React.FC = () => {
         computedDaysOnFarm: daysOnFarm,
       };
     });
-  }, [animals]);
+  }, [animals, limitesCategoria]);
 
   const filteredAnimals = processedAnimals;
 
   // Total para a paginação (o handler devolve o rebanho vivo, não o total do filtro)
-  const totalPaginacao = totalParaPaginacao(totalCount, page, pageSize, filteredAnimals.length);
+  const totalPaginacao = totalParaPaginacao(
+    totalCount,
+    page,
+    pageSize,
+    filteredAnimals.length,
+    typeof _reportMeta?.filteredCount === 'number' ? _reportMeta.filteredCount : undefined
+  );
   const totalPaginas = Math.max(1, Math.ceil(totalPaginacao / pageSize));
 
   // Seleção: o cabeçalho da tabela devolve a lista de ids; reconstruímos o mapa mantendo

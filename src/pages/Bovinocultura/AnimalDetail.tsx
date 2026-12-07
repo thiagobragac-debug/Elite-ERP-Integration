@@ -472,14 +472,21 @@ export const AnimalDetail: React.FC = () => {
       brinco: formData.brinco,
       raca: formData.raca,
       sexo: formData.sexo,
-      data_nascimento: formData.data_nascimento,
+      // '' em coluna date dava erro 22007 do Postgres ao apagar a data
+      data_nascimento: formData.data_nascimento || null,
       pelagem: formData.pelagem,
       origem: formData.origem,
       mae_brinco: formData.mae_brinco,
       pai_brinco: formData.pai_brinco,
+      tipo_parto: formData.tipo_parto || null,
+      tipo_concepcao: formData.tipo_concepcao || null,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
     };
+    // RFID só vale completo (15 dígitos); o prefixo "076" sozinho não é RFID
+    if (String(formData.brinco_eletronico || '').replace(/\D/g, '').length >= 15) {
+      payload.brinco_eletronico = formData.brinco_eletronico;
+    }
     if (formData.fazenda_id) {
       payload.fazenda_id = formData.fazenda_id;
     }
@@ -683,7 +690,9 @@ export const AnimalDetail: React.FC = () => {
     parametrosPecuaria.rendimentoCarcacaPct || getCarcassYield(animal.raca)
   );
   const remainingWeight = Math.max(0, targetWeight - currentWeight);
-  const daysToTarget = calculateDiasParaAbate(currentWeight, targetWeight, realGmd);
+  // Sem GMD positivo (menos de 2 pesagens ou perda de peso) não há projeção: antes o sentinela 999
+  // virava "999 dias restantes" e uma data daqui a ~2,7 anos.
+  const daysToTarget = realGmd > 0 ? calculateDiasParaAbate(currentWeight, targetWeight, realGmd) : 0;
   const estimatedDate =
     daysToTarget > 0 ? new Date(now + daysToTarget * 24 * 60 * 60 * 1000) : null;
 
@@ -865,7 +874,11 @@ export const AnimalDetail: React.FC = () => {
                   doc.setFont('helvetica', 'bold');
                   doc.setFontSize(8);
                   doc.setTextColor(100, 116, 139);
-                  doc.text(new Date(ev.date).toLocaleDateString('pt-BR'), 36, evY - 1.5);
+                  doc.text(
+                    (parseLocalDate(ev.date) ?? new Date(ev.date)).toLocaleDateString('pt-BR'),
+                    36,
+                    evY - 1.5
+                  );
 
                   // Event description text
                   doc.setFont('helvetica', 'normal');
@@ -1157,7 +1170,7 @@ export const AnimalDetail: React.FC = () => {
               ? 'Pronto para Abate'
               : daysToTarget > 0
                 ? `${daysToTarget} dias restantes`
-                : 'Requer min. 2 pesagens'
+                : 'Requer 2+ pesagens com ganho de peso'
           }
           trend="up"
           periodLabel={`Meta: ${formatNumber(targetWeight)}kg (${formatNumber(metaArrobas)}@ carcaça)`}
@@ -1642,7 +1655,9 @@ export const AnimalDetail: React.FC = () => {
             <div className="info-list">
               <div className="info-item">
                 <label>Data de Nascimento</label>
-                <span>{new Date(animal.data_nascimento).toLocaleDateString()}</span>
+                <span>
+                  {parseLocalDate(animal.data_nascimento)?.toLocaleDateString('pt-BR') ?? '—'}
+                </span>
               </div>
               <div className="info-item">
                 <label>Raça</label>

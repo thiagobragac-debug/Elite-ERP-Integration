@@ -107,10 +107,17 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         foto_antes_url: initialData.foto_antes_url || '',
         foto_depois_url: initialData.foto_depois_url || '',
       });
-      if (initialData.etapas) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza o formulário com a reforma aberta
-        setEtapasSalvas(initialData.etapas);
-      }
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza o formulário com a reforma aberta
+      setEtapasSalvas(initialData.etapas || []);
+      // Ao trocar de pasto, insumos/horas da etapa anterior não podem vazar para a nova.
+      setItems([]);
+      setEtapaData({
+        data_registro: hojeIso(),
+        maquina_id: '',
+        horas_trabalhadas: '',
+        custo_hora: '',
+        observacoes: '',
+      });
     } else {
       setReforma({
         id: '',
@@ -128,7 +135,7 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
       setItems([]);
       setActiveEtapa('planejamento');
     }
-  }, [initialData, isOpen, actionId]);
+  }, [initialData, isOpen, actionId, pastoId]);
 
   const fetchMachines = async () => {
     const { data } = await supabase
@@ -220,6 +227,8 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         custo_hora: '',
         observacoes: '',
       });
+    } catch {
+      // Falha já sinalizada (toast) por quem salvou: mantém o que foi digitado.
     } finally {
       setLoading(false);
     }

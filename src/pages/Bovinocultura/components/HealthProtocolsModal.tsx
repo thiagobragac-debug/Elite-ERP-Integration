@@ -1091,9 +1091,11 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                   value={(step as any).produto_id || step.product}
                                   onChange={(val) => {
                                     const steps = [...newProtocol.steps];
-                                    (steps[idx] as any).produto_id = val;
-                                    steps[idx].product =
-                                      availableProducts.find((p) => p.value === val)?.label || val;
+                                    // Produto digitado à mão (fora do cadastro) NÃO é um id: o texto ia
+                                    // para produto_id e o RPC falhava com "invalid input syntax for type uuid".
+                                    const doCadastro = availableProducts.find((p) => p.value === val);
+                                    (steps[idx] as any).produto_id = doCadastro ? val : null;
+                                    steps[idx].product = doCadastro?.label || val;
                                     setNewProtocol({ ...newProtocol, steps });
                                   }}
                                   options={availableProducts}

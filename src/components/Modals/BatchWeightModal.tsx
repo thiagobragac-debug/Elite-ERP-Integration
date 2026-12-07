@@ -50,6 +50,8 @@ interface BatchWeightModalProps {
 
 interface WeightRow {
   animal_id: string;
+  /** Fazenda do próprio animal (a pesagem é gravada nela, não na fazenda ativa). */
+  fazenda_id?: string | null;
   brinco: string;
   lastWeight: number;
   lastDate: string | null;
@@ -182,16 +184,29 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 
   // Auto-fill linha ativa quando balança envia novo peso.
   // focusedIndex rastreia qual input de peso o operador clicou por último.
+  // Só aplica peso ESTÁVEL (leituras consecutivas iguais) e só UMA vez por pesagem
+  // (stableSeq). Antes qualquer leitura instável preenchia a linha e, ao focar outra
+  // linha, o último peso era copiado para ela (o efeito reexecutava por causa do foco).
+  const lastAppliedSeqRef = useRef(scaleState.stableSeq);
   useEffect(() => {
-    if (!isOpen || scaleState.currentWeight === null || scaleState.status !== 'CONNECTED') {
+    if (!isOpen || scaleState.status !== 'CONNECTED') {
+      // marca como consumido: ao reabrir, um peso antigo não é aplicado
+      lastAppliedSeqRef.current = scaleState.stableSeq;
+      return;
+    }
+    if (scaleState.stableWeight === null || scaleState.stableSeq === lastAppliedSeqRef.current) {
       return;
     }
     // Preferência: focusedIndex (input clicado) → activeFocusedIndex (modo smart corral)
     const targetIdx = focusedIndex ?? activeFocusedIndex;
     if (targetIdx === null || targetIdx < 0) {
+      // sem linha-alvo: descarta (não guarda "pendente" — aplicaria o peso do animal
+      // anterior na próxima linha focada)
+      lastAppliedSeqRef.current = scaleState.stableSeq;
       return;
     }
-    const newWeight = scaleState.currentWeight.toFixed(1);
+    lastAppliedSeqRef.current = scaleState.stableSeq;
+    const newWeight = scaleState.stableWeight.toFixed(1);
     queueMicrotask(() => {
       setRows((prev) => {
         if (targetIdx >= prev.length) {
@@ -203,7 +218,14 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         return updated;
       });
     });
-  }, [scaleState.currentWeight, isOpen, focusedIndex, activeFocusedIndex]);
+  }, [
+    scaleState.stableSeq,
+    scaleState.stableWeight,
+    scaleState.status,
+    isOpen,
+    focusedIndex,
+    activeFocusedIndex,
+  ]);
 
   const fetchLots = async () => {
     setLoadingLots(true);
@@ -234,7 +256,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const animData = await fetchAllRows<any>((from, to) => {
         let q = supabase
           .from('animais')
-          .select('id, brinco, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id')
+          .select('id, brinco, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id')
           .eq('tenant_id', activeTenantId)
           // Animais excluídos (soft-delete) não aparecem na pesagem em massa.
           .is('deleted_at', null)
@@ -333,6 +355,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 
           return {
             animal_id: a.id,
+            fazenda_id: a.fazenda_id ?? null,
             brinco: a.brinco,
             lastWeight,
             lastDate,
@@ -432,9 +455,19 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     }
 
     const query = rfidSearch.trim().toLowerCase();
-    const foundIndex = rows.findIndex(
-      (r) => r.brinco.toLowerCase() === query || r.brinco.toLowerCase().includes(query)
-    );
+    // Brinco exato tem prioridade; "contém" só vale quando é único (antes "R10" caía em "BR10"
+    // e o peso ia para o animal errado).
+    let foundIndex = rows.findIndex((r) => r.brinco.toLowerCase() === query);
+    if (foundIndex === -1) {
+      const parciais = rows
+        .map((r, i) => (r.brinco.toLowerCase().includes(query) ? i : -1))
+        .filter((i) => i >= 0);
+      if (parciais.length > 1) {
+        toast.error(`⚠️ "${rfidSearch}" corresponde a ${parciais.length} animais. Digite o brinco completo.`);
+        return;
+      }
+      foundIndex = parciais.length === 1 ? parciais[0] : -1;
+    }
 
     if (foundIndex !== -1) {
       setActiveFocusedIndex(foundIndex);
@@ -562,7 +595,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     e.preventDefault();
 
     const typedRows = rows.filter(
-      (r) => r.newWeight.trim() !== '' && !isNaN(parsePeso(r.newWeight))
+      (r) => r.newWeight.trim() !== '' && parsePeso(r.newWeight) > 0
     );
 
     // Data no futuro (o banco também recusa)
@@ -638,7 +671,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 
   const handleSubmit = async () => {
     const rowsToInsert = rows.filter(
-      (r) => r.newWeight.trim() !== '' && !isNaN(parsePeso(r.newWeight))
+      (r) => r.newWeight.trim() !== '' && parsePeso(r.newWeight) > 0
     );
 
     if (rowsToInsert.length === 0) {
@@ -713,7 +746,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     try {
       const payloads = toInsert.map((r) => ({
         tenant_id: activeTenantId,
-        fazenda_id: activeFarm?.id || null,
+        // Fazenda do animal: em "Visão Global" a fazenda ativa não é a dele, e a pesagem ficava
+        // invisível ao filtrar por fazenda (e fora do GMD por fazenda).
+        fazenda_id: r.fazenda_id ?? activeFarm?.id ?? null,
         animal_id: r.animal_id,
         peso: parsePeso(r.newWeight),
         data_pesagem: defaultDate,
@@ -753,13 +788,13 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     return !isNaN(v) && v > 0 && !rowBloqueada(r);
   }).length;
   const hasBlockedRows = rows.some(
-    (r) => r.newWeight.trim() !== '' && !isNaN(parsePeso(r.newWeight)) && rowBloqueada(r)
+    (r) => r.newWeight.trim() !== '' && parsePeso(r.newWeight) > 0 && rowBloqueada(r)
   );
   const pendingCount = rows.length - filledCount;
   const progressPct = rows.length > 0 ? (filledCount / rows.length) * 100 : 0;
 
   const typedRows = rows.filter(
-    (r) => r.newWeight.trim() !== '' && !isNaN(parsePeso(r.newWeight)) && !rowBloqueada(r)
+    (r) => r.newWeight.trim() !== '' && parsePeso(r.newWeight) > 0 && !rowBloqueada(r)
   );
   const avgNewWeight =
     typedRows.length > 0

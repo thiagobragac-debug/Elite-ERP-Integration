@@ -152,7 +152,7 @@ const QRCodeBlock: React.FC<{ link: string; dataUrl: string }> = ({ dataUrl }) =
 
 const formatDate = (dateStr: string) => {
   if (!dateStr) {
-    return 'â€”';
+    return '—';
   }
   const [year, month, day] = dateStr.split('-');
   return `${day}/${month}/${year}`;
@@ -160,14 +160,14 @@ const formatDate = (dateStr: string) => {
 
 const formatCurrency = (value?: number) => {
   if (value === undefined || value === null) {
-    return 'â€”';
+    return '—';
   }
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 };
 
 const formatWeight = (value?: number) => {
   if (value === undefined || value === null) {
-    return 'â€”';
+    return '—';
   }
   return `${value} kg`;
 };
@@ -192,7 +192,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
     return null;
   }
 
-  const isSold = animal.status === 'Vendido' || animal.status === 'Abatido';
+  const isSold = ['VENDIDO', 'ABATIDO'].includes(String(animal.status || '').toUpperCase());
 
   const mappedEvents = events.map((e: any) => {
     const config = getEventDisplayConfig(e.category);
@@ -244,7 +244,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
     },
     {
       label: 'Ganho de Peso',
-      value: ganho !== undefined ? `+${ganho} kg` : 'â€”',
+      value: ganho !== undefined ? `+${ganho} kg` : '—',
       color: '#f59e0b',
       bg: 'rgba(245,158,11,0.08)',
     },

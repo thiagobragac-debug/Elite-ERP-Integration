@@ -150,6 +150,7 @@ export const ConfinementManagement: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as 'ATIVOS' | 'HISTORICO') || 'ATIVOS';
   const setActiveTab = (tab: string) => {
+    setPage(1);
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
@@ -207,7 +208,7 @@ export const ConfinementManagement: React.FC = () => {
     error,
     totalCount,
     refresh,
-  } = useReportData('confinamento', { page, pageSize });
+  } = useReportData('confinamento', { page, pageSize, filters: { tab: activeTab } });
 
   const confinements = (rawConfinements || []) as unknown as ConfinementLot[];
 

@@ -693,7 +693,12 @@ export const HealthManagement: React.FC = () => {
           receituario: data.receituario || null,
           veterinario: data.veterinario || null,
           custo: custoTotal,
-          observacao: data.observacao,
+          // Cirurgia: o insumo vira a linha do manejo; a descrição do procedimento
+          // (campo "produto" do formulário) não pode se perder.
+          observacao:
+            data.tipo === 'cirurgia' && data.produto
+              ? `Procedimento: ${data.produto}${data.observacao ? ` — ${data.observacao}` : ''}`
+              : data.observacao,
           status: data.status,
         };
       });

@@ -46,7 +46,7 @@ export const OriginSection: React.FC<OriginSectionProps> = ({
         </div>
       </div>
 
-      {formData.origem === 'Nascido na Fazenda' && (
+      {formData.origem === 'Nascido' && (
         <div className="tauze-input-grid grid-col-4">
           <div className="tauze-field-group">
             <label className="tauze-label">

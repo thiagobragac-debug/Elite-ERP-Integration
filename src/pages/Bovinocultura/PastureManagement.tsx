@@ -48,6 +48,7 @@ import {
   normalizePastureStatus,
   PASTURE_STATUS,
   PASTURE_STATUS_LABEL,
+  ANIMAL_STATUS_ATIVO,
   CARENCIA_ATENCAO_DIAS,
   CAPACIDADE_UA_HA_PADRAO,
   capacidadeTotalUA,
@@ -439,6 +440,22 @@ const PastureManagement: React.FC = () => {
         const { fazenda_id, ...resto } = payload;
         const updatePayload: Record<string, unknown> = { ...resto };
         const fazendaFinal = fazenda_id || selectedPasture.fazenda_id;
+        // Trocar a fazenda de um pasto com animais deixaria os animais numa fazenda
+        // diferente da do pasto (lotação e relatórios inconsistentes).
+        if (fazendaFinal && selectedPasture.fazenda_id && fazendaFinal !== selectedPasture.fazenda_id) {
+          const { count } = await supabase
+            .from('animais')
+            .select('id', { count: 'exact', head: true })
+            .eq('tenant_id', activeTenantId)
+            .eq('pasto_id', selectedPasture.id)
+            .is('deleted_at', null)
+            .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
+          if (count && count > 0) {
+            throw new Error(
+              `Há ${count} animal(is) neste pasto. Remaneje-os antes de mudar a fazenda do pasto.`
+            );
+          }
+        }
         if (fazendaFinal) {
           updatePayload.fazenda_id = fazendaFinal;
         }
@@ -508,7 +525,8 @@ const PastureManagement: React.FC = () => {
       tenant_id: activeTenantId,
     };
 
-    savePastureMutation.mutate(payload);
+    // mutateAsync: o formulário só descarta o rascunho depois do sucesso.
+    await savePastureMutation.mutateAsync(payload);
   };
 
   const saveRenovationMutation = useMutation({
@@ -534,9 +552,9 @@ const PastureManagement: React.FC = () => {
     },
   });
 
-  const handleRenovationSubmit = (data: any) => {
-    saveRenovationMutation.mutate(data);
-  };
+  // mutateAsync: o formulário só limpa a etapa depois do sucesso (antes limpava na hora,
+  // e uma falha do servidor apagava o que o usuário tinha digitado).
+  const handleRenovationSubmit = (data: any) => saveRenovationMutation.mutateAsync(data);
 
   // Traz todos os pastos da fazenda de uma vez: abas, busca, filtros avançados,
   // paginação e exportação precisam enxergar o conjunto inteiro (antes só
@@ -1432,7 +1450,10 @@ const PastureManagement: React.FC = () => {
       <PastureManejoForm
         isOpen={isManejoOpen}
         onClose={() => setIsManejoOpen(false)}
-        onSubmit={refresh}
+        onSubmit={() => {
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          refresh();
+        }}
         initialPastureId={manejoPastureId}
       />
 
@@ -1462,6 +1483,8 @@ const PastureManagement: React.FC = () => {
         isOpen={isRelocateOpen}
         onClose={() => setIsRelocateOpen(false)}
         onSubmit={() => {
+          // Mover animais muda lotação, dashboard e rebanho: invalida todos os relatórios.
+          queryClient.invalidateQueries({ queryKey: ['report'] });
           refresh();
           setIsRelocateOpen(false);
         }}
@@ -1471,6 +1494,7 @@ const PastureManagement: React.FC = () => {
         isOpen={isAssignOpen}
         onClose={() => setIsAssignOpen(false)}
         onSubmit={() => {
+          queryClient.invalidateQueries({ queryKey: ['report'] });
           refresh();
           setIsAssignOpen(false);
         }}

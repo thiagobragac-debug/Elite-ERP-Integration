@@ -443,7 +443,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     }
 
     // Sem quantidade a dose ficaria vazia e o servidor assumiria 1 unidade do estoque.
-    if (!initialData && formData.tipo !== 'cirurgia') {
+    if (!initialData) {
       const semDose = itensValidos.find((p) => !(Number(p.quantidade) > 0) && !String(p.dose || '').trim());
       if (semDose) {
         showValidationAlert(`⚠️ Informe a dose/quantidade aplicada de "${semDose.nome || semDose.produto}".`);
@@ -470,7 +470,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     try {
       const payload = {
         ...formData,
-        produtos: initialData || formData.tipo === 'cirurgia' ? [] : itensValidos,
+        // Cirurgia também envia os insumos do carrinho (anestésico, sutura…): antes eram
+        // descartados e o estoque/custo do procedimento nunca era lançado.
+        produtos: initialData ? [] : itensValidos,
         // Para o custo total (dose por animal × nº de animais) calculado na tela.
         alvo_animais: targetInfo?.count ?? 1,
         alvo_peso_kg: targetInfo?.totalWeightKg ?? 0,

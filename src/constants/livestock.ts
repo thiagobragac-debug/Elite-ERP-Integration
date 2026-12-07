@@ -395,6 +395,10 @@ export interface ParametrosPecuaria {
   quebraEmbarquePct: number;
   caLimites: CaLimites;
   gestacaoPorRaca: Record<string, number | string>;
+  /** Limites da classificação automática de categoria (Configurações > Bovinocultura). */
+  pesoBoiGordo: number;
+  pesoVaca: number;
+  idadeVaca: number;
 }
 
 const numEntre = (v: unknown, min: number, max: number, padrao: number) => {
@@ -416,6 +420,9 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     gestacaoPorRaca: (c.gestacaoPorRaca && typeof c.gestacaoPorRaca === 'object'
       ? c.gestacaoPorRaca
       : {}) as Record<string, number | string>,
+    pesoBoiGordo: numEntre(c.pesoBoiGordo, 200, 1500, 500),
+    pesoVaca: numEntre(c.pesoVaca, 200, 1200, 450),
+    idadeVaca: numEntre(c.idadeVaca, 6, 120, 36),
   };
 }
 

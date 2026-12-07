@@ -48,7 +48,7 @@ import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../Form/DateInput';
 import { AssignConfirmModal } from './AssignConfirmModal';
-import { fetchAllRows } from '../../utils/supabasePaging';
+import { fetchAllRows, chunk } from '../../utils/supabasePaging';
 import {
   STATUS_OCUPA_PASTO,
   atualizarStatusPasto,
@@ -769,6 +769,13 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       showValidationAlert('Selecione ao menos um animal.');
       return;
     }
+    // O campo de data é texto (o `max` não vale): data futura iria para o histórico do pasto.
+    const hojeD = new Date();
+    const hoje = `${hojeD.getFullYear()}-${String(hojeD.getMonth() + 1).padStart(2, '0')}-${String(hojeD.getDate()).padStart(2, '0')}`;
+    if (movDate > hoje) {
+      showValidationAlert('A data da associação não pode ser futura.');
+      return;
+    }
 
     // Confirmação explícita para pasto em Descanso
     if (destIsResting) {
@@ -794,16 +801,37 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
     }
     setSubmitting(true);
     try {
-      // UPDATE seguro: apenas IDs selecionados que ainda estejam sem pasto
-      const { error } = await supabase
-        .from('animais')
-        .update({ pasto_id: selectedPastoId, updated_at: new Date().toISOString() })
-        .eq('tenant_id', activeTenantId)
-        .in('id', selectedIds)
-        .is('pasto_id', null);
-
-      if (error) {
-        throw error;
+      // UPDATE seguro: apenas IDs selecionados que ainda estejam sem pasto, vivos. Em blocos de
+      // 100 ids (centenas de UUIDs estouravam a URL) e devolvendo os ids REALMENTE atualizados:
+      // histórico, auditoria e contagem só valem para eles (outro usuário pode ter associado
+      // parte dos animais antes).
+      const associados: string[] = [];
+      for (const bloco of chunk(selectedIds, 100)) {
+        const { data: atualizados, error } = await supabase
+          .from('animais')
+          .update({ pasto_id: selectedPastoId, updated_at: new Date().toISOString() })
+          .eq('tenant_id', activeTenantId)
+          .in('id', bloco)
+          .in('status', STATUS_OCUPA_PASTO as unknown as string[])
+          .is('deleted_at', null)
+          .is('pasto_id', null)
+          .select('id');
+        if (error) {
+          throw error;
+        }
+        associados.push(...(atualizados || []).map((r: { id: string }) => r.id));
+      }
+      if (associados.length === 0) {
+        toast.error('Nenhum animal foi associado: eles já foram alocados em outro pasto.');
+        onSubmit({ count: 0, pastoId: selectedPastoId });
+        onClose();
+        return;
+      }
+      if (associados.length < selectedIds.length) {
+        toast(
+          `${associados.length} de ${selectedIds.length} animais foram associados; os demais já estavam em um pasto.`,
+          { icon: '⚠️' }
+        );
       }
 
       // Histórico de movimentação (data de entrada no pasto). Não derruba a associação.
@@ -811,7 +839,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
         activeTenantId,
         activeFarmId || (selectedPasto as any)?.fazenda_id || null,
         user?.id,
-        selectedIds.map((animalId) => ({
+        associados.map((animalId) => ({
           animal_id: animalId,
           pasto_origem_id: null,
           pasto_destino_id: selectedPastoId,
@@ -845,14 +873,14 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
         action: 'ASSIGN_BATCH',
         entity: 'Pasto',
         entity_id: selectedPastoId,
-        description: `${selectedIds.length} animais associados ao pasto "${selectedPasto?.nome}" | Motivo: ${motivo} | Data: ${movDate} | UA adicionada: ${selectedAddingUa.toFixed(1)}`,
+        description: `${associados.length} animais associados ao pasto "${selectedPasto?.nome}" | Motivo: ${motivo} | Data: ${movDate} | UA adicionada: ${selectedAddingUa.toFixed(1)}`,
         old_data: { pasto_id: null },
         new_data: { pasto_id: selectedPastoId, motivo, data: movDate },
       });
 
       // Auditoria individual por animal (rastreabilidade completa)
       await Promise.all(
-        selectedIds.map((animalId) => {
+        associados.map((animalId) => {
           const animal = animals.find((a) => a.id === animalId);
           return logAudit({
             tenant_id: activeTenantId,
@@ -868,9 +896,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       );
 
       toast.success(
-        `✅ ${selectedIds.length} ${selectedIds.length === 1 ? 'animal associado' : 'animais associados'} com sucesso!`
+        `✅ ${associados.length} ${associados.length === 1 ? 'animal associado' : 'animais associados'} com sucesso!`
       );
-      onSubmit({ count: selectedIds.length, pastoId: selectedPastoId });
+      onSubmit({ count: associados.length, pastoId: selectedPastoId });
       onClose();
     } catch (err: any) {
       console.error('[AssignToPastoForm] submit error:', err);

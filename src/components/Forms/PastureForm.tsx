@@ -393,6 +393,19 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       return;
     }
 
+    // Datas de manejo não podem estar no futuro (adubação/rotação já feitas).
+    const agora = new Date();
+    const hoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
+    const futuras: Array<[string, string | undefined]> = [
+      ['última adubação', formData.data_ultima_fertilizacao],
+      ['início da rotação', formData.sistema_pastejo === 'Rotacionado' ? formData.data_inicio_rotacao : ''],
+    ];
+    const futura = futuras.find(([, d]) => d && d > hoje);
+    if (futura) {
+      toast.error(`A data de ${futura[0]} não pode ser futura.`);
+      return;
+    }
+
     // Nome duplicado na mesma fazenda (ignorando maiúsculas e o próprio registro em edição)
     try {
       const nomeBusca = formData.nome.trim().replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -435,6 +448,8 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     try {
       await onSubmit(payload);
       clearDraft();
+    } catch {
+      // Falha já sinalizada (toast) por quem salvou: mantém o rascunho para nova tentativa.
     } finally {
       setLoading(false);
     }

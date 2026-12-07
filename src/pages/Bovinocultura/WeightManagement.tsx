@@ -950,7 +950,10 @@ export const WeightManagement: React.FC = () => {
     if (!stats || stats.length === 0) {
       return stats;
     }
-    const semPesagens = String((stats[0] as any)?.value ?? '') === '---';
+    // "Peso Total Rebanho" é do rebanho todo (não muda com o filtro). O 1º card conta as pesagens
+    // JÁ FILTRADAS: pesquisar um brinco inexistente zerava os KPIs e dizia "sem pesagens".
+    const semPesagens =
+      String((stats.find((s: any) => s?.label === 'Peso Total Rebanho') as any)?.value ?? '') === '---';
     if (!semPesagens) {
       return stats;
     }

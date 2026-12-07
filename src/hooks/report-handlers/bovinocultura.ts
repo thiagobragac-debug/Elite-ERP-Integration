@@ -599,14 +599,30 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    // Devolve o erro: sem isso a tela mostrava "nenhum pasto" em vez de falha de carga.
+    return {
+      data: [],
+      stats: [],
+      columns,
+      totalCount: 0,
+      error: error?.message || 'Falha ao carregar os dados',
+    };
   }
 };
 
 // ─────────────────────────────────────────────────────────────
 // Bovinocultura: Confinamento
 // ─────────────────────────────────────────────────────────────
-export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20) => {
+export const confinamento: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  page = 1,
+  pageSize = 20,
+  filters = {}
+) => {
+  // A aba (Ativos/Histórico) filtra NO SERVIDOR: antes o filtro era só no cliente sobre a
+  // página de 12, então com >12 ativos o Histórico ficava inalcançável.
+  const aba = (filters as Record<string, unknown>)?.tab;
   const columns = [
     { header: 'Curral', accessor: 'nome_curral' },
     { header: 'Lote', accessor: (row: any) => row.lotes?.nome || '---' },
@@ -649,15 +665,21 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
     const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
 
     // Buscar confinamentos + animais confinados reais + custo diário real de nutrição
+    let confQuery = supabase
+      .from('confinamento')
+      .select('*, lotes(id, nome)', { count: 'exact' })
+      .match(scope)
+      // Excluídos (soft delete) continuam visíveis pela policy global de tenant
+      // (policies permissivas se somam): filtrar aqui, senão voltam como "ativos".
+      .is('deleted_at', null);
+    if (aba === 'HISTORICO') {
+      confQuery = confQuery.eq('status', 'archived');
+    } else if (aba === 'ATIVOS') {
+      confQuery = confQuery.neq('status', 'archived');
+    }
     const [confRes, gmdRes, ativosRes] = await Promise.all([
       withTimeout(
-        supabase
-          .from('confinamento')
-          .select('*, lotes(id, nome)', { count: 'exact' })
-          .match(scope)
-          // Excluídos (soft delete) continuam visíveis pela policy global de tenant
-          // (policies permissivas se somam): filtrar aqui, senão voltam como "ativos".
-          .is('deleted_at', null)
+        confQuery
           // Ativos primeiro e ordem estável: sem ORDER BY a paginação repetia/pulava linhas.
           .order('status', { ascending: true })
           .order('data_inicio', { ascending: false })
@@ -1660,12 +1682,14 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
         20000
       );
       const casaTexto = (v: unknown) => normalizarTexto(v).includes(termoNorm);
+      // Limites de boi gordo/vaca da fazenda: a busca por categoria tem que casar com o que a tela mostra
+      const limitesCat = await fetchParametrosPecuaria(tenantId);
       const casados = candidatos.filter(
         (r) =>
           casaTexto(r.brinco) ||
           casaTexto(r.raca) ||
           casaTexto(r.brinco_eletronico) ||
-          casaTexto(categoriaExibidaDaLinha(r))
+          casaTexto(categoriaExibidaDaLinha(r, limitesCat))
       );
       totalPorCategoria = casados.length;
       idsDaPagina = casados.slice(from, to + 1).map((r) => r.id);
@@ -1716,6 +1740,10 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
     const deadAnimals = Number(statsRes.data?.dead || 0);
     const soldAnimals = Number(statsRes.data?.sold || 0);
     const slaughteredAnimals = Number(statsRes.data?.slaughtered || 0);
+    const discardedAnimals = Number(statsRes.data?.discarded || 0);
+    const lostAnimals = Number(statsRes.data?.lost || 0);
+    const totalSaidas =
+      deadAnimals + soldAnimals + slaughteredAnimals + discardedAnimals + lostAnimals;
     const gmdGlobal = Number(gmdRes.data || 0);
 
     // ── Peso Médio: usar RPC se disponível; fallback JS excluindo zeros ─────
@@ -1783,10 +1811,18 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
           label: 'Saídas do Rebanho',
           subtitle: `Saídas registradas até ${todayBR()}`,
           sparkline: buildSparkline(pageRows, 'created_at', null),
-          value: String(deadAnimals + soldAnimals + slaughteredAnimals),
+          value: String(totalSaidas),
           change:
-            deadAnimals + soldAnimals + slaughteredAnimals > 0
-              ? `${slaughteredAnimals} abatidos · ${soldAnimals} vendidos · ${deadAnimals} mortos`
+            totalSaidas > 0
+              ? [
+                  `${slaughteredAnimals} abatidos`,
+                  `${soldAnimals} vendidos`,
+                  `${deadAnimals} mortos`,
+                  discardedAnimals > 0 ? `${discardedAnimals} descartados` : null,
+                  lostAnimals > 0 ? `${lostAnimals} extraviados` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
               : 'Nenhuma saída registrada',
           trend: 'neutral' as const,
           icon: Skull,
@@ -1804,6 +1840,8 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
         },
       ],
       totalCount: totalAnimals,
+      // Total exato do filtro/aba/busca atual (totalCount é o rebanho vivo, usado no limite do plano).
+      meta: { filteredCount },
     };
   } catch (error: any) {
     console.error('Error:', error);
@@ -2460,14 +2498,17 @@ export const pesagens: ReportHandler = async (
     const loteId = f.loteId && f.loteId !== 'all' ? f.loteId : '';
     const daysSince = Number(f.daysSinceLastWeighing) || 0;
     // Filtros que dependem do animal exigem INNER JOIN (senão o PostgREST só "esconde" o embed)
-    const needsAnimalFilter = !!(search || loteId || daysSince > 0);
-    const selectStr = `*, animais${needsAnimalFilter ? '!inner' : ''}(id, brinco, lote_id, raca, sexo, categoria, data_ultima_pesagem)`;
+    // INNER sempre: pesagem de animal excluído (soft-delete) e pesagem excluída não aparecem
+    // na lista nem no "total de pesagens" (antes apareciam: o banco tinha 0 e a tela, 10).
+    const selectStr = `*, animais!inner(id, brinco, lote_id, raca, sexo, categoria, data_ultima_pesagem)`;
 
     let listQuery: any = applyScope(
       supabase.from('pesagens').select(selectStr, { count: 'exact' }) as any,
       tenantId,
       fazendaId
-    );
+    )
+      .is('deleted_at', null)
+      .is('animais.deleted_at', null);
     if (search) {
       listQuery = listQuery.ilike('animais.brinco', `%${search}%`);
     }
@@ -2537,6 +2578,7 @@ export const pesagens: ReportHandler = async (
         .from('pesagens')
         .select('animal_id, peso, data_pesagem, created_at')
         .eq('tenant_id', tenantId)
+        .is('deleted_at', null)
         .in('animal_id', pageAnimalIds)
         .lte('data_pesagem', newest)
         .order('data_pesagem', { ascending: false })
@@ -2567,13 +2609,20 @@ export const pesagens: ReportHandler = async (
     // Peso médio POR ANIMAL PESADO do rebanho (mesma base do "Peso Total Rebanho":
     // soma do último peso de cada animal ATIVO ÷ nº de animais ativos COM peso —
     // animais ainda sem pesagem não podem puxar a média para baixo).
+    // Conta só animais com ao menos UMA pesagem válida (embed inner). `peso_atual > 0` também
+    // pegava quem só tem o peso de cadastro (fallback do gatilho) e puxava a média para baixo:
+    // 60 pesados + 40 sem pesagem davam média/100 em vez de média/60.
     const { count: animaisAtivosCount } = await applyScope(
-      supabase.from('animais').select('id', { count: 'exact', head: true }) as any,
+      supabase
+        .from('animais')
+        .select('id, pesagens!inner(id)', { count: 'exact', head: true }) as any,
       tenantId,
       fazendaId
     )
       .eq('status', 'ATIVO')
-      .gt('peso_atual', 0);
+      .is('deleted_at', null)
+      .is('pesagens.deleted_at', null)
+      .gt('pesagens.peso', 0);
     const animaisAtivos = animaisAtivosCount || 0;
     const pesoMedioRebanho = animaisAtivos > 0 ? pesoTotal / animaisAtivos : 0;
 
