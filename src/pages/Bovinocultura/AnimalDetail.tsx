@@ -1718,7 +1718,7 @@ export const AnimalDetail: React.FC = () => {
       <QuickManejoModal
         isOpen={isManejoModalOpen}
         onClose={() => setIsManejoModalOpen(false)}
-        animal={animal}
+        animals={animal ? [animal] : []}
         activeTenantId={activeTenantId || ''}
         activeFarmId={activeFarmId || ''}
         insertPayload={insertPayload}
