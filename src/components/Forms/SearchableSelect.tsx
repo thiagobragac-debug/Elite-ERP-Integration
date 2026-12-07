@@ -263,10 +263,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     fontSize: '13px',
                   }}
                 >
-                  Nenhum resultado encontrado. <br />{' '}
-                  <span style={{ fontSize: '10px', marginTop: '4px', display: 'block' }}>
-                    [Total base: {options.length}]
-                  </span>
+                  Nenhum resultado encontrado.
                 </div>
               ) : (
                 filteredOptions.map((opt) => (
