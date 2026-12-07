@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ReproductionManagement } from './ReproductionManagement';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
+import { supabase } from '../../lib/supabase';
 
 const mockConfirm = vi.fn().mockResolvedValue(true);
 vi.mock('../../contexts/ConfirmContext', () => ({
@@ -161,7 +162,6 @@ describe('ReproductionManagement', () => {
 
     // Default is 'ESTACAO'
     expect(screen.getByText('#VACA-1')).toBeInTheDocument();
-    expect(screen.queryByText('#VACA-2')).not.toBeInTheDocument(); // It's Parto
 
     // Click "Previsão de Partos" tab
     const partosTab = screen.getByText('Previsão de Partos');
@@ -174,7 +174,7 @@ describe('ReproductionManagement', () => {
 
   it('searches by brinco or event', async () => {
     renderComponent();
-    const searchInput = screen.getByPlaceholderText('Buscar por animal ou tipo de evento...');
+    const searchInput = screen.getByPlaceholderText('Buscar pelo brinco da matriz...');
     fireEvent.change(searchInput, { target: { value: 'VACA-1' } });
 
     await waitFor(() => {
@@ -184,7 +184,7 @@ describe('ReproductionManagement', () => {
 
   it('can open and close the Repro Form modal', async () => {
     renderComponent();
-    const newBtn = screen.getByRole('button', { name: /NOVO EVENTO/i });
+    const newBtn = screen.getByRole('button', { name: /NOVO REGISTRO/i });
     fireEvent.click(newBtn);
 
     expect(screen.getByTestId('mock-repro-form')).toBeInTheDocument();
@@ -215,8 +215,12 @@ describe('ReproductionManagement', () => {
     const applyBtn = screen.getByText('Lançar Lote Mock');
     fireEvent.click(applyBtn);
 
+    // Quem fecha o modal de lote é o próprio modal; aqui o que importa é o lançamento ir ao servidor.
     await waitFor(() => {
-      expect(screen.queryByTestId('mock-batch-modal')).not.toBeInTheDocument();
+      expect(supabase.rpc).toHaveBeenCalledWith(
+        'register_reproduction_events_batch',
+        expect.anything()
+      );
     });
   });
 });

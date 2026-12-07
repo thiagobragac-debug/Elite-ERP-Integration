@@ -56,6 +56,7 @@ vi.mock('../../hooks/useReportData', () => ({
       { label: 'Estoque Biológico', value: 1000 },
       { label: 'GMD Médio (30d)', value: '0.8 kg/dia' },
     ],
+    meta: { atrasados: 0, prenhez: { texto: '85.5%', prenhas: 17, diagnosticadas: 20 } },
     loading: false,
     error: null,
     refresh: mockRefresh,
@@ -64,7 +65,27 @@ vi.mock('../../hooks/useReportData', () => ({
 
 vi.mock('../../lib/supabase', () => ({
   supabase: {
-    rpc: vi.fn().mockResolvedValue({ data: { taxa_sucesso: 85.5 }, error: null }),
+    rpc: vi.fn().mockImplementation(async (fn: string) => {
+      const payloads: Record<string, unknown> = {
+        get_herd_weekly_performance: [],
+        get_dashboard_silo: {
+          estoque_kg: 1000,
+          consumo_kg_dia: 100,
+          base_dias: 14,
+          dias: 10,
+          produtos_sem_conversao: 0,
+        },
+        get_dashboard_carencia_animais: { total: 0, animais: [] },
+        get_dashboard_custeio: {
+          sem_permissao: false,
+          custo_arroba: null,
+          margem_cabeca: null,
+          animais_total: 0,
+          animais_na_base: 0,
+        },
+      };
+      return { data: payloads[fn] ?? { taxa_sucesso: 85.5 }, error: null };
+    }),
     from: vi.fn().mockImplementation((table) => {
       if (table === 'produtos') {
         return {
@@ -144,7 +165,7 @@ describe('LivestockDashboard', () => {
 
   it('renders operational queue', () => {
     renderComponent();
-    expect(screen.getByText('Fila de Manejo Próximo')).toBeInTheDocument();
+    expect(screen.getByText('Fila de Manejo')).toBeInTheDocument();
     expect(screen.getByText('Vacinação Gado')).toBeInTheDocument();
     expect(screen.getByText('Lote 01')).toBeInTheDocument();
   });
