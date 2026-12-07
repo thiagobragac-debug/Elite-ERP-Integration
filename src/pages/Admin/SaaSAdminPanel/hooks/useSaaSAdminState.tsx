@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Globe,
   Activity,
@@ -28,7 +28,6 @@ import {
   Edit2,
   LogIn,
   History,
-  LayoutGrid,
   List as ListIcon,
   Calendar,
   ChevronLeft,
@@ -38,6 +37,7 @@ import {
   Edit3,
   BarChart3,
   Layout,
+  Palette,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -52,7 +52,6 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
 import { logAudit } from '../../../../utils/audit';
 import { supabase } from '../../../../lib/supabase';
-import { Palette } from 'lucide-react';
 import { SaaSFilterModal } from '../../components/SaaSFilterModal';
 import { RetentionPolicyModal } from '../../components/RetentionPolicyModal';
 import { CreateDemoModal } from '../../components/CreateDemoModal';
@@ -73,10 +72,23 @@ import { useSaaSAdminPlans } from './useSaaSAdminPlans';
 import { useSaaSAdminTenants } from './useSaaSAdminTenants';
 import { useSaaSAdminBilling } from './useSaaSAdminBilling';
 
-import { useCallback, useMemo } from 'react';
+export type SaaSAdminTab =
+  | 'overview'
+  | 'tenants'
+  | 'plans'
+  | 'addons'
+  | 'billing'
+  | 'health'
+  | 'settings'
+  | 'campaigns'
+  | 'branding'
+  | 'landing'
+  | 'login-settings'
+  | 'broadcast'
+  | 'leads'
+  | 'analytics';
 
-export type SaaSAdminTab = 'overview' | 'tenants' | 'plans' | 'addons' | 'billing' | 'health' | 'settings' | 'campaigns' | 'branding' | 'landing' | 'login-settings' | 'broadcast' | 'leads' | 'analytics';
-
+const makeAuditId = () => `audit-${Date.now()}`;
 
 export const useSaaSAdminState = () => {
   const [isSaving, setIsSaving] = useState(false);
@@ -105,7 +117,9 @@ export const useSaaSAdminState = () => {
 
   // ✅ Correção: resetar searchQuery ao mudar de aba para evitar estados inconsistentes
   useEffect(() => {
-    setSearchQuery('');
+    queueMicrotask(() => {
+      setSearchQuery('');
+    });
   }, [activeTab]);
   const [tenantsViewMode, setTenantsViewMode] = useViewMode('saas-admin-tenants', 'grid');
   const [plansViewMode, setPlansViewMode] = useViewMode('saas-admin-plans', 'grid');
@@ -222,11 +236,6 @@ export const useSaaSAdminState = () => {
       subtitle: 'Personalize logo, nome, cores da marca e aparência do menu lateral.',
       icon: Palette,
     },
-    landing: {
-      title: 'Landing Page',
-      subtitle: 'Gerencie seções, títulos, depoimentos e FAQ da página inicial.',
-      icon: LayoutGrid,
-    },
     'login-settings': {
       title: 'Tela de Login',
       subtitle: 'Personalize título, subtítulo e os KPIs ilustrativos exibidos na tela de acesso.',
@@ -244,7 +253,8 @@ export const useSaaSAdminState = () => {
     },
     analytics: {
       title: 'Analytics & Business Intelligence',
-      subtitle: 'Visão histórica de MRR, tendências de churn, cohort analysis e métricas de crescimento.',
+      subtitle:
+        'Visão histórica de MRR, tendências de churn, cohort analysis e métricas de crescimento.',
       icon: BarChart3,
     },
     landing: {
@@ -255,68 +265,43 @@ export const useSaaSAdminState = () => {
   };
 
   const {
-    tenantsList, setTenantsList, tenantsLoading, fetchTenants,
-    isTenantModalOpen, setIsTenantModalOpen,
-    selectedTenant, setSelectedTenant,
-    handleSaveTenant, handleToggleTenant,
-    isCreateDemoModalOpen, setIsCreateDemoModalOpen,
-    isDeleteDemoModalOpen, setIsDeleteDemoModalOpen,
-    demoTenantName, setDemoTenantName,
-    tenantToDelete, setTenantToDelete,
-    deleteConfirmationInput, setDeleteConfirmationInput,
-    isDeleting, setIsDeleting,
-    handleCreateDemoTenant, handleDeleteDemoTenant,
+    tenantsList,
+    setTenantsList,
+    tenantsLoading,
+    fetchTenants,
+    isTenantModalOpen,
+    setIsTenantModalOpen,
+    selectedTenant,
+    setSelectedTenant,
+    handleSaveTenant,
+    handleToggleTenant,
+    isCreateDemoModalOpen,
+    setIsCreateDemoModalOpen,
+    isDeleteDemoModalOpen,
+    setIsDeleteDemoModalOpen,
+    demoTenantName,
+    setDemoTenantName,
+    tenantToDelete,
+    setTenantToDelete,
+    deleteConfirmationInput,
+    setDeleteConfirmationInput,
+    isDeleting,
+    setIsDeleting,
+    handleCreateDemoTenant,
+    handleDeleteDemoTenant,
     fetchAuditLogs,
-    isAuditLogModalOpen, setIsAuditLogModalOpen,
-    selectedAuditTenant, setSelectedAuditTenant,
-    auditLogs, setAuditLogs,
+    isAuditLogModalOpen,
+    setIsAuditLogModalOpen,
+    selectedAuditTenant,
+    setSelectedAuditTenant,
+    auditLogs,
+    setAuditLogs,
     logsLoading,
     openAuditLogs,
   } = useSaaSAdminTenants(user, isSaving, setIsSaving, setAuditLogsList);
 
-  const { leadsList, leadsLoading, fetchLeads, handleUpdateLeadStatus, handleDeleteLead } = useSaaSAdminLeads();
-
-  useEffect(() => {
-    fetchTenants();
-    fetchPlans();
-    fetchCampaigns();
-    fetchInvoices();
-    fetchGlobalAuditLogs();
-    checkServicesStatus();
-    fetchLeads();
-  }, []);
-
-  // ✅ Realtime via Supabase Channels para atualizações instantâneas
-  useEffect(() => {
-    const tenantsChannel = supabase
-      .channel('saas-realtime-tenants')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'tenants' },
-        (payload) => {
-          console.log('Realtime update: tenants change detected', payload);
-          fetchTenants();
-        }
-      )
-      .subscribe();
-
-    const invoicesChannel = supabase
-      .channel('saas-realtime-invoices')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'saas_invoices' },
-        (payload) => {
-          console.log('Realtime update: invoices change detected', payload);
-          fetchInvoices();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(tenantsChannel);
-      supabase.removeChannel(invoicesChannel);
-    };
-  }, []);
+  const { leadsList, leadsLoading, fetchLeads, handleUpdateLeadStatus, handleDeleteLead } =
+    useSaaSAdminLeads();
 
   const {
     invoicesList,
@@ -349,17 +334,19 @@ export const useSaaSAdminState = () => {
     deletePlanConfirmationInput,
     setDeletePlanConfirmationInput,
     isDeletingPlan,
-    handleDeletePlan
+    handleDeletePlan,
   } = useSaaSAdminPlans(user, isSaving, setIsSaving, setAuditLogsList);
 
-  const { 
-    campaignsList, campaignsLoading, fetchCampaigns,
-    isCampaignModalOpen, setIsCampaignModalOpen,
-    selectedCampaign, setSelectedCampaign,
-    handleSaveCampaign
+  const {
+    campaignsList,
+    campaignsLoading,
+    fetchCampaigns,
+    isCampaignModalOpen,
+    setIsCampaignModalOpen,
+    selectedCampaign,
+    setSelectedCampaign,
+    handleSaveCampaign,
   } = useSaaSAdminCampaigns(isSaving, setIsSaving);
-
-  const [kpis, setKpis] = useState({ mrr: 0, totalTenants: 0, totalUsers: 0, health: 99.9, inadimplencia: 0, newTenantsThisMonth: 0 });
 
   // Dynamic infrastructure nodes status (pinged from actual Supabase & Frontend services)
   const [nodesList, setNodesList] = useState<any[]>([]);
@@ -464,7 +451,7 @@ export const useSaaSAdminState = () => {
         const hours = Math.floor(mins / 60);
         const days = Math.floor(hours / 24);
 
-        let timeLabel = '';
+        let timeLabel: string;
         if (mins < 1) {
           timeLabel = 'Agora mesmo';
         } else if (mins < 60) {
@@ -502,14 +489,58 @@ export const useSaaSAdminState = () => {
     }
   };
 
+  // ✅ Realtime via Supabase Channels para atualizações instantâneas
   useEffect(() => {
+    const tenantsChannel = supabase
+      .channel('saas-realtime-tenants')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tenants' }, (payload) => {
+        console.log('Realtime update: tenants change detected', payload);
+        fetchTenants();
+      })
+      .subscribe();
+
+    const invoicesChannel = supabase
+      .channel('saas-realtime-invoices')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'saas_invoices' },
+        (payload) => {
+          console.log('Realtime update: invoices change detected', payload);
+          fetchInvoices();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(tenantsChannel);
+      supabase.removeChannel(invoicesChannel);
+    };
+  }, []);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      fetchTenants();
+      fetchPlans();
+      fetchCampaigns();
+      fetchInvoices();
+      fetchGlobalAuditLogs();
+      checkServicesStatus();
+      fetchLeads();
+    });
+  }, []);
+
+  const kpis = useMemo(() => {
     const totalTenants = tenantsList.length;
     const totalUsers = tenantsList.reduce((acc, t) => acc + (Number(t.users) || 0), 0);
     const mrr = tenantsList.reduce((acc, t) => {
-      if (t.status !== 'Ativo') return acc;
-      
+      if (t.status !== 'Ativo') {
+        return acc;
+      }
+
       const planName = (t.plan || t.plano || 'Starter').toLowerCase();
-      if (planName.includes('trial') || planName.includes('demo') || t.is_demo) return acc;
+      if (planName.includes('trial') || planName.includes('demo') || t.is_demo) {
+        return acc;
+      }
 
       let plan = plansList.find((p) => p.name.toLowerCase() === planName);
       if (!plan) {
@@ -521,12 +552,14 @@ export const useSaaSAdminState = () => {
     }, 0);
     const activeTenants = tenantsList.filter((t) => t.status === 'Ativo').length;
     const health = totalTenants > 0 ? (activeTenants / totalTenants) * 100 : 100;
-    
+
     // Novas métricas financeiras (Dashboard Financeiro Master)
     const currentMonth = new Date().getMonth();
     const currentYear = new Date().getFullYear();
     const newTenantsThisMonth = tenantsList.filter((t) => {
-      if (!t.created_at) return false;
+      if (!t.created_at) {
+        return false;
+      }
       const d = new Date(t.created_at);
       return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
     }).length;
@@ -535,15 +568,20 @@ export const useSaaSAdminState = () => {
       .filter((inv) => inv.status === 'atrasado')
       .reduce((acc, inv) => acc + (Number(inv.amount) || 0), 0);
 
-    setKpis({ 
-      mrr, 
-      totalTenants, 
-      totalUsers, 
+    return {
+      mrr,
+      totalTenants,
+      totalUsers,
       health: Number(health.toFixed(2)),
       inadimplencia,
-      newTenantsThisMonth
+      newTenantsThisMonth,
+    };
+  }, [tenantsList, plansList, invoicesList]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      checkServicesStatus(tenantsList.length, invoicesList.length);
     });
-    checkServicesStatus(totalTenants, invoicesList.length);
   }, [tenantsList, plansList, invoicesList]);
 
   const totalFaturamento = React.useMemo(() => {
@@ -669,15 +707,13 @@ export const useSaaSAdminState = () => {
     return list;
   }, [invoicesList, tenantsList, totalPendente, nodesList]);
 
-
   const [billingSubTab, setBillingSubTab] = useState('monitor');
-
 
   const [gatewaySettings, setGatewaySettings] = useState<any>({
     stripe: { is_active: false, environment: 'test', api_key: '', secret_key: '' },
     asaas: { is_active: false, environment: 'test', api_key: '' },
     pagarme: { is_active: false, environment: 'test', api_key: '', encryption_key: '' },
-    routing: { card: 'stripe', pix: 'asaas', boleto: 'pagarme' }
+    routing: { card: 'stripe', pix: 'asaas', boleto: 'pagarme' },
   });
 
   const [isLoadingSettings, setIsLoadingSettings] = useState(false);
@@ -694,7 +730,6 @@ export const useSaaSAdminState = () => {
   const handleReprocessFailures = () =>
     handleReprocessBilling(setAuditLogsList, user?.id, user?.email);
 
-
   const handleFiscalReport = () => {
     handleExport('pdf');
     logAudit({
@@ -706,7 +741,7 @@ export const useSaaSAdminState = () => {
     });
 
     const docLog = {
-      id: `audit-${Date.now()}`,
+      id: makeAuditId(),
       action: 'FISCAL_REPORT_GEN',
       tenant: 'System / Finance',
       admin: user?.email || 'Administrador',
@@ -985,13 +1020,6 @@ export const useSaaSAdminState = () => {
     }, 1500);
   };
 
-  // Fetch Gateway Settings
-  useEffect(() => {
-    if (activeTab === 'settings') {
-      fetchSettings();
-    }
-  }, [activeTab]);
-
   const fetchSettings = async () => {
     setIsLoadingSettings(true);
     try {
@@ -1014,14 +1042,16 @@ export const useSaaSAdminState = () => {
         data.forEach((item: any) => {
           settingsMap[item.gateway_name] = item;
         });
-        setGatewaySettings((prev: any) => ({ 
-          ...prev, 
+        setGatewaySettings((prev: any) => ({
+          ...prev,
           ...settingsMap,
-          routing: routingData ? {
-            card: routingData.default_card_gateway,
-            pix: routingData.default_pix_gateway,
-            boleto: routingData.default_boleto_gateway
-          } : prev.routing
+          routing: routingData
+            ? {
+                card: routingData.default_card_gateway,
+                pix: routingData.default_pix_gateway,
+                boleto: routingData.default_boleto_gateway,
+              }
+            : prev.routing,
         }));
       }
     } catch (err) {
@@ -1030,6 +1060,15 @@ export const useSaaSAdminState = () => {
       setIsLoadingSettings(false);
     }
   };
+
+  // Fetch Gateway Settings
+  useEffect(() => {
+    if (activeTab === 'settings') {
+      queueMicrotask(() => {
+        fetchSettings();
+      });
+    }
+  }, [activeTab]);
 
   const updateGatewayField = (gateway: string, field: string, value: any) => {
     setGatewaySettings((prev: any) => ({
@@ -1068,11 +1107,13 @@ export const useSaaSAdminState = () => {
             default_card_gateway: gatewaySettings.routing.card,
             default_pix_gateway: gatewaySettings.routing.pix,
             default_boleto_gateway: gatewaySettings.routing.boleto,
-            updated_at: new Date().toISOString()
+            updated_at: new Date().toISOString(),
           })
           .neq('id', '00000000-0000-0000-0000-000000000000'); // update all rows (should only be 1)
-        
-        if (routingError) throw routingError;
+
+        if (routingError) {
+          throw routingError;
+        }
       }
 
       const settingsLog = {
@@ -1172,7 +1213,6 @@ export const useSaaSAdminState = () => {
       exportToPDF(dataToExport, fileName, `Relatório SaaS - ${activeTab.toUpperCase()}`);
     }
   };
-
 
   return {
     user,
