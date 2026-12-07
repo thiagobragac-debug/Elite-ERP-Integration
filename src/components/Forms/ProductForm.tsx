@@ -238,13 +238,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           throw error;
         }
 
-        if (data && data.length > 0) {
-          setNcms(
-            data.map((d: any) => ({ value: d.codigo, label: `${d.codigo} - ${d.descricao}` }))
-          );
-        } else {
-          throw new Error('No data');
-        }
+        // Catálogo vazio não é falha: o campo continua utilizável e nada precisa de aviso.
+        setNcms(
+          (data || []).map((d: any) => ({ value: d.codigo, label: `${d.codigo} - ${d.descricao}` }))
+        );
       } catch (error) {
         console.warn('[ProductForm] NCM fetch error:', error);
         toast.error('Erro ao carregar NCMs.');
