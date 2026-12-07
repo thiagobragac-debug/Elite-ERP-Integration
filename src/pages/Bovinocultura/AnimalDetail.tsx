@@ -806,7 +806,7 @@ export const AnimalDetail: React.FC = () => {
                 doc.line(30, 184, 30, 242);
 
                 const listEvents = events.slice(0, 4); // Limit to last 4 events to fit nicely
-                listEvents.forEach((ev, idx) => {
+                listEvents.forEach((ev: any, idx: number) => {
                   const evY = 188 + idx * 14;
 
                   // Draw bullet point
@@ -1640,7 +1640,7 @@ export const AnimalDetail: React.FC = () => {
                   Nenhum evento registrado.
                 </div>
               )}
-              {events.map((event: any, i) => {
+              {events.map((event: any, i: number) => {
                 const categoryColors: Record<string, string> = {
                   entrada: '#10b981',
                   weight: '#3b82f6',
