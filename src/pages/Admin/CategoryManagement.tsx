@@ -62,16 +62,6 @@ export const CategorySettingsTab: React.FC<{
 
   // Removed local modules list
 
-  useEffect(() => {
-    fetchCategorias();
-  }, [tenant, modulo]);
-
-  useEffect(() => {
-    if (triggerCreate > 0) {
-      handleOpenCreate();
-    }
-  }, [triggerCreate]);
-
   const fetchCategorias = async () => {
     if (!tenant) {
       return;
@@ -85,9 +75,9 @@ export const CategorySettingsTab: React.FC<{
         .eq('tenant_id', tenant.id)
         .order('nome');
 
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout')), 3000)
-      );
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Timeout')), 3000);
+      });
 
       const result = (await Promise.race([fetchPromise, timeoutPromise])) as any;
       const { data, error } = result;
@@ -577,6 +567,20 @@ export const CategorySettingsTab: React.FC<{
     setIsModalOpen(true);
   };
 
+  useEffect(() => {
+    queueMicrotask(() => {
+      fetchCategorias();
+    });
+  }, [tenant, modulo]);
+
+  useEffect(() => {
+    if (triggerCreate > 0) {
+      queueMicrotask(() => {
+        handleOpenCreate();
+      });
+    }
+  }, [triggerCreate]);
+
   const handleOpenEdit = (cat: Categoria) => {
     setEditItem(cat);
     setFormData({
@@ -650,7 +654,11 @@ export const CategorySettingsTab: React.FC<{
       variant: 'danger',
     });
     if (isConfirmed) {
-      const { error } = await supabase.from('categorias_sistema').delete().eq('id', id).eq('tenant_id', tenant.id);
+      const { error } = await supabase
+        .from('categorias_sistema')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', tenant?.id ?? '');
 
       if (error) {
         toast.error(
@@ -663,7 +671,9 @@ export const CategorySettingsTab: React.FC<{
   };
 
   const handleSetDefault = async (id: string) => {
-    if (!tenant) return;
+    if (!tenant) {
+      return;
+    }
     const currentSettings = (tenant.settings as Record<string, any>) || {};
     const newSettings = { ...currentSettings, default_raca_id: id };
 
@@ -715,21 +725,22 @@ export const CategorySettingsTab: React.FC<{
               SISTEMA
             </span>
           )}
-          {modulo === 'racas' && (tenant?.settings as Record<string, any>)?.default_raca_id === cat.id && (
-            <span
-              style={{
-                fontSize: '10px',
-                background: 'rgba(245, 158, 11, 0.1)',
-                color: '#f59e0b',
-                padding: '2px 6px',
-                borderRadius: '4px',
-                fontWeight: 'bold',
-                border: '1px solid rgba(245, 158, 11, 0.3)',
-              }}
-            >
-              PADRÃO
-            </span>
-          )}
+          {modulo === 'racas' &&
+            (tenant?.settings as Record<string, any>)?.default_raca_id === cat.id && (
+              <span
+                style={{
+                  fontSize: '10px',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  color: '#f59e0b',
+                  padding: '2px 6px',
+                  borderRadius: '4px',
+                  fontWeight: 'bold',
+                  border: '1px solid rgba(245, 158, 11, 0.3)',
+                }}
+              >
+                PADRÃO
+              </span>
+            )}
         </div>
       ),
       align: 'left' as const,
@@ -753,10 +764,17 @@ export const CategorySettingsTab: React.FC<{
                     background: parent.cor || '#94a3b8',
                   }}
                 />
-                <span className="main-text" style={{ fontSize: '13px' }}>{parent.nome}</span>
+                <span className="main-text" style={{ fontSize: '13px' }}>
+                  {parent.nome}
+                </span>
               </>
             ) : (
-              <span className="main-text" style={{ fontSize: '13px', color: 'hsl(var(--text-muted))' }}>—</span>
+              <span
+                className="main-text"
+                style={{ fontSize: '13px', color: 'hsl(var(--text-muted))' }}
+              >
+                —
+              </span>
             )}
           </div>
         );
@@ -884,44 +902,49 @@ export const CategorySettingsTab: React.FC<{
           loading={loading}
           hideHeader={true}
           actions={(cat: Categoria) => {
-            const isDefault = modulo === 'racas' && (tenant?.settings as Record<string, any>)?.default_raca_id === cat.id;
+            const isDefault =
+              modulo === 'racas' &&
+              (tenant?.settings as Record<string, any>)?.default_raca_id === cat.id;
             return (
-            <>
-              {modulo === 'racas' && (
+              <>
+                {modulo === 'racas' && (
+                  <button
+                    className="icon-btn-secondary"
+                    title={isDefault ? 'Raça Padrão' : 'Definir como Padrão'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (!isDefault) {
+                        handleSetDefault(cat.id);
+                      }
+                    }}
+                    style={{ color: isDefault ? '#f59e0b' : undefined }}
+                  >
+                    <Star size={16} fill={isDefault ? '#f59e0b' : 'none'} />
+                  </button>
+                )}
                 <button
                   className="icon-btn-secondary"
-                  title={isDefault ? "Raça Padrão" : "Definir como Padrão"}
                   onClick={(e) => {
                     e.stopPropagation();
-                    if (!isDefault) handleSetDefault(cat.id);
-                  }}
-                  style={{ color: isDefault ? '#f59e0b' : undefined }}
-                >
-                  <Star size={16} fill={isDefault ? '#f59e0b' : 'none'} />
-                </button>
-              )}
-              <button
-                className="icon-btn-secondary"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenEdit(cat);
-                }}
-              >
-                <Edit2 size={16} />
-              </button>
-              {!cat.is_system && (
-                <button
-                  className="icon-btn-secondary danger"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDelete(cat.id);
+                    handleOpenEdit(cat);
                   }}
                 >
-                  <Trash2 size={16} />
+                  <Edit2 size={16} />
                 </button>
-              )}
-            </>
-          )}}
+                {!cat.is_system && (
+                  <button
+                    className="icon-btn-secondary danger"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDelete(cat.id);
+                    }}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
+              </>
+            );
+          }}
         />
       </main>
 
@@ -960,10 +983,7 @@ export const CategorySettingsTab: React.FC<{
                 {categorias
                   .filter(
                     (c) =>
-                      c.modulo === modulo &&
-                      c.id !== editItem?.id &&
-                      !c.parent_id &&
-                      c.is_active
+                      c.modulo === modulo && c.id !== editItem?.id && !c.parent_id && c.is_active
                   )
                   .map((c) => (
                     <option key={c.id} value={c.id}>
@@ -971,7 +991,14 @@ export const CategorySettingsTab: React.FC<{
                     </option>
                   ))}
               </select>
-              <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px', display: 'block' }}>
+              <span
+                style={{
+                  fontSize: '11px',
+                  color: 'hsl(var(--text-muted))',
+                  marginTop: '4px',
+                  display: 'block',
+                }}
+              >
                 Selecione uma categoria principal se deseja que esta seja uma subcategoria.
               </span>
             </div>
@@ -1016,7 +1043,9 @@ export const CategorySettingsTab: React.FC<{
                     onChange={(e) => setFormData({ ...formData, modulo_vinculado: e.target.value })}
                   >
                     <option value="geral">Geral (Aparece em todos os módulos)</option>
-                    <option value="bovinocultura_geral">Bovinocultura - Geral (Toda a Bovinocultura)</option>
+                    <option value="bovinocultura_geral">
+                      Bovinocultura - Geral (Toda a Bovinocultura)
+                    </option>
                     <option value="bovinocultura_sanidade">Bovinocultura - Sanidade</option>
                     <option value="bovinocultura_nutricao">Bovinocultura - Nutrição</option>
                     <option value="bovinocultura_reproducao">Bovinocultura - Reprodução</option>

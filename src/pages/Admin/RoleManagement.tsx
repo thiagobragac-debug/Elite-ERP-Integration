@@ -36,16 +36,6 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
     is_active: true,
   });
 
-  useEffect(() => {
-    fetchCargos();
-  }, [tenant]);
-
-  useEffect(() => {
-    if (triggerCreate > 0) {
-      handleOpenCreate();
-    }
-  }, [triggerCreate]);
-
   const fetchCargos = async () => {
     if (!tenant) {
       return;
@@ -76,6 +66,20 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
     setIsModalOpen(true);
   };
 
+  useEffect(() => {
+    queueMicrotask(() => {
+      fetchCargos();
+    });
+  }, [tenant]);
+
+  useEffect(() => {
+    if (triggerCreate > 0) {
+      queueMicrotask(() => {
+        handleOpenCreate();
+      });
+    }
+  }, [triggerCreate]);
+
   const handleOpenEdit = (cargo: Cargo) => {
     setEditItem(cargo);
     setFormData({
@@ -100,7 +104,8 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
           descricao: formData.descricao || null,
           is_active: formData.is_active,
         })
-        .eq('id', editItem.id).eq('tenant_id', activeTenantId);
+        .eq('id', editItem.id)
+        .eq('tenant_id', tenant.id);
 
       if (!error) {
         setIsModalOpen(false);
@@ -139,7 +144,11 @@ export const RoleSettingsTab: React.FC<{ searchTerm: string; triggerCreate: numb
       return;
     }
 
-    const { error } = await supabase.from('cargos').delete().eq('id', id).eq('tenant_id', activeTenantId);
+    const { error } = await supabase
+      .from('cargos')
+      .delete()
+      .eq('id', id)
+      .eq('tenant_id', tenant?.id ?? '');
 
     if (!error) {
       toast.success('Cargo excluído com sucesso!');

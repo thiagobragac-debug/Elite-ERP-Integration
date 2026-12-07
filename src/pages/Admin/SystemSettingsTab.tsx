@@ -383,7 +383,9 @@ export const SystemSettingsTab: React.FC<{
         if (Array.isArray(parsed) && parsed.length > 0) {
           return parsed;
         }
-      } catch (e) {}
+      } catch (e) {
+        // JSON inválido no cache local: ignora e usa o padrão
+      }
     }
     return ['gmd', 'lotacao', 'caixa'];
   });
@@ -393,7 +395,8 @@ export const SystemSettingsTab: React.FC<{
     caixa: { mode: 'auto', manualValue: 100000, autoFormula: 'Projeção Mensal' },
   });
   const [auditLogsEnabled, setAuditLogsEnabled] = useState<boolean>(
-    (tenant?.settings?.security as { auditLogsEnabled?: boolean } | undefined)?.auditLogsEnabled ?? true
+    (tenant?.settings?.security as { auditLogsEnabled?: boolean } | undefined)?.auditLogsEnabled ??
+      true
   );
   const [sidebarAlerts, setSidebarAlerts] = useState<{
     enabled: boolean;
@@ -409,47 +412,50 @@ export const SystemSettingsTab: React.FC<{
     configuracoes: true,
   });
   const [bloquearCarencia, setBloquearCarencia] = useState<boolean>(
-    tenant?.settings?.bloquear_embarque_carencia ?? false
+    Boolean(tenant?.settings?.bloquear_embarque_carencia ?? false)
   );
 
   useEffect(() => {
-    // O roteamento interno de tabs agora é controlado pelo ModuleSettings.
+    // Adia a sincronização para fora do corpo síncrono do effect (evita setState em cascata).
+    queueMicrotask(() => {
+      // O roteamento interno de tabs agora é controlado pelo ModuleSettings.
 
-    // Sincronizar com o banco de dados se disponível e não houver cache local prioritário
-    const dbMetrics = userProfile?.settings?.selected_metrics || tenant?.settings?.selected_metrics;
-    if (dbMetrics && !localStorage.getItem('tauze_selected_metrics')) {
-      setSelectedMetrics(dbMetrics as string[]);
-    }
+      // Sincronizar com o banco de dados se disponível e não houver cache local prioritário
+      const dbMetrics =
+        userProfile?.settings?.selected_metrics || tenant?.settings?.selected_metrics;
+      if (dbMetrics && !localStorage.getItem('tauze_selected_metrics')) {
+        setSelectedMetrics(dbMetrics as string[]);
+      }
 
-    if (tenant?.settings?.metric_targets) {
-      setMetricTargets(tenant.settings.metric_targets);
-    }
+      if (tenant?.settings?.metric_targets) {
+        setMetricTargets(tenant.settings.metric_targets);
+      }
 
-    const dbAlerts = (userProfile?.settings?.sidebar_alerts ||
-      tenant?.settings?.sidebar_alerts) as {
-      enabled?: boolean; lotes?: boolean; financeiro?: boolean;
-      sanidade?: boolean; configuracoes?: boolean;
-    } | undefined;
-    if (dbAlerts) {
-      setSidebarAlerts({
-        enabled: dbAlerts.enabled ?? true,
-        lotes: dbAlerts.lotes ?? true,
-        financeiro: dbAlerts.financeiro ?? true,
-        sanidade: dbAlerts.sanidade ?? true,
-        configuracoes: dbAlerts.configuracoes ?? true,
-      });
-    }
-    
-    if (tenant?.settings?.bloquear_embarque_carencia !== undefined) {
-      setBloquearCarencia(tenant.settings.bloquear_embarque_carencia);
-    }
+      const dbAlerts = (userProfile?.settings?.sidebar_alerts ||
+        tenant?.settings?.sidebar_alerts) as
+        | {
+            enabled?: boolean;
+            lotes?: boolean;
+            financeiro?: boolean;
+            sanidade?: boolean;
+            configuracoes?: boolean;
+          }
+        | undefined;
+      if (dbAlerts) {
+        setSidebarAlerts({
+          enabled: dbAlerts.enabled ?? true,
+          lotes: dbAlerts.lotes ?? true,
+          financeiro: dbAlerts.financeiro ?? true,
+          sanidade: dbAlerts.sanidade ?? true,
+          configuracoes: dbAlerts.configuracoes ?? true,
+        });
+      }
+
+      if (tenant?.settings?.bloquear_embarque_carencia !== undefined) {
+        setBloquearCarencia(Boolean(tenant.settings.bloquear_embarque_carencia));
+      }
+    });
   }, [location.pathname, tenant, userProfile]);
-
-  useEffect(() => {
-    if (triggerSave > 0) {
-      handleSave();
-    }
-  }, [triggerSave]);
 
   useEffect(() => {
     onSaveStatus(isSaving, saveSuccess);
@@ -479,10 +485,11 @@ export const SystemSettingsTab: React.FC<{
         updated_at: new Date().toISOString(),
       };
 
-      const { error } = await supabase
-        .from(table)
-        .update({ settings: updatedSettings })
-        .eq('id', id).eq('tenant_id', activeTenantId);
+      const baseQuery = supabase.from(table).update({ settings: updatedSettings }).eq('id', id);
+      // 'profiles' tem tenant_id (defesa em profundidade); 'tenants' é filtrado pelo próprio id.
+      const { error } = await (table === 'profiles'
+        ? baseQuery.eq('tenant_id', tenant.id)
+        : baseQuery);
 
       if (!error) {
         await logAudit({
@@ -512,6 +519,14 @@ export const SystemSettingsTab: React.FC<{
     }, 1000);
   };
 
+  useEffect(() => {
+    if (triggerSave > 0) {
+      queueMicrotask(() => {
+        handleSave();
+      });
+    }
+  }, [triggerSave]);
+
   const handleSaveTarget = async (metric: string, config: any) => {
     setIsSaving(true);
     try {
@@ -533,7 +548,10 @@ export const SystemSettingsTab: React.FC<{
         throw new Error('ID de referência não encontrado');
       }
 
-      const { error } = await supabase.from(table).update({ settings: newSettings }).eq('id', id).eq('tenant_id', activeTenantId);
+      const baseQuery = supabase.from(table).update({ settings: newSettings }).eq('id', id);
+      const { error } = await (table === 'profiles' && tenant?.id
+        ? baseQuery.eq('tenant_id', tenant.id)
+        : baseQuery);
 
       if (error) {
         throw error;
@@ -562,6 +580,8 @@ export const SystemSettingsTab: React.FC<{
     );
   };
 
+  const toggleBloquearCarencia = () => setBloquearCarencia((prev) => !prev);
+
   const toggleAuditLogs = async () => {
     const newValue = !auditLogsEnabled;
     setAuditLogsEnabled(newValue);
@@ -570,7 +590,7 @@ export const SystemSettingsTab: React.FC<{
       try {
         const { data: tenantData } = await supabase
           .from('tenants')
-          .select('settings').eq('tenant_id', activeTenantId)
+          .select('settings')
           .eq('id', tenant.id)
           .single();
 
@@ -586,7 +606,7 @@ export const SystemSettingsTab: React.FC<{
         const { error } = await supabase
           .from('tenants')
           .update({ settings: newSettings })
-          .eq('id', tenant.id).eq('tenant_id', activeTenantId);
+          .eq('id', tenant.id);
 
         if (error) {
           throw error;
@@ -856,12 +876,17 @@ export const SystemSettingsTab: React.FC<{
                     <div className="premium-switch">
                       <div className="info">
                         <div className="premium-switch">
-                      <div className="info">
-                        <span className="t">Bloqueio de Carência (Sanidade)</span>
-                        <span className="d">Bloquear embarque de animais em período de carência.</span>
-                      </div>
-                      <div className={`toggle-box ${bloquearCarencia ? 'active' : ''}`} onClick={toggleBloquearCarencia} />
-                    </div>
+                          <div className="info">
+                            <span className="t">Bloqueio de Carência (Sanidade)</span>
+                            <span className="d">
+                              Bloquear embarque de animais em período de carência.
+                            </span>
+                          </div>
+                          <div
+                            className={`toggle-box ${bloquearCarencia ? 'active' : ''}`}
+                            onClick={toggleBloquearCarencia}
+                          />
+                        </div>
                         <span className="t">Validação de CNPJ Sefaz</span>
                         <span className="d">
                           Verificação automática em tempo real de fornecedores.
@@ -911,7 +936,10 @@ export const SystemSettingsTab: React.FC<{
                     <div className="premium-switch">
                       <div className="info">
                         <span className="t">Bloquear Embarque em Carência</span>
-                        <span className="d">Impede a adição de animais no romaneio se estiverem em carência (não permite assumir risco).</span>
+                        <span className="d">
+                          Impede a adição de animais no romaneio se estiverem em carência (não
+                          permite assumir risco).
+                        </span>
                       </div>
                       <div
                         className={`toggle-box ${bloquearCarencia ? 'active' : ''}`}
