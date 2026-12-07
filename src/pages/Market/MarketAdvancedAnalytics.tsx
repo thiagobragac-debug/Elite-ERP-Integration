@@ -113,15 +113,11 @@ export const MarketAdvancedAnalytics: React.FC = () => {
     const start = new Date();
     start.setMonth(start.getMonth() - 6);
 
-    setEndDate(end.toISOString().split('T')[0]);
-    setStartDate(start.toISOString().split('T')[0]);
+    queueMicrotask(() => {
+      setEndDate(end.toISOString().split('T')[0]);
+      setStartDate(start.toISOString().split('T')[0]);
+    });
   }, []);
-
-  useEffect(() => {
-    if (startDate && endDate) {
-      fetchData();
-    }
-  }, [indicator, startDate, endDate]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -255,6 +251,12 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (startDate && endDate) {
+      queueMicrotask(() => fetchData());
+    }
+  }, [indicator, startDate, endDate]);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = data.map((item) => ({

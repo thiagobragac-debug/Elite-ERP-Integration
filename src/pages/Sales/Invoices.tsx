@@ -132,9 +132,13 @@ export const Invoices: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`output_invoice_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`output_invoice_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const {
@@ -146,7 +150,8 @@ export const Invoices: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('notas_saida')
-        .select('*, parceiros(nome)').eq('tenant_id', activeTenantId)
+        .select('*, parceiros(nome)')
+        .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(500);
       query = applyFarmFilter(query);
@@ -349,7 +354,8 @@ export const Invoices: React.FC = () => {
       if (payload.cliente_id) {
         const { data: clientData } = await supabase
           .from('parceiros')
-          .select('nome').eq('tenant_id', activeTenantId)
+          .select('nome')
+          .eq('tenant_id', activeTenantId)
           .eq('id', payload.cliente_id)
           .single();
         if (clientData) {
@@ -366,99 +372,98 @@ export const Invoices: React.FC = () => {
           throw error;
         }
         return { isUpdate: true, payload, clientName };
-      } else {
-        const { error } = await supabase
-          .from('notas_saida')
-          .insert([{ ...payload, ...insertPayload }]);
-        if (error) {
-          throw error;
-        }
-
-        // Gerar Movimentações de Estoque (Saída)
-        if (data.itens && data.itens.length > 0) {
-          const movimentacoes = data.itens
-            .filter((item: any) => item.produto_id && item.quantidade > 0 && item.is_storable)
-            .map((item: any) => ({
-              tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-              fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
-              produto_id: item.produto_id,
-              tipo: 'SAIDA',
-              quantidade: item.embalagem_fator
-                ? item.quantidade * item.embalagem_fator
-                : item.quantidade,
-              data_movimentacao: payload.data_emissao,
-              origem_destino: `Nota Fiscal Saída ${payload.numero_nota}`,
-              responsavel: 'Sistema',
-              deposito_id: item.deposito_id || null,
-              custo_unitario: item.embalagem_fator
-                ? item.preco_unitario / item.embalagem_fator
-                : item.preco_unitario || 0,
-              origem: 'VENDA',
-            }));
-
-          if (movimentacoes.length > 0) {
-            const { error: movError } = await supabase
-              .from('movimentacoes_estoque')
-              .insert(movimentacoes);
-            if (movError) {
-              throw movError;
-            }
-          }
-        }
-
-        // Gerar Contas a Receber
-        if (data.generate_financial) {
-          let contasReceber: any[] = [];
-
-          if (data.payment_condition === 'vista') {
-            contasReceber.push({
-              tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-              fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
-              cliente_id: payload.cliente_id,
-              descricao: `NF Saída ${payload.numero_nota} - Parcela Única (À Vista)`,
-              valor_total: data.valor_liquido || payload.valor_total,
-              data_vencimento: payload.data_emissao,
-              status: 'pendente',
-              metodo_recebimento: data.payment_method || 'Boleto',
-            });
-          } else if (data.installmentsList && data.installmentsList.length > 0) {
-            contasReceber = data.installmentsList.map((inst: any) => ({
-              tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-              fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
-              cliente_id: payload.cliente_id,
-              descricao: `NF Saída ${payload.numero_nota} - Parcela ${inst.id}`,
-              valor_total: inst.value,
-              data_vencimento: inst.dueDate,
-              status: 'pendente',
-              metodo_recebimento: data.payment_method || 'Boleto',
-            }));
-          }
-
-          if (contasReceber.length > 0) {
-            const { error: finError } = await supabase.from('contas_receber').insert(contasReceber);
-            if (finError) {
-              throw finError;
-            }
-          }
-        }
-        
-        return { isUpdate: false, payload, clientName };
       }
+      const { error } = await supabase
+        .from('notas_saida')
+        .insert([{ ...payload, ...insertPayload }]);
+      if (error) {
+        throw error;
+      }
+
+      // Gerar Movimentações de Estoque (Saída)
+      if (data.itens && data.itens.length > 0) {
+        const movimentacoes = data.itens
+          .filter((item: any) => item.produto_id && item.quantidade > 0 && item.is_storable)
+          .map((item: any) => ({
+            tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
+            fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
+            produto_id: item.produto_id,
+            tipo: 'SAIDA',
+            quantidade: item.embalagem_fator
+              ? item.quantidade * item.embalagem_fator
+              : item.quantidade,
+            data_movimentacao: payload.data_emissao,
+            origem_destino: `Nota Fiscal Saída ${payload.numero_nota}`,
+            responsavel: 'Sistema',
+            deposito_id: item.deposito_id || null,
+            custo_unitario: item.embalagem_fator
+              ? item.preco_unitario / item.embalagem_fator
+              : item.preco_unitario || 0,
+            origem: 'VENDA',
+          }));
+
+        if (movimentacoes.length > 0) {
+          const { error: movError } = await supabase
+            .from('movimentacoes_estoque')
+            .insert(movimentacoes);
+          if (movError) {
+            throw movError;
+          }
+        }
+      }
+
+      // Gerar Contas a Receber
+      if (data.generate_financial) {
+        let contasReceber: any[] = [];
+
+        if (data.payment_condition === 'vista') {
+          contasReceber.push({
+            tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
+            fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
+            cliente_id: payload.cliente_id,
+            descricao: `NF Saída ${payload.numero_nota} - Parcela Única (À Vista)`,
+            valor_total: data.valor_liquido || payload.valor_total,
+            data_vencimento: payload.data_emissao,
+            status: 'pendente',
+            metodo_recebimento: data.payment_method || 'Boleto',
+          });
+        } else if (data.installmentsList && data.installmentsList.length > 0) {
+          contasReceber = data.installmentsList.map((inst: any) => ({
+            tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
+            fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
+            cliente_id: payload.cliente_id,
+            descricao: `NF Saída ${payload.numero_nota} - Parcela ${inst.id}`,
+            valor_total: inst.value,
+            data_vencimento: inst.dueDate,
+            status: 'pendente',
+            metodo_recebimento: data.payment_method || 'Boleto',
+          }));
+        }
+
+        if (contasReceber.length > 0) {
+          const { error: finError } = await supabase.from('contas_receber').insert(contasReceber);
+          if (finError) {
+            throw finError;
+          }
+        }
+      }
+
+      return { isUpdate: false, payload, clientName };
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({
         queryKey: ['invoices', activeFarmId, activeTenantId, isGlobalMode],
       });
       setIsModalOpen(false);
-      
+
       const isUpdate = result?.isUpdate;
       const payload = result?.payload;
       const clientName = result?.clientName;
-      
+
       toast.success(
         isUpdate ? 'Nota fiscal atualizada com sucesso!' : 'Nota fiscal emitida com sucesso!'
       );
-      
+
       // Track sale completion event (only for new invoices)
       if (!isUpdate && payload) {
         import('../../lib/analytics').then(({ analytics }) => {
@@ -490,7 +495,8 @@ export const Invoices: React.FC = () => {
       // 1. Fetch invoice details to find associated records
       const { data: invoice } = await supabase
         .from('notas_saida')
-        .select('numero_nota, cliente_id').eq('tenant_id', activeTenantId)
+        .select('numero_nota, cliente_id')
+        .eq('tenant_id', activeTenantId)
         .eq('id', id)
         .single();
 
@@ -502,7 +508,8 @@ export const Invoices: React.FC = () => {
         // 1.5. Check if any associated contas a receber is already paid
         const { data: financeRecords, error: fetchFinError } = await supabase
           .from('contas_receber')
-          .select('status').eq('tenant_id', activeTenantId)
+          .select('status')
+          .eq('tenant_id', activeTenantId)
           .eq('cliente_id', invoice.cliente_id)
           .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`);
 

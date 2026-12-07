@@ -115,22 +115,32 @@ export const WarehouseManagement: React.FC = () => {
   const [selectedUnit, setSelectedUnit] = useState<string>('m²');
 
   useEffect(() => {
-    if (selectedWarehouse) {
-      setSelectedType(selectedWarehouse.tipo || 'Galpão');
-      setSelectedUnit(selectedWarehouse.unidade_capacidade || 'un');
-    } else {
-      setSelectedType('Galpão');
-      setSelectedUnit('m²');
-    }
+    queueMicrotask(() => {
+      if (selectedWarehouse) {
+        setSelectedType(selectedWarehouse.tipo || 'Galpão');
+        setSelectedUnit(selectedWarehouse.unidade_capacidade || 'un');
+      } else {
+        setSelectedType('Galpão');
+        setSelectedUnit('m²');
+      }
+    });
   }, [selectedWarehouse]);
 
   useEffect(() => {
     if (!selectedWarehouse) {
-      if (selectedType === 'Silo') setSelectedUnit('ton');
-      else if (selectedType === 'Tanque') setSelectedUnit('L');
-      else if (selectedType === 'Câmara Fria') setSelectedUnit('m³');
-      else if (selectedType === 'Galpão') setSelectedUnit('m²');
-      else setSelectedUnit('un');
+      queueMicrotask(() => {
+        if (selectedType === 'Silo') {
+          setSelectedUnit('ton');
+        } else if (selectedType === 'Tanque') {
+          setSelectedUnit('L');
+        } else if (selectedType === 'Câmara Fria') {
+          setSelectedUnit('m³');
+        } else if (selectedType === 'Galpão') {
+          setSelectedUnit('m²');
+        } else {
+          setSelectedUnit('un');
+        }
+      });
     }
   }, [selectedType, selectedWarehouse]);
 
@@ -167,10 +177,10 @@ export const WarehouseManagement: React.FC = () => {
       return (data || []).map((w: any) => {
         let saldo = 0;
         let valorTotal = 0;
-        
+
         w.saldos_estoque?.forEach((s: any) => {
-           saldo += Number(s.quantidade || 0);
-           valorTotal += Number(s.valor_total || 0);
+          saldo += Number(s.quantidade || 0);
+          valorTotal += Number(s.valor_total || 0);
         });
 
         return {
@@ -205,7 +215,8 @@ export const WarehouseManagement: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('categorias_sistema')
-        .select('*').eq('tenant_id', activeTenantId)
+        .select('*')
+        .eq('tenant_id', activeTenantId)
         .eq('modulo', 'unidades')
         .eq('is_active', true)
         .order('nome');
@@ -226,7 +237,8 @@ export const WarehouseManagement: React.FC = () => {
         const { error } = await supabase
           .from('depositos')
           .update(payload)
-          .eq('id', selectedWarehouse.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedWarehouse.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -251,7 +263,11 @@ export const WarehouseManagement: React.FC = () => {
 
   const deleteWarehouseMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('depositos').update({ deleted_at: new Date().toISOString() }).eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('depositos')
+        .update({ deleted_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -282,7 +298,9 @@ export const WarehouseManagement: React.FC = () => {
     // depósito nunca salvava, sem nenhuma mensagem). Resolve o formulário pelo DOM.
     const origem = (e.currentTarget || e.target) as HTMLElement;
     const formEl =
-      origem instanceof HTMLFormElement ? origem : (origem.closest('form') as HTMLFormElement | null);
+      origem instanceof HTMLFormElement
+        ? origem
+        : (origem.closest('form') as HTMLFormElement | null);
     if (!formEl) {
       toast.error('Não foi possível ler o formulário. Recarregue a página e tente de novo.');
       return;
@@ -309,7 +327,10 @@ export const WarehouseManagement: React.FC = () => {
         .eq('deposito_id', selectedWarehouse.id);
 
       if (!balanceError && balanceData) {
-        const totalBalance = balanceData.reduce((acc, curr) => acc + Number(curr.quantidade || 0), 0);
+        const totalBalance = balanceData.reduce(
+          (acc, curr) => acc + Number(curr.quantidade || 0),
+          0
+        );
 
         if (totalBalance > 0) {
           toast.error(
@@ -1504,7 +1525,10 @@ export const WarehouseManagement: React.FC = () => {
                   className="tauze-input"
                   value={(activeFarm as any).nome ?? (activeFarm as any).name ?? ''}
                   disabled
-                  style={{ backgroundColor: 'var(--bg-muted, #f1f5f9)', color: 'var(--text-muted, #64748b)' }}
+                  style={{
+                    backgroundColor: 'var(--bg-muted, #f1f5f9)',
+                    color: 'var(--text-muted, #64748b)',
+                  }}
                 />
                 <input type="hidden" name="fazenda_id" value={activeFarm.id} />
               </>

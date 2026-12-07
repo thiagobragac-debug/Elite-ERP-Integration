@@ -50,10 +50,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
   );
   const { live: cepeaLive } = useCepea(); // cotação ao vivo da CEPEA
 
-  useEffect(() => {
-    fetchData();
-  }, [period, indicator]);
-
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -103,6 +99,10 @@ export const MarketIntelligenceDashboard: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    queueMicrotask(() => fetchData());
+  }, [period, indicator]);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = data.map((item) => ({
@@ -205,7 +205,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
     firstVal > 0 ? ((currentPrice - firstVal) / firstVal) * 100 : stats.variation;
 
   // Sparkline (max 20 pontos)
-  let sparklineData: { value: number; label: string }[] = [];
+  let sparklineData: { value: number; label: string }[];
   if (data.length <= 20) {
     sparklineData = data.map((d) => ({ value: d.value, label: d.displayDate || d.date }));
   } else {

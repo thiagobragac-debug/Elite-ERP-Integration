@@ -81,6 +81,8 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 
+const newActionId = () => Date.now();
+
 export const Contracts: React.FC = () => {
   const { confirm } = useConfirm();
   const {
@@ -129,9 +131,13 @@ export const Contracts: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`contract_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`contract_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const {
@@ -143,7 +149,8 @@ export const Contracts: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('contratos')
-        .select('*, parceiros!contratos_cliente_id_fkey(nome)').eq('tenant_id', activeTenantId)
+        .select('*, parceiros!contratos_cliente_id_fkey(nome)')
+        .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(500);
       query = applyFarmFilter(query);
@@ -272,13 +279,16 @@ export const Contracts: React.FC = () => {
   useEffect(() => {
     // Ponte 1: Auto-open form if coming from B3 Calculator
     if (location.state?.createHedge) {
-      setSelectedContract({
+      const hedgeContract = {
         contract_number: `HEDGE-${location.state.b3Ticker}`,
         type: 'venda',
         description: `Contrato de Hedge derivado da B3 - Ticker: ${location.state.b3Ticker} | Preço Alvo: R$ ${location.state.futurePrice.toFixed(2)}`,
         status: 'active',
+      };
+      queueMicrotask(() => {
+        setSelectedContract(hedgeContract);
+        setIsModalOpen(true);
       });
-      setIsModalOpen(true);
       window.history.replaceState({}, document.title);
     }
   }, [location.state]);
@@ -291,7 +301,7 @@ export const Contracts: React.FC = () => {
 
   const handleOpenEdit = (contract: any) => {
     setSelectedContract(contract);
-    setFormActionId(Date.now());
+    setFormActionId(newActionId());
     setIsModalOpen(true);
   };
 
@@ -324,7 +334,8 @@ export const Contracts: React.FC = () => {
         const { data: newRecord, error } = await supabase
           .from('contratos')
           .insert([{ ...payload, ...insertPayload }])
-          .select().eq('tenant_id', activeTenantId)
+          .select()
+          .eq('tenant_id', activeTenantId)
           .single();
         if (error) {
           throw error;

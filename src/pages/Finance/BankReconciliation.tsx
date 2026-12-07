@@ -63,6 +63,7 @@ import {
   History,
   Calendar,
   DollarSign,
+  Filter,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -72,11 +73,20 @@ import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { ReconFilterModal } from './components/ReconFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
-import { Filter } from 'lucide-react';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { DateInput } from '../../components/Form/DateInput';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+
+const createInitialManualRows = (): any[] => [
+  {
+    id: Date.now(),
+    date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+    description: '',
+    amount: '',
+    type: 'outflow',
+  },
+];
 
 export const BankReconciliation: React.FC = () => {
   const { activeFarm, activeTenantId } = useTenant();
@@ -104,17 +114,7 @@ export const BankReconciliation: React.FC = () => {
     'BankReconciliation_isManualBankRecordModalOpen',
     false
   );
-  const [manualRows, setManualRows] = useState<any[]>([
-    {
-      id: Date.now(),
-      date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
-      description: '',
-      amount: '',
-      type: 'outflow',
-    },
-  ]);
+  const [manualRows, setManualRows] = useState<any[]>(createInitialManualRows);
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'BankReconciliation_showAdvancedFilters',
     false
@@ -129,57 +129,25 @@ export const BankReconciliation: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isManualReconOpen) return;
-    if (hasDraftForKey(`reconciliation_form_${activeTenantId}`)) setIsManualReconOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTenantId]);
-
-  useEffect(() => {
-    if (!activeTenantId) {
-      if (typeof setLoading !== 'undefined') {
-        setLoading(false);
-      }
+    if (!activeTenantId || isManualReconOpen) {
       return;
     }
-    fetchRecords();
-  }, [activeFarm, activeTenantId]);
-
-  const calculateMatchScore = (bankRec: any, internalRec: any) => {
-    let score = 0;
-
-    // 1. Valor Exato (Peso 60)
-    if (Math.abs(bankRec.amount) === Math.abs(internalRec.amount)) {
-      score += 60;
+    if (hasDraftForKey(`reconciliation_form_${activeTenantId}`)) {
+      setIsManualReconOpen(true);
     }
-
-    // 2. Proximidade de Data (Peso 25)
-    const bankDate = new Date(bankRec.date).getTime();
-    const internalDate = new Date(internalRec.date).getTime();
-    const diffDays = Math.abs(bankDate - internalDate) / (1000 * 60 * 60 * 24);
-
-    if (diffDays === 0) {
-      score += 25;
-    } else if (diffDays <= 2) {
-      score += 15;
-    } else if (diffDays <= 5) {
-      score += 5;
-    }
-
-    // 3. Descrição/Histórico (Peso 15)
-    const bankDesc = bankRec.description.toLowerCase();
-    const internalDesc = internalRec.description.toLowerCase();
-    if (bankDesc.includes(internalDesc) || internalDesc.includes(bankDesc)) {
-      score += 15;
-    }
-
-    return score;
-  };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTenantId]);
 
   const fetchRecords = async () => {
     setLoading(true);
 
     try {
-      let query = supabase.from('conciliacoes').select('*').eq('tenant_id', activeTenantId).limit(500).eq('tenant_id', activeTenantId);
+      let query = supabase
+        .from('conciliacoes')
+        .select('*')
+        .eq('tenant_id', activeTenantId)
+        .limit(500)
+        .eq('tenant_id', activeTenantId);
 
       if (activeFarm?.id) {
         query = query.eq('fazenda_id', activeFarm.id);
@@ -242,6 +210,47 @@ export const BankReconciliation: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (!activeTenantId) {
+      if (typeof setLoading !== 'undefined') {
+        queueMicrotask(() => setLoading(false));
+      }
+      return;
+    }
+    queueMicrotask(() => fetchRecords());
+  }, [activeFarm, activeTenantId]);
+
+  const calculateMatchScore = (bankRec: any, internalRec: any) => {
+    let score = 0;
+
+    // 1. Valor Exato (Peso 60)
+    if (Math.abs(bankRec.amount) === Math.abs(internalRec.amount)) {
+      score += 60;
+    }
+
+    // 2. Proximidade de Data (Peso 25)
+    const bankDate = new Date(bankRec.date).getTime();
+    const internalDate = new Date(internalRec.date).getTime();
+    const diffDays = Math.abs(bankDate - internalDate) / (1000 * 60 * 60 * 24);
+
+    if (diffDays === 0) {
+      score += 25;
+    } else if (diffDays <= 2) {
+      score += 15;
+    } else if (diffDays <= 5) {
+      score += 5;
+    }
+
+    // 3. Descrição/Histórico (Peso 15)
+    const bankDesc = bankRec.description.toLowerCase();
+    const internalDesc = internalRec.description.toLowerCase();
+    if (bankDesc.includes(internalDesc) || internalDesc.includes(bankDesc)) {
+      score += 15;
+    }
+
+    return score;
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -526,7 +535,15 @@ export const BankReconciliation: React.FC = () => {
         isOpen={showAdvancedFilters}
         onClose={() => setShowAdvancedFilters(false)}
         filters={filterValues}
-        setFilters={setFilterValues as unknown as (f: { status: string; minAmount: number; maxAmount: number; dateStart: string; dateEnd: string }) => void}
+        setFilters={
+          setFilterValues as unknown as (f: {
+            status: string;
+            minAmount: number;
+            maxAmount: number;
+            dateStart: string;
+            dateEnd: string;
+          }) => void
+        }
       />
 
       <div className="recon-workspace">

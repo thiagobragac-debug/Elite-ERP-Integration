@@ -85,7 +85,8 @@ export const Reports: React.FC = () => {
   // Carregar favoritos iniciais do perfil
   useEffect(() => {
     if (userProfile?.settings?.reportFavorites) {
-      setFavorites(userProfile.settings.reportFavorites as string[]);
+      const initialFavorites = userProfile.settings.reportFavorites as string[];
+      queueMicrotask(() => setFavorites(initialFavorites));
     }
   }, [userProfile]);
 
@@ -538,7 +539,9 @@ export const Reports: React.FC = () => {
   };
 
   const getGenerationTime = (reportId: string) => {
-    const timestamp = (userProfile?.settings?.generationHistory as Record<string, unknown>)?.[reportId];
+    const timestamp = (userProfile?.settings?.generationHistory as Record<string, unknown>)?.[
+      reportId
+    ];
     if (!timestamp) {
       return { date: 'Nunca', time: '--:--:--' };
     }
@@ -561,12 +564,12 @@ export const Reports: React.FC = () => {
     const hasPlanRestriction = tenant && tenant.plano !== 'BETA_FREE' && planModules.length > 0;
 
     const categoryToModuleMap: Record<string, string[]> = {
-      'livestock': ['Bovinocultura'],
-      'finance': ['Financeiro & Banco'],
-      'fleet': ['Máquina & Frota'],
-      'supply': ['Compra & Cotação', 'Estoque'],
-      'sales': ['Venda & CRM'],
-      'gov': ['Financeiro & Banco', 'Administração'],
+      livestock: ['Bovinocultura'],
+      finance: ['Financeiro & Banco'],
+      fleet: ['Máquina & Frota'],
+      supply: ['Compra & Cotação', 'Estoque'],
+      sales: ['Venda & CRM'],
+      gov: ['Financeiro & Banco', 'Administração'],
     };
 
     return reportTypes.filter((r) => {
@@ -574,8 +577,10 @@ export const Reports: React.FC = () => {
       if (hasPlanRestriction) {
         const requiredModules = categoryToModuleMap[r.category] || [];
         if (requiredModules.length > 0) {
-          const hasAccess = requiredModules.some(mod => planModules.includes(mod));
-          if (!hasAccess) return false;
+          const hasAccess = requiredModules.some((mod) => planModules.includes(mod));
+          if (!hasAccess) {
+            return false;
+          }
         }
       }
       return true;
@@ -609,7 +614,9 @@ export const Reports: React.FC = () => {
     <div className="admin-page animate-slide-up">
       <header className="page-header">
         <div className="header-brand-group">
-          <Breadcrumb paths={[{ label: 'Tauze Bovinocultura' }, { label: 'Relatórios Operacionais' }]} />
+          <Breadcrumb
+            paths={[{ label: 'Tauze Bovinocultura' }, { label: 'Relatórios Operacionais' }]}
+          />
           <h1 className="page-title">Relatórios Operacionais</h1>
           <p className="page-subtitle">
             {isGlobalMode

@@ -72,16 +72,6 @@ export const PriceAnalysis: React.FC = () => {
   const [priceHistory, setPriceHistory] = useState<any[]>([]);
   const [stats, setStats] = useState<any[]>([]);
 
-  useEffect(() => {
-    if (!activeFarm) {
-      if (typeof setLoading !== 'undefined') {
-        setLoading(false);
-      }
-      return;
-    }
-    fetchPriceData();
-  }, [activeFarm, page]);
-
   const fetchPriceData = async () => {
     setLoading(true);
 
@@ -208,6 +198,16 @@ export const PriceAnalysis: React.FC = () => {
     }
     setLoading(false);
   };
+
+  useEffect(() => {
+    if (!activeFarm) {
+      if (typeof setLoading !== 'undefined') {
+        queueMicrotask(() => setLoading(false));
+      }
+      return;
+    }
+    queueMicrotask(() => fetchPriceData());
+  }, [activeFarm, page]);
 
   const tableColumns = [
     {

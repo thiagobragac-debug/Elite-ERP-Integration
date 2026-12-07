@@ -115,9 +115,13 @@ export const ClientManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`client_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`client_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
@@ -196,6 +200,12 @@ export const ClientManagement: React.FC = () => {
 
   const [searchParams] = useSearchParams();
 
+  const handleOpenEdit = (client: any) => {
+    setSelectedClient(client);
+    setFormActionId(Date.now());
+    setIsModalOpen(true);
+  };
+
   useEffect(() => {
     const id = searchParams.get('id');
     if (id && clients.length > 0) {
@@ -203,7 +213,7 @@ export const ClientManagement: React.FC = () => {
       const client = clients.find((c) => c.id === id);
       if (client) {
         console.log('[DeepLink] Parceiro encontrado, abrindo modal...');
-        handleOpenEdit(client);
+        queueMicrotask(() => handleOpenEdit(client));
         window.history.replaceState({}, '', window.location.pathname);
       } else {
         console.warn('[DeepLink] Parceiro não encontrado na lista atual');
@@ -314,12 +324,6 @@ export const ClientManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (client: any) => {
-    setSelectedClient(client);
-    setFormActionId(Date.now());
-    setIsModalOpen(true);
-  };
-
   const saveMutation = useMutation({
     mutationFn: async (formData: any) => {
       const payload = {
@@ -351,7 +355,8 @@ export const ClientManagement: React.FC = () => {
             is_global: formData.is_global,
             fazendas_vinculadas: formData.fazendas_vinculadas,
           })
-          .eq('id', selectedClient.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedClient.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -360,7 +365,8 @@ export const ClientManagement: React.FC = () => {
         if (cleanCnpj && cleanCnpj.length > 0) {
           const { data: existing } = await supabase
             .from('parceiros')
-            .select('id, is_supplier, is_customer').eq('tenant_id', activeTenantId)
+            .select('id, is_supplier, is_customer')
+            .eq('tenant_id', activeTenantId)
             .eq('cnpj_cpf', formData.cnpj)
             .maybeSingle();
 
@@ -378,7 +384,8 @@ export const ClientManagement: React.FC = () => {
                 is_global: formData.is_global,
                 fazendas_vinculadas: formData.fazendas_vinculadas,
               })
-              .eq('id', existing.id).eq('tenant_id', activeTenantId);
+              .eq('id', existing.id)
+              .eq('tenant_id', activeTenantId);
             if (error) {
               throw error;
             }
@@ -419,7 +426,11 @@ export const ClientManagement: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('parceiros').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('parceiros')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }

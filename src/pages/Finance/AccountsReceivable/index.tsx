@@ -59,9 +59,13 @@ export const AccountsReceivable: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`charge_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`charge_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   // URL params handling
@@ -94,13 +98,19 @@ export const AccountsReceivable: React.FC = () => {
     }
   );
 
+  const handleOpenEdit = (invoice: Receivable) => {
+    setSelectedInvoice(invoice);
+    setFormActionId(Date.now());
+    setIsModalOpen(true);
+  };
+
   // URL deep linking
   useEffect(() => {
     const id = searchParams.get('id');
     if (id && invoices.length > 0) {
       const invoice = invoices.find((inv) => inv.id === id);
       if (invoice) {
-        handleOpenEdit(invoice);
+        queueMicrotask(() => handleOpenEdit(invoice));
         window.history.replaceState({}, '', window.location.pathname);
       }
     }
@@ -109,12 +119,6 @@ export const AccountsReceivable: React.FC = () => {
   // Handlers
   const handleOpenCreate = () => {
     setSelectedInvoice(null);
-    setFormActionId(Date.now());
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEdit = (invoice: Receivable) => {
-    setSelectedInvoice(invoice);
     setFormActionId(Date.now());
     setIsModalOpen(true);
   };
@@ -147,10 +151,13 @@ export const AccountsReceivable: React.FC = () => {
       Metodo_Recebimento: item.metodo_recebimento,
     }));
 
-    if (format === 'csv') exportToCSV(exportData, 'log_contas_receber');
-    else if (format === 'excel') exportToExcel(exportData, 'log_contas_receber');
-    else if (format === 'pdf')
+    if (format === 'csv') {
+      exportToCSV(exportData, 'log_contas_receber');
+    } else if (format === 'excel') {
+      exportToExcel(exportData, 'log_contas_receber');
+    } else if (format === 'pdf') {
       exportToPDF(exportData, 'log_contas_receber', 'Relatório de Contas a Receber');
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -161,7 +168,9 @@ export const AccountsReceivable: React.FC = () => {
       cancelText: 'Cancelar',
       variant: 'danger',
     });
-    if (!isConfirmed) return;
+    if (!isConfirmed) {
+      return;
+    }
     deleteMutation.mutate(id);
   };
 
@@ -250,16 +259,21 @@ export const AccountsReceivable: React.FC = () => {
               .map((_, i) => <KPISkeleton key={i} />)
           : (stats || []).map((rawStat, idx) => {
               const stat = rawStat as {
-                label: string; value: string | number; icon?: unknown;
-                color?: string; progress?: number; change?: string;
-                trend?: 'up' | 'down'; sparkline?: { value: number }[];
+                label: string;
+                value: string | number;
+                icon?: unknown;
+                color?: string;
+                progress?: number;
+                change?: string;
+                trend?: 'up' | 'down';
+                sparkline?: { value: number }[];
               };
               return (
                 <TauzeStatCard
                   key={idx}
                   label={stat.label}
                   value={stat.value}
-                  icon={stat.icon as never || getIcon(stat.label)}
+                  icon={(stat.icon as never) || getIcon(stat.label)}
                   color={stat.color || 'brand'}
                   progress={stat.progress}
                   change={stat.change || '---'}

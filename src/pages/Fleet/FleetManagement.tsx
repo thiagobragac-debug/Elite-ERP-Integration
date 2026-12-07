@@ -79,6 +79,7 @@ import {
   Clock,
   Wrench as Tool,
   CheckCircle,
+  KanbanSquare,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -101,7 +102,6 @@ import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { MaintenanceBoard } from './components/MaintenanceBoard';
-import { KanbanSquare } from 'lucide-react';
 
 export const FleetManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -149,20 +149,39 @@ export const FleetManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`machine_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`machine_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const { data: machinesData, isLoading: loadingMachines } = useQuery({
-    queryKey: ['machines', activeFarmId, activeTenantId, isGlobalMode, page, pageSize, searchTerm, activeCategory, filterValues],
+    queryKey: [
+      'machines',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      page,
+      pageSize,
+      searchTerm,
+      activeCategory,
+      filterValues,
+    ],
     queryFn: async () => {
       const { from, to } = getRange();
-      let machQuery = supabase.from('maquinas').select('*', { count: 'exact' }).eq('tenant_id', activeTenantId);
+      let machQuery = supabase
+        .from('maquinas')
+        .select('*', { count: 'exact' })
+        .eq('tenant_id', activeTenantId);
       machQuery = applyFarmFilter(machQuery);
-      
+
       if (searchTerm) {
-        machQuery = machQuery.or(`nome.ilike.%${searchTerm}%,placa.ilike.%${searchTerm}%,modelo.ilike.%${searchTerm}%`);
+        machQuery = machQuery.or(
+          `nome.ilike.%${searchTerm}%,placa.ilike.%${searchTerm}%,modelo.ilike.%${searchTerm}%`
+        );
       }
       if (activeCategory !== 'All') {
         machQuery = machQuery.eq('tipo', activeCategory);
@@ -205,7 +224,10 @@ export const FleetManagement: React.FC = () => {
   const { data: fuelData = [], isLoading: loadingFuel } = useQuery({
     queryKey: ['fuelStats', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let fuelQuery = supabase.from('abastecimentos').select('litros, maquina_id, created_at').eq('tenant_id', activeTenantId);
+      let fuelQuery = supabase
+        .from('abastecimentos')
+        .select('litros, maquina_id, created_at')
+        .eq('tenant_id', activeTenantId);
       fuelQuery = applyFarmFilter(fuelQuery);
       const { data, error } = await fuelQuery;
       if (error) {
@@ -295,7 +317,10 @@ export const FleetManagement: React.FC = () => {
         color: emManutencao > 0 ? '#ef4444' : '#10b981',
         progress: total > 0 ? (emManutencao / total) * 100 : 0,
         trend: 'none' as const,
-        change: emManutencao > 0 ? formatPlural(emManutencao, 'em oficina', 'em oficina') : 'Nenhum parado',
+        change:
+          emManutencao > 0
+            ? formatPlural(emManutencao, 'em oficina', 'em oficina')
+            : 'Nenhum parado',
         periodLabel: 'Parada Técnica',
         sparkline: [],
       },
@@ -371,7 +396,8 @@ export const FleetManagement: React.FC = () => {
         const { error } = await supabase
           .from('maquinas')
           .update(payload)
-          .eq('id', selectedMachine.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedMachine.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -448,7 +474,11 @@ export const FleetManagement: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('maquinas').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('maquinas')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -522,12 +552,14 @@ export const FleetManagement: React.FC = () => {
       const [maintResult, fuelResult] = await Promise.all([
         supabase
           .from('manutencao_frota')
-          .select('*', { count: 'exact' }).eq('tenant_id', activeTenantId)
+          .select('*', { count: 'exact' })
+          .eq('tenant_id', activeTenantId)
           .eq('maquina_id', machine.id)
           .order('data_inicio', { ascending: false }),
         supabase
           .from('abastecimentos')
-          .select('*', { count: 'exact' }).eq('tenant_id', activeTenantId)
+          .select('*', { count: 'exact' })
+          .eq('tenant_id', activeTenantId)
           .eq('maquina_id', machine.id)
           .order('data', { ascending: false }),
       ]);
@@ -822,10 +854,19 @@ export const FleetManagement: React.FC = () => {
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
-        
-        <select 
-          className="tauze-search-input" 
-          style={{ width: '200px', cursor: 'pointer', height: '40px', borderRadius: '8px', border: '1px solid hsl(var(--border))', background: 'hsl(var(--bg-main))', color: 'hsl(var(--text-main))', padding: '0 12px' }}
+
+        <select
+          className="tauze-search-input"
+          style={{
+            width: '200px',
+            cursor: 'pointer',
+            height: '40px',
+            borderRadius: '8px',
+            border: '1px solid hsl(var(--border))',
+            background: 'hsl(var(--bg-main))',
+            color: 'hsl(var(--text-main))',
+            padding: '0 12px',
+          }}
           value={activeCategory}
           onChange={(e) => setActiveCategory(e.target.value)}
         >
@@ -1052,11 +1093,17 @@ export const FleetManagement: React.FC = () => {
                 >
                   <div className="card-left-section">
                     <div className="card-avatar">
-                      {m.categoria === 'Trator' ? <Tractor size={32} /> : 
-                       m.categoria === 'Caminhão' ? <Truck size={32} /> :
-                       m.categoria === 'Picape' ? <Car size={32} /> :
-                       m.categoria === 'Implemento' ? <Settings size={32} /> :
-                       <Truck size={32} />}
+                      {m.categoria === 'Trator' ? (
+                        <Tractor size={32} />
+                      ) : m.categoria === 'Caminhão' ? (
+                        <Truck size={32} />
+                      ) : m.categoria === 'Picape' ? (
+                        <Car size={32} />
+                      ) : m.categoria === 'Implemento' ? (
+                        <Settings size={32} />
+                      ) : (
+                        <Truck size={32} />
+                      )}
                     </div>
                     <div className="card-bottom-actions">
                       <button
@@ -1085,17 +1132,27 @@ export const FleetManagement: React.FC = () => {
 
                   <div className="card-main-content">
                     <div className="card-header-info">
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                        }}
+                      >
                         <h3 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span 
-                            style={{ 
-                              width: '8px', 
-                              height: '8px', 
-                              borderRadius: '50%', 
+                          <span
+                            style={{
+                              width: '8px',
+                              height: '8px',
+                              borderRadius: '50%',
                               backgroundColor: m.status === 'active' ? '#10b981' : '#94a3b8',
-                              boxShadow: m.status === 'active' ? '0 0 8px rgba(16, 185, 137, 0.6)' : 'none'
-                            }} 
-                            title={m.status === 'active' ? 'Telemetria Online' : 'Telemetria Offline'}
+                              boxShadow:
+                                m.status === 'active' ? '0 0 8px rgba(16, 185, 137, 0.6)' : 'none',
+                            }}
+                            title={
+                              m.status === 'active' ? 'Telemetria Online' : 'Telemetria Offline'
+                            }
                           />
                           {m.nome}
                         </h3>
@@ -1396,4 +1453,3 @@ export const FleetManagement: React.FC = () => {
     </div>
   );
 };
-

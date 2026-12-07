@@ -47,12 +47,6 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (isOpen && quotation) {
-      fetchSuppliersList();
-    }
-  }, [isOpen, quotation]);
-
   const fetchSuppliersList = async () => {
     setLoading(true);
     try {
@@ -77,6 +71,12 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && quotation) {
+      queueMicrotask(() => fetchSuppliersList());
+    }
+  }, [isOpen, quotation]);
 
   if (!quotation) {
     return null;

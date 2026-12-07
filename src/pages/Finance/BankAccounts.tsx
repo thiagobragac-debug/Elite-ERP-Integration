@@ -138,9 +138,13 @@ export const BankAccounts: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`bank_account_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`bank_account_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const queryClient = useQueryClient();
@@ -160,7 +164,8 @@ export const BankAccounts: React.FC = () => {
 
       let query = supabase
         .from('contas_bancarias')
-        .select('*').eq('tenant_id', activeTenantId)
+        .select('*')
+        .eq('tenant_id', activeTenantId)
         .order('banco', { ascending: true })
         .eq('tenant_id', activeTenantId);
 
@@ -371,7 +376,11 @@ export const BankAccounts: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('contas_bancarias').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('contas_bancarias')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -447,7 +456,8 @@ export const BankAccounts: React.FC = () => {
     try {
       const { data, error } = await supabase
         .from('extrato_transacoes')
-        .select('*').eq('tenant_id', activeTenantId)
+        .select('*')
+        .eq('tenant_id', activeTenantId)
         .eq('conta_id', acc.id)
         .order('data', { ascending: false })
         .limit(10);
@@ -707,7 +717,10 @@ export const BankAccounts: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary" onClick={() => toast('Em breve: módulo de conciliação bancária.', { icon: '📊' })}>
+          <button
+            className="glass-btn secondary"
+            onClick={() => toast('Em breve: módulo de conciliação bancária.', { icon: '📊' })}
+          >
             <Layout size={18} />
             CONCILIAÇÃO
           </button>
@@ -847,7 +860,11 @@ export const BankAccounts: React.FC = () => {
           isOpen={showAdvancedFilters}
           onClose={() => setShowAdvancedFilters(false)}
           filters={filterValues}
-          setFilters={setFilterValues as unknown as (f: import('../../types/pages').GenericFilterValues) => void}
+          setFilters={
+            setFilterValues as unknown as (
+              f: import('../../types/pages').GenericFilterValues
+            ) => void
+          }
         />
       </div>
 

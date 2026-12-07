@@ -81,10 +81,6 @@ export const MarketSeasonality: React.FC = () => {
   const [availableYears, setAvailableYears] = useState<string[]>([]);
   const [selectedYears, setSelectedYears] = useState<string[]>([]);
 
-  useEffect(() => {
-    fetchData();
-  }, [indicator]);
-
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -184,6 +180,10 @@ export const MarketSeasonality: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    queueMicrotask(() => fetchData());
+  }, [indicator]);
 
   const toggleYear = (year: string) => {
     setSelectedYears((prev) =>

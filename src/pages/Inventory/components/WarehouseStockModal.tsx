@@ -34,12 +34,6 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
   const [activeTab, setActiveTab] = useState<'stock' | 'history'>('stock');
   const [searchTerm, setSearchTerm] = useState('');
 
-  useEffect(() => {
-    if (isOpen && warehouseId) {
-      fetchData();
-    }
-  }, [isOpen, warehouseId]);
-
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -109,6 +103,12 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && warehouseId) {
+      queueMicrotask(() => fetchData());
+    }
+  }, [isOpen, warehouseId]);
 
   if (!isOpen) {
     return null;

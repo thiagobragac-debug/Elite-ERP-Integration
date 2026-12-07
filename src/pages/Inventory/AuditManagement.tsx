@@ -67,7 +67,7 @@ import {
   PieChart,
   DollarSign,
   Clock,
-  Play
+  Play,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -127,9 +127,13 @@ export const AuditManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`audit_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`audit_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
@@ -139,7 +143,8 @@ export const AuditManagement: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('auditorias_estoque')
-        .select('*').eq('tenant_id', activeTenantId)
+        .select('*')
+        .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .limit(500);
 
@@ -161,7 +166,8 @@ export const AuditManagement: React.FC = () => {
   const emAndamento = recentAudits.filter((a: any) => a.status === 'in_progress').length;
   const avgAccuracy =
     recentAudits.length > 0
-      ? recentAudits.reduce((acc: number, curr: any) => acc + (curr.accuracy || 0), 0) / recentAudits.length
+      ? recentAudits.reduce((acc: number, curr: any) => acc + (curr.accuracy || 0), 0) /
+        recentAudits.length
       : 0;
   const custoPerdas = recentAudits.reduce(
     (acc: number, curr: any) => acc + (curr.custo_divergencia || 0),
@@ -169,8 +175,10 @@ export const AuditManagement: React.FC = () => {
   );
   const tempoMedio =
     recentAudits.length > 0
-      ? recentAudits.reduce((acc: number, curr: any) => acc + (curr.tempo_auditoria_horas || 0), 0) /
-        recentAudits.length
+      ? recentAudits.reduce(
+          (acc: number, curr: any) => acc + (curr.tempo_auditoria_horas || 0),
+          0
+        ) / recentAudits.length
       : 0;
 
   const stats = [
@@ -239,7 +247,8 @@ export const AuditManagement: React.FC = () => {
         const { error } = await supabase
           .from('auditorias_estoque')
           .update(payload)
-          .eq('id', selectedAudit.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedAudit.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -331,7 +340,11 @@ export const AuditManagement: React.FC = () => {
 
   const deleteAuditMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('auditorias_estoque').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('auditorias_estoque')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -365,29 +378,34 @@ export const AuditManagement: React.FC = () => {
     try {
       const { data, error } = await supabase
         .from('auditoria_itens')
-        .select(`
+        .select(
+          `
           id, 
           created_at, 
           quantidade_sistema, 
           quantidade_encontrada, 
           divergencia,
           produtos (nome, unidade)
-        `)
+        `
+        )
         .eq('auditoria_id', audit.id);
-        
-      if (error) throw error;
-      
+
+      if (error) {
+        throw error;
+      }
+
       const items = (data || []).map((item: any) => ({
         id: item.id,
         date: item.created_at,
         title: `Item: ${item.produtos?.nome || 'Desconhecido'} (${item.produtos?.unidade || 'UN'})`,
         subtitle: `Esperado: ${item.quantidade_sistema} | Encontrado: ${item.quantidade_encontrada}`,
-        value: item.divergencia === 0 ? 'OK' : `${item.divergencia > 0 ? '+' : ''}${item.divergencia}`,
+        value:
+          item.divergencia === 0 ? 'OK' : `${item.divergencia > 0 ? '+' : ''}${item.divergencia}`,
         status: item.divergencia === 0 ? 'success' : 'error',
       }));
       setHistoryItems(items);
     } catch (err: any) {
-      toast.error('Erro ao buscar itens da auditoria: ' + err.message);
+      toast.error(`Erro ao buscar itens da auditoria: ${err.message}`);
       setHistoryItems([]);
     } finally {
       setHistoryLoading(false);
@@ -416,7 +434,10 @@ export const AuditManagement: React.FC = () => {
           <span className="main-text" style={{ fontSize: '12px', fontWeight: 600 }}>
             {item.categoria || 'Geral'}
           </span>
-          <span className="sub-meta" style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}>
+          <span
+            className="sub-meta"
+            style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
+          >
             Estoque
           </span>
         </div>
@@ -450,7 +471,10 @@ export const AuditManagement: React.FC = () => {
           <span className="main-text" style={{ fontSize: '12px', fontWeight: 600 }}>
             {item.responsavel || 'N/A'}
           </span>
-          <span className="sub-meta" style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}>
+          <span
+            className="sub-meta"
+            style={{ fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
+          >
             Verificado
           </span>
         </div>

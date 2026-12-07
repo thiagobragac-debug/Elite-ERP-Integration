@@ -42,12 +42,6 @@ export const WarehouseDetails: React.FC = () => {
     );
   };
 
-  useEffect(() => {
-    if (id) {
-      fetchData();
-    }
-  }, [id]);
-
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -132,6 +126,12 @@ export const WarehouseDetails: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (id) {
+      queueMicrotask(() => fetchData());
+    }
+  }, [id]);
 
   if (!warehouse && !loading) {
     return (

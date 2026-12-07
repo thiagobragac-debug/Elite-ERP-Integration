@@ -87,6 +87,8 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 
+const newActionId = () => Date.now();
+
 export const FuelManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter } =
@@ -127,9 +129,13 @@ export const FuelManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`fuel_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`fuel_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const {
@@ -141,7 +147,8 @@ export const FuelManagement: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('abastecimentos')
-        .select('*, maquinas:maquina_id(nome, consumo_estimado)').eq('tenant_id', activeTenantId)
+        .select('*, maquinas:maquina_id(nome, consumo_estimado)')
+        .eq('tenant_id', activeTenantId)
         .order('data', { ascending: false })
         .limit(1000);
 
@@ -162,31 +169,41 @@ export const FuelManagement: React.FC = () => {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
-      if (error) throw error;
-      return data?.[0] || { total_litros: 0, gasto_total: 0, preco_medio: 0, total_abastecimentos: 0 };
+      if (error) {
+        throw error;
+      }
+      return (
+        data?.[0] || { total_litros: 0, gasto_total: 0, preco_medio: 0, total_abastecimentos: 0 }
+      );
     },
     enabled: !!activeTenantId,
   });
 
   const logsWithPerformance = useMemo(() => {
     const grouped: Record<string, any[]> = {};
-    const sortedLogs = [...logs].sort((a, b) => new Date(a.data).getTime() - new Date(b.data).getTime());
-    sortedLogs.forEach(log => {
+    const sortedLogs = [...logs].sort(
+      (a, b) => new Date(a.data).getTime() - new Date(b.data).getTime()
+    );
+    sortedLogs.forEach((log) => {
       const id = log.maquina_id;
-      if (!grouped[id]) grouped[id] = [];
+      if (!grouped[id]) {
+        grouped[id] = [];
+      }
       const prevLog = grouped[id][grouped[id].length - 1];
-      
+
       let consumoLocal = 0;
       if (prevLog && log.valor_medidor && prevLog.valor_medidor && log.tanque_cheio) {
-         const delta = Number(log.valor_medidor) - Number(prevLog.valor_medidor);
-         if (delta > 0) {
-            consumoLocal = Number(log.litros) / delta;
-         }
+        const delta = Number(log.valor_medidor) - Number(prevLog.valor_medidor);
+        if (delta > 0) {
+          consumoLocal = Number(log.litros) / delta;
+        }
       }
       grouped[id].push({ ...log, consumoLocal });
     });
-    
-    return Object.values(grouped).flat().sort((a: any, b: any) => new Date(b.data).getTime() - new Date(a.data).getTime());
+
+    return Object.values(grouped)
+      .flat()
+      .sort((a: any, b: any) => new Date(b.data).getTime() - new Date(a.data).getTime());
   }, [logs]);
 
   const stats = useMemo(() => {
@@ -265,7 +282,9 @@ export const FuelManagement: React.FC = () => {
           if (totalMaq === 0 || logs.length === 0) {
             return '---';
           }
-          const mediaLitros = logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) / logs.length;
+          const mediaLitros =
+            logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) /
+            logs.length;
           const eficientes = logs.filter((l: any) => Number(l.litros || 0) <= mediaLitros).length;
           const pct = Math.round((eficientes / logs.length) * 100);
           return `${pct}%`;
@@ -276,7 +295,9 @@ export const FuelManagement: React.FC = () => {
           if (logs.length === 0) {
             return 0;
           }
-          const mediaLitros = logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) / logs.length;
+          const mediaLitros =
+            logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) /
+            logs.length;
           const eficientes = logs.filter((l: any) => Number(l.litros || 0) <= mediaLitros).length;
           return Math.round((eficientes / logs.length) * 100);
         })(),
@@ -306,7 +327,7 @@ export const FuelManagement: React.FC = () => {
 
   const handleOpenEdit = (log: any) => {
     setSelectedLog(log);
-    setFormActionId(Date.now());
+    setFormActionId(newActionId());
     setIsModalOpen(true);
   };
 
@@ -535,28 +556,31 @@ export const FuelManagement: React.FC = () => {
       header: 'Performance Telemetria',
       accessor: (item: any) => {
         const consumoReal = item.consumoLocal || 0;
-        
+
         // Calcular Baseline Dinâmico (Média histórica da máquina)
-        const machineLogs = logs.filter(l => l.maquina_id === item.maquina_id && l.consumoLocal > 0);
-        const consumoEstimado = machineLogs.length > 0 
-          ? machineLogs.reduce((acc, l) => acc + l.consumoLocal, 0) / machineLogs.length 
-          : (item.maquinas?.consumo_estimado || 0);
-        
+        const machineLogs = logs.filter(
+          (l) => l.maquina_id === item.maquina_id && l.consumoLocal > 0
+        );
+        const consumoEstimado =
+          machineLogs.length > 0
+            ? machineLogs.reduce((acc, l) => acc + l.consumoLocal, 0) / machineLogs.length
+            : item.maquinas?.consumo_estimado || 0;
+
         if (consumoEstimado === 0 || consumoReal === 0) {
           return (
-             <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <span className="status-pill pending">Sem base p/ cálculo</span>
-             </div>
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <span className="status-pill pending">Sem base p/ cálculo</span>
+            </div>
           );
         }
 
         // Desvio percentual do Baseline histórico
         const diff = ((consumoReal - consumoEstimado) / consumoEstimado) * 100;
         const isEfficient = diff <= 10;
-        
+
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span 
+            <span
               className={`status-pill ${isEfficient ? 'active' : 'stopped'}`}
               title={`Baseline Histórico: ${consumoEstimado.toFixed(2)} L/un | Real: ${consumoReal.toFixed(2)} L/un | Desvio: ${diff > 0 ? '+' : ''}${diff.toFixed(1)}%`}
             >
@@ -816,16 +840,19 @@ export const FuelManagement: React.FC = () => {
               const matchesSearch =
                 (l.maquinas?.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
                 (l.responsavel || '').toLowerCase().includes(searchTerm.toLowerCase());
-  
+
               const consumoEstimado = l.maquinas?.consumo_estimado || 0;
-              const diff = consumoEstimado > 0 && l.consumoLocal > 0 ? ((l.consumoLocal - consumoEstimado) / consumoEstimado) * 100 : 0;
+              const diff =
+                consumoEstimado > 0 && l.consumoLocal > 0
+                  ? ((l.consumoLocal - consumoEstimado) / consumoEstimado) * 100
+                  : 0;
               const isEfficient = l.consumoLocal > 0 ? diff <= 10 : true;
-              
+
               const matchesStatus =
                 filterValues.status === 'all' ||
                 (filterValues.status === 'efficient' && isEfficient) ||
                 (filterValues.status === 'high-consumption' && !isEfficient);
-  
+
               const matchesFuel =
                 filterValues.fuelTypes.length === 0 ||
                 filterValues.fuelTypes.includes(l.tipo_combustivel);
@@ -834,14 +861,8 @@ export const FuelManagement: React.FC = () => {
               const matchesDate =
                 (!filterValues.dateStart || new Date(l.data) >= new Date(filterValues.dateStart)) &&
                 (!filterValues.dateEnd || new Date(l.data) <= new Date(filterValues.dateEnd));
-  
-              return (
-                matchesSearch &&
-                matchesStatus &&
-                matchesFuel &&
-                matchesLiters &&
-                matchesDate
-              );
+
+              return matchesSearch && matchesStatus && matchesFuel && matchesLiters && matchesDate;
             })}
             columns={columns}
             loading={loading}

@@ -145,9 +145,13 @@ export const SupplierManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`supplier_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`supplier_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
@@ -173,7 +177,8 @@ export const SupplierManagement: React.FC = () => {
 
         let query = supabase
           .from('parceiros')
-          .select('*', { count: 'exact' }).eq('tenant_id', activeTenantId)
+          .select('*', { count: 'exact' })
+          .eq('tenant_id', activeTenantId)
           .eq('is_supplier', true)
           .order('nome', { ascending: true })
           .range(from, to);
@@ -212,7 +217,8 @@ export const SupplierManagement: React.FC = () => {
         if (supplierIds.length > 0) {
           const { data: pd } = await supabase
             .from('notas_entrada')
-            .select('fornecedor_id, valor_total').eq('tenant_id', activeTenantId)
+            .select('fornecedor_id, valor_total')
+            .eq('tenant_id', activeTenantId)
             .in('fornecedor_id', supplierIds);
           purchaseData = pd || [];
         }
@@ -389,7 +395,8 @@ export const SupplierManagement: React.FC = () => {
             is_global: formData.is_global,
             fazendas_vinculadas: formData.fazendas_vinculadas,
           })
-          .eq('id', selectedSupplier.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedSupplier.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -399,7 +406,8 @@ export const SupplierManagement: React.FC = () => {
         if (cleanCnpj && cleanCnpj.length > 0) {
           const { data: existing } = await supabase
             .from('parceiros')
-            .select('id, is_supplier, is_customer').eq('tenant_id', activeTenantId)
+            .select('id, is_supplier, is_customer')
+            .eq('tenant_id', activeTenantId)
             .eq('cnpj_cpf', formData.cnpj)
             .maybeSingle();
 
@@ -417,7 +425,8 @@ export const SupplierManagement: React.FC = () => {
                 is_global: formData.is_global,
                 fazendas_vinculadas: formData.fazendas_vinculadas,
               })
-              .eq('id', existing.id).eq('tenant_id', activeTenantId);
+              .eq('id', existing.id)
+              .eq('tenant_id', activeTenantId);
             if (error) {
               throw error;
             }
@@ -466,7 +475,11 @@ export const SupplierManagement: React.FC = () => {
 
   const deleteSupplierMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('parceiros').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('parceiros')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -554,7 +567,8 @@ export const SupplierManagement: React.FC = () => {
       }
       const { data, error } = await supabase
         .from('notas_entrada')
-        .select('*').eq('tenant_id', activeTenantId)
+        .select('*')
+        .eq('tenant_id', activeTenantId)
         .eq('fornecedor_id', historySupplierId)
         .eq('tenant_id', activeTenantId || activeFarm?.tenantId)
         .order('data_entrada', { ascending: false })

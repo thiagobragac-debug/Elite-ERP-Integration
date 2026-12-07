@@ -138,9 +138,13 @@ export const PurchaseOrder: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`purchase_order_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`purchase_order_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
@@ -168,7 +172,8 @@ export const PurchaseOrder: React.FC = () => {
         .select(
           'id, numero_pedido, data_pedido, previsao_entrega, valor_total, status, fornecedor_id, created_at, parceiros(nome)',
           { count: 'exact' }
-        ).eq('tenant_id', activeTenantId)
+        )
+        .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .range(from, to);
 
@@ -330,7 +335,8 @@ export const PurchaseOrder: React.FC = () => {
         const { data: newRecord, error } = await supabase
           .from('pedidos_compra')
           .insert([payload])
-          .select().eq('tenant_id', activeTenantId)
+          .select()
+          .eq('tenant_id', activeTenantId)
           .single();
         if (error) {
           throw error;

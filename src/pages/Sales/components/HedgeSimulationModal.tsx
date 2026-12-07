@@ -122,7 +122,7 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
   }, [params]);
 
   useEffect(() => {
-    calculateSimulation();
+    queueMicrotask(() => calculateSimulation());
   }, [calculateSimulation]);
 
   return (

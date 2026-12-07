@@ -351,7 +351,7 @@ export function useLandingPageData() {
   }, []);
 
   useEffect(() => {
-    fetchRealTimeTicker();
+    queueMicrotask(() => fetchRealTimeTicker());
     const interval = setInterval(fetchRealTimeTicker, 15 * 60 * 1000);
     return () => clearInterval(interval);
   }, []);

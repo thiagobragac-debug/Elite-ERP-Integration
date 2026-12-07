@@ -36,7 +36,13 @@ export const MaintenanceBoard: React.FC = () => {
   const columns = [
     { id: 'AGENDADA', label: 'Em Aberto', icon: Clock, color: '#3b82f6', bg: '#eff6ff' },
     { id: 'EM ANDAMENTO', label: 'Na Oficina', icon: Wrench, color: '#f59e0b', bg: '#fffbeb' },
-    { id: 'AGUARDANDO PEÇAS', label: 'Aguardando Peças', icon: Package, color: '#f97316', bg: '#fff7ed' },
+    {
+      id: 'AGUARDANDO PEÇAS',
+      label: 'Aguardando Peças',
+      icon: Package,
+      color: '#f97316',
+      bg: '#fff7ed',
+    },
     { id: 'CONCLUIDO', label: 'Concluída', icon: CheckCircle, color: '#10b981', bg: '#ecfdf5' },
   ];
 
@@ -45,17 +51,21 @@ export const MaintenanceBoard: React.FC = () => {
     queryFn: async () => {
       let q = supabase
         .from('manutencao_frota')
-        .select(`
+        .select(
+          `
           *,
           maquinas(nome, placa)
-        `)
+        `
+        )
         .eq('tenant_id', activeTenantId)
         .order('data_inicio', { ascending: false });
-      
+
       q = applyFarmFilter(q);
       const { data, error } = await q;
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
@@ -76,11 +86,11 @@ export const MaintenanceBoard: React.FC = () => {
           grouped[s].push(item);
         } else {
           // fallback
-          grouped['AGENDADA'].push(item);
+          grouped.AGENDADA.push(item);
         }
       });
 
-      setBoardData(grouped);
+      queueMicrotask(() => setBoardData(grouped));
     }
   }, [maintenanceData]);
 
@@ -91,19 +101,27 @@ export const MaintenanceBoard: React.FC = () => {
         .update({ status })
         .eq('id', id)
         .eq('tenant_id', activeTenantId);
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
     },
     onMutate: async ({ id, status }) => {
-      await queryClient.cancelQueries({ queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode] });
+      await queryClient.cancelQueries({
+        queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode],
+      });
       // Optimistic update done via drag drop handler
     },
     onSuccess: () => {
       toast.success('Status da OS atualizado com sucesso');
-      queryClient.invalidateQueries({ queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode] });
+      queryClient.invalidateQueries({
+        queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode],
+      });
     },
     onError: (err: any) => {
       toast.error(`Erro ao atualizar status: ${err.message}`);
-      queryClient.invalidateQueries({ queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode] });
+      queryClient.invalidateQueries({
+        queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode],
+      });
     },
   });
 
@@ -121,10 +139,12 @@ export const MaintenanceBoard: React.FC = () => {
 
   const handleDrop = (e: React.DragEvent, targetStatus: string) => {
     e.preventDefault();
-    if (!draggedItem) return;
+    if (!draggedItem) {
+      return;
+    }
 
     const sourceStatus = (draggedItem.status || 'AGENDADA').toUpperCase();
-    
+
     // Normalize target status
     let tStatus = targetStatus;
     if (targetStatus === 'AGUARDANDO PEÇAS') {
@@ -139,28 +159,42 @@ export const MaintenanceBoard: React.FC = () => {
 
     if (sourceStatus !== targetStatus) {
       // Optimistic UI update
-      setBoardData(prev => {
-        const newSourceList = prev[sourceStatus].filter(i => i.id !== draggedItem.id);
+      setBoardData((prev) => {
+        const newSourceList = prev[sourceStatus].filter((i) => i.id !== draggedItem.id);
         const newItem = { ...draggedItem, status: tStatus };
         const newTargetList = [newItem, ...prev[targetStatus]];
         return {
           ...prev,
           [sourceStatus]: newSourceList,
-          [targetStatus]: newTargetList
+          [targetStatus]: newTargetList,
         };
       });
 
       updateStatusMutation.mutate({ id: draggedItem.id, status: tStatus });
     }
-    
+
     setDraggedItem(null);
   };
 
   if (isLoading) {
     return (
-      <div className="maintenance-board loading" style={{ display: 'flex', gap: '24px', padding: '16px' }}>
-        {[1, 2, 3, 4].map(i => (
-          <div key={i} style={{ flex: 1, minWidth: '280px', height: '600px', background: 'hsl(var(--bg-main))', borderRadius: '16px', opacity: 0.5 }} className="skeleton-pulse"></div>
+      <div
+        className="maintenance-board loading"
+        style={{ display: 'flex', gap: '24px', padding: '16px' }}
+      >
+        {[1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            style={{
+              flex: 1,
+              minWidth: '280px',
+              height: '600px',
+              background: 'hsl(var(--bg-main))',
+              borderRadius: '16px',
+              opacity: 0.5,
+            }}
+            className="skeleton-pulse"
+          />
         ))}
       </div>
     );
@@ -168,7 +202,7 @@ export const MaintenanceBoard: React.FC = () => {
 
   return (
     <div className="maintenance-board">
-      {columns.map(col => (
+      {columns.map((col) => (
         <div
           key={col.id}
           className="kanban-column"
@@ -199,17 +233,20 @@ export const MaintenanceBoard: React.FC = () => {
                   onDragStart={(e) => handleDragStart(e as unknown as React.DragEvent, item)}
                 >
                   <div className="card-top">
-                    <span className="card-type" style={{ color: col.color, backgroundColor: col.bg }}>
+                    <span
+                      className="card-type"
+                      style={{ color: col.color, backgroundColor: col.bg }}
+                    >
                       {item.tipo || 'Geral'}
                     </span>
                     <span className="card-date">
                       {new Date(item.data_inicio).toLocaleDateString('pt-BR')}
                     </span>
                   </div>
-                  
+
                   <h4 className="card-title">{item.maquinas?.nome || 'Máquina Desconhecida'}</h4>
                   <p className="card-desc">{item.descricao || 'Sem descrição'}</p>
-                  
+
                   <div className="card-footer">
                     <div className="user-info">
                       <User size={14} />

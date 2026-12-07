@@ -43,6 +43,9 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 const MESES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 const ANO_ATUAL = new Date().getFullYear();
 
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const LCDPRPage: React.FC = () => {
   const { tenant, activeFarm } = useTenant();
   const { confirm } = useConfirm();
@@ -69,9 +72,7 @@ export const LCDPRPage: React.FC = () => {
   // Form state
   const [form, setForm] = useState({
     fazenda_id: '',
-    data_lancamento: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0],
+    data_lancamento: todayLocalISO(),
     cod_imovel: '',
     cod_conta_bancaria: '',
     tipo: 'R',
@@ -186,15 +187,16 @@ export const LCDPRPage: React.FC = () => {
 
   // âââ Resumo Mensal ââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
   const resumoMensal = useMemo(() => {
-    let saldoAcum = 0;
-    return MESES.map((mes, idx) => {
+    const linhas = MESES.map((mes, idx) => {
       const mm = idx + 1;
       const lancMes = lancamentos.filter((l) => new Date(l.data_lancamento).getMonth() + 1 === mm);
       const rec = lancMes.filter((l) => l.tipo === 'R').reduce((a, l) => a + Number(l.valor), 0);
       const desp = lancMes.filter((l) => l.tipo === 'D').reduce((a, l) => a + Number(l.valor), 0);
-      const saldoInicio = saldoAcum;
-      saldoAcum = saldoInicio + rec - desp;
-      return { mes, rec, desp, saldoInicio, saldoFim: saldoAcum, count: lancMes.length };
+      return { mes, rec, desp, count: lancMes.length };
+    });
+    return linhas.map((linha, idx) => {
+      const saldoInicio = linhas.slice(0, idx).reduce((acc, l) => acc + l.rec - l.desp, 0);
+      return { ...linha, saldoInicio, saldoFim: saldoInicio + linha.rec - linha.desp };
     });
   }, [lancamentos]);
 
@@ -203,9 +205,7 @@ export const LCDPRPage: React.FC = () => {
     setEditingItem(null);
     setForm({
       fazenda_id: activeFarm?.id || fazendas[0]?.id || '',
-      data_lancamento: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
+      data_lancamento: todayLocalISO(),
       cod_imovel: '',
       cod_conta_bancaria: contas[0]?.id || '999',
       tipo: 'R',
@@ -245,7 +245,8 @@ export const LCDPRPage: React.FC = () => {
         const { error } = await supabase
           .from('lcdpr_lancamentos')
           .update(payload)
-          .eq('id', editingItem.id).eq('tenant_id', tenant?.id);
+          .eq('id', editingItem.id)
+          .eq('tenant_id', tenant?.id);
         if (error) {
           throw error;
         }
@@ -298,7 +299,11 @@ export const LCDPRPage: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('lcdpr_lancamentos').delete().eq('id', id).eq('tenant_id', tenant?.id);
+      const { error } = await supabase
+        .from('lcdpr_lancamentos')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', tenant?.id);
       if (error) {
         throw error;
       }
@@ -398,7 +403,7 @@ export const LCDPRPage: React.FC = () => {
     },
     onSuccess: (count) => {
       queryClient.invalidateQueries({ queryKey: ['lcdpr_lancamentos', tenant?.id, anoCalendario] });
-      toast.success(`â ${count} lançamentos importados do Financeiro!`);
+      toast.success(`â\u0085 ${count} lançamentos importados do Financeiro!`);
     },
     onError: (err: any) => {
       console.error(err);
@@ -1082,7 +1087,7 @@ export const LCDPRPage: React.FC = () => {
                 textAlign: 'center',
               }}
             >
-              â ï¸ O arquivo gerado não possui assinatura digital. Assine com certificado
+              â&nbsp;ï¸ O arquivo gerado não possui assinatura digital. Assine com certificado
               ICP-Brasil antes de enviar à Receita Federal.
             </p>
           </div>
@@ -1322,4 +1327,3 @@ export const LCDPRPage: React.FC = () => {
 };
 
 export default LCDPRPage;
-

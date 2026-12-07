@@ -46,8 +46,6 @@ import './ExecutiveDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-
-
 export const ExecutiveDashboard: React.FC = () => {
   const queryClient = useQueryClient();
 
@@ -67,7 +65,6 @@ export const ExecutiveDashboard: React.FC = () => {
     false
   );
   const [copilotInput, setCopilotInput] = useState('');
-
 
   const [activeChartMetric, setActiveChartMetric] = useState<'gmd' | 'peso' | 'arroba'>('gmd');
   const [chartMode, setChartMode] = useState<'line' | 'bar'>('line');
@@ -107,19 +104,32 @@ export const ExecutiveDashboard: React.FC = () => {
       }
 
       const queries = [
-        applyFarmFilter(supabase.from('animais').select('*', { count: 'exact', head: true }).eq('tenant_id', activeTenantId))
+        applyFarmFilter(
+          supabase
+            .from('animais')
+            .select('*', { count: 'exact', head: true })
+            .eq('tenant_id', activeTenantId)
+        )
           .then((r: any) => r)
           .catch((e: any) => ({ count: 0, data: null, error: e })),
-        applyTenantFilter(supabase.from('contas_bancarias').select('saldo_atual').eq('tenant_id', activeTenantId))
+        applyTenantFilter(
+          supabase.from('contas_bancarias').select('saldo_atual').eq('tenant_id', activeTenantId)
+        )
           .then((r: any) => r)
           .catch((e: any) => ({ data: [], error: e })),
-        applyFarmFilter(supabase.from('produtos').select('estoque_atual, custo_medio').eq('tenant_id', activeTenantId))
+        applyFarmFilter(
+          supabase
+            .from('produtos')
+            .select('estoque_atual, custo_medio')
+            .eq('tenant_id', activeTenantId)
+        )
           .then((r: any) => r)
           .catch((e: any) => ({ data: [], error: e })),
         applyFarmFilter(
           supabase
             .from('pesagens')
-            .select('peso, data_pesagem').eq('tenant_id', activeTenantId)
+            .select('peso, data_pesagem')
+            .eq('tenant_id', activeTenantId)
             .order('data_pesagem', { ascending: true })
             .limit(200)
         )
@@ -128,14 +138,20 @@ export const ExecutiveDashboard: React.FC = () => {
         applyFarmFilter(
           supabase
             .from('pesagens')
-            .select('created_at, observacao, animais(brinco)').eq('tenant_id', activeTenantId)
+            .select('created_at, observacao, animais(brinco)')
+            .eq('tenant_id', activeTenantId)
             .order('created_at', { ascending: false })
             .limit(20)
         )
           .then((r: any) => r)
           .catch((e: any) => ({ data: [], error: e })),
         applyFarmFilter(
-          supabase.from('manejo_reproducao').select('ecc').eq('tenant_id', activeTenantId).not('ecc', 'is', null).limit(100)
+          supabase
+            .from('manejo_reproducao')
+            .select('ecc')
+            .eq('tenant_id', activeTenantId)
+            .not('ecc', 'is', null)
+            .limit(100)
         )
           .then((r: any) => r)
           .catch((e: any) => ({ data: [], error: e })),
@@ -264,8 +280,8 @@ export const ExecutiveDashboard: React.FC = () => {
       };
     },
     enabled: isReady,
-    staleTime: 5 * 60 * 1000,  // 5 minutos — evita re-fetch agressivo de 17 queries
-    gcTime: 10 * 60 * 1000,    // 10 minutos em cache
+    staleTime: 5 * 60 * 1000, // 5 minutos — evita re-fetch agressivo de 17 queries
+    gcTime: 10 * 60 * 1000, // 10 minutos em cache
     refetchOnWindowFocus: false, // Gerenciado manualmente pelo Storage listener
   });
 
@@ -350,7 +366,7 @@ export const ExecutiveDashboard: React.FC = () => {
     }
   }
 
-  let desvioMetaText = '---';
+  let desvioMetaText: string;
   if (gmdVal > 0) {
     const deviation = ((gmdVal - 1.0) / 1.0) * 100;
     desvioMetaText = `${(deviation > 0 ? '+' : '') + deviation.toFixed(1)}%`;
@@ -358,7 +374,7 @@ export const ExecutiveDashboard: React.FC = () => {
     desvioMetaText = '0.0%';
   }
 
-  let eccText = '---';
+  let eccText: string;
   if (eccData && eccData.length > 0) {
     const avgEcc =
       eccData.reduce((acc: any, row: any) => acc + Number(row.ecc), 0) / eccData.length;
@@ -786,8 +802,10 @@ export const ExecutiveDashboard: React.FC = () => {
   ];
 
   const savedLocal = localStorage.getItem('tauze_selected_metrics');
-  let selectedIds: string[] = (userProfile?.settings?.selected_metrics ||
-    tenant?.settings?.selected_metrics) as string[] | undefined ?? [];
+  let selectedIds: string[] =
+    ((userProfile?.settings?.selected_metrics || tenant?.settings?.selected_metrics) as
+      | string[]
+      | undefined) ?? [];
 
   if (savedLocal) {
     try {
@@ -806,42 +824,46 @@ export const ExecutiveDashboard: React.FC = () => {
     const hasPlanRestriction = tenant && tenant.plano !== 'BETA_FREE' && planModules.length > 0;
 
     const kpiToModuleMap: Record<string, string[]> = {
-      'caixa': ['Financeiro & Banco'],
-      'ebitda': ['Financeiro & Banco'],
-      'receitas': ['Financeiro & Banco'],
-      'inadimplencia': ['Financeiro & Banco'],
-      'despesas': ['Financeiro & Banco'],
-      'margem': ['Financeiro & Banco'],
-      'saving_compras': ['Compra & Cotação', 'Estoque'],
-      'lead_time': ['Compra & Cotação', 'Estoque'],
-      'acuracidade_est': ['Estoque'],
-      'ruptura_est': ['Estoque'],
-      'estoque': ['Estoque', 'Compra & Cotação'],
-      'rebanho': ['Bovinocultura'],
-      'gmd': ['Bovinocultura'],
-      'lotacao': ['Bovinocultura'],
-      'prenhez': ['Bovinocultura'],
-      'ims': ['Bovinocultura'],
-      'conversao_alim': ['Bovinocultura'],
-      'produtividade_ha': ['Bovinocultura'],
-      'ciclo_engorda': ['Bovinocultura'],
-      'taxa_mortalidade': ['Bovinocultura'],
-      'custo_arroba': ['Bovinocultura', 'Financeiro & Banco'],
-      'diesel': ['Máquina & Frota'],
-      'manutencao_hora': ['Máquina & Frota'],
-      'disponibilidade_frota': ['Máquina & Frota'],
-      'mtbf': ['Máquina & Frota'],
-      'cocho': ['Bovinocultura', 'Máquina & Frota'],
-      'preco_arroba': ['Mercado'],
-      'carbono': ['Administração'],
-      'compliance': ['Administração'],
-      'seguranca_trab': ['Administração'],
+      caixa: ['Financeiro & Banco'],
+      ebitda: ['Financeiro & Banco'],
+      receitas: ['Financeiro & Banco'],
+      inadimplencia: ['Financeiro & Banco'],
+      despesas: ['Financeiro & Banco'],
+      margem: ['Financeiro & Banco'],
+      saving_compras: ['Compra & Cotação', 'Estoque'],
+      lead_time: ['Compra & Cotação', 'Estoque'],
+      acuracidade_est: ['Estoque'],
+      ruptura_est: ['Estoque'],
+      estoque: ['Estoque', 'Compra & Cotação'],
+      rebanho: ['Bovinocultura'],
+      gmd: ['Bovinocultura'],
+      lotacao: ['Bovinocultura'],
+      prenhez: ['Bovinocultura'],
+      ims: ['Bovinocultura'],
+      conversao_alim: ['Bovinocultura'],
+      produtividade_ha: ['Bovinocultura'],
+      ciclo_engorda: ['Bovinocultura'],
+      taxa_mortalidade: ['Bovinocultura'],
+      custo_arroba: ['Bovinocultura', 'Financeiro & Banco'],
+      diesel: ['Máquina & Frota'],
+      manutencao_hora: ['Máquina & Frota'],
+      disponibilidade_frota: ['Máquina & Frota'],
+      mtbf: ['Máquina & Frota'],
+      cocho: ['Bovinocultura', 'Máquina & Frota'],
+      preco_arroba: ['Mercado'],
+      carbono: ['Administração'],
+      compliance: ['Administração'],
+      seguranca_trab: ['Administração'],
     };
 
     return allStats.filter((stat) => {
-      if (!hasPlanRestriction) return true;
+      if (!hasPlanRestriction) {
+        return true;
+      }
       const requiredModules = kpiToModuleMap[stat.id] || [];
-      if (requiredModules.length === 0) return true;
+      if (requiredModules.length === 0) {
+        return true;
+      }
       return requiredModules.some((mod) => planModules.includes(mod));
     });
   }, [allStats, tenant]);
@@ -850,7 +872,7 @@ export const ExecutiveDashboard: React.FC = () => {
     .map((id: string) => accessibleStats.find((s) => s.id === id))
     .filter(Boolean);
 
-  let chartData: any[] = [];
+  let chartData: any[];
   if (pesagens && pesagens.length > 0) {
     const sorted = [...pesagens].sort(
       (a: any, b: any) => new Date(a.data_pesagem).getTime() - new Date(b.data_pesagem).getTime()
@@ -931,14 +953,11 @@ export const ExecutiveDashboard: React.FC = () => {
     };
   }, [activeTenantId, activeFarmId]);
 
-  useEffect(() => {
-    calculateDynamicTarget();
-  }, [activeChartMetric, tenant?.settings?.metric_targets, userProfile?.settings?.metric_targets]);
-
   const calculateDynamicTarget = () => {
     // Prioritize Personal Profile Settings over Global Tenant Settings
-    const targets = (userProfile?.settings?.metric_targets ||
-      tenant?.settings?.metric_targets) as Record<string, { mode: string; manualValue: number }> | undefined;
+    const targets = (userProfile?.settings?.metric_targets || tenant?.settings?.metric_targets) as
+      | Record<string, { mode: string; manualValue: number }>
+      | undefined;
     const personalConfig = targets?.[activeChartMetric];
     const globalConfig = targets?.[activeChartMetric];
 
@@ -955,6 +974,10 @@ export const ExecutiveDashboard: React.FC = () => {
       setTargetValue(base * 1.15);
     }
   };
+
+  useEffect(() => {
+    queueMicrotask(() => calculateDynamicTarget());
+  }, [activeChartMetric, tenant?.settings?.metric_targets, userProfile?.settings?.metric_targets]);
 
   const getTargetY = () => {
     // Basic mapping for SVG height (300px)

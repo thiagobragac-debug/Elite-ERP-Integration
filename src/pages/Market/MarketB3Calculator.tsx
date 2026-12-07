@@ -39,10 +39,6 @@ export const MarketB3Calculator: React.FC = () => {
   const { data: boiGordoData } = useBoiGordoCepea();
   const physicalPrice = boiGordoData ? Number(boiGordoData.value) : null;
 
-  useEffect(() => {
-    fetchB3Prices();
-  }, []);
-
   const fetchB3Prices = async () => {
     setLoading(true);
     try {
@@ -64,7 +60,8 @@ export const MarketB3Calculator: React.FC = () => {
       if (b3Quotes.length > 0) {
         const { data: cepeaData } = await supabase
           .from('market_quotes')
-          .select('value, date').eq('tenant_id', activeTenantId)
+          .select('value, date')
+          .eq('tenant_id', activeTenantId)
           .eq('indicator', 'boi_gordo_cepea')
           .order('date', { ascending: false })
           .limit(30);
@@ -92,6 +89,10 @@ export const MarketB3Calculator: React.FC = () => {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    queueMicrotask(() => fetchB3Prices());
+  }, []);
 
   const calculateHedge = () => {
     fetchB3Prices();

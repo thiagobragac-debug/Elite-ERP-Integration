@@ -167,9 +167,13 @@ export const MovementManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen || !podeEscrever) return;
-    if (hasDraftForKey(`movement_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen || !podeEscrever) {
+      return;
+    }
+    if (hasDraftForKey(`movement_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId, podeEscrever]);
 
   const queryClient = useQueryClient();
@@ -241,7 +245,9 @@ export const MovementManagement: React.FC = () => {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data;
     },
     enabled: !!activeTenantId && (isGlobalMode || !!activeFarmId),
@@ -250,50 +256,52 @@ export const MovementManagement: React.FC = () => {
   useEffect(() => {
     if (kpiData) {
       const { total, entradas, saidas, transferencias } = kpiData;
-      setStats([
-        {
-          label: 'Total Movimentado',
-          value: total > 0 ? String(total) : '---',
-          icon: Package,
-          color: '#10b981',
-          progress: total > 0 ? 100 : 0,
-          change: 'No período geral',
-          sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
-        },
-        {
-          label: 'Entradas',
-          value: entradas > 0 ? String(entradas) : '---',
-          icon: ArrowDownLeft,
-          color: '#3b82f6',
-          progress: total > 0 ? (entradas / total) * 100 : 0,
-          change: 'Geral',
-          sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
-        },
-        {
-          label: 'Saídas',
-          value: saidas > 0 ? String(saidas) : '---',
-          icon: ArrowUpRight,
-          color: '#ef4444',
-          progress: total > 0 ? (saidas / total) * 100 : 0,
-          change: 'Geral',
-          sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
-        },
-        {
-          label: 'Transferências',
-          value: transferencias > 0 ? String(transferencias) : '---',
-          icon: ArrowRightLeft,
-          color: '#f59e0b',
-          progress: total > 0 ? (transferencias / total) * 100 : 0,
-          change: 'Geral',
-          sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
-        },
-      ]);
+      queueMicrotask(() =>
+        setStats([
+          {
+            label: 'Total Movimentado',
+            value: total > 0 ? String(total) : '---',
+            icon: Package,
+            color: '#10b981',
+            progress: total > 0 ? 100 : 0,
+            change: 'No período geral',
+            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+          },
+          {
+            label: 'Entradas',
+            value: entradas > 0 ? String(entradas) : '---',
+            icon: ArrowDownLeft,
+            color: '#3b82f6',
+            progress: total > 0 ? (entradas / total) * 100 : 0,
+            change: 'Geral',
+            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+          },
+          {
+            label: 'Saídas',
+            value: saidas > 0 ? String(saidas) : '---',
+            icon: ArrowUpRight,
+            color: '#ef4444',
+            progress: total > 0 ? (saidas / total) * 100 : 0,
+            change: 'Geral',
+            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+          },
+          {
+            label: 'Transferências',
+            value: transferencias > 0 ? String(transferencias) : '---',
+            icon: ArrowRightLeft,
+            color: '#f59e0b',
+            progress: total > 0 ? (transferencias / total) * 100 : 0,
+            change: 'Geral',
+            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+          },
+        ])
+      );
     }
   }, [kpiData, movementsData]);
 
   const movementMutation = useMutation({
     mutationFn: async ({ payloads }: { payloads: any[] }) => {
-      let finalData = [];
+      const finalData: any[] = [];
       for (const payload of payloads) {
         const { data, error } = await supabase.rpc('registrar_movimentacao_estoque', { payload });
         if (error || (data && !data.success)) {
@@ -311,8 +319,6 @@ export const MovementManagement: React.FC = () => {
       refetchMovements();
     },
   });
-
-
 
   const handleOpenCreate = (type: 'in' | 'out' | 'transfer') => {
     if (!podeEscrever) {
@@ -403,11 +409,7 @@ export const MovementManagement: React.FC = () => {
       const payloads = [];
       for (const item of items) {
         const dbTipo =
-          formData.tipo === 'in'
-            ? 'ENTRADA'
-            : formData.tipo === 'out'
-              ? 'SAIDA'
-              : 'TRANSFERENCIA';
+          formData.tipo === 'in' ? 'ENTRADA' : formData.tipo === 'out' ? 'SAIDA' : 'TRANSFERENCIA';
 
         payloads.push({
           produto_id: item.produto_id,
@@ -416,7 +418,8 @@ export const MovementManagement: React.FC = () => {
           deposito_id: item.deposito_id,
           // Transferência: a RPC gera SAIDA na origem + ENTRADA no destino (antes o
           // destino nem era enviado e nenhum saldo mudava).
-          deposito_destino_id: dbTipo === 'TRANSFERENCIA' ? formData.destino_deposito_id || null : null,
+          deposito_destino_id:
+            dbTipo === 'TRANSFERENCIA' ? formData.destino_deposito_id || null : null,
           custo_unitario: dbTipo === 'ENTRADA' ? parseFloat(item.valor_unitario || 0) : null,
           data_movimentacao: formData.data_movimentacao,
           origem_destino: formData.origem_destino,
@@ -445,12 +448,13 @@ export const MovementManagement: React.FC = () => {
     }
   };
 
-
-
   const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
     const loadingToast = toast.loading('Gerando exportação server-side...');
-    
-    let query = supabase.from('movimentacoes_estoque').select(`
+
+    let query = supabase
+      .from('movimentacoes_estoque')
+      .select(
+        `
       *,
       produtos (
         nome,
@@ -458,7 +462,10 @@ export const MovementManagement: React.FC = () => {
         categoria_id,
         categorias_sistema!produtos_categoria_id_fkey (nome)
       )
-    `).eq('tenant_id', activeTenantId).is('deleted_at', null);
+    `
+      )
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null);
 
     if (!isGlobalMode && activeFarmId) {
       query = query.eq('fazenda_id', activeFarmId);
@@ -469,9 +476,13 @@ export const MovementManagement: React.FC = () => {
     }
 
     const _tab = String(activeTab);
-    if (_tab === 'in') query = query.in('tipo', ['ENTRADA', 'in']);
-    else if (_tab === 'out') query = query.in('tipo', ['SAIDA', 'out']);
-    else if (_tab === 'transfer') query = query.in('tipo', ['TRANSFERENCIA', 'transfer']);
+    if (_tab === 'in') {
+      query = query.in('tipo', ['ENTRADA', 'in']);
+    } else if (_tab === 'out') {
+      query = query.in('tipo', ['SAIDA', 'out']);
+    } else if (_tab === 'transfer') {
+      query = query.in('tipo', ['TRANSFERENCIA', 'transfer']);
+    }
 
     if (filterValues.type !== 'all') {
       query = query.eq('tipo', filterValues.type);
@@ -480,7 +491,7 @@ export const MovementManagement: React.FC = () => {
     if (filterValues.dateStart) {
       query = query.gte('data_movimentacao', filterValues.dateStart);
     }
-    
+
     if (filterValues.dateEnd) {
       const end = new Date(filterValues.dateEnd);
       end.setHours(23, 59, 59, 999);
@@ -761,14 +772,7 @@ export const MovementManagement: React.FC = () => {
           ? Array(4)
               .fill(0)
               .map((_, i) => (
-                <TauzeStatCard
-                  key={i}
-                  loading={true}
-                  label=""
-                  value=""
-                  icon={Package}
-                  color=""
-                />
+                <TauzeStatCard key={i} loading={true} label="" value="" icon={Package} color="" />
               ))
           : stats.map((stat, idx) => (
               <TauzeStatCard
@@ -928,10 +932,10 @@ export const MovementManagement: React.FC = () => {
               </button>
               {podeEstornar &&
                 (!item.origem_destino ||
-                (!item.origem_destino.includes('[REF:') &&
-                  !item.origem_destino.includes('Nota Fiscal') &&
-                  !item.origem_destino.includes('Manejo') &&
-                  !item.origem_destino.includes('Trato'))) && (
+                  (!item.origem_destino.includes('[REF:') &&
+                    !item.origem_destino.includes('Nota Fiscal') &&
+                    !item.origem_destino.includes('Manejo') &&
+                    !item.origem_destino.includes('Trato'))) && (
                   <button
                     className="action-dot warning"
                     onClick={() => handleEstornar(item)}
@@ -940,7 +944,7 @@ export const MovementManagement: React.FC = () => {
                   >
                     <ArrowRightLeft size={18} />
                   </button>
-              )}
+                )}
             </div>
           )}
         />

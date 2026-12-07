@@ -47,9 +47,13 @@ export const SalesOrders: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`sales_order_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`sales_order_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   // Custom hooks
@@ -109,7 +113,9 @@ export const SalesOrders: React.FC = () => {
       cancelText: 'Cancelar',
       variant: 'danger',
     });
-    if (!isConfirmed) return;
+    if (!isConfirmed) {
+      return;
+    }
     deleteMutation.mutate(id);
   };
 
@@ -200,10 +206,13 @@ export const SalesOrders: React.FC = () => {
       Status: item.status,
     }));
 
-    if (format === 'csv') exportToCSV(exportData, 'pedidos_venda');
-    else if (format === 'excel') exportToExcel(exportData, 'pedidos_venda');
-    else if (format === 'pdf')
+    if (format === 'csv') {
+      exportToCSV(exportData, 'pedidos_venda');
+    } else if (format === 'excel') {
+      exportToExcel(exportData, 'pedidos_venda');
+    } else if (format === 'pdf') {
       exportToPDF(exportData, 'pedidos_venda', 'Relatório de Pedidos de Venda');
+    }
   };
 
   return (
@@ -260,7 +269,9 @@ export const SalesOrders: React.FC = () => {
                 change={stat.change}
                 periodLabel={stat.periodLabel}
                 sparkline={stat.sparkline}
-                trend={stat.trend === 'neutral' ? undefined : stat.trend as 'up' | 'down' | undefined}
+                trend={
+                  stat.trend === 'neutral' ? undefined : (stat.trend as 'up' | 'down' | undefined)
+                }
               />
             ))}
       </div>

@@ -82,6 +82,8 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 
+const currentTimeMs = () => Date.now();
+
 export const PurchaseRequest: React.FC = () => {
   const { activeTenantId } = useTenant();
   const { confirm } = useConfirm();
@@ -129,9 +131,13 @@ export const PurchaseRequest: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`purchase_request_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`purchase_request_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
@@ -154,7 +160,8 @@ export const PurchaseRequest: React.FC = () => {
         .from('solicitacoes_compra')
         .select(
           'id, titulo, departamento, prioridade, status, descricao, valor_estimado, solicitante, fazenda_id, tenant_id, created_at'
-        ).eq('tenant_id', activeTenantId)
+        )
+        .eq('tenant_id', activeTenantId)
         .limit(500)
         .order('created_at', { ascending: false });
       query = applyFarmFilter(query);
@@ -211,7 +218,7 @@ export const PurchaseRequest: React.FC = () => {
         }
         const mediaMs =
           pendentes.reduce(
-            (acc: number, r: any) => acc + (Date.now() - new Date(r.created_at).getTime()),
+            (acc: number, r: any) => acc + (currentTimeMs() - new Date(r.created_at).getTime()),
             0
           ) / pendentes.length;
         const mediaDias = mediaMs / (1000 * 3600 * 24);
@@ -226,7 +233,7 @@ export const PurchaseRequest: React.FC = () => {
         }
         const mediaMs =
           pendentes.reduce(
-            (acc: number, r: any) => acc + (Date.now() - new Date(r.created_at).getTime()),
+            (acc: number, r: any) => acc + (currentTimeMs() - new Date(r.created_at).getTime()),
             0
           ) / pendentes.length;
         const mediaDias = mediaMs / (1000 * 3600 * 24);
@@ -276,7 +283,8 @@ export const PurchaseRequest: React.FC = () => {
         const { error } = await supabase
           .from('solicitacoes_compra')
           .update(payload)
-          .eq('id', selectedRequest.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedRequest.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -311,7 +319,11 @@ export const PurchaseRequest: React.FC = () => {
 
   const deleteRequestMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('solicitacoes_compra').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('solicitacoes_compra')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }

@@ -1,55 +1,59 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { 
-  Sparkles, 
-  Activity, 
-  DollarSign, 
-  Truck, 
-  ShieldCheck, 
-  ArrowRight, 
-  Terminal, 
-  Play, 
-  CheckCircle2, 
-  ChevronRight, 
-  Database, 
-  Layers, 
-  Globe, 
-  Lock, 
-  Cpu, 
-  BarChart3, 
-  Microscope, 
-  Sun, 
-  Moon, 
-  Check, 
-  TrendingUp, 
-  Layout, 
-  Smartphone, 
-  Cloud, 
+import {
+  Sparkles,
+  Activity,
+  DollarSign,
+  Truck,
+  ShieldCheck,
+  ArrowRight,
+  Terminal,
+  Play,
+  CheckCircle2,
+  ChevronRight,
+  Database,
+  Layers,
+  Globe,
+  Lock,
+  Cpu,
+  BarChart3,
+  Microscope,
+  Sun,
+  Moon,
+  Check,
+  TrendingUp,
+  Layout,
+  Smartphone,
+  Cloud,
   FileText,
   ChevronDown,
   RefreshCw,
-  Server
+  Server,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useTheme } from '../contexts/ThemeContext';
 import { supabase } from '../lib/supabase';
 
 // Logo oficial com o vão central vertical e pontas verdes `#00b865`
-const TauzeLogo: React.FC<{ size?: number; className?: string; color?: string }> = ({ size = 24, className, color = '#00b865' }) => (
-  <svg 
-    viewBox="0 0 100 100" 
-    width={size} 
-    height={size} 
+const TauzeLogo: React.FC<{ size?: number; className?: string; color?: string }> = ({
+  size = 24,
+  className,
+  color = '#00b865',
+}) => (
+  <svg
+    viewBox="0 0 100 100"
+    width={size}
+    height={size}
     className={className}
     style={{ display: 'inline-block', verticalAlign: 'middle', flexShrink: 0 }}
   >
-    <path 
-      d="M 46,75 C 46,63 45,42 42,34 C 38,24 28,18 12,21 C 6,22 2,25 0,27 C 4,21 12,13 26,13 C 40,13 46,24 46,41 L 46,75 Z" 
-      fill={color} 
+    <path
+      d="M 46,75 C 46,63 45,42 42,34 C 38,24 28,18 12,21 C 6,22 2,25 0,27 C 4,21 12,13 26,13 C 40,13 46,24 46,41 L 46,75 Z"
+      fill={color}
     />
-    <path 
-      d="M 54,75 C 54,63 55,42 58,34 C 62,24 72,18 88,21 C 94,22 98,25 100,27 C 96,21 88,13 74,13 C 60,13 54,24 54,41 L 54,75 Z" 
-      fill={color} 
+    <path
+      d="M 54,75 C 54,63 55,42 58,34 C 62,24 72,18 88,21 C 94,22 98,25 100,27 C 96,21 88,13 74,13 C 60,13 54,24 54,41 L 54,75 Z"
+      fill={color}
     />
   </svg>
 );
@@ -58,12 +62,16 @@ export const LandingPage: React.FC = () => {
   const [scrolled, setScrolled] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
-  const [activeTerminalTab, setActiveTerminalTab] = useState<'telemetria' | 'b3' | 'ia'>('telemetria');
+  const [activeTerminalTab, setActiveTerminalTab] = useState<'telemetria' | 'b3' | 'ia'>(
+    'telemetria'
+  );
   const [terminalOutput, setTerminalOutput] = useState<string[]>([]);
   const [isTyping, setIsTyping] = useState(false);
   const [faqOpen, setFaqOpen] = useState<number | null>(null);
   const [plans, setPlans] = useState<any[]>([]);
-  const [activeEcosystemTab, setActiveEcosystemTab] = useState<'bovinocultura' | 'frota' | 'financeiro'>('bovinocultura');
+  const [activeEcosystemTab, setActiveEcosystemTab] = useState<
+    'bovinocultura' | 'frota' | 'financeiro'
+  >('bovinocultura');
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 50);
@@ -77,15 +85,18 @@ export const LandingPage: React.FC = () => {
       try {
         const { data, error } = await supabase
           .from('saas_plans')
-          .select('*').limit(500)
+          .select('*')
+          .limit(500)
           .gt('price', 0)
           .order('price', { ascending: true });
-        
-        if (error) throw error;
-        
+
+        if (error) {
+          throw error;
+        }
+
         if (data && data.length > 0) {
           const popularIndex = data.length > 1 ? 1 : 0;
-          
+
           const formattedPlans = data.map((p, index) => ({
             id: p.id,
             name: p.name,
@@ -94,7 +105,7 @@ export const LandingPage: React.FC = () => {
             description: `Acesso ao plano ${p.name} com ${p.users_limit} usuários e ${p.storage_gb}GB de armazenamento.`,
             features: Array.isArray(p.features) ? p.features : [],
             cta: 'Assinar Agora',
-            popular: index === popularIndex
+            popular: index === popularIndex,
           }));
           setPlans(formattedPlans);
         }
@@ -114,7 +125,7 @@ export const LandingPage: React.FC = () => {
       '[OK] Alimentador Silo #A: 94% capacidade',
       '[OK] Sensor Umidade Solo Pasto #2: 42% (ótimo)',
       '[OK] Telemetria Trator JD-8370: 1,840 RPM - Transmissão OK',
-      '[OK] 1,480 sensores RFID sincronizados na nuvem soberana.'
+      '[OK] 1,480 sensores RFID sincronizados na nuvem soberana.',
     ],
     b3: [
       '$ tauze b3-calc --contrato BGI --previsao',
@@ -123,7 +134,7 @@ export const LandingPage: React.FC = () => {
       '[BGIQ26] Cotação Futura (Ago/26): R$ 348.80 / @',
       '[INFO] Analisando sazonalidade histórica (12 anos)...',
       '[PREVISÃO] Forte tendência de alta para o terceiro trimestre.',
-      '[ANÁLISE] Margem operacional líquida projetada: R$ 428.10 / animal.'
+      '[ANÁLISE] Margem operacional líquida projetada: R$ 428.10 / animal.',
     ],
     ia: [
       '$ tauze ai-biometrics --id animal_9981 --scan',
@@ -132,20 +143,22 @@ export const LandingPage: React.FC = () => {
       '[MODELO] Analisando histórico de ganho de peso diário...',
       '[RESULTADO] GMD Atual: 1.280 kg/dia (Acima da média do lote)',
       '[PREDIÇÃO] Data estimada para abate ótimo: 14 dias',
-      '[AÇÃO] Ajuste nutricional automatizado aplicado ao pasto #4B.'
-    ]
+      '[AÇÃO] Ajuste nutricional automatizado aplicado ao pasto #4B.',
+    ],
   };
 
   // Efeito para digitar as linhas no terminal
   useEffect(() => {
-    setIsTyping(true);
-    setTerminalOutput([]);
+    queueMicrotask(() => {
+      setIsTyping(true);
+      setTerminalOutput([]);
+    });
     let currentLine = 0;
     const lines = terminalScripts[activeTerminalTab];
 
     const typeInterval = setInterval(() => {
       if (currentLine < lines.length) {
-        setTerminalOutput(prev => [...prev, lines[currentLine]]);
+        setTerminalOutput((prev) => [...prev, lines[currentLine]]);
         currentLine++;
       } else {
         clearInterval(typeInterval);
@@ -158,13 +171,12 @@ export const LandingPage: React.FC = () => {
 
   return (
     <div className={`tauze-landing ${theme}`}>
-      
       {/* --- Ambient Background Glows --- */}
       <div className="ambient-background">
-        <div className="glow glow-1"></div>
-        <div className="glow glow-2"></div>
-        <div className="glow glow-3"></div>
-        <div className="grid-line-overlay"></div>
+        <div className="glow glow-1" />
+        <div className="glow glow-2" />
+        <div className="glow glow-3" />
+        <div className="grid-line-overlay" />
       </div>
 
       {/* --- Premium Navigation --- */}
@@ -179,7 +191,7 @@ export const LandingPage: React.FC = () => {
               <span className="version">DIAMOND 5.0</span>
             </div>
           </div>
-          
+
           <div className="nav-links">
             <a href="#features">Recursos</a>
             <a href="#ecosystem">Ecossistema</a>
@@ -203,7 +215,7 @@ export const LandingPage: React.FC = () => {
       {/* --- Hero Section: The Global Command Center --- */}
       <section className="hero-section">
         <div className="container hero-grid">
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: 30 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.8 }}
@@ -213,24 +225,27 @@ export const LandingPage: React.FC = () => {
               <Sparkles size={12} />
               <span>Soberania Digital Agroindustrial</span>
             </div>
-            
+
             <h1 className="hero-title">
-              Onde a terra encontra <br/>
+              Onde a terra encontra <br />
               <span className="gradient-text">a inteligência analítica.</span>
             </h1>
-            
+
             <p className="hero-description">
-              A plataforma definitiva para controle de ativos operacionais, biológicos e financeiros. 
-              Inteligência preditiva B3, telemetria unificada e auditoria absoluta de insumos.
+              A plataforma definitiva para controle de ativos operacionais, biológicos e
+              financeiros. Inteligência preditiva B3, telemetria unificada e auditoria absoluta de
+              insumos.
             </p>
-            
+
             <div className="hero-btns">
               <Link to="/login" className="btn-primary">
                 Iniciar Operação
                 <ArrowRight size={18} />
               </Link>
               <a href="#ecosystem" className="btn-secondary">
-                <div className="play-icon"><Play size={12} fill="currentColor" /></div>
+                <div className="play-icon">
+                  <Play size={12} fill="currentColor" />
+                </div>
                 Ver Módulos
               </a>
             </div>
@@ -240,12 +255,12 @@ export const LandingPage: React.FC = () => {
                 <span className="stat-value">+26%</span>
                 <span className="stat-label">Eficiência Operacional</span>
               </div>
-              <div className="stat-divider"></div>
+              <div className="stat-divider" />
               <div className="stat-item">
                 <span className="stat-value">99.98%</span>
                 <span className="stat-label">Nuvem Soberana</span>
               </div>
-              <div className="stat-divider"></div>
+              <div className="stat-divider" />
               <div className="stat-item">
                 <span className="stat-value">Zero</span>
                 <span className="stat-label">Vazamento de Dados</span>
@@ -254,7 +269,7 @@ export const LandingPage: React.FC = () => {
           </motion.div>
 
           {/* Interactive Command Terminal */}
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.8, delay: 0.2 }}
@@ -263,9 +278,9 @@ export const LandingPage: React.FC = () => {
             <div className="terminal-card">
               <div className="terminal-header">
                 <div className="terminal-dots">
-                  <span className="dot close"></span>
-                  <span className="dot minimize"></span>
-                  <span className="dot expand"></span>
+                  <span className="dot close" />
+                  <span className="dot minimize" />
+                  <span className="dot expand" />
                 </div>
                 <div className="terminal-title">tauze-cli v5.0.4</div>
                 <div className="terminal-sync">
@@ -273,22 +288,22 @@ export const LandingPage: React.FC = () => {
                   <span>Sincronizado</span>
                 </div>
               </div>
-              
+
               <div className="terminal-tabs">
-                <button 
-                  onClick={() => setActiveTerminalTab('telemetria')} 
+                <button
+                  onClick={() => setActiveTerminalTab('telemetria')}
                   className={`tab-btn ${activeTerminalTab === 'telemetria' ? 'active' : ''}`}
                 >
                   <Activity size={14} /> Telemetria IoT
                 </button>
-                <button 
-                  onClick={() => setActiveTerminalTab('b3')} 
+                <button
+                  onClick={() => setActiveTerminalTab('b3')}
                   className={`tab-btn ${activeTerminalTab === 'b3' ? 'active' : ''}`}
                 >
                   <TrendingUp size={14} /> Indicadores B3
                 </button>
-                <button 
-                  onClick={() => setActiveTerminalTab('ia')} 
+                <button
+                  onClick={() => setActiveTerminalTab('ia')}
                   className={`tab-btn ${activeTerminalTab === 'ia' ? 'active' : ''}`}
                 >
                   <Cpu size={14} /> IA Biometria
@@ -298,12 +313,24 @@ export const LandingPage: React.FC = () => {
               <div className="terminal-body">
                 <div className="terminal-lines">
                   {terminalOutput.map((line, idx) => (
-                    <div key={idx} className={`line ${line.startsWith('$') ? 'cmd' : line.startsWith('[OK]') ? 'ok' : line.startsWith('[ALERT]') ? 'alert' : 'info'}`}>
+                    <div
+                      key={idx}
+                      className={`line ${line.startsWith('$') ? 'cmd' : line.startsWith('[OK]') ? 'ok' : line.startsWith('[ALERT]') ? 'alert' : 'info'}`}
+                    >
                       {line}
                     </div>
                   ))}
-                  {isTyping && <div className="typing-indicator">Processando query analítica...<span className="cursor">█</span></div>}
-                  {!isTyping && <div className="prompt"><span className="green-accent">$</span> <span className="cursor-blink">█</span></div>}
+                  {isTyping && (
+                    <div className="typing-indicator">
+                      Processando query analítica...<span className="cursor">█</span>
+                    </div>
+                  )}
+                  {!isTyping && (
+                    <div className="prompt">
+                      <span className="green-accent">$</span>{' '}
+                      <span className="cursor-blink">█</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -317,7 +344,9 @@ export const LandingPage: React.FC = () => {
           <div className="section-header">
             <span className="section-tag">TECNOLOGIA SOBERANA</span>
             <h2 className="section-title">Governança Absoluta em Lotes</h2>
-            <p className="section-subtitle">A potência digital desenhada sob a identidade exclusiva de quem dita o futuro do agro.</p>
+            <p className="section-subtitle">
+              A potência digital desenhada sob a identidade exclusiva de quem dita o futuro do agro.
+            </p>
           </div>
 
           <div className="bento-grid">
@@ -327,15 +356,14 @@ export const LandingPage: React.FC = () => {
                   <TrendingUp className="bento-icon" />
                   <h4>Engenharia Genética & Ganho Médio</h4>
                 </div>
-                <p>Nossa inteligência calcula com máxima precisão o Ganho Médio Diário (GMD) projetado com base em dados climatológicos e nutricionais.</p>
+                <p>
+                  Nossa inteligência calcula com máxima precisão o Ganho Médio Diário (GMD)
+                  projetado com base em dados climatológicos e nutricionais.
+                </p>
                 <div className="chart-preview">
                   <div className="chart-bars">
                     {[45, 60, 52, 75, 68, 90, 82, 100].map((h, i) => (
-                      <div 
-                        key={i} 
-                        className="bar" 
-                        style={{ height: `${h}%` }}
-                      ></div>
+                      <div key={i} className="bar" style={{ height: `${h}%` }} />
                     ))}
                   </div>
                 </div>
@@ -348,9 +376,12 @@ export const LandingPage: React.FC = () => {
                   <Activity className="bento-icon" />
                   <h4>Integração Dinâmica de Campo</h4>
                 </div>
-                <p>Mapeamento e pareamento com balanças inteligentes e dispositivos RFID sem necessidade de reconfiguração de rede local.</p>
+                <p>
+                  Mapeamento e pareamento com balanças inteligentes e dispositivos RFID sem
+                  necessidade de reconfiguração de rede local.
+                </p>
                 <div className="telemetry-bar">
-                  <div className="pulse-circle"></div>
+                  <div className="pulse-circle" />
                   <span className="telemetry-percentage">98.4%</span>
                   <span className="telemetry-txt">Eficiência de Sinal Local</span>
                 </div>
@@ -380,10 +411,15 @@ export const LandingPage: React.FC = () => {
                   <h4>Criptografia e Isolamento Militar</h4>
                 </div>
                 <div className="shield-block">
-                  <div className="shield-icon"><ShieldCheck size={36} /></div>
+                  <div className="shield-icon">
+                    <ShieldCheck size={36} />
+                  </div>
                   <div className="shield-details">
                     <strong>Padrão AES-256 e Blindagem Multi-tenant</strong>
-                    <p>Garantia completa de privacidade. Seus custos operacionais e margens não são expostos a terceiros.</p>
+                    <p>
+                      Garantia completa de privacidade. Seus custos operacionais e margens não são
+                      expostos a terceiros.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -398,25 +434,28 @@ export const LandingPage: React.FC = () => {
           <div className="section-header">
             <span className="section-tag">ECOSSISTEMA INTEGRADO</span>
             <h2 className="section-title">Três Pilares de Governança</h2>
-            <p className="section-subtitle">Gestão profunda que consolida dados operacionais, de frotas e finanças em uma experiência centralizada.</p>
+            <p className="section-subtitle">
+              Gestão profunda que consolida dados operacionais, de frotas e finanças em uma
+              experiência centralizada.
+            </p>
           </div>
 
           <div className="showcase-tabs">
-            <button 
+            <button
               onClick={() => setActiveEcosystemTab('bovinocultura')}
               className={`eco-tab ${activeEcosystemTab === 'bovinocultura' ? 'active' : ''}`}
             >
               <Cpu size={16} />
               <span>Bovinocultura 5.0</span>
             </button>
-            <button 
+            <button
               onClick={() => setActiveEcosystemTab('frota')}
               className={`eco-tab ${activeEcosystemTab === 'frota' ? 'active' : ''}`}
             >
               <Truck size={16} />
               <span>Frotas & Máquinas</span>
             </button>
-            <button 
+            <button
               onClick={() => setActiveEcosystemTab('financeiro')}
               className={`eco-tab ${activeEcosystemTab === 'financeiro' ? 'active' : ''}`}
             >
@@ -428,35 +467,84 @@ export const LandingPage: React.FC = () => {
           <div className="showcase-viewer">
             <div className="viewer-details">
               {activeEcosystemTab === 'bovinocultura' && (
-                <motion.div key="bovinocultura" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}>
+                <motion.div
+                  key="bovinocultura"
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.5 }}
+                >
                   <h3>Rastreabilidade Bovinocultura Avançada</h3>
-                  <p>Mapeie seus animais de forma granular. Monitore histórico de pesagens, genealogia completa, evolução de sanidade e taxas reprodutivas.</p>
+                  <p>
+                    Mapeie seus animais de forma granular. Monitore histórico de pesagens,
+                    genealogia completa, evolução de sanidade e taxas reprodutivas.
+                  </p>
                   <ul className="eco-list">
-                    <li><CheckCircle2 size={16} /> Predição de abate com modelo de regressão estocástica</li>
-                    <li><CheckCircle2 size={16} /> Controle automatizado de lotes e pesagem dinâmica</li>
-                    <li><CheckCircle2 size={16} /> Histórico completo de manejo de vacinas e exames veterinários</li>
+                    <li>
+                      <CheckCircle2 size={16} /> Predição de abate com modelo de regressão
+                      estocástica
+                    </li>
+                    <li>
+                      <CheckCircle2 size={16} /> Controle automatizado de lotes e pesagem dinâmica
+                    </li>
+                    <li>
+                      <CheckCircle2 size={16} /> Histórico completo de manejo de vacinas e exames
+                      veterinários
+                    </li>
                   </ul>
                 </motion.div>
               )}
               {activeEcosystemTab === 'frota' && (
-                <motion.div key="frota" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}>
+                <motion.div
+                  key="frota"
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.5 }}
+                >
                   <h3>Controle Absoluto de Ativos Móveis</h3>
-                  <p>Gerencie o consumo, a eficiência e as ordens de manutenção da sua frota agroindustrial. Saiba exatamente onde cada litro de combustível é investido.</p>
+                  <p>
+                    Gerencie o consumo, a eficiência e as ordens de manutenção da sua frota
+                    agroindustrial. Saiba exatamente onde cada litro de combustível é investido.
+                  </p>
                   <ul className="eco-list">
-                    <li><CheckCircle2 size={16} /> Telemetria de maquinário pesado e alertas de manutenção preventiva</li>
-                    <li><CheckCircle2 size={16} /> Gestão minuciosa de abastecimentos e custos por hora rodada</li>
-                    <li><CheckCircle2 size={16} /> Auditoria completa de movimentação de veículos de campo</li>
+                    <li>
+                      <CheckCircle2 size={16} /> Telemetria de maquinário pesado e alertas de
+                      manutenção preventiva
+                    </li>
+                    <li>
+                      <CheckCircle2 size={16} /> Gestão minuciosa de abastecimentos e custos por
+                      hora rodada
+                    </li>
+                    <li>
+                      <CheckCircle2 size={16} /> Auditoria completa de movimentação de veículos de
+                      campo
+                    </li>
                   </ul>
                 </motion.div>
               )}
               {activeEcosystemTab === 'financeiro' && (
-                <motion.div key="financeiro" initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.5 }}>
+                <motion.div
+                  key="financeiro"
+                  initial={{ opacity: 0, x: -10 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: 0.5 }}
+                >
                   <h3>Auditoria de Custos e Contratos B3</h3>
-                  <p>Descubra a saúde da sua margem comercial. Automatize o fluxo de caixa, emita DREs por fazendas e calcule hedges defensivos atrelados à B3.</p>
+                  <p>
+                    Descubra a saúde da sua margem comercial. Automatize o fluxo de caixa, emita
+                    DREs por fazendas e calcule hedges defensivos atrelados à B3.
+                  </p>
                   <ul className="eco-list">
-                    <li><CheckCircle2 size={16} /> Conciliação bancária 100% automatizada por importação OFX</li>
-                    <li><CheckCircle2 size={16} /> Divisão por centros de custo e fazendas específicas</li>
-                    <li><CheckCircle2 size={16} /> Ferramenta completa de simulação de contratos de derivativos B3</li>
+                    <li>
+                      <CheckCircle2 size={16} /> Conciliação bancária 100% automatizada por
+                      importação OFX
+                    </li>
+                    <li>
+                      <CheckCircle2 size={16} /> Divisão por centros de custo e fazendas específicas
+                    </li>
+                    <li>
+                      <CheckCircle2 size={16} /> Ferramenta completa de simulação de contratos de
+                      derivativos B3
+                    </li>
                   </ul>
                 </motion.div>
               )}
@@ -465,13 +553,19 @@ export const LandingPage: React.FC = () => {
             <div className="viewer-preview">
               <div className="mockup-screen">
                 <div className="screen-bar">
-                  <div className="dot"></div>
-                  <div className="dot"></div>
-                  <div className="dot"></div>
+                  <div className="dot" />
+                  <div className="dot" />
+                  <div className="dot" />
                 </div>
-                {activeEcosystemTab === 'bovinocultura' && <img src="/4.png" alt="Painel Bovinocultura" className="screen-image" />}
-                {activeEcosystemTab === 'frota' && <img src="/1.png" alt="Painel Frota" className="screen-image" />}
-                {activeEcosystemTab === 'financeiro' && <img src="/4.png" alt="Painel Financeiro" className="screen-image" />}
+                {activeEcosystemTab === 'bovinocultura' && (
+                  <img src="/4.png" alt="Painel Bovinocultura" className="screen-image" />
+                )}
+                {activeEcosystemTab === 'frota' && (
+                  <img src="/1.png" alt="Painel Frota" className="screen-image" />
+                )}
+                {activeEcosystemTab === 'financeiro' && (
+                  <img src="/4.png" alt="Painel Financeiro" className="screen-image" />
+                )}
               </div>
             </div>
           </div>
@@ -484,16 +578,22 @@ export const LandingPage: React.FC = () => {
           <div className="section-header">
             <span className="section-tag">INVESTIMENTO E ESCALA</span>
             <h2 className="section-title">Valores transparentes de Soberania</h2>
-            <p className="section-subtitle">Escolha o nível de governança ideal para o volume de cabeças e dados da sua fazenda.</p>
-            
+            <p className="section-subtitle">
+              Escolha o nível de governança ideal para o volume de cabeças e dados da sua fazenda.
+            </p>
+
             <div className="billing-toggle-wrapper">
-              <span className={`toggle-label ${billingCycle === 'monthly' ? 'active' : ''}`}>Mensal</span>
-              <button 
-                onClick={() => setBillingCycle(prev => prev === 'monthly' ? 'yearly' : 'monthly')}
+              <span className={`toggle-label ${billingCycle === 'monthly' ? 'active' : ''}`}>
+                Mensal
+              </span>
+              <button
+                onClick={() =>
+                  setBillingCycle((prev) => (prev === 'monthly' ? 'yearly' : 'monthly'))
+                }
                 className={`pricing-toggle-btn ${billingCycle === 'yearly' ? 'toggled' : ''}`}
                 aria-label="Alternar Faturamento"
               >
-                <span className="toggle-knob"></span>
+                <span className="toggle-knob" />
               </button>
               <span className={`toggle-label ${billingCycle === 'yearly' ? 'active' : ''}`}>
                 Anual <span className="discount-tag">Economize 20%</span>
@@ -503,11 +603,12 @@ export const LandingPage: React.FC = () => {
 
           <div className="pricing-grid">
             {plans.map((plan, index) => {
-              const displayPrice = billingCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice;
+              const displayPrice =
+                billingCycle === 'monthly' ? plan.monthlyPrice : plan.yearlyPrice;
               const periodLabel = billingCycle === 'monthly' ? '/mês' : '/ano';
-              
+
               return (
-                <motion.div 
+                <motion.div
                   key={index}
                   whileHover={{ y: -8 }}
                   className={`pricing-card-v2 ${plan.popular ? 'glowing' : ''}`}
@@ -536,7 +637,10 @@ export const LandingPage: React.FC = () => {
                   </div>
 
                   <div className="card-footer">
-                    <Link to="/login" className={`cta-button ${plan.popular ? 'primary' : 'secondary'}`}>
+                    <Link
+                      to="/login"
+                      className={`cta-button ${plan.popular ? 'primary' : 'secondary'}`}
+                    >
                       {plan.cta}
                     </Link>
                   </div>
@@ -553,11 +657,17 @@ export const LandingPage: React.FC = () => {
           <div className="security-container">
             <div className="security-visual-deco">
               <Server size={80} className="glow-icon-server" />
-              <div className="security-badge-shield"><Lock size={24} /></div>
+              <div className="security-badge-shield">
+                <Lock size={24} />
+              </div>
             </div>
             <div className="security-text-content">
               <h2>Blindagem Soberana e Isolamento de Dados</h2>
-              <p>O Tauze ERP é estruturado em servidores modulares independentes. Suas margens comerciais, indicadores biológicos e dados de frotas são criptografados de ponta a ponta e nunca misturados com outros operadores.</p>
+              <p>
+                O Tauze ERP é estruturado em servidores modulares independentes. Suas margens
+                comerciais, indicadores biológicos e dados de frotas são criptografados de ponta a
+                ponta e nunca misturados com outros operadores.
+              </p>
               <div className="security-certs">
                 <span className="cert-item">AES-256</span>
                 <span className="cert-item">NUVEM SOBERANA</span>
@@ -575,30 +685,32 @@ export const LandingPage: React.FC = () => {
           <div className="section-header">
             <span className="section-tag">DÚVIDAS FREQUENTES</span>
             <h2 className="section-title">Perguntas Frequentes</h2>
-            <p className="section-subtitle">Tudo o que você precisa saber sobre o ecossistema digital da tauze.</p>
+            <p className="section-subtitle">
+              Tudo o que você precisa saber sobre o ecossistema digital da tauze.
+            </p>
           </div>
 
           <div className="faq-wrapper">
             {[
               {
-                q: "Como o sistema lida com a falta de internet no campo?",
-                a: "O Tauze ERP possui um ecossistema mobile-first com banco de dados local. Você executa manejos de pesagem, cadastros de animais e telemetria de combustível totalmente offline. Assim que seu dispositivo encontra qualquer conexão estável (Wi-Fi ou 4G), os dados são sincronizados perfeitamente na nuvem."
+                q: 'Como o sistema lida com a falta de internet no campo?',
+                a: 'O Tauze ERP possui um ecossistema mobile-first com banco de dados local. Você executa manejos de pesagem, cadastros de animais e telemetria de combustível totalmente offline. Assim que seu dispositivo encontra qualquer conexão estável (Wi-Fi ou 4G), os dados são sincronizados perfeitamente na nuvem.',
               },
               {
-                q: "O que é o conceito de Nuvem Soberana?",
-                a: "A maioria dos ERPs do mercado hospeda seus dados em pools comuns onde outras empresas compartilham do mesmo espaço computacional. Na tauze, cada tenant possui uma infraestrutura lógica isolada, garantindo total conformidade de segurança e blindagem estrita contra vazamentos industriais."
+                q: 'O que é o conceito de Nuvem Soberana?',
+                a: 'A maioria dos ERPs do mercado hospeda seus dados em pools comuns onde outras empresas compartilham do mesmo espaço computacional. Na tauze, cada tenant possui uma infraestrutura lógica isolada, garantindo total conformidade de segurança e blindagem estrita contra vazamentos industriais.',
               },
               {
-                q: "Posso integrar balanças de curral e coletores RFID?",
-                a: "Sim! Oferecemos drivers de sincronização direta para as principais marcas de balanças e bastões de leitura RFID do mercado brasileiro. A leitura envia os pesos diretamente ao aplicativo via Bluetooth ou pareamento local em tempo real."
+                q: 'Posso integrar balanças de curral e coletores RFID?',
+                a: 'Sim! Oferecemos drivers de sincronização direta para as principais marcas de balanças e bastões de leitura RFID do mercado brasileiro. A leitura envia os pesos diretamente ao aplicativo via Bluetooth ou pareamento local em tempo real.',
               },
               {
-                q: "Como funciona a previsão de contratos futuros de boi gordo B3?",
-                a: "Nosso painel de inteligência de mercado consulta feeds oficiais da B3 e cruza com a curva de ganho de peso do seu próprio rebanho, indicando o melhor momento financeiro para venda direta ou hedge defensivo."
-              }
+                q: 'Como funciona a previsão de contratos futuros de boi gordo B3?',
+                a: 'Nosso painel de inteligência de mercado consulta feeds oficiais da B3 e cruza com a curva de ganho de peso do seu próprio rebanho, indicando o melhor momento financeiro para venda direta ou hedge defensivo.',
+              },
             ].map((item, idx) => (
-              <div 
-                key={idx} 
+              <div
+                key={idx}
                 className={`faq-item ${faqOpen === idx ? 'open' : ''}`}
                 onClick={() => setFaqOpen(faqOpen === idx ? null : idx)}
               >
@@ -608,7 +720,7 @@ export const LandingPage: React.FC = () => {
                 </div>
                 <AnimatePresence>
                   {faqOpen === idx && (
-                    <motion.div 
+                    <motion.div
                       initial={{ height: 0, opacity: 0 }}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
@@ -633,7 +745,9 @@ export const LandingPage: React.FC = () => {
               <TauzeLogo size={36} />
               <span className="brand">tauze</span>
             </div>
-            <p>A governança analítica soberana por trás dos maiores produtores de ativos biológicos.</p>
+            <p>
+              A governança analítica soberana por trás dos maiores produtores de ativos biológicos.
+            </p>
           </div>
           <div className="footer-links-v2">
             <div className="col">
@@ -652,7 +766,10 @@ export const LandingPage: React.FC = () => {
         </div>
         <div className="footer-bottom-v2">
           <div className="container">
-            <p>&copy; 2026 tauze intelligence. Todos os direitos reservados. Soberania Operacional Garantida.</p>
+            <p>
+              &copy; 2026 tauze intelligence. Todos os direitos reservados. Soberania Operacional
+              Garantida.
+            </p>
           </div>
         </div>
       </footer>
