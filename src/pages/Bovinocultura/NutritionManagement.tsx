@@ -8,8 +8,6 @@ import {
   Plus,
   Search,
   Filter,
-
-
   MoreVertical,
   Utensils,
   Wheat,
@@ -97,18 +95,25 @@ export const NutritionManagement: React.FC = () => {
   // ── Lotes enriquecidos para o Simulador Nutricional ──────────────────────
   const [lotesSimulador, setLotesSimulador] = useState<any[]>([]);
   useEffect(() => {
-    if (!activeFarm?.id) {return;}
+    if (!activeFarm?.id) {
+      return;
+    }
     const fetchLotes = async () => {
       const { data, error } = await applyFarmFilter(
-        supabase.from('vw_lotes_simulador').select('lote_id, nome, num_animais, peso_medio').eq('tenant_id', activeTenantId)
+        supabase
+          .from('vw_lotes_simulador')
+          .select('lote_id, nome, num_animais, peso_medio')
+          .eq('tenant_id', activeTenantId)
       );
       if (!error && data) {
-        setLotesSimulador(data.map((row: any) => ({
-          id: row.lote_id,
-          nome: row.nome,
-          num_animais: Number(row.num_animais),
-          peso_medio: Number(row.peso_medio),
-        })));
+        setLotesSimulador(
+          data.map((row: any) => ({
+            id: row.lote_id,
+            nome: row.nome,
+            num_animais: Number(row.num_animais),
+            peso_medio: Number(row.peso_medio),
+          }))
+        );
       }
     };
     fetchLotes();
@@ -200,11 +205,19 @@ export const NutritionManagement: React.FC = () => {
   const saveDietMutation = useMutation({
     mutationFn: async (payload: any) => {
       if (selectedDiet) {
-        const { error } = await supabase.from('dietas').update(payload).eq('id', selectedDiet.id).eq('tenant_id', activeTenantId);
-        if (error) {throw error;}
+        const { error } = await supabase
+          .from('dietas')
+          .update(payload)
+          .eq('id', selectedDiet.id)
+          .eq('tenant_id', activeTenantId);
+        if (error) {
+          throw error;
+        }
       } else {
         const { error } = await supabase.from('dietas').insert([{ ...payload, ...insertPayload }]);
-        if (error) {throw error;}
+        if (error) {
+          throw error;
+        }
       }
     },
     onSuccess: () => {
@@ -224,7 +237,9 @@ export const NutritionManagement: React.FC = () => {
 
   const saveFeedMutation = useMutation({
     mutationFn: async (payloads: any[]) => {
-      if (!feedAttemptRef.current) {feedAttemptRef.current = novoId();}
+      if (!feedAttemptRef.current) {
+        feedAttemptRef.current = novoId();
+      }
       const idempotencyKey = `${feedAttemptRef.current}:${hashTexto(JSON.stringify(payloads))}`;
 
       // RPC transacional (ACID): tudo ou nada.
@@ -263,7 +278,9 @@ export const NutritionManagement: React.FC = () => {
   // (antes liberava na hora e um clique duplo baixava o estoque duas vezes).
   // O erro já é exibido no onError; aqui só evitamos o "unhandled rejection".
   const handleFeedSubmit = async (payloads: any[]) => {
-    if (saveFeedMutation.isPending) {return;}
+    if (saveFeedMutation.isPending) {
+      return;
+    }
     try {
       await saveFeedMutation.mutateAsync(payloads);
     } catch {
@@ -291,8 +308,14 @@ export const NutritionManagement: React.FC = () => {
 
   const archiveDietMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('dietas').update({ status: 'archived' }).eq('id', id).eq('tenant_id', activeTenantId);
-      if (error) {throw error;}
+      const { error } = await supabase
+        .from('dietas')
+        .update({ status: 'archived' })
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
@@ -303,14 +326,21 @@ export const NutritionManagement: React.FC = () => {
 
   const deleteDietMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.rpc('rpc_soft_delete_dieta', { p_id: id, p_tenant_id: activeTenantId });
-      if (error) {throw error;}
+      const { error } = await supabase.rpc('rpc_soft_delete_dieta', {
+        p_id: id,
+        p_tenant_id: activeTenantId,
+      });
+      if (error) {
+        throw error;
+      }
     },
     onMutate: async (deletedId) => {
       await queryClient.cancelQueries({ queryKey: ['report'] });
       const previousData = queryClient.getQueryData(['report']);
       queryClient.setQueryData(['report'], (old: any) => {
-        if (!old) {return old;}
+        if (!old) {
+          return old;
+        }
         return {
           ...old,
           data: old.data ? old.data.filter((item: any) => item.id !== deletedId) : [],
@@ -358,7 +388,9 @@ export const NutritionManagement: React.FC = () => {
         cancelText: 'Cancelar',
         variant: 'danger',
       });
-      if (shouldArchive) {archiveDietMutation.mutate(id);}
+      if (shouldArchive) {
+        archiveDietMutation.mutate(id);
+      }
       return;
     }
 
@@ -370,7 +402,9 @@ export const NutritionManagement: React.FC = () => {
       cancelText: 'Cancelar',
       variant: 'danger',
     });
-    if (!isConfirmed) {return;}
+    if (!isConfirmed) {
+      return;
+    }
     deleteDietMutation.mutate(id);
   };
 
@@ -380,7 +414,11 @@ export const NutritionManagement: React.FC = () => {
   // ── Histórico de Tratos: 1 linha por trato (RPC agrega o registro por animal) ──
   // Ordem de tentativa: RPC get_tratos_resumo (migração 20260906120000) →
   // consulta direta sem o embed de depósito (coluna só existe após a migração).
-  const { data: tratosHistory, isLoading: isLoadingTratos, error: tratosError } = useQuery({
+  const {
+    data: tratosHistory,
+    isLoading: isLoadingTratos,
+    error: tratosError,
+  } = useQuery({
     queryKey: ['tratosHistory', activeFarmId, activeTenantId, debouncedSearchTerm],
     queryFn: async () => {
       // Busca (dieta, lote ou brinco) feita no servidor, sobre todo o histórico.
@@ -428,7 +466,9 @@ export const NutritionManagement: React.FC = () => {
 
       q = applyFarmFilter(q);
       const { data, error } = await q;
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: activeTab === 'TRATOS',
@@ -444,7 +484,8 @@ export const NutritionManagement: React.FC = () => {
       const to = from + insumosPageSize - 1;
       let q = supabase
         .from('produtos')
-        .select('*', { count: 'exact' }).eq('tenant_id', activeTenantId)
+        .select('*', { count: 'exact' })
+        .eq('tenant_id', activeTenantId)
         // produtos.tipo só aceita 'produto' | 'servico' (CHECK no banco): o filtro
         // antigo por 'MATERIA_PRIMA' nunca encontrava nada. Insumo de nutrição é o
         // produto marcado com is_nutrition_feed.
@@ -454,8 +495,10 @@ export const NutritionManagement: React.FC = () => {
         .range(from, to);
 
       q = applyFarmFilter(q as any) as any;
-      const { data, error, count } = await q as any;
-      if (error) {throw error;}
+      const { data, error, count } = (await q) as any;
+      if (error) {
+        throw error;
+      }
       return { list: data || [], total: count || 0 };
     },
     enabled: activeTab === 'INSUMOS',
@@ -563,7 +606,9 @@ export const NutritionManagement: React.FC = () => {
         p_trato_id: tratoId,
         p_motivo: motivo,
       });
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
       return data;
     },
     onSuccess: () => {
@@ -586,7 +631,18 @@ export const NutritionManagement: React.FC = () => {
           <span className="main-text" style={{ fontWeight: 800 }}>
             {item.nome}
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontWeight: 700, fontSize: '9px', letterSpacing: '0.05em', color: '#64748b', textTransform: 'uppercase' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontWeight: 700,
+              fontSize: '9px',
+              letterSpacing: '0.05em',
+              color: '#64748b',
+              textTransform: 'uppercase',
+            }}
+          >
             <Wheat size={12} color="#10b981" />
             Fórmula / Dieta
           </div>
@@ -598,7 +654,17 @@ export const NutritionManagement: React.FC = () => {
       header: 'M.S. / Custo kg MS',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', alignItems: 'center' }}>
-          <span style={{ padding: '2px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 800, background: 'hsl(var(--bg-main))', color: '#475569', border: '1px solid #e2e8f0' }}>
+          <span
+            style={{
+              padding: '2px 8px',
+              borderRadius: '6px',
+              fontSize: '11px',
+              fontWeight: 800,
+              background: 'hsl(var(--bg-main))',
+              color: '#475569',
+              border: '1px solid #e2e8f0',
+            }}
+          >
             {item.percMS || item.percentual_ms || 0}% MS
           </span>
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
@@ -618,11 +684,23 @@ export const NutritionManagement: React.FC = () => {
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             {ce ? (
-              <span style={{ padding: '3px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 800, background: 'hsl(217 91% 50% / 0.1)', color: 'hsl(217 91% 45%)', border: '1px solid hsl(217 91% 50% / 0.2)' }}>
+              <span
+                style={{
+                  padding: '3px 10px',
+                  borderRadius: '8px',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  background: 'hsl(217 91% 50% / 0.1)',
+                  color: 'hsl(217 91% 45%)',
+                  border: '1px solid hsl(217 91% 50% / 0.2)',
+                }}
+              >
                 {ce}% PV
               </span>
             ) : (
-              <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>Não definido</span>
+              <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>
+                Não definido
+              </span>
             )}
           </div>
         );
@@ -644,10 +722,20 @@ export const NutritionManagement: React.FC = () => {
       header: 'Status',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span className={`status-pill ${
-            item.status === 'active' ? 'active' : item.status === 'archived' ? 'pending' : 'stopped'
-          }`}>
-            {item.status === 'active' ? 'Liberada' : item.status === 'archived' ? 'Arquivada' : 'Bloqueada'}
+          <span
+            className={`status-pill ${
+              item.status === 'active'
+                ? 'active'
+                : item.status === 'archived'
+                  ? 'pending'
+                  : 'stopped'
+            }`}
+          >
+            {item.status === 'active'
+              ? 'Liberada'
+              : item.status === 'archived'
+                ? 'Arquivada'
+                : 'Bloqueada'}
           </span>
         </div>
       ),
@@ -664,7 +752,10 @@ export const NutritionManagement: React.FC = () => {
             {new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString('pt-BR')}
           </span>
           <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-            {new Date(item.created_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            {new Date(item.created_at).toLocaleTimeString('pt-BR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            })}
           </span>
         </div>
       ),
@@ -673,7 +764,19 @@ export const NutritionManagement: React.FC = () => {
       header: 'Dieta',
       accessor: (item: any) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <div style={{ width: '30px', height: '30px', background: 'hsl(217 91% 50% / 0.1)', color: 'hsl(217 91% 50%)', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <div
+            style={{
+              width: '30px',
+              height: '30px',
+              background: 'hsl(217 91% 50% / 0.1)',
+              color: 'hsl(217 91% 50%)',
+              borderRadius: '8px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
             <Wheat size={15} />
           </div>
           <span style={{ fontWeight: 600, color: 'hsl(var(--text-main))' }}>
@@ -721,7 +824,10 @@ export const NutritionManagement: React.FC = () => {
       header: 'Custo Gerado',
       accessor: (item: any) => (
         <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
-          {Number(item.valor_total_consumido).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+          {Number(item.valor_total_consumido).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          })}
         </span>
       ),
       align: 'right' as const,
@@ -773,7 +879,10 @@ export const NutritionManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Bovinocultura', href: '/bovinocultura/dashboard' }, { label: 'Nutrição' }]}
+            paths={[
+              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Nutrição' },
+            ]}
           />
           <h1 className="page-title">Nutrição</h1>
           <p className="page-subtitle">
@@ -932,7 +1041,7 @@ export const NutritionManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura', 'edit') && (
+                {can('bovinocultura', 'write') && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -977,7 +1086,9 @@ export const NutritionManagement: React.FC = () => {
           <ModernTable
             emptyState={
               <EmptyState
-                title={tratosError ? 'Não foi possível carregar os tratos' : 'Nenhum trato registrado'}
+                title={
+                  tratosError ? 'Não foi possível carregar os tratos' : 'Nenhum trato registrado'
+                }
                 description={
                   tratosError
                     ? `Erro ao consultar o histórico: ${(tratosError as any)?.message || 'tente novamente.'}`
@@ -1001,8 +1112,11 @@ export const NutritionManagement: React.FC = () => {
                       setEstornoAlvo({
                         trato_id: item.trato_id,
                         dieta: item.dietas?.nome || 'Sem dieta',
-                        destino: item.lotes?.nome || item.animais?.brinco || 'Destino não informado',
-                        data: new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString('pt-BR'),
+                        destino:
+                          item.lotes?.nome || item.animais?.brinco || 'Destino não informado',
+                        data: new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString(
+                          'pt-BR'
+                        ),
                         kg: Number(item.quantidade_kg) || 0,
                       })
                     }

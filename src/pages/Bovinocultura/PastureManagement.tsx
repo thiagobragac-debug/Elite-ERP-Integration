@@ -122,7 +122,7 @@ const PastureManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   // Criar, associar, remanejar, manejar e reformar mudam dados: exigem permissão de escrita (o servidor também confere).
-  const podeEditar = can('bovinocultura', 'edit');
+  const podeEditar = can('bovinocultura', 'write');
   const { activeTenantId, activeFarmId, canCreate, insertPayload, activeFarm, isGlobalMode } =
     useFarmFilter();
   const queryClient = useQueryClient();
@@ -1050,7 +1050,7 @@ const PastureManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura', 'edit') && (
+                {can('bovinocultura', 'write') && (
                   <button
                     className="action-dot edit"
                     title="Editar"
@@ -1200,7 +1200,7 @@ const PastureManagement: React.FC = () => {
                         >
                           <History size={14} />
                         </button>
-                        {can('bovinocultura', 'edit') && (
+                        {can('bovinocultura', 'write') && (
                           <button
                             className="action-icon-btn"
                             title="Editar"

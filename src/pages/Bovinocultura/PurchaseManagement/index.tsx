@@ -725,7 +725,7 @@ export const PurchaseManagement: React.FC = () => {
           actions={(item) => {
             const st = item.status || 'PENDENTE';
             const aberto = st === 'PENDENTE' || st === 'EM_TRANSITO';
-            const podeEditar = can('bovinocultura', 'edit');
+            const podeEditar = can('bovinocultura', 'write');
             const bloqueado = busyId === item.id;
             return (
               <div className="modern-actions">

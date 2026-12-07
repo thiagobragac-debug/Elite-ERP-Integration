@@ -854,13 +854,13 @@ export const LotManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {can('bovinocultura', 'edit') && (
+          {can('bovinocultura', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsAssignModalOpen(true)}>
               <UserPlus size={18} />
               ASSOCIAR ANIMAIS
             </button>
           )}
-          {can('bovinocultura', 'edit') && (
+          {can('bovinocultura', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsRelocateModalOpen(true)}>
               <ArrowRightLeft size={18} />
               REMANEJAR
@@ -1087,7 +1087,7 @@ export const LotManagement: React.FC = () => {
                 >
                   <Eye size={18} />
                 </button>
-                {can('bovinocultura', 'edit') && (
+                {can('bovinocultura', 'write') && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -1097,7 +1097,7 @@ export const LotManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'edit') && (
+                {can('bovinocultura', 'write') && (
                   <button
                     className={`action-dot ${item.status?.toUpperCase() === 'ARQUIVADO' ? 'success' : 'warning'}`}
                     onClick={() => handleToggleArchive(item)}
@@ -1580,7 +1580,7 @@ export const LotManagement: React.FC = () => {
                         >
                           <Eye size={14} />
                         </button>
-                        {can('bovinocultura', 'edit') && (
+                        {can('bovinocultura', 'write') && (
                           <button
                             className="action-icon-btn edit"
                             onClick={(e) => {
@@ -1593,7 +1593,7 @@ export const LotManagement: React.FC = () => {
                             <Edit3 size={14} />
                           </button>
                         )}
-                        {can('bovinocultura', 'edit') && (
+                        {can('bovinocultura', 'write') && (
                           <button
                             className={`action-icon-btn ${l.status?.toUpperCase() === 'ARQUIVADO' ? 'success' : 'warning'}`}
                             onClick={(e) => {
@@ -1818,7 +1818,7 @@ export const LotManagement: React.FC = () => {
         lote={lotToView}
         tenantId={activeTenantId}
         onVerAnimais={handleViewAnimals}
-        onFinalizar={can('bovinocultura', 'edit') ? handleFinalize : undefined}
+        onFinalizar={can('bovinocultura', 'write') ? handleFinalize : undefined}
       />
 
       <AnimalListModal
