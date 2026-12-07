@@ -118,6 +118,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
       supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
     )
       .eq('status', 'ativo')
+      .is('deleted_at', null)
       .eq('tipo', 'Tanque');
     if (lData) {
       setLocations(lData);

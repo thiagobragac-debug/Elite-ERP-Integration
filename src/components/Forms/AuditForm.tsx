@@ -72,6 +72,7 @@ export const AuditForm: React.FC<AuditFormProps> = ({
       .from('depositos')
       .select('id, nome')
       .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
       .neq('status', 'inativo');
     query = applyFarmFilter(query);
     const { data } = await query;

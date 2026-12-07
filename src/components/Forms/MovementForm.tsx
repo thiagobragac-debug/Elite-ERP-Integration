@@ -156,6 +156,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       .from('depositos')
       .select('id, nome')
       .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
       .neq('status', 'inativo');
     query = applyFarmFilter(query);
     const { data, error } = await query;

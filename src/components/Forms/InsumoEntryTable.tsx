@@ -128,6 +128,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       .from('depositos')
       .select(companyId ? 'id, nome, fazendas!inner(unidade_id)' : 'id, nome')
       .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
       .eq('status', 'ativo');
 
     if (companyId) {
