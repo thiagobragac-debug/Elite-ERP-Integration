@@ -660,19 +660,25 @@ export const InventoryManagement: React.FC = () => {
       color: '#f59e0b',
       progress: dashboardData && totalCount > 0 ? (Number(dashboardData.itens_maturidade) / totalCount) * 100 : 0,
       trend: undefined,
-      change: 'Risco de Vencimento',
+      change:
+        dashboardData && Number(dashboardData.itens_vencidos) > 0
+          ? `${dashboardData.itens_vencidos} com lote vencido`
+          : 'Lotes que vencem em 30 dias',
       periodLabel: 'Monitoramento Lote',
       sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
     {
       label: 'Giro de Estoque',
-      value: '---',
+      value:
+        dashboardData && dashboardData.giro_anual !== undefined
+          ? `${Number(dashboardData.giro_anual).toFixed(1)}x`
+          : '---',
       icon: Zap,
       color: '#3b82f6',
-      progress: 0,
+      progress: dashboardData ? Math.min(100, Number(dashboardData.giro_anual || 0) * 10) : 0,
       trend: 'up' as const,
-      change: 'Calculado no Dashboard',
-      periodLabel: 'Média Mensal',
+      change: 'Consumo 90d projetado no ano',
+      periodLabel: 'Giro anual',
       sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
   ];

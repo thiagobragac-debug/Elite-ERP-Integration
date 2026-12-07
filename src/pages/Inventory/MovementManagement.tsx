@@ -78,6 +78,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
@@ -473,7 +474,7 @@ export const MovementManagement: React.FC = () => {
     });
 
     const exportData = filteredData.map((item) => ({
-      Data: item.data_movimentacao ? new Date(item.data_movimentacao).toLocaleDateString() : 'N/A',
+      Data: formatDateBR(item.data_movimentacao, 'N/A'),
       Produto: item.produtos?.nome || 'Item Excluído',
       Tipo:
         item.tipo === 'ENTRADA' || item.tipo === 'in'
@@ -577,7 +578,7 @@ export const MovementManagement: React.FC = () => {
             <span
               className={`flex items-center gap-1 text-[10px] font-bold ${new Date(item.data_validade) < new Date() ? 'text-red-500' : 'text-amber-500'}`}
             >
-              <Calendar size={10} /> Val: {new Date(item.data_validade).toLocaleDateString()}
+              <Calendar size={10} /> Val: {formatDateBR(item.data_validade)}
             </span>
           ) : (
             <span style={{ fontSize: '9px', fontWeight: 700, color: '#94a3b8' }}>Sem Validade</span>
@@ -664,7 +665,7 @@ export const MovementManagement: React.FC = () => {
             }}
           >
             <Calendar size={12} />{' '}
-            {item.data_movimentacao ? new Date(item.data_movimentacao).toLocaleDateString() : 'N/A'}
+            {formatDateBR(item.data_movimentacao, 'N/A')}
           </span>
           <span
             style={{

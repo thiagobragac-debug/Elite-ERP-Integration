@@ -13,6 +13,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
+import { formatDateBR } from '../../utils/date';
 
 interface AuditExecutionModalProps {
   isOpen: boolean;
@@ -382,9 +383,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                         {item.lote}
                       </div>
                       <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                        {item.data_validade
-                          ? new Date(item.data_validade).toLocaleDateString()
-                          : 'Sem Validade'}
+                        {formatDateBR(item.data_validade, 'Sem Validade')}
                       </div>
                     </td>
                     <td

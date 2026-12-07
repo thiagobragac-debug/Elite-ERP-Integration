@@ -68,6 +68,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import toast from 'react-hot-toast';
 import { EmptyState } from '../../components/Feedback/EmptyState';
+import { formatDateBR } from '../../utils/date';
 
 export const InventoryDashboard: React.FC = () => {
   const {
@@ -95,7 +96,11 @@ export const InventoryDashboard: React.FC = () => {
   });
 
   // Query 1: Dashboard Stats (Replaces valuation for KPIs)
-  const { data: dashboardData, isLoading: dashboardStatsLoading } = useQuery({
+  const {
+    data: dashboardData,
+    isLoading: dashboardStatsLoading,
+    refetch: refetchDashboardStats,
+  } = useQuery({
     queryKey: ['inventory_dashboard_stats', activeTenantId, activeFarmId, isGlobalMode, selectedWarehouse],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_inventory_dashboard_stats', {
@@ -178,6 +183,21 @@ export const InventoryDashboard: React.FC = () => {
     enabled: isReady,
   });
 
+  // A valoração é calculada em tempo real (saldo × custo médio por depósito); o botão
+  // recarrega o painel e informa o valor atual em vez de um aviso fictício.
+  const handleValoracao = async () => {
+    const { data, error } = await refetchDashboardStats();
+    if (error || !data) {
+      toast.error('Não foi possível recalcular a valoração agora.');
+      return;
+    }
+    const d: any = Array.isArray(data) ? data[0] : data;
+    const valor = Number(d?.capital_imobilizado || 0);
+    toast.success(
+      `Valoração atualizada: R$ ${valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    );
+  };
+
   const loading = dashboardStatsLoading || movementsLoading || abcLoading || coverageLoading || criticalLoading;
 
   const stats = useMemo(() => {
@@ -186,7 +206,8 @@ export const InventoryDashboard: React.FC = () => {
     const totalValue = data.capital_imobilizado || 0;
     const criticalCount = data.itens_ruptura || 0;
     const maturityCount = data.itens_maturidade || 0;
-    const turnover = 0; // Requires specific Turnover KPI in DB
+    const expiredCount = data.itens_vencidos || 0;
+    const turnover = Number(data.giro_anual || 0);
 
     return [
       {
@@ -216,7 +237,7 @@ export const InventoryDashboard: React.FC = () => {
         color: '#f59e0b',
         progress: maturityCount > 0 ? 100 : 0,
         trend: maturityCount > 0 ? ('up' as const) : ('none' as const),
-        change: 'Risco de Perda',
+        change: expiredCount > 0 ? `${expiredCount} com lote vencido` : 'Lotes que vencem em 30 dias',
         sparkline: [],
       },
       {
@@ -224,9 +245,9 @@ export const InventoryDashboard: React.FC = () => {
         value: turnover > 0 ? `${turnover.toFixed(1)}x` : '0.0x',
         icon: Zap,
         color: '#3b82f6',
-        progress: 0,
+        progress: Math.min(100, turnover * 10),
         trend: turnover > 1.0 ? ('up' as const) : ('none' as const),
-        change: 'Eficiência Logística',
+        change: 'Consumo 90d projetado no ano',
         sparkline: [],
       },
     ];
@@ -272,7 +293,7 @@ export const InventoryDashboard: React.FC = () => {
               ))}
             </select>
           )}
-          <button className="primary-btn" onClick={() => toast.success("Processo de valoração iniciado em background. Você será notificado ao finalizar.")}>
+          <button className="primary-btn" onClick={handleValoracao}>
             <Calculator size={18} />
             VALORAÇÃO TOTAL
           </button>
@@ -430,7 +451,7 @@ export const InventoryDashboard: React.FC = () => {
                   <div className="act-meta-row">
                     <span>{act.subtitle}</span>
                     <span>•</span>
-                    <span>{new Date(act.date).toLocaleDateString()}</span>
+                    <span>{formatDateBR(act.date)}</span>
                   </div>
                 </div>
               </div>

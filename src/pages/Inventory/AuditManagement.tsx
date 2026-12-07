@@ -85,6 +85,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR } from '../../utils/date';
 
 export const AuditManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -320,7 +321,7 @@ export const AuditManagement: React.FC = () => {
     });
 
     const exportData = filteredData.map((item) => ({
-      Data: item.data ? new Date(item.data).toLocaleDateString() : 'N/A',
+      Data: formatDateBR(item.data, 'N/A'),
       Titulo: item.titulo,
       Responsavel: item.responsavel || 'N/A',
       Categoria: item.categoria || 'Geral',
@@ -459,7 +460,7 @@ export const AuditManagement: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>{item.data ? new Date(item.data).toLocaleDateString() : 'N/A'}</span>
+          <span>{formatDateBR(item.data, 'N/A')}</span>
         </div>
       ),
       align: 'center' as const,
