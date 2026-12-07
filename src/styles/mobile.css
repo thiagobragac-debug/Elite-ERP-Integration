@@ -364,5 +364,49 @@
     white-space: nowrap;
     padding: 8px 12px !important;
   }
+
+  /* ---- Painel SaaS (/saas/*): colunas fixas empilham, linhas de filtro quebram ---- */
+  .saas-panel-main-content [style*='grid-template-columns: 1fr 240px'],
+  .saas-panel-main-content [style*='grid-template-columns: 1fr 280px'],
+  .saas-panel-main-content [style*='grid-template-columns: 240px 1fr 340px'],
+  .saas-panel-main-content [style*='grid-template-columns: 1fr 1fr'],
+  .saas-panel-main-content .health-grid.health-grid--two-cols,
+  .saas-panel-main-content .health-grid-premium,
+  .saas-panel-main-content .resource-quotas-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .saas-panel-main-content .health-grid:not(.health-grid--two-cols) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Pré-visualizações fixas (sticky) deixam de flutuar quando a coluna empilha */
+  .saas-panel-main-content [style*='position: sticky'] {
+    position: static !important;
+  }
+
+  .saas-panel-main-content div[style*='display: flex'][style*='align-items: center'] {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .saas-panel-main-content div[style*='flex: 1 1 0%'][style*='display: flex'] {
+    flex: 1 1 100% !important;
+  }
+
+  .saas-panel-main-content .tauze-filter-group {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .saas-panel-main-content .node-item-premium {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .saas-panel-main-content .node-badge-and-actions {
+    flex-wrap: wrap;
+    min-width: 0;
+  }
 }
 
