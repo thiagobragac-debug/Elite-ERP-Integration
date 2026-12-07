@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { ConfinementManagement } from './ConfinementManagement';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
+import { ConfirmProvider } from '../../contexts/ConfirmContext';
 
 const mockConfirm = vi.fn().mockResolvedValue(true);
 vi.mock('../../contexts/ConfirmContext', () => ({
@@ -27,6 +28,40 @@ vi.mock('../../hooks/usePermissions', () => ({
     hasRole: () => true,
   }),
 }));
+
+vi.mock('../../contexts/TenantContext', () => {
+  const farm = { id: 'farm-1', name: 'Fazenda 01' };
+  const core = {
+    tenant: { id: 'tenant-1' },
+    activeTenantId: 'tenant-1',
+    loading: false,
+    isTrialExpired: false,
+    trialDaysLeft: null,
+  };
+  const farmCtx = {
+    activeFarm: farm,
+    activeFarmId: 'farm-1',
+    activeTenantId: 'tenant-1',
+    farms: [farm],
+    activeCompany: null,
+    companies: [],
+    isGlobalMode: false,
+    setActiveFarm: () => {},
+    setActiveCompany: () => {},
+    setGlobalMode: () => {},
+  };
+  const profile = {
+    userProfile: { id: 'u1', role: 'ADMIN' },
+    refreshProfile: async () => {},
+    refreshData: async () => {},
+  };
+  return {
+    useTenant: () => ({ ...core, ...farmCtx, ...profile }),
+    useTenantCore: () => core,
+    useTenantFarm: () => farmCtx,
+    useTenantProfile: () => profile,
+  };
+});
 
 const mockRefresh = vi.fn();
 vi.mock('../../hooks/useReportData', () => ({
