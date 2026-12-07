@@ -619,17 +619,20 @@ export function useUserManagementState() {
       full_name: data.name,
       email: data.email,
       tenant_id: activeFarm.tenantId,
-      perfil_id: data.profile_id,
-      status: data.status || 'active',
+      perfil_id: data.profile_id || null,
+      // `status` não é coluna de profiles (vem da view); o bloqueio é feito pelo RPC admin_set_user_ban.
       role: 'USER',
       fazendas_permitidas: data.fazendas_permitidas || [],
       cargo_id: data.cargo_id || null,
     };
 
     if (selectedUser) {
+      // Na edição não se regrava role/tenant_id: antes toda edição rebaixava o usuário a 'USER'
+      // (inclusive administradores) e o servidor agora barra mudar papel/tenant.
+      const { role: _role, tenant_id: _tenantId, ...updatePayload } = payload;
       const { error } = await supabase
         .from('profiles')
-        .update(payload)
+        .update(updatePayload)
         .eq('id', selectedUser.id)
         .eq('tenant_id', activeTenantId);
       if (!error) {
