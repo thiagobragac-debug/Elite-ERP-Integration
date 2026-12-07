@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-hot-toast';
 import {
   Plus,
@@ -70,6 +70,16 @@ export default function RomaneioManagement() {
 
   const [searchTerm, setSearchTerm] = usePersistentState('RomaneioManagement_searchTerm', '');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  // ?lote=<id> (vindo do check-out do confinamento): abre o embarque com o lote pré-selecionado.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const preselectLoteId = searchParams.get('lote');
+  const podeEmbarcar = can('bovinocultura', 'write');
+  useEffect(() => {
+    if (preselectLoteId && podeEmbarcar) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsModalOpen(true);
+    }
+  }, [preselectLoteId, podeEmbarcar]);
   const [editingRomaneio, setEditingRomaneio] = useState<any>(null);
   const [activeTab, setActiveTab] = usePersistentState<
     'TODOS' | 'Concluído' | 'Em Trânsito' | 'Pendente'
@@ -966,14 +976,21 @@ export default function RomaneioManagement() {
       <RomaneioEmbarqueModal
         isOpen={isModalOpen}
         initialData={editingRomaneio}
+        preselectLoteId={preselectLoteId}
         onClose={() => {
           setIsModalOpen(false);
           setEditingRomaneio(null);
+          if (preselectLoteId) {
+            setSearchParams({}, { replace: true });
+          }
         }}
         onGerarNF={() => {
           // O próprio modal já exibe o toast de sucesso; aqui só fecha e atualiza.
           setIsModalOpen(false);
           setEditingRomaneio(null);
+          if (preselectLoteId) {
+            setSearchParams({}, { replace: true });
+          }
           queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
         }}
       />

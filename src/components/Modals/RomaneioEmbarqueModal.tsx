@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
@@ -89,6 +89,8 @@ interface RomaneioEmbarqueModalProps {
   onClose: () => void;
   onGerarNF: (romaneioData: any) => void;
   initialData?: any;
+  /** Abre o embarque com os animais ATIVOS (fora de carência) deste lote já selecionados. */
+  preselectLoteId?: string | null;
 }
 
 const getTodayStr = () => {
@@ -242,6 +244,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   onClose,
   onGerarNF,
   initialData,
+  preselectLoteId,
 }) => {
   const { activeFarmId, activeTenantId } = useFarmFilter();
   const { can } = usePermissions();
@@ -684,6 +687,41 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   const handleAddAnimal = (animal: Animal) => {
     setAnimaisSelecionados((prev) => [...prev, animal]);
   };
+
+  // ── Pré-seleção por lote (vindo do check-out do confinamento) ───────────────
+  // Roda uma vez por abertura, quando a lista de animais termina de carregar.
+  const preselecionadoRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isOpen) {
+      preselecionadoRef.current = null;
+      return;
+    }
+    if (
+      isEdit ||
+      !preselectLoteId ||
+      !activeFarmId ||
+      loadingAnimais ||
+      preselecionadoRef.current === preselectLoteId
+    ) {
+      return;
+    }
+    preselecionadoRef.current = preselectLoteId;
+    const doLote = realAnimais.filter((a) => a.lote_id === preselectLoteId);
+    const validos = doLote.filter((a) => !a.em_carencia);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setFiltroLoteId(preselectLoteId);
+    setAnimaisSelecionados(validos);
+    if (doLote.length === 0) {
+      toast('Nenhum animal ativo neste lote na fazenda selecionada.', { icon: 'ℹ️' });
+    } else if (validos.length < doLote.length) {
+      toast(
+        `${validos.length} animal(is) do lote pré-selecionado(s); ${doLote.length - validos.length} em carência de abate ficaram de fora.`,
+        { icon: '⚠️' }
+      );
+    } else {
+      toast.success(`${validos.length} animal(is) do lote pré-selecionado(s).`);
+    }
+  }, [isOpen, isEdit, preselectLoteId, activeFarmId, loadingAnimais, realAnimais]);
 
   const handleRemoveAnimal = (id: string) => {
     setAnimaisSelecionados((prev) => prev.filter((a) => a.id !== id));

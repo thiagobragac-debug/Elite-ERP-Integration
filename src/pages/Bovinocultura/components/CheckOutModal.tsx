@@ -57,6 +57,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const [gta, setGta] = useState('');
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
+  // Lote do curral encerrado (o curral sai da lista ativa após o check-out).
+  const [loteEncerradoId, setLoteEncerradoId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -88,6 +90,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
     submittingRef.current = true;
     setLoading(true);
     try {
+      setLoteEncerradoId(selectedPen?.lote_id ?? null);
       if (destination === 'ABATE' && selectedPen?.lote_id && onVerificarCarencia) {
         const c = await onVerificarCarencia(selectedPen.lote_id, checkOutDate);
         if (c.bloqueados > 0) {
@@ -960,7 +963,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                       className="primary-btn"
                       onClick={() => {
                         onClose();
-                        navigate('/bovinocultura/romaneios');
+                        navigate(
+                          loteEncerradoId
+                            ? `/bovinocultura/romaneios?lote=${loteEncerradoId}`
+                            : '/bovinocultura/romaneios'
+                        );
                       }}
                     >
                       Ir para Embarques & Romaneios
