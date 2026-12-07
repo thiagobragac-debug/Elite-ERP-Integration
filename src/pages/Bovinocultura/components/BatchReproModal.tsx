@@ -15,13 +15,16 @@ import {
   Check,
   Baby,
   Syringe,
-  ClipboardList
+  ClipboardList,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
-import { AsyncSearchableSelect, type Option } from '../../../components/Forms/AsyncSearchableSelect';
+import {
+  AsyncSearchableSelect,
+  type Option,
+} from '../../../components/Forms/AsyncSearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
 import toast from 'react-hot-toast';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
@@ -55,8 +58,12 @@ function loteAceitaFemeas(sexoPermitido?: string | null): boolean {
  * bezerro ao pé é exatamente a que se insemina na estação seguinte.
  */
 function motivoInelegivel(animal: any, tipo: string): string | null {
-  if (tipo !== 'IATF' && tipo !== 'Monta') {return null;}
-  if (animal.fase_atual === 'Prenha') {return 'Prenha';}
+  if (tipo !== 'IATF' && tipo !== 'Monta') {
+    return null;
+  }
+  if (animal.fase_atual === 'Prenha') {
+    return 'Prenha';
+  }
   if (animal.diasPosParto != null && animal.diasPosParto < ESPERA_POS_PARTO_DIAS) {
     return `Parto há ${animal.diasPosParto} d (< ${ESPERA_POS_PARTO_DIAS})`;
   }
@@ -74,8 +81,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLotId, setSelectedLotId] = useState('');
   const [eventType, setEventType] = useState('IATF');
-  const [eventDate, setEventDate] = useState(() =>
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
+  const [eventDate, setEventDate] = useState(
+    () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
   );
 
   // Mutantes
@@ -89,28 +96,18 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const [step, setStep] = useState(1);
   const [lotAnimalCount, setLotAnimalCount] = useState(0);
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchLots();
-      setStep(1);
-      setSelectedLotId('');
-    }
-  }, [isOpen]);
-
   const fetchLots = async () => {
     // Buscar todos os lotes da fazenda e filtrar no frontend para evitar problemas com nulos no Supabase
     const { data } = await applyFarmFilter(
-      supabase
-        .from('lotes')
-        .select('id, nome, sexo_permitido, status')
+      supabase.from('lotes').select('id, nome, sexo_permitido, status')
     );
-      
+
     if (data) {
       // sexo_permitido é gravado como FEMEA/MACHO/MISTO (sem acento, caixa alta);
       // a lista antiga comparava 'Fêmea' e excluía todo lote de fêmeas.
-      const activeLots = data.filter((lot: { status?: string | null; sexo_permitido?: string | null }) =>
-        (lot.status === 'ATIVO' || !lot.status) && 
-        loteAceitaFemeas(lot.sexo_permitido)
+      const activeLots = data.filter(
+        (lot: { status?: string | null; sexo_permitido?: string | null }) =>
+          (lot.status === 'ATIVO' || !lot.status) && loteAceitaFemeas(lot.sexo_permitido)
       );
       setLots(activeLots);
     }
@@ -118,8 +115,20 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
   const [lotAnimals, setLotAnimals] = useState<any[]>([]);
 
+  useEffect(() => {
+    if (isOpen) {
+      queueMicrotask(() => {
+        fetchLots();
+        setStep(1);
+        setSelectedLotId('');
+      });
+    }
+  }, [isOpen]);
+
   const loadProtocolos = async (inputValue: string): Promise<Option[]> => {
-    if (!tenantId) {return [];}
+    if (!tenantId) {
+      return [];
+    }
     let q = supabase
       .from('protocolos_reprodutivos')
       .select('id, nome')
@@ -127,7 +136,9 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       .eq('status', 'ativo')
       .order('nome')
       .limit(20);
-    if (inputValue) {q = q.ilike('nome', `%${inputValue}%`);}
+    if (inputValue) {
+      q = q.ilike('nome', `%${inputValue}%`);
+    }
     const { data } = await q;
     return (data || []).map((p) => ({ value: p.nome, label: p.nome }));
   };
@@ -154,10 +165,15 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           .eq('tenant_id', tenantId)
           .eq('tipo_evento', 'Parto')
           .is('deleted_at', null)
-          .in('animal_id', data.map((a) => a.id))
+          .in(
+            'animal_id',
+            data.map((a) => a.id)
+          )
           .order('data_evento', { ascending: false });
         for (const p of partos || []) {
-          if (!ultimoParto.has(p.animal_id)) {ultimoParto.set(p.animal_id, p.data_evento);}
+          if (!ultimoParto.has(p.animal_id)) {
+            ultimoParto.set(p.animal_id, p.data_evento);
+          }
         }
       }
       const base = data.map((animal) => {
@@ -166,7 +182,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           ...animal,
           diasPosParto: dp
             ? Math.round(
-                (new Date(`${getTodayStr()}T12:00:00`).getTime() - new Date(`${dp}T12:00:00`).getTime()) /
+                (new Date(`${getTodayStr()}T12:00:00`).getTime() -
+                  new Date(`${dp}T12:00:00`).getTime()) /
                   86400000
               )
             : null,
@@ -175,32 +192,34 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           condicao_parto: 'Normal',
         };
       });
-      setLotAnimals(
-        base.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) }))
-      );
+      setLotAnimals(base.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) })));
     }
   };
 
   // Elegibilidade depende do TIPO de manejo, que o usuário escolhe na etapa 2 —
   // por isso é recalculada quando o tipo muda (antes ficava fixa pelo valor
   // padrão "IATF" no momento de escolher o lote).
-  useEffect(() => {
+  const [prevEventType, setPrevEventType] = useState(eventType);
+  if (prevEventType !== eventType) {
+    setPrevEventType(eventType);
     setLotAnimals((prev) =>
-      prev.length === 0 ? prev : prev.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) }))
+      prev.length === 0
+        ? prev
+        : prev.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) }))
     );
-  }, [eventType]);
+  }
 
   const handleSubmit = async () => {
     if (!selectedLotId) {
       return;
     }
-    
-    const selectedAnimals = lotAnimals.filter(a => a.selected);
+
+    const selectedAnimals = lotAnimals.filter((a) => a.selected);
     if (selectedAnimals.length === 0) {
       toast.error('Nenhuma matriz selecionada para o lote.');
       return;
     }
-    
+
     if (eventDate > getTodayStr()) {
       toast.error('Não é possível lançar em lote um evento com data futura.');
       return;
@@ -275,11 +294,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   };
 
   const batchStats = useMemo(() => {
-    let summary = '';
+    let summary: string;
     let predictedDate = '';
     const lotName = lots.find((l) => l.id === selectedLotId)?.nome || 'Lote';
 
-    const selectedCount = lotAnimals.filter(a => a.selected).length;
+    const selectedCount = lotAnimals.filter((a) => a.selected).length;
 
     if (eventType === 'IATF') {
       summary = `Você está prestes a aplicar IATF${protocolo ? ` (${protocolo})` : ''} em ${selectedCount} matrizes selecionadas do ${lotName}${touro ? ` usando sêmen ${touro}` : ''}.`;
@@ -294,15 +313,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     }
 
     return { summary, predictedDate };
-  }, [
-    eventType,
-    eventDate,
-    protocolo,
-    touro,
-    inseminador,
-    lots,
-    lotAnimals,
-  ]);
+  }, [eventType, eventDate, protocolo, touro, inseminador, lots, lotAnimals]);
 
   return (
     <SidePanel
@@ -324,9 +335,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       icon={ClipboardCheck}
       submitLabel={
         step === 1
-          ? selectedLotId ? `Configurar para ${lotAnimalCount} Animais` : 'Selecione um lote'
+          ? selectedLotId
+            ? `Configurar para ${lotAnimalCount} Animais`
+            : 'Selecione um lote'
           : step === 2
-            ? `Lançar para ${lotAnimals.filter(a => a.selected).length} matrizes selecionadas`
+            ? `Lançar para ${lotAnimals.filter((a) => a.selected).length} matrizes selecionadas`
             : 'Concluir e Fechar'
       }
       hideSubmit={step === 1 && !selectedLotId}
@@ -341,8 +354,13 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 flex: 1,
                 height: '4px',
                 borderRadius: '2px',
-                background: s === step ? 'hsl(var(--brand))' : s < step ? 'hsl(var(--brand)/0.4)' : 'hsl(var(--border))',
-                transition: 'all 0.3s'
+                background:
+                  s === step
+                    ? 'hsl(var(--brand))'
+                    : s < step
+                      ? 'hsl(var(--brand)/0.4)'
+                      : 'hsl(var(--border))',
+                transition: 'all 0.3s',
               }}
             />
           ))}
@@ -405,29 +423,29 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                           {!isEligible ? 'LOTE DE MACHOS (INELEGÍVEL)' : 'LOTE DE MATRIZES'}
                         </div>
                       </div>
-                    <div
-                      style={{
-                        width: '18px',
-                        height: '18px',
-                        borderRadius: '50%',
-                        border: '2px solid hsl(var(--border))',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
-                    >
-                      {selectedLotId === lot.id && (
-                        <div
-                          style={{
-                            width: '8px',
-                            height: '8px',
-                            borderRadius: '50%',
-                            background: 'hsl(var(--brand))',
-                          }}
-                        />
-                      )}
-                    </div>
-                  </button>
+                      <div
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '50%',
+                          border: '2px solid hsl(var(--border))',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {selectedLotId === lot.id && (
+                          <div
+                            style={{
+                              width: '8px',
+                              height: '8px',
+                              borderRadius: '50%',
+                              background: 'hsl(var(--brand))',
+                            }}
+                          />
+                        )}
+                      </div>
+                    </button>
                   );
                 })}
               </div>
@@ -523,7 +541,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     )}
                     <div className="tauze-field-group">
                       <label className="tauze-label">
-                        <Hash size={14} /> {eventType === 'IATF' ? 'Partida de Sêmen / Touro' : 'Touro (reprodutor)'}
+                        <Hash size={14} />{' '}
+                        {eventType === 'IATF' ? 'Partida de Sêmen / Touro' : 'Touro (reprodutor)'}
                       </label>
                       <input
                         className="tauze-input"
@@ -580,29 +599,47 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 {/* TABELA DE CHECKLIST INDIVIDUAL */}
                 {lotAnimals.length > 0 && (
                   <div style={{ gridColumn: 'span 2', marginTop: '16px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        marginBottom: '12px',
+                      }}
+                    >
                       <label className="tauze-label">
-                        <Target size={14} /> Lista de Matrizes ({lotAnimals.filter(a => a.selected).length} de {lotAnimals.length} selecionadas)
+                        <Target size={14} /> Lista de Matrizes (
+                        {lotAnimals.filter((a) => a.selected).length} de {lotAnimals.length}{' '}
+                        selecionadas)
                       </label>
-                      <button 
+                      <button
                         type="button"
                         onClick={() => {
-                          const allSelected = lotAnimals.every(a => a.selected);
-                          setLotAnimals(lotAnimals.map(a => ({ ...a, selected: !allSelected })));
+                          const allSelected = lotAnimals.every((a) => a.selected);
+                          setLotAnimals(lotAnimals.map((a) => ({ ...a, selected: !allSelected })));
                         }}
                         style={{
-                          background: 'none', border: 'none', color: 'hsl(var(--primary))', fontSize: '13px', fontWeight: 600, cursor: 'pointer'
+                          background: 'none',
+                          border: 'none',
+                          color: 'hsl(var(--primary))',
+                          fontSize: '13px',
+                          fontWeight: 600,
+                          cursor: 'pointer',
                         }}
                       >
-                        {lotAnimals.every(a => a.selected) ? 'Desmarcar Todas' : 'Selecionar Todas'}
+                        {lotAnimals.every((a) => a.selected)
+                          ? 'Desmarcar Todas'
+                          : 'Selecionar Todas'}
                       </button>
                     </div>
-                    
-                    <div style={{ 
-                      maxHeight: '300px', 
-                      overflowY: 'auto', 
-                      borderRadius: '8px',
-                    }}>
+
+                    <div
+                      style={{
+                        maxHeight: '300px',
+                        overflowY: 'auto',
+                        borderRadius: '8px',
+                      }}
+                    >
                       <ModernTable
                         data={lotAnimals}
                         hideHeader={false}
@@ -612,10 +649,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                             header: '',
                             width: '40px',
                             accessor: (item: any) => {
-                              const idx = lotAnimals.findIndex(a => a.id === item.id);
+                              const idx = lotAnimals.findIndex((a) => a.id === item.id);
                               return (
-                                <input 
-                                  type="checkbox" 
+                                <input
+                                  type="checkbox"
                                   checked={item.selected}
                                   onChange={(e) => {
                                     const newAnimals = [...lotAnimals];
@@ -624,89 +661,115 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                   }}
                                   style={{ cursor: 'pointer' }}
                                 />
-                              )
-                            }
+                              );
+                            },
                           },
                           {
                             header: 'Animal',
                             accessor: (item: any) => (
-                              <span style={{ fontWeight: 600 }}>{item.brinco} <span style={{fontWeight: 400, color: 'hsl(var(--text-muted))'}}>({item.categoria || '-'})</span>{motivoInelegivel(item, eventType) && (<span style={{ marginLeft: 8, fontSize: 10, fontWeight: 800, color: '#b45309', background: '#fef3c7', borderRadius: 6, padding: '2px 6px' }}>{motivoInelegivel(item, eventType)}</span>)}</span>
-                            )
+                              <span style={{ fontWeight: 600 }}>
+                                {item.brinco}{' '}
+                                <span style={{ fontWeight: 400, color: 'hsl(var(--text-muted))' }}>
+                                  ({item.categoria || '-'})
+                                </span>
+                                {motivoInelegivel(item, eventType) && (
+                                  <span
+                                    style={{
+                                      marginLeft: 8,
+                                      fontSize: 10,
+                                      fontWeight: 800,
+                                      color: '#b45309',
+                                      background: '#fef3c7',
+                                      borderRadius: 6,
+                                      padding: '2px 6px',
+                                    }}
+                                  >
+                                    {motivoInelegivel(item, eventType)}
+                                  </span>
+                                )}
+                              </span>
+                            ),
                           },
-                          ...(eventType === 'Palpação' ? [
-                            {
-                              header: 'Resultado',
-                              width: '130px',
-                              accessor: (item: any) => {
-                                const idx = lotAnimals.findIndex(a => a.id === item.id);
-                                return (
-                                  <select 
-                                    className="tauze-input"
-                                    style={{ padding: '4px', height: '30px', fontSize: '12px' }}
-                                    value={item.diagnostico}
-                                    disabled={!item.selected}
-                                    onChange={(e) => {
-                                      const newAnimals = [...lotAnimals];
-                                      newAnimals[idx].diagnostico = e.target.value;
-                                      setLotAnimals(newAnimals);
-                                    }}
-                                  >
-                                    <option value="Prenha">Prenha</option>
-                                    <option value="Vazia">Vazia</option>
-                                    <option value="Duvidosa">Duvidosa (re-toque)</option>
-                                  </select>
-                                )
-                              }
-                            },
-                            {
-                              header: 'Gestação',
-                              width: '100px',
-                              accessor: (item: any) => {
-                                const idx = lotAnimals.findIndex(a => a.id === item.id);
-                                return (
-                                  <input 
-                                    type="number"
-                                    className="tauze-input"
-                                    style={{ padding: '4px', height: '30px', fontSize: '12px' }}
-                                    placeholder="Dias"
-                                    disabled={item.diagnostico !== 'Prenha' || !item.selected}
-                                    value={item.diagnostico === 'Prenha' ? item.dias_gestacao : ''}
-                                    onChange={(e) => {
-                                      const newAnimals = [...lotAnimals];
-                                      newAnimals[idx].dias_gestacao = e.target.value;
-                                      setLotAnimals(newAnimals);
-                                    }}
-                                  />
-                                )
-                              }
-                            }
-                          ] : []),
-                          ...(eventType === 'Parto' ? [
-                            {
-                              header: 'Condição do Parto',
-                              width: '160px',
-                              accessor: (item: any) => {
-                                const idx = lotAnimals.findIndex(a => a.id === item.id);
-                                return (
-                                  <select 
-                                    className="tauze-input"
-                                    style={{ padding: '4px', height: '30px', fontSize: '12px' }}
-                                    value={item.condicao_parto}
-                                    disabled={!item.selected}
-                                    onChange={(e) => {
-                                      const newAnimals = [...lotAnimals];
-                                      newAnimals[idx].condicao_parto = e.target.value;
-                                      setLotAnimals(newAnimals);
-                                    }}
-                                  >
-                                    <option value="Normal">Normal</option>
-                                    <option value="Distocia">Distocia (Difícil)</option>
-                                    <option value="Aborto">Aborto</option>
-                                  </select>
-                                )
-                              }
-                            }
-                          ] : [])
+                          ...(eventType === 'Palpação'
+                            ? [
+                                {
+                                  header: 'Resultado',
+                                  width: '130px',
+                                  accessor: (item: any) => {
+                                    const idx = lotAnimals.findIndex((a) => a.id === item.id);
+                                    return (
+                                      <select
+                                        className="tauze-input"
+                                        style={{ padding: '4px', height: '30px', fontSize: '12px' }}
+                                        value={item.diagnostico}
+                                        disabled={!item.selected}
+                                        onChange={(e) => {
+                                          const newAnimals = [...lotAnimals];
+                                          newAnimals[idx].diagnostico = e.target.value;
+                                          setLotAnimals(newAnimals);
+                                        }}
+                                      >
+                                        <option value="Prenha">Prenha</option>
+                                        <option value="Vazia">Vazia</option>
+                                        <option value="Duvidosa">Duvidosa (re-toque)</option>
+                                      </select>
+                                    );
+                                  },
+                                },
+                                {
+                                  header: 'Gestação',
+                                  width: '100px',
+                                  accessor: (item: any) => {
+                                    const idx = lotAnimals.findIndex((a) => a.id === item.id);
+                                    return (
+                                      <input
+                                        type="number"
+                                        className="tauze-input"
+                                        style={{ padding: '4px', height: '30px', fontSize: '12px' }}
+                                        placeholder="Dias"
+                                        disabled={item.diagnostico !== 'Prenha' || !item.selected}
+                                        value={
+                                          item.diagnostico === 'Prenha' ? item.dias_gestacao : ''
+                                        }
+                                        onChange={(e) => {
+                                          const newAnimals = [...lotAnimals];
+                                          newAnimals[idx].dias_gestacao = e.target.value;
+                                          setLotAnimals(newAnimals);
+                                        }}
+                                      />
+                                    );
+                                  },
+                                },
+                              ]
+                            : []),
+                          ...(eventType === 'Parto'
+                            ? [
+                                {
+                                  header: 'Condição do Parto',
+                                  width: '160px',
+                                  accessor: (item: any) => {
+                                    const idx = lotAnimals.findIndex((a) => a.id === item.id);
+                                    return (
+                                      <select
+                                        className="tauze-input"
+                                        style={{ padding: '4px', height: '30px', fontSize: '12px' }}
+                                        value={item.condicao_parto}
+                                        disabled={!item.selected}
+                                        onChange={(e) => {
+                                          const newAnimals = [...lotAnimals];
+                                          newAnimals[idx].condicao_parto = e.target.value;
+                                          setLotAnimals(newAnimals);
+                                        }}
+                                      >
+                                        <option value="Normal">Normal</option>
+                                        <option value="Distocia">Distocia (Difícil)</option>
+                                        <option value="Aborto">Aborto</option>
+                                      </select>
+                                    );
+                                  },
+                                },
+                              ]
+                            : []),
                         ]}
                       />
                     </div>

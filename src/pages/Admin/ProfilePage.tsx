@@ -21,6 +21,30 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 
+const buildLoginHistory = () => [
+  {
+    id: '1',
+    date: new Date().toISOString(),
+    event: 'Login via Chrome/Windows',
+    ip: '189.12.34.56',
+    status: 'Sucesso',
+  },
+  {
+    id: '2',
+    date: new Date(Date.now() - 86400000).toISOString(),
+    event: 'Login via Mobile App',
+    ip: '189.12.34.56',
+    status: 'Sucesso',
+  },
+  {
+    id: '3',
+    date: new Date(Date.now() - 172800000).toISOString(),
+    event: 'Alteração de Senha',
+    ip: '189.12.34.56',
+    status: 'Seguro',
+  },
+];
+
 export const ProfilePage: React.FC = () => {
   const { userProfile } = useTenant();
   const [activeSubTab, setActiveSubTab] = useState<'info' | 'pref' | 'security'>('info');
@@ -50,29 +74,7 @@ export const ProfilePage: React.FC = () => {
     }, 800);
   };
 
-  const loginHistory = [
-    {
-      id: '1',
-      date: new Date().toISOString(),
-      event: 'Login via Chrome/Windows',
-      ip: '189.12.34.56',
-      status: 'Sucesso',
-    },
-    {
-      id: '2',
-      date: new Date(Date.now() - 86400000).toISOString(),
-      event: 'Login via Mobile App',
-      ip: '189.12.34.56',
-      status: 'Sucesso',
-    },
-    {
-      id: '3',
-      date: new Date(Date.now() - 172800000).toISOString(),
-      event: 'Alteração de Senha',
-      ip: '189.12.34.56',
-      status: 'Seguro',
-    },
-  ];
+  const [loginHistory] = useState(buildLoginHistory);
 
   return (
     <div className="profile-page-container">

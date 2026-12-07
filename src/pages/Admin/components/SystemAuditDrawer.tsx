@@ -35,7 +35,7 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
 
   // Enriching logs with fake IP and payload data for the "Auditor" feel
   const enrichedLogs = auditLogsList.map((log, idx) => {
-    let fakePayload = '{}';
+    let fakePayload: string;
     let riskLevel = 'info';
     let origin = 'Web Dashboard';
     let ip = `192.168.1.${10 + idx}`;

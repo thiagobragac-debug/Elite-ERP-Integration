@@ -65,7 +65,7 @@ export const AdminIntelligenceHub: React.FC = () => {
   if (auditLogs && auditLogs.length > 0) {
     auditLogs.forEach((log: any) => {
       const h = new Date(log.created_at).getHours();
-      let bucket = 0;
+      let bucket: number;
       if (h >= 0 && h < 4) {
         bucket = 0;
       } else if (h >= 4 && h < 8) {

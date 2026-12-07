@@ -137,26 +137,25 @@ export const CompanyManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isCompanyModalOpen) return;
-    if (hasDraftForKey(`company_form_${activeTenantId}`)) setIsCompanyModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isCompanyModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`company_form_${activeTenantId}`)) {
+      setIsCompanyModalOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isFarmModalOpen) return;
-    if (hasDraftForKey(`farm_form_${activeTenantId}`)) setIsFarmModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTenantId]);
-
-  useEffect(() => {
-    const isReady = !!activeTenantId;
-    if (isReady) {
-      fetchData();
-    } else {
-      setLoading(false);
+    if (!activeTenantId || isFarmModalOpen) {
+      return;
     }
-  }, [activeTenantId, tenant, page]);
+    if (hasDraftForKey(`farm_form_${activeTenantId}`)) {
+      setIsFarmModalOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTenantId]);
 
   const fetchData = async () => {
     if (!activeTenantId) {
@@ -391,6 +390,17 @@ export const CompanyManagement: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    const isReady = !!activeTenantId;
+    queueMicrotask(() => {
+      if (isReady) {
+        fetchData();
+      } else {
+        setLoading(false);
+      }
+    });
+  }, [activeTenantId, tenant, page]);
+
   const handleAddCompany = async (formData: any) => {
     try {
       const payload = {
@@ -422,7 +432,11 @@ export const CompanyManagement: React.FC = () => {
       };
 
       if (editingItem) {
-        await supabase.from('unidades').update(payload).eq('id', editingItem.id).eq('tenant_id', activeTenantId);
+        await supabase
+          .from('unidades')
+          .update(payload)
+          .eq('id', editingItem.id)
+          .eq('tenant_id', activeTenantId);
       } else {
         await supabase.from('unidades').insert([{ ...payload, tenant_id: tenant!.id }]);
       }
@@ -449,7 +463,11 @@ export const CompanyManagement: React.FC = () => {
       };
 
       if (editingItem) {
-        await supabase.from('fazendas').update(payload).eq('id', editingItem.id).eq('tenant_id', activeTenantId);
+        await supabase
+          .from('fazendas')
+          .update(payload)
+          .eq('id', editingItem.id)
+          .eq('tenant_id', activeTenantId);
       } else {
         await supabase.from('fazendas').insert([{ ...payload, tenant_id: tenant!.id }]);
       }
@@ -487,7 +505,9 @@ export const CompanyManagement: React.FC = () => {
     try {
       await supabase
         .from(type === 'company' ? 'unidades' : 'fazendas')
-        .delete().eq('id', id).eq('tenant_id', activeTenantId);
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       fetchData();
     } catch (err) {
       console.error(err);
@@ -1044,7 +1064,9 @@ export const CompanyManagement: React.FC = () => {
                                   : {}
                               }
                               onClick={() => {
-                                if (!isSaasAdmin && isMatriz) return;
+                                if (!isSaasAdmin && isMatriz) {
+                                  return;
+                                }
                                 handleDelete('company', c.id);
                               }}
                               title={

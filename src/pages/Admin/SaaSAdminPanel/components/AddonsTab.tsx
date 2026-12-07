@@ -2,7 +2,19 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../../../lib/supabase';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
-import { Plus, Edit2, Trash2, LayoutGrid, Search, List as ListIcon, Filter, Globe, Star, DollarSign, Package } from 'lucide-react';
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  LayoutGrid,
+  Search,
+  List as ListIcon,
+  Filter,
+  Globe,
+  Star,
+  DollarSign,
+  Package,
+} from 'lucide-react';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
@@ -19,7 +31,7 @@ interface AddonsTabProps {
 export const AddonsTab: React.FC<AddonsTabProps> = ({
   showAdvancedFilters = false,
   setShowAdvancedFilters = () => {},
-  filterValues = {}
+  filterValues = {},
 }) => {
   const [addons, setAddons] = useState<any[]>([]);
   const [plans, setPlans] = useState<string[]>([]);
@@ -27,7 +39,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAddon, setEditingAddon] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'list'|'grid'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const [formData, setFormData] = useState<{
@@ -55,8 +67,13 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
   const fetchAddons = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase.from('saas_addons').select('*').order('created_at', { ascending: false });
-      if (error) throw error;
+      const { data, error } = await supabase
+        .from('saas_addons')
+        .select('*')
+        .order('created_at', { ascending: false });
+      if (error) {
+        throw error;
+      }
       setAddons(data || []);
     } catch (err: any) {
       toast.error('Erro ao buscar add-ons.');
@@ -69,40 +86,44 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
   const fetchPlans = async () => {
     try {
       const { data, error } = await supabase.from('saas_plans').select('name');
-      if (error) throw error;
-      
+      if (error) {
+        throw error;
+      }
+
       // Filtra planos de teste (Trial) e planos ilimitados/administrativos
       const filteredPlans = data
-        ?.map(p => p.name)
-        .filter(name => !name.toLowerCase().includes('trial') && !name.toLowerCase().includes('admin'));
-        
+        ?.map((p) => p.name)
+        .filter(
+          (name) => !name.toLowerCase().includes('trial') && !name.toLowerCase().includes('admin')
+        );
+
       setPlans(filteredPlans || []);
     } catch (err: any) {
       // Ignored empty catch to remove console.log
     }
   };
 
-  useEffect(() => {
-    fetchAddons();
-    fetchPlans();
-    
-    const handleOpen = () => handleOpenModal();
-    window.addEventListener('open-addon-modal', handleOpen);
-    return () => window.removeEventListener('open-addon-modal', handleOpen);
-  }, []);
-
   const handleOpenModal = (addon?: any) => {
     if (addon) {
       setEditingAddon(addon);
-      
+
       let initialType = addon.type;
       // Normalização de legados no banco de dados
-      if (initialType === 'Módulo') initialType = 'module';
-      if (initialType === 'Serviço/Consultoria') initialType = 'service';
-      if (initialType === 'Armazenamento') initialType = 'storage_gb';
+      if (initialType === 'Módulo') {
+        initialType = 'module';
+      }
+      if (initialType === 'Serviço/Consultoria') {
+        initialType = 'service';
+      }
+      if (initialType === 'Armazenamento') {
+        initialType = 'storage_gb';
+      }
       if (initialType === 'Recurso/Usuários') {
-        if (addon.metadata?.animals) initialType = 'animals';
-        else initialType = 'users';
+        if (addon.metadata?.animals) {
+          initialType = 'animals';
+        } else {
+          initialType = 'users';
+        }
       }
 
       let initialValue = '';
@@ -162,6 +183,17 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     setIsModalOpen(true);
   };
 
+  useEffect(() => {
+    queueMicrotask(() => {
+      fetchAddons();
+      fetchPlans();
+    });
+
+    const handleOpen = () => handleOpenModal();
+    window.addEventListener('open-addon-modal', handleOpen);
+    return () => window.removeEventListener('open-addon-modal', handleOpen);
+  }, []);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name || !formData.price || !formData.type) {
@@ -171,7 +203,12 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
 
     try {
       let metadata: any = {};
-      if ((formData.type === 'users' || formData.type === 'animals' || formData.type === 'storage_gb') && formData.addition_value) {
+      if (
+        (formData.type === 'users' ||
+          formData.type === 'animals' ||
+          formData.type === 'storage_gb') &&
+        formData.addition_value
+      ) {
         metadata = { [formData.type]: parseInt(formData.addition_value, 10) };
       } else if (formData.type === 'module' && formData.addition_value) {
         metadata = { module_id: formData.addition_value };
@@ -193,16 +230,23 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         type: formData.type,
         price: parseFloat(formData.price),
         billing_cycle: formData.billing_cycle,
-        metadata: metadata,
+        metadata,
       };
 
       if (editingAddon) {
-        const { error } = await supabase.from('saas_addons').update(payload).eq('id', editingAddon.id);
-        if (error) throw error;
+        const { error } = await supabase
+          .from('saas_addons')
+          .update(payload)
+          .eq('id', editingAddon.id);
+        if (error) {
+          throw error;
+        }
         toast.success('Módulo extra atualizado com sucesso!');
       } else {
         const { error } = await supabase.from('saas_addons').insert([payload]);
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
         toast.success('Módulo extra criado com sucesso!');
       }
       setIsModalOpen(false);
@@ -217,7 +261,10 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     if (pendingDeleteId === id) {
       // Segunda clicada — confirma e executa
       setPendingDeleteId(null);
-      supabase.from('saas_addons').delete().eq('id', id)
+      supabase
+        .from('saas_addons')
+        .delete()
+        .eq('id', id)
         .then(({ error }) => {
           if (error) {
             toast.error('Erro ao excluir módulo extra.');
@@ -233,10 +280,23 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
       toast(
         (t) => (
           <span style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span>Clique em <strong>Excluir</strong> novamente para confirmar.</span>
+            <span>
+              Clique em <strong>Excluir</strong> novamente para confirmar.
+            </span>
             <button
-              onClick={() => { toast.dismiss(t.id); setPendingDeleteId(null); }}
-              style={{ fontSize: '11px', fontWeight: 700, padding: '4px 10px', borderRadius: '6px', border: '1px solid #e2e8f0', background: 'transparent', cursor: 'pointer' }}
+              onClick={() => {
+                toast.dismiss(t.id);
+                setPendingDeleteId(null);
+              }}
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                padding: '4px 10px',
+                borderRadius: '6px',
+                border: '1px solid #e2e8f0',
+                background: 'transparent',
+                cursor: 'pointer',
+              }}
             >
               Cancelar
             </button>
@@ -245,35 +305,48 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
         { duration: 4000, icon: '⚠️' }
       );
       // Auto-cancela após 4s
-      setTimeout(() => setPendingDeleteId((prev) => prev === id ? null : prev), 4000);
+      setTimeout(() => setPendingDeleteId((prev) => (prev === id ? null : prev)), 4000);
     }
   };
 
   const columns = [
     { header: 'Nome', accessor: 'name' },
-    { header: 'Descrição', accessor: (item: any) => <span style={{ color: '#64748b' }}>{item.description || '-'}</span> },
-    { 
-      header: 'Tipo', 
+    {
+      header: 'Descrição',
+      accessor: (item: any) => <span style={{ color: '#64748b' }}>{item.description || '-'}</span>,
+    },
+    {
+      header: 'Tipo',
       accessor: (item: any) => {
         const typeLabels: any = {
-          'module': 'Módulo Extra',
-          'users': 'Pacote de Usuários',
-          'animals': 'Pacote de Animais',
-          'storage_gb': 'Pacote de Armazenamento',
-          'service': 'Serviço',
-          'feature': 'Recurso Extra (Legado)',
-          'storage': 'Armazenamento (Legado)'
+          module: 'Módulo Extra',
+          users: 'Pacote de Usuários',
+          animals: 'Pacote de Animais',
+          storage_gb: 'Pacote de Armazenamento',
+          service: 'Serviço',
+          feature: 'Recurso Extra (Legado)',
+          storage: 'Armazenamento (Legado)',
         };
         return (
-          <span style={{ textTransform: 'uppercase', fontSize: '10px', fontWeight: 800, padding: '4px 8px', borderRadius: '4px', background: 'hsl(var(--bg-main))' }}>
+          <span
+            style={{
+              textTransform: 'uppercase',
+              fontSize: '10px',
+              fontWeight: 800,
+              padding: '4px 8px',
+              borderRadius: '4px',
+              background: 'hsl(var(--bg-main))',
+            }}
+          >
             {typeLabels[item.type] || item.type}
           </span>
         );
-      }
+      },
     },
-    { 
-      header: 'Preço', 
-      accessor: (item: any) => `R$ ${Number(item.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / ${item.billing_cycle === 'monthly' ? 'mês' : 'ano'}` 
+    {
+      header: 'Preço',
+      accessor: (item: any) =>
+        `R$ ${Number(item.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} / ${item.billing_cycle === 'monthly' ? 'mês' : 'ano'}`,
     },
     {
       header: 'Ações',
@@ -289,7 +362,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
             style={{
               color: pendingDeleteId === item.id ? '#ffffff' : 'hsl(var(--danger))',
               background: pendingDeleteId === item.id ? 'hsl(var(--danger))' : 'transparent',
-              transition: 'all 0.2s'
+              transition: 'all 0.2s',
             }}
           >
             <Trash2 size={14} />
@@ -301,29 +374,46 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
 
   const activeFilterCount = React.useMemo(() => {
     let count = 0;
-    if (filterValues.addonType && filterValues.addonType !== 'all') count++;
-    if (filterValues.addonBilling && filterValues.addonBilling !== 'all') count++;
-    if (filterValues.minPrice !== undefined && filterValues.minPrice > 0) count++;
-    if (filterValues.maxPrice !== undefined && filterValues.maxPrice < 10000) count++;
+    if (filterValues.addonType && filterValues.addonType !== 'all') {
+      count++;
+    }
+    if (filterValues.addonBilling && filterValues.addonBilling !== 'all') {
+      count++;
+    }
+    if (filterValues.minPrice !== undefined && filterValues.minPrice > 0) {
+      count++;
+    }
+    if (filterValues.maxPrice !== undefined && filterValues.maxPrice < 10000) {
+      count++;
+    }
     return count;
   }, [filterValues]);
 
-  const [localStatusFilter, setLocalStatusFilter] = React.useState<'all' | 'global' | 'exclusive'>('all');
+  const [localStatusFilter, setLocalStatusFilter] = React.useState<'all' | 'global' | 'exclusive'>(
+    'all'
+  );
 
-  const filteredAddonsBase = addons.filter(addon => {
+  const filteredAddonsBase = addons.filter((addon) => {
     // Busca por texto
-    const matchesSearch = addon.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    const matchesSearch =
+      addon.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (addon.description && addon.description.toLowerCase().includes(searchQuery.toLowerCase()));
 
-    if (!matchesSearch) return false;
+    if (!matchesSearch) {
+      return false;
+    }
 
     // Filtros Avançados
     if (filterValues.addonType && filterValues.addonType !== 'all') {
-      if (addon.type !== filterValues.addonType) return false;
+      if (addon.type !== filterValues.addonType) {
+        return false;
+      }
     }
 
     if (filterValues.addonBilling && filterValues.addonBilling !== 'all') {
-      if (addon.billing_cycle !== filterValues.addonBilling) return false;
+      if (addon.billing_cycle !== filterValues.addonBilling) {
+        return false;
+      }
     }
 
     if (filterValues.minPrice !== undefined && Number(addon.price) < filterValues.minPrice) {
@@ -342,8 +432,12 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
     if (localStatusFilter !== 'all') {
       list = list.filter((a: any) => {
         const isGlobal = !a.metadata?.eligible_plans || a.metadata.eligible_plans.length === 0;
-        if (localStatusFilter === 'global') return isGlobal;
-        if (localStatusFilter === 'exclusive') return !isGlobal;
+        if (localStatusFilter === 'global') {
+          return isGlobal;
+        }
+        if (localStatusFilter === 'exclusive') {
+          return !isGlobal;
+        }
         return true;
       });
     }
@@ -351,10 +445,13 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
   }, [filteredAddonsBase, localStatusFilter]);
 
   // --- STATS CALCULATION ---
-  const averagePrice = addons.length > 0 
-    ? addons.reduce((sum, a) => sum + (Number(a.price) || 0), 0) / addons.length
-    : 0;
-  const globalAddonsCount = addons.filter(a => !a.metadata?.eligible_plans || a.metadata.eligible_plans.length === 0).length;
+  const averagePrice =
+    addons.length > 0
+      ? addons.reduce((sum, a) => sum + (Number(a.price) || 0), 0) / addons.length
+      : 0;
+  const globalAddonsCount = addons.filter(
+    (a) => !a.metadata?.eligible_plans || a.metadata.eligible_plans.length === 0
+  ).length;
   const exclusiveAddonsCount = addons.length - globalAddonsCount;
   // -------------------------
 
@@ -372,7 +469,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
           gap: '24px',
-          marginBottom: '32px'
+          marginBottom: '32px',
         }}
       >
         <TauzeStatCard
@@ -442,42 +539,46 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
               <LayoutGrid size={18} />
             </button>
           </div>
-          
+
           <div className="tauze-filter-group">
-            <button 
-              className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`} 
+            <button
+              className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
               title="Filtros Avançados"
               onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
               style={{ position: 'relative' }}
             >
               <Filter size={20} />
               {activeFilterCount > 0 && (
-                <span style={{
-                  position: 'absolute',
-                  top: '-6px',
-                  right: '-6px',
-                  minWidth: '18px',
-                  height: '18px',
-                  borderRadius: '9px',
-                  background: 'hsl(var(--brand))',
-                  color: 'white',
-                  fontSize: '10px',
-                  fontWeight: '800',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  padding: '0 4px',
-                  lineHeight: '1',
-                  pointerEvents: 'none',
-                }}>
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-6px',
+                    right: '-6px',
+                    minWidth: '18px',
+                    height: '18px',
+                    borderRadius: '9px',
+                    background: 'hsl(var(--brand))',
+                    color: 'white',
+                    fontSize: '10px',
+                    fontWeight: '800',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    padding: '0 4px',
+                    lineHeight: '1',
+                    pointerEvents: 'none',
+                  }}
+                >
                   {activeFilterCount}
                 </span>
               )}
             </button>
-            <ExportDropdown onExport={(format) => {
-              console.log('Exporting addons as', format);
-              toast.success(`Exportação em ${format.toUpperCase()} iniciada!`);
-            }} />
+            <ExportDropdown
+              onExport={(format) => {
+                console.log('Exporting addons as', format);
+                toast.success(`Exportação em ${format.toUpperCase()} iniciada!`);
+              }}
+            />
           </div>
         </div>
       </div>
@@ -507,19 +608,27 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
           <div className="tauze-field-group">
-            <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>NOME DO RECURSO</label>
-            <input 
-              className="tauze-input" 
-              value={formData.name} 
-              onChange={e => setFormData({ ...formData, name: e.target.value })} 
-              placeholder="Ex: Armazenamento Extra 10GB" 
+            <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+              NOME DO RECURSO
+            </label>
+            <input
+              className="tauze-input"
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+              placeholder="Ex: Armazenamento Extra 10GB"
               required
             />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
             <div className="tauze-field-group">
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>TIPO DE MÓDULO</label>
-              <select className="tauze-input" value={formData.type} onChange={e => setFormData({ ...formData, type: e.target.value })}>
+              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+                TIPO DE MÓDULO
+              </label>
+              <select
+                className="tauze-input"
+                value={formData.type}
+                onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+              >
                 <option value="module">Módulo Adicional do Sistema</option>
                 <option value="combo">Combo de Módulos</option>
                 <option value="users">Pacote de Usuários Extras</option>
@@ -529,8 +638,14 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
               </select>
             </div>
             <div className="tauze-field-group">
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>CICLO DE FATURAMENTO</label>
-              <select className="tauze-input" value={formData.billing_cycle} onChange={e => setFormData({ ...formData, billing_cycle: e.target.value })}>
+              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+                CICLO DE FATURAMENTO
+              </label>
+              <select
+                className="tauze-input"
+                value={formData.billing_cycle}
+                onChange={(e) => setFormData({ ...formData, billing_cycle: e.target.value })}
+              >
                 <option value="monthly">Mensal</option>
                 <option value="yearly">Anual</option>
                 <option value="one_time">Taxa Única</option>
@@ -540,49 +655,73 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
             <div className="tauze-field-group">
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>PREÇO ORIGINAL (DE) <span style={{fontWeight: 400}}>(Opcional)</span></label>
-              <input 
-                className="tauze-input" 
-                type="number" 
-                step="0.01" 
-                value={formData.original_price} 
-                onChange={e => setFormData({ ...formData, original_price: e.target.value })} 
-                placeholder="0.00" 
+              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+                PREÇO ORIGINAL (DE) <span style={{ fontWeight: 400 }}>(Opcional)</span>
+              </label>
+              <input
+                className="tauze-input"
+                type="number"
+                step="0.01"
+                value={formData.original_price}
+                onChange={(e) => setFormData({ ...formData, original_price: e.target.value })}
+                placeholder="0.00"
               />
             </div>
             <div className="tauze-field-group">
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>PREÇO FINAL (POR)</label>
-              <input 
-                className="tauze-input" 
-                type="number" 
-                step="0.01" 
-                value={formData.price} 
-                onChange={e => setFormData({ ...formData, price: e.target.value })} 
-                placeholder="0.00" 
+              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+                PREÇO FINAL (POR)
+              </label>
+              <input
+                className="tauze-input"
+                type="number"
+                step="0.01"
+                value={formData.price}
+                onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                placeholder="0.00"
                 required
               />
             </div>
           </div>
 
           {formData.type === 'module' && (
-            <div className="tauze-field-group animate-slide-up" style={{ padding: '16px', background: 'hsl(var(--brand) / 0.05)', borderRadius: '8px', border: '1px solid hsl(var(--brand) / 0.1)' }}>
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--brand))', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div
+              className="tauze-field-group animate-slide-up"
+              style={{
+                padding: '16px',
+                background: 'hsl(var(--brand) / 0.05)',
+                borderRadius: '8px',
+                border: '1px solid hsl(var(--brand) / 0.1)',
+              }}
+            >
+              <label
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--brand))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
                 <LayoutGrid size={12} /> CONFIGURAÇÃO DO MÓDULO
               </label>
-              <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}>
-                Selecione qual módulo ou submódulo do sistema será liberado para o cliente que assinar este pacote.
+              <p
+                style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}
+              >
+                Selecione qual módulo ou submódulo do sistema será liberado para o cliente que
+                assinar este pacote.
               </p>
-              
-              <select 
-                className="tauze-input" 
-                value={formData.addition_value} 
-                onChange={e => setFormData({ ...formData, addition_value: e.target.value })}
+
+              <select
+                className="tauze-input"
+                value={formData.addition_value}
+                onChange={(e) => setFormData({ ...formData, addition_value: e.target.value })}
               >
                 <option value="">Selecione um módulo...</option>
-                {SAAS_MODULES.map(module => (
+                {SAAS_MODULES.map((module) => (
                   <optgroup key={module.id} label={module.label}>
                     <option value={module.id}>Módulo Completo: {module.label}</option>
-                    {module.submodules.map(sub => (
+                    {module.submodules.map((sub) => (
                       <option key={sub.id} value={sub.id}>
                         {sub.label}
                       </option>
@@ -594,45 +733,102 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
           )}
 
           {formData.type === 'combo' && (
-            <div className="tauze-field-group animate-slide-up" style={{ padding: '16px', background: 'hsl(var(--brand) / 0.05)', borderRadius: '8px', border: '1px solid hsl(var(--brand) / 0.1)' }}>
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--brand))', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <div
+              className="tauze-field-group animate-slide-up"
+              style={{
+                padding: '16px',
+                background: 'hsl(var(--brand) / 0.05)',
+                borderRadius: '8px',
+                border: '1px solid hsl(var(--brand) / 0.1)',
+              }}
+            >
+              <label
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--brand))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
                 <LayoutGrid size={12} /> CONFIGURAÇÃO DO COMBO
               </label>
-              <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}>
+              <p
+                style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}
+              >
                 Selecione os módulos e submódulos que farão parte deste combo.
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', background: 'var(--bg-main)', padding: '16px', borderRadius: '8px', border: '1px solid var(--border)', maxHeight: '300px', overflowY: 'auto' }}>
-                {SAAS_MODULES.map(module => (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                  background: 'var(--bg-main)',
+                  padding: '16px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  maxHeight: '300px',
+                  overflowY: 'auto',
+                }}
+              >
+                {SAAS_MODULES.map((module) => (
                   <div key={module.id}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)', marginBottom: '8px' }}>
-                      <input 
-                        type="checkbox" 
+                    <label
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        fontWeight: 700,
+                        fontSize: '13px',
+                        color: 'var(--text-primary)',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
                         checked={formData.combo_modules.includes(module.id)}
                         onChange={(e) => {
-                          const checked = e.target.checked;
-                          setFormData(prev => ({
+                          const { checked } = e.target;
+                          setFormData((prev) => ({
                             ...prev,
-                            combo_modules: checked 
+                            combo_modules: checked
                               ? [...prev.combo_modules, module.id]
-                              : prev.combo_modules.filter(m => m !== module.id)
+                              : prev.combo_modules.filter((m) => m !== module.id),
                           }));
                         }}
                       />
                       Módulo Completo: {module.label}
                     </label>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginLeft: '24px' }}>
-                      {module.submodules.map(sub => (
-                        <label key={sub.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-                          <input 
-                            type="checkbox" 
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '6px',
+                        marginLeft: '24px',
+                      }}
+                    >
+                      {module.submodules.map((sub) => (
+                        <label
+                          key={sub.id}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            fontSize: '13px',
+                            color: 'var(--text-secondary)',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
                             checked={formData.combo_modules.includes(sub.id)}
                             onChange={(e) => {
-                              const checked = e.target.checked;
-                              setFormData(prev => ({
+                              const { checked } = e.target;
+                              setFormData((prev) => ({
                                 ...prev,
-                                combo_modules: checked 
+                                combo_modules: checked
                                   ? [...prev.combo_modules, sub.id]
-                                  : prev.combo_modules.filter(m => m !== sub.id)
+                                  : prev.combo_modules.filter((m) => m !== sub.id),
                               }));
                             }}
                           />
@@ -646,31 +842,65 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
             </div>
           )}
 
-          {(formData.type === 'users' || formData.type === 'animals' || formData.type === 'storage_gb') && (
-            <div className="tauze-field-group animate-slide-up" style={{ padding: '16px', background: 'hsl(var(--brand) / 0.05)', borderRadius: '8px', border: '1px solid hsl(var(--brand) / 0.1)' }}>
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--brand))', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {(formData.type === 'users' ||
+            formData.type === 'animals' ||
+            formData.type === 'storage_gb') && (
+            <div
+              className="tauze-field-group animate-slide-up"
+              style={{
+                padding: '16px',
+                background: 'hsl(var(--brand) / 0.05)',
+                borderRadius: '8px',
+                border: '1px solid hsl(var(--brand) / 0.1)',
+              }}
+            >
+              <label
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--brand))',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
                 <Plus size={12} /> QUANTIDADE ADICIONAL ({formData.type.toUpperCase()})
               </label>
-              <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}>
+              <p
+                style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}
+              >
                 Qual a quantidade que este pacote irá adicionar aos limites do cliente?
               </p>
-              
-              <input 
-                className="tauze-input" 
-                type="number" 
-                value={formData.addition_value} 
-                onChange={e => setFormData({ ...formData, addition_value: e.target.value })} 
-                placeholder="Ex: 500" 
+
+              <input
+                className="tauze-input"
+                type="number"
+                value={formData.addition_value}
+                onChange={(e) => setFormData({ ...formData, addition_value: e.target.value })}
+                placeholder="Ex: 500"
               />
             </div>
           )}
 
           <div className="tauze-field-group">
-            <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>PLANOS ELEGÍVEIS</label>
+            <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+              PLANOS ELEGÍVEIS
+            </label>
             <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginBottom: '12px' }}>
-              Selecione quais planos podem visualizar/comprar este módulo. Se nenhum for selecionado, será visível para todos.
+              Selecione quais planos podem visualizar/comprar este módulo. Se nenhum for
+              selecionado, será visível para todos.
             </p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', background: 'hsl(var(--bg-main))', padding: '16px', borderRadius: '8px', border: '1px solid var(--border)' }}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(4, 1fr)',
+                gap: '12px',
+                background: 'hsl(var(--bg-main))',
+                padding: '16px',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+              }}
+            >
               {plans.length === 0 ? (
                 <span style={{ fontSize: '12px', color: '#94a3b8' }}>Nenhum plano cadastrado.</span>
               ) : (
@@ -687,17 +917,17 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
                     '#14b8a6', // teal
                   ];
                   const color = PLAN_COLORS[index % PLAN_COLORS.length];
-                  
+
                   return (
                     <button
                       key={plan}
                       type="button"
                       onClick={() => {
-                        setFormData(prev => ({
+                        setFormData((prev) => ({
                           ...prev,
-                          eligible_plans: isSelected 
-                            ? prev.eligible_plans.filter(p => p !== plan)
-                            : [...prev.eligible_plans, plan]
+                          eligible_plans: isSelected
+                            ? prev.eligible_plans.filter((p) => p !== plan)
+                            : [...prev.eligible_plans, plan],
                         }));
                       }}
                       style={{
@@ -714,7 +944,7 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
                         cursor: 'pointer',
                         whiteSpace: 'nowrap',
                         overflow: 'hidden',
-                        textOverflow: 'ellipsis'
+                        textOverflow: 'ellipsis',
                       }}
                     >
                       {plan}
@@ -726,11 +956,13 @@ export const AddonsTab: React.FC<AddonsTabProps> = ({
           </div>
 
           <div className="tauze-field-group">
-            <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>DESCRIÇÃO</label>
-            <textarea 
-              className="tauze-input" 
-              value={formData.description} 
-              onChange={e => setFormData({ ...formData, description: e.target.value })} 
+            <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+              DESCRIÇÃO
+            </label>
+            <textarea
+              className="tauze-input"
+              value={formData.description}
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               placeholder="Descreva o que o cliente ganha ao assinar..."
               style={{ minHeight: '80px' }}
             />

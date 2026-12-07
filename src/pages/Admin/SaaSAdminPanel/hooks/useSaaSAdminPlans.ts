@@ -84,9 +84,9 @@ export const useSaaSAdminPlans = (
         ? supabase.from('saas_plans').update(planData).eq('id', selectedPlan.id)
         : supabase.from('saas_plans').insert([planData]);
 
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout')), 5000)
-      );
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Timeout')), 5000);
+      });
 
       const { error }: any = await Promise.race([savePromise, timeoutPromise]);
 
@@ -133,19 +133,29 @@ export const useSaaSAdminPlans = (
   };
 
   const handleDeletePlan = async () => {
-    if (!planToDelete) return;
-    
+    if (!planToDelete) {
+      return;
+    }
+
     try {
       setIsDeletingPlan(true);
-      const { data, error } = await supabase.from('saas_plans').delete().eq('id', planToDelete.id).select();
-      
-      if (error) throw error;
-      if (!data || data.length === 0) {
-        throw new Error('O plano não pôde ser excluído. Pode estar bloqueado por políticas de segurança (RLS) ou em uso.');
+      const { data, error } = await supabase
+        .from('saas_plans')
+        .delete()
+        .eq('id', planToDelete.id)
+        .select();
+
+      if (error) {
+        throw error;
       }
-      
+      if (!data || data.length === 0) {
+        throw new Error(
+          'O plano não pôde ser excluído. Pode estar bloqueado por políticas de segurança (RLS) ou em uso.'
+        );
+      }
+
       await fetchPlans();
-      
+
       logAudit({
         tenant_id: '00000000-0000-0000-0000-000000000000',
         user_id: user?.id,
@@ -167,7 +177,7 @@ export const useSaaSAdminPlans = (
         details: `Plano "${planToDelete.name}" excluído com sucesso.`,
       };
       setAuditLogsList((prev) => [newPlanLog, ...prev]);
-      
+
       toast.success('Plano excluído com sucesso!');
       setIsDeletePlanModalOpen(false);
       setPlanToDelete(null);

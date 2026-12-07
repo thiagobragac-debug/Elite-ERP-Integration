@@ -20,7 +20,7 @@ import {
   AlertCircle,
   Database,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+
 import { supabase } from '../../lib/supabase';
 import { useDebounce } from '../../hooks/useDebounce';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -60,7 +60,6 @@ import {
 } from './components/AuditLog';
 
 export const AuditLog: React.FC = () => {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeTenantId } = useTenant();
 
@@ -204,7 +203,8 @@ export const AuditLog: React.FC = () => {
           is_global: formData.is_global,
           fazendas_vinculadas: formData.fazendas_vinculadas,
         })
-        .eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+        .eq('id', formInitialData.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -240,7 +240,8 @@ export const AuditLog: React.FC = () => {
           categoria: formData.categoria,
           finalidade: formData.finalidade,
         })
-        .eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+        .eq('id', formInitialData.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -268,7 +269,11 @@ export const AuditLog: React.FC = () => {
         metodo_pagamento: formData.paymentMethod,
       };
 
-      const { error } = await supabase.from(tableName).update(payload).eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from(tableName)
+        .update(payload)
+        .eq('id', formInitialData.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -468,7 +473,8 @@ export const AuditLog: React.FC = () => {
           veterinario: formData.veterinario || null,
           observacoes: formData.observacoes || null,
         })
-        .eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+        .eq('id', formInitialData.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -643,15 +649,6 @@ export const AuditLog: React.FC = () => {
       } finally {
         setIsFetchingRecord(false);
       }
-    } else if (dossierRoute && entityId) {
-      let finalPath = dossierRoute;
-      if (selectedLog.table_name === 'animais') {
-        finalPath = `/bovinocultura/animal/${entityId}`;
-      } else {
-        finalPath = `${dossierRoute}?id=${entityId}`;
-      }
-      setSelectedLog(null);
-      navigate(finalPath);
     }
   };
 
@@ -1106,7 +1103,9 @@ export const AuditLog: React.FC = () => {
                         if (!isNaN(d.getTime())) {
                           return d.toLocaleDateString('pt-BR');
                         }
-                      } catch (_) {}
+                      } catch (_) {
+                        // data inválida: segue para o formato padrão
+                      }
                     }
                     if (Array.isArray(value)) {
                       return `[${value.length} itens]`;
@@ -1344,7 +1343,8 @@ export const AuditLog: React.FC = () => {
                 is_global: formData.is_global,
                 fazendas_vinculadas: formData.fazendas_vinculadas,
               })
-              .eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+              .eq('id', formInitialData.id)
+              .eq('tenant_id', activeTenantId);
             if (error) {
               throw error;
             }
@@ -1381,7 +1381,8 @@ export const AuditLog: React.FC = () => {
                 categoria: formData.categoria,
                 finalidade: formData.finalidade,
               })
-              .eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+              .eq('id', formInitialData.id)
+              .eq('tenant_id', activeTenantId);
             if (error) {
               throw error;
             }
@@ -1414,7 +1415,8 @@ export const AuditLog: React.FC = () => {
             const { error } = await supabase
               .from(tableName)
               .update(payload)
-              .eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+              .eq('id', formInitialData.id)
+              .eq('tenant_id', activeTenantId);
             if (error) {
               throw error;
             }
@@ -1633,7 +1635,8 @@ export const AuditLog: React.FC = () => {
                 veterinario: formData.veterinario || null,
                 observacoes: formData.observacoes || null,
               })
-              .eq('id', formInitialData.id).eq('tenant_id', activeTenantId);
+              .eq('id', formInitialData.id)
+              .eq('tenant_id', activeTenantId);
             if (error) {
               throw error;
             }

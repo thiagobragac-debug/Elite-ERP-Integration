@@ -59,7 +59,11 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
   const [cargos, setCargos] = useState<any[]>([]);
   const [usuarios, setUsuarios] = useState<any[]>([]);
 
-  useEffect(() => {
+  const [prevInitialData, setPrevInitialData] = useState(initialData);
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (prevInitialData !== initialData || prevIsOpen !== isOpen) {
+    setPrevInitialData(initialData);
+    setPrevIsOpen(isOpen);
     if (initialData) {
       setFormData({
         module: initialData.module || '',
@@ -83,13 +87,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
       setConditions([{ id: '1', min: '', max: '' }]);
       setApprovers([{ level: 1, profile: '', slaHours: 48 }]);
     }
-  }, [initialData, isOpen]);
-
-  useEffect(() => {
-    if (isOpen && activeTenantId) {
-      fetchApproverOptions();
-    }
-  }, [isOpen, activeTenantId]);
+  }
 
   const fetchApproverOptions = async () => {
     try {
@@ -117,6 +115,14 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
       console.error('Error fetching approver options', err);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && activeTenantId) {
+      queueMicrotask(() => {
+        fetchApproverOptions();
+      });
+    }
+  }, [isOpen, activeTenantId]);
 
   const handleStageChange = (newStages: number) => {
     setFormData((p) => ({ ...p, stages: newStages }));
@@ -190,7 +196,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
 
     const moduleName = formData.module;
     const cond = conditions[0];
-    let valString = '';
+    let valString: string;
 
     if (cond.min && cond.max) {
       valString = `entre R$ ${Number(cond.min).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} e R$ ${Number(cond.max).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;

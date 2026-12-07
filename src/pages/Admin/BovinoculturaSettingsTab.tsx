@@ -21,18 +21,10 @@ export const BovinoculturaSettingsTab: React.FC<{
     idadeVaca: 36,
   });
 
-  useEffect(() => {
-    fetchSettings();
-  }, [activeTenantId]);
-
-  useEffect(() => {
-    if (triggerSave > 0) {
-      handleSave();
-    }
-  }, [triggerSave]);
-
   const fetchSettings = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     setLoading(true);
     try {
       // Pega a primeira fazenda do tenant para configurações globais da bovinocultura
@@ -43,7 +35,9 @@ export const BovinoculturaSettingsTab: React.FC<{
         .limit(1)
         .single();
 
-      if (error && error.code !== 'PGRST116') throw error;
+      if (error && error.code !== 'PGRST116') {
+        throw error;
+      }
 
       if (data) {
         setFazendaId(data.id);
@@ -74,7 +68,8 @@ export const BovinoculturaSettingsTab: React.FC<{
       // Buscar configuracoes atuais
       const { data: currentData } = await supabase
         .from('fazendas')
-        .select('configuracoes').eq('tenant_id', activeTenantId)
+        .select('configuracoes')
+        .eq('tenant_id', activeTenantId)
         .eq('id', fazendaId)
         .single();
 
@@ -86,9 +81,12 @@ export const BovinoculturaSettingsTab: React.FC<{
       const { error } = await supabase
         .from('fazendas')
         .update({ configuracoes: newConfig })
-        .eq('id', fazendaId).eq('tenant_id', activeTenantId);
+        .eq('id', fazendaId)
+        .eq('tenant_id', activeTenantId);
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       toast.success('Parâmetros zootécnicos atualizados com sucesso!');
       onSaveStatus(false, true);
@@ -100,6 +98,18 @@ export const BovinoculturaSettingsTab: React.FC<{
     }
   };
 
+  useEffect(() => {
+    queueMicrotask(() => {
+      fetchSettings();
+    });
+  }, [activeTenantId]);
+
+  useEffect(() => {
+    if (triggerSave > 0) {
+      handleSave();
+    }
+  }, [triggerSave]);
+
   if (loading) {
     return (
       <div className="hub-content" style={{ padding: '24px', opacity: 0.5 }}>
@@ -109,23 +119,56 @@ export const BovinoculturaSettingsTab: React.FC<{
   }
 
   return (
-    <div className="hub-content animate-fade-in" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      
-      <div className="tauze-alert warning" style={{ display: 'flex', gap: '12px', padding: '16px', background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: '8px', color: '#f59e0b' }}>
+    <div
+      className="hub-content animate-fade-in"
+      style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}
+    >
+      <div
+        className="tauze-alert warning"
+        style={{
+          display: 'flex',
+          gap: '12px',
+          padding: '16px',
+          background: 'rgba(245, 158, 11, 0.1)',
+          border: '1px solid rgba(245, 158, 11, 0.3)',
+          borderRadius: '8px',
+          color: '#f59e0b',
+        }}
+      >
         <AlertCircle size={20} style={{ flexShrink: 0 }} />
         <div>
           <h4 style={{ margin: '0 0 4px 0', fontSize: '14px', fontWeight: 600 }}>Impacto Global</h4>
           <p style={{ margin: 0, fontSize: '13px', opacity: 0.9 }}>
-            Alterar estes parâmetros afetará o cálculo de custo de arroba produzida e a classificação automática de todos os animais ativos.
+            Alterar estes parâmetros afetará o cálculo de custo de arroba produzida e a
+            classificação automática de todos os animais ativos.
           </p>
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
-        
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+          gap: '24px',
+        }}
+      >
         {/* Rendimento */}
-        <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 600, marginBottom: '16px', color: 'var(--text-main)' }}>
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
             Rendimento de Carcaça
           </h3>
           <div className="tauze-input-group">
@@ -134,23 +177,49 @@ export const BovinoculturaSettingsTab: React.FC<{
               type="number"
               className="tauze-input"
               value={formData.rendimentoCarcaca}
-              onChange={(e) => setFormData({ ...formData, rendimentoCarcaca: Number(e.target.value) })}
+              onChange={(e) =>
+                setFormData({ ...formData, rendimentoCarcaca: Number(e.target.value) })
+              }
               min={30}
               max={70}
               step={0.1}
             />
-            <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
               Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão sugerido: 50%)
             </span>
           </div>
         </div>
 
         {/* Machos */}
-        <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 600, marginBottom: '16px', color: 'var(--text-main)' }}>
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
             Limites para Machos
           </h3>
-          <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          <div
+            className="form-grid-2"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}
+          >
             <div className="tauze-input-group">
               <label className="tauze-label">Peso Boi Gordo (Kg)</label>
               <input
@@ -166,21 +235,47 @@ export const BovinoculturaSettingsTab: React.FC<{
                 type="number"
                 className="tauze-input"
                 value={formData.idadeBoiGordo}
-                onChange={(e) => setFormData({ ...formData, idadeBoiGordo: Number(e.target.value) })}
+                onChange={(e) =>
+                  setFormData({ ...formData, idadeBoiGordo: Number(e.target.value) })
+                }
               />
             </div>
           </div>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px', display: 'block' }}>
+          <span
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              marginTop: '8px',
+              display: 'block',
+            }}
+          >
             Acima destes valores, o animal é classificado automaticamente como "Boi Gordo".
           </span>
         </div>
 
         {/* Fêmeas */}
-        <div style={{ background: 'var(--bg-card)', padding: '20px', borderRadius: '12px', border: '1px solid var(--border)' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: 600, marginBottom: '16px', color: 'var(--text-main)' }}>
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
             Limites para Fêmeas
           </h3>
-          <div className="form-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          <div
+            className="form-grid-2"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}
+          >
             <div className="tauze-input-group">
               <label className="tauze-label">Peso Vaca (Kg)</label>
               <input
@@ -200,11 +295,17 @@ export const BovinoculturaSettingsTab: React.FC<{
               />
             </div>
           </div>
-          <span style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px', display: 'block' }}>
+          <span
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              marginTop: '8px',
+              display: 'block',
+            }}
+          >
             Acima destes valores, o animal é classificado automaticamente como "Vaca".
           </span>
         </div>
-
       </div>
     </div>
   );

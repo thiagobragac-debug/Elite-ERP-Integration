@@ -15,9 +15,11 @@ const AutoBlockDateCell: React.FC<{ row: any; updateMutation: any }> = ({
 }) => {
   const [value, setValue] = useState(row.data_bloqueio_automatico || '');
 
-  React.useEffect(() => {
+  const [prevBloqueio, setPrevBloqueio] = useState(row.data_bloqueio_automatico);
+  if (prevBloqueio !== row.data_bloqueio_automatico) {
+    setPrevBloqueio(row.data_bloqueio_automatico);
     setValue(row.data_bloqueio_automatico || '');
-  }, [row.data_bloqueio_automatico]);
+  }
 
   const isLocked = value && new Date() >= new Date(`${value}T00:00:00`);
 

@@ -43,7 +43,7 @@ export const TenantBilling: React.FC = () => {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
-  
+
   // Embedded Checkout State
   const [isEmbeddedCheckoutOpen, setIsEmbeddedCheckoutOpen] = useState(false);
   const [transparentData, setTransparentData] = useState<any>(null);
@@ -64,7 +64,7 @@ export const TenantBilling: React.FC = () => {
   const activeTab = (searchParams.get('tab') as 'plan' | 'addons' | 'invoices') || 'plan';
   const [addons, setAddons] = useState<any[]>([]);
   const [tenantAddons, setTenantAddons] = useState<any[]>([]);
-  
+
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const setActiveTab = (tab: string) => {
@@ -102,15 +102,18 @@ export const TenantBilling: React.FC = () => {
           gateway: item.gateway || 'Stripe',
         },
       });
-      
+
       if (data?.transparent_data) {
         setTransparentData(data.transparent_data);
         setCheckoutAmount(item.amount);
         setIsEmbeddedCheckoutOpen(true);
       } else {
         const url = item.payment_link || item.boleto_url;
-        if (url) window.open(url, '_blank');
-        else toast.error('Link não disponível');
+        if (url) {
+          window.open(url, '_blank');
+        } else {
+          toast.error('Link não disponível');
+        }
       }
     } catch (err: any) {
       toast.error('Erro ao abrir pagamento.');
@@ -118,7 +121,9 @@ export const TenantBilling: React.FC = () => {
   };
 
   const handleUpgradePlan = async (plan: any) => {
-    if (!tenant?.id) return;
+    if (!tenant?.id) {
+      return;
+    }
     setIsChangingPlan(true);
     try {
       const { data, error } = await supabase.functions.invoke('saas-change-plan', {
@@ -127,8 +132,10 @@ export const TenantBilling: React.FC = () => {
           new_plan_id: plan.id,
         },
       });
-      if (error) throw new Error(error.message || 'Erro ao alterar assinatura');
-      
+      if (error) {
+        throw new Error(error.message || 'Erro ao alterar assinatura');
+      }
+
       if (data?.transparent_data) {
         setTransparentData(data.transparent_data);
         setCheckoutAmount(plan.price);
@@ -215,9 +222,9 @@ export const TenantBilling: React.FC = () => {
           return { plansData, invoicesData, count };
         })();
 
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Timeout')), 3000)
-        );
+        const timeoutPromise = new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('Timeout')), 3000);
+        });
 
         const result: any = await Promise.race([fetchPromise, timeoutPromise]);
         const { plansData, invoicesData, count } = result;
@@ -231,11 +238,22 @@ export const TenantBilling: React.FC = () => {
         }
 
         // Addons fetching
-        const { data: addonsData } = await supabase.from('saas_addons').select('*').eq('is_active', true).order('price', { ascending: true });
-        if (addonsData) setAddons(addonsData);
+        const { data: addonsData } = await supabase
+          .from('saas_addons')
+          .select('*')
+          .eq('is_active', true)
+          .order('price', { ascending: true });
+        if (addonsData) {
+          setAddons(addonsData);
+        }
 
-        const { data: tenantAddonsData } = await supabase.from('saas_tenant_addons').select('*, addon:saas_addons(*)').eq('tenant_id', tenant.id);
-        if (tenantAddonsData) setTenantAddons(tenantAddonsData);
+        const { data: tenantAddonsData } = await supabase
+          .from('saas_tenant_addons')
+          .select('*, addon:saas_addons(*)')
+          .eq('tenant_id', tenant.id);
+        if (tenantAddonsData) {
+          setTenantAddons(tenantAddonsData);
+        }
 
         // Live stats calculations
         const { count: usersCount } = await supabase
@@ -245,7 +263,7 @@ export const TenantBilling: React.FC = () => {
 
         const uCount = usersCount || 0;
         const currentPlanObj = plansData?.find((p: any) => p.name === tenant.plano);
-        
+
         // Use os limites consolidados que já incluem Add-ons calculados no TenantContext
         const uLimit = tenant?.plan_details?.users_limit || currentPlanObj?.users_limit || 15;
         const sLimit = tenant?.plan_details?.storage_limit || currentPlanObj?.storage_limit || 10;
@@ -253,15 +271,20 @@ export const TenantBilling: React.FC = () => {
         // Get actual storage from RPC
         let actualStorageGb = 0;
         try {
-          const { data: storageBytes } = await supabase.rpc('get_tenant_storage_usage', { p_tenant_id: tenant.id });
-          actualStorageGb = storageBytes ? Number((storageBytes / (1024 * 1024 * 1024)).toFixed(2)) : 0;
+          const { data: storageBytes } = await supabase.rpc('get_tenant_storage_usage', {
+            p_tenant_id: tenant.id,
+          });
+          actualStorageGb = storageBytes
+            ? Number((storageBytes / (1024 * 1024 * 1024)).toFixed(2))
+            : 0;
         } catch (e) {
           console.error('Error fetching storage:', e);
         }
 
         // Calculate days left from settings
         let days = 30;
-        const periodEnd = tenant.settings?.current_period_end || tenant.settings?.stripe_current_period_end;
+        const periodEnd =
+          tenant.settings?.current_period_end || tenant.settings?.stripe_current_period_end;
         if (periodEnd) {
           const diffTime = new Date(periodEnd as string).getTime() - Date.now();
           days = Math.max(0, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
@@ -274,7 +297,9 @@ export const TenantBilling: React.FC = () => {
         }
 
         // Calculate active modules
-        const tenantModules = Array.isArray(tenant.plan_details?.modules) ? tenant.plan_details.modules : [];
+        const tenantModules = Array.isArray(tenant.plan_details?.modules)
+          ? tenant.plan_details.modules
+          : [];
         const mainModulesCount = tenantModules.filter((m: string) => !m.includes(':')).length;
         const totalModules = SAAS_MODULES.length;
 
@@ -433,7 +458,14 @@ export const TenantBilling: React.FC = () => {
                 setSelectedInvoice(item);
                 setIsReceiptOpen(true);
               }}
-              style={{ background: 'transparent', color: '#10b981', border: '1px solid #10b981', padding: '6px 10px', borderRadius: '8px', cursor: 'pointer' }}
+              style={{
+                background: 'transparent',
+                color: '#10b981',
+                border: '1px solid #10b981',
+                padding: '6px 10px',
+                borderRadius: '8px',
+                cursor: 'pointer',
+              }}
             >
               <Receipt size={14} />
             </button>
@@ -442,7 +474,14 @@ export const TenantBilling: React.FC = () => {
                 className="icon-btn-secondary"
                 title="Baixar PDF"
                 onClick={() => window.open(item.receipt_url || item.invoice_pdf, '_blank')}
-                style={{ background: 'transparent', color: '#94a3b8', border: '1px solid #334155', padding: '6px 10px', borderRadius: '8px', cursor: 'pointer' }}
+                style={{
+                  background: 'transparent',
+                  color: '#94a3b8',
+                  border: '1px solid #334155',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  cursor: 'pointer',
+                }}
               >
                 <HardDrive size={14} />
               </button>
@@ -532,7 +571,15 @@ export const TenantBilling: React.FC = () => {
         />
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '24px', marginBottom: '32px' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '24px',
+          marginBottom: '32px',
+        }}
+      >
         <div className="tauze-tab-group">
           <button
             className={`tauze-tab-item ${activeTab === 'plan' ? 'active' : ''}`}
@@ -694,7 +741,6 @@ export const TenantBilling: React.FC = () => {
             </div>
 
             <div style={{ marginBottom: '48px' }}>
-
               {loading ? (
                 <div
                   style={{
@@ -782,14 +828,19 @@ export const TenantBilling: React.FC = () => {
                           style={{
                             ...(plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()
                               ? { opacity: 0.6, cursor: 'not-allowed' }
-                              : {})
+                              : {}),
                           }}
                           onClick={() => {
-                            if (plan.name?.toLowerCase() !== (tenant?.plano || 'free').toLowerCase()) {
+                            if (
+                              plan.name?.toLowerCase() !== (tenant?.plano || 'free').toLowerCase()
+                            ) {
                               handleUpgradePlan(plan);
                             }
                           }}
-                          disabled={isChangingPlan || plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()}
+                          disabled={
+                            isChangingPlan ||
+                            plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()
+                          }
                         >
                           {plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()
                             ? 'PLANO ATUAL'
@@ -807,12 +858,19 @@ export const TenantBilling: React.FC = () => {
 
         {activeTab === 'invoices' && (
           <div>
-
             {invoicesLoading ? (
               <LoadingSkeleton variant="table" rows={5} columns={5} fullScreen={false} />
             ) : (
               <>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '24px', marginBottom: '24px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '24px',
+                    marginBottom: '24px',
+                  }}
+                >
                   <div className="tauze-tab-group">
                     <button
                       className={`tauze-tab-item ${statusFilter === 'all' ? 'active' : ''}`}
@@ -893,131 +951,251 @@ export const TenantBilling: React.FC = () => {
         {activeTab === 'addons' && (
           <div className="animate-slide-up">
             <div style={{ marginBottom: '40px' }}>
-              <h3 style={{ fontSize: '16px', fontWeight: 800, marginBottom: '8px' }}>Módulos e Recursos Extras</h3>
+              <h3 style={{ fontSize: '16px', fontWeight: 800, marginBottom: '8px' }}>
+                Módulos e Recursos Extras
+              </h3>
               <p style={{ color: '#64748b', fontSize: '14px', marginBottom: '32px' }}>
                 Escale sua operação adquirindo recursos avulsos sem precisar mudar de plano.
               </p>
-              
-              {addons.length === 0 ? (
-                <EmptyState title="Nenhum módulo extra" description="Ainda não existem add-ons disponíveis para contratação." icon={LayoutGrid} />
-              ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px' }}>
-                  {addons.filter(addon => {
-                    // 1. Ocultar addons inelegíveis (se eligible_plans existir e não for vazio)
-                    if (addon.metadata?.eligible_plans && Array.isArray(addon.metadata.eligible_plans) && addon.metadata.eligible_plans.length > 0) {
-                      const currentPlan = tenant?.plano || 'Free';
-                      if (!addon.metadata.eligible_plans.includes(currentPlan)) {
-                        return false;
-                      }
-                    }
 
-                    // 2. Ocultar Módulos que já estão inclusos no plano do cliente
-                    const typeLower = (addon.type || '').toLowerCase();
-                    if (typeLower === 'module' || typeLower === 'módulo') {
-                      const planModules = tenant?.plan_details?.modules;
-                      if (planModules === null) {
-                        // Plano irrestrito/legado -> Tem acesso a tudo. Não vende módulo extra.
-                        return false;
-                      } else if (Array.isArray(planModules)) {
-                        // Se tiver module_id
-                        if (addon.metadata?.module_id) {
-                          const moduleId = addon.metadata.module_id;
-                          const parentModule = moduleId.includes(':') ? moduleId.split(':')[0] : null;
-                          const isAlreadyInPlan = planModules.includes(moduleId) || (parentModule ? planModules.includes(parentModule) : false);
-                          if (isAlreadyInPlan) {
-                            return false; // Esconde se já possui
+              {addons.length === 0 ? (
+                <EmptyState
+                  title="Nenhum módulo extra"
+                  description="Ainda não existem add-ons disponíveis para contratação."
+                  icon={LayoutGrid}
+                />
+              ) : (
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                    gap: '24px',
+                  }}
+                >
+                  {addons
+                    .filter((addon) => {
+                      // 1. Ocultar addons inelegíveis (se eligible_plans existir e não for vazio)
+                      if (
+                        addon.metadata?.eligible_plans &&
+                        Array.isArray(addon.metadata.eligible_plans) &&
+                        addon.metadata.eligible_plans.length > 0
+                      ) {
+                        const currentPlan = tenant?.plano || 'Free';
+                        if (!addon.metadata.eligible_plans.includes(currentPlan)) {
+                          return false;
+                        }
+                      }
+
+                      // 2. Ocultar Módulos que já estão inclusos no plano do cliente
+                      const typeLower = (addon.type || '').toLowerCase();
+                      if (typeLower === 'module' || typeLower === 'módulo') {
+                        const planModules = tenant?.plan_details?.modules;
+                        if (planModules === null) {
+                          // Plano irrestrito/legado -> Tem acesso a tudo. Não vende módulo extra.
+                          return false;
+                        } else if (Array.isArray(planModules)) {
+                          // Se tiver module_id
+                          if (addon.metadata?.module_id) {
+                            const moduleId = addon.metadata.module_id;
+                            const parentModule = moduleId.includes(':')
+                              ? moduleId.split(':')[0]
+                              : null;
+                            const isAlreadyInPlan =
+                              planModules.includes(moduleId) ||
+                              (parentModule ? planModules.includes(parentModule) : false);
+                            if (isAlreadyInPlan) {
+                              return false; // Esconde se já possui
+                            }
+                          } else {
+                            // Fallback heurístico pelo nome do addon
+                            const nameLower = addon.name.toLowerCase();
+                            if (
+                              nameLower.includes('b.i') ||
+                              nameLower.includes('analytics') ||
+                              nameLower.includes('bi ')
+                            ) {
+                              // Assumimos que 'Dashboard' ou 'Intelligence Hub' cobre BI
+                              if (
+                                planModules.includes('Dashboard') ||
+                                planModules.includes('Intelligence Hub')
+                              ) {
+                                return false;
+                              }
+                            }
                           }
-                        } else {
-                          // Fallback heurístico pelo nome do addon
-                          const nameLower = addon.name.toLowerCase();
-                          if (nameLower.includes('b.i') || nameLower.includes('analytics') || nameLower.includes('bi ')) {
-                            // Assumimos que 'Dashboard' ou 'Intelligence Hub' cobre BI
-                            if (planModules.includes('Dashboard') || planModules.includes('Intelligence Hub')) {
+                        }
+                      }
+
+                      if (typeLower === 'combo') {
+                        const planModules = tenant?.plan_details?.modules;
+                        if (planModules === null) {
+                          return false;
+                        } else if (Array.isArray(planModules) && addon.metadata?.combo_modules) {
+                          const comboModules = addon.metadata.combo_modules;
+                          if (comboModules.length > 0) {
+                            const alreadyHasAll = comboModules.every((m: string) => {
+                              const parentModule = m.includes(':') ? m.split(':')[0] : null;
+                              return (
+                                planModules.includes(m) ||
+                                (parentModule ? planModules.includes(parentModule) : false)
+                              );
+                            });
+                            if (alreadyHasAll) {
                               return false;
                             }
                           }
                         }
                       }
-                    }
 
-                    if (typeLower === 'combo') {
-                      const planModules = tenant?.plan_details?.modules;
-                      if (planModules === null) {
-                        return false;
-                      } else if (Array.isArray(planModules) && addon.metadata?.combo_modules) {
-                        const comboModules = addon.metadata.combo_modules;
-                        if (comboModules.length > 0) {
-                          const alreadyHasAll = comboModules.every((m: string) => {
-                            const parentModule = m.includes(':') ? m.split(':')[0] : null;
-                            return planModules.includes(m) || (parentModule ? planModules.includes(parentModule) : false);
-                          });
-                          if (alreadyHasAll) {
-                            return false;
-                          }
-                        }
-                      }
-                    }
+                      return true;
+                    })
+                    .map((addon) => {
+                      const isSubscribed = tenantAddons.some(
+                        (ta) => ta.addon_id === addon.id && ta.status === 'active'
+                      );
+                      const isButtonDisabled = isSubscribed;
+                      const originalPrice = addon.metadata?.original_price;
+                      const discountPercent =
+                        originalPrice && originalPrice > Number(addon.price)
+                          ? Math.round((1 - Number(addon.price) / originalPrice) * 100)
+                          : null;
 
-                    return true;
-                  }).map(addon => {
-                    const isSubscribed = tenantAddons.some(ta => ta.addon_id === addon.id && ta.status === 'active');
-                    const isButtonDisabled = isSubscribed;
-                    const originalPrice = addon.metadata?.original_price;
-                    const discountPercent = originalPrice && originalPrice > Number(addon.price)
-                      ? Math.round((1 - Number(addon.price) / originalPrice) * 100)
-                      : null;
-
-                    return (
-                      <div key={addon.id} style={{
-                        background: 'hsl(var(--bg-card))', border: `1px solid ${isButtonDisabled ? '#10b981' : 'var(--border)'}`, 
-                        borderRadius: '24px', padding: '24px', position: 'relative', overflow: 'hidden'
-                      }}>
-                        {isSubscribed && <div style={{ position: 'absolute', top: 16, right: 16, background: '#10b981', color: '#fff', padding: '4px 10px', borderRadius: '12px', fontSize: '10px', fontWeight: 800 }}>ATIVO</div>}
-                        <h4 style={{ fontSize: '16px', fontWeight: 800, marginBottom: '8px', paddingRight: '100px' }}>{addon.name}</h4>
-                        <p style={{ color: '#64748b', fontSize: '13px', marginBottom: '24px', minHeight: '40px' }}>{addon.description}</p>
-                        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            {originalPrice && originalPrice > Number(addon.price) && (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <del style={{ color: '#94a3b8', fontSize: '12px', textDecoration: 'line-through' }}>
-                                  R$ {Number(originalPrice).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                                </del>
-                                {discountPercent && (
-                                  <span style={{ background: '#22c55e', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontSize: '10px', fontWeight: 800 }}>
-                                    {discountPercent}% OFF
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            <div>
-                              <span style={{ fontSize: '24px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>R$ {Number(addon.price).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}</span>
-                              <span style={{ fontSize: '12px', color: '#94a3b8', marginLeft: '4px' }}>/{addon.billing_cycle === 'monthly' ? 'mês' : 'ano'}</span>
+                      return (
+                        <div
+                          key={addon.id}
+                          style={{
+                            background: 'hsl(var(--bg-card))',
+                            border: `1px solid ${isButtonDisabled ? '#10b981' : 'var(--border)'}`,
+                            borderRadius: '24px',
+                            padding: '24px',
+                            position: 'relative',
+                            overflow: 'hidden',
+                          }}
+                        >
+                          {isSubscribed && (
+                            <div
+                              style={{
+                                position: 'absolute',
+                                top: 16,
+                                right: 16,
+                                background: '#10b981',
+                                color: '#fff',
+                                padding: '4px 10px',
+                                borderRadius: '12px',
+                                fontSize: '10px',
+                                fontWeight: 800,
+                              }}
+                            >
+                              ATIVO
                             </div>
-                          </div>
-                          <button
-                            className={isButtonDisabled ? "icon-btn-secondary" : "primary-btn"}
-                            disabled={isButtonDisabled}
-                            style={{ 
-                              padding: '8px 16px', borderRadius: '8px', fontWeight: 700, fontSize: '12px',
-                              ...(isButtonDisabled 
-                                ? { background: '#f0fdf4', color: '#10b981', border: 'none' } 
-                                : { background: 'hsl(var(--brand))', color: '#fff', border: 'none' })
+                          )}
+                          <h4
+                            style={{
+                              fontSize: '16px',
+                              fontWeight: 800,
+                              marginBottom: '8px',
+                              paddingRight: '100px',
                             }}
                           >
-                            {isSubscribed ? 'Adquirido' : 'Adicionar'}
-                          </button>
+                            {addon.name}
+                          </h4>
+                          <p
+                            style={{
+                              color: '#64748b',
+                              fontSize: '13px',
+                              marginBottom: '24px',
+                              minHeight: '40px',
+                            }}
+                          >
+                            {addon.description}
+                          </p>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'flex-end',
+                              justifyContent: 'space-between',
+                            }}
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                              {originalPrice && originalPrice > Number(addon.price) && (
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                  <del
+                                    style={{
+                                      color: '#94a3b8',
+                                      fontSize: '12px',
+                                      textDecoration: 'line-through',
+                                    }}
+                                  >
+                                    R${' '}
+                                    {Number(originalPrice).toLocaleString('pt-BR', {
+                                      minimumFractionDigits: 2,
+                                    })}
+                                  </del>
+                                  {discountPercent && (
+                                    <span
+                                      style={{
+                                        background: '#22c55e',
+                                        color: '#fff',
+                                        borderRadius: '4px',
+                                        padding: '2px 6px',
+                                        fontSize: '10px',
+                                        fontWeight: 800,
+                                      }}
+                                    >
+                                      {discountPercent}% OFF
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              <div>
+                                <span
+                                  style={{
+                                    fontSize: '24px',
+                                    fontWeight: 900,
+                                    color: 'hsl(var(--text-main))',
+                                  }}
+                                >
+                                  R${' '}
+                                  {Number(addon.price).toLocaleString('pt-BR', {
+                                    minimumFractionDigits: 2,
+                                  })}
+                                </span>
+                                <span
+                                  style={{ fontSize: '12px', color: '#94a3b8', marginLeft: '4px' }}
+                                >
+                                  /{addon.billing_cycle === 'monthly' ? 'mês' : 'ano'}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              className={isButtonDisabled ? 'icon-btn-secondary' : 'primary-btn'}
+                              disabled={isButtonDisabled}
+                              style={{
+                                padding: '8px 16px',
+                                borderRadius: '8px',
+                                fontWeight: 700,
+                                fontSize: '12px',
+                                ...(isButtonDisabled
+                                  ? { background: '#f0fdf4', color: '#10b981', border: 'none' }
+                                  : {
+                                      background: 'hsl(var(--brand))',
+                                      color: '#fff',
+                                      border: 'none',
+                                    }),
+                              }}
+                            >
+                              {isSubscribed ? 'Adquirido' : 'Adicionar'}
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
                 </div>
               )}
             </div>
           </div>
         )}
       </div>
-
-
 
       <InvoiceReceiptModal
         isOpen={isReceiptOpen}

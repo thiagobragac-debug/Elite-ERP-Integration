@@ -7,10 +7,10 @@ import { useTenant } from '@/contexts/TenantContext';
 
 /**
  * Sentry Error Tracking Test Page
- * 
+ *
  * This page provides a comprehensive testing interface for validating Sentry error tracking
  * integration including context enrichment, sensitive data filtering, and session replay.
- * 
+ *
  * Requirements validated:
  * - 10.2: Error capture with full stack trace
  * - 10.3: Tenant and user context enrichment
@@ -20,14 +20,14 @@ import { useTenant } from '@/contexts/TenantContext';
 export default function SentryErrorTest() {
   const { user } = useAuth();
   const { tenant } = useTenant();
-  const [testResults, setTestResults] = useState<Record<string, 'pending' | 'success' | 'error'>>({});
+  const [testResults, setTestResults] = useState<Record<string, 'pending' | 'success' | 'error'>>(
+    {}
+  );
   const [eventIds, setEventIds] = useState<Record<string, string>>({});
-  const [isProduction, setIsProduction] = useState(false);
+  // Check if Sentry is initialized (production mode)
+  const isProduction = import.meta.env.PROD;
 
   useEffect(() => {
-    // Check if Sentry is initialized (production mode)
-    setIsProduction(import.meta.env.PROD);
-    
     // Set initial context
     if (user && tenant) {
       setUserContext(
@@ -44,11 +44,11 @@ export default function SentryErrorTest() {
   }, [user, tenant]);
 
   const runTest = (testName: string, testFn: () => void) => {
-    setTestResults(prev => ({ ...prev, [testName]: 'pending' }));
-    
+    setTestResults((prev) => ({ ...prev, [testName]: 'pending' }));
+
     try {
       testFn();
-      setTestResults(prev => ({ ...prev, [testName]: 'success' }));
+      setTestResults((prev) => ({ ...prev, [testName]: 'success' }));
     } catch (error) {
       // Capture error in Sentry
       const eventId = Sentry.captureException(error, {
@@ -57,12 +57,12 @@ export default function SentryErrorTest() {
           test_type: 'manual_error_test',
         },
       });
-      
+
       if (eventId) {
-        setEventIds(prev => ({ ...prev, [testName]: eventId }));
+        setEventIds((prev) => ({ ...prev, [testName]: eventId }));
       }
-      
-      setTestResults(prev => ({ ...prev, [testName]: 'error' }));
+
+      setTestResults((prev) => ({ ...prev, [testName]: 'error' }));
     }
   };
 
@@ -111,7 +111,7 @@ export default function SentryErrorTest() {
           card_number: '4242424242424242',
           cvv: '123',
         };
-        
+
         // Add as breadcrumb (should be filtered)
         Sentry.addBreadcrumb({
           category: 'test',
@@ -119,7 +119,7 @@ export default function SentryErrorTest() {
           data: sensitiveData,
           level: 'info',
         });
-        
+
         // Throw error with sensitive data in message
         const error = new Error('Error with sensitive data');
         (error as any).sensitiveData = sensitiveData;
@@ -131,7 +131,9 @@ export default function SentryErrorTest() {
       name: 'Async Error',
       description: 'Error from async operation',
       test: async () => {
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
         throw new Error('Async error from timeout');
       },
     },
@@ -197,27 +199,32 @@ export default function SentryErrorTest() {
     <div className="p-6 max-w-6xl mx-auto">
       {/* Header */}
       <div className="mb-6">
-        <h1 className="text-3xl font-bold text-white mb-2">
-          Sentry Error Tracking Test
-        </h1>
+        <h1 className="text-3xl font-bold text-white mb-2">Sentry Error Tracking Test</h1>
         <p className="text-gray-400">
-          Test and validate Sentry error tracking integration with context enrichment and data filtering
+          Test and validate Sentry error tracking integration with context enrichment and data
+          filtering
         </p>
       </div>
 
       {/* Environment Status */}
-      <div className={`p-4 rounded-lg mb-6 ${isProduction ? 'bg-green-900/20 border border-green-500' : 'bg-yellow-900/20 border border-yellow-500'}`}>
+      <div
+        className={`p-4 rounded-lg mb-6 ${isProduction ? 'bg-green-900/20 border border-green-500' : 'bg-yellow-900/20 border border-yellow-500'}`}
+      >
         <div className="flex items-center gap-2">
-          <AlertTriangle size={20} className={isProduction ? 'text-green-500' : 'text-yellow-500'} />
+          <AlertTriangle
+            size={20}
+            className={isProduction ? 'text-green-500' : 'text-yellow-500'}
+          />
           <div>
             <h3 className="font-semibold text-white">
-              {isProduction ? 'Production Mode - Sentry Active' : 'Development Mode - Sentry Disabled'}
+              {isProduction
+                ? 'Production Mode - Sentry Active'
+                : 'Development Mode - Sentry Disabled'}
             </h3>
             <p className="text-sm text-gray-300">
-              {isProduction 
+              {isProduction
                 ? 'Errors will be sent to Sentry dashboard. Check the Sentry UI to verify error capture.'
-                : 'Sentry is not initialized in development. Build and run in production mode to test error tracking.'
-              }
+                : 'Sentry is not initialized in development. Build and run in production mode to test error tracking.'}
             </p>
           </div>
         </div>
@@ -258,11 +265,20 @@ export default function SentryErrorTest() {
       <div className="bg-blue-900/20 border border-blue-500 p-4 rounded-lg mb-6">
         <h3 className="font-semibold text-white mb-2">Testing Instructions</h3>
         <ol className="list-decimal list-inside text-sm text-gray-300 space-y-1">
-          <li>Build the app in production mode: <code className="bg-gray-800 px-1">npm run build</code></li>
-          <li>Serve the production build: <code className="bg-gray-800 px-1">npm run preview</code></li>
-          <li>Ensure <code className="bg-gray-800 px-1">VITE_SENTRY_DSN</code> is configured in your environment</li>
+          <li>
+            Build the app in production mode:{' '}
+            <code className="bg-gray-800 px-1">npm run build</code>
+          </li>
+          <li>
+            Serve the production build: <code className="bg-gray-800 px-1">npm run preview</code>
+          </li>
+          <li>
+            Ensure <code className="bg-gray-800 px-1">VITE_SENTRY_DSN</code> is configured in your
+            environment
+          </li>
           <li>Click "Run All Tests" or run individual tests below</li>
-          <li>Open Sentry dashboard to verify:
+          <li>
+            Open Sentry dashboard to verify:
             <ul className="list-disc list-inside ml-6 mt-1">
               <li>Errors appear with full stack traces</li>
               <li>Tenant ID and name are attached</li>
@@ -289,11 +305,8 @@ export default function SentryErrorTest() {
       {/* Test Cases */}
       <div className="space-y-3">
         <h3 className="font-semibold text-white text-xl mb-4">Test Cases</h3>
-        {tests.map(test => (
-          <div
-            key={test.id}
-            className="bg-[#1a1d29] border border-gray-700 rounded-lg p-4"
-          >
+        {tests.map((test) => (
+          <div key={test.id} className="bg-[#1a1d29] border border-gray-700 rounded-lg p-4">
             <div className="flex items-start justify-between">
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-2">
@@ -301,13 +314,13 @@ export default function SentryErrorTest() {
                   <h4 className="font-semibold text-white">{test.name}</h4>
                 </div>
                 <p className="text-sm text-gray-400 mb-3">{test.description}</p>
-                
+
                 {eventIds[test.id] && (
                   <div className="text-xs text-gray-500 mb-2">
                     Event ID: <code className="bg-gray-800 px-1">{eventIds[test.id]}</code>
                   </div>
                 )}
-                
+
                 {testResults[test.id] === 'error' && (
                   <div className="text-xs text-green-500 flex items-center gap-1">
                     <CheckCircle size={14} />
@@ -315,7 +328,7 @@ export default function SentryErrorTest() {
                   </div>
                 )}
               </div>
-              
+
               <button
                 onClick={() => runTest(test.id, test.test)}
                 disabled={!isProduction}
@@ -335,31 +348,36 @@ export default function SentryErrorTest() {
           <div className="flex items-center gap-2">
             <input type="checkbox" id="req-10-2" className="w-4 h-4" />
             <label htmlFor="req-10-2" className="text-gray-300">
-              <strong className="text-white">Req 10.2:</strong> Error appears in Sentry with full stack trace
+              <strong className="text-white">Req 10.2:</strong> Error appears in Sentry with full
+              stack trace
             </label>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="req-10-3-tenant" className="w-4 h-4" />
             <label htmlFor="req-10-3-tenant" className="text-gray-300">
-              <strong className="text-white">Req 10.3:</strong> Tenant ID and name attached to error context
+              <strong className="text-white">Req 10.3:</strong> Tenant ID and name attached to error
+              context
             </label>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="req-10-3-user" className="w-4 h-4" />
             <label htmlFor="req-10-3-user" className="text-gray-300">
-              <strong className="text-white">Req 10.3:</strong> User ID, email, and role attached to error context
+              <strong className="text-white">Req 10.3:</strong> User ID, email, and role attached to
+              error context
             </label>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="req-10-6" className="w-4 h-4" />
             <label htmlFor="req-10-6" className="text-gray-300">
-              <strong className="text-white">Req 10.6:</strong> Sensitive data (passwords, tokens, API keys) filtered as [FILTERED]
+              <strong className="text-white">Req 10.6:</strong> Sensitive data (passwords, tokens,
+              API keys) filtered as [FILTERED]
             </label>
           </div>
           <div className="flex items-center gap-2">
             <input type="checkbox" id="req-10-5" className="w-4 h-4" />
             <label htmlFor="req-10-5" className="text-gray-300">
-              <strong className="text-white">Req 10.5:</strong> Session replay captured for error reproduction
+              <strong className="text-white">Req 10.5:</strong> Session replay captured for error
+              reproduction
             </label>
           </div>
         </div>

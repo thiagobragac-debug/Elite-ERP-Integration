@@ -9,7 +9,7 @@ import {
   TrendingUp,
   Settings,
   Activity,
-  X
+  X,
 } from 'lucide-react';
 
 interface SaaSCommandPaletteProps {
@@ -36,48 +36,130 @@ export const SaaSCommandPalette: React.FC<SaaSCommandPaletteProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Reset states when closed/opened
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 100);
+    }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => inputRef.current?.focus(), 100);
+      return () => clearTimeout(timer);
     }
   }, [isOpen]);
 
   // Command items (static actions & navigation)
   const navigationItems = [
-    { id: 'nav-overview', type: 'nav', title: 'Navegar para Visão Global', icon: Globe, tab: 'overview' },
-    { id: 'nav-analytics', type: 'nav', title: 'Navegar para Analytics & BI', icon: TrendingUp, tab: 'analytics' },
-    { id: 'nav-billing', type: 'nav', title: 'Navegar para Monitor Financeiro', icon: Settings, tab: 'billing' },
-    { id: 'nav-tenants', type: 'nav', title: 'Navegar para Gestão de Tenants', icon: Globe, tab: 'tenants' },
-    { id: 'nav-plans', type: 'nav', title: 'Navegar para Catálogo de Planos', icon: CreditCard, tab: 'plans' },
-    { id: 'nav-health', type: 'nav', title: 'Navegar para Saúde da Rede', icon: Activity, tab: 'health' },
+    {
+      id: 'nav-overview',
+      type: 'nav',
+      title: 'Navegar para Visão Global',
+      icon: Globe,
+      tab: 'overview',
+    },
+    {
+      id: 'nav-analytics',
+      type: 'nav',
+      title: 'Navegar para Analytics & BI',
+      icon: TrendingUp,
+      tab: 'analytics',
+    },
+    {
+      id: 'nav-billing',
+      type: 'nav',
+      title: 'Navegar para Monitor Financeiro',
+      icon: Settings,
+      tab: 'billing',
+    },
+    {
+      id: 'nav-tenants',
+      type: 'nav',
+      title: 'Navegar para Gestão de Tenants',
+      icon: Globe,
+      tab: 'tenants',
+    },
+    {
+      id: 'nav-plans',
+      type: 'nav',
+      title: 'Navegar para Catálogo de Planos',
+      icon: CreditCard,
+      tab: 'plans',
+    },
+    {
+      id: 'nav-health',
+      type: 'nav',
+      title: 'Navegar para Saúde da Rede',
+      icon: Activity,
+      tab: 'health',
+    },
   ];
 
   // Filtering list
-  const filteredNavigation = navigationItems.filter(item =>
+  const filteredNavigation = navigationItems.filter((item) =>
     item.title.toLowerCase().includes(query.toLowerCase())
   );
 
-  const filteredTenants = query.trim() === '' ? [] : tenantsList.filter(t =>
-    t.name.toLowerCase().includes(query.toLowerCase()) ||
-    t.id.toString().toLowerCase().includes(query.toLowerCase())
-  ).slice(0, 5); // limit to 5 results
+  const filteredTenants =
+    query.trim() === ''
+      ? []
+      : tenantsList
+          .filter(
+            (t) =>
+              t.name.toLowerCase().includes(query.toLowerCase()) ||
+              t.id.toString().toLowerCase().includes(query.toLowerCase())
+          )
+          .slice(0, 5); // limit to 5 results
 
-  const filteredPlans = query.trim() === '' ? [] : plansList.filter(p =>
-    p.name.toLowerCase().includes(query.toLowerCase())
-  ).slice(0, 3); // limit to 3 results
+  const filteredPlans =
+    query.trim() === ''
+      ? []
+      : plansList.filter((p) => p.name.toLowerCase().includes(query.toLowerCase())).slice(0, 3); // limit to 3 results
 
   const allResults = [
     ...filteredNavigation,
-    ...filteredPlans.map(p => ({ ...p, id: `plan-${p.id}`, type: 'plan', title: `Configurar Plano: ${p.name}`, icon: CreditCard })),
-    ...filteredTenants.map(t => ({ ...t, id: `tenant-${t.id}`, type: 'tenant', title: `Editar Parceiro: ${t.name}`, icon: Globe })),
+    ...filteredPlans.map((p) => ({
+      ...p,
+      id: `plan-${p.id}`,
+      type: 'plan',
+      title: `Configurar Plano: ${p.name}`,
+      icon: CreditCard,
+    })),
+    ...filteredTenants.map((t) => ({
+      ...t,
+      id: `tenant-${t.id}`,
+      type: 'tenant',
+      title: `Editar Parceiro: ${t.name}`,
+      icon: Globe,
+    })),
   ];
+
+  const handleSelect = (item: any) => {
+    if (item.type === 'nav') {
+      handleTabChange(item.tab);
+    } else if (item.type === 'tenant') {
+      const originalTenant = tenantsList.find((t) => t.id === item.id.replace('tenant-', ''));
+      if (originalTenant) {
+        openEditTenant(originalTenant);
+      }
+    } else if (item.type === 'plan') {
+      const originalPlan = plansList.find((p) => p.id === item.id.replace('plan-', ''));
+      if (originalPlan) {
+        openEditPlan(originalPlan);
+      }
+    }
+    onClose();
+  };
 
   // Navigate through options with keyboard
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (!isOpen) return;
+      if (!isOpen) {
+        return;
+      }
 
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -99,20 +181,9 @@ export const SaaSCommandPalette: React.FC<SaaSCommandPaletteProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, selectedIndex, allResults]);
 
-  const handleSelect = (item: any) => {
-    if (item.type === 'nav') {
-      handleTabChange(item.tab);
-    } else if (item.type === 'tenant') {
-      const originalTenant = tenantsList.find(t => t.id === item.id.replace('tenant-', ''));
-      if (originalTenant) openEditTenant(originalTenant);
-    } else if (item.type === 'plan') {
-      const originalPlan = plansList.find(p => p.id === item.id.replace('plan-', ''));
-      if (originalPlan) openEditPlan(originalPlan);
-    }
-    onClose();
-  };
-
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
 
   return createPortal(
     <AnimatePresence>
@@ -206,8 +277,12 @@ export const SaaSCommandPalette: React.FC<SaaSCommandPaletteProps> = ({
             }}
           >
             {allResults.length === 0 ? (
-              <div style={{ padding: '32px', textAlign: 'center', color: 'hsl(var(--text-muted))' }}>
-                <span style={{ fontSize: '13px', fontWeight: 700 }}>Nenhum resultado encontrado para "{query}"</span>
+              <div
+                style={{ padding: '32px', textAlign: 'center', color: 'hsl(var(--text-muted))' }}
+              >
+                <span style={{ fontSize: '13px', fontWeight: 700 }}>
+                  Nenhum resultado encontrado para "{query}"
+                </span>
               </div>
             ) : (
               allResults.map((item, idx) => {
@@ -225,7 +300,9 @@ export const SaaSCommandPalette: React.FC<SaaSCommandPaletteProps> = ({
                       borderRadius: '12px',
                       cursor: 'pointer',
                       background: isSelected ? 'hsl(var(--brand) / 0.08)' : 'transparent',
-                      border: isSelected ? '1px solid hsl(var(--brand) / 0.2)' : '1px solid transparent',
+                      border: isSelected
+                        ? '1px solid hsl(var(--brand) / 0.2)'
+                        : '1px solid transparent',
                       transition: 'background 0.1s ease',
                       justifyContent: 'space-between',
                     }}
@@ -236,7 +313,9 @@ export const SaaSCommandPalette: React.FC<SaaSCommandPaletteProps> = ({
                           width: '32px',
                           height: '32px',
                           borderRadius: '8px',
-                          background: isSelected ? 'hsl(var(--brand) / 0.15)' : 'hsl(var(--border) / 0.4)',
+                          background: isSelected
+                            ? 'hsl(var(--brand) / 0.15)'
+                            : 'hsl(var(--border) / 0.4)',
                           color: isSelected ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
                           display: 'flex',
                           alignItems: 'center',

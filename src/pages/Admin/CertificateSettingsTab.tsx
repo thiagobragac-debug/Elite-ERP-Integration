@@ -59,7 +59,9 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
     try {
       sessionStorage.setItem(FORM_SESSION_KEY, JSON.stringify(formData));
       sessionStorage.setItem(`${FORM_SESSION_KEY}_open`, String(isModalOpen));
-    } catch {}
+    } catch {
+      // sessionStorage indisponível: rascunho não é persistido
+    }
   }, [formData, isModalOpen]);
 
   // Limpa o rascunho quando o modal é fechado com sucesso
@@ -67,14 +69,18 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
     try {
       sessionStorage.removeItem(FORM_SESSION_KEY);
       sessionStorage.removeItem(`${FORM_SESSION_KEY}_open`);
-    } catch {}
+    } catch {
+      // sessionStorage indisponível: nada a limpar
+    }
   };
 
   useEffect(() => {
     if (triggerCreate > 0) {
-      setEditingCert(null);
-      setFormData({ company_id: '', titular: '', cnpj_cpf: '', senha: '', pfx_base64: '' });
-      setIsModalOpen(true);
+      queueMicrotask(() => {
+        setEditingCert(null);
+        setFormData({ company_id: '', titular: '', cnpj_cpf: '', senha: '', pfx_base64: '' });
+        setIsModalOpen(true);
+      });
     }
   }, [triggerCreate]);
 
@@ -151,7 +157,11 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
   // Mutation: Delete Certificado
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('certificados_digitais').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('certificados_digitais')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }

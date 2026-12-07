@@ -100,7 +100,8 @@ export const ReproductionManagement: React.FC = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'ESTACAO' | 'PARTOS' | 'PROTOCOLOS' | 'TEMPLATES') || 'ESTACAO';
+  const activeTab =
+    (searchParams.get('tab') as 'ESTACAO' | 'PARTOS' | 'PROTOCOLOS' | 'TEMPLATES') || 'ESTACAO';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -154,15 +155,25 @@ export const ReproductionManagement: React.FC = () => {
 
   // Qualquer mudança de aba/busca/filtro volta para a página 1 (senão a página
   // pedida pode nem existir mais no novo resultado).
-  useEffect(() => {
+  const [prevPageKey, setPrevPageKey] = useState({ activeTab, debouncedSearch, filterValues });
+  if (
+    prevPageKey.activeTab !== activeTab ||
+    prevPageKey.debouncedSearch !== debouncedSearch ||
+    prevPageKey.filterValues !== filterValues
+  ) {
+    setPrevPageKey({ activeTab, debouncedSearch, filterValues });
     setPage(1);
-  }, [activeTab, debouncedSearch, filterValues]);
+  }
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) {return;}
-    if (hasDraftForKey(`reproduction_form_${activeTenantId}`)) {setIsModalOpen(true);}
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`reproduction_form_${activeTenantId}`)) {
+      queueMicrotask(() => setIsModalOpen(true));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const {
@@ -207,10 +218,12 @@ export const ReproductionManagement: React.FC = () => {
         p_resultado: resultado,
         p_produtos: produtos || [],
         p_insert_payload: insertPayload,
-        p_event_id: selectedEvent?.id || null
+        p_event_id: selectedEvent?.id || null,
       });
 
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
       return data;
     },
     onSuccess: () => {
@@ -258,7 +271,10 @@ export const ReproductionManagement: React.FC = () => {
         ehPalpacao && resultado === 'Prenha' && data.dias_gestacao
           ? parseInt(data.dias_gestacao, 10)
           : null,
-      data_parto_previsto: ehCobertura || (ehPalpacao && resultado === 'Prenha') ? data.data_parto_previsto || null : null,
+      data_parto_previsto:
+        ehCobertura || (ehPalpacao && resultado === 'Prenha')
+          ? data.data_parto_previsto || null
+          : null,
       peso_nascimento:
         ehParto && !ehAborto && data.peso_nascimento ? parseFloat(data.peso_nascimento) : null,
       retencao_placenta: ehParto && !ehAborto ? !!data.retencao_placenta : false,
@@ -308,14 +324,16 @@ export const ReproductionManagement: React.FC = () => {
           touro: d.touro || null,
           dias_gestacao: prenha && d.dias_gestacao ? parseInt(d.dias_gestacao, 10) : null,
           numero_fetos: null,
-          periodo_secagem: d.tipo_evento === 'Secagem' ? d.periodo_secagem ?? null : null,
+          periodo_secagem: d.tipo_evento === 'Secagem' ? (d.periodo_secagem ?? null) : null,
         };
       });
       const { error } = await supabase.rpc('register_reproduction_events_batch', {
         p_eventos: eventos,
         p_insert_payload: insertPayload,
       });
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
@@ -353,7 +371,7 @@ export const ReproductionManagement: React.FC = () => {
   });
 
   const handleDelete = async (item: any) => {
-    const id: string = item.id;
+    const { id } = item;
     const brinco = item.animais?.brinco ? `#${item.animais.brinco}` : 'a matriz';
     const quando = formatDateBR(item.data_evento, 'sem data');
     const isConfirmed = await confirm({
@@ -365,7 +383,9 @@ export const ReproductionManagement: React.FC = () => {
       cancelText: 'Cancelar',
       variant: 'danger',
     });
-    if (!isConfirmed) {return;}
+    if (!isConfirmed) {
+      return;
+    }
     deleteReproMutation.mutate(id);
   };
 
@@ -380,7 +400,11 @@ export const ReproductionManagement: React.FC = () => {
           activeFarmId || undefined,
           1,
           5000,
-          { visao: activeTab === 'PARTOS' ? 'PARTOS' : 'ESTACAO', busca: debouncedSearch, ...filterValues }
+          {
+            visao: activeTab === 'PARTOS' ? 'PARTOS' : 'ESTACAO',
+            busca: debouncedSearch,
+            ...filterValues,
+          }
         );
         linhas = (todos.data || []) as unknown as ReproductionRecord[];
       } catch {
@@ -393,7 +417,9 @@ export const ReproductionManagement: React.FC = () => {
       Data: formatDateBR(item.data_evento, 'N/A'),
       Resultado:
         item.resultado ||
-        (item.tipo_evento === 'IATF' || item.tipo_evento === 'Monta' ? 'Aguardando diagnóstico' : '-'),
+        (item.tipo_evento === 'IATF' || item.tipo_evento === 'Monta'
+          ? 'Aguardando diagnóstico'
+          : '-'),
       Status: statusLabel(item.status),
       ECC: item.ecc || '-',
       Touro: item.touro || '-',
@@ -425,7 +451,9 @@ export const ReproductionManagement: React.FC = () => {
         .is('deleted_at', null)
         .order('data_evento', { ascending: false });
 
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
 
       const addDias = (iso: string, dias: number) => {
         const d = new Date(`${iso}T12:00:00`);
@@ -443,7 +471,8 @@ export const ReproductionManagement: React.FC = () => {
           ? String(x.created_at || '').localeCompare(String(y.created_at || ''))
           : String(x.data_evento).localeCompare(String(y.data_evento))
       );
-      const depois = (e: any) => cronologico.slice(cronologico.findIndex((x: any) => x.id === e.id) + 1);
+      const depois = (e: any) =>
+        cronologico.slice(cronologico.findIndex((x: any) => x.id === e.id) + 1);
       const ehCobertura = (x: any) => x.tipo_evento === 'IATF' || x.tipo_evento === 'Monta';
       const ehToqueConclusivo = (x: any) =>
         x.tipo_evento === 'Palpação' && (x.resultado === 'Prenha' || x.resultado === 'Vazia');
@@ -464,7 +493,9 @@ export const ReproductionManagement: React.FC = () => {
           if (fim?.tipo_evento === 'Parto') {
             return `Encerrada: ${fim.resultado === 'Aborto' ? 'aborto' : 'parto'} em ${formatDateBR(fim.data_evento)}`;
           }
-          if (fim) {return `Substituída pelo toque de ${formatDateBR(fim.data_evento)} (${fim.resultado})`;}
+          if (fim) {
+            return `Substituída pelo toque de ${formatDateBR(fim.data_evento)} (${fim.resultado})`;
+          }
           if (e.data_parto_previsto) {
             return e.data_parto_previsto < hojeIso
               ? `Previsão de parição vencida (${formatDateBR(e.data_parto_previsto)}) — verificar a matriz`
@@ -479,14 +510,22 @@ export const ReproductionManagement: React.FC = () => {
         }
         if (e.tipo_evento === 'Palpação' && e.resultado === 'Duvidosa') {
           const res = seg.find(ehToqueConclusivo);
-          return res ? `Resolvido em ${formatDateBR(res.data_evento)} (${res.resultado})` : 'Repetir o diagnóstico';
+          return res
+            ? `Resolvido em ${formatDateBR(res.data_evento)} (${res.resultado})`
+            : 'Repetir o diagnóstico';
         }
         if (e.tipo_evento === 'Parto') {
-          if (proxCob) {return `Recoberta em ${formatDateBR(proxCob.data_evento)}`;}
-          if (e.resultado === 'Aborto') {return 'Investigar a causa do aborto e recobrir quando a matriz estiver apta';}
+          if (proxCob) {
+            return `Recoberta em ${formatDateBR(proxCob.data_evento)}`;
+          }
+          if (e.resultado === 'Aborto') {
+            return 'Investigar a causa do aborto e recobrir quando a matriz estiver apta';
+          }
           return `Recobrir a partir de ${formatDateBR(addDias(e.data_evento, 45))} (espera pós-parto de 45–60 dias)`;
         }
-        if (e.tipo_evento === 'Secagem') {return 'Acompanhar até o parto';}
+        if (e.tipo_evento === 'Secagem') {
+          return 'Acompanhar até o parto';
+        }
         return 'Novo ciclo';
       };
 
@@ -527,7 +566,9 @@ export const ReproductionManagement: React.FC = () => {
 
       if (encerrada) {
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center' }}>
+          <div
+            style={{ display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center' }}
+          >
             <span className="status-pill info">Prenha</span>
             <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 600 }}>
               {textoDesfecho[item.situacaoGestacao] ?? 'Encerrada'}
@@ -571,7 +612,14 @@ export const ReproductionManagement: React.FC = () => {
               }}
             />
           </div>
-          <span style={{ fontSize: '9px', fontWeight: 800, color: '#94a3b8', textTransform: 'uppercase' }}>
+          <span
+            style={{
+              fontSize: '9px',
+              fontWeight: 800,
+              color: '#94a3b8',
+              textTransform: 'uppercase',
+            }}
+          >
             {item.diasGestacao || 0} dias de gestação
             {item.atrasada ? ' · PREVISÃO VENCIDA' : ''}
             {item.concepcaoEstimada ? ' · estimado pela data do toque' : ''}
@@ -594,8 +642,7 @@ export const ReproductionManagement: React.FC = () => {
         : resultado === 'Aborto'
           ? 'danger'
           : 'info';
-    const rotulo =
-      item.tipo_evento === 'IATF' ? `Protocolo: ${resultado}` : resultado;
+    const rotulo = item.tipo_evento === 'IATF' ? `Protocolo: ${resultado}` : resultado;
     return (
       <div style={{ display: 'flex', justifyContent: 'center' }}>
         <span className={`status-pill ${classe}`}>{rotulo}</span>
@@ -703,7 +750,10 @@ export const ReproductionManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Bovinocultura', href: '/bovinocultura/dashboard' }, { label: 'Reprodução' }]}
+            paths={[
+              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Reprodução' },
+            ]}
           />
           <h1 className="page-title">Reprodução</h1>
           <p className="page-subtitle">
@@ -718,36 +768,36 @@ export const ReproductionManagement: React.FC = () => {
               LANÇAMENTO LOTE
             </button>
           )}
-          
-          {activeTab === 'TEMPLATES' ? (
-            can('bovinocultura', 'write') && (
-              <button className="primary-btn" onClick={() => setIsTemplateFormOpen(true)}>
-                <Plus size={18} />
-                NOVO TEMPLATE
-              </button>
-            )
-          ) : activeTab === 'PROTOCOLOS' ? (
-            can('bovinocultura', 'write') && (
-              <button className="primary-btn" onClick={() => setIsProtocolModalOpen(true)}>
-                <Plus size={18} />
-                NOVO PROTOCOLO
-              </button>
-            )
-          ) : (
-            can('bovinocultura', 'write') && (
-              <button className="primary-btn" onClick={handleOpenCreate}>
-                <Plus size={18} />
-                NOVO REGISTRO
-              </button>
-            )
-          )}
+
+          {activeTab === 'TEMPLATES'
+            ? can('bovinocultura', 'write') && (
+                <button className="primary-btn" onClick={() => setIsTemplateFormOpen(true)}>
+                  <Plus size={18} />
+                  NOVO TEMPLATE
+                </button>
+              )
+            : activeTab === 'PROTOCOLOS'
+              ? can('bovinocultura', 'write') && (
+                  <button className="primary-btn" onClick={() => setIsProtocolModalOpen(true)}>
+                    <Plus size={18} />
+                    NOVO PROTOCOLO
+                  </button>
+                )
+              : can('bovinocultura', 'write') && (
+                  <button className="primary-btn" onClick={handleOpenCreate}>
+                    <Plus size={18} />
+                    NOVO REGISTRO
+                  </button>
+                )}
         </div>
       </header>
 
       {/* KPI Grid — sempre visível */}
       <div className="next-gen-kpi-grid">
         {loading
-          ? Array(4).fill(0).map((_, i) => <KPISkeleton key={i} />)
+          ? Array(4)
+              .fill(0)
+              .map((_, i) => <KPISkeleton key={i} />)
           : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
 
@@ -808,9 +858,30 @@ export const ReproductionManagement: React.FC = () => {
               <FileText size={20} />
             </button>
             <div className={`export-menu ${showExportMenu ? 'active' : ''}`}>
-              <button onClick={() => { handleExport('csv'); setShowExportMenu(false); }}>CSV</button>
-              <button onClick={() => { handleExport('excel'); setShowExportMenu(false); }}>Excel (.xlsx)</button>
-              <button onClick={() => { handleExport('pdf'); setShowExportMenu(false); }}>PDF</button>
+              <button
+                onClick={() => {
+                  handleExport('csv');
+                  setShowExportMenu(false);
+                }}
+              >
+                CSV
+              </button>
+              <button
+                onClick={() => {
+                  handleExport('excel');
+                  setShowExportMenu(false);
+                }}
+              >
+                Excel (.xlsx)
+              </button>
+              <button
+                onClick={() => {
+                  handleExport('pdf');
+                  setShowExportMenu(false);
+                }}
+              >
+                PDF
+              </button>
             </div>
           </div>
         </div>
@@ -824,7 +895,7 @@ export const ReproductionManagement: React.FC = () => {
       />
 
       {/* Aba Protocolos — renderiza o ProtocolManagement com sub-tabs Protocolos/Templates */}
-      {(activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES') ? (
+      {activeTab === 'PROTOCOLOS' || activeTab === 'TEMPLATES' ? (
         <ProtocolManagement
           activeTab={activeTab}
           setActiveTab={setActiveTab}
@@ -936,11 +1007,7 @@ export const ReproductionManagement: React.FC = () => {
         tenantId={activeTenantId || ''}
       />
 
-      <ProtocolForm
-        isOpen={isProtocolModalOpen}
-        onClose={() => setIsProtocolModalOpen(false)}
-      />
+      <ProtocolForm isOpen={isProtocolModalOpen} onClose={() => setIsProtocolModalOpen(false)} />
     </div>
   );
 };
-

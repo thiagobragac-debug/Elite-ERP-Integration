@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, DollarSign, Building2, Calendar, Link, FileText, Loader2, CheckCircle } from 'lucide-react';
+import {
+  X,
+  DollarSign,
+  Building2,
+  Calendar,
+  Link,
+  FileText,
+  Loader2,
+  CheckCircle,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface ChargeModalProps {
@@ -40,14 +49,16 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
       // Default due date = 30 days from now
       const due = new Date();
       due.setDate(due.getDate() + 30);
-      setForm({
-        tenant_id: '',
-        plan_name: '',
-        amount: '',
-        due_date: due.toISOString().split('T')[0],
-        gateway: 'manual',
-        boleto_url: '',
-        notes: '',
+      queueMicrotask(() => {
+        setForm({
+          tenant_id: '',
+          plan_name: '',
+          amount: '',
+          due_date: due.toISOString().split('T')[0],
+          gateway: 'manual',
+          boleto_url: '',
+          notes: '',
+        });
       });
     }
   }, [isOpen]);
@@ -55,10 +66,22 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!form.tenant_id) { toast.error('Selecione um parceiro.'); return; }
-    if (!form.plan_name.trim()) { toast.error('Informe o nome do plano.'); return; }
-    if (!form.amount || Number(form.amount) <= 0) { toast.error('Informe um valor válido.'); return; }
-    if (!form.due_date) { toast.error('Informe a data de vencimento.'); return; }
+    if (!form.tenant_id) {
+      toast.error('Selecione um parceiro.');
+      return;
+    }
+    if (!form.plan_name.trim()) {
+      toast.error('Informe o nome do plano.');
+      return;
+    }
+    if (!form.amount || Number(form.amount) <= 0) {
+      toast.error('Informe um valor válido.');
+      return;
+    }
+    if (!form.due_date) {
+      toast.error('Informe a data de vencimento.');
+      return;
+    }
 
     setIsSaving(true);
     try {
@@ -76,7 +99,7 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
     }
   };
 
-  const selectedTenantName = tenantsList.find(t => t.id === form.tenant_id)?.name || '';
+  const selectedTenantName = tenantsList.find((t) => t.id === form.tenant_id)?.name || '';
 
   const inputStyle: React.CSSProperties = {
     width: '100%',
@@ -113,10 +136,14 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
           exit={{ opacity: 0 }}
           onClick={onClose}
           style={{
-            position: 'fixed', inset: 0, zIndex: 9999,
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
             background: 'rgba(0,0,0,0.6)',
             backdropFilter: 'blur(4px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
             padding: '24px',
           }}
         >
@@ -137,26 +164,50 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
             }}
           >
             {/* Header */}
-            <div style={{
-              padding: '24px 28px 20px',
-              borderBottom: '1px solid hsl(var(--border) / 0.5)',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              background: 'linear-gradient(135deg, hsl(var(--bg-card)), hsl(var(--bg-main)))',
-            }}>
+            <div
+              style={{
+                padding: '24px 28px 20px',
+                borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                background: 'linear-gradient(135deg, hsl(var(--bg-card)), hsl(var(--bg-main)))',
+              }}
+            >
               <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{
-                  width: '44px', height: '44px', borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #10b981, #059669)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  boxShadow: '0 4px 12px hsl(var(--success) / 0.3)',
-                }}>
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #10b981, #059669)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 4px 12px hsl(var(--success) / 0.3)',
+                  }}
+                >
                   <DollarSign size={22} color="white" />
                 </div>
                 <div>
-                  <h2 style={{ margin: 0, fontSize: '16px', fontWeight: '900', color: 'hsl(var(--text-main))' }}>
+                  <h2
+                    style={{
+                      margin: 0,
+                      fontSize: '16px',
+                      fontWeight: '900',
+                      color: 'hsl(var(--text-main))',
+                    }}
+                  >
                     Nova Cobrança
                   </h2>
-                  <p style={{ margin: 0, fontSize: '11px', color: 'hsl(var(--text-muted))', fontWeight: '600' }}>
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: '11px',
+                      color: 'hsl(var(--text-muted))',
+                      fontWeight: '600',
+                    }}
+                  >
                     Fatura manual para parceiro
                   </p>
                 </div>
@@ -164,10 +215,15 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
               <button
                 onClick={onClose}
                 style={{
-                  width: '36px', height: '36px', borderRadius: '10px',
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
                   background: 'hsl(var(--bg-main))',
                   border: '1px solid hsl(var(--border))',
-                  cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                   color: 'hsl(var(--text-muted))',
                 }}
               >
@@ -178,7 +234,6 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
             {/* Form */}
             <form onSubmit={handleSubmit} style={{ padding: '24px 28px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-
                 {/* Parceiro */}
                 <div>
                   <label style={labelStyle}>
@@ -186,13 +241,16 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                   </label>
                   <select
                     value={form.tenant_id}
-                    onChange={(e) => setForm(f => ({ ...f, tenant_id: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, tenant_id: e.target.value }))}
                     style={{ ...inputStyle, cursor: 'pointer' }}
                   >
                     <option value="">Selecionar parceiro...</option>
                     {tenantsList
-                      .filter(t => t.status?.toLowerCase() === 'ativo' || t.status?.toLowerCase() === 'trial')
-                      .map(t => (
+                      .filter(
+                        (t) =>
+                          t.status?.toLowerCase() === 'ativo' || t.status?.toLowerCase() === 'trial'
+                      )
+                      .map((t) => (
                         <option key={t.id} value={t.id}>
                           {t.name} — {t.plan || t.plano || 'Starter'}
                         </option>
@@ -208,7 +266,7 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                       type="text"
                       placeholder="Ex: Plano Pro Mensal"
                       value={form.plan_name}
-                      onChange={(e) => setForm(f => ({ ...f, plan_name: e.target.value }))}
+                      onChange={(e) => setForm((f) => ({ ...f, plan_name: e.target.value }))}
                       style={inputStyle}
                     />
                   </div>
@@ -222,7 +280,7 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                       step="0.01"
                       placeholder="0,00"
                       value={form.amount}
-                      onChange={(e) => setForm(f => ({ ...f, amount: e.target.value }))}
+                      onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
                       style={inputStyle}
                     />
                   </div>
@@ -237,7 +295,7 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     <input
                       type="date"
                       value={form.due_date}
-                      onChange={(e) => setForm(f => ({ ...f, due_date: e.target.value }))}
+                      onChange={(e) => setForm((f) => ({ ...f, due_date: e.target.value }))}
                       style={inputStyle}
                     />
                   </div>
@@ -245,7 +303,7 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     <label style={labelStyle}>Gateway</label>
                     <select
                       value={form.gateway}
-                      onChange={(e) => setForm(f => ({ ...f, gateway: e.target.value }))}
+                      onChange={(e) => setForm((f) => ({ ...f, gateway: e.target.value }))}
                       style={{ ...inputStyle, cursor: 'pointer' }}
                     >
                       <option value="manual">Manual</option>
@@ -258,7 +316,10 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
 
                 {/* Link do Boleto (Apenas Manual) */}
                 {form.gateway === 'manual' && (
-                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}>
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                  >
                     <label style={labelStyle}>
                       <Link size={12} /> Link de Pagamento / Boleto
                     </label>
@@ -266,7 +327,7 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                       type="url"
                       placeholder="https://..."
                       value={form.boleto_url}
-                      onChange={(e) => setForm(f => ({ ...f, boleto_url: e.target.value }))}
+                      onChange={(e) => setForm((f) => ({ ...f, boleto_url: e.target.value }))}
                       style={inputStyle}
                     />
                   </motion.div>
@@ -281,8 +342,13 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     rows={2}
                     placeholder="Notas internas sobre esta cobrança..."
                     value={form.notes}
-                    onChange={(e) => setForm(f => ({ ...f, notes: e.target.value }))}
-                    style={{ ...inputStyle, resize: 'vertical', minHeight: '60px', fontFamily: 'inherit' }}
+                    onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                    style={{
+                      ...inputStyle,
+                      resize: 'vertical',
+                      minHeight: '60px',
+                      fontFamily: 'inherit',
+                    }}
                   />
                 </div>
 
@@ -294,14 +360,21 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     style={{
                       padding: '12px 16px',
                       borderRadius: '12px',
-                      background: 'linear-gradient(135deg, hsl(var(--success) / 0.08), hsl(var(--success) / 0.03))',
+                      background:
+                        'linear-gradient(135deg, hsl(var(--success) / 0.08), hsl(var(--success) / 0.03))',
                       border: '1px solid hsl(var(--success) / 0.2)',
-                      display: 'flex', alignItems: 'center', gap: '10px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
                     }}
                   >
                     <CheckCircle size={16} color="hsl(var(--success))" />
-                    <span style={{ fontSize: '12px', fontWeight: '700', color: 'hsl(var(--success))' }}>
-                      Fatura de R$ {Number(form.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })} para {selectedTenantName}
+                    <span
+                      style={{ fontSize: '12px', fontWeight: '700', color: 'hsl(var(--success))' }}
+                    >
+                      Fatura de R${' '}
+                      {Number(form.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}{' '}
+                      para {selectedTenantName}
                     </span>
                   </motion.div>
                 )}
@@ -312,11 +385,15 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     type="button"
                     onClick={onClose}
                     style={{
-                      flex: 1, padding: '12px', borderRadius: '12px',
+                      flex: 1,
+                      padding: '12px',
+                      borderRadius: '12px',
                       border: '1px solid hsl(var(--border))',
                       background: 'hsl(var(--bg-main))',
                       color: 'hsl(var(--text-muted))',
-                      fontSize: '13px', fontWeight: '700', cursor: 'pointer',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
                     }}
                   >
                     Cancelar
@@ -325,22 +402,31 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     type="submit"
                     disabled={isSaving}
                     style={{
-                      flex: 2, padding: '12px', borderRadius: '12px',
-                      background: isSaving
-                        ? 'hsl(var(--success) / 0.5)'
-                        : 'hsl(var(--success))',
+                      flex: 2,
+                      padding: '12px',
+                      borderRadius: '12px',
+                      background: isSaving ? 'hsl(var(--success) / 0.5)' : 'hsl(var(--success))',
                       border: 'none',
                       color: 'white',
-                      fontSize: '13px', fontWeight: '800', cursor: isSaving ? 'not-allowed' : 'pointer',
-                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                      fontSize: '13px',
+                      fontWeight: '800',
+                      cursor: isSaving ? 'not-allowed' : 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '8px',
                       boxShadow: isSaving ? 'none' : '0 4px 14px hsl(var(--success) / 0.4)',
                       transition: 'all 0.2s',
                     }}
                   >
                     {isSaving ? (
-                      <><Loader2 size={16} className="animate-spin" /> Salvando...</>
+                      <>
+                        <Loader2 size={16} className="animate-spin" /> Salvando...
+                      </>
                     ) : (
-                      <><DollarSign size={16} /> Criar Fatura</>
+                      <>
+                        <DollarSign size={16} /> Criar Fatura
+                      </>
                     )}
                   </button>
                 </div>

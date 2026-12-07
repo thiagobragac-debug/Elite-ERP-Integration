@@ -71,15 +71,15 @@ const fmtDate = (d?: string | null) =>
   d ? new Date(String(d).length <= 10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR') : '---';
 
 const STATUS_CONFIG: Record<string, { label: string; cls: string; icon: React.ElementType }> = {
-  ativo:      { label: 'Ativo',      cls: 'active',  icon: Play        },
-  rascunho:   { label: 'Rascunho',   cls: 'pending', icon: Clock       },
-  concluido:  { label: 'Concluído',  cls: 'success', icon: CheckCircle2},
-  cancelado:  { label: 'Cancelado',  cls: 'stopped', icon: XCircle     },
+  ativo: { label: 'Ativo', cls: 'active', icon: Play },
+  rascunho: { label: 'Rascunho', cls: 'pending', icon: Clock },
+  concluido: { label: 'Concluído', cls: 'success', icon: CheckCircle2 },
+  cancelado: { label: 'Cancelado', cls: 'stopped', icon: XCircle },
 };
 
 const TIPO_COLOR: Record<string, string> = {
-  IATF:   '#3b82f6', // blue-500
-  Monta:  '#22c55e', // green-500
+  IATF: '#3b82f6', // blue-500
+  Monta: '#22c55e', // green-500
   Custom: '#8b5cf6', // purple-500
 };
 
@@ -105,7 +105,16 @@ export const ProtocolManagement: React.FC<{
   searchTerm: string;
   showFilters: boolean;
   onCloseFilters: () => void;
-}> = ({ activeTab, setActiveTab, onOpenCreate, externalTemplateOpen, onExternalTemplateClose, searchTerm, showFilters, onCloseFilters }) => {
+}> = ({
+  activeTab,
+  setActiveTab,
+  onOpenCreate,
+  externalTemplateOpen,
+  onExternalTemplateClose,
+  searchTerm,
+  showFilters,
+  onCloseFilters,
+}) => {
   const navigate = useNavigate();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -123,14 +132,18 @@ export const ProtocolManagement: React.FC<{
   );
 
   const [templateFormOpen, setTemplateFormOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<(Omit<Template, 'id'> & { id?: string }) | null>(null);
+  const [editingTemplate, setEditingTemplate] = useState<
+    (Omit<Template, 'id'> & { id?: string }) | null
+  >(null);
 
   // Sync external template open trigger from parent header button
   useEffect(() => {
     if (externalTemplateOpen) {
-      setEditingTemplate(null);
-      setTemplateFormOpen(true);
-      onExternalTemplateClose();
+      queueMicrotask(() => {
+        setEditingTemplate(null);
+        setTemplateFormOpen(true);
+        onExternalTemplateClose();
+      });
     }
   }, [externalTemplateOpen, onExternalTemplateClose]);
 
@@ -141,16 +154,20 @@ export const ProtocolManagement: React.FC<{
     queryFn: async () => {
       let query = supabase
         .from('protocolos_reprodutivos')
-        .select(`
+        .select(
+          `
           *,
           template:protocolo_templates(nome),
           protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem),
           protocolo_animais(count)
-        `)
+        `
+        )
         .order('created_at', { ascending: false });
       query = applyFarmFilter(query);
       const { data, error } = await query;
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
       return (data || []) as Protocolo[];
     },
   });
@@ -162,7 +179,9 @@ export const ProtocolManagement: React.FC<{
       const { data, error } = await supabase
         .from('protocolo_templates')
         .select('*, protocolo_template_etapas(*)');
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
       return data as Template[];
     },
   });
@@ -174,14 +193,52 @@ export const ProtocolManagement: React.FC<{
         const cor = TIPO_COLOR[t.tipo] || '#10b981'; // green-500 fallback
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <div style={{ width: 32, height: 32, borderRadius: '8px', background: `${cor}15`, border: `1px solid ${cor}30`, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <div
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: '8px',
+                background: `${cor}15`,
+                border: `1px solid ${cor}30`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
               <Dna size={15} style={{ color: cor }} />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span className="main-text" style={{ fontWeight: 800 }}>{t.nome}</span>
-                <span style={{ fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '99px', background: `${cor}15`, color: cor }}>{t.tipo}</span>
-                {t.is_sistema && <span style={{ fontSize: '10px', fontWeight: 700, padding: '1px 6px', borderRadius: '99px', background: 'hsl(var(--text-muted) / 0.15)', color: 'hsl(var(--text-muted))' }}>SISTEMA</span>}
+                <span className="main-text" style={{ fontWeight: 800 }}>
+                  {t.nome}
+                </span>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    padding: '1px 6px',
+                    borderRadius: '99px',
+                    background: `${cor}15`,
+                    color: cor,
+                  }}
+                >
+                  {t.tipo}
+                </span>
+                {t.is_sistema && (
+                  <span
+                    style={{
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '1px 6px',
+                      borderRadius: '99px',
+                      background: 'hsl(var(--text-muted) / 0.15)',
+                      color: 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    SISTEMA
+                  </span>
+                )}
               </div>
               <span className="sub-meta">{t.descricao || 'Sem descrição'}</span>
             </div>
@@ -193,7 +250,9 @@ export const ProtocolManagement: React.FC<{
     {
       header: 'Etapas',
       accessor: (t: Template) => (
-        <span style={{ fontWeight: 700, fontSize: '13px' }}>{t.protocolo_template_etapas?.length || 0} etapas</span>
+        <span style={{ fontWeight: 700, fontSize: '13px' }}>
+          {t.protocolo_template_etapas?.length || 0} etapas
+        </span>
       ),
       align: 'center' as const,
     },
@@ -210,8 +269,14 @@ export const ProtocolManagement: React.FC<{
 
   const deleteTemplateMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('protocolo_templates').delete().eq('id', id).eq('tenant_id', activeTenantId);
-      if (error) {throw error;}
+      const { error } = await supabase
+        .from('protocolo_templates')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['protocolo_templates'] });
@@ -227,7 +292,9 @@ export const ProtocolManagement: React.FC<{
       confirmText: 'Excluir',
       variant: 'danger',
     });
-    if (ok) {deleteTemplateMutation.mutate(t.id);}
+    if (ok) {
+      deleteTemplateMutation.mutate(t.id);
+    }
   };
 
   // ── KPIs ──────────────────────────────────────────────────────────────────
@@ -304,7 +371,9 @@ export const ProtocolManagement: React.FC<{
         .from('protocolos_reprodutivos')
         .update({ status: 'cancelado' })
         .eq('id', id);
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['protocolos'] });
@@ -320,7 +389,9 @@ export const ProtocolManagement: React.FC<{
       confirmText: 'Cancelar Protocolo',
       variant: 'danger',
     });
-    if (ok) {cancelMutation.mutate(id);}
+    if (ok) {
+      cancelMutation.mutate(id);
+    }
   };
 
   // ── Filtro + Busca ────────────────────────────────────────────────────────
@@ -329,15 +400,21 @@ export const ProtocolManagement: React.FC<{
       .filter((p) => filterProtocol.status === 'todos' || p.status === filterProtocol.status)
       .filter((p) => filterProtocol.tipo === 'todos' || p.tipo === filterProtocol.tipo)
       .filter((p) => {
-        if (!filterProtocol.dateStart) {return true;}
+        if (!filterProtocol.dateStart) {
+          return true;
+        }
         return new Date(p.data_inicio) >= new Date(filterProtocol.dateStart);
       })
       .filter((p) => {
-        if (!filterProtocol.dateEnd) {return true;}
+        if (!filterProtocol.dateEnd) {
+          return true;
+        }
         return new Date(p.data_inicio) <= new Date(filterProtocol.dateEnd);
       })
       .filter((p) => {
-        if (!filterProtocol.onlyComSaldo) {return true;}
+        if (!filterProtocol.onlyComSaldo) {
+          return true;
+        }
         const cnt = (p.protocolo_animais as any)?.[0]?.count ?? 0;
         return cnt > 0;
       })
@@ -391,9 +468,7 @@ export const ProtocolManagement: React.FC<{
                 >
                   {p.tipo}
                 </span>
-                {p.template?.nome && (
-                  <span className="sub-meta">{p.template.nome}</span>
-                )}
+                {p.template?.nome && <span className="sub-meta">{p.template.nome}</span>}
               </div>
             </div>
           </div>
@@ -437,7 +512,9 @@ export const ProtocolManagement: React.FC<{
                 color: 'hsl(var(--text-main))',
               }}
             >
-              <span>{feitas}/{total} etapas</span>
+              <span>
+                {feitas}/{total} etapas
+              </span>
               <span>{pct}%</span>
             </div>
             <div
@@ -485,7 +562,9 @@ export const ProtocolManagement: React.FC<{
         }
 
         const diff = Math.ceil(
-          (new Date(`${String(proxima.data_prevista).slice(0, 10)}T00:00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000
+          (new Date(`${String(proxima.data_prevista).slice(0, 10)}T00:00:00`).getTime() -
+            new Date().setHours(0, 0, 0, 0)) /
+            86400000
         );
         const isAtrasada = diff < 0;
         const isHoje = diff === 0;
@@ -500,8 +579,8 @@ export const ProtocolManagement: React.FC<{
                 color: isAtrasada
                   ? 'hsl(0 84% 55%)'
                   : isHoje
-                  ? 'hsl(38 92% 45%)'
-                  : 'hsl(var(--text-muted))',
+                    ? 'hsl(38 92% 45%)'
+                    : 'hsl(var(--text-muted))',
                 marginTop: '2px',
                 display: 'flex',
                 alignItems: 'center',
@@ -542,7 +621,10 @@ export const ProtocolManagement: React.FC<{
         const Icon = cfg.icon;
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span className={`status-pill ${cfg.cls}`} style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+            <span
+              className={`status-pill ${cfg.cls}`}
+              style={{ display: 'flex', gap: '4px', alignItems: 'center' }}
+            >
               <Icon size={11} /> {cfg.label}
             </span>
           </div>
@@ -556,7 +638,15 @@ export const ProtocolManagement: React.FC<{
   return (
     <>
       {/* Sub-navegação interna: Protocolos ↔ Templates */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', borderBottom: '1px solid hsl(var(--border))', paddingBottom: '0' }}>
+      <div
+        style={{
+          display: 'flex',
+          gap: '8px',
+          marginBottom: '20px',
+          borderBottom: '1px solid hsl(var(--border))',
+          paddingBottom: '0',
+        }}
+      >
         <button
           onClick={() => setActiveTab('PROTOCOLOS')}
           style={{
@@ -603,128 +693,145 @@ export const ProtocolManagement: React.FC<{
 
       {/* Gerenciador de Templates */}
       {activeTab === 'TEMPLATES' && (
-      <div className="management-content">
-        <ModernTable
-          data={templates}
-          columns={templateColumns}
-          loading={isLoadingTemplates}
-          hideHeader={true}
-          totalCount={templates.length}
-          currentPage={1}
-          onPageChange={() => {}}
-          itemsPerPage={20}
-          emptyState={
-            <EmptyState
-              title="Nenhum template cadastrado"
-              description="Crie templates de protocolo para padronizar suas etapas reprodutivas."
-              actionLabel="Novo Template"
-              onAction={() => { setEditingTemplate(null); setTemplateFormOpen(true); }}
-              icon={LayoutTemplate}
-            />
-          }
-          actions={(t: Template) => (
-            <div className="modern-actions">
-              <button
-                className="action-dot info"
-                title="Duplicar Template (Criar Cópia)"
-                onClick={() => {
-                  setEditingTemplate({
-                    ...t,
-                    id: undefined, // undefined ID ensures it acts as a "Create" rather than "Edit"
-                    nome: `${t.nome} (Cópia)`,
-                    is_sistema: false,
-                  });
+        <div className="management-content">
+          <ModernTable
+            data={templates}
+            columns={templateColumns}
+            loading={isLoadingTemplates}
+            hideHeader={true}
+            totalCount={templates.length}
+            currentPage={1}
+            onPageChange={() => {}}
+            itemsPerPage={20}
+            emptyState={
+              <EmptyState
+                title="Nenhum template cadastrado"
+                description="Crie templates de protocolo para padronizar suas etapas reprodutivas."
+                actionLabel="Novo Template"
+                onAction={() => {
+                  setEditingTemplate(null);
                   setTemplateFormOpen(true);
                 }}
-              >
-                <Copy size={14} />
-              </button>
-              {t.is_sistema && !isSuperAdmin ? (
-                <button className="action-dot" title="Template do sistema — somente leitura" disabled style={{ opacity: 0.4, cursor: 'not-allowed' }}>
-                  <Lock size={14} />
+                icon={LayoutTemplate}
+              />
+            }
+            actions={(t: Template) => (
+              <div className="modern-actions">
+                <button
+                  className="action-dot info"
+                  title="Duplicar Template (Criar Cópia)"
+                  onClick={() => {
+                    setEditingTemplate({
+                      ...t,
+                      id: undefined, // undefined ID ensures it acts as a "Create" rather than "Edit"
+                      nome: `${t.nome} (Cópia)`,
+                      is_sistema: false,
+                    });
+                    setTemplateFormOpen(true);
+                  }}
+                >
+                  <Copy size={14} />
                 </button>
-              ) : (
-                <>
-                  {can('bovinocultura', 'write') && (
-                    <button
-                      className="action-dot edit"
-                      title={t.is_sistema ? "Editar Template do Sistema (Super Admin)" : "Editar Template"}
-                      onClick={() => { setEditingTemplate(t); setTemplateFormOpen(true); }}
-                    >
-                      <Edit2 size={14} />
-                    </button>
-                  )}
-                  {can('bovinocultura', 'delete') && (
-                    <button
-                      className="action-dot delete"
-                      title="Excluir Template"
-                      onClick={() => handleDeleteTemplate(t)}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </>
-              )}
-            </div>
-          )}
-        />
-      </div>
+                {t.is_sistema && !isSuperAdmin ? (
+                  <button
+                    className="action-dot"
+                    title="Template do sistema — somente leitura"
+                    disabled
+                    style={{ opacity: 0.4, cursor: 'not-allowed' }}
+                  >
+                    <Lock size={14} />
+                  </button>
+                ) : (
+                  <>
+                    {can('bovinocultura', 'write') && (
+                      <button
+                        className="action-dot edit"
+                        title={
+                          t.is_sistema
+                            ? 'Editar Template do Sistema (Super Admin)'
+                            : 'Editar Template'
+                        }
+                        onClick={() => {
+                          setEditingTemplate(t);
+                          setTemplateFormOpen(true);
+                        }}
+                      >
+                        <Edit2 size={14} />
+                      </button>
+                    )}
+                    {can('bovinocultura', 'delete') && (
+                      <button
+                        className="action-dot delete"
+                        title="Excluir Template"
+                        onClick={() => handleDeleteTemplate(t)}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+          />
+        </div>
       )}
 
       {/* Tabela — só mostra quando na aba Protocolos */}
       {activeTab === 'PROTOCOLOS' && (
-      <div className="management-content">
-        <ModernTable
-          data={filtered}
-          columns={columns}
-          loading={isLoading}
-          hideHeader={true}
-          totalCount={filtered.length}
-          currentPage={1}
-          onPageChange={() => {}}
-          itemsPerPage={15}
-          emptyState={
-            <EmptyState
-              title="Nenhum protocolo encontrado"
-              description="Inicie um protocolo de IATF, Monta Natural ou personalizado para gerenciar as etapas reprodutivas do seu rebanho."
-              actionLabel="Novo Protocolo"
-              onAction={onOpenCreate}
-              icon={FlaskConical}
-            />
-          }
-          actions={(p: Protocolo) => (
-            <div className="modern-actions">
-              <button
-                className="action-dot info"
-                title="Ver Detalhes"
-                onClick={() => navigate(`/bovinocultura/reproducao/protocolos/${p.id}`)}
-              >
-                <Eye size={16} />
-              </button>
-              {can('bovinocultura', 'write') && p.status === 'ativo' && (
+        <div className="management-content">
+          <ModernTable
+            data={filtered}
+            columns={columns}
+            loading={isLoading}
+            hideHeader={true}
+            totalCount={filtered.length}
+            currentPage={1}
+            onPageChange={() => {}}
+            itemsPerPage={15}
+            emptyState={
+              <EmptyState
+                title="Nenhum protocolo encontrado"
+                description="Inicie um protocolo de IATF, Monta Natural ou personalizado para gerenciar as etapas reprodutivas do seu rebanho."
+                actionLabel="Novo Protocolo"
+                onAction={onOpenCreate}
+                icon={FlaskConical}
+              />
+            }
+            actions={(p: Protocolo) => (
+              <div className="modern-actions">
                 <button
-                  className="action-dot edit"
-                  title="Executar Próxima Etapa"
-                  onClick={() => navigate(`/bovinocultura/reproducao/protocolos/${p.id}?execute=true`)}
+                  className="action-dot info"
+                  title="Ver Detalhes"
+                  onClick={() => navigate(`/bovinocultura/reproducao/protocolos/${p.id}`)}
                 >
-                  <Play size={16} />
+                  <Eye size={16} />
                 </button>
-              )}
-              {can('bovinocultura', 'delete') && (p.status === 'ativo' || p.status === 'rascunho') && (
-                <button
-                  className="action-dot delete"
-                  title="Cancelar Protocolo"
-                  onClick={() => handleCancel(p.id)}
-                >
-                  <XCircle size={16} />
-                </button>
-              )}
-            </div>
-          )}
-        />
-      </div>
+                {can('bovinocultura', 'write') && p.status === 'ativo' && (
+                  <button
+                    className="action-dot edit"
+                    title="Executar Próxima Etapa"
+                    onClick={() =>
+                      navigate(`/bovinocultura/reproducao/protocolos/${p.id}?execute=true`)
+                    }
+                  >
+                    <Play size={16} />
+                  </button>
+                )}
+                {can('bovinocultura', 'delete') &&
+                  (p.status === 'ativo' || p.status === 'rascunho') && (
+                    <button
+                      className="action-dot delete"
+                      title="Cancelar Protocolo"
+                      onClick={() => handleCancel(p.id)}
+                    >
+                      <XCircle size={16} />
+                    </button>
+                  )}
+              </div>
+            )}
+          />
+        </div>
       )}
-
 
       {/* Filtro Avançado de Protocolos */}
       <ProtocolFilterModal
@@ -737,7 +844,10 @@ export const ProtocolManagement: React.FC<{
       {/* Modal de Template */}
       <TemplateForm
         isOpen={templateFormOpen}
-        onClose={() => { setTemplateFormOpen(false); setEditingTemplate(null); }}
+        onClose={() => {
+          setTemplateFormOpen(false);
+          setEditingTemplate(null);
+        }}
         initialData={editingTemplate as React.ComponentProps<typeof TemplateForm>['initialData']}
       />
     </>
