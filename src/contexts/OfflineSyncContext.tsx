@@ -55,10 +55,17 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return Math.min(1000 * Math.pow(2, retries), 32000);
   };
 
+  // Versão da fila: uma leitura iniciada antes de uma gravação não pode sobrescrever o estado novo.
+  const queueVersionRef = React.useRef(0);
+
   // Load queued operations from IndexedDB
   const loadQueue = useCallback(async () => {
     try {
+      const versionAtStart = queueVersionRef.current;
       const queue: QueuedOperation[] = (await get('offline_mutation_queue', offlineStore)) || [];
+      if (versionAtStart !== queueVersionRef.current) {
+        return;
+      }
       // Mantém a referência se o conteúdo é igual: o IndexedDB devolve um array novo a cada
       // leitura e, como o efeito de montagem depende de syncQueue, isso gerava loop de leituras.
       setQueuedOperations((prev) =>
@@ -72,6 +79,7 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
   // Save queued operations to IndexedDB
   const saveQueue = useCallback(async (queue: QueuedOperation[]) => {
     try {
+      queueVersionRef.current += 1;
       await set('offline_mutation_queue', queue, offlineStore);
       setQueuedOperations(queue);
     } catch (error) {
