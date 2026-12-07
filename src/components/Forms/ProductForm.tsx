@@ -37,6 +37,8 @@ interface ProductFormProps {
   initialData?: any;
   hasHistory?: boolean;
   actionId?: number;
+  /** Depósitos para lançar o estoque inicial (só no cadastro). */
+  depositos?: { id: string; nome: string }[];
 }
 
 export const ProductForm: React.FC<ProductFormProps> = ({
@@ -46,6 +48,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   initialData,
   hasHistory = false,
   actionId,
+  depositos = [],
 }) => {
   const { tenant, activeTenantId } = useTenant();
   const [categories, setCategories] = useState<
@@ -63,6 +66,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       unidade: 'un',
       estoque_minimo: '0',
       estoque_atual: '0',
+      deposito_inicial_id: '',
       custo_medio: '0',
       custo_padrao: '0',
       carencia_abate_dias: '0',
@@ -263,6 +267,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         unidade: initialData.unidade || 'un',
         estoque_minimo: initialData.estoque_minimo?.toString() || '0',
         estoque_atual: initialData.estoque_atual?.toString() || '0',
+        deposito_inicial_id: '',
         custo_medio: initialData.custo_medio?.toString() || '0',
         custo_padrao:
           initialData.custo_padrao?.toString() || initialData.preco_custo?.toString() || '0',
@@ -291,6 +296,15 @@ export const ProductForm: React.FC<ProductFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (
+      !initialData &&
+      formData.tipo !== 'servico' &&
+      parseFloat(formData.estoque_atual || '0') > 0 &&
+      !formData.deposito_inicial_id
+    ) {
+      toast.error('Informe o depósito do estoque inicial.');
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit(formData);
@@ -654,6 +668,20 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 />
               </div>
 
+              {!initialData && parseFloat(formData.estoque_atual || '0') > 0 && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <Layers size={14} /> Depósito do estoque inicial
+                  </label>
+                  <SearchableSelect
+                    value={formData.deposito_inicial_id || ''}
+                    onChange={(val: any) => setFormData({ ...formData, deposito_inicial_id: val })}
+                    options={depositos.map((d) => ({ value: d.id, label: d.nome }))}
+                    placeholder="Selecione o depósito..."
+                  />
+                </div>
+              )}
+
               <div className="tauze-field-group">
                 <label className="tauze-label">
                   <AlertTriangle size={14} /> Est. Mínimo
@@ -677,7 +705,13 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   value={formData.unidade}
                   onChange={(val: any) => setFormData({ ...formData, unidade: val })}
                   options={unidadesList}
+                  disabled={hasHistory}
                 />
+                {hasHistory && (
+                  <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
+                    <Lock size={10} /> Unidade bloqueada: o produto já tem movimentações.
+                  </span>
+                )}
               </div>
             </div>
           </section>

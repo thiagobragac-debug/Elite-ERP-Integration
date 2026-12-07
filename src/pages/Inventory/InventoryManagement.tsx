@@ -230,6 +230,22 @@ export const InventoryManagement: React.FC = () => {
     enabled: isReady,
   });
 
+  const { data: depositosForm = [] } = useQuery({
+    queryKey: ['inventory_form_depositos', activeFarmId, activeTenantId, isGlobalMode],
+    queryFn: async () => {
+      let query = supabase
+        .from('depositos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null);
+      query = applyFarmFilter(query);
+      const { data, error } = await query;
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: isReady,
+  });
+
   const { products } = queryData;
   const { totalCount } = queryData;
 
@@ -296,9 +312,18 @@ export const InventoryManagement: React.FC = () => {
         ...insertPayload,
       };
 
+      // Estoque inicial NÃO é gravado em produtos: o saldo vem do razão (kardex) e um número solto
+      // era apagado no primeiro movimento. Entra como ENTRADA "Estoque inicial" no depósito.
+      const estoqueInicial =
+        !selectedProduct && data.tipo !== 'servico' && data.is_storable
+          ? Number(data.estoque_atual || 0)
+          : 0;
+      if (estoqueInicial > 0 && !data.deposito_inicial_id) {
+        throw new Error('Informe o depósito do estoque inicial.');
+      }
       if (!selectedProduct) {
-         payload.estoque_atual = data.tipo === 'servico' ? 0 : Number(data.estoque_atual);
-         payload.custo_medio = Number(data.custo_medio);
+        payload.estoque_atual = 0;
+        payload.custo_medio = Number(data.custo_medio);
       }
 
       let productId = selectedProduct?.id;
@@ -318,6 +343,33 @@ export const InventoryManagement: React.FC = () => {
         }
         if (newProd && newProd[0]) {
           productId = newProd[0].id;
+        }
+        if (productId && estoqueInicial > 0) {
+          const { data: mov, error: movErr } = await supabase.rpc(
+            'registrar_movimentacao_estoque',
+            {
+              payload: {
+                tenant_id: insertPayload.tenant_id,
+                fazenda_id: insertPayload.fazenda_id,
+                produto_id: productId,
+                deposito_id: data.deposito_inicial_id,
+                tipo: 'ENTRADA',
+                quantidade: estoqueInicial,
+                custo_unitario: Number(data.custo_medio || 0),
+                origem_destino: 'Estoque inicial (cadastro)',
+                responsavel: 'Sistema',
+              },
+            }
+          );
+          if (movErr || (mov && !mov.success)) {
+            // sem o saldo o cadastro fica incoerente: desfaz o produto criado agora
+            await supabase
+              .from('produtos')
+              .update({ deleted_at: new Date().toISOString() })
+              .eq('id', productId)
+              .eq('tenant_id', activeTenantId);
+            throw movErr || new Error(mov?.error || 'Falha ao lançar o estoque inicial.');
+          }
         }
       }
 
@@ -1778,6 +1830,7 @@ export const InventoryManagement: React.FC = () => {
       `}</style>
 
       <ProductForm
+        depositos={depositosForm}
         isOpen={isModalOpen && podeEscrever}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
