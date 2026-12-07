@@ -60,6 +60,15 @@ interface Animal {
   tenant_id?: string;
   fazenda_id?: string;
   sanidade_ok?: boolean;
+  created_at?: string;
+  isSanitaryBlocked?: boolean;
+  computed_weight?: number;
+  computed_age_months?: number;
+  computed_gain?: number;
+  computed_gmd?: number;
+  computed_days_on_farm?: number;
+  computed_dias_abate?: number;
+  data_estimada_abate?: string;
   [key: string]: unknown;
 }
 
@@ -275,10 +284,6 @@ export const AnimalManagement: React.FC = () => {
     const payload = {
       ...insertPayload,
       tenant_id: activeTenantId,
-      especie_id: 'bovino',
-      aptidao_id: 'corte',
-      especie_id: 'bovino',
-      aptidao_id: 'corte',
       fazenda_id: formData.fazenda_id || insertPayload.fazenda_id || activeFarmId || null,
       lote_id: formData.lote_id || null,
       pasto_id: formData.pasto_id || null,
@@ -686,7 +691,7 @@ export const AnimalManagement: React.FC = () => {
               Manejo em Massa ({selectedAnimalIds.length})
             </button>
           )}
-          {can('bovinocultura', 'create') && (
+          {can('bovinocultura', 'write') && (
             <button
               className={`primary-btn ${isAnimalLimitReached ? 'disabled' : ''}`}
               onClick={() => !isAnimalLimitReached && handleOpenCreate()}
@@ -955,7 +960,7 @@ export const AnimalManagement: React.FC = () => {
                   Não há animais registrados para esta unidade. Inicie o controle do rebanho
                   cadastrando o primeiro animal.
                 </p>
-                {can('bovinocultura', 'create') && (
+                {can('bovinocultura', 'write') && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1036,7 +1041,7 @@ export const AnimalManagement: React.FC = () => {
                             <button
                               className="action-icon-btn success"
                               onClick={() => {
-                                setManejoAnimal(a);
+                                setManejoAnimals([a]);
                                 setIsManejoModalOpen(true);
                               }}
                               title="Manejos"
@@ -1318,7 +1323,7 @@ export const AnimalManagement: React.FC = () => {
                     );
                   }}
                 />
-                {can('bovinocultura', 'create') && (
+                {can('bovinocultura', 'write') && (
                   <div style={{ padding: '16px', display: 'flex', justifyContent: 'center' }}>
                     <button
                       className="add-animal-card-premium"

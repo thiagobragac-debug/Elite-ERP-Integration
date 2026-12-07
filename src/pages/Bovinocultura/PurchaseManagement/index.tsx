@@ -571,7 +571,7 @@ export const PurchaseManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {can('bovinocultura', 'create') && (
+          {can('bovinocultura', 'write') && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
               NOVA COMPRA
@@ -716,8 +716,8 @@ export const PurchaseManagement: React.FC = () => {
                     ? `Não há lotes com status "${STATUS_LABEL[activeTab] || activeTab}" registrados.`
                     : 'Você ainda não registrou nenhum lote de compra. Clique em Nova Compra para começar.'
                 }
-                actionLabel={can('bovinocultura', 'create') ? 'NOVA COMPRA' : undefined}
-                onAction={can('bovinocultura', 'create') ? handleOpenCreate : undefined}
+                actionLabel={can('bovinocultura', 'write') ? 'NOVA COMPRA' : undefined}
+                onAction={can('bovinocultura', 'write') ? handleOpenCreate : undefined}
                 icon={Truck}
               />
             )
