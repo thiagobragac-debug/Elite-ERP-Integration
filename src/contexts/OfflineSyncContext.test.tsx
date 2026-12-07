@@ -8,11 +8,12 @@
  * - Exponential backoff (implicit through retry count)
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import { useOfflineSync, OfflineSyncProvider } from './OfflineSyncContext';
 import * as idbKeyval from 'idb-keyval';
 import { supabase } from '../lib/supabase';
+import { settleOfflineSync } from '../test-utils/settleOfflineSync';
 
 // Mock dependencies
 vi.mock('idb-keyval', () => ({
@@ -54,6 +55,10 @@ describe('OfflineSyncContext - Enhanced Features', () => {
 
     vi.mocked(idbKeyval.get).mockResolvedValue([]);
     vi.mocked(idbKeyval.set).mockResolvedValue(undefined);
+  });
+
+  afterEach(async () => {
+    await settleOfflineSync();
   });
 
   describe('Pending Count Tracking', () => {

@@ -19,6 +19,7 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 import { useOfflineSync, OfflineSyncProvider } from '../contexts/OfflineSyncContext';
 import * as idbKeyval from 'idb-keyval';
 import { supabase } from '../lib/supabase';
+import { settleOfflineSync } from '../test-utils/settleOfflineSync';
 import toast from 'react-hot-toast';
 
 // Mock dependencies
@@ -66,7 +67,8 @@ describe('useOfflineSync Hook', { timeout: 20000 }, () => {
     vi.mocked(idbKeyval.set).mockResolvedValue(undefined);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await settleOfflineSync();
     vi.restoreAllMocks();
   });
 
