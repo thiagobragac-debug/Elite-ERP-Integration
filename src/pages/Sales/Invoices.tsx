@@ -308,8 +308,27 @@ export const Invoices: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
+      // O formulário traz "Gerado pela SEFAZ" como número padrão. Sem integração que o
+      // substitua, gravar o texto repetiria o mesmo número em toda nota (a 2ª venda ao mesmo
+      // cliente caía na trava de duplicidade). Gera um número interno sequencial.
+      const numeroPadrao = (n?: string) => !n || n.trim() === '' || n === 'Gerado pela SEFAZ';
+      let numeroNota: string = data.invoice_number;
+      if (!selectedInvoice && numeroPadrao(numeroNota)) {
+        const { data: recentes } = await supabase
+          .from('notas_saida')
+          .select('numero_nota')
+          .eq('tenant_id', activeFarmId ? activeTenantId : insertPayload.tenant_id)
+          .order('created_at', { ascending: false })
+          .limit(500);
+        const maior = (recentes || []).reduce((acc, r) => {
+          const n = /^\d{1,9}$/.test(r.numero_nota || '') ? Number(r.numero_nota) : 0;
+          return Math.max(acc, n);
+        }, 0);
+        numeroNota = String(maior + 1);
+      }
+
       const payload = {
-        numero_nota: data.invoice_number,
+        numero_nota: numeroNota,
         serie: data.series,
         cliente_id: data.client_id,
         natureza_operacao: data.nature_of_operation,

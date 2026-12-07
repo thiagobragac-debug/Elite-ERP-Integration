@@ -80,6 +80,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 
 export const MovementManagement: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter, canCreate, activeFarm } =
@@ -302,15 +303,7 @@ export const MovementManagement: React.FC = () => {
 
   const movementMutation = useMutation({
     mutationFn: async ({ payloads }: { payloads: any[] }) => {
-      const finalData: any[] = [];
-      for (const payload of payloads) {
-        const { data, error } = await supabase.rpc('registrar_movimentacao_estoque', { payload });
-        if (error || (data && !data.success)) {
-          throw error || new Error(data?.error || 'Erro ao registrar movimentação');
-        }
-        finalData.push(data);
-      }
-      return { data: finalData };
+      return { data: await registrarMovimentacoes(payloads) };
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao salvar movimentação: ${traduzErroEstoque(err?.message)}`);
@@ -389,60 +382,14 @@ export const MovementManagement: React.FC = () => {
     }
 
     try {
-      // O MovementForm envia { ...formData, items } — antes `items` não existia aqui
-      // (ReferenceError) e nenhuma movimentação criada pelo formulário era salva.
-      const todasAsLinhas: any[] = Array.isArray(formData.items) ? formData.items : [];
-      // Linhas totalmente vazias (o formulário abre com uma linha extra) são descartadas.
-      const items = todasAsLinhas.filter((i) => i && (i.produto_id || Number(i.quantidade) > 0));
-      if (items.length === 0) {
-        toast.error('Adicione pelo menos um item à movimentação.');
+      // O MovementForm envia { ...formData, items }.
+      const montado = montarPayloadsMovimentacao(formData, activeFarm);
+      if ('erro' in montado) {
+        toast.error(montado.erro);
         return;
       }
-      // As RPCs rodam uma por item, sem transação única: validar TUDO antes de enviar a primeira,
-      // senão uma linha inválida deixa as anteriores gravadas (e o reenvio duplica).
-      const invalida = items.findIndex(
-        (i) => !i.produto_id || !i.deposito_id || !(parseFloat(i.quantidade) > 0)
-      );
-      if (invalida >= 0) {
-        toast.error(`Item ${invalida + 1}: informe produto, depósito e quantidade maior que zero.`);
-        return;
-      }
-      const payloads = [];
-      for (const item of items) {
-        const dbTipo =
-          formData.tipo === 'in' ? 'ENTRADA' : formData.tipo === 'out' ? 'SAIDA' : 'TRANSFERENCIA';
 
-        payloads.push({
-          produto_id: item.produto_id,
-          tipo: dbTipo,
-          quantidade: parseFloat(item.quantidade),
-          deposito_id: item.deposito_id,
-          // Transferência: a RPC gera SAIDA na origem + ENTRADA no destino (antes o
-          // destino nem era enviado e nenhum saldo mudava).
-          deposito_destino_id:
-            dbTipo === 'TRANSFERENCIA' ? formData.destino_deposito_id || null : null,
-          custo_unitario: dbTipo === 'ENTRADA' ? parseFloat(item.valor_unitario || 0) : null,
-          data_movimentacao: formData.data_movimentacao,
-          origem_destino: formData.origem_destino,
-          responsavel: formData.responsavel,
-          lote: item.lote || null,
-          data_validade: item.data_validade || null,
-          animal_id:
-            formData.apropriar_custo && formData.apropriar_tipo === 'animal' && formData.animal_id
-              ? formData.animal_id
-              : null,
-          lote_pecuario_id:
-            formData.apropriar_custo &&
-            formData.apropriar_tipo === 'lote' &&
-            formData.lote_pecuario_id
-              ? formData.lote_pecuario_id
-              : null,
-          fazenda_id: activeFarm.id,
-          tenant_id: activeFarm.tenantId,
-        });
-      }
-
-      await movementMutation.mutateAsync({ payloads });
+      await movementMutation.mutateAsync({ payloads: montado.payloads });
       setIsModalOpen(false);
     } catch (err) {
       console.error('Insert error:', err);

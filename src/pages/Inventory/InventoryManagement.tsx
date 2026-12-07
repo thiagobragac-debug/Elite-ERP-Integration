@@ -72,6 +72,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ProductForm } from '../../components/Forms/ProductForm';
@@ -373,29 +375,22 @@ export const InventoryManagement: React.FC = () => {
       if (!activeFarm) {
         throw new Error('Unidade não selecionada');
       }
-      const { error } = await supabase.rpc('process_fifo_movement', {
-        p_produto_id: data.produto_id,
-        p_deposito_id: data.deposito_id,
-        p_quantidade: Number(data.quantidade),
-        p_tipo: data.tipo.toUpperCase(),
-        p_valor_unitario: Number(data.valor_unitario || 0),
-        p_fazenda_id: activeFarm?.id,
-        p_tenant_id: activeFarm?.tenantId,
-        p_responsavel: data.responsavel,
-        p_origem_destino: data.origem_destino,
-      });
-      if (error) {
-        throw error;
+      // O MovementForm envia { ...cabeçalho, items }; a RPC antiga (process_fifo_movement)
+      // lia campos soltos e falhava. Mesmo caminho da tela de Movimentações.
+      const montado = montarPayloadsMovimentacao(data, activeFarm);
+      if ('erro' in montado) {
+        throw new Error(montado.erro);
       }
+      await registrarMovimentacoes(montado.payloads);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
       setIsMovementModalOpen(false);
-      toast.success('Movimentação FIFO processada com sucesso!');
+      toast.success('Movimentação registrada com sucesso!');
     },
     onError: (err: any) => {
-      console.error('[Inventory] Error processing FIFO movement:', err);
-      toast.error(`❌ Erro ao processar movimentação FIFO: ${err.message}`);
+      console.error('[Inventory] Erro ao registrar movimentação:', err);
+      toast.error(`❌ Erro ao registrar movimentação: ${traduzErroEstoque(err.message)}`);
     },
   });
 
