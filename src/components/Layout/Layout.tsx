@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from './Header';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, Outlet } from 'react-router-dom';
-import { Maximize2, Minimize2, AlertTriangle } from 'lucide-react';
+import { Maximize2, Minimize2, AlertTriangle, Menu } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
 import { BillingBanner } from '../Billing/BillingBanner';
@@ -14,11 +14,28 @@ import { useTenantCore } from '../../contexts/TenantContext';
 import './Layout.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
 
+const MOBILE_QUERY = '(max-width: 768px)';
+const temMatchMedia = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function';
+const subscribeMobile = (cb: () => void) => {
+  if (!temMatchMedia()) {
+    return () => {};
+  }
+  const mql = window.matchMedia(MOBILE_QUERY);
+  mql.addEventListener('change', cb);
+  return () => mql.removeEventListener('change', cb);
+};
+const getIsMobile = () => temMatchMedia() && window.matchMedia(MOBILE_QUERY).matches;
+
 export const Layout: React.FC = () => {
   useLiveSync();
   usePageLoadTracking(); // Track page load performance for all routes
   const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const isMobile = useSyncExternalStore(subscribeMobile, getIsMobile, () => false);
+  // Gaveta do menu no celular: guarda a rota em que foi aberta; ao navegar a rota muda e
+  // a gaveta fecha sozinha (sem efeito/setState).
+  const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
+  const isMobileMenuOpen = isMobile && mobileMenuPath === location.pathname;
   const [isKioskMode, setIsKioskMode] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { tenant, isTrialExpired, trialDaysLeft } = useTenantCore();
@@ -58,12 +75,29 @@ export const Layout: React.FC = () => {
 
   return (
     <div
-      className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
+      className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed && !isMobile ? 'sidebar-collapsed' : ''} ${isMobileMenuOpen ? 'mobile-sidebar-open' : ''}`}
     >
       <OfflineSyncBanner />
       
+      {isMobile && (
+        <button
+          type="button"
+          className="mobile-menu-btn"
+          aria-label="Abrir menu"
+          onClick={() => setMobileMenuPath(location.pathname)}
+        >
+          <Menu size={20} />
+        </button>
+      )}
+      {isMobileMenuOpen && (
+        <div
+          className="mobile-backdrop"
+          role="presentation"
+          onClick={() => setMobileMenuPath(null)}
+        />
+      )}
       <Sidebar
-        isCollapsed={isSidebarCollapsed}
+        isCollapsed={isSidebarCollapsed && !isMobile}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
       />
       <main className="main-content">
