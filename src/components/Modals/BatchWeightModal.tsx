@@ -282,6 +282,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const fetchAnimals = async (loteId: string) => {
     const seq = ++animalsSeqRef.current;
     setLoadingAnimals(true);
+    // Aparelho sabidamente sem rede: nem tenta o servidor (o cliente refaria a busca 3x, ~8 s).
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const usouCache = await carregarAnimaisDoCache(loteId, 'Sem conexão');
+      if (usouCache) {
+        if (seq === animalsSeqRef.current) {
+          setLoadingAnimals(false);
+        }
+        return;
+      }
+    }
     // Sinal ruim "trava" em vez de falhar: após 25 s segue com a lista salva no aparelho.
     const timer = window.setTimeout(() => {
       if (seq === animalsSeqRef.current) {
