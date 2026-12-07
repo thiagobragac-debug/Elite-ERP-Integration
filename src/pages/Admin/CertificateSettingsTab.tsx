@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -46,18 +45,24 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
   });
   const [editingCert, setEditingCert] = useState<any>(null);
 
-  const [formData, setFormData] = usePersistentState('CertificateSettingsTab_formData', {
-    company_id: '',
-    titular: '',
-    cnpj_cpf: '',
-    senha: '',
-    pfx_base64: '',
+  // A senha e o arquivo .pfx NUNCA são persistidos (nem em sessionStorage nem no rascunho em
+  // nuvem): ficam só na memória desta tela. Só os campos não secretos sobrevivem a recarregar.
+  const [formData, setFormData] = useState(() => {
+    const vazio = { company_id: '', titular: '', cnpj_cpf: '', senha: '', pfx_base64: '' };
+    try {
+      const salvo = sessionStorage.getItem(FORM_SESSION_KEY);
+      const { company_id, titular, cnpj_cpf } = salvo ? JSON.parse(salvo) : vazio;
+      return { ...vazio, company_id: company_id ?? '', titular: titular ?? '', cnpj_cpf: cnpj_cpf ?? '' };
+    } catch {
+      return vazio;
+    }
   });
 
-  // Persiste o estado do formulário no sessionStorage a cada mudança
+  // Persiste só os campos não secretos no sessionStorage
   useEffect(() => {
     try {
-      sessionStorage.setItem(FORM_SESSION_KEY, JSON.stringify(formData));
+      const { company_id, titular, cnpj_cpf } = formData;
+      sessionStorage.setItem(FORM_SESSION_KEY, JSON.stringify({ company_id, titular, cnpj_cpf }));
       sessionStorage.setItem(`${FORM_SESSION_KEY}_open`, String(isModalOpen));
     } catch {
       // sessionStorage indisponível: rascunho não é persistido
@@ -206,8 +211,7 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
       !formData.company_id ||
       !formData.titular ||
       !formData.cnpj_cpf ||
-      !formData.senha ||
-      !formData.pfx_base64
+      (!editingCert && (!formData.senha || !formData.pfx_base64))
     ) {
       toast.error('Preencha todos os campos e faça o upload do arquivo .pfx');
       return;
@@ -352,8 +356,9 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
                     company_id: item.company_id,
                     titular: item.titular,
                     cnpj_cpf: item.cnpj_cpf,
-                    senha: item.senha,
-                    pfx_base64: item.pfx_base64,
+                    // segredos não voltam do servidor: vazio = manter os atuais
+                    senha: '',
+                    pfx_base64: '',
                   });
                   setIsModalOpen(true);
                 }}
@@ -440,7 +445,9 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
                 className="tauze-input"
                 value={formData.senha}
                 onChange={(e) => setFormData({ ...formData, senha: e.target.value })}
-                required
+                autoComplete="new-password"
+                placeholder={editingCert ? 'Deixe em branco para manter a senha atual' : undefined}
+                required={!editingCert}
               />
             </div>
 
@@ -493,7 +500,11 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
                   {formData.pfx_base64 ? 'Arquivo Carregado!' : 'Arraste o certificado A1'}
                 </h4>
                 <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
-                  {formData.pfx_base64 ? 'Pronto para salvar.' : 'ou clique para buscar o arquivo'}
+                  {formData.pfx_base64
+                    ? 'Pronto para salvar.'
+                    : editingCert
+                      ? 'Arquivo atual mantido; envie outro só para substituir'
+                      : 'ou clique para buscar o arquivo'}
                 </p>
               </div>
             </div>

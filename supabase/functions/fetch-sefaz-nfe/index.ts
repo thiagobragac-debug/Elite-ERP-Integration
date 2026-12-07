@@ -25,12 +25,12 @@ serve(async (req) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     // 2. Buscar o Certificado Digital da Empresa
-    const { data: cert, error: certError } = await supabase
-      .from('certificados_digitais')
-      .select('pfx_base64, senha')
-      .eq('tenant_id', tenant_id)
-      .eq('company_id', company_id)
-      .single();
+    // A senha fica cifrada no banco; o segredo decifrado só sai por esta RPC (service_role).
+    const { data: certRows, error: certError } = await supabase.rpc('certificado_segredos', {
+      p_tenant_id: tenant_id,
+      p_company_id: company_id,
+    });
+    const cert = Array.isArray(certRows) ? certRows[0] : certRows;
 
     if (certError || !cert) {
       throw new Error('Certificado digital não encontrado para esta empresa. Vá em Configurações > Certificados Fiscais e cadastre um.');
