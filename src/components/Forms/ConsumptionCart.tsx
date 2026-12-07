@@ -77,7 +77,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       // 1. Fetch Deposits
       const { data: depData } = await applyFarmFilter(
         supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
-      ).eq('status', 'ativo').order('nome');
+      )
+        .eq('status', 'ativo')
+        .is('deleted_at', null)
+        .order('nome');
       if (depData) {
         setDeposits(depData);
       }
