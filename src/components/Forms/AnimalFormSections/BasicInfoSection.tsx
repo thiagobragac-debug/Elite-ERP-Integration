@@ -250,7 +250,7 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
             ).map(({ value, cls }) => (
               <div
                 key={value}
-                className={`tauze-form-radio-item ${formData.status === value ? cls : ''}`}
+                className={`tauze-form-radio-item ${String(formData.status || '').toLowerCase() === value.toLowerCase() ? cls : ''}`}
                 style={{
                   height: '48px',
                   padding: 0,

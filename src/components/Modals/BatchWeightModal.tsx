@@ -406,6 +406,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         setSelectedLoteId('');
         setRows([]);
         setShowSummary(false);
+        // A data escolhida numa sessão não pode vazar para a próxima abertura.
+        setDefaultDate(todayLocalISO());
       }
     });
   }, [isOpen, activeFarm, activeTenantId]);
@@ -569,11 +571,39 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           }
         }
 
+        // O salvamento usa UMA data (a do painel) para todas as linhas. Antes a coluna de
+        // data da planilha era lida e ignorada em silêncio. Agora: data única na planilha
+        // vira a data do painel; datas diferentes são avisadas (e a do painel prevalece).
+        const normalizaData = (d: string): string | null => {
+          const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+          if (iso) {
+            return d;
+          }
+          const br = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d);
+          return br ? `${br[3]}-${br[2]}-${br[1]}` : null;
+        };
+        const datas = new Set<string>();
+        let datasInvalidas = 0;
+        Object.values(parsedMap).forEach((v) => {
+          const n = normalizaData(v.date);
+          if (n) {
+            datas.add(n);
+          } else {
+            datasInvalidas++;
+          }
+        });
+        let dataEfetiva = defaultDate;
+        if (datas.size === 1 && datasInvalidas === 0) {
+          dataEfetiva = [...datas][0];
+          if (dataEfetiva !== defaultDate) {
+            setDefaultDate(dataEfetiva);
+          }
+        }
+
         const newRows = rows.map((r) => {
           const match = parsedMap[r.animal_id];
           if (match) {
-            // O salvamento usa a "Data da pesagem" do painel para todas as linhas
-            return recalcRow({ ...r, newWeight: match.weight }, defaultDate);
+            return recalcRow({ ...r, newWeight: match.weight }, dataEfetiva);
           }
           return r;
         });
@@ -582,6 +612,12 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         toast.success(
           `✅ Planilha carregada com sucesso! ${Object.keys(parsedMap).length} pesos carregados na grade para revisão.`
         );
+        if (datas.size > 1 || datasInvalidas > 0) {
+          toast(
+            '⚠️ A planilha tem datas diferentes ou inválidas. A pesagem em lote grava uma única data (a do painel); separe a planilha por data se precisar de datas distintas.',
+            { duration: 8000 }
+          );
+        }
       } catch (err: any) {
         toast.error(`❌ Erro ao ler planilha CSV: ${err.message}`);
       }

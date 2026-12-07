@@ -43,10 +43,15 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
       const { data } = await query;
 
       return (data || []).map((animal) => {
+        // peso_atual é mantido pelo banco (última pesagem válida). Antes pegava "o último
+        // item" de um array sem ordem, que ainda incluía pesagens excluídas.
+        const peso = Number(animal.peso_atual);
         const latestWeight =
-          animal.pesagens && animal.pesagens.length > 0
-            ? animal.pesagens[animal.pesagens.length - 1].peso
-            : 0;
+          peso > 0
+            ? peso
+            : animal.pesagens && animal.pesagens.length > 0
+              ? Number(animal.pesagens[animal.pesagens.length - 1].peso) || 0
+              : 0;
         return { ...animal, currentWeight: latestWeight };
       });
     },
@@ -60,23 +65,22 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
 
   // Calcula métricas reais
   const weightSum = filteredAnimals.reduce((acc, curr) => acc + (curr.currentWeight || 0), 0);
-  const avgWeight = filteredAnimals.length > 0 ? weightSum / filteredAnimals.length : 0;
+  // Média só dos animais PESADOS: quem nunca foi pesado (peso 0) puxava a média para baixo.
+  const pesados = filteredAnimals.filter((a) => (a.currentWeight || 0) > 0).length;
+  const avgWeight = pesados > 0 ? weightSum / pesados : 0;
 
   // Desvio padrão amostral (n−1), o mesmo critério do CV do lote (loteIndicadores/handler).
+  const animaisPesados = filteredAnimals.filter((a) => (a.currentWeight || 0) > 0);
   const variance =
-    filteredAnimals.length > 1
-      ? filteredAnimals.reduce(
-          (acc, curr) => acc + Math.pow((curr.currentWeight || 0) - avgWeight, 2),
-          0
-        ) /
-        (filteredAnimals.length - 1)
+    animaisPesados.length > 1
+      ? animaisPesados.reduce((acc, curr) => acc + Math.pow(curr.currentWeight - avgWeight, 2), 0) /
+        (animaisPesados.length - 1)
       : 0;
   const stdDev = Math.sqrt(variance);
 
-  const outliersCount = filteredAnimals.filter((a) => {
-    const w = a.currentWeight || 0;
-    return Math.abs(w - avgWeight) > stdDev * 2; // Regra de 2 desvios padrões
-  }).length;
+  const outliersCount = animaisPesados.filter(
+    (a) => Math.abs(a.currentWeight - avgWeight) > stdDev * 2 // Regra de 2 desvios padrões
+  ).length;
 
   return (
     <SidePanel

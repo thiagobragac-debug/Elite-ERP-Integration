@@ -657,6 +657,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         .from('animais')
         .select('id')
         .eq('tenant_id', activeTenantId)
+        // Mesma regra do índice único do banco (ux_animais_tenant_brinco): excluído não conta.
+        .is('deleted_at', null)
         .eq('brinco', formData.brinco.trim());
 
       // Em edição: excluir o próprio animal da verificação
