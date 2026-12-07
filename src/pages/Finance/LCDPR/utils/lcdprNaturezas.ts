@@ -1,6 +1,10 @@
 /**
- * LCDPR — Tabela de Naturezas (Códigos RFB)
- * Receitas: R | Despesas: D
+ * LCDPR — categorias internas (organização do lançamento dentro do Tauze).
+ *
+ * ATENÇÃO: estes códigos NÃO fazem parte do leiaute oficial do LCDPR 1.3 da Receita Federal.
+ * O arquivo oficial só distingue o TIPO_LANC (1 receita da atividade rural, 2 despesas de custeio
+ * e investimentos, 3 receita de produtos entregues referente a adiantamento). Aqui servem apenas
+ * para classificar/filtrar na tela. Receitas: R | Despesas: D
  */
 export interface LCDPRNatureza {
   codigo: string;

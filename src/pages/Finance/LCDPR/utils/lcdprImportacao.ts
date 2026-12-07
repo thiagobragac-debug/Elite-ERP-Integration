@@ -1,0 +1,153 @@
+/**
+ * Importação do Financeiro para o LCDPR (regime de caixa).
+ *
+ *  - contas_receber: data do RECEBIMENTO (data_recebimento), status PAGO;
+ *  - contas_pagar:   data do PAGAMENTO (data_pagamento), status PAGO;
+ *  - nunca usa data_vencimento: o LCDPR registra a data em que o dinheiro entrou/saiu;
+ *  - não reimporta o que já foi importado (origem + origem_id).
+ *
+ * Colunas reais conferidas no banco: contas_pagar(fornecedor_id, data_pagamento timestamptz,
+ * categoria_id), contas_receber(cliente_id, data_recebimento timestamptz). Não existem
+ * cpf_cnpj/parceiro/numero_documento nessas tabelas: o participante vem de `parceiros`.
+ */
+import { soDigitos } from './lcdprFileBuilder';
+import type { Row } from './lcdprMapeamento';
+
+export const ORIGEM_RECEBER = 'CONTAS_RECEBER';
+export const ORIGEM_PAGAR = 'CONTAS_PAGAR';
+
+/** Colunas que só existem depois da migration 20261209110000 (a tela tolera a ausência). */
+export const COLUNAS_OPCIONAIS_LANCAMENTO = ['tipo_documento', 'tipo_lanc'] as const;
+
+export const removerColunasOpcionais = <T extends Row>(payload: T): T => {
+  const copia: Row = { ...payload };
+  COLUNAS_OPCIONAIS_LANCAMENTO.forEach((c) => delete copia[c]);
+  return copia as T;
+};
+
+/** Erro do PostgREST/Postgres por coluna inexistente (migration ainda não aplicada). */
+export const erroColunaAusente = (err: unknown): boolean => {
+  const e = err as { code?: string; message?: string } | null;
+  const msg = String(e?.message ?? '');
+  return (
+    e?.code === 'PGRST204' ||
+    e?.code === '42703' ||
+    COLUNAS_OPCIONAIS_LANCAMENTO.some((c) => msg.includes(c))
+  );
+};
+
+/** timestamptz -> AAAA-MM-DD no fuso do Brasil (um pagamento às 22h não pode cair no dia seguinte). */
+export const dataCaixa = (valor: string | null | undefined): string | null => {
+  if (!valor) {
+    return null;
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(valor)) {
+    return valor;
+  }
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) {
+    return null;
+  }
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+};
+
+export interface ImportacaoParams {
+  tenantId: string;
+  ano: number;
+  receber: Row[];
+  pagar: Row[];
+  /** parceiros por id (fornecedor_id / cliente_id) */
+  parceiros: Map<string, Row>;
+  /** fazenda_id -> código do imóvel (001...) */
+  codImovelPorFazenda: Map<string, number>;
+  /** origem_id já presentes em lcdpr_lancamentos (qualquer ano) */
+  jaImportados: Set<string>;
+  /** fazenda_id -> unidade_id */
+  unidadePorFazenda?: Map<string, string | null>;
+}
+
+export interface ImportacaoResultado {
+  linhas: Row[];
+  duplicados: number;
+  semDataPagamento: number;
+  foraDoAno: number;
+  semParticipante: number;
+}
+
+export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResultado => {
+  const r: ImportacaoResultado = {
+    linhas: [],
+    duplicados: 0,
+    semDataPagamento: 0,
+    foraDoAno: 0,
+    semParticipante: 0,
+  };
+  const inicio = `${p.ano}-01-01`;
+  const fim = `${p.ano}-12-31`;
+  const vistos = new Set(p.jaImportados);
+
+  const processa = (
+    rows: Row[],
+    tipo: 'R' | 'D',
+    campoData: 'data_recebimento' | 'data_pagamento',
+    campoParceiro: 'cliente_id' | 'fornecedor_id',
+    origem: string
+  ) => {
+    rows.forEach((x) => {
+      const chave = String(x.id);
+      if (vistos.has(chave)) {
+        r.duplicados += 1;
+        return;
+      }
+      const data = dataCaixa(x[campoData]);
+      if (!data) {
+        r.semDataPagamento += 1;
+        return;
+      }
+      if (data < inicio || data > fim) {
+        r.foraDoAno += 1;
+        return;
+      }
+      const valor = Number(x.valor_total) || 0;
+      if (valor <= 0) {
+        return;
+      }
+      vistos.add(chave);
+      const parceiro = x[campoParceiro] ? p.parceiros.get(String(x[campoParceiro])) : undefined;
+      const doc = soDigitos(parceiro?.cnpj_cpf);
+      if (!doc) {
+        r.semParticipante += 1;
+      }
+      const cod = x.fazenda_id ? p.codImovelPorFazenda.get(String(x.fazenda_id)) : undefined;
+      r.linhas.push({
+        tenant_id: p.tenantId,
+        fazenda_id: x.fazenda_id || null,
+        unidade_id: (x.fazenda_id && p.unidadePorFazenda?.get(String(x.fazenda_id))) || null,
+        ano_calendario: p.ano,
+        data_lancamento: data,
+        cod_imovel: cod ? String(cod).padStart(3, '0') : '001',
+        cod_conta_bancaria: '999',
+        tipo,
+        cod_natureza: tipo === 'R' ? '01' : '29',
+        descricao: x.descricao || (tipo === 'R' ? 'Receita importada' : 'Despesa importada'),
+        cpf_cnpj_participante: doc || null,
+        nome_participante: parceiro?.nome || null,
+        num_documento: null,
+        valor,
+        origem,
+        origem_id: x.id,
+        tipo_documento: 6,
+        tipo_lanc: tipo === 'R' ? 1 : 2,
+      });
+    });
+  };
+
+  processa(p.receber, 'R', 'data_recebimento', 'cliente_id', ORIGEM_RECEBER);
+  processa(p.pagar, 'D', 'data_pagamento', 'fornecedor_id', ORIGEM_PAGAR);
+  return r;
+};

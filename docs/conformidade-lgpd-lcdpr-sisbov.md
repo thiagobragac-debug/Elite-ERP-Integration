@@ -136,3 +136,14 @@ Feito no código (migrations escritas e testadas em transação revertida; **apl
 | SISBOV fase 1: RFID único e validado | `20261209140000_sisbov_rfid_unico_e_importacao_valida.sql` + validação na planilha. **Correção ao item 4.2:** já existe `ux_animais_tenant_brinco` (brinco visual único); o que faltava era o RFID |
 
 Ainda NÃO feito: LGPD operacional (exportação por titular, anonimização, remoção em `auth.users`, retenção, auditoria ampliada, plano de incidentes), vínculo estruturado de GTA por animal, vacinas oficiais, integração com a Base Central do PNIB (aguarda o MAPA).
+
+### 7.1 LCDPR: correções ao levantamento (texto oficial lido)
+
+O leiaute 1.3 (.xlsx) e o Manual de Preenchimento da Receita foram lidos diretamente depois do levantamento inicial. Onde divergem da fonte secundária (Senior) citada na seção 3, vale o oficial:
+
+- `Q200.MES` é **mmaaaa** (não aaaamm); `Q200.SLD_FIN` é **cumulativo** até o mês.
+- Linhas **sem pipe** no início e no fim; valores monetários **sem separador decimal** (R$ 10.000,00 = `1000000`); datas ddmmaaaa; UTF-8 **sem BOM**, CRLF; `COD_VER` `0013`; `QTD_LIN` conta todas as linhas.
+- Banco real: `contas_receber` quita com `RECEBIDO` (não `PAGO`); `contas_pagar/receber` não têm `cpf_cnpj`, `parceiro`, `numero_documento`, `categoria` (o CPF/CNPJ vem de `parceiros`); `lcdpr_lancamentos` não tem `tipo_documento`.
+- Dados reais: só 3 de 12 títulos pagos têm `data_pagamento` e nenhum recebido tem `data_recebimento`; pelo regime de caixa eles ficam fora da importação (a tela avisa).
+
+Feito no código: builder reescrito (0000, 0010, 0030, 0040, 0045, 0050, Q100, Q200, 9999), mapeamento, importação por regime de caixa sem duplicar, validações e 56 testes. A tela segue rotulada **"Pré-visualização"**: o arquivo nunca passou pelo validador da Receita. Migrations `20261209100000` (tabela) e `20261209110000` (colunas de cadastro e `lcdpr_terceiros`) escritas e com sintaxe testada em transação revertida, **não aplicadas**. Faltam: formulários de cadastro (empresa, fazenda, conta bancária, terceiros), regenerar tipos, rateio entre imóveis e testar no validador oficial.

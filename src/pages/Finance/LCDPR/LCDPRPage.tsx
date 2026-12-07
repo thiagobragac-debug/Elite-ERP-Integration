@@ -29,7 +29,21 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { NATUREZAS_LCDPR, NATUREZAS_RECEITA, NATUREZAS_DESPESA } from './utils/lcdprNaturezas';
-import { buildLCDPRFile, downloadLCDPRFile } from './utils/lcdprFileBuilder';
+import {
+  buildLCDPR,
+  downloadLCDPRFile,
+  validarLCDPR,
+  LCDPR_LEIAUTE_DESCRICAO,
+  type LCDPRPendencia,
+} from './utils/lcdprFileBuilder';
+import { montarLCDPRInput, mapearImoveis } from './utils/lcdprMapeamento';
+import {
+  montarLancamentosImportados,
+  removerColunasOpcionais,
+  erroColunaAusente,
+  ORIGEM_PAGAR,
+  ORIGEM_RECEBER,
+} from './utils/lcdprImportacao';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { LoadingSkeleton } from '../../../components/Feedback/LoadingSkeleton';
@@ -76,6 +90,7 @@ export const LCDPRPage: React.FC = () => {
     cod_imovel: '',
     cod_conta_bancaria: '',
     tipo: 'R',
+    tipo_lanc: '1',
     cod_natureza: '01',
     descricao: '',
     cpf_cnpj_participante: '',
@@ -165,13 +180,33 @@ export const LCDPRPage: React.FC = () => {
     enabled: !!tenant?.id,
   });
 
+  // Terceiros (registro 0045). A tabela vem da migration 20261209110000: se ainda não existe,
+  // a consulta falha em silêncio e a lista fica vazia (a validação aponta a pendência).
+  const { data: terceiros = [] } = useQuery({
+    queryKey: ['lcdpr_terceiros', tenant?.id],
+    queryFn: async () => {
+      if (!tenant?.id) {
+        return [];
+      }
+      const { data, error } = await (supabase as any)
+        .from('lcdpr_terceiros')
+        .select('*')
+        .eq('tenant_id', tenant.id);
+      if (error) {
+        return [];
+      }
+      return (data || []) as any[];
+    },
+    enabled: !!tenant?.id,
+  });
+
   const loading = loadingLancamentos || loadingFazendas || loadingUnidade || loadingContas;
 
   if (errorLancamentos) {
     console.error('[LCDPR] Error loading data:', errorLancamentos);
   }
 
-  // âââ KPIs Resumo ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+  // --- KPIs Resumo ---
   const kpis = useMemo(() => {
     const filtered = activeFarm?.id
       ? lancamentos.filter((l) => l.fazenda_id === activeFarm.id)
@@ -185,11 +220,15 @@ export const LCDPRPage: React.FC = () => {
     return { receitas, despesas, saldo: receitas - despesas, total: filtered.length };
   }, [lancamentos, activeFarm]);
 
-  // âââ Resumo Mensal ââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+  // --- Resumo Mensal ---
   const resumoMensal = useMemo(() => {
     const linhas = MESES.map((mes, idx) => {
       const mm = idx + 1;
-      const lancMes = lancamentos.filter((l) => new Date(l.data_lancamento).getMonth() + 1 === mm);
+      // data_lancamento vem como AAAA-MM-DD: ler o mês da string evita o deslocamento de fuso
+      // (new Date('2026-03-01') em UTC-3 cai em 28/fev e jogava o lançamento no mês errado).
+      const lancMes = lancamentos.filter(
+        (l) => Number(String(l.data_lancamento).slice(5, 7)) === mm
+      );
       const rec = lancMes.filter((l) => l.tipo === 'R').reduce((a, l) => a + Number(l.valor), 0);
       const desp = lancMes.filter((l) => l.tipo === 'D').reduce((a, l) => a + Number(l.valor), 0);
       return { mes, rec, desp, count: lancMes.length };
@@ -200,7 +239,7 @@ export const LCDPRPage: React.FC = () => {
     });
   }, [lancamentos]);
 
-  // âââ CRUD âââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+  // --- CRUD ---
   const openNew = () => {
     setEditingItem(null);
     setForm({
@@ -209,6 +248,7 @@ export const LCDPRPage: React.FC = () => {
       cod_imovel: '',
       cod_conta_bancaria: contas[0]?.id || '999',
       tipo: 'R',
+      tipo_lanc: '1',
       cod_natureza: '01',
       descricao: '',
       cpf_cnpj_participante: '',
@@ -228,11 +268,12 @@ export const LCDPRPage: React.FC = () => {
       cod_imovel: item.cod_imovel || '',
       cod_conta_bancaria: item.cod_conta_bancaria || '999',
       tipo: item.tipo,
+      tipo_lanc: String(item.tipo_lanc || (item.tipo === 'D' ? 2 : 1)),
       cod_natureza: item.cod_natureza,
       descricao: item.descricao || '',
       cpf_cnpj_participante: item.cpf_cnpj_participante || '',
       nome_participante: item.nome_participante || '',
-      tipo_documento: item.tipo_documento || '1',
+      tipo_documento: String(item.tipo_documento || '6'),
       num_documento: item.num_documento || '',
       valor: String(item.valor),
     });
@@ -241,20 +282,27 @@ export const LCDPRPage: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async (payload: any) => {
-      if (editingItem) {
-        const { error } = await supabase
-          .from('lcdpr_lancamentos')
-          .update(payload)
-          .eq('id', editingItem.id)
-          .eq('tenant_id', tenant?.id);
-        if (error) {
-          throw error;
-        }
-      } else {
-        const { error } = await supabase.from('lcdpr_lancamentos').insert([payload]);
-        if (error) {
-          throw error;
-        }
+      const gravar = async (dados: any) =>
+        editingItem
+          ? supabase
+              .from('lcdpr_lancamentos')
+              .update(dados)
+              .eq('id', editingItem.id)
+              .eq('tenant_id', tenant?.id)
+          : supabase.from('lcdpr_lancamentos').insert([dados]);
+      let { error } = await gravar(payload);
+      if (error && erroColunaAusente(error)) {
+        // Migration 20261209110000 ainda não aplicada: grava sem tipo_documento/tipo_lanc.
+        toast(
+          'Banco sem as colunas novas do LCDPR: tipo de documento/lançamento não foi gravado.',
+          {
+            icon: '⚠️',
+          }
+        );
+        ({ error } = await gravar(removerColunasOpcionais(payload)));
+      }
+      if (error) {
+        throw error;
       }
     },
     onSuccess: () => {
@@ -265,7 +313,7 @@ export const LCDPRPage: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`â Erro ao salvar lançamento: ${err.message}`);
+      toast.error(`Erro ao salvar lançamento: ${err.message}`);
     },
   });
 
@@ -275,21 +323,28 @@ export const LCDPRPage: React.FC = () => {
       return;
     }
     const fazenda = fazendas.find((f) => f.id === form.fazenda_id);
+    if (Number(String(form.data_lancamento).slice(0, 4)) !== anoCalendario) {
+      toast.error(`A data do lançamento deve estar dentro do ano-calendário ${anoCalendario}.`);
+      return;
+    }
+    const { codPorFazenda } = mapearImoveis(fazendas, []);
+    const codImovel = fazenda ? codPorFazenda.get(String(fazenda.id)) : undefined;
     const payload = {
       tenant_id: tenant.id,
       fazenda_id: form.fazenda_id || null,
       unidade_id: fazenda?.unidade_id || null,
       ano_calendario: anoCalendario,
       data_lancamento: form.data_lancamento,
-      cod_imovel:
-        form.cod_imovel || (fazenda?.nirf ? `FAZ${fazendas.indexOf(fazenda) + 1}` : 'IMP001'),
+      // Código sequencial de 3 dígitos (leiaute 0040.COD_IMOVEL); o arquivo recalcula pela fazenda.
+      cod_imovel: codImovel ? String(codImovel).padStart(3, '0') : form.cod_imovel || '001',
       cod_conta_bancaria: form.cod_conta_bancaria || '999',
       tipo: form.tipo,
+      tipo_lanc: form.tipo === 'D' ? 2 : Number(form.tipo_lanc) === 3 ? 3 : 1,
       cod_natureza: form.cod_natureza,
       descricao: form.descricao,
       cpf_cnpj_participante: form.cpf_cnpj_participante.replace(/\D/g, '') || null,
       nome_participante: form.nome_participante || null,
-      tipo_documento: form.tipo_documento || null,
+      tipo_documento: Number(form.tipo_documento) || 6,
       num_documento: form.num_documento || null,
       valor: parseFloat(form.valor) || 0,
       origem: 'MANUAL',
@@ -313,7 +368,7 @@ export const LCDPRPage: React.FC = () => {
       toast.success('Lançamento excluído com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`â Erro ao excluir lançamento: ${err.message}`);
+      toast.error(`Erro ao excluir lançamento: ${err.message}`);
     },
   });
 
@@ -334,76 +389,131 @@ export const LCDPRPage: React.FC = () => {
   const importFinanceiroMutation = useMutation({
     mutationFn: async () => {
       if (!tenant?.id) {
-        return 0;
+        return null;
       }
-      const startDate = `${anoCalendario}-01-01`;
-      const endDate = `${anoCalendario}-12-31`;
-      const [{ data: receber }, { data: pagar }] = await Promise.all([
+      const tenantId = tenant.id;
+      // Regime de caixa: vale a data do recebimento/pagamento, nunca o vencimento. A consulta usa
+      // uma janela larga (as colunas são timestamptz) e o dia exato é decidido em America/Sao_Paulo.
+      const de = `${anoCalendario - 1}-12-30T00:00:00Z`;
+      const ate = `${anoCalendario + 1}-01-02T23:59:59Z`;
+      // contas_pagar quita como PAGO; contas_receber como RECEBIDO (valores reais do banco).
+      const STATUS_PAGOS = ['PAGO', 'RECEBIDO'];
+      const [recRes, pagRes, impRes, semDataRec, semDataPag] = await Promise.all([
         supabase
           .from('contas_receber')
           .select('*')
-          .eq('tenant_id', tenant.id)
-          .eq('status', 'PAGO')
-          .gte('data_vencimento', startDate)
-          .lte('data_vencimento', endDate),
+          .eq('tenant_id', tenantId)
+          .in('status', STATUS_PAGOS)
+          .gte('data_recebimento', de)
+          .lte('data_recebimento', ate),
         supabase
           .from('contas_pagar')
           .select('*')
-          .eq('tenant_id', tenant.id)
-          .eq('status', 'PAGO')
-          .gte('data_vencimento', startDate)
-          .lte('data_vencimento', endDate),
+          .eq('tenant_id', tenantId)
+          .in('status', STATUS_PAGOS)
+          .gte('data_pagamento', de)
+          .lte('data_pagamento', ate),
+        supabase
+          .from('lcdpr_lancamentos')
+          .select('origem_id')
+          .eq('tenant_id', tenantId)
+          .in('origem', [ORIGEM_RECEBER, ORIGEM_PAGAR])
+          .not('origem_id', 'is', null),
+        supabase
+          .from('contas_receber')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenantId)
+          .in('status', STATUS_PAGOS)
+          .is('data_recebimento', null),
+        supabase
+          .from('contas_pagar')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenantId)
+          .in('status', STATUS_PAGOS)
+          .is('data_pagamento', null),
       ]);
-      const toInsert: any[] = [];
-      (receber || []).forEach((r) => {
-        toInsert.push({
-          tenant_id: tenant.id,
-          fazenda_id: r.fazenda_id || null,
-          ano_calendario: anoCalendario,
-          data_lancamento: r.data_vencimento,
-          cod_imovel: 'IMP001',
-          cod_conta_bancaria: '999',
-          tipo: 'R',
-          cod_natureza: '01',
-          descricao: r.descricao || r.categoria || 'Receita Importada',
-          cpf_cnpj_participante: (r.cpf_cnpj || '').replace(/\D/g, '') || null,
-          nome_participante: r.parceiro || null,
-          num_documento: r.numero_documento || null,
-          valor: Number(r.valor_total) || 0,
-          origem: 'CONTAS_RECEBER',
-          origem_id: r.id,
-        });
+      for (const r of [recRes, pagRes, impRes]) {
+        if (r.error) {
+          throw r.error;
+        }
+      }
+
+      // Participante: o título só guarda o id do parceiro (cliente_id / fornecedor_id).
+      const idsParceiro = Array.from(
+        new Set(
+          [
+            ...(recRes.data || []).map((r) => r.cliente_id),
+            ...(pagRes.data || []).map((p) => p.fornecedor_id),
+          ].filter(Boolean) as string[]
+        )
+      );
+      const parceiros = new Map<string, any>();
+      if (idsParceiro.length > 0) {
+        const { data: parc, error: parcErr } = await supabase
+          .from('parceiros')
+          .select('id, nome, cnpj_cpf')
+          .eq('tenant_id', tenantId)
+          .in('id', idsParceiro);
+        if (parcErr) {
+          throw parcErr;
+        }
+        (parc || []).forEach((p) => parceiros.set(String(p.id), p));
+      }
+
+      const { codPorFazenda } = mapearImoveis(fazendas, []);
+      const resultado = montarLancamentosImportados({
+        tenantId,
+        ano: anoCalendario,
+        receber: recRes.data || [],
+        pagar: pagRes.data || [],
+        parceiros,
+        codImovelPorFazenda: codPorFazenda,
+        jaImportados: new Set((impRes.data || []).map((x) => String(x.origem_id))),
+        unidadePorFazenda: new Map(fazendas.map((f) => [String(f.id), f.unidade_id || null])),
       });
-      (pagar || []).forEach((p) => {
-        toInsert.push({
-          tenant_id: tenant.id,
-          fazenda_id: p.fazenda_id || null,
-          ano_calendario: anoCalendario,
-          data_lancamento: p.data_vencimento,
-          cod_imovel: 'IMP001',
-          cod_conta_bancaria: '999',
-          tipo: 'D',
-          cod_natureza: '29',
-          descricao: p.descricao || p.categoria || 'Despesa Importada',
-          cpf_cnpj_participante: (p.cpf_cnpj || '').replace(/\D/g, '') || null,
-          nome_participante: p.parceiro || null,
-          num_documento: p.numero_documento || null,
-          valor: Number(p.valor_total) || 0,
-          origem: 'CONTAS_PAGAR',
-          origem_id: p.id,
-        });
-      });
-      if (toInsert.length > 0) {
-        const { error } = await supabase.from('lcdpr_lancamentos').insert(toInsert);
+
+      if (resultado.linhas.length > 0) {
+        let { error } = await supabase.from('lcdpr_lancamentos').insert(resultado.linhas);
+        if (error && erroColunaAusente(error)) {
+          ({ error } = await supabase
+            .from('lcdpr_lancamentos')
+            .insert(resultado.linhas.map(removerColunasOpcionais)));
+        }
         if (error) {
           throw error;
         }
       }
-      return toInsert.length;
+      return {
+        ...resultado,
+        pagasSemData: (semDataRec.count || 0) + (semDataPag.count || 0),
+      };
     },
-    onSuccess: (count) => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['lcdpr_lancamentos', tenant?.id, anoCalendario] });
-      toast.success(`â\u0085 ${count} lançamentos importados do Financeiro!`);
+      if (!res) {
+        return;
+      }
+      toast.success(`${res.linhas.length} lançamento(s) importado(s) do Financeiro.`);
+      const notas: string[] = [];
+      if (res.duplicados > 0) {
+        notas.push(`${res.duplicados} já estavam no LCDPR e foram ignorados`);
+      }
+      if (res.pagasSemData > 0) {
+        notas.push(
+          `${res.pagasSemData} título(s) pagos estão sem data de pagamento no Financeiro e não foram importados (regime de caixa)`
+        );
+      }
+      if (res.semParticipante > 0) {
+        notas.push(
+          `${res.semParticipante} importado(s) sem CPF/CNPJ do participante: preencha antes de gerar o arquivo`
+        );
+      }
+      if (res.linhas.length > 0) {
+        notas.push('a conta bancária ficou como 999 (numerário em trânsito): ajuste se necessário');
+      }
+      if (notas.length > 0) {
+        toast(notas.join('. ') + '.', { duration: 9000 });
+      }
     },
     onError: (err: any) => {
       console.error(err);
@@ -411,15 +521,15 @@ export const LCDPRPage: React.FC = () => {
     },
   });
 
-  // âââ Importar de Financeiro âââââââââââââââââââââââââââââââââââââââââââââââ
+  // --- Importar do Financeiro ---
   const handleImportFinanceiro = async () => {
     if (!tenant?.id) {
       return;
     }
     const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: `Importar contas PAGAS de ${anoCalendario} do módulo Financeiro para o LCDPR?`,
-      confirmText: 'Confirmar',
+      title: 'Importar do Financeiro',
+      description: `Importar para o LCDPR as contas pagas/recebidas em ${anoCalendario}, pela data do pagamento (regime de caixa)? Títulos já importados não são duplicados.`,
+      confirmText: 'Importar',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
@@ -429,7 +539,34 @@ export const LCDPRPage: React.FC = () => {
     importFinanceiroMutation.mutate();
   };
 
-  // âââ Gerar Arquivo ââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
+  // --- Arquivo: montagem, validação e pendências ---
+  const mapeamento = useMemo(
+    () =>
+      montarLCDPRInput({
+        ano: anoCalendario,
+        unidade: unidadeMatriz,
+        fazendas,
+        contasBancarias: contas,
+        terceiros,
+        lancamentos,
+      }),
+    [anoCalendario, unidadeMatriz, fazendas, contas, terceiros, lancamentos]
+  );
+
+  const pendencias: LCDPRPendencia[] = useMemo(
+    () => [
+      ...validarLCDPR(mapeamento.input),
+      ...mapeamento.avisos.map((mensagem) => ({
+        nivel: 'aviso' as const,
+        registro: 'Cadastro',
+        mensagem,
+      })),
+    ],
+    [mapeamento]
+  );
+  const erros = pendencias.filter((p) => p.nivel === 'erro');
+  const avisos = pendencias.filter((p) => p.nivel === 'aviso');
+
   const handleGerarArquivo = async () => {
     if (!unidadeMatriz) {
       toast.error('Configure uma empresa Matriz com CPF/Sócio antes de gerar o arquivo.');
@@ -439,73 +576,30 @@ export const LCDPRPage: React.FC = () => {
       toast.error('Não há lançamentos para o ano selecionado.');
       return;
     }
-    setGeneratingFile(true);
-    try {
-      // Determinar CPF do produtor (sócio se CNPJ, próprio documento se CPF)
-      const docDigits = (unidadeMatriz.cnpj || unidadeMatriz.documento || '').replace(/\D/g, '');
-      const cpfProdutor =
-        docDigits.length === 14 ? (unidadeMatriz.socio_cpf || '').replace(/\D/g, '') : docDigits;
-      const nomeProdutor =
-        docDigits.length === 14
-          ? unidadeMatriz.socio_nome || unidadeMatriz.razao_social || unidadeMatriz.nome
-          : unidadeMatriz.razao_social || unidadeMatriz.nome;
-
-      if (!cpfProdutor || cpfProdutor.length !== 11) {
-        toast.error(
-          'CPF do produtor não encontrado. Preencha os dados do sócio no cadastro da empresa Matriz.'
-        );
+    if (erros.length > 0) {
+      const baixar = await confirm({
+        title: 'Arquivo com pendências',
+        description: `Foram encontradas ${erros.length} pendência(s) que o validador da Receita deve rejeitar. Baixar mesmo assim, apenas para conferência?`,
+        confirmText: 'Baixar para conferência',
+        cancelText: 'Voltar',
+        variant: 'danger',
+      });
+      if (!baixar) {
         return;
       }
-
-      const config = {
+    }
+    setGeneratingFile(true);
+    try {
+      const resultado = buildLCDPR(mapeamento.input);
+      downloadLCDPRFile(
+        resultado.conteudo,
         anoCalendario,
-        cpfProdutor,
-        nomeProdutor,
-        indSitEsp: unidadeMatriz.socio_ind_sit_esp ?? 0,
-        cpfContador: (unidadeMatriz.contador_cpf || '').replace(/\D/g, ''),
-        nomeContador: unidadeMatriz.contador_nome,
-        crcContador: unidadeMatriz.contador_crc,
-      };
-
-      // Montar imóveis a partir das fazendas
-      const imoveisList = fazendas.map((f, idx) => ({
-        codImovel: f.nirf ? `FAZ${String(idx + 1).padStart(3, '0')}` : 'IMP001',
-        nomeImovel: f.nome,
-        nirf: f.nirf,
-        municipio: f.municipio || f.localizacao,
-        uf: f.uf,
-        areaHa: Number(f.area_total || f.area_ha || 0),
-      }));
-
-      // Se não há fazendas com NIRF, adiciona imóvel genérico
-      if (imoveisList.length === 0) {
-        imoveisList.push({
-          codImovel: 'IMP001',
-          nomeImovel: 'ATIVIDADE RURAL',
-          nirf: '',
-          municipio: '',
-          uf: '',
-          areaHa: 0,
-        });
-      }
-
-      const contasList = [{ codConta: '999', descricao: 'Numerário em Trânsito / Espécie' }];
-
-      const lancsFormatted = lancamentos.map((l) => ({
-        dataLancamento: l.data_lancamento,
-        codImovel: l.cod_imovel || 'IMP001',
-        codContaBancaria: l.cod_conta_bancaria || '999',
-        tipo: l.tipo as 'R' | 'D',
-        codNatureza: l.cod_natureza,
-        descricao: l.descricao,
-        cpfCnpjParticipante: l.cpf_cnpj_participante,
-        nomeParticipante: l.nome_participante,
-        numDocumento: l.num_documento,
-        valor: Number(l.valor),
-      }));
-
-      const conteudo = buildLCDPRFile(config, imoveisList, contasList, lancsFormatted);
-      downloadLCDPRFile(conteudo, anoCalendario, cpfProdutor);
+        mapeamento.input.declarante.cpf || 'SEM_CPF',
+        erros.length > 0 ? '_INCOMPLETO' : ''
+      );
+      toast.success(
+        `Arquivo gerado (${resultado.totalLinhas} registros). Valide no validador da Receita antes de entregar.`
+      );
     } catch (err) {
       console.error(err);
       toast.error('Erro ao gerar arquivo.');
@@ -535,7 +629,7 @@ export const LCDPRPage: React.FC = () => {
       accessor: (l: any) => {
         const faz = fazendas.find((f) => f.id === l.fazenda_id);
         return (
-          <div style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>{faz?.nome || 'â'}</div>
+          <div style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>{faz?.nome || '-'}</div>
         );
       },
       align: 'left' as const,
@@ -554,7 +648,7 @@ export const LCDPRPage: React.FC = () => {
               color: l.tipo === 'R' ? '#10b981' : '#ef4444',
             }}
           >
-            {l.tipo === 'R' ? 'â RECEITA' : 'â DESPESA'}
+            {l.tipo === 'R' ? 'RECEITA' : 'DESPESA'}
           </span>
         </div>
       ),
@@ -590,7 +684,7 @@ export const LCDPRPage: React.FC = () => {
             color: 'hsl(var(--text-main))',
           }}
         >
-          {l.descricao || 'â'}
+          {l.descricao || '-'}
         </div>
       ),
       align: 'left' as const,
@@ -599,7 +693,7 @@ export const LCDPRPage: React.FC = () => {
       header: 'Participante',
       accessor: (l: any) => (
         <div style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
-          {l.nome_participante || 'â'}
+          {l.nome_participante || '-'}
         </div>
       ),
       align: 'left' as const,
@@ -634,8 +728,8 @@ export const LCDPRPage: React.FC = () => {
 
           <h1 className="page-title">Livro Caixa Digital do Produtor Rural</h1>
           <p className="page-subtitle">
-            Escrituração fiscal da atividade rural · Geração do arquivo para entrega à Receita
-            Federal
+            Escrituração da atividade rural · Pré-visualização do arquivo: validar no validador
+            oficial da Receita antes de entregar
           </p>
         </div>
         <div className="page-actions" style={{ gap: 10 }}>
@@ -707,7 +801,7 @@ export const LCDPRPage: React.FC = () => {
             [
               ['lancamentos', 'Lançamentos (Q100)'],
               ['resumo', 'Resumo Mensal (Q200)'],
-              ['gerar', 'Gerar Arquivo'],
+              ['gerar', 'Gerar Arquivo (pré-visualização)'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -789,7 +883,7 @@ export const LCDPRPage: React.FC = () => {
                   cursor: 'pointer',
                 }}
               >
-                {t === 'R' ? 'ð Receitas' : t === 'D' ? 'ð Despesas' : 'Todos'}
+                {t === 'R' ? 'Receitas' : t === 'D' ? 'Despesas' : 'Todos'}
               </button>
             ))}
           </div>
@@ -999,7 +1093,33 @@ export const LCDPRPage: React.FC = () => {
               padding: 32,
             }}
           >
-            <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Gerar Arquivo LCDPR</h2>
+            <h2 style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>
+              Gerar Arquivo LCDPR (pré-visualização)
+            </h2>
+            <div
+              role="alert"
+              style={{
+                display: 'flex',
+                gap: 10,
+                padding: '12px 14px',
+                marginBottom: 16,
+                borderRadius: 12,
+                border: '1px solid #f59e0b55',
+                background: '#f59e0b14',
+                fontSize: 13,
+                lineHeight: 1.5,
+                color: 'hsl(var(--text-main))',
+              }}
+            >
+              <AlertCircle size={18} color="#f59e0b" style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>
+                <strong>
+                  Pré-visualização — validar no validador oficial da Receita antes de entregar.
+                </strong>{' '}
+                O arquivo é montado conforme o {LCDPR_LEIAUTE_DESCRICAO}, mas ainda não foi
+                conferido pelo validador da Receita Federal. Não entregue sem essa validação.
+              </span>
+            </div>
             <p
               style={{
                 color: 'hsl(var(--text-muted))',
@@ -1008,9 +1128,10 @@ export const LCDPRPage: React.FC = () => {
                 lineHeight: 1.6,
               }}
             >
-              O arquivo <strong>.txt</strong> gerado segue o leiaute oficial da Receita Federal
-              (Blocos 0, Q e 9). Após o download, assine digitalmente com certificado{' '}
-              <strong>ICP-Brasil</strong> e envie via programa ReceitaNet.
+              O arquivo <strong>.txt</strong> segue a estrutura dos registros 0000, 0010, 0030,
+              0040, 0045, 0050, Q100, Q200 e 9999. A assinatura digital com certificado{' '}
+              <strong>ICP-Brasil</strong> é feita no próprio validador/programa da Receita, não
+              aqui.
             </p>
 
             {/* Status da configuração */}
@@ -1028,7 +1149,12 @@ export const LCDPRPage: React.FC = () => {
                 ok: !!(unidadeMatriz?.contador_cpf && unidadeMatriz?.contador_nome),
               },
               { label: `Lançamentos em ${anoCalendario}`, ok: lancamentos.length > 0 },
-              { label: 'Fazendas com NIRF', ok: fazendas.some((f) => f.nirf) },
+              { label: 'Imóveis com NIRF/CAFIR', ok: fazendas.some((f) => f.nirf) },
+              {
+                label: 'Pelo menos uma conta bancária (registro 0050)',
+                ok: contas.some((c) => String(c.tipo || '').toUpperCase() !== 'CAIXA'),
+              },
+              { label: 'Sem pendências de validação', ok: erros.length === 0 },
             ].map(({ label, ok }) => (
               <div
                 key={label}
@@ -1076,7 +1202,9 @@ export const LCDPRPage: React.FC = () => {
                 ) : (
                   <Download size={18} />
                 )}
-                {generatingFile ? 'Gerando...' : `Baixar LCDPR_${anoCalendario}.txt`}
+                {generatingFile
+                  ? 'Gerando...'
+                  : `Baixar pré-visualização LCDPR_${anoCalendario}.txt`}
               </button>
             </div>
             <p
@@ -1087,9 +1215,65 @@ export const LCDPRPage: React.FC = () => {
                 textAlign: 'center',
               }}
             >
-              â&nbsp;ï¸ O arquivo gerado não possui assinatura digital. Assine com certificado
-              ICP-Brasil antes de enviar à Receita Federal.
+              Pré-visualização — validar no validador oficial da Receita antes de entregar. O
+              arquivo não tem assinatura digital: assine com certificado ICP-Brasil no validador.
             </p>
+
+            {pendencias.length > 0 && (
+              <div style={{ marginTop: 24 }}>
+                <h3
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: 'hsl(var(--text-muted))',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.05em',
+                    marginBottom: 10,
+                  }}
+                >
+                  Pendências de validação ({erros.length} erro(s), {avisos.length} aviso(s))
+                </h3>
+                <ul
+                  style={{
+                    listStyle: 'none',
+                    margin: 0,
+                    padding: 0,
+                    maxHeight: 280,
+                    overflowY: 'auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  {[...erros, ...avisos].slice(0, 60).map((p, i) => (
+                    <li
+                      key={`${p.registro}-${i}`}
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 1.45,
+                        color: p.nivel === 'erro' ? '#ef4444' : '#b45309',
+                      }}
+                    >
+                      <strong>
+                        {p.nivel === 'erro' ? 'Erro' : 'Aviso'} · {p.registro}:
+                      </strong>{' '}
+                      {p.mensagem}
+                    </li>
+                  ))}
+                </ul>
+                {pendencias.length > 60 && (
+                  <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 6 }}>
+                    ... e mais {pendencias.length - 60} pendência(s).
+                  </p>
+                )}
+                <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 10 }}>
+                  Os dados cadastrais exigidos pelo leiaute (endereço e município IBGE do declarante
+                  e dos imóveis, CEP, CAFIR, CAEPF, tipo de exploração, terceiros, código do banco)
+                  dependem da migration 20261209110000 e ainda não têm formulário de cadastro
+                  próprio.
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1114,7 +1298,12 @@ export const LCDPRPage: React.FC = () => {
                 type="button"
                 key={t}
                 onClick={() =>
-                  setForm((f) => ({ ...f, tipo: t, cod_natureza: t === 'R' ? '01' : '11' }))
+                  setForm((f) => ({
+                    ...f,
+                    tipo: t,
+                    tipo_lanc: '1',
+                    cod_natureza: t === 'R' ? '01' : '11',
+                  }))
                 }
                 style={{
                   flex: 1,
@@ -1134,7 +1323,7 @@ export const LCDPRPage: React.FC = () => {
                       : 'hsl(var(--text-muted))',
                 }}
               >
-                {t === 'R' ? 'â RECEITA' : 'â DESPESA'}
+                {t === 'R' ? 'RECEITA' : 'DESPESA'}
               </button>
             ))}
           </div>
@@ -1180,17 +1369,19 @@ export const LCDPRPage: React.FC = () => {
                 </select>
               </div>
               <div className="form-group" style={{ gridColumn: '1/-1' }}>
-                <label>Conta Bancária (Cód. Q050) *Obrigatório</label>
+                <label>Conta bancária (registro 0050) *Obrigatório</label>
                 <select
                   required
                   value={form.cod_conta_bancaria}
                   onChange={(e) => setForm((f) => ({ ...f, cod_conta_bancaria: e.target.value }))}
                 >
                   <option value="">Selecione a conta...</option>
-                  <option value="999">999 â Numerário em Trânsito / Espécie</option>
+                  <option value="999">999 - Numerário em Trânsito / Espécie</option>
                   {contas.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.nome_banco} â Ag {c.agencia} / CC {c.conta}
+                      {String(c.tipo || '').toUpperCase() === 'CAIXA'
+                        ? `${c.descricao || 'Caixa'} (espécie, código 000)`
+                        : `${c.banco} - Ag ${c.agencia} / CC ${c.conta}`}
                     </option>
                   ))}
                 </select>
@@ -1216,7 +1407,10 @@ export const LCDPRPage: React.FC = () => {
             </h3>
             <div className="tauze-input-grid">
               <div className="form-group" style={{ gridColumn: '1/-1' }}>
-                <label>Código da Natureza da {form.tipo === 'R' ? 'Receita' : 'Despesa'}</label>
+                <label>
+                  Categoria interna da {form.tipo === 'R' ? 'receita' : 'despesa'} (organização; não
+                  consta do arquivo oficial)
+                </label>
                 <select
                   required
                   value={form.cod_natureza}
@@ -1224,15 +1418,31 @@ export const LCDPRPage: React.FC = () => {
                 >
                   {(form.tipo === 'R' ? NATUREZAS_RECEITA : NATUREZAS_DESPESA).map((n) => (
                     <option key={n.codigo} value={n.codigo}>
-                      {n.codigo} â {n.descricao}
+                      {n.codigo} - {n.descricao}
                     </option>
                   ))}
                 </select>
               </div>
+              {form.tipo === 'R' && (
+                <div className="form-group" style={{ gridColumn: '1/-1' }}>
+                  <label>Tipo de lançamento (TIPO_LANC)</label>
+                  <select
+                    value={form.tipo_lanc}
+                    onChange={(e) => setForm((f) => ({ ...f, tipo_lanc: e.target.value }))}
+                  >
+                    <option value="1">1 - Receita da atividade rural</option>
+                    <option value="3">
+                      3 - Receita de produtos entregues no ano referente a adiantamento
+                    </option>
+                  </select>
+                </div>
+              )}
               <div className="form-group" style={{ gridColumn: '1/-1' }}>
-                <label>Histórico (Descrição)</label>
+                <label>Histórico (Descrição) *Obrigatório</label>
                 <input
                   type="text"
+                  required
+                  maxLength={255}
                   placeholder="Histórico resumido do lançamento..."
                   value={form.descricao}
                   onChange={(e) => setForm((f) => ({ ...f, descricao: e.target.value }))}
@@ -1295,7 +1505,7 @@ export const LCDPRPage: React.FC = () => {
                 />
               </div>
               <div className="form-group">
-                <label>CPF/CNPJ do Participante</label>
+                <label>CPF/CNPJ do Participante *Obrigatório</label>
                 <input
                   type="text"
                   placeholder="Apenas números..."
