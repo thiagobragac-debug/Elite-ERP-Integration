@@ -27,6 +27,8 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { calculateAnimalCategory } from '../../utils/animalUtils';
 import { DateInput } from '../../components/Form/DateInput';
 import { BasicInfoSection } from './AnimalFormSections/BasicInfoSection';
 import { LocationSection, motivoPastoBloqueado } from './AnimalFormSections/LocationSection';
@@ -160,6 +162,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   loading: externalLoading,
 }) => {
   const { activeTenantId, tenant } = useTenant();
+  const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
+  const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
 
   // FIX #1 — useState simples (sem persistência entre sessões)
   const [formData, setFormData] = useState(() => getInitialForm(tenant?.settings));
@@ -579,32 +583,31 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       return;
     }
 
+    // Mesma regra do resto do sistema (calculateAnimalCategory + limites das Configurações).
+    // Antes o formulário tinha uma regra própria: macho >36 meses virava "Boi Gordo" só pela
+    // idade e fêmea >24 meses virava "Vaca" sem considerar peso nem os limites configurados.
     const months = parseInt(formData.idade_meses) || 0;
-    let suggestedCat = '';
-
-    if (formData.sexo === 'M') {
-      if (months <= 12) {
-        suggestedCat = 'Bezerro';
-      } else if (months <= 24) {
-        suggestedCat = 'Garrote';
-      } else if (months <= 36) {
-        suggestedCat = 'Boi Magro';
-      } else {
-        suggestedCat = 'Boi Gordo';
-      }
-    } else if (months <= 12) {
-      suggestedCat = 'Bezerra';
-    } else if (months <= 24) {
-      suggestedCat = 'Novilha';
-    } else {
-      suggestedCat = 'Vaca';
-    }
+    const peso = parseFloat(String(formData.peso_inicial).replace(',', '.')) || 0;
+    const calculada = calculateAnimalCategory(formData.sexo, peso, months, limitesCategoria, {
+      finalidade: formData.finalidade,
+    });
+    const suggestedCat = calculada === 'N/I' ? '' : calculada;
 
     if (suggestedCat && suggestedCat !== formData.categoria) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- categoria sugerida a partir de idade/sexo (campo derivado)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- categoria sugerida a partir de idade/sexo/peso (campo derivado)
       setFormData((prev) => ({ ...prev, categoria: suggestedCat }));
     }
-  }, [formData.idade_meses, formData.sexo, categoriaEditadaManualmente]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    formData.idade_meses,
+    formData.sexo,
+    formData.peso_inicial,
+    formData.finalidade,
+    categoriaEditadaManualmente,
+    pesoBoiGordo,
+    pesoVaca,
+    idadeVaca,
+  ]);
 
   // ── FIX #16: Criação de raça com toast informativo ────────────────────────
   const handleRacaChange = async (val: string) => {

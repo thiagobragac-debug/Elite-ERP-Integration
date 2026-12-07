@@ -8,6 +8,11 @@ vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ activeTenantId: 'tenant-1' }),
 }));
 
+// Limites de categoria vêm das Configurações (hook depende do contexto de fazenda): valores padrão.
+vi.mock('../../hooks/useParametrosPecuaria', () => ({
+  useParametrosPecuaria: () => ({ pesoBoiGordo: 500, pesoVaca: 450, idadeVaca: 36 }),
+}));
+
 // Mock supabase client: query builder encadeavel e 'awaitable' (qualquer ordem de eq/is/order/...)
 vi.mock('../../lib/supabase', () => {
   const makeChain = (data: any[]) => {
@@ -32,6 +37,7 @@ vi.mock('../../lib/supabase', () => {
             { id: 'cat-1', nome: 'Angus', modulo: 'racas' },
             { id: 'cat-2', nome: 'Boi Gordo', modulo: 'bovinocultura' },
             { id: 'cat-3', nome: 'Vaca', modulo: 'bovinocultura' },
+            { id: 'cat-4', nome: 'Boi Magro', modulo: 'bovinocultura' },
           ]);
         }
         return makeChain([]);
@@ -105,13 +111,22 @@ describe('AnimalForm', () => {
 
     // Default is Male
     const idadeInput = screen.getByTitle('Idade em Meses');
-    fireEvent.change(idadeInput, { target: { value: '40' } }); // > 36 months, should be Boi Gordo
+    fireEvent.change(idadeInput, { target: { value: '40' } });
 
+    // Mesma regra do sistema (calculateAnimalCategory): macho de 40 meses SEM peso de boi
+    // gordo é Boi Magro (antes o formulário dizia Boi Gordo só pela idade).
     // The category SearchableSelect should update.
     // There are 5 SearchableSelects: Raca, Fazenda, Lote, Pasto, Categoria, Finalidade
     await waitFor(() => {
       const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
       // category is the 5th select (index 4) based on the DOM order in AnimalForm.tsx
+      expect(selects[4].value).toBe('Boi Magro');
+    });
+
+    // Com peso acima do limite de boi gordo (500 kg), vira Boi Gordo
+    fireEvent.change(screen.getByPlaceholderText('0.0'), { target: { value: '520' } });
+    await waitFor(() => {
+      const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
       expect(selects[4].value).toBe('Boi Gordo');
     });
 
@@ -121,7 +136,7 @@ describe('AnimalForm', () => {
 
     await waitFor(() => {
       const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
-      expect(selects[4].value).toBe('Vaca'); // > 24 months, Female = Vaca
+      expect(selects[4].value).toBe('Vaca'); // 40 meses > 36 (limite) e 520 kg > 450 kg
     });
   });
 
