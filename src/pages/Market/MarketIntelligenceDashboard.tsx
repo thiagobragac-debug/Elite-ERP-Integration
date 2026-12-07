@@ -10,7 +10,7 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import { TrendingUp, TrendingDown, DollarSign, Activity, Bell } from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, Activity, Bell, Download } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
@@ -54,6 +54,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
   const [period, setPeriod] = useState<Periodo>('1Y');
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
@@ -91,8 +92,8 @@ export const MarketIntelligenceDashboard: React.FC = () => {
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = data.map((item) => ({
-      Data: item.displayDate,
-      Valor: item.value.toFixed(2),
+      Data: item.date.split('T')[0].split('-').reverse().join('/'),
+      Valor: item.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
       Indicador: indicator.toUpperCase(),
     }));
     const filename = `historico_mercado_${indicator}_${period}`;
@@ -202,13 +203,13 @@ export const MarketIntelligenceDashboard: React.FC = () => {
 
         <div
           className="page-actions"
-          style={{ display: 'flex', gap: '16px', alignItems: 'center', flexWrap: 'nowrap' }}
+          style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}
         >
           <select
             value={indicator}
             onChange={(e) => setIndicator(e.target.value)}
             className="market-select-tauze"
-            style={{ maxWidth: '300px' }}
+            style={{ minWidth: '220px', maxWidth: '300px' }}
           >
             {MARKET_INDICATORS.map((i) => (
               <option key={i.id} value={i.id}>
@@ -233,6 +234,34 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             <Bell size={16} />
             Alertas
           </button>
+
+          <div style={{ position: 'relative' }}>
+            <button
+              className="glass-btn secondary"
+              title="Exportar série"
+              disabled={data.length === 0}
+              onClick={() => setExportOpen((v) => !v)}
+            >
+              <Download size={16} />
+              Exportar
+            </button>
+            <div
+              className={`export-menu ${exportOpen ? 'active' : ''}`}
+              style={{ top: '50px', right: '0' }}
+            >
+              {(['csv', 'excel', 'pdf'] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  onClick={() => {
+                    handleExport(fmt);
+                    setExportOpen(false);
+                  }}
+                >
+                  {fmt === 'csv' ? 'CSV' : fmt === 'excel' ? 'Excel (.xlsx)' : 'PDF'}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </header>
 

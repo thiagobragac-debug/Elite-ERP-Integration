@@ -77,6 +77,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { DateInput } from '../../components/Form/DateInput';
 import { MarketDataNotice } from './components/MarketDataNotice';
+import { formatarCotacao } from '../../lib/marketIndicators';
 
 const ANO_INICIAL = 2016;
 const ANOS = Array.from({ length: new Date().getFullYear() - ANO_INICIAL + 1 }, (_, i) =>
@@ -295,17 +296,22 @@ export const MarketAdvancedAnalytics: React.FC = () => {
   const minValue = data.length > 0 ? Math.min(...data.map((d) => d.value)) : null;
   const periodChange =
     currentValue && firstValue ? ((currentValue - firstValue) / firstValue) * 100 : null;
-  const volatility =
-    data.length > 1
-      ? (() => {
-          const mean = data.reduce((s, d) => s + d.value, 0) / data.length;
-          const variance = data.reduce((s, d) => s + Math.pow(d.value - mean, 2), 0) / data.length;
-          return (Math.sqrt(variance) / mean) * 100;
-        })()
-      : null;
+  // Volatilidade anualizada: desvio-padrão dos retornos diários (log) × √252.
+  const volatility = (() => {
+    const v = data.map((d) => d.value).filter((x) => x > 0);
+    if (v.length < 3) {
+      return null;
+    }
+    const ret = v.slice(1).map((x, i) => Math.log(x / v[i]));
+    const m = ret.reduce((acc, x) => acc + x, 0) / ret.length;
+    const variancia = ret.reduce((acc, x) => acc + (x - m) ** 2, 0) / (ret.length - 1);
+    return Math.sqrt(variancia) * Math.sqrt(252) * 100;
+  })();
 
+  const fmtRelacao = (v: number) =>
+    `${v.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}${suffix}`;
   const fmtVal = (v: number | null) =>
-    v !== null ? `${prefix}${v.toFixed(isRatio ? 3 : 2)}${suffix}` : '—';
+    v === null ? '—' : isRatio ? fmtRelacao(v) : formatarCotacao(v);
 
   // Build 7-point sparkline from actual price series (last 7 points)
   const sparkFromData = (n: number = 7) => {
@@ -355,18 +361,18 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       periodLabel: extremePoints?.min ? extremePoints.min.displayDate : 'Período',
     },
     {
-      label: 'Volatilidade',
+      label: 'Volatilidade anual',
       value: volatility !== null ? `${volatility.toFixed(1)}%` : '—',
       icon: Activity,
       color: '#f59e0b',
-      progress: volatility !== null ? Math.min(volatility * 5, 100) : 0,
+      progress: volatility !== null ? Math.min(volatility * 2.5, 100) : 0,
       change:
         volatility !== null
-          ? volatility < 5
-            ? 'Mercado Estável'
-            : volatility < 15
-              ? 'Volatilidade Moderada'
-              : 'Alta Volatilidade'
+          ? volatility < 10
+            ? 'Baixa oscilação'
+            : volatility < 25
+              ? 'Oscilação moderada'
+              : 'Alta oscilação'
           : '—',
       sparkline: buildSparkline(data || [], 'data', 'preco'),
       periodLabel: 'Análise Técnica',
@@ -674,6 +680,18 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               >
                 <span className="loading-text">Processando cálculos matemáticos...</span>
               </div>
+            ) : data.length === 0 ? (
+              <div
+                style={{
+                  height: '450px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: 'hsl(var(--text-muted))',
+                }}
+              >
+                Sem cotações no período selecionado.
+              </div>
             ) : (
               <ResponsiveContainer width="100%" height={450}>
                 <ComposedChart data={data} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
@@ -705,7 +723,11 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
-                    tickFormatter={(value) => `${prefix}${value}${suffix}`}
+                    tickFormatter={(value) =>
+                      isRatio
+                        ? `${Number(value).toLocaleString('pt-BR')}${suffix}`
+                        : `R$ ${Math.round(Number(value)).toLocaleString('pt-BR')}`
+                    }
                     width={isRatio ? 40 : 60}
                   />
                   <Tooltip
@@ -721,7 +743,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                       marginBottom: '8px',
                       fontWeight: 'bold',
                     }}
-                    formatter={(val: any, name: any) => [`${prefix}${Number(val).toFixed(isRatio ? 3 : 2)}${suffix}`, name]}
+                    formatter={(val: any, name: any) => [fmtVal(Number(val)), name]}
                   />
                   <Legend wrapperStyle={{ paddingTop: '20px' }} />
 

@@ -42,6 +42,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { useScale } from '../../contexts/ScaleContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useCepea } from '../../contexts/CepeaContext';
+import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { pesagens as pesagensHandler } from '../../hooks/report-handlers/bovinocultura';
 import {
   WEIGHT_CLASS_LABELS,
@@ -436,13 +437,14 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
               {cepea?.valorNum ? (
                 <button
                   type="button"
-                  title={`Usar a cotação CEPEA/ESALQ de ${cepea.data}`}
+                  title={`Usar a cotação CEPEA/ESALQ de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
                   onClick={() => {
                     setPriceInput(String(cepea.valorNum));
                   }}
                   style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--brand))', fontWeight: 700, fontSize: '11px' }}
                 >
                   CEPEA {cepea.valor}
+                  {sufixoCotacaoVelha(cepea.isoDate)}
                 </button>
               ) : null}
             </>

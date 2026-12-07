@@ -125,3 +125,22 @@ export const lerNumeroBR = (txt: string): number => {
   }
   return Number(t);
 };
+
+/** Dias corridos entre uma data ISO (YYYY-MM-DD) e hoje. */
+export const diasDesde = (iso: string | null | undefined): number | null => {
+  if (!iso) {
+    return null;
+  }
+  const hoje = Date.parse(`${hojeISO()}T00:00:00Z`);
+  const d = Date.parse(`${iso.split('T')[0]}T00:00:00Z`);
+  return Number.isNaN(d) ? null : Math.round((hoje - d) / 86_400_000);
+};
+
+/** Cotação com mais de 5 dias já não representa o mercado de hoje. */
+export const LIMITE_COTACAO_VELHA_DIAS = 5;
+
+/** " · de 04/12/2026 (há 12 d)" quando a cotação está velha; "" quando está em dia. */
+export const sufixoCotacaoVelha = (iso: string | null | undefined): string => {
+  const d = diasDesde(iso);
+  return d !== null && d > LIMITE_COTACAO_VELHA_DIAS ? ` · de ${dataBR(iso)} (há ${d} d)` : '';
+};

@@ -67,6 +67,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { MarketDataNotice } from './components/MarketDataNotice';
+import { formatarCotacao } from '../../lib/marketIndicators';
 
 interface QuoteData {
   date: string;
@@ -228,8 +229,13 @@ export const MarketSeasonality: React.FC = () => {
   const amplitude = maxVal !== null && minVal !== null ? maxVal - minVal : null;
 
   // YoY change: compare current latest year avg vs previous year avg
+  // compara só até o dia do ano em que o ano mais recente tem dado (senão 2026 parcial × 2025 inteiro)
+  const chaveFim: string = lastEntry?.key ?? '12-31';
   const avgYear = (year: string) => {
-    const vals = data.map((d: any) => d[year]).filter((v: any) => v != null) as number[];
+    const vals = data
+      .filter((d: any) => d.key <= chaveFim)
+      .map((d: any) => d[year])
+      .filter((v: any) => v != null) as number[];
     return vals.length > 0 ? vals.reduce((a: number, b: number) => a + b, 0) / vals.length : null;
   };
   const avgLatest = latestYear ? avgYear(latestYear) : null;
@@ -237,7 +243,11 @@ export const MarketSeasonality: React.FC = () => {
   const yoyChange = avgLatest && avgPrev ? ((avgLatest - avgPrev) / avgPrev) * 100 : null;
 
   const fmtVal = (v: number | null) =>
-    v != null ? `${prefix}${v.toFixed(isRatio ? 3 : 2)}${suffix}` : '—';
+    v == null
+      ? '—'
+      : isRatio
+        ? `${v.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}${suffix}`
+        : formatarCotacao(v);
 
   // Build a 7-point sparkline from last 7 data entries for each KPI
   const sparkLastN = (year: string | null, n: number = 7) => {
@@ -265,7 +275,7 @@ export const MarketSeasonality: React.FC = () => {
       periodLabel: latestYear ? `Ano ${latestYear}` : 'Série Histórica',
     },
     {
-      label: 'Máxima Histórica',
+      label: 'Máxima nos anos marcados',
       value: fmtVal(maxVal),
       icon: TrendingUp,
       color: '#ef4444',
@@ -275,7 +285,7 @@ export const MarketSeasonality: React.FC = () => {
       periodLabel: selectedYears.length > 0 ? `${selectedYears.length} anos` : 'Série Completa',
     },
     {
-      label: 'Mínima Histórica',
+      label: 'Mínima nos anos marcados',
       value: fmtVal(minVal),
       icon: TrendingDown,
       color: '#3b82f6',
@@ -285,7 +295,7 @@ export const MarketSeasonality: React.FC = () => {
       periodLabel: selectedYears.length > 0 ? `${selectedYears.length} anos` : 'Série Completa',
     },
     {
-      label: `Variação YoY (${latestYear} vs ${prevYear || '—'})`,
+      label: `Variação no mesmo período (${latestYear} × ${prevYear || '—'})`,
       value: yoyChange !== null ? `${yoyChange >= 0 ? '+' : ''}${yoyChange.toFixed(1)}%` : '—',
       icon: Activity,
       color: yoyChange !== null ? (yoyChange >= 0 ? '#10b981' : '#ef4444') : '#f59e0b',
@@ -293,8 +303,8 @@ export const MarketSeasonality: React.FC = () => {
       change:
         yoyChange !== null
           ? yoyChange >= 0
-            ? 'Acima do ano anterior'
-            : 'Abaixo do ano anterior'
+            ? `Acima de ${prevYear} até ${chaveFim.split('-').reverse().join('/')}`
+            : `Abaixo de ${prevYear} até ${chaveFim.split('-').reverse().join('/')}`
           : 'Selecione 2+ anos',
       trend: yoyChange !== null ? (yoyChange >= 0 ? 'up' : 'down') : undefined,
       sparkline: buildSparkline(data || [], 'data', 'preco'),
@@ -498,7 +508,11 @@ export const MarketSeasonality: React.FC = () => {
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
-                    tickFormatter={(value) => `${prefix}${value}${suffix}`}
+                    tickFormatter={(value) =>
+                      isRatio
+                        ? `${Number(value).toLocaleString('pt-BR')}${suffix}`
+                        : `R$ ${Math.round(Number(value)).toLocaleString('pt-BR')}`
+                    }
                     width={isRatio ? 40 : 60}
                   />
                   <Tooltip
@@ -514,10 +528,7 @@ export const MarketSeasonality: React.FC = () => {
                       marginBottom: '8px',
                       fontWeight: 'bold',
                     }}
-                    formatter={(val: any, name: any) => [
-                      `${prefix}${Number(val).toFixed(isRatio ? 3 : 2)}${suffix}`,
-                      `Ano ${name}`,
-                    ]}
+                    formatter={(val: any, name: any) => [fmtVal(Number(val)), `Ano ${name}`]}
                   />
                   <Legend wrapperStyle={{ paddingTop: '20px' }} />
 

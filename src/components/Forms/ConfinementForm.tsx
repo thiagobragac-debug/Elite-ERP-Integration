@@ -30,6 +30,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useCepea } from '../../contexts/CepeaContext';
+import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { DateInput } from '../../components/Form/DateInput';
@@ -720,7 +721,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           Total Ganho Lote:{' '}
                           <strong>+{predicao.arrobasGanhosLote.toFixed(1)} @</strong>
                           <br />
-                          Receita do ganho (R$ {predicao.cotacaoArroba.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/@{cotacaoCepea ? ' CEPEA' : ' ref.'}):{' '}
+                          Receita do ganho (R$ {predicao.cotacaoArroba.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/@{cotacaoCepea ? ` CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}` : ' fixa, sem cotação'}):{' '}
                           <strong style={{ color: '#10b981' }}>
                             R${' '}
                             {predicao.receitaBruta.toLocaleString('pt-BR', {

@@ -27,6 +27,7 @@ import { useReportData } from '../../hooks/useReportData';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useCepea } from '../../contexts/CepeaContext';
+import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import './LivestockDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -449,7 +450,7 @@ export const LivestockDashboard: React.FC = () => {
                     ? 'Cálculo indisponível no momento'
                     : precoArroba === null
                       ? 'Sem cotação CEPEA para estimar'
-                      : `@ a ${fmtReais(precoArroba)} (CEPEA) · rend. ${rendimentoCarcacaPct}%`
+                      : `@ a ${fmtReais(precoArroba)} (CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}%`
                 }
                 change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
                 periodLabel="Estimativa"
