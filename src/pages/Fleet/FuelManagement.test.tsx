@@ -6,6 +6,10 @@ import { FuelManagement } from './FuelManagement';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+vi.mock('../../contexts/ConfirmContext', () => ({
+  useConfirm: () => ({ confirm: vi.fn().mockResolvedValue(true) }),
+}));
+
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({
     activeFarmId: 'farm-1',
@@ -20,6 +24,8 @@ vi.mock('../../hooks/useFarmFilter', () => ({
 
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ tenant: { id: 'tenant-1' } }),
+  useTenantProfile: () => ({ userProfile: { id: 'u1', role: 'admin' } }),
+  useTenantFarm: () => ({ activeFarm: { id: 'farm-1' } }),
 }));
 
 vi.mock('../../hooks/usePersistentState', () => ({
@@ -67,6 +73,12 @@ vi.mock('@tanstack/react-query', async () => {
               maquinas: { nome: 'Colheitadeira B' },
             },
           ],
+          isLoading: false,
+        };
+      }
+      if (key === 'fleet_fuel_kpis') {
+        return {
+          data: { total_litros: 150, gasto_total: 800, preco_medio: 5.33, total_abastecimentos: 2 },
           isLoading: false,
         };
       }

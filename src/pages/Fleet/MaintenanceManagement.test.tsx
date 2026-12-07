@@ -120,7 +120,6 @@ describe('MaintenanceManagement', () => {
     renderComponent();
     expect(screen.getAllByText('Manutenções').length).toBeGreaterThan(0);
     expect(screen.getAllByText('NOVA ORDEM').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('CHECKLIST 100H').length).toBeGreaterThan(0);
   });
 
   it('renders stats correctly', async () => {

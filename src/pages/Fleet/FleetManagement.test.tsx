@@ -6,6 +6,10 @@ import { FleetManagement } from './FleetManagement';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+vi.mock('../../contexts/ConfirmContext', () => ({
+  useConfirm: () => ({ confirm: vi.fn().mockResolvedValue(true) }),
+}));
+
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({
     activeFarmId: 'farm-1',
@@ -21,6 +25,8 @@ vi.mock('../../hooks/useFarmFilter', () => ({
 
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ tenant: { id: 'tenant-1' } }),
+  useTenantProfile: () => ({ userProfile: { id: 'u1', role: 'admin' } }),
+  useTenantFarm: () => ({ activeFarm: { id: 'farm-1' } }),
 }));
 
 vi.mock('../../hooks/usePersistentState', () => ({
@@ -57,6 +63,7 @@ vi.mock('@tanstack/react-query', async () => {
     useQuery: vi.fn((options: any) => {
       const key = options.queryKey[0];
       if (key === 'machines') {
+        const cat = options.queryKey[7];
         return {
           data: [
             {
@@ -81,7 +88,7 @@ vi.mock('@tanstack/react-query', async () => {
               status: 'maintenance',
               horimetro_atual: 450,
             },
-          ],
+          ].filter((m: any) => !cat || cat === 'All' || m.tipo === cat),
           isLoading: false,
         };
       }
@@ -137,8 +144,8 @@ describe('FleetManagement', () => {
 
   it('filters by tabs', () => {
     renderComponent();
-    const tab = screen.getAllByText('Trator')[0];
-    fireEvent.click(tab);
+    const select = screen.getByDisplayValue('Todos os Tipos');
+    fireEvent.change(select, { target: { value: 'Trator' } });
 
     expect(screen.getAllByText('Trator MF').length).toBeGreaterThan(0);
     expect(screen.queryByText('Colheitadeira TC')).not.toBeInTheDocument();
