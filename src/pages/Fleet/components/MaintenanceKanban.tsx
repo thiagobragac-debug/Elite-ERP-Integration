@@ -1,13 +1,22 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, Wrench, CheckCircle2, Calendar, History, Edit3, Trash2, ArrowRight } from 'lucide-react';
+import {
+  Clock,
+  Wrench,
+  CheckCircle2,
+  Calendar,
+  History,
+  Edit3,
+  Trash2,
+  ArrowRight,
+} from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { type MaintenanceStatus } from '../hooks/useMaintenanceData';
 
 interface MaintenanceKanbanProps {
   orders: any[];
   searchTerm: string;
-  onUpdateStatus: (data: { orderId: string, status: MaintenanceStatus }) => void;
+  onUpdateStatus: (data: { orderId: string; status: MaintenanceStatus }) => void;
   onOpenClosingPanel: (order: any) => void;
   onViewDetails: (order: any) => void;
   onEdit: (order: any) => void;
@@ -23,7 +32,7 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
   onViewDetails,
   onEdit,
   onDelete,
-  isUpdatingStatus
+  isUpdatingStatus,
 }) => {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -65,7 +74,7 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
       onOpenClosingPanel(order);
     } else {
       setUpdatingId(order.id);
-      onUpdateStatus(order.id, nextStatus);
+      onUpdateStatus({ orderId: order.id, status: nextStatus });
     }
   };
 
@@ -114,14 +123,14 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                           <span className="kanban-asset-name">
                             {o.maquinas?.nome || 'Equipamento'}
                           </span>
-                          <span className={`kanban-type-badge ${o.tipo === 'preventiva' ? 'preventiva' : 'corretiva'}`}>
+                          <span
+                            className={`kanban-type-badge ${o.tipo === 'preventiva' ? 'preventiva' : 'corretiva'}`}
+                          >
                             {o.tipo}
                           </span>
                         </div>
 
-                        <p className="kanban-desc">
-                          {o.descricao || 'Sem descrição'}
-                        </p>
+                        <p className="kanban-desc">{o.descricao || 'Sem descrição'}</p>
 
                         <div className="kanban-meta">
                           <span className="kanban-date">
@@ -129,19 +138,34 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                             {o.data_inicio ? new Date(o.data_inicio).toLocaleDateString() : 'N/A'}
                           </span>
                           <span className="kanban-cost">
-                            {totalCost.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                            {totalCost.toLocaleString('pt-BR', {
+                              style: 'currency',
+                              currency: 'BRL',
+                            })}
                           </span>
                         </div>
 
                         <div className="kanban-footer">
                           <div className="kanban-actions">
-                            <button className="action-icon-btn info" onClick={() => onViewDetails(o)} title="Dossiê">
+                            <button
+                              className="action-icon-btn info"
+                              onClick={() => onViewDetails(o)}
+                              title="Dossiê"
+                            >
                               <History size={12} />
                             </button>
-                            <button className="action-icon-btn edit" onClick={() => onEdit(o)} title="Editar">
+                            <button
+                              className="action-icon-btn edit"
+                              onClick={() => onEdit(o)}
+                              title="Editar"
+                            >
                               <Edit3 size={12} />
                             </button>
-                            <button className="action-icon-btn delete" onClick={() => onDelete(o.id)} title="Excluir">
+                            <button
+                              className="action-icon-btn delete"
+                              onClick={() => onDelete(o.id)}
+                              title="Excluir"
+                            >
                               <Trash2 size={12} />
                             </button>
                           </div>
@@ -149,7 +173,11 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                           {col.nextStatus && (
                             <button
                               className="kanban-btn-next"
-                              style={{ backgroundColor: col.title.includes('Pendente') ? '#f59e0b' : '#3b82f6' }}
+                              style={{
+                                backgroundColor: col.title.includes('Pendente')
+                                  ? '#f59e0b'
+                                  : '#3b82f6',
+                              }}
                               disabled={isUpdating}
                               onClick={() => handleStatusTransition(o, col.nextStatus!)}
                             >
@@ -182,5 +210,3 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
     </div>
   );
 };
-
-

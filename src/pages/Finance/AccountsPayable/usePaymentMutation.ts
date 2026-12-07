@@ -11,7 +11,7 @@ import type { Account, AccountFormData } from './types';
 
 export function usePaymentMutation(selectedBill: Account | null, onSuccess: () => void) {
   const queryClient = useQueryClient();
-  const { canCreate, insertPayload } = useFarmFilter();
+  const { canCreate, insertPayload, activeTenantId: tenantId } = useFarmFilter();
   const { submitForApproval } = useApprovalQueue();
 
   const saveMutation = useMutation({
@@ -30,15 +30,20 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
         const { error } = await supabase
           .from('contas_pagar')
           .update(payload)
-          .eq('id', selectedBill.id).eq('tenant_id', tenantId);
-        if (error) throw error;
+          .eq('id', selectedBill.id)
+          .eq('tenant_id', tenantId);
+        if (error) {
+          throw error;
+        }
       } else {
         const { data: newRecord, error } = await supabase
           .from('contas_pagar')
           .insert([{ ...payload, ...insertPayload }])
           .select()
           .single();
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
 
         const { data: userData } = await supabase.auth.getUser();
         await submitForApproval(
@@ -64,8 +69,14 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('contas_pagar').delete().eq('id', id).eq('tenant_id', tenantId);
-      if (error) throw error;
+      const { error } = await supabase
+        .from('contas_pagar')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', tenantId);
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
@@ -93,4 +104,3 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
     isSubmitting: saveMutation.isPending || deleteMutation.isPending,
   };
 }
-

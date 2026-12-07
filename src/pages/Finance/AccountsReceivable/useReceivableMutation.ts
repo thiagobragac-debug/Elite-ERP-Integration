@@ -10,7 +10,7 @@ import type { Receivable, ReceivableFormData } from './types';
 
 export function useReceivableMutation(selectedInvoice: Receivable | null, onSuccess?: () => void) {
   const queryClient = useQueryClient();
-  const { canCreate, insertPayload } = useFarmFilter();
+  const { canCreate, insertPayload, activeTenantId: tenantId } = useFarmFilter();
 
   const saveMutation = useMutation({
     mutationFn: async (formData: ReceivableFormData) => {
@@ -28,18 +28,25 @@ export function useReceivableMutation(selectedInvoice: Receivable | null, onSucc
         const { error } = await supabase
           .from('contas_receber')
           .update(payload)
-          .eq('id', selectedInvoice.id).eq('tenant_id', tenantId);
-        if (error) throw error;
+          .eq('id', selectedInvoice.id)
+          .eq('tenant_id', tenantId);
+        if (error) {
+          throw error;
+        }
       } else {
         const { error } = await supabase
           .from('contas_receber')
           .insert([{ ...payload, ...insertPayload }]);
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report', 'contas-receber'] });
-      if (onSuccess) onSuccess();
+      if (onSuccess) {
+        onSuccess();
+      }
       toast.success('Receita salva com sucesso!');
     },
     onError: (err: any) => {
@@ -50,8 +57,14 @@ export function useReceivableMutation(selectedInvoice: Receivable | null, onSucc
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('contas_receber').delete().eq('id', id).eq('tenant_id', tenantId);
-      if (error) throw error;
+      const { error } = await supabase
+        .from('contas_receber')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', tenantId);
+      if (error) {
+        throw error;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report', 'contas-receber'] });
@@ -78,4 +91,3 @@ export function useReceivableMutation(selectedInvoice: Receivable | null, onSucc
     isSubmitting: saveMutation.isPending,
   };
 }
-

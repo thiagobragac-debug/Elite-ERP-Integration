@@ -59,7 +59,7 @@ const formatRFID = (value: string) => {
 // ─── Zod Schema para Validação de Regras de Negócio ──────────────────────────
 const animalSchema = z.object({
   brinco: z.string().min(1, 'A Identificação (Brinco) é obrigatória.'),
-  sexo: z.enum(['M', 'F'], { required_error: 'O Sexo é obrigatório.' }),
+  sexo: z.enum(['M', 'F'], { error: 'O Sexo é obrigatório.' }),
   peso_inicial: z.coerce.number().min(0, 'O Peso de Entrada não pode ser negativo.').optional(),
   raca: z.string().min(1, 'A Raça é obrigatória.'),
   fazenda_id: z.string().min(1, 'A Fazenda de Destino é obrigatória.'),
@@ -265,6 +265,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         finalidade: initialData.finalidade || 'Corte',
         especie_id: initialData.especie_id || 'bovino',
         aptidao_id: initialData.aptidao_id || 'corte',
+        tipo_parto: initialData.tipo_parto || '',
+        tipo_concepcao: initialData.tipo_concepcao || '',
       });
       setCategoriaEditadaManualmente(true);
       setDuplicateBrinco(false);

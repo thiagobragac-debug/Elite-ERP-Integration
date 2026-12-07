@@ -502,9 +502,7 @@ export const ConfinementManagement: React.FC = () => {
           : '✅ Check-out realizado com sucesso!'
       );
       if (r?.falhou) {
-        toast.warning(
-          'O check-out foi salvo, mas a pesagem de saída dos animais não pôde ser registrada.'
-        );
+        toast('O check-out foi salvo, mas a pesagem de saída dos animais não pôde ser registrada.');
       }
     },
     onError: (err: any) => {
@@ -1298,9 +1296,11 @@ export const ConfinementManagement: React.FC = () => {
                               title={
                                 p.status !== 'archived' && p.gmdOrigem
                                   ? `Projeção com o GMD ${
-                                      { lote: 'medido do lote', meta: 'da meta do planejamento', rebanho: 'médio do rebanho' }[
-                                        p.gmdOrigem as 'lote' | 'meta' | 'rebanho'
-                                      ]
+                                      {
+                                        lote: 'medido do lote',
+                                        meta: 'da meta do planejamento',
+                                        rebanho: 'médio do rebanho',
+                                      }[p.gmdOrigem as 'lote' | 'meta' | 'rebanho']
                                     }`
                                   : undefined
                               }
