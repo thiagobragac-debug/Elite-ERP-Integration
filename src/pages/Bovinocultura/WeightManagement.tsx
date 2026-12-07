@@ -1543,8 +1543,8 @@ export const WeightManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhuma pesagem registrada"
                   description="Ainda não há pesagens lançadas para esta unidade. Inicie o controle de GMD registrando a primeira pesagem do lote."
-                  actionLabel="Nova Pesagem"
-                  onAction={handleOpenCreate}
+                  actionLabel={can('bovinocultura', 'write') ? 'Nova Pesagem' : undefined}
+                  onAction={can('bovinocultura', 'write') ? handleOpenCreate : undefined}
                   icon={Scale}
                 />
               )

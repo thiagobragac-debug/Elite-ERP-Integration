@@ -1056,8 +1056,8 @@ export const LotManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhum lote ativo"
                   description="Nenhum lote ativo nesta fazenda. Organize o rebanho criando um lote de manejo."
-                  actionLabel="Novo Lote"
-                  onAction={handleOpenCreate}
+                  actionLabel={can('bovinocultura', 'create') ? 'Novo Lote' : undefined}
+                  onAction={can('bovinocultura', 'create') ? handleOpenCreate : undefined}
                   icon={Layers}
                 />
               ) : (
@@ -1205,7 +1205,7 @@ export const LotManagement: React.FC = () => {
                     Limpar filtros
                   </button>
                 )}
-                {!hasActiveFilters && activeTab === 'ATIVO' && (
+                {!hasActiveFilters && activeTab === 'ATIVO' && can('bovinocultura', 'create') && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1774,10 +1774,12 @@ export const LotManagement: React.FC = () => {
                 );
               })
             )}
-            <button className="add-lot-card-premium" onClick={handleOpenCreate}>
-              <Plus size={32} />
-              <span>NOVO LOTE</span>
-            </button>
+            {can('bovinocultura', 'create') && (
+              <button className="add-lot-card-premium" onClick={handleOpenCreate}>
+                <Plus size={32} />
+                <span>NOVO LOTE</span>
+              </button>
+            )}
           </div>
         )}
       </div>

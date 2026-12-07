@@ -716,8 +716,8 @@ export const PurchaseManagement: React.FC = () => {
                     ? `Não há lotes com status "${STATUS_LABEL[activeTab] || activeTab}" registrados.`
                     : 'Você ainda não registrou nenhum lote de compra. Clique em Nova Compra para começar.'
                 }
-                actionLabel="NOVA COMPRA"
-                onAction={handleOpenCreate}
+                actionLabel={can('bovinocultura', 'create') ? 'NOVA COMPRA' : undefined}
+                onAction={can('bovinocultura', 'create') ? handleOpenCreate : undefined}
                 icon={Truck}
               />
             )

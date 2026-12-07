@@ -136,3 +136,35 @@
     max-width: 100%;
   }
 }
+
+/* Celular: grades de 2 colunas com largura fixa viram 1 coluna; filhos de flex/grid podem encolher. */
+@media (max-width: 768px) {
+  .layout .dashboard-grid-layout,
+  .layout .intelligence-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout .intelligence-main {
+    min-width: 0;
+    padding: 16px;
+    border-right: none;
+  }
+
+  .layout .intelligence-sidebar {
+    padding: 16px;
+  }
+
+  .layout .analytics-canvas,
+  .layout .recent-activity-panel,
+  .layout .card-main-content {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .layout .chart-controls {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+}

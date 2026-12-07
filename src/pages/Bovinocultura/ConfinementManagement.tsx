@@ -1015,8 +1015,8 @@ export const ConfinementManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhum ciclo de confinamento"
                   description="Não há currais ativos para esta unidade. Inicie a terminação intensiva realizando o primeiro check-in."
-                  actionLabel="Novo Check-in"
-                  onAction={handleOpenNew}
+                  actionLabel={can('bovinocultura', 'write') ? 'Novo Check-in' : undefined}
+                  onAction={can('bovinocultura', 'write') ? handleOpenNew : undefined}
                   icon={Building2}
                 />
               ) : (
@@ -1139,7 +1139,7 @@ export const ConfinementManagement: React.FC = () => {
                     ? 'Não há currais ativos para esta unidade.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {confinements.length === 0 && (
+                {confinements.length === 0 && can('bovinocultura', 'write') && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenNew}
@@ -1348,10 +1348,12 @@ export const ConfinementManagement: React.FC = () => {
                 );
               })
             )}
-            <button className="add-confinement-card-premium" onClick={handleOpenNew}>
-              <Plus size={32} />
-              <span>NOVO CHECK-IN</span>
-            </button>
+            {can('bovinocultura', 'write') && (
+              <button className="add-confinement-card-premium" onClick={handleOpenNew}>
+                <Plus size={32} />
+                <span>NOVO CHECK-IN</span>
+              </button>
+            )}
           </div>
         )}
       </div>
