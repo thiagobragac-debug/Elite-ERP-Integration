@@ -15,6 +15,7 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import toast from 'react-hot-toast';
+import { getTodayStr } from '../../utils/date';
 import './ProductForm.css';
 
 import { useTenant } from '../../contexts/TenantContext';
@@ -67,6 +68,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       estoque_minimo: '0',
       estoque_atual: '0',
       deposito_inicial_id: '',
+      lote_inicial: '',
+      validade_inicial: '',
       custo_medio: '0',
       custo_padrao: '0',
       carencia_abate_dias: '0',
@@ -95,9 +98,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   const [loading, setLoading] = useState(false);
 
   // Derived State (Capital Imobilizado)
+  // No cadastro novo o estoque inicial entra pelo custo padrão; na edição vale o custo médio real.
   const totalValue = useMemo(() => {
-    return parseFloat(formData.estoque_atual || '0') * parseFloat(formData.custo_medio || '0');
-  }, [formData.estoque_atual, formData.custo_medio]);
+    const custo = initialData ? formData.custo_medio : formData.custo_padrao;
+    return (parseFloat(formData.estoque_atual || '0') || 0) * (parseFloat(custo || '0') || 0);
+  }, [formData.estoque_atual, formData.custo_medio, formData.custo_padrao, initialData]);
 
   // Derived State (Defensive Alert)
   const isDefensive = useMemo(() => {
@@ -265,6 +270,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         estoque_minimo: initialData.estoque_minimo?.toString() || '0',
         estoque_atual: initialData.estoque_atual?.toString() || '0',
         deposito_inicial_id: '',
+        lote_inicial: '',
+        validade_inicial: '',
         custo_medio: initialData.custo_medio?.toString() || '0',
         custo_padrao:
           initialData.custo_padrao?.toString() || initialData.preco_custo?.toString() || '0',
@@ -293,13 +300,45 @@ export const ProductForm: React.FC<ProductFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (
-      !initialData &&
-      formData.tipo !== 'servico' &&
-      parseFloat(formData.estoque_atual || '0') > 0 &&
-      !formData.deposito_inicial_id
-    ) {
+    // O botão Salvar do painel não dispara a validação nativa do formulário (required/min):
+    // sem estas checagens o item era gravado sem nome e com valores negativos.
+    if (!formData.nome.trim()) {
+      toast.error(
+        formData.tipo === 'servico' ? 'Informe o nome do serviço.' : 'Informe o nome do item.'
+      );
+      return;
+    }
+    const numero = (v: string) => parseFloat(v || '0') || 0;
+    if (numero(formData.estoque_minimo) < 0 || numero(formData.custo_padrao) < 0) {
+      toast.error('Estoque mínimo e custo padrão não podem ser negativos.');
+      return;
+    }
+    if (numero(formData.carencia_abate_dias) < 0 || numero(formData.carencia_leite_dias) < 0) {
+      toast.error('A carência não pode ser negativa.');
+      return;
+    }
+    const estoqueInicial =
+      !initialData && formData.tipo !== 'servico' && formData.is_storable
+        ? numero(formData.estoque_atual)
+        : 0;
+    if (estoqueInicial < 0) {
+      toast.error('O estoque inicial não pode ser negativo.');
+      return;
+    }
+    if (estoqueInicial > 0 && !formData.deposito_inicial_id) {
       toast.error('Informe o depósito do estoque inicial.');
+      return;
+    }
+    if (estoqueInicial > 0 && !(numero(formData.custo_padrao) > 0)) {
+      toast.error('Informe o custo padrão: o estoque inicial entra por esse valor unitário.');
+      return;
+    }
+    if (
+      estoqueInicial > 0 &&
+      formData.validade_inicial &&
+      formData.validade_inicial < getTodayStr()
+    ) {
+      toast.error('A validade informada para o estoque inicial já passou.');
       return;
     }
     setLoading(true);
@@ -633,7 +672,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   <label className="tauze-label">
                     <Hash size={14} /> Est. Atual
                   </label>
-                  {hasHistory && (
+                  {!!initialData && (
                     <span
                       style={{
                         fontSize: '9px',
@@ -644,7 +683,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         fontWeight: 800,
                       }}
                     >
-                      <Lock size={10} /> BLOQUEADO PELO KARDEX
+                      <Lock size={10} /> SÓ POR MOVIMENTAÇÃO
                     </span>
                   )}
                 </div>
@@ -656,13 +695,19 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   value={formData.estoque_atual}
                   onChange={(e) => setFormData({ ...formData, estoque_atual: e.target.value })}
                   required
-                  disabled={hasHistory}
+                  min="0"
+                  disabled={!!initialData}
                   style={{
-                    cursor: hasHistory ? 'not-allowed' : 'text',
-                    opacity: hasHistory ? 0.7 : 1,
-                    background: hasHistory ? 'hsl(var(--bg-main))' : 'white',
+                    cursor: initialData ? 'not-allowed' : 'text',
+                    opacity: initialData ? 0.7 : 1,
+                    background: initialData ? 'hsl(var(--bg-main))' : 'white',
                   }}
                 />
+                {!!initialData && (
+                  <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
+                    O saldo muda por Movimentações ou Inventário.
+                  </span>
+                )}
               </div>
 
               {!initialData && parseFloat(formData.estoque_atual || '0') > 0 && (
@@ -679,6 +724,37 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 </div>
               )}
 
+              {!initialData && parseFloat(formData.estoque_atual || '0') > 0 && (
+                <>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <Hash size={14} /> Lote do estoque inicial (opcional)
+                    </label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      placeholder="Ex: L123"
+                      value={formData.lote_inicial}
+                      onChange={(e) => setFormData({ ...formData, lote_inicial: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <AlertTriangle size={14} /> Validade do lote (opcional)
+                    </label>
+                    <input
+                      className="tauze-input"
+                      type="date"
+                      min={getTodayStr()}
+                      value={formData.validade_inicial}
+                      onChange={(e) =>
+                        setFormData({ ...formData, validade_inicial: e.target.value })
+                      }
+                    />
+                  </div>
+                </>
+              )}
+
               <div className="tauze-field-group">
                 <label className="tauze-label">
                   <AlertTriangle size={14} /> Est. Mínimo
@@ -691,6 +767,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   value={formData.estoque_minimo}
                   onChange={(e) => setFormData({ ...formData, estoque_minimo: e.target.value })}
                   required
+                  min="0"
                 />
               </div>
 
@@ -819,6 +896,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               placeholder="0.00"
               value={formData.custo_padrao}
               onChange={(e) => setFormData({ ...formData, custo_padrao: e.target.value })}
+              min="0"
             />
             <span
               style={{
@@ -828,7 +906,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 display: 'block',
               }}
             >
-              Referência de custo quando não há compra via NF registrada
+              {!initialData && parseFloat(formData.estoque_atual || '0') > 0
+                ? 'Obrigatório: o estoque inicial entra no estoque por este valor unitário'
+                : 'Referência de custo quando não há compra via NF registrada'}
             </span>
           </div>
 

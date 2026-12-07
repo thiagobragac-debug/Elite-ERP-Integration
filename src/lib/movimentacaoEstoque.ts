@@ -24,6 +24,22 @@ export function montarPayloadsMovimentacao(
 
   const dbTipo =
     formData.tipo === 'in' ? 'ENTRADA' : formData.tipo === 'out' ? 'SAIDA' : 'TRANSFERENCIA';
+
+  if (!formData.data_movimentacao) {
+    return { erro: 'Informe a data do lançamento.' };
+  }
+  // Lote já vencido não entra no estoque (o servidor também recusa): antes era aceito sem
+  // aviso e a saída seguinte consumia justamente o vencido.
+  if (dbTipo === 'ENTRADA') {
+    const vencida = items.findIndex(
+      (i) => i.data_validade && String(i.data_validade) < String(formData.data_movimentacao)
+    );
+    if (vencida >= 0) {
+      return {
+        erro: `Item ${vencida + 1}: a validade informada é anterior à data da entrada. Produto vencido não entra no estoque.`,
+      };
+    }
+  }
   const payloads = items.map((item) => ({
     produto_id: item.produto_id,
     tipo: dbTipo,

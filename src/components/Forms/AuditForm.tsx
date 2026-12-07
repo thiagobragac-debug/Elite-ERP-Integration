@@ -18,7 +18,9 @@ import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
+import { CATEGORIA_TODOS_OS_ITENS } from '../../utils/inventarioCategorias';
 import { ConsumptionCart } from './ConsumptionCart';
 
 interface AuditFormProps {
@@ -44,12 +46,16 @@ export const AuditForm: React.FC<AuditFormProps> = ({
   const { applyFarmFilter } = useFarmFilter();
 
   const [warehouses, setWarehouses] = useState<any[]>([]);
+  // Categorias do próprio cadastro de produtos. Antes a lista era fixa ("Veterinária
+  // (Medicamentos)", "Insumos (Sementes/Adubos)"...) e não batia com nenhuma categoria real:
+  // a contagem abria vazia e o inventário era concluído com 100% sem contar nada.
+  const [categorias, setCategorias] = useState<string[]>([]);
 
   const INITIAL_FORM = {
     title: '',
     date: todayLocalISO(),
     responsible: '',
-    category: 'Insumos (Sementes/Adubos)',
+    category: CATEGORIA_TODOS_OS_ITENS,
     description: '',
     deposito_id: '',
     motivo: 'Rotina Mensal',
@@ -81,12 +87,29 @@ export const AuditForm: React.FC<AuditFormProps> = ({
     }
   };
 
+  const fetchCategorias = async () => {
+    const { data, error } = await supabase
+      .from('categorias_sistema')
+      .select('nome, parent_id')
+      .eq('tenant_id', activeTenantId)
+      .eq('modulo', 'estoque')
+      .eq('is_active', true)
+      .order('nome');
+    if (error) {
+      console.error('[AuditForm] Erro ao carregar categorias:', error);
+      return;
+    }
+    const nomes = (data || []).filter((c: any) => !c.parent_id).map((c: any) => c.nome as string);
+    setCategorias(Array.from(new Set(nomes)));
+  };
+
   useEffect(() => {
     // Antes havia `if (!actionId) return;`, mas nenhum chamador passa actionId:
     // a lista de depósitos nunca carregava e "Depósito Alvo" ficava vazio.
     if (isOpen && activeFarm && activeTenantId) {
       queueMicrotask(() => {
         fetchWarehouses();
+        fetchCategorias();
       });
     }
   }, [isOpen, activeFarm, activeTenantId]);
@@ -98,9 +121,10 @@ export const AuditForm: React.FC<AuditFormProps> = ({
 
     setFormData({
       title: initialData.titulo || '',
-      date: initialData.data_contagem || todayLocalISO(),
+      // a coluna é `data`; ler `data_contagem` (inexistente) trocava a data para hoje ao editar
+      date: initialData.data || todayLocalISO(),
       responsible: initialData.responsavel || '',
-      category: initialData.categoria || 'Insumos (Sementes/Adubos)',
+      category: initialData.categoria || CATEGORIA_TODOS_OS_ITENS,
       description: initialData.descricao || '',
       deposito_id: initialData.deposito_id || '',
       motivo: initialData.motivo || 'Rotina Mensal',
@@ -111,6 +135,28 @@ export const AuditForm: React.FC<AuditFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // O botão do painel não aplica o `required` do HTML: sem isto o inventário nascia sem
+    // título, sem responsável e sem depósito.
+    if (!formData.title.trim()) {
+      toast.error('Informe o título do inventário.');
+      return;
+    }
+    if (!formData.deposito_id) {
+      toast.error('Selecione o depósito que será contado.');
+      return;
+    }
+    if (!formData.date) {
+      toast.error('Informe a data da contagem.');
+      return;
+    }
+    if (formData.date > todayLocalISO()) {
+      toast.error('A data da contagem não pode estar no futuro.');
+      return;
+    }
+    if (!formData.responsible.trim()) {
+      toast.error('Informe o responsável pela contagem.');
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit({ ...formData, items });
@@ -228,12 +274,14 @@ export const AuditForm: React.FC<AuditFormProps> = ({
               value={formData.category}
               onChange={(val: any) => setFormData({ ...formData, category: val })}
               options={[
-                { value: 'Insumos (Sementes/Adubos)', label: 'Insumos (Sementes/Adubos)' },
-                { value: 'Veterinária (Medicamentos)', label: 'Veterinária (Medicamentos)' },
-                { value: 'Nutrição (Rações/Suplementos)', label: 'Nutrição (Rações/Suplementos)' },
-                { value: 'Peças & Oficina', label: 'Peças & Oficina' },
-                { value: 'Combustíveis', label: 'Combustíveis' },
-                { value: 'Todos os Itens', label: 'Todos os Itens' },
+                { value: CATEGORIA_TODOS_OS_ITENS, label: CATEGORIA_TODOS_OS_ITENS },
+                ...categorias.map((nome) => ({ value: nome, label: nome })),
+                // inventário antigo aberto com um rótulo que não existe mais na lista
+                ...(formData.category &&
+                formData.category !== CATEGORIA_TODOS_OS_ITENS &&
+                !categorias.includes(formData.category)
+                  ? [{ value: formData.category, label: formData.category }]
+                  : []),
               ]}
             />
           </div>
@@ -330,8 +378,9 @@ export const AuditForm: React.FC<AuditFormProps> = ({
           >
             <AlertTriangle size={24} style={{ color: '#ea580c', flexShrink: 0 }} />
             <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5, color: '#9a3412' }}>
-              <strong>Atenção:</strong> Ao iniciar, o estoque atual será "congelado" para fins de
-              comparativo até a finalização do inventário.
+              <strong>Atenção:</strong> o depósito não é travado durante a contagem. Entradas e
+              saídas lançadas nele antes de finalizar aparecem como divergência: evite movimentar o
+              depósito até concluir.
             </p>
           </div>
         </div>

@@ -73,6 +73,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { getTodayStr } from '../../utils/date';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -263,34 +264,54 @@ export const InventoryManagement: React.FC = () => {
       toast.error('Seu perfil não tem permissão para editar itens de estoque.');
       return;
     }
-    setSelectedProduct(product);
+    // A linha da lista só traz as colunas da tabela. Abrir a edição com ela fazia o formulário
+    // preencher carência, custo padrão, CEST, origem e status com o valor padrão e o salvar
+    // gravava esses padrões por cima (carência de abate 35 → 0 ao mudar só o estoque mínimo).
+    // Por isso a edição sempre parte do cadastro completo, lido agora do banco.
+    const [cadastro, historico, embalagens] = await Promise.all([
+      supabase
+        .from('produtos')
+        .select('*')
+        .eq('id', product.id)
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle(),
+      supabase
+        .from('movimentacoes_estoque')
+        .select('*', { count: 'estimated', head: true })
+        .eq('tenant_id', activeTenantId)
+        .eq('produto_id', product.id),
+      supabase
+        .from('produto_embalagens')
+        .select('*')
+        .eq('tenant_id', activeTenantId)
+        .eq('produto_id', product.id),
+    ]);
+    if (cadastro.error || !cadastro.data) {
+      console.error('[Inventory] Erro ao carregar o item para edição:', cadastro.error);
+      toast.error('Não foi possível carregar o cadastro completo do item. Tente novamente.');
+      return;
+    }
+    setSelectedProduct({
+      ...cadastro.data,
+      categoria: product.categoria,
+      hasHistory: historico.count ? historico.count > 0 : false,
+      embalagens: embalagens.data || [],
+      cadastroCompleto: true,
+    });
     setIsModalOpen(true);
-
-    // Asynchronously check for history to disable the is_storable toggle
-    const { count } = await supabase
-      .from('movimentacoes_estoque')
-      .select('*', { count: 'estimated', head: true }).eq('tenant_id', activeTenantId)
-      .eq('produto_id', product.id);
-    const { data: embalagens } = await supabase
-      .from('produto_embalagens')
-      .select('*').eq('tenant_id', activeTenantId)
-      .eq('produto_id', product.id);
-    setSelectedProduct((prev: any) => ({
-      ...prev,
-      hasHistory: count ? count > 0 : false,
-      embalagens: embalagens || [],
-    }));
   };
 
   // Mutations
   const saveProductMutation = useMutation({
     mutationFn: async (data: any) => {
-      const payload: any = {
-        nome: data.nome,
+      const editando = !!selectedProduct;
+      const custoPadrao = Number(data.custo_padrao) || 0;
+      const campos: any = {
+        nome: String(data.nome || '').trim(),
         categoria_id: data.categoria_id || null,
         unidade: data.unidade,
-        estoque_minimo: data.tipo === 'servico' ? 0 : Number(data.estoque_minimo),
-        custo_padrao: Number(data.custo_padrao || data.custo_medio || 0),
+        estoque_minimo: data.tipo === 'servico' ? 0 : Number(data.estoque_minimo) || 0,
+        custo_padrao: custoPadrao,
         is_purchasable: data.is_purchasable,
         is_sellable: data.is_sellable,
         is_storable: data.tipo === 'servico' ? false : data.is_storable,
@@ -309,22 +330,60 @@ export const InventoryManagement: React.FC = () => {
         cnae_associado: data.tipo === 'servico' ? data.cnae_associado : null,
         carencia_abate_dias: data.tipo === 'servico' ? null : (parseInt(data.carencia_abate_dias) || 0),
         carencia_leite_dias: data.tipo === 'servico' ? null : (parseInt(data.carencia_leite_dias) || 0),
-        ...insertPayload,
       };
+
+      if (!campos.nome) {
+        throw new Error('Informe o nome do item.');
+      }
+      if (campos.estoque_minimo < 0 || campos.custo_padrao < 0) {
+        throw new Error('Estoque mínimo e custo padrão não podem ser negativos.');
+      }
+      if ((campos.carencia_abate_dias ?? 0) < 0 || (campos.carencia_leite_dias ?? 0) < 0) {
+        throw new Error('A carência não pode ser negativa.');
+      }
+
+      // Edição reaberta de uma sessão anterior (o item fica guardado no navegador) não tem o
+      // cadastro completo: nesse caso não toca nos campos que a lista não traz.
+      if (editando && !selectedProduct.cadastroCompleto) {
+        for (const campo of [
+          'custo_padrao',
+          'cest',
+          'origem_mercadoria',
+          'is_active',
+          'carencia_abate_dias',
+          'carencia_leite_dias',
+        ]) {
+          delete campos[campo];
+        }
+      }
 
       // Estoque inicial NÃO é gravado em produtos: o saldo vem do razão (kardex) e um número solto
       // era apagado no primeiro movimento. Entra como ENTRADA "Estoque inicial" no depósito.
       const estoqueInicial =
-        !selectedProduct && data.tipo !== 'servico' && data.is_storable
+        !editando && data.tipo !== 'servico' && data.is_storable
           ? Number(data.estoque_atual || 0)
           : 0;
+      if (estoqueInicial < 0) {
+        throw new Error('O estoque inicial não pode ser negativo.');
+      }
       if (estoqueInicial > 0 && !data.deposito_inicial_id) {
         throw new Error('Informe o depósito do estoque inicial.');
       }
-      if (!selectedProduct) {
-        payload.estoque_atual = 0;
-        payload.custo_medio = Number(data.custo_medio);
+      // O estoque inicial entrava a custo zero e puxava o custo médio para baixo (5.000 kg a
+      // R$ 0 + 3.000 kg a R$ 1,10 = R$ 0,41/kg). Ele entra pelo custo padrão informado.
+      if (estoqueInicial > 0 && !(custoPadrao > 0)) {
+        throw new Error(
+          'Informe o custo padrão do item: o estoque inicial entra por esse valor unitário.'
+        );
       }
+      if (estoqueInicial > 0 && data.validade_inicial && data.validade_inicial < getTodayStr()) {
+        throw new Error('A validade informada para o estoque inicial já passou.');
+      }
+
+      // tenant_id e fazenda_id só entram na criação: na edição o cadastro não muda de fazenda.
+      const payload: any = editando
+        ? campos
+        : { ...campos, ...insertPayload, estoque_atual: 0, custo_medio: 0 };
 
       let productId = selectedProduct?.id;
 
@@ -355,7 +414,9 @@ export const InventoryManagement: React.FC = () => {
                 deposito_id: data.deposito_inicial_id,
                 tipo: 'ENTRADA',
                 quantidade: estoqueInicial,
-                custo_unitario: Number(data.custo_medio || 0),
+                custo_unitario: custoPadrao,
+                lote: String(data.lote_inicial || '').trim() || null,
+                data_validade: data.validade_inicial || null,
                 origem_destino: 'Estoque inicial (cadastro)',
                 responsavel: 'Sistema',
               },
@@ -402,7 +463,7 @@ export const InventoryManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[Inventory] Erro ao salvar item:', err);
-      toast.error(`❌ Erro ao salvar item: ${err.message || 'Erro desconhecido'}`);
+      toast.error(`Não foi possível salvar o item: ${traduzErroEstoque(err.message)}`);
     },
   });
 

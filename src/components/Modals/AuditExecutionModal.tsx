@@ -14,6 +14,8 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { formatDateBR } from '../../utils/date';
+import { SearchableSelect } from '../Forms/SearchableSelect';
+import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
 
 interface AuditExecutionModalProps {
   isOpen: boolean;
@@ -39,6 +41,46 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
 
   // State for extra items added by the user
   const [extraItems, setExtraItems] = useState<any[]>([]);
+  const [buscandoExtra, setBuscandoExtra] = useState(false);
+
+  // Nome do depósito para o cabeçalho (antes aparecia o identificador interno).
+  const { data: depositoNome } = useQuery({
+    queryKey: ['audit_deposito_nome', audit?.deposito_id, activeTenantId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('depositos')
+        .select('nome')
+        .eq('id', audit.deposito_id)
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
+      return data?.nome || null;
+    },
+    enabled: isOpen && !!audit?.deposito_id && !!activeTenantId,
+  });
+
+  // Produtos que podem entrar como "item extra": achados na prateleira sem saldo no sistema.
+  // Sem isto, um depósito com saldo zero (ou um produto zerado) não tinha como ser contado.
+  const { data: produtosDoEscopo = [] } = useQuery({
+    queryKey: ['audit_produtos_extra', audit?.id, activeTenantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('produtos')
+        .select('id, nome, unidade, categorias_sistema!produtos_categoria_id_fkey (nome)')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .eq('is_storable', true)
+        .neq('tipo', 'servico')
+        .order('nome')
+        .limit(1000);
+      if (error) {
+        throw error;
+      }
+      return (data || []).filter((p: any) =>
+        categoriaEntraNoInventario(audit?.categoria, p.categorias_sistema?.nome)
+      );
+    },
+    enabled: isOpen && !!audit && !!activeTenantId && buscandoExtra,
+  });
 
   // Fetch Expected Items
   const { data: expectedItems = [], isLoading: isLoadingExpected } = useQuery({
@@ -73,15 +115,10 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         throw error;
       }
 
-      // Filter by category if not 'Todos os Itens'
-      let filtered = data || [];
-      if (audit.categoria && audit.categoria !== 'Todos os Itens') {
-        filtered = filtered.filter((row: any) => {
-          const catNome = row.produtos?.categorias_sistema?.nome;
-          return catNome === audit.categoria;
-        });
-      }
-      return filtered;
+      // Escopo por categoria do cadastro (aceita também os rótulos fixos de inventários antigos).
+      return (data || []).filter((row: any) =>
+        categoriaEntraNoInventario(audit.categoria, row.produtos?.categorias_sistema?.nome)
+      );
     },
     enabled: isOpen && !!audit && !!activeTenantId,
   });
@@ -97,6 +134,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       setCounts({});
       setExtraItems([]);
       setSearchTerm('');
+      setBuscandoExtra(false);
     }
   }
 
@@ -147,10 +185,41 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     });
   };
 
-  const handleAddExtra = () => {
-    toast(
-      'Para adicionar item extra, o fluxo de busca de produto seria aberto aqui. (Omitido para brevidade)'
+  const opcoesExtra = useMemo(() => {
+    const jaNaLista = new Set(allItems.map((i) => i.produto_id));
+    return produtosDoEscopo
+      .filter((p: any) => !jaNaLista.has(p.id))
+      .map((p: any) => ({ value: p.id, label: `${p.nome} (${p.unidade || 'un'})` }));
+  }, [produtosDoEscopo, allItems]);
+
+  const handleAddExtra = (produtoId: string) => {
+    const produto = produtosDoEscopo.find((p: any) => p.id === produtoId);
+    if (!produto) {
+      return;
+    }
+    setExtraItems((prev) =>
+      prev.some((e) => e.produto_id === produto.id)
+        ? prev
+        : [
+            ...prev,
+            {
+              produto_id: produto.id,
+              nome: produto.nome,
+              unidade: produto.unidade || 'UN',
+              lote: 'GERAL',
+              data_validade: null,
+            },
+          ]
     );
+    setBuscandoExtra(false);
+  };
+
+  const handleRemoveExtra = (key: string, produtoId: string) => {
+    setExtraItems((prev) => prev.filter((e) => e.produto_id !== produtoId));
+    setCounts((prev) => {
+      const { [key]: _removido, ...resto } = prev;
+      return resto;
+    });
   };
 
   const executeAuditMutation = useMutation({
@@ -171,36 +240,34 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       onClose();
     },
     onError: (err: any) => {
-      toast.error(`Erro ao finalizar: ${err.message}`);
+      const msg = String(err?.message || '');
+      toast.error(
+        msg.includes('INVENTARIO_VAZIO')
+          ? 'Nenhum item foi contado: o inventário não pode ser concluído vazio.'
+          : `Erro ao finalizar: ${msg.replace(/^[A-Z_]+:\s*/, '')}`
+      );
     },
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Validate that all expected items have been accounted for
-    const missing = expectedItems.filter((item: any) => {
-      const key = `${item.produto_id}|${item.lote || 'GERAL'}`;
-      const state = counts[key];
-      if (!state) {
-        return true;
-      } // not touched
-      if (state.quantidade === '' && !state.confirmado_zero) {
-        return true;
-      } // not filled and not marked as zero
-      return false;
-    });
-
-    if (missing.length > 0) {
-      toast.error(
-        `Você possui ${missing.length} item(ns) pendentes. Preencha a quantidade ou marque "Confirmar Zero".`
-      );
+    if (isLoadingExpected) {
+      toast.error('Aguarde a lista de itens terminar de carregar.');
+      return;
+    }
+    // Todos os itens (os esperados e os extras) precisam de contagem. Lista vazia não conclui:
+    // antes o inventário fechava com 100% de acuracidade sem nada contado.
+    const problema = validarContagem(allItems, counts);
+    if (problema) {
+      toast.error(problema);
       return;
     }
 
     const payload = allItems.map((item) => {
       const state = counts[item.key] || { quantidade: '0', confirmado_zero: true };
-      const qty = state.quantidade === '' ? 0 : parseFloat(state.quantidade);
+      const qty =
+        state.confirmado_zero || state.quantidade === '' ? 0 : parseFloat(state.quantidade);
       return {
         produto_id: item.produto_id,
         lote: item.lote === 'GERAL' ? null : item.lote,
@@ -223,10 +290,12 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       onCancel={onClose}
       onSubmit={handleSubmit}
       title={`Executar: ${audit?.titulo}`}
-      subtitle={`Depósito: ${audit?.deposito_id} | ${audit?.contagem_cega ? 'Modo Cego Ativo' : 'Conferência Padrão'}`}
+      subtitle={`Depósito: ${depositoNome || '—'} | ${audit?.categoria || 'Todos os Itens'}`}
       icon={ClipboardCheck}
       loading={loading}
-      submitLabel="Finalizar e Aplicar Ajustes"
+      submitLabel={
+        audit?.ajuste_automatico === false ? 'Finalizar Conferência' : 'Finalizar e Aplicar Ajustes'
+      }
     >
       <div
         className="tauze-controls-row"
@@ -245,12 +314,24 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         <button
           type="button"
           className="icon-btn-secondary"
-          onClick={handleAddExtra}
+          onClick={() => setBuscandoExtra((v) => !v)}
           title="Adicionar Item Extra"
         >
           <Plus size={20} />
         </button>
       </div>
+
+      {buscandoExtra && (
+        <div style={{ marginBottom: '16px' }}>
+          <label className="tauze-label">Item encontrado no depósito sem saldo no sistema</label>
+          <SearchableSelect
+            value=""
+            onChange={(val: any) => handleAddExtra(val)}
+            options={opcoesExtra}
+            placeholder="Busque o produto pelo nome..."
+          />
+        </div>
+      )}
 
       <div
         style={{
@@ -267,8 +348,8 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         <AlertTriangle size={20} style={{ color: '#ea580c', flexShrink: 0 }} />
         <p style={{ margin: 0, fontSize: '12px', lineHeight: 1.5, color: '#9a3412' }}>
           <strong>Atenção:</strong> Você deve preencher a quantidade física real encontrada para
-          todos os itens. Se um item não for encontrado, marque a caixa "Confirmar Zero". Não deixe
-          itens em branco.
+          todos os itens. Se um item não for encontrado, marque a caixa "Estoque zero". Não deixe
+          itens em branco. Achou um produto que não está na lista? Inclua pelo botão "+".
         </p>
       </div>
 
@@ -329,7 +410,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
             ) : filteredItems.length === 0 ? (
               <tr>
                 <td colSpan={4} style={{ padding: '24px', textAlign: 'center', color: '#64748b' }}>
-                  Nenhum item encontrado.
+                  {searchTerm
+                    ? 'Nenhum item encontrado para a busca.'
+                    : 'Nenhum item com saldo neste depósito para a categoria escolhida. Inclua pelo botão "+" o que for encontrado na contagem.'}
                 </td>
               </tr>
             ) : (
@@ -372,6 +455,23 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                           Extra
                         </span>
                       )}
+                      {item.is_extra && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveExtra(item.key, item.produto_id)}
+                          style={{
+                            marginLeft: '8px',
+                            fontSize: '10px',
+                            color: '#dc2626',
+                            background: 'transparent',
+                            border: 'none',
+                            cursor: 'pointer',
+                            textDecoration: 'underline',
+                          }}
+                        >
+                          remover
+                        </button>
+                      )}
                     </td>
                     <td
                       style={{
@@ -396,6 +496,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                         <input
                           type="number"
                           step="0.01"
+                          min="0"
                           disabled={isZeroed}
                           value={state.quantidade}
                           onChange={(e) => updateCount(item.key, 'quantidade', e.target.value)}

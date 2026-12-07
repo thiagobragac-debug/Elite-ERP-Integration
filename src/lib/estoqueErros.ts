@@ -6,7 +6,8 @@ export function traduzErroEstoque(mensagem?: string): string {
       m
     );
   if (saldo) {
-    return `estoque insuficiente neste depósito (saldo ${saldo[1]}, solicitado ${saldo[2]}).`;
+    const limpa = (v: string) => v.replace(/[.,]+$/, '');
+    return `estoque insuficiente neste depósito (saldo ${limpa(saldo[1])}, solicitado ${limpa(saldo[2])}).`;
   }
   if (m.includes('NEGATIVE_STOCK_PREVENTION')) {
     return 'estoque insuficiente neste depósito.';
@@ -14,6 +15,13 @@ export function traduzErroEstoque(mensagem?: string): string {
   const regra = /REGRA_DEPOSITO_(?:CATEGORIA|CAPACIDADE): (.*)$/s.exec(m);
   if (regra) {
     return regra[1].trim();
+  }
+  const vencido = /(?:LOTE_VENCIDO|VALIDADE_VENCIDA): (.*)$/s.exec(m);
+  if (vencido) {
+    return vencido[1].trim();
+  }
+  if (m.includes('INVENTARIO_VAZIO')) {
+    return 'nenhum item foi contado: o inventário não pode ser concluído vazio.';
   }
   if (m.includes('DEPOSITO_OBRIGATORIO')) {
     return 'informe o depósito da movimentação.';
