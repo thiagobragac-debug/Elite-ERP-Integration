@@ -602,7 +602,7 @@ export const AnimalManagement: React.FC = () => {
       const category = categoriaExibidaDaLinha(item);
       const gain = item.computed_gain ?? currentWeight - (item.peso_inicial || 0);
       const daysOnFarm =
-        item.computed_days_on_farm ??
+        (item.computed_days_on_farm != null ? Math.floor(Number(item.computed_days_on_farm)) : null) ??
         (item.created_at
           ? Math.floor(
               (new Date().getTime() - new Date(item.created_at).getTime()) / (1000 * 3600 * 24)

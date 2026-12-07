@@ -397,7 +397,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   })();
 
   const colunas = [
-    { header: 'Linha', accessor: (i: ImportRowResult & { id: number }) => i.linha, align: 'left' as const },
+    { header: 'Linha', accessor: (i: ImportRowResult & { id: number }) => String(i.linha), align: 'left' as const },
     {
       header: 'Brinco',
       accessor: (i: ImportRowResult & { id: number }) => i.brinco || '—',
