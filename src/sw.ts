@@ -319,7 +319,12 @@ async function handleQueuePhoto(payload: any): Promise<void> {
     // Try to register background sync
     try {
       const { registration } = self;
-      await registration.sync.register('sync-photos');
+      // Background Sync API não está nos tipos padrão do DOM/ServiceWorker
+      await (
+        registration as ServiceWorkerRegistration & {
+          sync: { register(tag: string): Promise<void> };
+        }
+      ).sync.register('sync-photos');
       console.log('[SW] Background sync registered');
     } catch (error) {
       console.warn('[SW] Background sync registration failed:', error);

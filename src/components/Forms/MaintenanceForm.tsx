@@ -154,15 +154,24 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     }
 
     // Fetch Inventory (Lubricants, Filters, Spare Parts)
-    const { data: pData } = await applyFarmFilter(
-      supabase
-        .from('produtos')
-        .select('id, nome, categoria, preco_custo')
-        .eq('tenant_id', activeTenantId)
-        .in('categoria', ['LUBRIFICANTES', 'PECAS', 'PNEUS', 'FILTROS'])
-    );
+    // 'produtos' é por tenant (não tem fazenda_id): filtrar por fazenda dava 400 e a lista vinha vazia.
+    // 'produtos' não tem coluna 'categoria' (é categoria_id -> categorias_sistema): filtra o nome no cliente.
+    const { data: pData } = await supabase
+      .from('produtos')
+      .select('id, nome, custo_medio, categorias_sistema!produtos_categoria_id_fkey(nome)')
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null);
     if (pData) {
-      const transformed = pData.map((p: any) => ({ ...p, preco_venda: p.preco_custo || 0 }));
+      const re = /lubrific|pe[cç]a|pneu|filtro|oleo|óleo/i;
+      const transformed = (pData as any[])
+        .filter((p) => re.test(p.categorias_sistema?.nome ?? '') || re.test(p.nome ?? ''))
+        .map((p) => ({
+          id: p.id,
+          nome: p.nome,
+          categoria: p.categorias_sistema?.nome,
+          preco_custo: p.custo_medio || 0,
+          preco_venda: p.custo_medio || 0,
+        }));
       setInventory(transformed);
     }
   };
