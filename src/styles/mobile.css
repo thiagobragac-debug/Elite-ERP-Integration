@@ -265,5 +265,104 @@
   body .grid-col-5 {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* ---- Telas fora de Bovinocultura: layouts de várias colunas empilham no celular ---- */
+  .layout .user-cards-grid,
+  .layout .settings-grid-layout,
+  .layout .document-rows.grid,
+  .layout .purchasing-hub-grid,
+  .layout .recon-workspace,
+  .layout .canvas-studio-layout,
+  .layout .target-config-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout .canvas-studio-layout,
+  .layout .target-config-row {
+    gap: 12px;
+  }
+
+  .layout .funnel-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Ações de página (Mercado) e seletor de período quebram linha em vez de estourar a largura */
+  .layout .page-actions {
+    flex-wrap: wrap !important;
+  }
+
+  .layout .market-select-tauze {
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100% !important;
+  }
+
+  .layout .period-selector-tauze {
+    flex: 1 1 100%;
+  }
+
+  .layout .period-selector-tauze button {
+    flex: 1 1 0;
+    padding: 6px 4px;
+  }
+
+  /* Relatórios */
+  .layout .report-hub-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .layout .list-header-meta {
+    display: none;
+  }
+
+  .layout .report-document-row,
+  .layout .document-rows.list .report-document-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 14px 16px;
+  }
+
+  /* Perfil */
+  .layout .profile-layout-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+  }
+
+  .layout .profile-main .fields-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  /* Configurações de módulos: a coluna de 260px vira uma faixa rolável acima do conteúdo */
+  .layout div:has(> div[style*='width: 260px'][style*='flex-shrink: 0']) {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+
+  .layout div[style*='width: 260px'][style*='flex-shrink: 0'] {
+    width: 100% !important;
+    flex-direction: row !important;
+    gap: 6px !important;
+    padding: 8px !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .layout div[style*='width: 260px'][style*='flex-shrink: 0']::-webkit-scrollbar {
+    display: none;
+  }
+
+  .layout div[style*='width: 260px'][style*='flex-shrink: 0'] > h3 {
+    display: none;
+  }
+
+  .layout div[style*='width: 260px'][style*='flex-shrink: 0'] > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 8px 12px !important;
+  }
 }
 
