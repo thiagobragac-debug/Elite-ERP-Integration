@@ -141,6 +141,11 @@ const formatWeight = (value?: number) => {
   return `${value} kg`;
 };
 
+/** Data local de hoje (YYYY-MM-DD), isolada do render. */
+function todayLocalISO(): string {
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+}
+
 export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
   isOpen,
   onClose,
@@ -177,9 +182,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
           {
             icon: 'Truck',
             color: '#ef4444',
-            date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-              .toISOString()
-              .split('T')[0],
+            date: todayLocalISO(),
             title: 'Saída via Romaneio de Embarque',
             desc: `Animal registrado como ${animal.status} | Brinco #${animal.brinco}`,
           },

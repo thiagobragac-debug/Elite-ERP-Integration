@@ -71,6 +71,11 @@ interface WeightRow {
   categoria?: string | null;
 }
 
+/** Data local de hoje (YYYY-MM-DD); usada em initializer/handlers, nunca no render puro. */
+function todayLocalISO(): string {
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+}
+
 export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   isOpen,
   onClose,
@@ -82,9 +87,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const { state: scaleState } = useScale();
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLoteId, setSelectedLoteId] = useState<string>('');
-  const [defaultDate, setDefaultDate] = useState<string>(
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [defaultDate, setDefaultDate] = useState<string>(() => todayLocalISO());
   const [defaultObservation, setDefaultObservation] = useState<string>('');
 
   const [rows, setRows] = useState<WeightRow[]>([]);
@@ -100,23 +103,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 
   // Track which row is being typed (for visual state)
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (isOpen && activeTenantId) {
-      fetchLots();
-      fetchAnimals('');
-      // Auto-switch to smart tab if scale is already connected via ScaleContext
-      if (scaleState.status === 'CONNECTED') {
-        setActiveTab('smart');
-      } else {
-        setActiveTab('manual');
-      }
-    } else {
-      setSelectedLoteId('');
-      setRows([]);
-      setShowSummary(false);
-    }
-  }, [isOpen, activeFarm, activeTenantId]);
 
   /**
    * ÚNICO ponto de cálculo por linha (digitação, planilha CSV, balança e troca de
@@ -144,7 +130,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     const isTimeTravel = !!lastDay && !!date && date < lastDay;
     const hasLast = row.lastWeight > 0;
     const diff = hasLast ? w - row.lastWeight : 0;
-    const gmdVal = hasLast && !isTimeTravel ? computeGmd(w, date, row.lastWeight, row.lastDate) : null;
+    const gmdVal =
+      hasLast && !isTimeTravel ? computeGmd(w, date, row.lastWeight, row.lastDate) : null;
     const variation = hasLast ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
     // Meta: a configurada na fazenda tem prioridade; senão, por raça e sexo do animal
     const target = activeFarm?.pesoAbateKg || getSlaughterTarget(row.raca, row.sexo);
@@ -166,34 +153,49 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   };
 
   useEffect(() => {
-    if (!defaultDate) return;
-    setRows((prev) => prev.map((row) => recalcRow(row, defaultDate)));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!defaultDate) {
+      return;
+    }
+    queueMicrotask(() => {
+      setRows((prev) => prev.map((row) => recalcRow(row, defaultDate)));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultDate]);
 
   // Auto-fill linha ativa quando balança envia novo peso.
   // focusedIndex rastreia qual input de peso o operador clicou por último.
   useEffect(() => {
-    if (!isOpen || scaleState.currentWeight === null || scaleState.status !== 'CONNECTED') return;
+    if (!isOpen || scaleState.currentWeight === null || scaleState.status !== 'CONNECTED') {
+      return;
+    }
     // Preferência: focusedIndex (input clicado) → activeFocusedIndex (modo smart corral)
     const targetIdx = focusedIndex ?? activeFocusedIndex;
-    if (targetIdx === null || targetIdx < 0) return;
+    if (targetIdx === null || targetIdx < 0) {
+      return;
+    }
     const newWeight = scaleState.currentWeight.toFixed(1);
-    setRows((prev) => {
-      if (targetIdx >= prev.length) return prev;
-      const updated = [...prev];
-      // Recalcula GMD/arrobas/faixa também para o peso que veio da balança
-      updated[targetIdx] = recalcRow({ ...updated[targetIdx], newWeight }, defaultDate);
-      return updated;
+    queueMicrotask(() => {
+      setRows((prev) => {
+        if (targetIdx >= prev.length) {
+          return prev;
+        }
+        const updated = [...prev];
+        // Recalcula GMD/arrobas/faixa também para o peso que veio da balança
+        updated[targetIdx] = recalcRow({ ...updated[targetIdx], newWeight }, defaultDate);
+        return updated;
+      });
     });
   }, [scaleState.currentWeight, isOpen, focusedIndex, activeFocusedIndex]);
-
 
   const fetchLots = async () => {
     setLoadingLots(true);
     try {
       const { data, error } = await applyFarmFilter(
-        supabase.from('lotes').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ATIVO')
+        supabase
+          .from('lotes')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'ATIVO')
       );
       if (error) {
         throw error;
@@ -237,15 +239,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         const lastWeighingsMap: Record<string, any> = {};
         const blocks = await Promise.all(
           chunk(animIds, 200).map((ids) =>
-            fetchAllRows<any>((from, to) =>
-              supabase
-                .from('pesagens')
-                .select('animal_id, peso, data_pesagem')
-                .eq('tenant_id', activeTenantId)
-                .in('animal_id', ids)
-                .order('data_pesagem', { ascending: false })
-                .order('id', { ascending: false })
-                .range(from, to) as any
+            fetchAllRows<any>(
+              (from, to) =>
+                supabase
+                  .from('pesagens')
+                  .select('animal_id, peso, data_pesagem')
+                  .eq('tenant_id', activeTenantId)
+                  .in('animal_id', ids)
+                  .order('data_pesagem', { ascending: false })
+                  .order('id', { ascending: false })
+                  .range(from, to) as any
             )
           )
         );
@@ -261,7 +264,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         );
         const invalidCount = (animData || []).length - validAnimals.length;
         if (invalidCount > 0) {
-          toast(`${invalidCount} animal(is) com brinco inválido foram ocultados da listagem.`, { icon: '⚠️' });
+          toast(`${invalidCount} animal(is) com brinco inválido foram ocultados da listagem.`, {
+            icon: '⚠️',
+          });
         }
 
         const initialRows: WeightRow[] = validAnimals.map((a: any) => {
@@ -307,6 +312,26 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    // adiado p/ microtask: evita setState síncrono no effect
+    queueMicrotask(() => {
+      if (isOpen && activeTenantId) {
+        fetchLots();
+        fetchAnimals('');
+        // Auto-switch to smart tab if scale is already connected via ScaleContext
+        if (scaleState.status === 'CONNECTED') {
+          setActiveTab('smart');
+        } else {
+          setActiveTab('manual');
+        }
+      } else {
+        setSelectedLoteId('');
+        setRows([]);
+        setShowSummary(false);
+      }
+    });
+  }, [isOpen, activeFarm, activeTenantId]);
+
   const handleLoteChange = (val: string) => {
     setSelectedLoteId(val);
     fetchAnimals(val);
@@ -344,8 +369,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       }
     }
   };
-
-
 
   const handleRfidScan = (e: React.FormEvent) => {
     e.preventDefault();
@@ -403,7 +426,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     let csvContent =
       'ID do Animal;Brinco;Peso Anterior (kg);Novo Peso (kg);Data da Pesagem (AAAA-MM-DD)\n';
     rows.forEach((r) => {
-      csvContent += `"${r.animal_id}";"${r.brinco}";"${r.lastWeight.toFixed(2)}";"";\"${defaultDate}\"\n`;
+      csvContent += `"${r.animal_id}";"${r.brinco}";"${r.lastWeight.toFixed(2)}";"";"${defaultDate}"\n`;
     });
 
     const blob = new Blob([new Uint8Array([0xef, 0xbb, 0xbf]), csvContent], {
@@ -488,9 +511,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     );
 
     // Data no futuro (o banco também recusa)
-    const hoje = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0];
+    const hoje = todayLocalISO();
     if (defaultDate > hoje) {
       toast.error('❌ A data da pesagem não pode estar no futuro.');
       return;
@@ -916,7 +937,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 fontSize: '13px',
                 fontWeight: 900,
                 cursor:
-                  isSubmitting || (filledCount === 0 && !hasBlockedRows) ? 'not-allowed' : 'pointer',
+                  isSubmitting || (filledCount === 0 && !hasBlockedRows)
+                    ? 'not-allowed'
+                    : 'pointer',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px',
@@ -949,37 +972,45 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
         {/* ── Indicador de balança conectada ── */}
         {scaleState.status === 'CONNECTED' && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '7px 20px',
-            background: 'hsl(142 76% 36% / 0.08)',
-            borderBottom: '1px solid hsl(142 76% 36% / 0.2)',
-          }}>
-            <div style={{
-              width: 7,
-              height: 7,
-              borderRadius: '50%',
-              background: 'hsl(142 76% 45%)',
-              boxShadow: '0 0 6px hsl(142 76% 45%)',
-              flexShrink: 0,
-            }} />
-            <span style={{
-              fontSize: 11,
-              fontWeight: 700,
-              color: 'hsl(142 76% 45%)',
-              letterSpacing: '0.04em',
-            }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '7px 20px',
+              background: 'hsl(142 76% 36% / 0.08)',
+              borderBottom: '1px solid hsl(142 76% 36% / 0.2)',
+            }}
+          >
+            <div
+              style={{
+                width: 7,
+                height: 7,
+                borderRadius: '50%',
+                background: 'hsl(142 76% 45%)',
+                boxShadow: '0 0 6px hsl(142 76% 45%)',
+                flexShrink: 0,
+              }}
+            />
+            <span
+              style={{
+                fontSize: 11,
+                fontWeight: 700,
+                color: 'hsl(142 76% 45%)',
+                letterSpacing: '0.04em',
+              }}
+            >
               BALANÇA {scaleState.brand} CONECTADA — {scaleState.deviceName}
             </span>
             {scaleState.currentWeight !== null && (
-              <span style={{
-                marginLeft: 'auto',
-                fontSize: 12,
-                fontWeight: 900,
-                color: 'hsl(142 76% 45%)',
-              }}>
+              <span
+                style={{
+                  marginLeft: 'auto',
+                  fontSize: 12,
+                  fontWeight: 900,
+                  color: 'hsl(142 76% 45%)',
+                }}
+              >
                 ⚡ {scaleState.currentWeight.toFixed(1)} kg
               </span>
             )}
@@ -1165,8 +1196,26 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
               {scaleState.status === 'CONNECTED' ? (
-                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', background: 'hsl(142 76% 36% / 0.1)', border: '1px solid hsl(142 76% 36% / 0.3)', borderRadius: 8 }}>
-                  <div style={{ width: 6, height: 6, borderRadius: '50%', background: 'hsl(142 76% 45%)', boxShadow: '0 0 5px hsl(142 76% 45%)' }} />
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '4px 10px',
+                    background: 'hsl(142 76% 36% / 0.1)',
+                    border: '1px solid hsl(142 76% 36% / 0.3)',
+                    borderRadius: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: 'hsl(142 76% 45%)',
+                      boxShadow: '0 0 5px hsl(142 76% 45%)',
+                    }}
+                  />
                   <span style={{ fontSize: 11, fontWeight: 700, color: 'hsl(142 76% 45%)' }}>
                     {scaleState.brand} ATIVA — aguardando pesagem...
                   </span>
@@ -1513,7 +1562,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
               <tbody>
                 {rows.map((row, index) => {
                   const newW = parsePeso(row.newWeight);
-                  const isAbate = row.isAbate;
+                  const { isAbate } = row;
                   const isPesado = row.newWeight !== '' && !isNaN(newW);
                   const isFocused = focusedIndex === index;
 
@@ -1646,15 +1695,16 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                                 background: isFocused
                                   ? 'hsl(var(--brand) / 0.05)'
                                   : 'hsl(var(--bg-card))',
-                                border: row.isTimeTravelWarning || row.outOfRange
-                                  ? '1.5px solid #ef4444'
-                                  : row.isTypoWarning
-                                    ? '1.5px solid hsl(38 92% 50%)'
-                                    : isFocused
-                                      ? '1.5px solid hsl(var(--brand))'
-                                      : isPesado
-                                        ? '1.5px solid hsl(142 71% 45% / 0.4)'
-                                        : '1px solid hsl(var(--border))',
+                                border:
+                                  row.isTimeTravelWarning || row.outOfRange
+                                    ? '1.5px solid #ef4444'
+                                    : row.isTypoWarning
+                                      ? '1.5px solid hsl(38 92% 50%)'
+                                      : isFocused
+                                        ? '1.5px solid hsl(var(--brand))'
+                                        : isPesado
+                                          ? '1.5px solid hsl(142 71% 45% / 0.4)'
+                                          : '1px solid hsl(var(--border))',
                                 borderRadius: '8px',
                                 color: 'hsl(var(--text-main))',
                                 fontSize: '14px',
@@ -2045,8 +2095,6 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
             </div>
           </div>
         )}
-
-
       </div>
     </SidePanel>
   );

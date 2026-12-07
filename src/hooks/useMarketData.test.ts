@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import {
   useLatestMarketQuote,
   useLatestMarketQuotes,
@@ -249,10 +251,7 @@ describe('useMarketData - staleTime Configuration (Requirement 20.5)', () => {
   describe('Documentation Compliance', () => {
     it('should document reasoning for 1 hour staleTime in hook comments', () => {
       // This test verifies that the hook file contains proper documentation
-      const hookFile = require('fs').readFileSync(
-        require('path').join(__dirname, 'useMarketData.ts'),
-        'utf-8'
-      );
+      const hookFile = readFileSync(join(__dirname, 'useMarketData.ts'), 'utf-8');
 
       // Check for documentation of staleTime reasoning
       expect(hookFile).toContain('staleTime: 1 hour');

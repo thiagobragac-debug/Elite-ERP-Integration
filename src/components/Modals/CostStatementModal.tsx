@@ -142,7 +142,7 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
     return combinedData.filter((item: any) => item.category === selectedCategory);
   }, [combinedData, selectedCategory]);
 
-  const CustomTooltip = ({ active, payload }: any) => {
+  const renderTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       return (
         <div
@@ -350,7 +350,7 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
                       />
                     ))}
                   </Pie>
-                  <Tooltip content={<CustomTooltip />} />
+                  <Tooltip content={renderTooltip} />
                 </PieChart>
                 <div
                   style={{

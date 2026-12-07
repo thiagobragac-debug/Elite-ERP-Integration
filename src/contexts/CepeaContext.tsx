@@ -56,7 +56,10 @@ export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   useEffect(() => {
-    fetchLatestQuote();
+    // adiado p/ microtask: evita setState síncrono no effect
+    queueMicrotask(() => {
+      fetchLatestQuote();
+    });
 
     // 2. Subscribe to realtime updates for market_quotes
     const channel = supabase

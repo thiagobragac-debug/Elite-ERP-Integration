@@ -1,4 +1,4 @@
-import toast from "react-hot-toast";
+import toast from 'react-hot-toast';
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import Fuse from 'fuse.js';
@@ -201,7 +201,16 @@ const COMMANDS: CommandItem[] = [
     icon: Users,
     path: '/admin/usuarios',
     category: 'Administração',
-    keywords: ['usuários', 'users', 'gestão', 'gerenciar', 'pessoas', 'equipe', 'perfis', 'permissões'],
+    keywords: [
+      'usuários',
+      'users',
+      'gestão',
+      'gerenciar',
+      'pessoas',
+      'equipe',
+      'perfis',
+      'permissões',
+    ],
   },
   {
     id: 'admin-empresa',
@@ -209,7 +218,15 @@ const COMMANDS: CommandItem[] = [
     icon: Building2,
     path: '/admin/config',
     category: 'Administração',
-    keywords: ['empresas', 'fazendas', 'propriedades', 'unidades', 'config', 'configuração', 'organização'],
+    keywords: [
+      'empresas',
+      'fazendas',
+      'propriedades',
+      'unidades',
+      'config',
+      'configuração',
+      'organização',
+    ],
   },
   {
     id: 'admin-config',
@@ -225,7 +242,15 @@ const COMMANDS: CommandItem[] = [
     icon: Settings,
     path: '/admin/assinatura',
     category: 'Administração',
-    keywords: ['assinatura', 'subscription', 'planos', 'plans', 'billing', 'faturamento', 'pagamento'],
+    keywords: [
+      'assinatura',
+      'subscription',
+      'planos',
+      'plans',
+      'billing',
+      'faturamento',
+      'pagamento',
+    ],
   },
   {
     id: 'admin-auditoria',
@@ -587,37 +612,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
     return results.map((result) => result.item);
   }, [query, fuse]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-        e.preventDefault();
-        isOpen ? onClose() : null; // Parent handles opening, but this is a failsafe
-      }
-
-      if (!isOpen) {
-        return;
-      }
-
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSelectedIndex((prev) => (prev + 1) % filteredCommands.length);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSelectedIndex((prev) => (prev - 1 + filteredCommands.length) % filteredCommands.length);
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        if (filteredCommands[selectedIndex]) {
-          handleSelect(filteredCommands[selectedIndex]);
-        }
-      } else if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, filteredCommands, selectedIndex, onClose]);
-
   const handleSelect = (cmd: CommandItem) => {
     try {
       // Handle special actions
@@ -651,11 +645,46 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
       console.error('Error executing command:', error);
       // Show error message to user with better context
       const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';
-      toast.error(`Erro ao executar ação "${cmd.title}": ${errorMessage}\n\nPor favor, tente novamente.`);
+      toast.error(
+        `Erro ao executar ação "${cmd.title}": ${errorMessage}\n\nPor favor, tente novamente.`
+      );
     }
   };
 
-  const handleFarmSelect = (farm: typeof farms[0]) => {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        if (isOpen) {
+          onClose(); // Parent handles opening, but this is a failsafe
+        }
+      }
+
+      if (!isOpen) {
+        return;
+      }
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSelectedIndex((prev) => (prev + 1) % filteredCommands.length);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSelectedIndex((prev) => (prev - 1 + filteredCommands.length) % filteredCommands.length);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (filteredCommands[selectedIndex]) {
+          handleSelect(filteredCommands[selectedIndex]);
+        }
+      } else if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, filteredCommands, selectedIndex, onClose]);
+
+  const handleFarmSelect = (farm: (typeof farms)[0]) => {
     setActiveFarm(farm);
     setShowFarmSelector(false);
     onClose();
@@ -684,7 +713,14 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
           >
             <div className="search-header">
               <MapPin size={20} className="search-icon" />
-              <div style={{ flex: 1, fontSize: '1.125rem', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
+              <div
+                style={{
+                  flex: 1,
+                  fontSize: '1.125rem',
+                  fontWeight: 600,
+                  color: 'hsl(var(--text-main))',
+                }}
+              >
                 Selecione uma fazenda
               </div>
               <button

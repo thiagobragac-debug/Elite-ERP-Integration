@@ -7,8 +7,7 @@
  *   <LazyMap component={MyMapComponent} />
  */
 
-import { Suspense, type ComponentType } from 'react';
-import React from 'react';
+import React, { Suspense, type ComponentType } from 'react';
 
 interface MapLoadingProps {
   message?: string;

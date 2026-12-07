@@ -23,6 +23,7 @@ export const OptimizedImage: React.FC<OptimizedImageProps> = ({
   loading = 'lazy',
   fetchPriority = 'auto',
 }) => {
+  const fetchPriorityProps = { fetchpriority: fetchPriority } as Record<string, string>;
   const webpSrc = getWebPPath(src);
   const hasWebP = src !== webpSrc;
 
@@ -39,8 +40,8 @@ export const OptimizedImage: React.FC<OptimizedImageProps> = ({
           height={height}
           className={className}
           loading={loading}
-          // @ts-ignore - fetchpriority is valid but not in types yet
-          fetchpriority={fetchPriority}
+          // fetchpriority é válido mas ainda não consta nos tipos
+          {...fetchPriorityProps}
           decoding="async"
         />
       </picture>
@@ -56,8 +57,8 @@ export const OptimizedImage: React.FC<OptimizedImageProps> = ({
       height={height}
       className={className}
       loading={loading}
-      // @ts-ignore - fetchpriority is valid but not in types yet
-      fetchpriority={fetchPriority}
+      // fetchpriority é válido mas ainda não consta nos tipos
+      {...fetchPriorityProps}
       decoding="async"
     />
   );
@@ -82,9 +83,7 @@ export const OptimizedBackground: React.FC<OptimizedBackgroundProps> = ({
   const hasWebP = src !== webpSrc;
 
   const style: React.CSSProperties = {
-    backgroundImage: hasWebP
-      ? `url('${webpSrc}'), url('${src}')`
-      : `url('${src}')`,
+    backgroundImage: hasWebP ? `url('${webpSrc}'), url('${src}')` : `url('${src}')`,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     backgroundRepeat: 'no-repeat',

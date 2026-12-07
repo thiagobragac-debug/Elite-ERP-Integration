@@ -10,13 +10,16 @@ import { z } from 'zod';
  * @param error Objeto ZodError contendo os erros de validação ou um array de strings
  */
 export const showValidationAlert = (error: z.ZodError | string[] | string) => {
-  let messages: string[] = [];
+  let messages: string[];
 
   if (typeof error === 'string') {
     messages = [error];
   } else if (Array.isArray(error)) {
     messages = error;
-  } else if ((error instanceof z.ZodError || (error && (error as any).name === 'ZodError')) && Array.isArray((error as any).errors)) {
+  } else if (
+    (error instanceof z.ZodError || (error && (error as any).name === 'ZodError')) &&
+    Array.isArray((error as any).errors)
+  ) {
     messages = (error as any).errors.map((e: any) => e.message);
   } else if (error && typeof error === 'object' && Array.isArray((error as any).errors)) {
     messages = (error as any).errors.map((e: any) => e.message || String(e));
@@ -43,7 +46,9 @@ export const showValidationAlert = (error: z.ZodError | string[] | string) => {
       </h4>
       <ul style={{ margin: 0, paddingLeft: '20px', fontSize: '13px', color: '#1f2937' }}>
         {messages.map((msg, idx) => (
-          <li key={idx} style={{ marginBottom: '4px' }}>{msg}</li>
+          <li key={idx} style={{ marginBottom: '4px' }}>
+            {msg}
+          </li>
         ))}
       </ul>
     </div>,
@@ -54,8 +59,7 @@ export const showValidationAlert = (error: z.ZodError | string[] | string) => {
         border: '1px solid #ef4444',
         color: '#1f2937',
         boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
-      }
+      },
     }
   );
 };
-

@@ -63,11 +63,14 @@ function ModernTableComponent<T extends { id: string | number }>({
   const setCurrentPage = onPageChange ?? setInternalPage;
 
   // Reset internal pagination when search term changes
-  React.useEffect(() => {
+  const resetKey = `${searchTerm}|${onPageChange ? 1 : 0}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
     if (!onPageChange) {
       setInternalPage(1);
     }
-  }, [searchTerm, onPageChange]);
+  }
 
   const safeData = Array.isArray(data) ? data : [];
 

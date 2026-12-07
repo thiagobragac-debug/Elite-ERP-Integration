@@ -1,7 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ArrowUpRight, ArrowDownRight, type LucideIcon } from 'lucide-react';
 import { normalizeSparkline } from './sparklineUtils';
 
 interface PulseStatCardProps {

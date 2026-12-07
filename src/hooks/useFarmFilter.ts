@@ -1,6 +1,5 @@
 import { useTenantFarm, useTenantProfile } from '../contexts/TenantContext';
-import { isAdminRole } from '../types/tenant';
-import type { Farm } from '../types/tenant';
+import { isAdminRole, type Farm } from '../types/tenant';
 import { isValidUUID } from '../utils/validation';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -39,7 +38,8 @@ export const useFarmFilter = (): FarmFilterReturn => {
     if (!userProfile) {
       return false;
     }
-    const permissions = (userProfile as any).permissoes || userProfile.perfis_usuario?.permissoes || [];
+    const permissions =
+      (userProfile as any).permissoes || userProfile.perfis_usuario?.permissoes || [];
     return isAdminRole(userProfile.role) || permissions.includes('global_view');
   };
 

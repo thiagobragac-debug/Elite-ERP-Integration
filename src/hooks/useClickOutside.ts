@@ -1,5 +1,4 @@
-import { useEffect } from 'react';
-import type { RefObject } from 'react';
+import { useEffect, type RefObject } from 'react';
 
 export function useClickOutside<T extends HTMLElement = HTMLElement>(
   ref: RefObject<T | null>,
@@ -21,4 +20,4 @@ export function useClickOutside<T extends HTMLElement = HTMLElement>(
       document.removeEventListener('touchstart', listener);
     };
   }, [ref, handler]);
-};
+}

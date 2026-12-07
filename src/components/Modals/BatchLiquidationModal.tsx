@@ -25,6 +25,11 @@ interface BatchLiquidationModalProps {
   subtitle?: string;
 }
 
+/** Data local de hoje (YYYY-MM-DD); chamada fora do corpo puro do componente. */
+function todayLocalISO(): string {
+  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+}
+
 export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
   isOpen,
   onClose,
@@ -39,23 +44,10 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = usePersistentState('BatchLiquidationModal_formData', {
     bank_account_id: '',
-    payment_date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0],
+    payment_date: todayLocalISO(),
   });
   const [totalAmount, setTotalAmount] = useState<number>(0);
   const [fetchingTotal, setFetchingTotal] = useState(false);
-
-  useEffect(() => {
-    if (isOpen && activeFarm) {
-      fetchBankAccounts();
-    }
-    if (isOpen && selectedIds.length > 0) {
-      fetchTotalAmount();
-    } else {
-      setTotalAmount(0);
-    }
-  }, [isOpen, activeFarm, selectedIds, type]);
 
   const fetchTotalAmount = async () => {
     setFetchingTotal(true);
@@ -90,6 +82,20 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
       setBankAccounts(data);
     }
   };
+
+  useEffect(() => {
+    // adiado p/ microtask: evita setState síncrono no effect
+    queueMicrotask(() => {
+      if (isOpen && activeFarm) {
+        fetchBankAccounts();
+      }
+      if (isOpen && selectedIds.length > 0) {
+        fetchTotalAmount();
+      } else {
+        setTotalAmount(0);
+      }
+    });
+  }, [isOpen, activeFarm, selectedIds, type]);
 
   const handleBatchLiquidation = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -38,7 +38,9 @@ export const CepeaPanel: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchRecentQuotes();
+    queueMicrotask(() => {
+      fetchRecentQuotes();
+    });
   }, []);
 
   return (

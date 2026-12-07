@@ -85,7 +85,9 @@ export const BIConfigurationModal: React.FC<BIConfigurationModalProps> = ({ isOp
     e.preventDefault();
     setIsSaving(true);
     // Simula salvamento
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 1500);
+    });
     setIsSaving(false);
     onClose();
   };

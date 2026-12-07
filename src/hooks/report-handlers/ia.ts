@@ -11,7 +11,6 @@ import {
   buildSparkline,
 } from '../../utils/report-utils';
 
-
 /**
  * IA: Projeção de Monte Carlo
  * Calcula cenários probabilísticos com base em receitas e despesas reais do banco
@@ -219,7 +218,7 @@ export const suportePasto: ReportHandler = async (tenantId, fazendaId, page = 1,
         const alvoVal = Math.round(areaVal * 1.8);
         const desvioVal = suporteVal - alvoVal;
 
-        let statusStr = 'Moderado 🟡';
+        let statusStr: string;
         if (ndviVal >= 0.72) {
           statusStr = 'Excelente 🌿';
         } else if (ndviVal < 0.55) {

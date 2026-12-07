@@ -71,27 +71,29 @@ export const GlobalCopilot: React.FC = () => {
   const location = useLocation();
 
   useEffect(() => {
-    // Context Awareness based on URL
-    if (isCopilotOpen && chatHistory.length === 1) {
-      const path = location.pathname.toLowerCase();
-      if (path.includes('/financeiro')) {
-        setSuggestionCategory('financeiro');
-      } else if (path.includes('/bovinocultura')) {
-        setSuggestionCategory('bovinocultura');
-      } else if (path.includes('/mercado')) {
-        setSuggestionCategory('mercado');
-      } else if (path.includes('/estoque') || path.includes('/suprimentos')) {
-        setSuggestionCategory('estoque');
-      } else if (path.includes('/vendas') || path.includes('/comercial')) {
-        setSuggestionCategory('comercial');
-      } else if (path.includes('/maquinas') || path.includes('/frota')) {
-        setSuggestionCategory('frota');
-      } else if (path.includes('/agricultura')) {
-        setSuggestionCategory('agricultura');
-      } else {
-        setSuggestionCategory(null);
+    // Context Awareness based on URL (adiado p/ microtask: evita setState síncrono no effect)
+    queueMicrotask(() => {
+      if (isCopilotOpen && chatHistory.length === 1) {
+        const path = location.pathname.toLowerCase();
+        if (path.includes('/financeiro')) {
+          setSuggestionCategory('financeiro');
+        } else if (path.includes('/bovinocultura')) {
+          setSuggestionCategory('bovinocultura');
+        } else if (path.includes('/mercado')) {
+          setSuggestionCategory('mercado');
+        } else if (path.includes('/estoque') || path.includes('/suprimentos')) {
+          setSuggestionCategory('estoque');
+        } else if (path.includes('/vendas') || path.includes('/comercial')) {
+          setSuggestionCategory('comercial');
+        } else if (path.includes('/maquinas') || path.includes('/frota')) {
+          setSuggestionCategory('frota');
+        } else if (path.includes('/agricultura')) {
+          setSuggestionCategory('agricultura');
+        } else {
+          setSuggestionCategory(null);
+        }
       }
-    }
+    });
   }, [location.pathname, isCopilotOpen]);
 
   const handleCopilotSend = () => {

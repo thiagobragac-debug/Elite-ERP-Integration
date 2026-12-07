@@ -7,8 +7,7 @@
  *   <LazyChart component={MyChartComponent} />
  */
 
-import { Suspense, type ComponentType } from 'react';
-import React from 'react';
+import React, { Suspense, type ComponentType } from 'react';
 
 interface ChartLoadingProps {
   message?: string;

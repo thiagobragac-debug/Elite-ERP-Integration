@@ -1,14 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  X,
-  User,
-  LogOut,
-  Settings,
-  Lock,
-  Edit2,
-  FileText,
-} from 'lucide-react';
+import { X, User, LogOut, Settings, Lock, Edit2, FileText } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenantProfile } from '../../contexts/TenantContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -25,12 +17,14 @@ export const ProfileSidebar: React.FC<ProfileSidebarProps> = ({ isOpen, onClose 
   const { userProfile } = useTenantProfile();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
-  const [analyticsOptOut, setAnalyticsOptOut] = useState(false);
+  const [analyticsOptOut, setAnalyticsOptOut] = useState(() => hasOptedOut());
 
-  // Load initial opt-out state
-  useEffect(() => {
+  // Recarrega o estado de opt-out ao abrir/fechar (ajuste durante o render)
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
     setAnalyticsOptOut(hasOptedOut());
-  }, [isOpen]);
+  }
 
   const handleNavigate = (path: string) => {
     navigate(path);

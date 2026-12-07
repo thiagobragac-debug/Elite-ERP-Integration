@@ -81,7 +81,9 @@ const routeToModule: Record<string, string> = {
 };
 
 const getModuleFromPath = (pathname: string): string => {
-  if (pathname === '/saas' || pathname === '/saas/') return 'Painel';
+  if (pathname === '/saas' || pathname === '/saas/') {
+    return 'Painel';
+  }
   const match = Object.entries(routeToModule).find(([prefix]) => pathname.startsWith(prefix));
   return match ? match[1] : '';
 };
@@ -91,10 +93,7 @@ interface SaaSSidebarProps {
   onToggleCollapse?: () => void;
 }
 
-export const SaaSSidebar: React.FC<SaaSSidebarProps> = ({
-  isCollapsed,
-  onToggleCollapse,
-}) => {
+export const SaaSSidebar: React.FC<SaaSSidebarProps> = ({ isCollapsed, onToggleCollapse }) => {
   const location = useLocation();
 
   const [openMenus, setOpenMenus] = useState<string[]>(() => {
@@ -108,12 +107,15 @@ export const SaaSSidebar: React.FC<SaaSSidebarProps> = ({
     );
   }, []);
 
-  useEffect(() => {
+  // Abre o módulo ativo quando a rota muda (ajuste de estado durante o render)
+  const [prevPathname, setPrevPathname] = useState(location.pathname);
+  if (prevPathname !== location.pathname) {
+    setPrevPathname(location.pathname);
     const active = getModuleFromPath(location.pathname);
-    if (active) {
-      setOpenMenus((prev) => (prev.includes(active) ? prev : [...prev, active]));
+    if (active && !openMenus.includes(active)) {
+      setOpenMenus([...openMenus, active]);
     }
-  }, [location.pathname]);
+  }
 
   const isActive = (href: string) => {
     if (href === '/saas') {
@@ -136,9 +138,7 @@ export const SaaSSidebar: React.FC<SaaSSidebarProps> = ({
           >
             <Database size={24} color="white" />
           </div>
-          <span className="system-name">
-            Tauze SaaS
-          </span>
+          <span className="system-name">Tauze SaaS</span>
         </div>
         {onToggleCollapse && (
           <button className="sidebar-collapse-btn" onClick={onToggleCollapse}>

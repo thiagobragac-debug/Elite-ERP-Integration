@@ -45,11 +45,11 @@ type ScaleAction =
 //   Service:        0000ffe0-0000-1000-8000-00805f9b34fb
 //   Char (notify):  0000ffe1-0000-1000-8000-00805f9b34fb
 
-const NORDIC_UART_SERVICE  = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
-const NORDIC_UART_TX_CHAR  = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // write
-const NORDIC_UART_RX_CHAR  = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // notify (scale → browser)
-const GALLAGHER_SERVICE    = '0000ffe0-0000-1000-8000-00805f9b34fb';
-const GALLAGHER_CHAR       = '0000ffe1-0000-1000-8000-00805f9b34fb';
+const NORDIC_UART_SERVICE = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+const NORDIC_UART_TX_CHAR = '6e400002-b5a3-f393-e0a9-e50e24dcca9e'; // write
+const NORDIC_UART_RX_CHAR = '6e400003-b5a3-f393-e0a9-e50e24dcca9e'; // notify (scale → browser)
+const GALLAGHER_SERVICE = '0000ffe0-0000-1000-8000-00805f9b34fb';
+const GALLAGHER_CHAR = '0000ffe1-0000-1000-8000-00805f9b34fb';
 
 // All service UUIDs we ever request — must be declared as optionalServices
 // in EVERY filter entry so Chrome grants access, regardless of brand chosen.
@@ -91,10 +91,7 @@ const BRAND_BT_OPTIONS: Record<ScaleBrand, RequestDeviceOptions> = {
   },
   DIGISTAR: {
     // Digistar BLE models advertise as "DST-XXXX" or "Digistar XXXX"
-    filters: [
-      { namePrefix: 'DST-' },
-      { namePrefix: 'Digistar' },
-    ],
+    filters: [{ namePrefix: 'DST-' }, { namePrefix: 'Digistar' }],
     optionalServices: ALL_SERVICES,
   },
   OUTRO: {
@@ -125,8 +122,9 @@ const BRAND_BT_OPTIONS: Record<ScaleBrand, RequestDeviceOptions> = {
 
 export function parseWeightString(raw: string, brand: ScaleBrand): number | null {
   // Strip control bytes (STX, ETX, CR, LF, NUL, etc.) — keep printable ASCII
+  // eslint-disable-next-line no-control-regex -- intencional: remove bytes de controle (STX/ETX/CR/LF/NUL) vindos da balança
   const s = raw.replace(/[\x00-\x1F\x7F]/g, ' ').trim();
-  let match: RegExpMatchArray | null = null;
+  let match: RegExpMatchArray | null;
 
   switch (brand) {
     case 'TRUTEST':
@@ -144,16 +142,12 @@ export function parseWeightString(raw: string, brand: ScaleBrand): number | null
 
     case 'COIMMA':
       // WT:342.7KG  or  WT: 342.7 KG  or  bare numeric
-      match =
-        s.match(/WT[:\s]+(\d+\.?\d*)\s*KG?/i) ??
-        s.match(/^(\d{2,4}\.?\d*)$/);
+      match = s.match(/WT[:\s]+(\d+\.?\d*)\s*KG?/i) ?? s.match(/^(\d{2,4}\.?\d*)$/);
       break;
 
     case 'DIGISTAR':
       // P:342.7  or  bare numeric
-      match =
-        s.match(/P[:\s]+(\d+\.?\d*)/i) ??
-        s.match(/^(\d{2,4}\.?\d*)$/);
+      match = s.match(/P[:\s]+(\d+\.?\d*)/i) ?? s.match(/^(\d{2,4}\.?\d*)$/);
       break;
 
     default:
@@ -164,7 +158,9 @@ export function parseWeightString(raw: string, brand: ScaleBrand): number | null
   if (match?.[1]) {
     const peso = parseFloat(match[1]);
     // Sanity range: 5 kg (neonato) → 1500 kg (touro adulto)
-    if (peso >= 5 && peso <= 1500) return Math.round(peso * 10) / 10;
+    if (peso >= 5 && peso <= 1500) {
+      return Math.round(peso * 10) / 10;
+    }
   }
   return null;
 }
@@ -184,12 +180,16 @@ function makeBleLineBuffer(onLine: (line: string) => void): (chunk: string) => v
     const lines = buf.split(/\r?\n/);
     buf = lines.pop() ?? ''; // keep last incomplete fragment
     for (const line of lines) {
-      if (line.trim()) onLine(line);
+      if (line.trim()) {
+        onLine(line);
+      }
     }
     // Safety: if buffer grows > 256 chars without a newline (malformed protocol),
     // attempt to parse whatever we have and clear.
     if (buf.length > 256) {
-      if (buf.trim()) onLine(buf);
+      if (buf.trim()) {
+        onLine(buf);
+      }
       buf = '';
     }
   };
@@ -200,8 +200,7 @@ function makeBleLineBuffer(onLine: (line: string) => void): (chunk: string) => v
 const initialState: ScaleState = {
   status: 'IDLE',
   brand: (localStorage.getItem('tauze_scale_brand') as ScaleBrand) || 'TRUTEST',
-  connectionType:
-    (localStorage.getItem('tauze_scale_type') as ScaleConnectionType) || 'BLUETOOTH',
+  connectionType: (localStorage.getItem('tauze_scale_type') as ScaleConnectionType) || 'BLUETOOTH',
   deviceName: null,
   currentWeight: null,
   rawLog: [],
@@ -259,9 +258,9 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
   const [state, dispatch] = useReducer(reducer, initialState);
 
   // Refs hold active hardware references across renders
-  const btDeviceRef  = useRef<BluetoothDevice | null>(null);
-  const btCharRef    = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
-  const serialPortRef   = useRef<SerialPort | null>(null);
+  const btDeviceRef = useRef<BluetoothDevice | null>(null);
+  const btCharRef = useRef<BluetoothRemoteGATTCharacteristic | null>(null);
+  const serialPortRef = useRef<SerialPort | null>(null);
   const serialReaderRef = useRef<ReadableStreamDefaultReader<string> | null>(null);
 
   // ── Setters ───────────────────────────────────────────────────────────────
@@ -280,7 +279,9 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
   const handleRawData = useCallback((raw: string, brand: ScaleBrand) => {
     const clean = raw.replace(/[\r\n]/g, '↵').trim();
-    if (!clean) return;
+    if (!clean) {
+      return;
+    }
     dispatch({ type: 'ADD_LOG', payload: `RAW » ${clean}` });
     const peso = parseWeightString(raw, brand);
     if (peso !== null) {
@@ -296,7 +297,7 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
   const discoverRxCharacteristic = async (
     server: BluetoothRemoteGATTServer,
-    dispatchLog: (msg: string) => void,
+    dispatchLog: (msg: string) => void
   ): Promise<BluetoothRemoteGATTCharacteristic> => {
     try {
       const svc = await server.getPrimaryService(NORDIC_UART_SERVICE);
@@ -318,7 +319,7 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
     throw new Error(
       'Nenhum serviço de balança reconhecido encontrado no dispositivo. ' +
-      'Verifique se a balança está no modo de transmissão.',
+        'Verifique se a balança está no modo de transmissão.'
     );
   };
 
@@ -330,16 +331,14 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    const brand = state.brand;
+    const { brand } = state;
 
     try {
       dispatch({ type: 'SET_STATUS', payload: 'CONNECTING' });
       dispatch({ type: 'ADD_LOG', payload: 'Abrindo seletor de dispositivos Bluetooth...' });
 
       const nav = navigator as any;
-      const device: BluetoothDevice = await nav.bluetooth.requestDevice(
-        BRAND_BT_OPTIONS[brand],
-      );
+      const device: BluetoothDevice = await nav.bluetooth.requestDevice(BRAND_BT_OPTIONS[brand]);
 
       dispatch({ type: 'SET_DEVICE_NAME', payload: device.name ?? 'Dispositivo BT' });
       dispatch({ type: 'ADD_LOG', payload: `Dispositivo: ${device.name ?? 'sem nome'}` });
@@ -412,91 +411,120 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
   // ── Serial connection ─────────────────────────────────────────────────────
 
-  const connectSerial = useCallback(async (baudRate: number) => {
-    if (!('serial' in navigator)) {
-      toast.error('Web Serial não suportado. Use Chrome ou Edge no desktop.');
-      return;
-    }
-
-    const brand = state.brand;
-
-    try {
-      dispatch({ type: 'SET_STATUS', payload: 'CONNECTING' });
-      dispatch({ type: 'ADD_LOG', payload: 'Abrindo seletor de porta serial...' });
-
-      const nav = navigator as any;
-      const port: SerialPort = await nav.serial.requestPort();
-      await port.open({ baudRate, dataBits: 8, stopBits: 1, parity: 'none' });
-      serialPortRef.current = port;
-
-      const info = await port.getInfo();
-      const vid = (info as any).usbVendorId?.toString(16).toUpperCase().padStart(4, '0') ?? '????';
-      const pid = (info as any).usbProductId?.toString(16).toUpperCase().padStart(4, '0') ?? '????';
-      const label = `USB Serial — VID:${vid} PID:${pid} @ ${baudRate} baud`;
-
-      dispatch({ type: 'SET_DEVICE_NAME', payload: label });
-      dispatch({ type: 'SET_STATUS', payload: 'CONNECTED' });
-      dispatch({ type: 'ADD_LOG', payload: `✓ Porta aberta. ${label}` });
-      dispatch({ type: 'ADD_LOG', payload: 'Aguardando dados da balança...' });
-      toast.success(`Porta serial conectada a ${baudRate} baud.`);
-
-      localStorage.setItem('tauze_scale_brand', brand);
-      localStorage.setItem('tauze_scale_type', 'USB');
-
-      // Pipe through TextDecoderStream using latin1 for RS-232 compatibility
-      const textDecoder = new TextDecoderStream('latin1');
-      const readableStreamClosed = port.readable!.pipeTo(textDecoder.writable);
-      const reader = textDecoder.readable.getReader();
-      serialReaderRef.current = reader;
-
-      let buffer = '';
-      try {
-        while (true) {
-          const { value, done } = await reader.read();
-          if (done) break;
-          buffer += value;
-          const lines = buffer.split(/\r?\n/);
-          buffer = lines.pop() ?? '';
-          for (const line of lines) {
-            if (line.trim()) handleRawData(line, brand);
-          }
-        }
-      } catch {
-        // Reader cancelled on disconnect — expected
-      } finally {
-        reader.releaseLock();
-        await readableStreamClosed.catch(() => {});
-      }
-    } catch (err: any) {
-      if (err.name === 'NotFoundError') {
-        dispatch({ type: 'SET_STATUS', payload: 'IDLE' });
+  const connectSerial = useCallback(
+    async (baudRate: number) => {
+      if (!('serial' in navigator)) {
+        toast.error('Web Serial não suportado. Use Chrome ou Edge no desktop.');
         return;
       }
-      const msg = err.message ?? 'Erro desconhecido na conexão serial.';
-      dispatch({ type: 'SET_ERROR', payload: msg });
-      toast.error(`Erro Serial: ${msg}`);
-      dispatch({ type: 'ADD_LOG', payload: `ERRO: ${msg}` });
-    }
-  }, [state.brand, handleRawData]);
+
+      const { brand } = state;
+
+      try {
+        dispatch({ type: 'SET_STATUS', payload: 'CONNECTING' });
+        dispatch({ type: 'ADD_LOG', payload: 'Abrindo seletor de porta serial...' });
+
+        const nav = navigator as any;
+        const port: SerialPort = await nav.serial.requestPort();
+        await port.open({ baudRate, dataBits: 8, stopBits: 1, parity: 'none' });
+        serialPortRef.current = port;
+
+        const info = await port.getInfo();
+        const vid =
+          (info as any).usbVendorId?.toString(16).toUpperCase().padStart(4, '0') ?? '????';
+        const pid =
+          (info as any).usbProductId?.toString(16).toUpperCase().padStart(4, '0') ?? '????';
+        const label = `USB Serial — VID:${vid} PID:${pid} @ ${baudRate} baud`;
+
+        dispatch({ type: 'SET_DEVICE_NAME', payload: label });
+        dispatch({ type: 'SET_STATUS', payload: 'CONNECTED' });
+        dispatch({ type: 'ADD_LOG', payload: `✓ Porta aberta. ${label}` });
+        dispatch({ type: 'ADD_LOG', payload: 'Aguardando dados da balança...' });
+        toast.success(`Porta serial conectada a ${baudRate} baud.`);
+
+        localStorage.setItem('tauze_scale_brand', brand);
+        localStorage.setItem('tauze_scale_type', 'USB');
+
+        // Pipe through TextDecoderStream using latin1 for RS-232 compatibility
+        const textDecoder = new TextDecoderStream('latin1');
+        const readableStreamClosed = port.readable!.pipeTo(textDecoder.writable);
+        const reader = textDecoder.readable.getReader();
+        serialReaderRef.current = reader;
+
+        let buffer = '';
+        try {
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) {
+              break;
+            }
+            buffer += value;
+            const lines = buffer.split(/\r?\n/);
+            buffer = lines.pop() ?? '';
+            for (const line of lines) {
+              if (line.trim()) {
+                handleRawData(line, brand);
+              }
+            }
+          }
+        } catch {
+          // Reader cancelled on disconnect — expected
+        } finally {
+          reader.releaseLock();
+          await readableStreamClosed.catch(() => {});
+        }
+      } catch (err: any) {
+        if (err.name === 'NotFoundError') {
+          dispatch({ type: 'SET_STATUS', payload: 'IDLE' });
+          return;
+        }
+        const msg = err.message ?? 'Erro desconhecido na conexão serial.';
+        dispatch({ type: 'SET_ERROR', payload: msg });
+        toast.error(`Erro Serial: ${msg}`);
+        dispatch({ type: 'ADD_LOG', payload: `ERRO: ${msg}` });
+      }
+    },
+    [state.brand, handleRawData]
+  );
 
   // ── Disconnect ────────────────────────────────────────────────────────────
 
   const disconnect = useCallback(async () => {
-    if (btCharRef.current) {
-      try { await btCharRef.current.stopNotifications(); } catch {}
+    // Limpa as refs ANTES do await (evita corrida) e usa cópias locais.
+    const btChar = btCharRef.current;
+    if (btChar) {
       btCharRef.current = null;
+      try {
+        await btChar.stopNotifications();
+      } catch {
+        /* ignora falha ao parar notificações */
+      }
     }
     if (btDeviceRef.current?.gatt?.connected) {
-      try { btDeviceRef.current.gatt.disconnect(); } catch {}
+      try {
+        btDeviceRef.current.gatt.disconnect();
+      } catch {
+        /* ignora falha ao desconectar GATT */
+      }
       btDeviceRef.current = null;
     }
-    if (serialReaderRef.current) {
-      try { await serialReaderRef.current.cancel(); } catch {}
+    const serialReader = serialReaderRef.current;
+    if (serialReader) {
       serialReaderRef.current = null;
+      try {
+        await serialReader.cancel();
+      } catch {
+        /* ignora falha ao cancelar leitor */
+      }
     }
-    if (serialPortRef.current) {
-      try { await serialPortRef.current.close(); } catch {}
+    const serialPort = serialPortRef.current;
+    if (serialPort) {
       serialPortRef.current = null;
+      try {
+        await serialPort.close();
+      } catch {
+        /* ignora falha ao fechar porta */
+      }
     }
     localStorage.removeItem('tauze_scale_brand');
     localStorage.removeItem('tauze_scale_type');
@@ -509,13 +537,25 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     return () => {
       if (btDeviceRef.current?.gatt?.connected) {
-        try { btDeviceRef.current.gatt.disconnect(); } catch {}
+        try {
+          btDeviceRef.current.gatt.disconnect();
+        } catch {
+          /* ignora */
+        }
       }
       if (serialReaderRef.current) {
-        try { serialReaderRef.current.cancel(); } catch {}
+        try {
+          serialReaderRef.current.cancel();
+        } catch {
+          /* ignora */
+        }
       }
       if (serialPortRef.current) {
-        try { serialPortRef.current.close(); } catch {}
+        try {
+          serialPortRef.current.close();
+        } catch {
+          /* ignora */
+        }
       }
     };
   }, []);
@@ -533,6 +573,8 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
 export function useScale(): ScaleContextValue {
   const ctx = useContext(ScaleContext);
-  if (!ctx) throw new Error('useScale must be used inside <ScaleProvider>');
+  if (!ctx) {
+    throw new Error('useScale must be used inside <ScaleProvider>');
+  }
   return ctx;
 }

@@ -104,13 +104,6 @@ export const LoteRecebimentoModal: React.FC<LoteRecebimentoModalProps> = ({
   const hasDivergencia = selectedLote && diferenca !== 0;
 
   // ── Fetch fazendas ─────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (!isOpen || !activeTenantId) {
-      return;
-    }
-    fetchFazendas();
-  }, [isOpen, activeTenantId]);
-
   const fetchFazendas = async () => {
     try {
       const { data, error } = await supabase
@@ -129,16 +122,28 @@ export const LoteRecebimentoModal: React.FC<LoteRecebimentoModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    // adiado p/ microtask: evita setState síncrono no effect
+    queueMicrotask(() => {
+      fetchFazendas();
+    });
+  }, [isOpen, activeTenantId]);
+
   // ── Reset on close ─────────────────────────────────────────────────────────
   useEffect(() => {
     if (!isOpen) {
-      setActiveTab('pendente');
-      setFazendaDestino(activeFarm?.id || '');
-      setCurral('');
-      setDataLimite(getDefaultSlaDate());
-      setGtaNumero('');
-      setObservacoes('');
-      setSelectedLoteId('');
+      queueMicrotask(() => {
+        setActiveTab('pendente');
+        setFazendaDestino(activeFarm?.id || '');
+        setCurral('');
+        setDataLimite(getDefaultSlaDate());
+        setGtaNumero('');
+        setObservacoes('');
+        setSelectedLoteId('');
+      });
     }
   }, [isOpen]);
 
@@ -146,19 +151,24 @@ export const LoteRecebimentoModal: React.FC<LoteRecebimentoModalProps> = ({
   const handleCriarLotePendente = () => {
     const newId = generateUUID();
     setSubmittingPendente(true);
-    toast.promise(new Promise<void>((resolve) => setTimeout(resolve, 1500)), {
-      loading: 'Criando lote pendente…',
-      success: () => {
-        setSubmittingPendente(false);
-        onSuccess(newId, 'pendente');
-        onClose();
-        return 'Lote pendente criado com sucesso!';
-      },
-      error: () => {
-        setSubmittingPendente(false);
-        return 'Erro ao criar lote.';
-      },
-    });
+    toast.promise(
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 1500);
+      }),
+      {
+        loading: 'Criando lote pendente…',
+        success: () => {
+          setSubmittingPendente(false);
+          onSuccess(newId, 'pendente');
+          onClose();
+          return 'Lote pendente criado com sucesso!';
+        },
+        error: () => {
+          setSubmittingPendente(false);
+          return 'Erro ao criar lote.';
+        },
+      }
+    );
   };
 
   const handleVincularLote = () => {
@@ -166,19 +176,24 @@ export const LoteRecebimentoModal: React.FC<LoteRecebimentoModalProps> = ({
       return;
     }
     setSubmittingVincular(true);
-    toast.promise(new Promise<void>((resolve) => setTimeout(resolve, 1200)), {
-      loading: 'Vinculando lote e calculando custo/cabeça…',
-      success: () => {
-        setSubmittingVincular(false);
-        onSuccess(selectedLoteId, 'vinculado');
-        onClose();
-        return 'Lote vinculado! Custo/cabeça calculado.';
-      },
-      error: () => {
-        setSubmittingVincular(false);
-        return 'Erro ao vincular lote.';
-      },
-    });
+    toast.promise(
+      new Promise<void>((resolve) => {
+        setTimeout(resolve, 1200);
+      }),
+      {
+        loading: 'Vinculando lote e calculando custo/cabeça…',
+        success: () => {
+          setSubmittingVincular(false);
+          onSuccess(selectedLoteId, 'vinculado');
+          onClose();
+          return 'Lote vinculado! Custo/cabeça calculado.';
+        },
+        error: () => {
+          setSubmittingVincular(false);
+          return 'Erro ao vincular lote.';
+        },
+      }
+    );
   };
 
   const custoPorCabeca =

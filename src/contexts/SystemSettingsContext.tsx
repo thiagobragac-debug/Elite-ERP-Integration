@@ -60,7 +60,8 @@ const defaultSettings: SystemSettings = {
   sidebar_bg_color: null,
   sidebar_font_color: null,
   landing_hero_title: 'Tecnologia de Precisão que Transforma sua Produção',
-  landing_hero_subtitle: 'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
+  landing_hero_subtitle:
+    'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
   landing_hero_cta: 'Teste Gratuito',
   landing_show_ticker: true,
   landing_show_mockup: true,
@@ -86,7 +87,8 @@ const defaultSettings: SystemSettings = {
   broadcast_message: '',
   bloquear_embarque_carencia: false,
   login_hero_title: 'Bem-vindo de volta à sua operação.',
-  login_hero_subtitle: 'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.',
+  login_hero_subtitle:
+    'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.',
   login_kpis: [
     {
       label: 'REBANHO ATIVO',
@@ -94,7 +96,7 @@ const defaultSettings: SystemSettings = {
       change: '+3,2% mês',
       positive: true,
       color: '#00b865',
-      spark: [42, 44, 41, 45, 48, 47, 50, 52]
+      spark: [42, 44, 41, 45, 48, 47, 50, 52],
     },
     {
       label: 'GMD MÉDIO DO LOTE',
@@ -102,7 +104,7 @@ const defaultSettings: SystemSettings = {
       change: 'Meta ✓',
       positive: true,
       color: '#3b82f6',
-      spark: [1.1, 1.2, 1.15, 1.28, 1.3, 1.35, 1.4, 1.42]
+      spark: [1.1, 1.2, 1.15, 1.28, 1.3, 1.35, 1.4, 1.42],
     },
     {
       label: 'CAIXA CONSOLIDADO',
@@ -110,7 +112,7 @@ const defaultSettings: SystemSettings = {
       change: '+12% mês',
       positive: true,
       color: '#8b5cf6',
-      spark: [2.1, 2.15, 2.1, 2.2, 2.25, 2.3, 2.35, 2.4]
+      spark: [2.1, 2.15, 2.1, 2.2, 2.25, 2.3, 2.35, 2.4],
     },
     {
       label: 'EFICIÊNCIA DIESEL',
@@ -118,9 +120,9 @@ const defaultSettings: SystemSettings = {
       change: '-2% consumo',
       positive: true,
       color: '#f59e0b',
-      spark: [16.2, 16.0, 15.8, 15.5, 15.2, 15.0, 14.9, 14.8]
-    }
-  ]
+      spark: [16.2, 16.0, 15.8, 15.5, 15.2, 15.0, 14.9, 14.8],
+    },
+  ],
 };
 
 const SystemSettingsContext = createContext<SystemSettingsContextProps>({
@@ -131,7 +133,9 @@ const SystemSettingsContext = createContext<SystemSettingsContextProps>({
 
 // Helper to convert HEX to HSL values for CSS variables (e.g., "161 64% 39%")
 function hexToHSL(hex: string) {
-  let r = 0, g = 0, b = 0;
+  let r = 0,
+    g = 0,
+    b = 0;
   if (hex.length === 4) {
     r = parseInt(hex[1] + hex[1], 16);
     g = parseInt(hex[2] + hex[2], 16);
@@ -141,17 +145,28 @@ function hexToHSL(hex: string) {
     g = parseInt(hex.substring(3, 5), 16);
     b = parseInt(hex.substring(5, 7), 16);
   }
-  r /= 255; g /= 255; b /= 255;
-  const max = Math.max(r, g, b), min = Math.min(r, g, b);
-  let h = 0, s = 0, l = (max + min) / 2;
+  r /= 255;
+  g /= 255;
+  b /= 255;
+  const max = Math.max(r, g, b),
+    min = Math.min(r, g, b);
+  let h = 0,
+    s = 0;
+  const l = (max + min) / 2;
 
   if (max !== min) {
     const d = max - min;
     s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
     switch (max) {
-      case r: h = (g - b) / d + (g < b ? 6 : 0); break;
-      case g: h = (b - r) / d + 2; break;
-      case b: h = (r - g) / d + 4; break;
+      case r:
+        h = (g - b) / d + (g < b ? 6 : 0);
+        break;
+      case g:
+        h = (b - r) / d + 2;
+        break;
+      case b:
+        h = (r - g) / d + 4;
+        break;
     }
     h /= 6;
   }
@@ -178,8 +193,11 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           brand_color: data.brand_color || '#00b865',
           sidebar_bg_color: data.sidebar_bg_color || null,
           sidebar_font_color: data.sidebar_font_color || null,
-          landing_hero_title: data.landing_hero_title || 'Tecnologia de Precisão que Transforma sua Produção',
-          landing_hero_subtitle: data.landing_hero_subtitle || 'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
+          landing_hero_title:
+            data.landing_hero_title || 'Tecnologia de Precisão que Transforma sua Produção',
+          landing_hero_subtitle:
+            data.landing_hero_subtitle ||
+            'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
           landing_hero_cta: data.landing_hero_cta || 'Teste Gratuito',
           landing_show_ticker: data.landing_show_ticker ?? true,
           landing_show_mockup: data.landing_show_mockup ?? true,
@@ -187,11 +205,17 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           landing_faq_items: Array.isArray(data.landing_faq_items) ? data.landing_faq_items : [],
           landing_whatsapp: data.landing_whatsapp || '5511999999999',
           landing_contact_email: data.landing_contact_email || 'contato@tauze.com.br',
-          landing_testimonials: Array.isArray(data.landing_testimonials) ? data.landing_testimonials : [],
+          landing_testimonials: Array.isArray(data.landing_testimonials)
+            ? data.landing_testimonials
+            : [],
           landing_analytics_id: data.landing_analytics_id || null,
           landing_pixel_id: data.landing_pixel_id || null,
-          landing_seo_description: data.landing_seo_description || 'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
-          landing_seo_keywords: data.landing_seo_keywords || 'erp rural, gestao fazenda, rfid pecuaria, controle frota agricola',
+          landing_seo_description:
+            data.landing_seo_description ||
+            'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
+          landing_seo_keywords:
+            data.landing_seo_keywords ||
+            'erp rural, gestao fazenda, rfid pecuaria, controle frota agricola',
           landing_social_instagram: data.landing_social_instagram || null,
           landing_social_linkedin: data.landing_social_linkedin || null,
           landing_social_youtube: data.landing_social_youtube || null,
@@ -205,7 +229,9 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           broadcast_message: data.broadcast_message || '',
           bloquear_embarque_carencia: data.bloquear_embarque_carencia ?? false,
           login_hero_title: data.login_hero_title || 'Bem-vindo de volta à sua operação.',
-          login_hero_subtitle: data.login_hero_subtitle || 'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.',
+          login_hero_subtitle:
+            data.login_hero_subtitle ||
+            'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.',
           login_kpis: Array.isArray(data.login_kpis) ? data.login_kpis : defaultSettings.login_kpis,
         });
       }
@@ -217,7 +243,10 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
   };
 
   useEffect(() => {
-    fetchSettings();
+    // adiado p/ microtask: evita setState síncrono no effect
+    queueMicrotask(() => {
+      fetchSettings();
+    });
   }, []);
 
   // Apply visual changes globally whenever settings change
@@ -247,13 +276,19 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
 
       // 4. Update Sidebar Colors
       if (settings.sidebar_bg_color) {
-        document.documentElement.style.setProperty('--sidebar-bg-custom', settings.sidebar_bg_color);
+        document.documentElement.style.setProperty(
+          '--sidebar-bg-custom',
+          settings.sidebar_bg_color
+        );
       } else {
         document.documentElement.style.removeProperty('--sidebar-bg-custom');
       }
 
       if (settings.sidebar_font_color) {
-        document.documentElement.style.setProperty('--sidebar-font-custom', settings.sidebar_font_color);
+        document.documentElement.style.setProperty(
+          '--sidebar-font-custom',
+          settings.sidebar_font_color
+        );
       } else {
         document.documentElement.style.removeProperty('--sidebar-font-custom');
       }
@@ -350,7 +385,9 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
             elements.forEach((el) => {
               if (el.nodeName === 'SCRIPT') {
                 const s = document.createElement('script');
-                Array.from((el as HTMLScriptElement).attributes).forEach((attr) => s.setAttribute(attr.name, attr.value));
+                Array.from((el as HTMLScriptElement).attributes).forEach((attr) =>
+                  s.setAttribute(attr.name, attr.value)
+                );
                 s.innerHTML = (el as HTMLScriptElement).innerHTML;
                 container?.appendChild(s);
               } else {

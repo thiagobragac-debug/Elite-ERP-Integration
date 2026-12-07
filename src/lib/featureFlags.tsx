@@ -3,7 +3,7 @@ import React from 'react';
 /**
  * Feature Flags System
  * Permite habilitar/desabilitar features sem deploy
- * 
+ *
  * Evolução futura:
  * - Integrar com LaunchDarkly/PostHog
  * - Flags por tenant (tabela no banco)
@@ -20,27 +20,27 @@ export type FeatureFlags = {
   // Dashboard
   newDashboard: boolean;
   dashboardV2: boolean;
-  
+
   // IA e Analytics
   aiRecommendations: boolean;
   predictiveAnalytics: boolean;
-  
+
   // Importação/Exportação
   bulkImport: boolean;
   advancedExport: boolean;
-  
+
   // Relatórios
   advancedReports: boolean;
   customReports: boolean;
-  
+
   // Integrações
   whatsappIntegration: boolean;
   apiV2: boolean;
-  
+
   // Módulos
   marketModule: boolean;
   b3Integration: boolean;
-  
+
   // Experimentos
   experimentalUI: boolean;
   betaFeatures: boolean;
@@ -53,27 +53,27 @@ const defaultFlags: FeatureFlags = {
   // Dashboard
   newDashboard: false,
   dashboardV2: false,
-  
+
   // IA
   aiRecommendations: false,
   predictiveAnalytics: false,
-  
+
   // Import/Export
   bulkImport: true, // Já estável
   advancedExport: true,
-  
+
   // Relatórios
   advancedReports: true,
   customReports: false,
-  
+
   // Integrações
   whatsappIntegration: false,
   apiV2: false,
-  
+
   // Módulos
   marketModule: true,
   b3Integration: true,
-  
+
   // Experimentos
   experimentalUI: false,
   betaFeatures: false,
@@ -82,11 +82,7 @@ const defaultFlags: FeatureFlags = {
 /**
  * Beta testers (emails hardcoded - futuramente da tabela)
  */
-const BETA_TESTERS = [
-  'admin@tauze.com',
-  'beta@tauze.com',
-  'teste@exemplo.com',
-];
+const BETA_TESTERS = ['admin@tauze.com', 'beta@tauze.com', 'teste@exemplo.com'];
 
 /**
  * Tenants em beta (futuramente da tabela)
@@ -105,16 +101,12 @@ export function getFeatureFlags(
 ): FeatureFlags {
   // Desenvolvimento: tudo habilitado
   if (import.meta.env.DEV) {
-    return Object.fromEntries(
-      Object.keys(defaultFlags).map(key => [key, true])
-    ) as FeatureFlags;
+    return Object.fromEntries(Object.keys(defaultFlags).map((key) => [key, true])) as FeatureFlags;
   }
 
   // Admin: todas as flags habilitadas
   if (isAdmin) {
-    return Object.fromEntries(
-      Object.keys(defaultFlags).map(key => [key, true])
-    ) as FeatureFlags;
+    return Object.fromEntries(Object.keys(defaultFlags).map((key) => [key, true])) as FeatureFlags;
   }
 
   // Beta tester (por email)
@@ -150,13 +142,9 @@ export function getFeatureFlags(
 export function useFeatureFlag(flag: keyof FeatureFlags): boolean {
   const { user } = useAuth();
   const { tenant } = useTenant();
-  
-  const flags = getFeatureFlags(
-    user?.email,
-    tenant?.id,
-    user?.role === 'admin'
-  );
-  
+
+  const flags = getFeatureFlags(user?.email, tenant?.id, user?.role === 'admin');
+
   return flags[flag];
 }
 
@@ -166,23 +154,19 @@ export function useFeatureFlag(flag: keyof FeatureFlags): boolean {
 export function useFeatureFlags(): FeatureFlags {
   const { user } = useAuth();
   const { tenant } = useTenant();
-  
-  return getFeatureFlags(
-    user?.email,
-    tenant?.id,
-    user?.role === 'admin'
-  );
+
+  return getFeatureFlags(user?.email, tenant?.id, user?.role === 'admin');
 }
 
 /**
  * Helper para conditional rendering baseado em flag
  */
-export function FeatureFlag({ 
-  flag, 
-  children, 
-  fallback = null 
-}: { 
-  flag: keyof FeatureFlags; 
+export function FeatureFlag({
+  flag,
+  children,
+  fallback = null,
+}: {
+  flag: keyof FeatureFlags;
   children: React.ReactNode;
   fallback?: React.ReactNode;
 }) {
@@ -200,11 +184,11 @@ export function withFeatureFlag<P extends object>(
 ) {
   return function WrappedWithFeatureFlag(props: P) {
     const isEnabled = useFeatureFlag(flag);
-    
+
     if (!isEnabled && FallbackComponent) {
       return <FallbackComponent {...props} />;
     }
-    
+
     return isEnabled ? <Component {...props} /> : null;
   };
 }
@@ -212,17 +196,13 @@ export function withFeatureFlag<P extends object>(
 /**
  * Utilitário para debug (apenas dev)
  */
-export function debugFeatureFlags() {
+export function useDebugFeatureFlags() {
+  const { user } = useAuth();
+  const { tenant } = useTenant();
+
   if (import.meta.env.DEV) {
-    const { user } = useAuth();
-    const { tenant } = useTenant();
-    
-    const flags = getFeatureFlags(
-      user?.email,
-      tenant?.id,
-      user?.role === 'admin'
-    );
-    
+    const flags = getFeatureFlags(user?.email, tenant?.id, user?.role === 'admin');
+
     console.table(flags);
   }
 }
