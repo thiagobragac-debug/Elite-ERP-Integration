@@ -17,7 +17,7 @@
  */
 import { get, set, del, keys, createStore } from 'idb-keyval';
 
-export type JobKind = 'pesagens_insert' | 'health_event';
+export type JobKind = 'pesagens_insert' | 'health_event' | 'nutricao_trato';
 
 export interface OfflineJob<P = unknown> {
   id: string;
@@ -230,6 +230,25 @@ export async function submitOrQueue(
   await store.put({ ...job, error: 'Sem conexão' });
   notifyJobsChanged();
   return 'queued';
+}
+
+/**
+ * Guarda um trabalho sem tentar enviar (o chamador já tentou e falhou por rede/sessão, ou o
+ * aparelho está sem conexão). `sentOnce` = true quando a tentativa anterior pode ter chegado ao servidor.
+ */
+export async function enqueueJob(
+  job: OfflineJob,
+  opts: { sentOnce: boolean; reason: string; store?: JobStore }
+): Promise<void> {
+  const store = opts.store ?? getJobStore();
+  await store.put({
+    ...job,
+    attempts: opts.sentOnce ? 1 : 0,
+    sentOnce: opts.sentOnce,
+    error: opts.reason,
+    lastAttemptAt: opts.sentOnce ? new Date().toISOString() : undefined,
+  });
+  notifyJobsChanged();
 }
 
 export interface ProcessResult {

@@ -9,6 +9,7 @@ import { chunk } from '../utils/supabasePaging';
 import {
   buildJob,
   classifyError,
+  enqueueJob,
   JobRejectedError,
   submitOrQueue,
   withTimeout,
@@ -228,9 +229,42 @@ export const executarManejoSanitario: JobHandler = async (job) => {
   }
 };
 
+// ─── Trato de nutrição ───────────────────────────────────────────────────────
+
+export interface TratoPayload {
+  payloads: unknown[];
+  tenantId: string;
+  fazendaId: string | null;
+  /** Chave de idempotência do servidor (nutricao_idempotencia): reenviar com a mesma chave é seguro. */
+  chave: string;
+}
+
+/**
+ * O servidor já é idempotente para o trato (mesma chave = aplica uma vez só, na mesma transação),
+ * então aqui basta reenviar com a chave original: não precisa reconciliar antes.
+ */
+export const executarTratoNutricao: JobHandler = async (job) => {
+  const p = job.payload as TratoPayload;
+  try {
+    const res = (await withTimeout(
+      supabase.rpc('apply_nutrition_feed', {
+        p_payload: p.payloads,
+        p_tenant_id: p.tenantId,
+        p_fazenda_id: p.fazendaId,
+        p_idempotency_key: p.chave,
+      } as never) as unknown as PromiseLike<ResultadoSupabase>,
+      TIMEOUT_ENVIO_MS
+    )) as ResultadoSupabase;
+    return falhaDe(res) ?? { type: 'done' };
+  } catch (e) {
+    return { type: 'retry', reason: msgErro(e), sent: true };
+  }
+};
+
 export const jobHandlers: JobHandlers = {
   pesagens_insert: executarPesagens,
   health_event: executarManejoSanitario,
+  nutricao_trato: executarTratoNutricao,
 };
 
 // ─── Pontos de entrada para as telas ─────────────────────────────────────────
@@ -298,4 +332,25 @@ export async function salvarManejoSanitario(
     payload: { itens, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId },
   });
   return enviar(job);
+}
+
+/**
+ * Guarda um trato de nutrição no aparelho (a tela já tentou enviar e a rede/sessão falhou, ou não há
+ * sinal). O envio acontece depois, com a mesma chave de idempotência.
+ */
+export async function guardarTratoNutricao(
+  payloads: unknown[],
+  ctx: { tenantId: string; fazendaId: string | null; chave: string; sentOnce: boolean; motivo: string }
+): Promise<void> {
+  const userId = await usuarioAtualId();
+  if (!userId) {
+    throw new JobRejectedError('Sessão expirada. Entre novamente para registrar o trato.');
+  }
+  const job = buildJob<TratoPayload>('nutricao_trato', {
+    userId,
+    tenantId: ctx.tenantId,
+    label: `Trato de nutrição · ${payloads.length} lançamento(s)`,
+    payload: { payloads, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId, chave: ctx.chave },
+  });
+  await enqueueJob(job, { sentOnce: ctx.sentOnce, reason: ctx.motivo });
 }

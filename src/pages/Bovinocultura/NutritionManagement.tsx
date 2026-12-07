@@ -40,6 +40,8 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { guardarTratoNutricao } from '../../lib/offlineJobHandlers';
+import { classifyError } from '../../lib/offlineJobs';
 
 interface Diet {
   id?: number | string;
@@ -242,8 +244,24 @@ export const NutritionManagement: React.FC = () => {
       }
       const idempotencyKey = `${feedAttemptRef.current}:${hashTexto(JSON.stringify(payloads))}`;
 
+      const guardar = async (sentOnce: boolean, motivo: string) => {
+        await guardarTratoNutricao(payloads, {
+          tenantId: activeTenantId as string,
+          fazendaId: (activeFarmId as string | null) ?? null,
+          chave: idempotencyKey,
+          sentOnce,
+          motivo,
+        });
+        return { queued: true } as { duplicado?: boolean; tratos?: string[]; queued?: boolean };
+      };
+
+      // Aparelho sabidamente sem rede: guarda direto, sem esperar o envio falhar.
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return guardar(false, 'Sem conexão');
+      }
+
       // RPC transacional (ACID): tudo ou nada.
-      const { data, error } = await (supabase as any).rpc('apply_nutrition_feed', {
+      const { data, error, status } = await (supabase as any).rpc('apply_nutrition_feed', {
         p_payload: payloads,
         p_tenant_id: activeTenantId,
         p_fazenda_id: activeFarmId,
@@ -251,13 +269,23 @@ export const NutritionManagement: React.FC = () => {
       });
 
       if (error) {
+        // Rede ou sessão: não perde o trato; a chave de idempotência impede baixar o estoque 2x.
+        if (classifyError(error, status) !== 'rejected') {
+          return guardar(true, 'Sem conexão com o servidor');
+        }
         throw error;
       }
-      return data as { duplicado?: boolean; tratos?: string[] } | null;
+      return data as { duplicado?: boolean; tratos?: string[]; queued?: boolean } | null;
     },
     onSuccess: (result) => {
       feedAttemptRef.current = null;
       setIsFeedModalOpen(false);
+      if (result?.queued) {
+        toast('📵 Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.', {
+          duration: 8000,
+        });
+        return;
+      }
       toast.success(
         result?.duplicado
           ? '✅ Este trato já havia sido lançado. O envio repetido foi ignorado e o estoque não baixou de novo.'

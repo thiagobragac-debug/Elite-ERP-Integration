@@ -38,7 +38,12 @@ vi.mock('../supabase', () => {
   };
 });
 
-import { executarPesagens, executarManejoSanitario, salvarPesagens } from '../offlineJobHandlers';
+import {
+  executarPesagens,
+  executarManejoSanitario,
+  executarTratoNutricao,
+  salvarPesagens,
+} from '../offlineJobHandlers';
 import { buildJob } from '../offlineJobs';
 
 const row = (animal: string, peso: number, data = '2026-12-07') => ({
@@ -175,5 +180,36 @@ describe('salvarPesagens', () => {
     const r = await salvarPesagens([row('a1', 400)]);
     expect(r).toBe('saved');
     expect(state.inserted).toHaveLength(1);
+  });
+});
+
+describe('executarTratoNutricao', () => {
+  const jobTrato = () =>
+    buildJob('nutricao_trato', {
+      userId: 'u1',
+      tenantId: 't1',
+      label: 't',
+      payload: { payloads: [{ lote_id: 'l1' }], tenantId: 't1', fazendaId: 'f1', chave: 'chave-abc' },
+    });
+
+  it('reenvia com a MESMA chave de idempotência do primeiro envio', async () => {
+    const out = await executarTratoNutricao(jobTrato());
+    expect(out).toEqual({ type: 'done' });
+    const call = state.rpcCalls[0] as { name: string; args: { p_idempotency_key: string } };
+    expect(call.name).toBe('apply_nutrition_feed');
+    expect(call.args.p_idempotency_key).toBe('chave-abc');
+  });
+
+  it('rede fora: continua pendente', async () => {
+    state.rpcResponses = [{ error: { message: 'Failed to fetch' }, status: 0 }];
+    expect(await executarTratoNutricao(jobTrato())).toMatchObject({ type: 'retry', sent: true });
+  });
+
+  it('recusa do servidor (ex.: estoque insuficiente) vira "rejected"', async () => {
+    state.rpcResponses = [{ error: { code: 'P0001', message: 'Estoque insuficiente' }, status: 400 }];
+    expect(await executarTratoNutricao(jobTrato())).toMatchObject({
+      type: 'rejected',
+      message: 'Estoque insuficiente',
+    });
   });
 });
