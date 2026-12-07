@@ -9,6 +9,7 @@ import { ProfileSidebar } from '../Navigation/ProfileSidebar';
 import { BillingBanner } from '../Billing/BillingBanner';
 import { GlobalCopilot } from '../Copilot/GlobalCopilot';
 import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
+import { OfflineJobsIndicator } from '../OfflineSync/OfflineJobsIndicator';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
 import { useTenantCore } from '../../contexts/TenantContext';
 import './Layout.css';
@@ -77,7 +78,8 @@ export const Layout: React.FC = () => {
       className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
     >
       <OfflineSyncBanner />
-      
+      <OfflineJobsIndicator />
+
       {isMobileNavOpen && (
         <div className="sidebar-overlay" onClick={closeMobileNav} aria-hidden="true" />
       )}

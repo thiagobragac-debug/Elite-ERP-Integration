@@ -26,6 +26,9 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { useScale } from '../../contexts/ScaleContext';
 import { chunk, fetchAllRows } from '../../utils/supabasePaging';
+import { salvarPesagens, type PesagemRow } from '../../lib/offlineJobHandlers';
+import { withTimeout } from '../../lib/offlineJobs';
+import { cacheGet, cacheSet, fmtSalvoEm } from '../../lib/offlineCache';
 import {
   FILTRO_ANIMAL_PESAVEL,
   GMD_MAX_PLAUSIVEL,
@@ -241,15 +244,51 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         throw error;
       }
       setLots(data || []);
+      cacheSet(`pesagem-lotes:${activeTenantId}:${isGlobalMode ? 'global' : activeFarm?.id}`, data || []);
     } catch (err) {
       console.error('Error fetching lots for batch modal:', err);
+      // Sem sinal: usa a última lista de lotes salva neste aparelho.
+      const salvo = await cacheGet<any[]>(
+        `pesagem-lotes:${activeTenantId}:${isGlobalMode ? 'global' : activeFarm?.id}`
+      );
+      if (salvo) {
+        setLots(salvo.data);
+      }
     } finally {
       setLoadingLots(false);
     }
   };
 
+  /** Chave do cache da lista de pesagem (por tenant, fazenda e lote). */
+  const chaveCacheAnimais = (loteId: string) =>
+    `pesagem-animais:${activeTenantId}:${isGlobalMode ? 'global' : activeFarm?.id}:${loteId || 'todos'}`;
+
+  /** Invalida respostas atrasadas: só a última busca (ou o cache) pode preencher a grade. */
+  const animalsSeqRef = useRef(0);
+
+  const carregarAnimaisDoCache = async (loteId: string, motivo: string): Promise<boolean> => {
+    const salvo = await cacheGet<WeightRow[]>(chaveCacheAnimais(loteId));
+    if (!salvo || salvo.data.length === 0) {
+      return false;
+    }
+    setRows(salvo.data);
+    toast(
+      `📵 ${motivo}: usando a lista salva em ${fmtSalvoEm(salvo.savedAt)}. Os "pesos anteriores" podem estar desatualizados; o que você digitar é enviado quando houver sinal.`,
+      { duration: 9000 }
+    );
+    return true;
+  };
+
   const fetchAnimals = async (loteId: string) => {
+    const seq = ++animalsSeqRef.current;
     setLoadingAnimals(true);
+    // Sinal ruim "trava" em vez de falhar: após 25 s segue com a lista salva no aparelho.
+    const timer = window.setTimeout(() => {
+      if (seq === animalsSeqRef.current) {
+        animalsSeqRef.current++;
+        carregarAnimaisDoCache(loteId, 'Conexão lenta').finally(() => setLoadingAnimals(false));
+      }
+    }, 25000);
     try {
       // Paginado: o Supabase corta SELECT em 1.000 linhas (rebanhos maiores perdiam
       // animais e "peso anterior"). Só animais ainda pesáveis (status em MAIÚSCULAS).
@@ -378,15 +417,26 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         });
 
         initialRows.sort((a, b) => a.brinco.localeCompare(b.brinco, undefined, { numeric: true }));
-        setRows(initialRows);
-      } else {
+        if (seq === animalsSeqRef.current) {
+          setRows(initialRows);
+          cacheSet(chaveCacheAnimais(loteId), initialRows);
+        }
+      } else if (seq === animalsSeqRef.current) {
         setRows([]);
       }
     } catch (err: any) {
       console.error('Error fetching animals in batch:', err);
-      toast.error(`Não foi possível carregar os animais: ${err?.message || 'erro desconhecido'}`);
+      if (seq === animalsSeqRef.current) {
+        const usouCache = await carregarAnimaisDoCache(loteId, 'Sem conexão com o servidor');
+        if (!usouCache) {
+          toast.error(`Não foi possível carregar os animais: ${err?.message || 'erro desconhecido'}`);
+        }
+      }
     } finally {
-      setLoadingAnimals(false);
+      window.clearTimeout(timer);
+      if (seq === animalsSeqRef.current) {
+        setLoadingAnimals(false);
+      }
     }
   };
 
@@ -720,20 +770,28 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     let toInsert = rowsToInsert;
     try {
       const jaPesados = new Set<string>();
-      await Promise.all(
-        chunk(
-          toInsert.map((r) => r.animal_id),
-          200
-        ).map(async (ids) => {
-          const { data } = await supabase
-            .from('pesagens')
-            .select('animal_id')
-            .eq('tenant_id', activeTenantId)
-            .eq('data_pesagem', defaultDate)
-            .in('animal_id', ids);
-          (data || []).forEach((d: any) => jaPesados.add(d.animal_id));
-        })
-      );
+      // Sem conexão a checagem é pulada (o servidor/fila reconcilia depois); com sinal ruim ela
+      // não pode travar o curral: 4 s e segue.
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        await withTimeout(
+          Promise.all(
+            chunk(
+              toInsert.map((r) => r.animal_id),
+              200
+            ).map(async (ids) => {
+              const { data } = await supabase
+                .from('pesagens')
+                .select('animal_id')
+                .eq('tenant_id', activeTenantId)
+                .eq('data_pesagem', defaultDate)
+                .is('deleted_at', null)
+                .in('animal_id', ids);
+              (data || []).forEach((d: any) => jaPesados.add(d.animal_id));
+            })
+          ),
+          4000
+        );
+      }
       const duplicados = toInsert.filter((r) => jaPesados.has(r.animal_id));
       if (duplicados.length > 0) {
         const dataTxt = parseLocalDate(defaultDate)?.toLocaleDateString('pt-BR') ?? defaultDate;
@@ -791,13 +849,19 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         observacao: defaultObservation || null,
       }));
 
-      const { error: insertErr } = await supabase.from('pesagens').insert(payloads);
-
-      if (insertErr) {
-        throw insertErr;
+      // Sem sinal (ou envio travado) a pesagem fica guardada neste aparelho e vai sozinha quando a
+      // conexão voltar; se o servidor RECUSAR, cai no catch abaixo com o motivo.
+      const destino = await salvarPesagens(payloads as PesagemRow[], {
+        brincos: Object.fromEntries(toInsert.map((r) => [r.animal_id, r.brinco])),
+      });
+      if (destino === 'queued') {
+        toast(
+          `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
+          { duration: 9000 }
+        );
+      } else {
+        toast.success(`${payloads.length} pesagem(ns) registrada(s).`);
       }
-
-      toast.success(`${payloads.length} pesagem(ns) registrada(s).`);
       onSaveSuccess();
       onClose();
     } catch (err: any) {

@@ -8,6 +8,7 @@ import { TenantProvider } from './contexts/TenantContext';
 import { ThemeProvider, useTheme } from './contexts/ThemeContext';
 import { CepeaProvider } from './contexts/CepeaContext';
 import { OfflineSyncProvider } from './contexts/OfflineSyncContext';
+import { OfflineJobsProvider } from './contexts/OfflineJobsContext';
 import { ConfirmProvider } from './contexts/ConfirmContext';
 import { SystemSettingsProvider } from './contexts/SystemSettingsContext';
 import { ScaleProvider } from './contexts/ScaleContext';
@@ -213,6 +214,7 @@ export function App() {
     <ThemeProvider>
       <OfflineSyncProvider>
         <AuthProvider>
+          <OfflineJobsProvider>
           <TenantProvider>
             <CepeaProvider>
               <ConfirmProvider>
@@ -253,6 +255,7 @@ export function App() {
               </ConfirmProvider>
             </CepeaProvider>
           </TenantProvider>
+          </OfflineJobsProvider>
         </AuthProvider>
       </OfflineSyncProvider>
     </ThemeProvider>

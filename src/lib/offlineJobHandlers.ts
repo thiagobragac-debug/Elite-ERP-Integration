@@ -1,0 +1,301 @@
+/**
+ * Executores da fila offline (ver `offlineJobs.ts`) e os pontos de entrada usados pelas telas.
+ *
+ * Cada executor é IDEMPOTENTE por reconciliação: antes de reenviar um trabalho que pode ter
+ * saído do aparelho, confere no banco o que já está lá.
+ */
+import { supabase } from './supabase';
+import { chunk } from '../utils/supabasePaging';
+import {
+  buildJob,
+  classifyError,
+  JobRejectedError,
+  submitOrQueue,
+  withTimeout,
+  type JobHandler,
+  type JobHandlers,
+  type JobOutcome,
+  type OfflineJob,
+} from './offlineJobs';
+
+const TIMEOUT_ENVIO_MS = 20_000;
+const TIMEOUT_LEITURA_MS = 10_000;
+/** Folga de relógio entre o aparelho e o servidor ao procurar o que "este trabalho" gravou. */
+const FOLGA_RELOGIO_MS = 10 * 60_000;
+
+type ResultadoSupabase = { error: { message?: string; code?: string } | null; status?: number };
+
+/** Converte o retorno de uma chamada Supabase em resultado de fila quando NÃO deu certo. */
+function falhaDe(res: ResultadoSupabase, sentMesmoSemResposta = true): JobOutcome | null {
+  if (!res.error) {
+    return null;
+  }
+  const cls = classifyError(res.error, res.status);
+  if (cls === 'network') {
+    return { type: 'retry', reason: 'Sem conexão com o servidor', sent: sentMesmoSemResposta };
+  }
+  if (cls === 'auth') {
+    return { type: 'retry', reason: 'Sessão expirada: entre novamente para enviar', sent: false };
+  }
+  return { type: 'rejected', message: res.error.message || 'O servidor recusou o registro.' };
+}
+
+const msgErro = (e: unknown) => String((e as Error)?.message ?? e);
+
+// ─── Pesagens ────────────────────────────────────────────────────────────────
+
+export interface PesagemRow {
+  tenant_id: string;
+  fazenda_id: string | null;
+  animal_id: string;
+  peso: number;
+  data_pesagem: string;
+  observacao?: string | null;
+  [k: string]: unknown;
+}
+
+export interface PesagensPayload {
+  rows: PesagemRow[];
+  /** animal_id → brinco, só para mensagens legíveis. */
+  brincos?: Record<string, string>;
+}
+
+const inserirPesagens = async (rows: PesagemRow[]): Promise<ResultadoSupabase> =>
+  (await withTimeout(
+    supabase.from('pesagens').insert(rows) as unknown as PromiseLike<ResultadoSupabase>,
+    TIMEOUT_ENVIO_MS
+  )) as ResultadoSupabase;
+
+/**
+ * Insere as pesagens. Se o índice único (animal+data) recusar, confere o que já existe:
+ * mesmo peso = a tentativa anterior chegou ao servidor (conta como feito); peso diferente =
+ * outra pesagem real naquele dia (NUNCA sobrescreve nem finge que gravou: recusa com o motivo).
+ */
+export const executarPesagens: JobHandler = async (job) => {
+  const { rows, brincos = {} } = job.payload as PesagensPayload;
+  let res: ResultadoSupabase;
+  try {
+    res = await inserirPesagens(rows);
+  } catch (e) {
+    return { type: 'retry', reason: msgErro(e), sent: true };
+  }
+  if (!res.error) {
+    return { type: 'done' };
+  }
+  if (res.error.code !== '23505' && !/duplicate key|ux_pesagens/i.test(res.error.message || '')) {
+    return falhaDe(res) as JobOutcome;
+  }
+
+  // Duplicidade: reconciliar por data.
+  try {
+    const porData = new Map<string, PesagemRow[]>();
+    rows.forEach((r) => porData.set(r.data_pesagem, [...(porData.get(r.data_pesagem) ?? []), r]));
+    const faltam: PesagemRow[] = [];
+    const conflitos: string[] = [];
+    for (const [data, grupo] of porData) {
+      const existentes = new Map<string, number>();
+      for (const ids of chunk(
+        grupo.map((r) => r.animal_id),
+        200
+      )) {
+        // eslint-disable-next-line no-await-in-loop
+        const { data: ex, error } = await withTimeout(
+          supabase
+            .from('pesagens')
+            .select('animal_id, peso')
+            .eq('tenant_id', grupo[0].tenant_id)
+            .eq('data_pesagem', data)
+            .is('deleted_at', null)
+            .in('animal_id', ids) as unknown as PromiseLike<{
+            data: { animal_id: string; peso: number }[] | null;
+            error: { message?: string; code?: string } | null;
+          }>,
+          TIMEOUT_LEITURA_MS
+        );
+        if (error) {
+          return falhaDe({ error }) ?? { type: 'retry', reason: error.message ?? 'erro', sent: true };
+        }
+        (ex ?? []).forEach((x) => existentes.set(x.animal_id, Number(x.peso)));
+      }
+      for (const r of grupo) {
+        const ja = existentes.get(r.animal_id);
+        if (ja === undefined) {
+          faltam.push(r);
+        } else if (Math.abs(ja - r.peso) > 0.01) {
+          const nome = brincos[r.animal_id] ? `#${brincos[r.animal_id]}` : r.animal_id.slice(0, 8);
+          conflitos.push(
+            `${nome} (já havia ${ja} kg em ${data}; guardado: ${r.peso} kg)`
+          );
+        }
+      }
+    }
+    if (faltam.length > 0) {
+      const r2 = await inserirPesagens(faltam);
+      const f = falhaDe(r2);
+      if (f) {
+        return f;
+      }
+    }
+    if (conflitos.length > 0) {
+      return {
+        type: 'rejected',
+        message: `Já existe outra pesagem na mesma data: ${conflitos.slice(0, 5).join('; ')}${conflitos.length > 5 ? '…' : ''}. As demais foram gravadas.`,
+      };
+    }
+    return { type: 'done' };
+  } catch (e) {
+    return { type: 'retry', reason: msgErro(e), sent: true };
+  }
+};
+
+// ─── Manejo sanitário ────────────────────────────────────────────────────────
+
+export interface HealthItem {
+  animal_id: string;
+  titulo: string;
+  data_manejo: string;
+  produto_id?: string | null;
+  [k: string]: unknown;
+}
+
+export interface HealthPayload {
+  itens: HealthItem[];
+  tenantId: string;
+  fazendaId: string;
+}
+
+/**
+ * Registra o manejo pela mesma RPC da tela de Sanidade (baixa estoque, custo, carência).
+ * A RPC NÃO é idempotente: se o envio anterior pode ter chegado ao servidor (`sentOnce`),
+ * primeiro procura o que "este trabalho" já gravou (mesmo animal+data+título+produto, criado
+ * depois do trabalho) e reenvia só o que falta — assim o estoque não é baixado duas vezes.
+ */
+export const executarManejoSanitario: JobHandler = async (job) => {
+  const payload = job.payload as HealthPayload;
+  let itens = payload.itens;
+
+  try {
+    if (job.sentOnce) {
+      const desde = new Date(new Date(job.createdAt).getTime() - FOLGA_RELOGIO_MS).toISOString();
+      const gravados = new Set<string>();
+      for (const ids of chunk(
+        itens.map((i) => i.animal_id),
+        200
+      )) {
+        // eslint-disable-next-line no-await-in-loop
+        const { data, error } = await withTimeout(
+          supabase
+            .from('sanidade')
+            .select('animal_id, titulo, data_manejo, produto_id')
+            .eq('tenant_id', payload.tenantId)
+            .is('deleted_at', null)
+            .gte('created_at', desde)
+            .in('animal_id', ids) as unknown as PromiseLike<{
+            data:
+              | { animal_id: string; titulo: string; data_manejo: string; produto_id: string | null }[]
+              | null;
+            error: { message?: string; code?: string } | null;
+          }>,
+          TIMEOUT_LEITURA_MS
+        );
+        if (error) {
+          return falhaDe({ error }) ?? { type: 'retry', reason: error.message ?? 'erro', sent: true };
+        }
+        (data ?? []).forEach((s) =>
+          gravados.add(`${s.animal_id}|${s.titulo}|${String(s.data_manejo).slice(0, 10)}|${s.produto_id ?? ''}`)
+        );
+      }
+      itens = itens.filter(
+        (i) =>
+          !gravados.has(`${i.animal_id}|${i.titulo}|${String(i.data_manejo).slice(0, 10)}|${i.produto_id ?? ''}`)
+      );
+      if (itens.length === 0) {
+        return { type: 'done' };
+      }
+    }
+
+    const res = (await withTimeout(
+      supabase.rpc('register_health_event', {
+        p_payload: itens,
+        p_tenant_id: payload.tenantId,
+        p_fazenda_id: payload.fazendaId,
+      }) as unknown as PromiseLike<ResultadoSupabase>,
+      TIMEOUT_ENVIO_MS
+    )) as ResultadoSupabase;
+    return falhaDe(res) ?? { type: 'done' };
+  } catch (e) {
+    return { type: 'retry', reason: msgErro(e), sent: true };
+  }
+};
+
+export const jobHandlers: JobHandlers = {
+  pesagens_insert: executarPesagens,
+  health_event: executarManejoSanitario,
+};
+
+// ─── Pontos de entrada para as telas ─────────────────────────────────────────
+
+/** Id do usuário logado, mesmo sem rede (a sessão fica no armazenamento local). */
+export async function usuarioAtualId(): Promise<string | null> {
+  try {
+    const { data } = await withTimeout(supabase.auth.getSession(), 4000);
+    if (data.session?.user?.id) {
+      return data.session.user.id;
+    }
+  } catch {
+    /* sem rede para renovar o token: cai no armazenamento local */
+  }
+  try {
+    const chave = Object.keys(localStorage).find((k) => /^sb-.*-auth-token$/.test(k));
+    const bruto = chave ? JSON.parse(localStorage.getItem(chave) || 'null') : null;
+    return bruto?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function enviar(job: OfflineJob): Promise<'saved' | 'queued'> {
+  return submitOrQueue(job, { handlers: jobHandlers });
+}
+
+/**
+ * Grava pesagens (ou guarda no aparelho se não der). Lança `JobRejectedError` com a mensagem
+ * do servidor quando ele recusa (a tela mostra e o usuário corrige).
+ */
+export async function salvarPesagens(
+  rows: PesagemRow[],
+  opts: { brincos?: Record<string, string>; label?: string } = {}
+): Promise<'saved' | 'queued'> {
+  const userId = await usuarioAtualId();
+  if (!userId) {
+    throw new JobRejectedError('Sessão expirada. Entre novamente para registrar as pesagens.');
+  }
+  const datas = [...new Set(rows.map((r) => r.data_pesagem))];
+  const job = buildJob<PesagensPayload>('pesagens_insert', {
+    userId,
+    tenantId: rows[0].tenant_id,
+    label:
+      opts.label ??
+      `${rows.length} pesagem(ns) · ${datas.map((d) => d.split('-').reverse().join('/')).join(', ')}`,
+    payload: { rows, brincos: opts.brincos },
+  });
+  return enviar(job);
+}
+
+/** Registra manejo sanitário (uma chamada por fazenda), ou guarda no aparelho. */
+export async function salvarManejoSanitario(
+  itens: HealthItem[],
+  ctx: { tenantId: string; fazendaId: string; label?: string }
+): Promise<'saved' | 'queued'> {
+  const userId = await usuarioAtualId();
+  if (!userId) {
+    throw new JobRejectedError('Sessão expirada. Entre novamente para registrar o manejo.');
+  }
+  const job = buildJob<HealthPayload>('health_event', {
+    userId,
+    tenantId: ctx.tenantId,
+    label: ctx.label ?? `Manejo sanitário · ${itens[0]?.titulo ?? ''} · ${itens.length} animal(is)`,
+    payload: { itens, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId },
+  });
+  return enviar(job);
+}

@@ -15,6 +15,13 @@ import { supabase } from '../../../lib/supabase';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
 import { STATUS_SEM_PESAGEM } from '../../../utils/zootecnia';
+import toast from 'react-hot-toast';
+import {
+  salvarManejoSanitario,
+  salvarPesagens,
+  type HealthItem,
+  type PesagemRow,
+} from '../../../lib/offlineJobHandlers';
 /** Faixa aceita pelo banco (chk_pesagens_peso_faixa). */
 const PESO_MIN_KG = 5;
 const PESO_MAX_KG = 1500;
@@ -210,9 +217,15 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         fazenda_id: insertPayload.fazenda_id || (anim as any).fazenda_id || null,
       }));
 
-      const { error } = await supabase.from('pesagens').insert(payloads);
-      if (error) {
-        throw error;
+      // Sem sinal a pesagem fica guardada neste aparelho e é enviada quando a conexão voltar.
+      const destino = await salvarPesagens(payloads as unknown as PesagemRow[], {
+        brincos: Object.fromEntries(aGravar.map((a) => [a.id, String(a.brinco ?? '')])),
+      });
+      if (destino === 'queued') {
+        toast(
+          `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
+          { duration: 9000 }
+        );
       }
 
       onSuccess();
@@ -273,15 +286,22 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         porFazenda.set(fazendaId, [...(porFazenda.get(fazendaId) || []), itemPayload]);
       }
 
+      let guardados = 0;
       for (const [fazendaId, itens] of porFazenda) {
-        const { error } = await supabase.rpc('register_health_event', {
-          p_payload: itens,
-          p_tenant_id: activeTenantId,
-          p_fazenda_id: fazendaId,
+        // eslint-disable-next-line no-await-in-loop
+        const destino = await salvarManejoSanitario(itens as HealthItem[], {
+          tenantId: activeTenantId,
+          fazendaId,
         });
-        if (error) {
-          throw error;
+        if (destino === 'queued') {
+          guardados += itens.length;
         }
+      }
+      if (guardados > 0) {
+        toast(
+          `📵 Sem conexão: manejo de ${guardados} animal(is) guardado neste aparelho. Será enviado automaticamente quando o sinal voltar (o estoque só baixa no envio).`,
+          { duration: 9000 }
+        );
       }
 
       onSuccess();
