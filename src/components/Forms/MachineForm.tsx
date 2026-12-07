@@ -60,30 +60,38 @@ const getMachineSchema = (unidadeMedida: string) => {
     modelo: z.string().min(1, 'O Modelo é obrigatório.'),
     categoria: z.string().min(1, 'A Categoria é obrigatória.'),
     unidade_id: z.string().min(1, 'O Centro de Custo é obrigatório.'),
-    ano_fabricacao: z.coerce.number()
+    ano_fabricacao: z.coerce
+      .number()
       .min(1950, 'Ano de fabricação irreal.')
       .max(currentYear + 1, 'Ano de fabricação não pode ser maior que o próximo ano.')
       .optional()
       .or(z.literal('')),
-    ano_modelo: z.coerce.number()
+    ano_modelo: z.coerce
+      .number()
       .min(1950, 'Ano do modelo irreal.')
       .max(currentYear + 2, 'Ano do modelo inválido.')
       .optional()
       .or(z.literal('')),
-    horimetro_inicial: unidadeMedida === 'horas'
-      ? z.coerce.number().min(0, 'O horímetro inicial não pode ser negativo.')
-      : z.any().optional(),
-    quilometragem_inicial: unidadeMedida === 'km'
-      ? z.coerce.number().min(0, 'A quilometragem inicial não pode ser negativa.')
-      : z.any().optional(),
-    placa: unidadeMedida === 'km' 
-      ? z.string().min(7, 'Placa é obrigatória para veículos de rua.')
-      : z.string().optional(),
-    chassi: unidadeMedida === 'horas'
-      ? z.string().min(3, 'Chassi/Série é altamente recomendado para maquinário (mín 3 caracteres).')
-      : z.string().optional(),
+    horimetro_inicial:
+      unidadeMedida === 'horas'
+        ? z.coerce.number().min(0, 'O horímetro inicial não pode ser negativo.')
+        : z.any().optional(),
+    quilometragem_inicial:
+      unidadeMedida === 'km'
+        ? z.coerce.number().min(0, 'A quilometragem inicial não pode ser negativa.')
+        : z.any().optional(),
+    placa:
+      unidadeMedida === 'km'
+        ? z.string().min(7, 'Placa é obrigatória para veículos de rua.')
+        : z.string().optional(),
+    chassi:
+      unidadeMedida === 'horas'
+        ? z
+            .string()
+            .min(3, 'Chassi/Série é altamente recomendado para maquinário (mín 3 caracteres).')
+        : z.string().optional(),
     status: z.enum(['active', 'maintenance', 'broken', 'inactive', 'reforming']),
-    propriedade: z.string().min(1, 'A Propriedade é obrigatória.')
+    propriedade: z.string().min(1, 'A Propriedade é obrigatória.'),
   });
 };
 
@@ -131,6 +139,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     propriedade: 'Próprio',
     telemetry_id: '',
     telemetry_provider: 'Nenhum',
+    unidade_id: '',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -143,18 +152,13 @@ export const MachineForm: React.FC<MachineFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
   const [farms, setFarms] = useState<any[]>([]);
-  const [marcasOptions, setMarcasOptions] = useState<{value: string, label: string}[]>([]);
-  const [modelosOptions, setModelosOptions] = useState<{value: string, label: string}[]>([]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    if (activeTenantId) {
-      fetchCategories();
-    }
-  }, [isOpen, activeTenantId, actionId]);
+  const [marcasOptions, setMarcasOptions] = useState<{ value: string; label: string }[]>([]);
+  const [modelosOptions, setModelosOptions] = useState<{ value: string; label: string }[]>([]);
 
   const fetchCategories = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     const [catRes, farmsRes, machinesRes] = await Promise.all([
       supabase
         .from('categorias_sistema')
@@ -168,21 +172,37 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         .select('id, nome')
         .eq('tenant_id', activeTenantId)
         .order('nome'),
-      supabase
-        .from('maquinas')
-        .select('marca, modelo')
-        .eq('tenant_id', activeTenantId),
+      supabase.from('maquinas').select('marca, modelo').eq('tenant_id', activeTenantId),
     ]);
-    if (catRes.data) setCategories(catRes.data);
-    if (farmsRes.data) setFarms(farmsRes.data);
-    
+    if (catRes.data) {
+      setCategories(catRes.data);
+    }
+    if (farmsRes.data) {
+      setFarms(farmsRes.data);
+    }
+
     if (machinesRes.data) {
-      const uniqueMarcas = Array.from(new Set(machinesRes.data.map(m => m.marca).filter(Boolean)));
-      const uniqueModelos = Array.from(new Set(machinesRes.data.map(m => m.modelo).filter(Boolean)));
-      setMarcasOptions(uniqueMarcas.map(m => ({ value: m as string, label: m as string })));
-      setModelosOptions(uniqueModelos.map(m => ({ value: m as string, label: m as string })));
+      const uniqueMarcas = Array.from(
+        new Set(machinesRes.data.map((m) => m.marca).filter(Boolean))
+      );
+      const uniqueModelos = Array.from(
+        new Set(machinesRes.data.map((m) => m.modelo).filter(Boolean))
+      );
+      setMarcasOptions(uniqueMarcas.map((m) => ({ value: m as string, label: m as string })));
+      setModelosOptions(uniqueModelos.map((m) => ({ value: m as string, label: m as string })));
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    if (activeTenantId) {
+      queueMicrotask(() => {
+        fetchCategories();
+      });
+    }
+  }, [isOpen, activeTenantId, actionId]);
 
   const handleCategoriaChange = async (val: string) => {
     setFormData({ ...formData, categoria: val });
@@ -204,8 +224,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
   };
 
   useEffect(() => {
-    if (!isOpen) return;
-    
+    if (!isOpen) {
+      return;
+    }
+
     if (initialData) {
       setFormData({
         nome: initialData.nome || '',
@@ -228,6 +250,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         intervalo_revisao: initialData.intervalo_revisao?.toString() || '250',
         consumo_estimado: initialData.consumo_estimado?.toString() || '',
         data_proxima_revisao: initialData.data_proxima_revisao || '',
+        observacoes: initialData.observacoes || '',
         unidade_medida: initialData.unidade_medida || 'horas',
         unidade_id: initialData.unidade_id || '',
         propriedade: initialData.propriedade || 'Próprio',
@@ -239,7 +262,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     const schema = getMachineSchema(formData.unidade_medida);
     const parsed = schema.safeParse(formData);
 
@@ -248,7 +271,9 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       if (issues && issues.length > 0) {
         toast.error(
           <div>
-            <strong style={{ display: 'block', marginBottom: '4px' }}>Verifique os campos obrigatórios:</strong>
+            <strong style={{ display: 'block', marginBottom: '4px' }}>
+              Verifique os campos obrigatórios:
+            </strong>
             <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '13px', lineHeight: '1.4' }}>
               {issues.map((err: any, idx: number) => (
                 <li key={idx}>{err.message}</li>
@@ -273,7 +298,9 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         consumo_estimado: formData.consumo_estimado ? Number(formData.consumo_estimado) : null,
         intervalo_revisao: formData.intervalo_revisao ? Number(formData.intervalo_revisao) : null,
         horimetro_inicial: formData.horimetro_inicial ? Number(formData.horimetro_inicial) : 0,
-        quilometragem_inicial: formData.quilometragem_inicial ? Number(formData.quilometragem_inicial) : 0,
+        quilometragem_inicial: formData.quilometragem_inicial
+          ? Number(formData.quilometragem_inicial)
+          : 0,
         potencia: formData.potencia ? Number(formData.potencia) : null,
       };
       await onSubmit(sanitizedData);
@@ -285,11 +312,16 @@ export const MachineForm: React.FC<MachineFormProps> = ({
 
   const sectionProgress = useMemo(() => {
     return {
-      s1: !!(formData.nome.trim() && formData.marca.trim() && formData.modelo.trim() && formData.categoria),
+      s1: !!(
+        formData.nome.trim() &&
+        formData.marca.trim() &&
+        formData.modelo.trim() &&
+        formData.categoria
+      ),
       s2: !!(formData.unidade_id && formData.combustivel),
       s3: !!(formData.valor_compra || formData.intervalo_revisao || formData.data_proxima_revisao),
       s4: !!(formData.telemetry_id || formData.telemetry_provider !== 'Nenhum'),
-      s5: !!(formData.observacoes)
+      s5: !!formData.observacoes,
     };
   }, [formData]);
 
@@ -300,7 +332,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       size="large"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Máquina' : 'Nova Máquina / Veículo'}
       subtitle="Cadastre um novo ativo na sua frota."
@@ -313,10 +348,23 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           1 — IDENTIFICAÇÃO PRINCIPAL
       ══════════════════════════════════════════════════════════════════ */}
       <section className="tauze-form-section">
-        <SectionBadge step="PASSO 01" label="Identificação Principal" complete={sectionProgress.s1} />
-        
+        <SectionBadge
+          step="PASSO 01"
+          label="Identificação Principal"
+          complete={sectionProgress.s1}
+        />
+
         {/* Linha 1 */}
-        <div className="tauze-input-grid" style={{ display: 'grid', gridTemplateColumns: '1.2fr 2fr 1.2fr', gap: '16px', alignItems: 'flex-end', marginBottom: '16px' }}>
+        <div
+          className="tauze-input-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1.2fr 2fr 1.2fr',
+            gap: '16px',
+            alignItems: 'flex-end',
+            marginBottom: '16px',
+          }}
+        >
           <div className="tauze-field-group">
             <label className="tauze-label">
               <FileText size={14} /> Patrimônio / Frota
@@ -362,7 +410,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         </div>
 
         {/* Linha 2 */}
-        <div className="tauze-input-grid grid-col-3" style={{ alignItems: 'flex-end', marginBottom: '16px' }}>
+        <div
+          className="tauze-input-grid grid-col-3"
+          style={{ alignItems: 'flex-end', marginBottom: '16px' }}
+        >
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Tag size={14} /> Marca {reqIndicator}
@@ -387,7 +438,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               placeholder="Selecionar ou digitar..."
             />
           </div>
-          <div className="tauze-field-group" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+          <div
+            className="tauze-field-group"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}
+          >
             <div>
               <label className="tauze-label" style={{ fontSize: '11px', whiteSpace: 'nowrap' }}>
                 <Calendar size={12} /> Ano Fab.
@@ -416,9 +470,15 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         </div>
 
         {/* Linha 3 (Condicional de Placa vs Chassi) */}
-        <div className="tauze-input-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '16px' }}>
+        <div
+          className="tauze-input-grid"
+          style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: '16px' }}
+        >
           <div className="tauze-field-group">
-            <label className="tauze-label" style={{ fontWeight: formData.unidade_medida === 'km' ? 800 : 600 }}>
+            <label
+              className="tauze-label"
+              style={{ fontWeight: formData.unidade_medida === 'km' ? 800 : 600 }}
+            >
               <Hash size={14} /> Placa / Registro {formData.unidade_medida === 'km' && reqIndicator}
             </label>
             <input
@@ -430,15 +490,19 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               onChange={(e) => {
                 let val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
                 if (val.length > 3) {
-                  val = val.substring(0, 3) + '-' + val.substring(3, 7);
+                  val = `${val.substring(0, 3)}-${val.substring(3, 7)}`;
                 }
                 setFormData({ ...formData, placa: val });
               }}
             />
           </div>
           <div className="tauze-field-group">
-            <label className="tauze-label" style={{ fontWeight: formData.unidade_medida === 'horas' ? 800 : 600 }}>
-              <Hash size={14} /> Chassi / Série {formData.unidade_medida === 'horas' && reqIndicator}
+            <label
+              className="tauze-label"
+              style={{ fontWeight: formData.unidade_medida === 'horas' ? 800 : 600 }}
+            >
+              <Hash size={14} /> Chassi / Série{' '}
+              {formData.unidade_medida === 'horas' && reqIndicator}
             </label>
             <input
               className="tauze-input"
@@ -456,9 +520,17 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       ══════════════════════════════════════════════════════════════════ */}
       <section className="tauze-form-section">
         <SectionBadge step="PASSO 02" label="Operação e Controle" complete={sectionProgress.s2} />
-        
+
         {/* Linha 1 */}
-        <div className="tauze-input-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '16px' }}>
+        <div
+          className="tauze-input-grid"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, 1fr)',
+            gap: '16px',
+            marginBottom: '16px',
+          }}
+        >
           <div className="tauze-field-group">
             <label className="tauze-label">
               <MapPin size={14} /> Centro de Custo (Fazenda)
@@ -525,14 +597,14 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             </label>
             <div
               className="tauze-form-radio-group"
-              style={{ 
-                gridTemplateColumns: 'repeat(2, 1fr)', 
-                height: '42px', 
-                padding: '4px', 
+              style={{
+                gridTemplateColumns: 'repeat(2, 1fr)',
+                height: '42px',
+                padding: '4px',
                 background: 'var(--bg-card-hover, #f8fafc)',
                 border: '1px solid var(--border-color, #e2e8f0)',
                 borderRadius: '8px',
-                marginTop: '0'
+                marginTop: '0',
               }}
             >
               {['horas', 'km'].map((t) => (
@@ -540,8 +612,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                   key={t}
                   className={`tauze-form-radio-item ${formData.unidade_medida === t ? 'active' : ''}`}
                   onClick={() => setFormData({ ...formData, unidade_medida: t })}
-                  style={{ 
-                    height: '100%', 
+                  style={{
+                    height: '100%',
                     padding: '0',
                     display: 'flex',
                     alignItems: 'center',
@@ -551,11 +623,20 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                     boxShadow: formData.unidade_medida === t ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                     borderRadius: '6px',
                     cursor: 'pointer',
-                    color: formData.unidade_medida === t ? 'var(--text-primary, #0f172a)' : 'var(--text-muted, #64748b)',
-                    transition: 'all 0.2s ease'
+                    color:
+                      formData.unidade_medida === t
+                        ? 'var(--text-primary, #0f172a)'
+                        : 'var(--text-muted, #64748b)',
+                    transition: 'all 0.2s ease',
                   }}
                 >
-                  <span style={{ textTransform: 'uppercase', fontSize: '12px', fontWeight: formData.unidade_medida === t ? 700 : 500 }}>
+                  <span
+                    style={{
+                      textTransform: 'uppercase',
+                      fontSize: '12px',
+                      fontWeight: formData.unidade_medida === t ? 700 : 500,
+                    }}
+                  >
                     {t === 'horas' ? 'Horímetro' : 'Hodômetro'}
                   </span>
                 </div>
@@ -575,13 +656,33 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                   placeholder="Ex: 500"
                   value={formData.horimetro_inicial}
                   readOnly={!!initialData}
-                  style={{ opacity: initialData ? 0.7 : 1, background: initialData ? '#f8fafc' : undefined, borderColor: !initialData && formData.horimetro_inicial === '0' ? '#eab308' : undefined }}
-                  title={initialData ? 'Bloqueado: Base de cálculo para manutenções não pode ser alterada.' : 'Crucial para o plano de manutenção'}
+                  style={{
+                    opacity: initialData ? 0.7 : 1,
+                    background: initialData ? '#f8fafc' : undefined,
+                    borderColor:
+                      !initialData && formData.horimetro_inicial === '0' ? '#eab308' : undefined,
+                  }}
+                  title={
+                    initialData
+                      ? 'Bloqueado: Base de cálculo para manutenções não pode ser alterada.'
+                      : 'Crucial para o plano de manutenção'
+                  }
                   onChange={(e) =>
                     !initialData && setFormData({ ...formData, horimetro_inicial: e.target.value })
                   }
                 />
-                {!!initialData && <Lock size={14} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />}
+                {!!initialData && (
+                  <Lock
+                    size={14}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: '#94a3b8',
+                    }}
+                  />
+                )}
               </div>
             </div>
           ) : (
@@ -596,13 +697,36 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                   placeholder="Ex: 10000"
                   value={formData.quilometragem_inicial}
                   readOnly={!!initialData}
-                  style={{ opacity: initialData ? 0.7 : 1, background: initialData ? '#f8fafc' : undefined, borderColor: !initialData && formData.quilometragem_inicial === '0' ? '#eab308' : undefined }}
-                  title={initialData ? 'Bloqueado: Base de cálculo para manutenções não pode ser alterada.' : 'Crucial para o plano de manutenção'}
+                  style={{
+                    opacity: initialData ? 0.7 : 1,
+                    background: initialData ? '#f8fafc' : undefined,
+                    borderColor:
+                      !initialData && formData.quilometragem_inicial === '0'
+                        ? '#eab308'
+                        : undefined,
+                  }}
+                  title={
+                    initialData
+                      ? 'Bloqueado: Base de cálculo para manutenções não pode ser alterada.'
+                      : 'Crucial para o plano de manutenção'
+                  }
                   onChange={(e) =>
-                    !initialData && setFormData({ ...formData, quilometragem_inicial: e.target.value })
+                    !initialData &&
+                    setFormData({ ...formData, quilometragem_inicial: e.target.value })
                   }
                 />
-                {!!initialData && <Lock size={14} style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />}
+                {!!initialData && (
+                  <Lock
+                    size={14}
+                    style={{
+                      position: 'absolute',
+                      right: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: '#94a3b8',
+                    }}
+                  />
+                )}
               </div>
             </div>
           )}
@@ -626,7 +750,11 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           3 — INDICADORES E MANUTENÇÃO
       ══════════════════════════════════════════════════════════════════ */}
       <section className="tauze-form-section">
-        <SectionBadge step="PASSO 03" label="Indicadores Financeiros e Manutenção" complete={sectionProgress.s3} />
+        <SectionBadge
+          step="PASSO 03"
+          label="Indicadores Financeiros e Manutenção"
+          complete={sectionProgress.s3}
+        />
         <div className="tauze-input-grid grid-col-3" style={{ marginBottom: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
@@ -694,9 +822,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               className="tauze-input"
               type="date"
               value={formData.data_proxima_revisao}
-              onChange={(e) =>
-                setFormData({ ...formData, data_proxima_revisao: e.target.value })
-              }
+              onChange={(e) => setFormData({ ...formData, data_proxima_revisao: e.target.value })}
             />
           </div>
         </div>
@@ -706,8 +832,12 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           4 — INTEGRAÇÃO & TELEMETRIA
       ══════════════════════════════════════════════════════════════════ */}
       <section className="tauze-form-section">
-        <SectionBadge step="PASSO 04" label="Integração & Telemetria" complete={sectionProgress.s4} />
-        
+        <SectionBadge
+          step="PASSO 04"
+          label="Integração & Telemetria"
+          complete={sectionProgress.s4}
+        />
+
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
             <label className="tauze-label">
@@ -725,7 +855,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               ]}
             />
           </div>
-          
+
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Hash size={14} /> ID do Dispositivo (Tracker ID)
@@ -736,7 +866,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               placeholder="Ex: IMEI ou Serial do rastreador"
               value={formData.telemetry_id}
               disabled={formData.telemetry_provider === 'Nenhum'}
-              style={{ opacity: formData.telemetry_provider === 'Nenhum' ? 0.6 : 1, background: formData.telemetry_provider === 'Nenhum' ? '#f8fafc' : undefined }}
+              style={{
+                opacity: formData.telemetry_provider === 'Nenhum' ? 0.6 : 1,
+                background: formData.telemetry_provider === 'Nenhum' ? '#f8fafc' : undefined,
+              }}
               onChange={(e) => setFormData({ ...formData, telemetry_id: e.target.value })}
             />
           </div>
@@ -748,7 +881,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       ══════════════════════════════════════════════════════════════════ */}
       <section className="tauze-form-section" style={{ marginBottom: 0 }}>
         <SectionBadge step="PASSO 05" label="Status e Observações" complete={sectionProgress.s5} />
-        
+
         {/* HEADER DE STATUS (Business Rule) */}
         <div style={{ marginBottom: '24px' }}>
           <h4

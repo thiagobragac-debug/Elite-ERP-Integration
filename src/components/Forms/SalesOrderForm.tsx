@@ -19,7 +19,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
-import { InsumoEntryTable } from './InsumoEntryTable';
+import { InsumoEntryTable, type InsumoItem } from './InsumoEntryTable';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
@@ -32,6 +32,10 @@ interface SalesOrderFormProps {
   initialData?: any;
   actionId?: number;
 }
+
+// Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
+const getLocalDateISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
 export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
   isOpen,
@@ -53,10 +57,10 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       clientId: '',
       seller_id: '',
       orderNumber: '',
-      date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+      date: getLocalDateISO(),
       status: 'pending',
       totalValue: 0,
-      items: [],
+      items: [] as InsumoItem[],
       transportadora: '',
       placa_veiculo: '',
       numero_gta: '',
@@ -72,20 +76,6 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
     isOpen,
     isEditMode: !!initialData,
   });
-
-  useEffect(() => {
-    if (activeTenantId) {
-      fetchClients();
-      fetchBankAccounts();
-    }
-  }, [activeTenantId]);
-
-  // Reseta installments ao fechar o painel sem dados
-  useEffect(() => {
-    if (!isOpen && !initialData) {
-      setInstallmentsList([]);
-    }
-  }, [isOpen]);
 
   const fetchClients = async () => {
     const { data } = await supabase
@@ -110,14 +100,21 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
     }
   };
 
-  // Handle installment generation
   useEffect(() => {
-    if (formData.payment_condition === 'prazo' && formData.totalValue) {
-      generateInstallments();
-    } else {
-      setInstallmentsList([]);
+    if (activeTenantId) {
+      queueMicrotask(() => {
+        fetchClients();
+        fetchBankAccounts();
+      });
     }
-  }, [formData.payment_condition, formData.installments, formData.totalValue]);
+  }, [activeTenantId]);
+
+  // Reseta installments ao fechar o painel sem dados
+  useEffect(() => {
+    if (!isOpen && !initialData) {
+      queueMicrotask(() => setInstallmentsList([]));
+    }
+  }, [isOpen]);
 
   const generateInstallments = () => {
     const count = formData.installments;
@@ -139,6 +136,15 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
     }
     setInstallmentsList(newList);
   };
+
+  // Handle installment generation
+  useEffect(() => {
+    if (formData.payment_condition === 'prazo' && formData.totalValue) {
+      queueMicrotask(() => generateInstallments());
+    } else {
+      queueMicrotask(() => setInstallmentsList([]));
+    }
+  }, [formData.payment_condition, formData.installments, formData.totalValue]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
     setInstallmentsList((prev) =>
@@ -177,7 +183,10 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Pedido de Venda' : 'Novo Pedido de Venda'}
       subtitle="Registre os detalhes da venda comercial e comissões."

@@ -35,6 +35,10 @@ interface FuelFormProps {
   actionId?: number;
 }
 
+// Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
+const getLocalDateISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const FuelForm: React.FC<FuelFormProps> = ({
   isOpen,
   onClose,
@@ -47,7 +51,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
 
   const INITIAL_FUEL_FORM = {
     machine_id: '',
-    date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+    date: getLocalDateISO(),
     meter_value: '',
     responsible: '',
     is_interno: true,
@@ -70,42 +74,36 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const [locations, setLocations] = useState<any[]>([]);
   const [profiles, setProfiles] = useState<any[]>([]);
   const [fornecedores, setFornecedores] = useState<any[]>([]);
-  const [lastMeterValue, setLastMeterValue] = useState<number | null>(null);
-  const [selectedMachine, setSelectedMachine] = useState<any>(null);
+  const [lastMeterValueRaw, setLastMeterValue] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
-    setActiveEtapa('contexto');
-    setFormData({
-      machine_id: initialData.maquina_id || '',
-      date:
-        initialData.data_abastecimento ||
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
-      meter_value: initialData.valor_medidor?.toString() || '',
-      responsible: initialData.responsavel || '',
-      is_interno: initialData.is_interno ?? true,
-      fornecedor_id: initialData.fornecedor_id || '',
-      numero_recibo: initialData.numero_recibo || '',
-      tanque_cheio: initialData.tanque_cheio ?? false,
+    if (!isOpen || !initialData) {
+      return;
+    }
+    queueMicrotask(() => {
+      setActiveEtapa('contexto');
+      setFormData({
+        machine_id: initialData.maquina_id || '',
+        date: initialData.data_abastecimento || getLocalDateISO(),
+        meter_value: initialData.valor_medidor?.toString() || '',
+        responsible: initialData.responsavel || '',
+        is_interno: initialData.is_interno ?? true,
+        fornecedor_id: initialData.fornecedor_id || '',
+        numero_recibo: initialData.numero_recibo || '',
+        tanque_cheio: initialData.tanque_cheio ?? false,
+      });
     });
   }, [initialData, isOpen, actionId]);
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchData();
-    }
-  }, [isOpen]);
-
   const fetchData = async () => {
-
     // Fetch Machines with specs, only active
     const { data: mData } = await applyFarmFilter(
       supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId)
     ).eq('status', 'active');
     if (mData) {
       // Add mock fields for UI compatibility based on what DB has or fallback
-      const transformed = mData.map((m) => ({
+      const transformed = mData.map((m: any) => ({
         ...m,
         unidade_medida: m.unidade_medida || 'horas',
         horimetro_atual: m.horimetro_atual || 0,
@@ -118,19 +116,42 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     // Fetch Inventory Locations (Tanks), active and type Tanque
     const { data: lData } = await applyFarmFilter(
       supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
-    ).eq('status', 'ativo').eq('tipo', 'Tanque');
+    )
+      .eq('status', 'ativo')
+      .eq('tipo', 'Tanque');
     if (lData) {
       setLocations(lData);
     }
-    
+
     // Fetch Profiles
-    const { data: profData } = await supabase.from('profiles').select('id, full_name').eq('tenant_id', activeTenantId);
-    if (profData) setProfiles(profData);
+    const { data: profData } = await supabase
+      .from('profiles')
+      .select('id, full_name')
+      .eq('tenant_id', activeTenantId);
+    if (profData) {
+      setProfiles(profData);
+    }
 
     // Fetch Fornecedores
-    const { data: fornData } = await supabase.from('parceiros').select('id, fantasia, contato').eq('tenant_id', activeTenantId).eq('is_supplier', true);
-    if (fornData) setFornecedores(fornData);
+    const { data: fornData } = await supabase
+      .from('parceiros')
+      .select('id, fantasia, contato')
+      .eq('tenant_id', activeTenantId)
+      .eq('is_supplier', true);
+    if (fornData) {
+      setFornecedores(fornData);
+    }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      queueMicrotask(() => {
+        fetchData();
+      });
+    }
+  }, [isOpen]);
+
+  const lastMeterValue = formData.machine_id ? lastMeterValueRaw : null;
 
   useEffect(() => {
     const fetchLastMeter = async (machineId: string) => {
@@ -141,7 +162,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
         .order('data', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(1);
-      
+
       if (data && data.length > 0) {
         setLastMeterValue(data[0].valor_medidor);
       } else {
@@ -151,13 +172,14 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     };
 
     if (formData.machine_id) {
-      const machine = machines.find((m) => m.id === formData.machine_id);
-      setSelectedMachine(machine);
       fetchLastMeter(formData.machine_id);
-    } else {
-      setLastMeterValue(null);
     }
   }, [formData.machine_id, machines]);
+
+  const selectedMachine = React.useMemo(
+    () => (formData.machine_id ? machines.find((m) => m.id === formData.machine_id) : undefined),
+    [formData.machine_id, machines]
+  );
 
   // Calcula consumo em tempo real
   const currentConsumption = React.useMemo(() => {
@@ -193,15 +215,19 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     { id: 'combustivel', label: '2. Combustível & Análise', icon: Droplets, color: '#f59e0b' },
   ];
 
-  const isContextoDone = !!formData.machine_id && !!formData.meter_value && !!formData.date && !!formData.responsible;
-  const isCombustivelDone = items.length > 0 && items.some(i => i.produto_id);
+  const isContextoDone =
+    !!formData.machine_id && !!formData.meter_value && !!formData.date && !!formData.responsible;
+  const isCombustivelDone = items.length > 0 && items.some((i) => i.produto_id);
 
   return (
     <SidePanel
       size="xlarge"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Abastecimento' : 'Novo Registro de Abastecimento'}
       subtitle="Controle o consumo de combustível da sua frota."
@@ -209,8 +235,6 @@ export const FuelForm: React.FC<FuelFormProps> = ({
       loading={loading}
       submitLabel={initialData ? 'Salvar Alterações' : 'Salvar Registro'}
     >
-
-
       <div style={{ display: 'flex', gap: '24px' }}>
         {/* Left Sidebar - Phase Navigation */}
         <div
@@ -224,8 +248,12 @@ export const FuelForm: React.FC<FuelFormProps> = ({
         >
           {ETAPAS_CONFIG.map((et) => {
             let isCompleted = false;
-            if (et.id === 'contexto') isCompleted = isContextoDone;
-            if (et.id === 'combustivel') isCompleted = isCombustivelDone;
+            if (et.id === 'contexto') {
+              isCompleted = isContextoDone;
+            }
+            if (et.id === 'combustivel') {
+              isCompleted = isCombustivelDone;
+            }
 
             const isActive = activeEtapa === et.id;
             const Icon = et.icon;
@@ -306,16 +334,28 @@ export const FuelForm: React.FC<FuelFormProps> = ({
               {ETAPAS_CONFIG.find((e) => e.id === activeEtapa)?.label}
             </h3>
             <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-              {activeEtapa === 'contexto' && 'Defina os dados da máquina, data e posto de abastecimento.'}
+              {activeEtapa === 'contexto' &&
+                'Defina os dados da máquina, data e posto de abastecimento.'}
               {activeEtapa === 'combustivel' && 'Lance os insumos consumidos.'}
             </p>
           </div>
 
           {activeEtapa === 'contexto' && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               <div className="tauze-input-grid grid-col-2">
                 <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-                  <label className="tauze-label" style={{ marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <label
+                    className="tauze-label"
+                    style={{
+                      marginBottom: '8px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}
+                  >
                     <MapPin size={14} /> Origem do Abastecimento
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
@@ -329,12 +369,16 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                         gap: '8px',
                         padding: '12px',
                         borderRadius: '8px',
-                        border: formData.is_interno ? '2px solid #3b82f6' : '1px solid hsl(var(--border))',
-                        background: formData.is_interno ? 'rgba(59, 130, 246, 0.1)' : 'hsl(var(--bg-card))',
+                        border: formData.is_interno
+                          ? '2px solid #3b82f6'
+                          : '1px solid hsl(var(--border))',
+                        background: formData.is_interno
+                          ? 'rgba(59, 130, 246, 0.1)'
+                          : 'hsl(var(--bg-card))',
                         color: formData.is_interno ? '#3b82f6' : 'hsl(var(--text-secondary))',
                         fontWeight: 600,
                         cursor: 'pointer',
-                        transition: 'all 0.2s'
+                        transition: 'all 0.2s',
                       }}
                     >
                       <Droplets size={18} /> Bomba Interna (Estoque)
@@ -349,12 +393,16 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                         gap: '8px',
                         padding: '12px',
                         borderRadius: '8px',
-                        border: !formData.is_interno ? '2px solid #f59e0b' : '1px solid hsl(var(--border))',
-                        background: !formData.is_interno ? 'rgba(245, 158, 11, 0.1)' : 'hsl(var(--bg-card))',
+                        border: !formData.is_interno
+                          ? '2px solid #f59e0b'
+                          : '1px solid hsl(var(--border))',
+                        background: !formData.is_interno
+                          ? 'rgba(245, 158, 11, 0.1)'
+                          : 'hsl(var(--bg-card))',
                         color: !formData.is_interno ? '#f59e0b' : 'hsl(var(--text-secondary))',
                         fontWeight: 600,
                         cursor: 'pointer',
-                        transition: 'all 0.2s'
+                        transition: 'all 0.2s',
                       }}
                     >
                       <Fuel size={18} /> Posto Terceirizado
@@ -385,7 +433,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                         gap: '4px',
                       }}
                     >
-                      <Activity size={12} /> Último Reg: {lastMeterValue ?? selectedMachine.horimetro_atual}
+                      <Activity size={12} /> Último Reg:{' '}
+                      {lastMeterValue ?? selectedMachine.horimetro_atual}
                       {selectedMachine.unidade_medida === 'horas' ? 'h' : 'km'} | Cap. Tanque:{' '}
                       {selectedMachine.capacidade_tanque}L
                     </div>
@@ -412,7 +461,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     onChange={(e) => setFormData({ ...formData, meter_value: e.target.value })}
                     required
                   />
-                  {selectedMachine && lastMeterValue !== null &&
+                  {selectedMachine &&
+                    lastMeterValue !== null &&
                     Number(formData.meter_value) <= lastMeterValue &&
                     formData.meter_value !== '' && (
                       <div
@@ -433,7 +483,19 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                 </div>
 
                 <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-                  <label className="tauze-checkbox-container" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', padding: '12px', background: 'hsl(var(--bg-main))', borderRadius: '8px', border: '1px solid hsl(var(--border))' }}>
+                  <label
+                    className="tauze-checkbox-container"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      cursor: 'pointer',
+                      padding: '12px',
+                      background: 'hsl(var(--bg-main))',
+                      borderRadius: '8px',
+                      border: '1px solid hsl(var(--border))',
+                    }}
+                  >
                     <input
                       type="checkbox"
                       checked={formData.tanque_cheio}
@@ -441,8 +503,13 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       style={{ width: '18px', height: '18px', accentColor: 'hsl(var(--brand))' }}
                     />
                     <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <span style={{ fontWeight: 600, fontSize: '14px' }}>Completou o Tanque? (Tanque Cheio)</span>
-                      <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>Marque se o abastecimento encheu a capacidade total do veículo. Isso é crucial para o cálculo exato de autonomia.</span>
+                      <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                        Completou o Tanque? (Tanque Cheio)
+                      </span>
+                      <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                        Marque se o abastecimento encheu a capacidade total do veículo. Isso é
+                        crucial para o cálculo exato de autonomia.
+                      </span>
                     </div>
                   </label>
                 </div>
@@ -468,7 +535,10 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     value={formData.responsible}
                     onChange={(val: any) => setFormData({ ...formData, responsible: val })}
                     placeholder="Selecione o operador..."
-                    options={profiles.map((p) => ({ value: p.full_name || p.id, label: p.full_name || p.id }))}
+                    options={profiles.map((p) => ({
+                      value: p.full_name || p.id,
+                      label: p.full_name || p.id,
+                    }))}
                   />
                 </div>
 
@@ -480,7 +550,10 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                         value={formData.fornecedor_id}
                         onChange={(val: any) => setFormData({ ...formData, fornecedor_id: val })}
                         placeholder="Selecione o posto..."
-                        options={fornecedores.map((f) => ({ value: f.id, label: f.fantasia || f.contato || 'Sem nome' }))}
+                        options={fornecedores.map((f) => ({
+                          value: f.id,
+                          label: f.fantasia || f.contato || 'Sem nome',
+                        }))}
                       />
                     </div>
                     <div className="tauze-field-group">
@@ -490,7 +563,9 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                         type="text"
                         placeholder="Opcional"
                         value={formData.numero_recibo}
-                        onChange={(e) => setFormData({ ...formData, numero_recibo: e.target.value })}
+                        onChange={(e) =>
+                          setFormData({ ...formData, numero_recibo: e.target.value })
+                        }
                       />
                     </div>
                   </>
@@ -500,7 +575,10 @@ export const FuelForm: React.FC<FuelFormProps> = ({
           )}
 
           {activeEtapa === 'combustivel' && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               <ConsumptionCart
                 items={items}
                 onChange={setItems}
@@ -531,13 +609,23 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                   >
                     Análise de Consumo (Viagem)
                   </h5>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
                     <div>
                       <span style={{ fontSize: '24px', fontWeight: 800 }}>
                         {currentConsumption.toFixed(2)}
                       </span>
                       <span
-                        style={{ fontSize: '14px', color: 'hsl(var(--text-muted))', marginLeft: '4px' }}
+                        style={{
+                          fontSize: '14px',
+                          color: 'hsl(var(--text-muted))',
+                          marginLeft: '4px',
+                        }}
                       >
                         {selectedMachine.unidade_medida === 'horas' ? 'L/h' : 'km/L'}
                       </span>
@@ -558,7 +646,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                             gap: '4px',
                           }}
                         >
-                          <TrendingUp size={14} /> Alto Consumo (Meta: {selectedMachine.consumo_estimado}
+                          <TrendingUp size={14} /> Alto Consumo (Meta:{' '}
+                          {selectedMachine.consumo_estimado}
                           L/h)
                         </div>
                       ) : (

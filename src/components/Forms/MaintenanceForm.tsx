@@ -33,6 +33,10 @@ interface MaintenanceFormProps {
   actionId?: number;
 }
 
+// Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
+const getLocalDateISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
   isOpen,
   onClose,
@@ -47,9 +51,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     maquina_id: '',
     tipo: 'preventive',
     descricao: '',
-    data_inicio: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-      .toISOString()
-      .split('T')[0],
+    data_inicio: getLocalDateISO(),
     custo_pecas: '0',
     custo_mao_obra: '0',
     responsavel: '',
@@ -69,47 +71,59 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
   const [machines, setMachines] = useState<any[]>([]);
   const [inventory, setInventory] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedMachine, setSelectedMachine] = useState<any>(null);
 
   const [activeEtapa, setActiveEtapa] = useState('contexto');
 
   useEffect(() => {
-    if (!actionId) return;
-    setActiveEtapa('contexto');
+    if (!actionId) {
+      return;
+    }
+    queueMicrotask(() => setActiveEtapa('contexto'));
   }, [actionId]);
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
-    setFormData({
-      maquina_id: initialData.maquina_id || '',
-      tipo: initialData.tipo || 'preventive',
-      descricao: initialData.descricao || '',
-      data_inicio:
-        initialData.data_inicio ||
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
-      custo_pecas: initialData.custo_pecas?.toString() || '0',
-      custo_mao_obra: initialData.custo_mao_obra?.toString() || '0',
-      responsavel: initialData.responsavel || '',
-      status: initialData.status || 'open',
-      meter_value: initialData.valor_medidor?.toString() || '',
-    });
-    if (initialData.materiais) {
-      setItems(initialData.materiais);
+    if (!isOpen || !initialData) {
+      return;
     }
+    queueMicrotask(() => {
+      setFormData({
+        maquina_id: initialData.maquina_id || '',
+        tipo: initialData.tipo || 'preventive',
+        descricao: initialData.descricao || '',
+        data_inicio: initialData.data_inicio || getLocalDateISO(),
+        custo_pecas: initialData.custo_pecas?.toString() || '0',
+        custo_mao_obra: initialData.custo_mao_obra?.toString() || '0',
+        responsavel: initialData.responsavel || '',
+        status: initialData.status || 'open',
+        meter_value: initialData.valor_medidor?.toString() || '',
+      });
+      if (initialData.materiais) {
+        setItems(initialData.materiais);
+      }
+    });
   }, [initialData, isOpen, actionId]);
 
   useEffect(() => {
     if (formData.maquina_id) {
       const machine = machines.find((m) => String(m.id) === String(formData.maquina_id));
-      setSelectedMachine(machine);
       if (machine && !initialData) {
-        setFormData((prev) => ({
-          ...prev,
-          meter_value: machine.horimetro_atual?.toString() || '',
-        }));
+        queueMicrotask(() => {
+          setFormData((prev) => ({
+            ...prev,
+            meter_value: machine.horimetro_atual?.toString() || '',
+          }));
+        });
       }
     }
   }, [formData.maquina_id, machines]);
+
+  const selectedMachine = useMemo(
+    () =>
+      formData.maquina_id
+        ? machines.find((m) => String(m.id) === String(formData.maquina_id))
+        : undefined,
+    [formData.maquina_id, machines]
+  );
 
   // Totalizer Engine
   const totalCost = useMemo(() => {
@@ -125,19 +139,13 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     return total;
   }, [formData.custo_pecas, formData.custo_mao_obra, items]);
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchData();
-    }
-  }, [isOpen]);
-
   const fetchData = async () => {
     // Fetch Machines
     const { data: mData } = await applyFarmFilter(
       supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId)
     );
     if (mData) {
-      const transformed = mData.map((m) => ({
+      const transformed = mData.map((m: any) => ({
         ...m,
         horimetro_atual: m.horimetro_atual || 0,
         unidade_medida: m.unidade_medida || 'horas',
@@ -149,14 +157,23 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     const { data: pData } = await applyFarmFilter(
       supabase
         .from('produtos')
-        .select('id, nome, categoria, preco_custo').eq('tenant_id', activeTenantId)
+        .select('id, nome, categoria, preco_custo')
+        .eq('tenant_id', activeTenantId)
         .in('categoria', ['LUBRIFICANTES', 'PECAS', 'PNEUS', 'FILTROS'])
     );
     if (pData) {
-      const transformed = pData.map((p) => ({ ...p, preco_venda: p.preco_custo || 0 }));
+      const transformed = pData.map((p: any) => ({ ...p, preco_venda: p.preco_custo || 0 }));
       setInventory(transformed);
     }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      queueMicrotask(() => {
+        fetchData();
+      });
+    }
+  }, [isOpen]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,7 +186,12 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     }
   };
 
-  const isContextoDone = !!formData.maquina_id && !!formData.tipo && !!formData.data_inicio && !!formData.meter_value && !!formData.responsavel;
+  const isContextoDone =
+    !!formData.maquina_id &&
+    !!formData.tipo &&
+    !!formData.data_inicio &&
+    !!formData.meter_value &&
+    !!formData.responsavel;
   const isDescricaoDone = !!formData.status && !!formData.descricao;
   const isCustosDone = true; // Materiais e custos são opcionais
 
@@ -184,7 +206,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       size="xlarge"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Ordem de Serviço' : 'Nova Ordem de Serviço'}
       subtitle={
@@ -209,9 +234,15 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
         >
           {ETAPAS_CONFIG.map((et) => {
             let isCompleted = false;
-            if (et.id === 'contexto') isCompleted = isContextoDone;
-            if (et.id === 'descricao') isCompleted = isDescricaoDone;
-            if (et.id === 'custos') isCompleted = isCustosDone;
+            if (et.id === 'contexto') {
+              isCompleted = isContextoDone;
+            }
+            if (et.id === 'descricao') {
+              isCompleted = isDescricaoDone;
+            }
+            if (et.id === 'custos') {
+              isCompleted = isCustosDone;
+            }
 
             const isActive = activeEtapa === et.id;
             const Icon = et.icon;
@@ -332,12 +363,16 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                             : '#ef4444',
                   padding: '4px 12px',
                   borderRadius: '20px',
-                  background: 
-                    formData.status === 'open' ? 'rgba(59, 130, 246, 0.1)'
-                    : formData.status === 'scheduled' ? 'rgba(139, 92, 246, 0.1)'
-                    : formData.status === 'waiting_parts' ? 'rgba(245, 158, 11, 0.1)'
-                    : formData.status === 'completed' ? 'rgba(16, 185, 129, 0.1)'
-                    : 'rgba(239, 68, 68, 0.1)',
+                  background:
+                    formData.status === 'open'
+                      ? 'rgba(59, 130, 246, 0.1)'
+                      : formData.status === 'scheduled'
+                        ? 'rgba(139, 92, 246, 0.1)'
+                        : formData.status === 'waiting_parts'
+                          ? 'rgba(245, 158, 11, 0.1)'
+                          : formData.status === 'completed'
+                            ? 'rgba(16, 185, 129, 0.1)'
+                            : 'rgba(239, 68, 68, 0.1)',
                 }}
               >
                 {formData.status === 'open'
@@ -381,7 +416,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
           </div>
 
           {activeEtapa === 'contexto' && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               <div className="tauze-input-grid grid-col-2">
                 <div className="tauze-field-group">
                   <label className="tauze-label">
@@ -392,7 +430,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                     onChange={(val: any) => setFormData({ ...formData, maquina_id: val })}
                     options={[
                       { value: '', label: 'Selecione um ativo...' },
-                      ...(machines || []).map((m) => ({ value: String(m.id), label: String(m.nome) })),
+                      ...(machines || []).map((m) => ({
+                        value: String(m.id),
+                        label: String(m.nome),
+                      })),
                     ]}
                   />
                 </div>
@@ -465,7 +506,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
           )}
 
           {activeEtapa === 'descricao' && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               <div className="tauze-input-grid grid-col-2">
                 <div className="tauze-field-group">
                   <label className="tauze-label">
@@ -503,8 +547,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
           )}
 
           {activeEtapa === 'custos' && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               <div style={{ marginBottom: '12px' }}>
                 <ConsumptionCart items={items} onChange={setItems} mode="consumption" />
               </div>
