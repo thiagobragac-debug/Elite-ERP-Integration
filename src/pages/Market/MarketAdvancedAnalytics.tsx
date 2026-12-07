@@ -76,6 +76,12 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { DateInput } from '../../components/Form/DateInput';
+import { MarketDataNotice } from './components/MarketDataNotice';
+
+const ANO_INICIAL = 2016;
+const ANOS = Array.from({ length: new Date().getFullYear() - ANO_INICIAL + 1 }, (_, i) =>
+  String(new Date().getFullYear() - i)
+);
 
 interface QuoteData {
   date: string;
@@ -299,7 +305,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       : null;
 
   const fmtVal = (v: number | null) =>
-    v !== null ? `${prefix}${v.toFixed(isRatio ? 3 : 2)}${suffix}` : 'â€”';
+    v !== null ? `${prefix}${v.toFixed(isRatio ? 3 : 2)}${suffix}` : '—';
 
   // Build 7-point sparkline from actual price series (last 7 points)
   const sparkFromData = (n: number = 7) => {
@@ -334,7 +340,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       icon: TrendingUp,
       color: '#ef4444',
       progress: 100,
-      change: extremePoints?.max ? extremePoints.max.displayDate : 'â€”',
+      change: extremePoints?.max ? extremePoints.max.displayDate : '—',
       sparkline: sparkFromData(),
       periodLabel: extremePoints?.max ? extremePoints.max.displayDate : 'Período',
     },
@@ -344,13 +350,13 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       icon: TrendingDown,
       color: '#3b82f6',
       progress: 0,
-      change: extremePoints?.min ? extremePoints.min.displayDate : 'â€”',
+      change: extremePoints?.min ? extremePoints.min.displayDate : '—',
       sparkline: sparkFromData(),
       periodLabel: extremePoints?.min ? extremePoints.min.displayDate : 'Período',
     },
     {
       label: 'Volatilidade',
-      value: volatility !== null ? `${volatility.toFixed(1)}%` : 'â€”',
+      value: volatility !== null ? `${volatility.toFixed(1)}%` : '—',
       icon: Activity,
       color: '#f59e0b',
       progress: volatility !== null ? Math.min(volatility * 5, 100) : 0,
@@ -361,7 +367,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
             : volatility < 15
               ? 'Volatilidade Moderada'
               : 'Alta Volatilidade'
-          : 'â€”',
+          : '—',
       sparkline: buildSparkline(data || [], 'data', 'preco'),
       periodLabel: 'Análise Técnica',
     },
@@ -383,6 +389,14 @@ export const MarketAdvancedAnalytics: React.FC = () => {
           </p>
         </div>
       </header>
+
+      {!loading && (
+        <MarketDataNotice
+          datas={data.map((d) => d.date)}
+          inicio={startDate}
+          fim={endDate < new Date().toISOString().split('T')[0] ? endDate : undefined}
+        />
+      )}
 
       {/* KPI Dashboard padronizado */}
       <div className="next-gen-kpi-grid" style={{ marginBottom: '24px' }}>
@@ -481,14 +495,11 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               <option value="" disabled>
                 Selecione um ano...
               </option>
-              <option value="2026">2026</option>
-              <option value="2025">2025</option>
-              <option value="2024">2024</option>
-              <option value="2023">2023</option>
-              <option value="2022">2022</option>
-              <option value="2021">2021</option>
-              <option value="2020">2020</option>
-              <option value="2019">2019</option>
+              {ANOS.map((ano) => (
+                <option key={ano} value={ano}>
+                  {ano}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -710,39 +721,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                       marginBottom: '8px',
                       fontWeight: 'bold',
                     }}
-                    formatter={(val: any, name: any) => {
-                      if (name === 'value') {
-                        return [
-                          `${prefix}${val.toFixed(isRatio ? 3 : 2)}${suffix}`,
-                          isRatio ? 'Relação' : 'Cotação Real',
-                        ];
-                      }
-                      if (name === 'mma7') {
-                        return [
-                          `${prefix}${val.toFixed(isRatio ? 3 : 2)}${suffix}`,
-                          'Média Móvel (7d)',
-                        ];
-                      }
-                      if (name === 'mma30') {
-                        return [
-                          `${prefix}${val.toFixed(isRatio ? 3 : 2)}${suffix}`,
-                          'Média Móvel (30d)',
-                        ];
-                      }
-                      if (name === 'bbUpper') {
-                        return [
-                          `${prefix}${val.toFixed(isRatio ? 3 : 2)}${suffix}`,
-                          'Banda Sup. (20d)',
-                        ];
-                      }
-                      if (name === 'bbLower') {
-                        return [
-                          `${prefix}${val.toFixed(isRatio ? 3 : 2)}${suffix}`,
-                          'Banda Inf. (20d)',
-                        ];
-                      }
-                      return val;
-                    }}
+                    formatter={(val: any, name: any) => [`${prefix}${Number(val).toFixed(isRatio ? 3 : 2)}${suffix}`, name]}
                   />
                   <Legend wrapperStyle={{ paddingTop: '20px' }} />
 
@@ -770,7 +749,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                     <Line
                       type="monotone"
                       dataKey="bbUpper"
-                      name="bbUpper"
+                      name="Banda superior"
                       stroke="#14b8a6"
                       strokeWidth={1}
                       strokeDasharray="3 3"
@@ -782,7 +761,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                     <Line
                       type="monotone"
                       dataKey="bbLower"
-                      name="bbLower"
+                      name="Banda inferior"
                       stroke="#14b8a6"
                       strokeWidth={1}
                       strokeDasharray="3 3"
@@ -794,7 +773,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                   <Area
                     type="monotone"
                     dataKey="value"
-                    name="value"
+                    name={isRatio ? 'Relação' : 'Cotação'}
                     stroke="hsl(var(--brand))"
                     strokeWidth={2}
                     fillOpacity={1}
@@ -805,7 +784,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                     <Line
                       type="monotone"
                       dataKey="mma7"
-                      name="mma7"
+                      name="Média 7d"
                       stroke="#f59e0b"
                       strokeWidth={2}
                       dot={false}
@@ -816,7 +795,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                     <Line
                       type="monotone"
                       dataKey="mma30"
-                      name="mma30"
+                      name="Média 30d"
                       stroke="#8b5cf6"
                       strokeWidth={2}
                       dot={false}

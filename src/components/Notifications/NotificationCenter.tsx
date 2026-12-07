@@ -10,7 +10,9 @@ import {
   Scale,
   Beef,
   Clock,
+  TrendingUp,
 } from 'lucide-react';
+import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
@@ -102,11 +104,36 @@ export const NotificationCenter: React.FC = () => {
       weightsQuery = applyFarmFilter(weightsQuery);
       animalsQuery = applyFarmFilter(animalsQuery);
 
-      const [billsResult, weightsResult, animalsResult] = await Promise.all([
+      // Alertas de preço do Mercado que dispararam nos últimos 7 dias (avaliados no servidor)
+      const desde = new Date(Date.now() - 7 * 86_400_000).toISOString();
+      const alertsQuery = supabase
+        .from('market_alerts')
+        .select('id, indicator, target_price, direction, triggered_at, triggered_value')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_active', false)
+        .gte('triggered_at', desde)
+        .order('triggered_at', { ascending: false })
+        .limit(10);
+
+      const [billsResult, weightsResult, animalsResult, alertsResult] = await Promise.all([
         billsQuery,
         weightsQuery,
         animalsQuery,
+        alertsQuery,
       ]);
+
+      (alertsResult.data || []).forEach((a: any) =>
+        notes.push({
+          id: `mkt-${a.id}`,
+          type: 'alert',
+          title: 'Alvo de preço atingido',
+          description: `${indicadorPorId(a.indicator)?.nome ?? a.indicator} ${a.direction === 'UP' ? 'subiu' : 'caiu'} até ${formatarCotacao(a.target_price)} · cotação ${formatarCotacao(a.triggered_value)}`,
+          time: dataBR(a.triggered_at),
+          // não lida enquanto tiver até 48 h
+          read: Date.now() - new Date(a.triggered_at).getTime() > 2 * 86_400_000,
+          icon: TrendingUp,
+        })
+      );
 
       const bills = billsResult.data || [];
       bills.forEach((b) =>

@@ -1,11 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2, X } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
-import { X, Target, Bell, AlertTriangle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
-import toast from 'react-hot-toast';
-import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { useLatestMarketQuote } from '../../../hooks/useMarketData';
+import {
+  MARKET_INDICATORS,
+  dataBR,
+  formatarCotacao,
+  indicadorPorId,
+  lerNumeroBR,
+} from '../../../lib/marketIndicators';
+import './PriceAlertModal.css';
 
 interface PriceAlertModalProps {
   isOpen: boolean;
@@ -14,252 +23,271 @@ interface PriceAlertModalProps {
   onSuccess?: () => void;
 }
 
-export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({
-  isOpen,
+interface AlertaRow {
+  id: string;
+  indicator: string;
+  target_price: number;
+  direction: 'UP' | 'DOWN';
+  is_active: boolean;
+  triggered_at: string | null;
+  triggered_value: number | null;
+  created_at: string | null;
+}
+
+/** Monta o conteúdo só com o modal aberto: cada abertura começa com formulário limpo. */
+export const PriceAlertModal: React.FC<PriceAlertModalProps> = ({ isOpen, ...rest }) =>
+  isOpen ? <PriceAlertModalConteudo {...rest} /> : null;
+
+const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = ({
   onClose,
   defaultIndicator = 'boi_gordo_cepea',
   onSuccess,
 }) => {
   const { activeTenantId } = useTenant();
-  const [loading, setLoading] = useState(false);
+  const { can } = usePermissions();
+  const qc = useQueryClient();
+  const podeCriar = can('mercado', 'write');
+  const podeExcluir = can('mercado', 'delete');
+
   const [indicator, setIndicator] = useState(defaultIndicator);
-  const [targetPrice, setTargetPrice] = useState('');
-  const [direction, setDirection] = useState('UP');
+  const [valorTxt, setValorTxt] = useState('');
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!targetPrice) {
-      return;
-    }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-    setLoading(true);
-    try {
-      const { error } = await supabase.from('market_alerts').insert({
-        tenant_id: activeTenantId,
-        indicator,
-        target_price: parseFloat(targetPrice),
-        direction,
-        is_active: true,
-      });
+  const { data: ultima } = useLatestMarketQuote(indicator);
+  const ultimoValor = ultima ? Number(ultima.value) : null;
+  const meta = indicadorPorId(indicator);
 
+  const { data: alertas = [] } = useQuery({
+    queryKey: ['market_alerts', activeTenantId],
+    enabled: !!activeTenantId,
+    queryFn: async (): Promise<AlertaRow[]> => {
+      const { data, error } = await supabase
+        .from('market_alerts')
+        .select('id, indicator, target_price, direction, is_active, triggered_at, triggered_value, created_at')
+        .eq('tenant_id', activeTenantId!)
+        .order('created_at', { ascending: false })
+        .limit(60);
       if (error) {
         throw error;
       }
+      return (data ?? []) as AlertaRow[];
+    },
+  });
 
-      if (onSuccess) {
-        onSuccess();
-      }
-      onClose();
-    } catch (err) {
-      console.error('Failed to create alert:', err);
-      toast.error('Erro ao criar alerta de preço.');
-    } finally {
-      setLoading(false);
+  const ativos = alertas.filter((a) => a.is_active);
+  const disparados = alertas.filter((a) => !a.is_active && a.triggered_at).slice(0, 5);
+
+  const alvo = lerNumeroBR(valorTxt);
+  const diagnostico = useMemo(() => {
+    if (!valorTxt.trim()) {
+      return { ok: false, msg: '', erro: false };
     }
+    if (!Number.isFinite(alvo) || alvo <= 0) {
+      return { ok: false, msg: 'Informe um valor maior que zero.', erro: true };
+    }
+    if (ultimoValor === null) {
+      return { ok: false, msg: 'Sem cotação para comparar.', erro: true };
+    }
+    if (alvo === ultimoValor) {
+      return { ok: false, msg: 'Esse valor é igual à cotação de hoje.', erro: true };
+    }
+    const sobe = alvo > ultimoValor;
+    return {
+      ok: true,
+      erro: false,
+      msg: `Aviso quando a cotação ${sobe ? 'subir' : 'cair'} até ${formatarCotacao(alvo)}.`,
+    };
+  }, [valorTxt, alvo, ultimoValor]);
+
+  const criar = useMutation({
+    mutationFn: async () => {
+      const direction = alvo > (ultimoValor as number) ? 'UP' : 'DOWN';
+      const { error } = await supabase.from('market_alerts').insert({
+        tenant_id: activeTenantId,
+        indicator,
+        target_price: Math.round(alvo * 100) / 100,
+        direction,
+      });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      setValorTxt('');
+      qc.invalidateQueries({ queryKey: ['market_alerts'] });
+      toast.success('Alerta criado. Você será avisado quando a cotação chegar lá.');
+      onSuccess?.();
+    },
+    onError: (err: any) => {
+      if (err?.code === '23505') {
+        toast.error('Você já tem um alerta ativo para esse valor.');
+      } else if (err?.code === 'P0001' && err?.message) {
+        toast.error(err.message);
+      } else {
+        console.error('Falha ao criar alerta:', err);
+        toast.error('Não foi possível criar o alerta.');
+      }
+    },
+  });
+
+  const excluir = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.from('market_alerts').delete().eq('id', id).select('id');
+      if (error) {
+        throw error;
+      }
+      if (!data || data.length === 0) {
+        throw new Error('Sem permissão para excluir este alerta.');
+      }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['market_alerts'] });
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+    },
+    onError: (err: any) => toast.error(err?.message || 'Não foi possível excluir o alerta.'),
+  });
+
+  const descricaoAlerta = (a: AlertaRow) => {
+    const nome = indicadorPorId(a.indicator)?.nome ?? a.indicator;
+    return `${nome} ${a.direction === 'UP' ? 'sobe até' : 'cai até'} ${formatarCotacao(a.target_price)}`;
   };
 
-  if (!isOpen) {
-    return null;
-  }
-
   return createPortal(
-    <AnimatePresence>
-      <div className="modal-overlay">
-        <motion.div
-          className="modal-content"
-          initial={{ opacity: 0, y: 20, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -20, scale: 0.95 }}
-          style={{
-            maxWidth: '400px',
-            width: '100%',
-            padding: '24px',
-            borderRadius: '24px',
-            background: 'hsl(var(--bg-card))',
-          }}
-        >
-          <div
-            className="modal-header"
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '24px',
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div
-                style={{
-                  background: '#f59e0b20',
-                  color: '#f59e0b',
-                  padding: '8px',
-                  borderRadius: '12px',
-                }}
-              >
-                <Target size={20} />
-              </div>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>Novo Alvo de Preço</h3>
-            </div>
-            <button
-              onClick={onClose}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                cursor: 'pointer',
-                color: '#94a3b8',
+    <div
+      className="modal-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div className="pam-panel" role="dialog" aria-modal="true" aria-label="Alertas de preço">
+        <div className="pam-head">
+          <h3>Alertas de preço</h3>
+          <button type="button" className="pam-close" onClick={onClose} aria-label="Fechar">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="pam-body">
+          {podeCriar && (
+            <form
+              className="pam-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (diagnostico.ok && !criar.isPending) {
+                  criar.mutate();
+                }
               }}
             >
-              <X size={20} />
-            </button>
+              <div className="pam-field">
+                <label htmlFor="pam-indicador">Indicador</label>
+                <select
+                  id="pam-indicador"
+                  value={indicator}
+                  onChange={(e) => setIndicator(e.target.value)}
+                >
+                  {MARKET_INDICATORS.map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.rotulo}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pam-field">
+                <label htmlFor="pam-valor">
+                  Valor alvo ({meta?.unidade ?? 'R$'})
+                </label>
+                <input
+                  id="pam-valor"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder={ultimoValor ? ultimoValor.toFixed(2).replace('.', ',') : ''}
+                  value={valorTxt}
+                  onChange={(e) => setValorTxt(e.target.value)}
+                />
+              </div>
+
+              <p className={`pam-hint ${diagnostico.erro ? 'erro' : ''}`}>
+                {diagnostico.msg ||
+                  (ultimoValor !== null && ultima ? (
+                    <>
+                      Última cotação <strong>{formatarCotacao(ultimoValor)}</strong> ·{' '}
+                      {dataBR(ultima.date)}
+                    </>
+                  ) : (
+                    ''
+                  ))}
+              </p>
+
+              <button type="submit" className="pam-submit" disabled={!diagnostico.ok || criar.isPending}>
+                {criar.isPending ? 'Criando...' : 'Criar alerta'}
+              </button>
+            </form>
+          )}
+
+          <div className="pam-list">
+            <h4>Ativos ({ativos.length})</h4>
+            {ativos.length === 0 && <p className="pam-empty">Nenhum alerta ativo.</p>}
+            {ativos.map((a) => (
+              <div className="pam-item" key={a.id}>
+                <span className={`pam-dot ${a.direction === 'UP' ? 'up' : 'down'}`} />
+                <div className="pam-item-text">{descricaoAlerta(a)}</div>
+                {podeExcluir && (
+                  <button
+                    type="button"
+                    className="pam-trash"
+                    aria-label="Excluir alerta"
+                    disabled={excluir.isPending}
+                    onClick={() => excluir.mutate(a.id)}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
-          >
-            <div className="form-group">
-              <label
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: '#64748b',
-                  display: 'block',
-                  marginBottom: '8px',
-                }}
-              >
-                Indicador de Mercado
-              </label>
-              <SearchableSelect
-                value={indicator}
-                onChange={setIndicator}
-                options={[
-                  { value: 'boi_gordo_cepea', label: 'Boi Gordo (CEPEA) - R$/@' },
-                  { value: 'bezerro_ms_cepea', label: 'Bezerro MS (CEPEA) - R$/cb' },
-                  { value: 'bezerro_sp_cepea', label: 'Bezerro SP (CEPEA) - R$/cb' },
-                  { value: 'milho_cepea', label: 'Milho (CEPEA) - R$/sc' },
-                ]}
-              />
+          {disparados.length > 0 && (
+            <div className="pam-list">
+              <h4>Atingidos recentemente</h4>
+              {disparados.map((a) => (
+                <div className="pam-item" key={a.id}>
+                  <span className="pam-dot" />
+                  <div className="pam-item-text">
+                    {descricaoAlerta(a)}
+                    <small>
+                      Atingido em {dataBR(a.triggered_at)} · {formatarCotacao(a.triggered_value)}
+                    </small>
+                  </div>
+                  {podeExcluir && (
+                    <button
+                      type="button"
+                      className="pam-trash"
+                      aria-label="Remover da lista"
+                      disabled={excluir.isPending}
+                      onClick={() => excluir.mutate(a.id)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
-
-            <div className="form-group">
-              <label
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: '#64748b',
-                  display: 'block',
-                  marginBottom: '8px',
-                }}
-              >
-                Preço Alvo (R$)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                value={targetPrice}
-                onChange={(e) => setTargetPrice(e.target.value)}
-                placeholder="Ex: 350.00"
-                style={{
-                  width: '100%',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid #e2e8f0',
-                  fontSize: '16px',
-                  fontWeight: 700,
-                }}
-              />
-            </div>
-
-            <div className="form-group">
-              <label
-                style={{
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  color: '#64748b',
-                  display: 'block',
-                  marginBottom: '8px',
-                }}
-              >
-                Me avise quando a cotação...
-              </label>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                <button
-                  type="button"
-                  onClick={() => setDirection('UP')}
-                  style={{
-                    flex: 1,
-                    padding: '12px',
-                    borderRadius: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    transition: '0.2s',
-                    border: direction === 'UP' ? '2px solid #10b981' : '1px solid #e2e8f0',
-                    background: direction === 'UP' ? '#10b98110' : 'white',
-                    color: direction === 'UP' ? '#10b981' : '#64748b',
-                  }}
-                >
-                  Subir para
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDirection('DOWN')}
-                  style={{
-                    flex: 1,
-                    padding: '12px',
-                    borderRadius: '12px',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    transition: '0.2s',
-                    border: direction === 'DOWN' ? '2px solid #ef4444' : '1px solid #e2e8f0',
-                    background: direction === 'DOWN' ? '#ef444410' : 'white',
-                    color: direction === 'DOWN' ? '#ef4444' : '#64748b',
-                  }}
-                >
-                  Cair para
-                </button>
-              </div>
-            </div>
-
-            <div
-              style={{
-                background: 'hsl(var(--bg-main))',
-                padding: '12px',
-                borderRadius: '12px',
-                display: 'flex',
-                gap: '12px',
-                alignItems: 'center',
-              }}
-            >
-              <Bell size={16} color="#94a3b8" />
-              <p style={{ margin: 0, fontSize: '11px', color: '#64748b', lineHeight: '1.4' }}>
-                O robô do Copilot monitora as cotações oficiais todos os dias. Se este alvo for
-                atingido, você receberá um alerta no Painel de Vendas.
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              style={{
-                width: '100%',
-                padding: '16px',
-                borderRadius: '12px',
-                border: 'none',
-                background: '#0f172a',
-                color: 'white',
-                fontWeight: 800,
-                fontSize: '14px',
-                cursor: 'pointer',
-                marginTop: '8px',
-              }}
-            >
-              {loading ? 'Salvando Alvo...' : 'CRIAR ALERTA DE MERCADO'}
-            </button>
-          </form>
-        </motion.div>
+          )}
+        </div>
       </div>
-    </AnimatePresence>,
+    </div>,
     document.body
   );
 };

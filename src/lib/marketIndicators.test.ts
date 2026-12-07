@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { acharLacunas, dataBR, formatarCotacao } from './marketIndicators';
+
+describe('acharLacunas', () => {
+  it('ignora fim de semana e feriado curto', () => {
+    const datas = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-08'];
+    expect(acharLacunas(datas, { fim: '2026-12-08' })).toEqual([]);
+  });
+
+  it('acha o buraco no meio da série', () => {
+    const r = acharLacunas(['2026-09-24', '2026-09-25', '2026-12-04'], { fim: '2026-12-04' });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ de: '2026-09-26', ate: '2026-12-03', dias: 70 });
+  });
+
+  it('acha o buraco do começo do período (série de 30 dias com 1 ponto)', () => {
+    const r = acharLacunas(['2026-12-04'], { inicio: '2026-11-07', fim: '2026-12-07' });
+    expect(r).toHaveLength(1);
+    expect(r[0].de).toBe('2026-11-07');
+    expect(r[0].ate).toBe('2026-12-03');
+  });
+
+  it('avisa quando a série está desatualizada no fim', () => {
+    const r = acharLacunas(['2026-11-20'], { fim: '2026-12-07' });
+    expect(r).toHaveLength(1);
+    expect(r[0].de).toBe('2026-11-21');
+  });
+
+  it('série vazia não gera aviso', () => {
+    expect(acharLacunas([])).toEqual([]);
+  });
+});
+
+describe('formatação', () => {
+  it('moeda em pt-BR com duas casas', () => {
+    expect(formatarCotacao(3687.71).replace(/\s/g, ' ')).toBe('R$ 3.687,71');
+    expect(formatarCotacao(null)).toBe('---');
+  });
+  it('data sem deslocar por fuso', () => {
+    expect(dataBR('2026-12-04')).toBe('04/12/2026');
+    expect(dataBR('2026-12-04T23:30:00+00:00')).toBe('04/12/2026');
+  });
+});
+
+import { lerNumeroBR } from './marketIndicators';
+
+describe('lerNumeroBR', () => {
+  it.each([
+    ['397,50', 397.5],
+    ['1.234,50', 1234.5],
+    ['1.000', 1000],
+    ['1.500', 1500],
+    ['397.50', 397.5],
+    ['3.687,71', 3687.71],
+    ['300', 300],
+  ])('%s -> %d', (txt, esperado) => {
+    expect(lerNumeroBR(txt)).toBe(esperado);
+  });
+  it('vazio e lixo viram NaN', () => {
+    expect(lerNumeroBR('')).toBeNaN();
+    expect(lerNumeroBR('abc')).toBeNaN();
+  });
+});

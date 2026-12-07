@@ -1,5 +1,5 @@
 import React from 'react';
-import { Route, Outlet } from 'react-router-dom';
+import { Route, Outlet, Navigate } from 'react-router-dom';
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
@@ -15,6 +15,7 @@ const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'chart') 
 
 export const mercadoRoutes = (
   <Route path="mercado" element={<PermissionGuard permission="mercado"><ModuleErrorBoundary moduleName="Mercado"><Outlet /></ModuleErrorBoundary></PermissionGuard>}>
+    <Route index element={<Navigate to="indicadores" replace />} />
     <Route path="indicadores" element={<React.Suspense fallback={S('Carregando indicadores de mercado...')}><MarketIntelligenceDashboard /></React.Suspense>} />
     <Route path="analise" element={<React.Suspense fallback={S('Carregando análises avançadas...')}><MarketAdvancedAnalytics /></React.Suspense>} />
     <Route path="sazonalidade" element={<React.Suspense fallback={S('Carregando dados de sazonalidade...')}><MarketSeasonality /></React.Suspense>} />

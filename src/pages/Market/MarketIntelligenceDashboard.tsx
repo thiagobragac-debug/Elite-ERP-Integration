@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
-import { useCepea } from '../../contexts/CepeaContext';
+import { MARKET_INDICATORS, formatarCotacao } from '../../lib/marketIndicators';
 import {
   AreaChart,
   Area,
@@ -11,25 +10,15 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from 'recharts';
-import {
-  Globe,
-  TrendingUp,
-  TrendingDown,
-  DollarSign,
-  Activity,
-  Maximize2,
-  FileText,
-  Bell,
-} from 'lucide-react';
+import { TrendingUp, TrendingDown, DollarSign, Activity, Bell } from 'lucide-react';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { PriceAlertModal } from './components/PriceAlertModal';
+import { MarketDataNotice } from './components/MarketDataNotice';
 import './MarketIntelligenceDashboard.css';
-import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { LoadingSkeleton } from '../../components/Feedback/LoadingSkeleton';
-import { usePersistentState } from '../../hooks/usePersistentState';
 
 interface QuoteData {
   date: string;
@@ -39,41 +28,37 @@ interface QuoteData {
   year?: string;
 }
 
+type Periodo = '30D' | '90D' | '6M' | '1Y' | 'ALL';
+
+/** Primeiro dia (YYYY-MM-DD) do período pedido; undefined = tudo. */
+const inicioDoPeriodo = (period: Periodo): string | undefined => {
+  if (period === 'ALL') {
+    return undefined;
+  }
+  const d = new Date();
+  if (period === '30D') {
+    d.setDate(d.getDate() - 30);
+  } else if (period === '90D') {
+    d.setDate(d.getDate() - 90);
+  } else if (period === '6M') {
+    d.setMonth(d.getMonth() - 6);
+  } else {
+    d.setFullYear(d.getFullYear() - 1);
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 export const MarketIntelligenceDashboard: React.FC = () => {
   const [data, setData] = useState<QuoteData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [period, setPeriod] = useState<'30D' | '90D' | '6M' | '1Y' | 'ALL'>('1Y');
+  const [period, setPeriod] = useState<Periodo>('1Y');
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
-  const [isAlertModalOpen, setIsAlertModalOpen] = usePersistentState(
-    'MarketIntelligenceDashboard_isAlertModalOpen',
-    false
-  );
-  const { live: cepeaLive } = useCepea(); // cotação ao vivo da CEPEA
+  const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      let startStr: string | undefined = undefined;
-      const today = new Date();
-
-      if (period !== 'ALL') {
-        const d = new Date(today);
-        switch (period) {
-          case '30D':
-            d.setDate(d.getDate() - 30);
-            break;
-          case '90D':
-            d.setDate(d.getDate() - 90);
-            break;
-          case '6M':
-            d.setMonth(d.getMonth() - 6);
-            break;
-          case '1Y':
-            d.setFullYear(d.getFullYear() - 1);
-            break;
-        }
-        startStr = d.toISOString().split('T')[0];
-      }
+      const startStr = inicioDoPeriodo(period);
 
       const rawData = await fetchHistoricalQuotes(indicator, startStr, undefined, true);
 
@@ -184,25 +169,9 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             ? '90 Dias'
             : '30 Dias';
 
-  // Sample data for sparkline (max 20 points)
-  // Preço atual: usa dado ao vivo da CEPEA se disponível e for o indicador boi gordo
-  // Caso contrário usa o último registro do banco
-  const isBoiGordo = indicator === 'boi_gordo_cepea';
-  const livePrice = isBoiGordo && cepeaLive ? cepeaLive.valorNum : null;
-  const liveDate = isBoiGordo && cepeaLive ? cepeaLive.data : null;
-  const liveIsoDate = isBoiGordo && cepeaLive ? cepeaLive.isoDate : null;
-
-  const currentPrice = livePrice ?? stats.current;
-  const currentDateLabel = liveDate
-    ? `Dado de ${liveDate} · ao vivo`
-    : stats.isEmpty
-      ? ''
-      : `Dado de ${stats.lastDate} · banco`;
-
-  // Variação: do primeiro ao preço atual (live ou banco)
-  const firstVal = data.length > 0 ? data[0].value : 0;
-  const liveVariation =
-    firstVal > 0 ? ((currentPrice - firstVal) / firstVal) * 100 : stats.variation;
+  const currentPrice = stats.current;
+  const currentDateLabel = stats.isEmpty ? '' : `Dado de ${stats.lastDate}`;
+  const liveVariation = stats.variation;
 
   // Sparkline (max 20 pontos)
   let sparklineData: { value: number; label: string }[];
@@ -241,10 +210,11 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             className="market-select-tauze"
             style={{ maxWidth: '300px' }}
           >
-            <option value="boi_gordo_cepea">Boi Gordo (CEPEA) - R$/@</option>
-            <option value="bezerro_ms_cepea">Bezerro MS (CEPEA) - R$/cabeça</option>
-            <option value="bezerro_sp_cepea">Bezerro SP (CEPEA) - R$/cabeça</option>
-            <option value="milho_cepea">Milho (CEPEA) - R$/saca 60kg</option>
+            {MARKET_INDICATORS.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.rotulo}
+              </option>
+            ))}
           </select>
 
           <div className="period-selector-tauze">
@@ -257,14 +227,18 @@ export const MarketIntelligenceDashboard: React.FC = () => {
 
           <button
             className="glass-btn secondary"
-            title="Criar Alerta de Mercado"
+            title="Alertas de preço"
             onClick={() => setIsAlertModalOpen(true)}
           >
             <Bell size={16} />
-            Alerta
+            Alertas
           </button>
         </div>
       </header>
+
+      {!loading && (
+        <MarketDataNotice datas={data.map((d) => d.date)} inicio={inicioDoPeriodo(period)} />
+      )}
 
       <div className="next-gen-kpi-grid">
         {loading ? (
@@ -274,8 +248,8 @@ export const MarketIntelligenceDashboard: React.FC = () => {
         ) : (
           <>
             <TauzeStatCard
-              label={isBoiGordo && cepeaLive ? '⚡ Preço Atual · Ao Vivo' : 'Preço Atual (Último)'}
-              value={stats.isEmpty ? '---' : `R$ ${currentPrice.toFixed(2)}`}
+              label="Última cotação"
+              value={stats.isEmpty ? '---' : formatarCotacao(currentPrice)}
               subtitle={currentDateLabel || undefined}
               icon={DollarSign}
               color={stats.isEmpty ? '#ef4444' : liveVariation >= 0 ? '#10b981' : '#ef4444'}
@@ -287,7 +261,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             />
             <TauzeStatCard
               label="Máxima no Período"
-              value={stats.isEmpty ? '---' : `R$ ${stats.max.toFixed(2)}`}
+              value={stats.isEmpty ? '---' : formatarCotacao(stats.max)}
               subtitle={stats.isEmpty ? undefined : `Atingida em ${stats.maxDate}`}
               icon={TrendingUp}
               color={stats.isEmpty ? '#ef4444' : '#3b82f6'}
@@ -297,7 +271,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             />
             <TauzeStatCard
               label="Mínima no Período"
-              value={stats.isEmpty ? '---' : `R$ ${stats.min.toFixed(2)}`}
+              value={stats.isEmpty ? '---' : formatarCotacao(stats.min)}
               subtitle={stats.isEmpty ? undefined : `Registrada em ${stats.minDate}`}
               icon={TrendingDown}
               color={stats.isEmpty ? '#ef4444' : '#f59e0b'}
@@ -307,7 +281,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             />
             <TauzeStatCard
               label="Preço Médio"
-              value={stats.isEmpty ? '---' : `R$ ${stats.avg.toFixed(2)}`}
+              value={stats.isEmpty ? '---' : formatarCotacao(stats.avg)}
               subtitle={stats.isEmpty ? undefined : `Média de ${stats.periodDateRange}`}
               icon={Activity}
               color={stats.isEmpty ? '#ef4444' : '#8b5cf6'}
@@ -331,11 +305,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                 <h3>Evolução do Indicador</h3>
                 <p>Curva de variação ao longo do {periodLabel.toLowerCase()}</p>
               </div>
-            </div>
-            <div className="header-action">
-              <button className="glass-btn icon-only">
-                <Maximize2 size={16} />
-              </button>
             </div>
           </div>
           <div className="chart-container-large" style={{ marginTop: '20px' }}>
@@ -381,8 +350,8 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
-                    tickFormatter={(value) => `R$${value}`}
-                    width={60}
+                    tickFormatter={(value) => `R$ ${Math.round(Number(value)).toLocaleString('pt-BR')}`}
+                    width={72}
                   />
                   <Tooltip
                     contentStyle={{
@@ -392,7 +361,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                       boxShadow: '0 8px 32px rgba(0,0,0,0.1)',
                       color: 'hsl(var(--text-main))',
                     }}
-                    formatter={(val: any) => [`R$ ${Number(val).toFixed(2)}`, 'Cotação']}
+                    formatter={(val: any) => [formatarCotacao(Number(val)), 'Cotação']}
                     labelStyle={{
                       color: 'hsl(var(--text-muted))',
                       marginBottom: '8px',
@@ -418,11 +387,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
         isOpen={isAlertModalOpen}
         onClose={() => setIsAlertModalOpen(false)}
         defaultIndicator={indicator}
-        onSuccess={() =>
-          toast.success(
-            'Alerta de mercado cadastrado com sucesso! O Copilot vai monitorar os preços para você.'
-          )
-        }
       />
     </div>
   );

@@ -66,6 +66,7 @@ import {
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { MarketDataNotice } from './components/MarketDataNotice';
 
 interface QuoteData {
   date: string;
@@ -78,6 +79,7 @@ export const MarketSeasonality: React.FC = () => {
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
 
   // Available years based on data
+  const [datasSerie, setDatasSerie] = useState<string[]>([]);
   const [availableYears, setAvailableYears] = useState<string[]>([]);
   const [selectedYears, setSelectedYears] = useState<string[]>([]);
 
@@ -121,6 +123,8 @@ export const MarketSeasonality: React.FC = () => {
       } else {
         rawData = await fetchHistoricalQuotes(indicator, undefined, undefined, true);
       }
+
+      setDatasSerie(rawData.map((q: QuoteData) => q.date));
 
       // Group by year
       const yearMap = new Set<string>();
@@ -321,6 +325,8 @@ export const MarketSeasonality: React.FC = () => {
           {/* O seletor de indicador foi movido para o painel de filtros abaixo */}
         </div>
       </header>
+
+      {!loading && <MarketDataNotice datas={datasSerie} />}
 
       {/* KPI Dashboard padronizado */}
       <div className="next-gen-kpi-grid" style={{ marginBottom: '24px' }}>

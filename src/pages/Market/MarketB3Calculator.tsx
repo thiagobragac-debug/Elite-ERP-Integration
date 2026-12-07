@@ -1,16 +1,7 @@
-import React, { useState, useEffect } from 'react';
-import { supabase } from '../../lib/supabase';
-import {
-  Calculator,
-  ArrowRight,
-  ArrowDownRight,
-  ArrowUpRight,
-  TrendingUp,
-  AlertCircle,
-  Globe,
-  Activity,
-} from 'lucide-react';
-import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { Activity, Globe, Layers, Scale } from 'lucide-react';
 import {
   ComposedChart,
   Line,
@@ -19,304 +10,240 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  Legend,
+  ReferenceLine,
 } from 'recharts';
-import { useTenant } from '../../contexts/TenantContext';
-import { useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useBoiGordoCepea } from '../../hooks/useMarketData';
+import { fetchHistoricalQuotes } from '../../lib/marketQueries';
+import { dataBR, formatarCotacao, lerNumeroBR } from '../../lib/marketIndicators';
+import { MarketDataNotice } from './components/MarketDataNotice';
+
+/** Contrato futuro de boi gordo da B3 (BGI): 330 arrobas. */
+const ARROBAS_POR_CONTRATO = 330;
+
+const fmtNum = (n: number, casas = 0) =>
+  n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+interface Ponto {
+  date: string;
+  displayDate: string;
+  value: number;
+}
 
 export const MarketB3Calculator: React.FC = () => {
-  const { activeFarmId, isGlobalMode, activeTenantId } = useTenant();
   const navigate = useNavigate();
-  const [b3Ticker, setB3Ticker] = useState('BGIK25'); // Exemplo: Boi Gordo Maio/25
-  const [loading, setLoading] = useState(false);
-  const [futurePrice, setFuturePrice] = useState<number | null>(null);
-  const [chartData, setChartData] = useState<any[]>([]);
+  const [ticker, setTicker] = useState('');
+  const [futuroTxt, setFuturoTxt] = useState('');
+  const [arrobasTxt, setArrobasTxt] = useState('');
+  const [serie, setSerie] = useState<Ponto[]>([]);
 
-  // Fetch Boi Gordo Cepea with 1 hour staleTime (Requirement 20.5)
-  const { data: boiGordoData } = useBoiGordoCepea();
-  const physicalPrice = boiGordoData ? Number(boiGordoData.value) : null;
-
-  const fetchB3Prices = async () => {
-    setLoading(true);
-    try {
-      // Fetch B3 Future price via Edge Function
-      const { data: b3Response, error: b3Error } = await supabase.functions.invoke('b3-quotes', {
-        body: { ticker: b3Ticker },
-      });
-
-      if (b3Error) {
-        throw b3Error;
-      }
-
-      const b3Quotes = b3Response?.data || [];
-      if (b3Quotes.length > 0) {
-        setFuturePrice(b3Quotes[b3Quotes.length - 1].close);
-      }
-
-      // Merge data for chart - fetch historical Cepea data for comparison
-      if (b3Quotes.length > 0) {
-        const { data: cepeaData } = await supabase
-          .from('market_quotes')
-          .select('value, date')
-          .eq('tenant_id', activeTenantId)
-          .eq('indicator', 'boi_gordo_cepea')
-          .order('date', { ascending: false })
-          .limit(30);
-
-        const merged = b3Quotes.map((b3: any) => {
-          // LOCF (Last Observation Carried Forward): Find closest past CEPEA quote
-          // cepeaData is sorted descending by date
-          const closestCepea = cepeaData?.find((c: any) => c.date <= b3.date);
-          const cepeaVal = closestCepea ? Number(closestCepea.value) : null;
-
-          const d = new Date(`${b3.date.split('T')[0]}T12:00:00Z`);
-          return {
-            date: b3.date,
-            displayDate: d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }),
-            Fisico: cepeaVal,
-            B3: b3.close,
-            Base: cepeaVal ? cepeaVal - b3.close : null,
-          };
-        });
-        setChartData(merged);
-      }
-    } catch (err) {
-      console.error('Erro ao buscar dados B3:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const { data: boiGordo } = useBoiGordoCepea();
+  const fisico = boiGordo ? Number(boiGordo.value) : null;
 
   useEffect(() => {
-    queueMicrotask(() => fetchB3Prices());
+    let vivo = true;
+    const ini = new Date();
+    ini.setDate(ini.getDate() - 90);
+    const iniISO = `${ini.getFullYear()}-${String(ini.getMonth() + 1).padStart(2, '0')}-${String(ini.getDate()).padStart(2, '0')}`;
+    fetchHistoricalQuotes('boi_gordo_cepea', iniISO, undefined, true)
+      .then((rows) => {
+        if (!vivo) {
+          return;
+        }
+        setSerie(
+          rows.map((r: any) => ({
+            date: r.date,
+            displayDate: dataBR(r.date).slice(0, 5),
+            value: Number(r.value),
+          }))
+        );
+      })
+      .catch((e) => console.error('Falha ao carregar cotações do físico:', e));
+    return () => {
+      vivo = false;
+    };
   }, []);
 
-  const calculateHedge = () => {
-    fetchB3Prices();
-  };
+  const futuro = lerNumeroBR(futuroTxt);
+  const futuroOk = Number.isFinite(futuro) && futuro > 0;
+  const arrobas = lerNumeroBR(arrobasTxt);
+  const arrobasOk = Number.isFinite(arrobas) && arrobas > 0;
 
-  const basis = physicalPrice && futurePrice ? physicalPrice - futurePrice : null;
+  const base = fisico !== null && futuroOk ? fisico - futuro : null;
+  const basePct = base !== null && futuro > 0 ? (base / futuro) * 100 : null;
 
-  const sparklineFisico = chartData
-    .filter((d) => d.Fisico != null)
-    .slice(-20)
-    .map((d) => ({ value: Number(d.Fisico), label: d.displayDate }));
-  const sparklineB3 = chartData
-    .filter((d) => d.B3 != null)
-    .slice(-20)
-    .map((d) => ({ value: Number(d.B3), label: d.displayDate }));
+  const cobertura = useMemo(() => {
+    if (!arrobasOk) {
+      return null;
+    }
+    const contratos = Math.floor(arrobas / ARROBAS_POR_CONTRATO);
+    return {
+      contratos,
+      cobertas: contratos * ARROBAS_POR_CONTRATO,
+      sobra: arrobas - contratos * ARROBAS_POR_CONTRATO,
+    };
+  }, [arrobas, arrobasOk]);
+
+  const sparkline = serie.slice(-20).map((p) => ({ value: p.value, label: p.displayDate }));
+  const podeEfetivar = futuroOk && ticker.trim().length > 0;
 
   return (
     <div className="admin-intelligence-page animate-slide-up">
       <header className="page-header" style={{ marginBottom: '24px' }}>
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Mercado', href: '/mercado/indicadores' },
-              { label: 'Calculadora de Base' },
-            ]}
+            paths={[{ label: 'Mercado', href: '/mercado/indicadores' }, { label: 'Calculadora de Base' }]}
           />
           <h1 className="page-title">Calculadora de Base</h1>
           <p className="page-subtitle">
-            Cruzamento do Mercado Físico (CEPEA) vs Mercado Futuro (B3)
+            Compare o físico (CEPEA) com o preço do contrato futuro que você acompanha na B3
           </p>
         </div>
       </header>
 
-      <div className="next-gen-kpi-grid" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+      <MarketDataNotice datas={serie.map((p) => p.date)} />
+
+      <div className="next-gen-kpi-grid">
         <TauzeStatCard
-          label="Preço Físico (CEPEA)"
-          value={physicalPrice ? `R$ ${physicalPrice.toFixed(2)}` : '---'}
+          label="Físico (CEPEA)"
+          value={fisico !== null ? formatarCotacao(fisico) : '---'}
+          subtitle={boiGordo ? `Dado de ${dataBR(boiGordo.date)}` : undefined}
           icon={Activity}
           color="#3b82f6"
           progress={100}
-          sparkline={sparklineFisico}
-          periodLabel="Preço CEPEA"
+          sparkline={sparkline}
+          periodLabel="R$/@"
         />
         <TauzeStatCard
-          label={`Preço Futuro (${b3Ticker})`}
-          value={futurePrice ? `R$ ${futurePrice.toFixed(2)}` : '---'}
+          label={ticker.trim() ? `Futuro (${ticker.trim()})` : 'Futuro'}
+          value={futuroOk ? formatarCotacao(futuro) : '---'}
+          subtitle={futuroOk ? 'Informado por você' : 'Informe abaixo'}
           icon={Globe}
           color="#8b5cf6"
           progress={100}
-          sparkline={sparklineB3}
-          periodLabel="Futuro B3"
+          periodLabel="R$/@"
         />
-        <div
-          className="tauze-kpi-card"
-          style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}
-        >
-          <span className="kpi-label-tauze">Base (Físico - Futuro)</span>
-          <h2
-            style={{
-              fontSize: '1.8rem',
-              margin: '8px 0',
-              color: basis !== null && basis >= 0 ? '#10b981' : '#ef4444',
-            }}
-          >
-            {basis !== null ? `R$ ${Math.abs(basis).toFixed(2)}` : '---'}
-          </h2>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '12px',
-              fontWeight: 700,
-              color: basis !== null && basis >= 0 ? '#10b981' : '#ef4444',
-            }}
-          >
-            {basis !== null && basis >= 0 ? (
-              <ArrowUpRight size={16} />
-            ) : (
-              <ArrowDownRight size={16} />
-            )}
-            {basis !== null && basis >= 0
-              ? 'Físico está pagando Prêmio'
-              : 'Físico está com Deságio'}
-          </div>
-        </div>
-        <div
-          className="tauze-kpi-card"
-          style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}
-        >
-          <span className="kpi-label-tauze">Taxa de Base (%)</span>
-          <h2
-            style={{
-              fontSize: '1.8rem',
-              margin: '8px 0',
-              color: basis !== null && basis >= 0 ? '#10b981' : '#ef4444',
-            }}
-          >
-            {basis !== null && futurePrice
-              ? `${((Math.abs(basis) / futurePrice) * 100).toFixed(2)}%`
-              : '---'}
-          </h2>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontSize: '12px',
-              fontWeight: 700,
-              color: basis !== null && basis >= 0 ? '#10b981' : '#ef4444',
-            }}
-          >
-            {basis !== null && basis >= 0 ? (
-              <ArrowUpRight size={16} />
-            ) : (
-              <ArrowDownRight size={16} />
-            )}
-            Percentual sobre a B3
-          </div>
-        </div>
+        <TauzeStatCard
+          label="Base (físico − futuro)"
+          value={base !== null ? formatarCotacao(base) : '---'}
+          subtitle={
+            base === null
+              ? undefined
+              : base >= 0
+                ? 'Físico acima do futuro'
+                : 'Físico abaixo do futuro'
+          }
+          icon={Scale}
+          color={base !== null && base < 0 ? '#ef4444' : '#10b981'}
+          change={basePct !== null ? `${fmtNum(basePct, 2)}% do futuro` : undefined}
+          trend={base === null ? undefined : base >= 0 ? 'up' : 'down'}
+          progress={100}
+          periodLabel="R$/@"
+        />
+        <TauzeStatCard
+          label="Contratos para cobrir"
+          value={cobertura ? String(cobertura.contratos) : '---'}
+          subtitle={
+            cobertura
+              ? cobertura.sobra > 0
+                ? `${fmtNum(cobertura.cobertas)} @ cobertas · ${fmtNum(cobertura.sobra, 1)} @ sem cobertura`
+                : `${fmtNum(cobertura.cobertas)} @ cobertas`
+              : `${ARROBAS_POR_CONTRATO} @ por contrato`
+          }
+          icon={Layers}
+          color="#f59e0b"
+          progress={100}
+          periodLabel="BGI"
+        />
       </div>
 
       <div className="intelligence-panel premium-card" style={{ marginBottom: '24px' }}>
-        <div style={{ display: 'flex', gap: '20px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, minWidth: '200px' }}>
-            <label
-              style={{
-                fontSize: '12px',
-                fontWeight: 700,
-                color: 'hsl(var(--text-muted))',
-                marginBottom: '8px',
-                display: 'block',
-              }}
-            >
-              Contrato B3 (Ticker)
-            </label>
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <input
-                type="text"
-                value={b3Ticker}
-                onChange={(e) => setB3Ticker(e.target.value.toUpperCase())}
-                className="market-select-tauze"
-                style={{ height: '44px', width: '100%' }}
-                placeholder="Ex: BGIK25"
-              />
-              <button
-                className="glass-btn primary"
-                onClick={calculateHedge}
-                disabled={loading}
-                style={{ height: '44px', padding: '0 24px', whiteSpace: 'nowrap' }}
-              >
-                {loading ? 'Calculando...' : 'Calcular Hedge'}
-              </button>
-              <button
-                className="glass-btn secondary"
-                onClick={() => {
-                  if (!futurePrice) {
-                    toast.error('Calcule o hedge primeiro para efetivar o contrato.');
-                    return;
-                  }
-                  navigate('/vendas/contrato', {
-                    state: { createHedge: true, b3Ticker, futurePrice },
-                  });
-                }}
-                disabled={!futurePrice}
-                style={{
-                  height: '44px',
-                  padding: '0 24px',
-                  whiteSpace: 'nowrap',
-                  backgroundColor: '#10b981',
-                  color: 'white',
-                  border: 'none',
-                }}
-              >
-                Efetivar Contrato Hedge
-              </button>
-            </div>
-            <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '8px' }}>
-              Dica: BGI é o código do Boi Gordo. Letra é o mês de vencimento. Número é o ano.
-            </p>
-          </div>
+        <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <Campo rotulo="Contrato na B3" largura={170}>
+            <input
+              className="market-select-tauze"
+              style={{ height: 44, width: '100%' }}
+              placeholder="Ex.: BGIF27"
+              value={ticker}
+              maxLength={12}
+              onChange={(e) => setTicker(e.target.value.toUpperCase())}
+            />
+          </Campo>
+          <Campo rotulo="Preço do futuro (R$/@)" largura={190}>
+            <input
+              className="market-select-tauze"
+              style={{ height: 44, width: '100%' }}
+              inputMode="decimal"
+              placeholder="0,00"
+              value={futuroTxt}
+              onChange={(e) => setFuturoTxt(e.target.value)}
+            />
+          </Campo>
+          <Campo rotulo="Arrobas a proteger" largura={170}>
+            <input
+              className="market-select-tauze"
+              style={{ height: 44, width: '100%' }}
+              inputMode="decimal"
+              placeholder="Ex.: 1.500"
+              value={arrobasTxt}
+              onChange={(e) => setArrobasTxt(e.target.value)}
+            />
+          </Campo>
+          <button
+            type="button"
+            className="glass-btn primary"
+            style={{ height: 44, padding: '0 24px', whiteSpace: 'nowrap' }}
+            disabled={!podeEfetivar}
+            title={podeEfetivar ? undefined : 'Informe o contrato e o preço do futuro'}
+            onClick={() => {
+              if (!podeEfetivar) {
+                toast.error('Informe o contrato e o preço do futuro.');
+                return;
+              }
+              navigate('/vendas/contrato', {
+                state: {
+                  createHedge: true,
+                  b3Ticker: ticker.trim(),
+                  futurePrice: futuro,
+                  arrobas: arrobasOk ? arrobas : 0,
+                },
+              });
+            }}
+          >
+            Registrar contrato de hedge
+          </button>
         </div>
       </div>
 
       <div className="admin-intelligence-grid" style={{ gridTemplateColumns: '1fr' }}>
         <section className="intelligence-panel premium-card main-chart">
-          <div
-            className="panel-header-tauze"
-            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}
-          >
-            <div
-              className="title-info"
-              style={{ display: 'flex', alignItems: 'center', gap: '12px' }}
-            >
-              <TrendingUp size={20} className="text-brand" />
+          <div className="panel-header-tauze">
+            <div className="title-info">
+              <Activity size={20} className="text-brand" />
               <div>
-                <h3>Convergência Físico vs Futuro (30 dias)</h3>
-                <p>Análise da diferença entre o que é pago hoje e a expectativa da bolsa</p>
+                <h3>Físico nos últimos 90 dias</h3>
+                <p>A linha tracejada marca o preço do futuro informado</p>
               </div>
             </div>
           </div>
           <div className="chart-container-large" style={{ marginTop: '20px' }}>
-            {loading ? (
+            {serie.length === 0 ? (
               <div
                 style={{
-                  height: '350px',
+                  height: 320,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
+                  color: 'hsl(var(--text-muted))',
                 }}
               >
-                <span className="loading-text">Buscando dados na B3...</span>
+                Sem cotações do físico no período.
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height={350}>
-                <ComposedChart
-                  data={chartData}
-                  margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    vertical={false}
-                    stroke="hsl(var(--border))"
-                  />
+              <ResponsiveContainer width="100%" height={320}>
+                <ComposedChart data={serie} margin={{ top: 10, right: 20, left: 0, bottom: 20 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
                   <XAxis
                     dataKey="displayDate"
                     axisLine={false}
@@ -326,40 +253,46 @@ export const MarketB3Calculator: React.FC = () => {
                     minTickGap={30}
                   />
                   <YAxis
-                    domain={['auto', 'auto']}
+                    domain={[
+                      (min: number) => Math.floor(Math.min(min, futuroOk ? futuro : min) - 5),
+                      (max: number) => Math.ceil(Math.max(max, futuroOk ? futuro : max) + 5),
+                    ]}
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
-                    tickFormatter={(value) => `R$${value}`}
-                    width={60}
+                    tickFormatter={(v) => `R$ ${Math.round(Number(v)).toLocaleString('pt-BR')}`}
+                    width={72}
                   />
                   <Tooltip
                     contentStyle={{
                       backgroundColor: 'hsl(var(--bg-card))',
                       border: '1px solid hsl(var(--border))',
                       borderRadius: '12px',
-                      boxShadow: '0 8px 32px rgba(0,0,0,0.1)',
                     }}
-                    formatter={(val: any) => (val != null ? `R$ ${Number(val).toFixed(2)}` : '---')}
+                    formatter={(v: any) => [formatarCotacao(Number(v)), 'Físico (CEPEA)']}
                   />
-                  <Legend wrapperStyle={{ paddingTop: '20px' }} />
                   <Line
                     type="monotone"
-                    dataKey="Fisico"
-                    name="Mercado Físico (CEPEA)"
+                    dataKey="value"
+                    name="Físico (CEPEA)"
                     stroke="#3b82f6"
                     strokeWidth={3}
                     dot={false}
                   />
-                  <Line
-                    type="monotone"
-                    dataKey="B3"
-                    name={`Bolsa B3 (${b3Ticker})`}
-                    stroke="#8b5cf6"
-                    strokeWidth={3}
-                    strokeDasharray="5 5"
-                    dot={false}
-                  />
+                  {futuroOk && (
+                    <ReferenceLine
+                      y={futuro}
+                      stroke="#8b5cf6"
+                      strokeDasharray="6 4"
+                      strokeWidth={2}
+                      label={{
+                        value: ticker.trim() ? `Futuro ${ticker.trim()}` : 'Futuro',
+                        position: 'insideTopRight',
+                        fill: '#8b5cf6',
+                        fontSize: 11,
+                      }}
+                    />
+                  )}
                 </ComposedChart>
               </ResponsiveContainer>
             )}
@@ -369,3 +302,24 @@ export const MarketB3Calculator: React.FC = () => {
     </div>
   );
 };
+
+const Campo: React.FC<{ rotulo: string; largura: number; children: React.ReactNode }> = ({
+  rotulo,
+  largura,
+  children,
+}) => (
+  <div style={{ width: largura }}>
+    <label
+      style={{
+        display: 'block',
+        marginBottom: 6,
+        fontSize: '0.78rem',
+        fontWeight: 600,
+        color: 'hsl(var(--text-muted))',
+      }}
+    >
+      {rotulo}
+    </label>
+    {children}
+  </div>
+);
