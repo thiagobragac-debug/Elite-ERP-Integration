@@ -708,7 +708,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     preselecionadoRef.current = preselectLoteId;
     const doLote = realAnimais.filter((a) => a.lote_id === preselectLoteId);
     const validos = doLote.filter((a) => !a.em_carencia);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setFiltroLoteId(preselectLoteId);
     setAnimaisSelecionados(validos);
     if (doLote.length === 0) {
