@@ -219,4 +219,14 @@
     flex-wrap: wrap;
     width: 100%;
   }
+  /* A tabela é mais larga que a tela e rola dentro do contêiner: a coluna de ações
+     (Detalhes/Editar/Excluir) fica fixa à direita para não exigir rolagem lateral. */
+  .health-mgmt-page .table-wrapper .modern-table thead th:last-child,
+  .health-mgmt-page .table-wrapper .modern-table tbody td.actions-cell {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: hsl(var(--bg-card));
+    box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.18);
+  }
 }
