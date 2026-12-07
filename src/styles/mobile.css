@@ -266,6 +266,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* campos com gridColumn: span 2 inline criavam uma 2ª coluna implícita e espremiam os demais */
+  body .tauze-input-grid > * {
+    grid-column: 1 / -1 !important;
+  }
+
   /* ---- Telas fora de Bovinocultura: layouts de várias colunas empilham no celular ---- */
   .layout .user-cards-grid,
   .layout .settings-grid-layout,

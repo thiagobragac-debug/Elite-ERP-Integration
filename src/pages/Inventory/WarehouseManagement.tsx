@@ -1539,7 +1539,7 @@ export const WarehouseManagement: React.FC = () => {
             </div>
           </div>
 
-          <div className="tauze-field-group">
+          <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
             <label className="tauze-label">
               <Boxes size={14} className="text-muted" /> CATEGORIAS ACEITAS
             </label>
