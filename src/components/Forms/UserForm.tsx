@@ -56,7 +56,9 @@ export const UserForm: React.FC<UserFormProps> = ({
   const [cargos, setCargos] = useState<any[]>([]);
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     let fazendas: string[] = [];
     if (Array.isArray(initialData.fazendas_permitidas)) {
       fazendas = initialData.fazendas_permitidas;
@@ -82,13 +84,6 @@ export const UserForm: React.FC<UserFormProps> = ({
       cargo_id: initialData.cargo_id || '',
     });
   }, [isOpen, initialData]);
-
-  useEffect(() => {
-    if (isOpen) {
-      fetchProfiles();
-      fetchCargos();
-    }
-  }, [isOpen]);
 
   const fetchProfiles = async () => {
     if (!activeTenantId) {
@@ -123,6 +118,15 @@ export const UserForm: React.FC<UserFormProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (isOpen) {
+      queueMicrotask(() => {
+        fetchProfiles();
+        fetchCargos();
+      });
+    }
+  }, [isOpen]);
+
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -141,7 +145,10 @@ export const UserForm: React.FC<UserFormProps> = ({
       size="medium"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Usuário' : 'Convidar Novo Usuário'}
       subtitle={

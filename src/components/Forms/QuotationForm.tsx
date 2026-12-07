@@ -88,12 +88,6 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
     }
   }, [initialData, isOpen, actionId]);
 
-  useEffect(() => {
-    if (isOpen && activeFarm) {
-      fetchData();
-    }
-  }, [isOpen, activeFarm]);
-
   const fetchData = async () => {
     if (!activeFarm) {
       return;
@@ -115,6 +109,12 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
       setSuppliersList(sData);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && activeFarm) {
+      queueMicrotask(fetchData);
+    }
+  }, [isOpen, activeFarm]);
 
   const addSupplier = () => {
     setFormData({
@@ -192,7 +192,10 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
       size="large"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Mapa de Cotação' : 'Novo Mapa de Cotação'}
       subtitle="Equalização financeira: Compare TCO (Custo Total) e prazos para tomada de decisão."

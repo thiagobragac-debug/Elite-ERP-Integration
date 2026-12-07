@@ -66,24 +66,6 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   const [fazendas, setFazendas] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (!actionId) {
-      return;
-    } // Ignore on initial mount / refresh
-
-    if (isOpen && activeTenantId) {
-      fetchEntities();
-      fetchCategories();
-    }
-  }, [isOpen, activeTenantId]);
-
-  useEffect(() => {
-    if (!activeTenantId) return;
-    supabase.from('fazendas').select('id, nome').eq('tenant_id', activeTenantId).then(({ data }) => {
-      if (data) setFazendas(data);
-    });
-  }, [activeTenantId]);
-
   const fetchEntities = async () => {
     let query = supabase.from('parceiros').select('id, nome').eq('tenant_id', activeTenantId);
     if (type === 'payable') {
@@ -113,6 +95,34 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!actionId) {
+      return;
+    } // Ignore on initial mount / refresh
+
+    if (isOpen && activeTenantId) {
+      queueMicrotask(() => {
+        fetchEntities();
+        fetchCategories();
+      });
+    }
+  }, [isOpen, activeTenantId]);
+
+  useEffect(() => {
+    if (!activeTenantId) {
+      return;
+    }
+    supabase
+      .from('fazendas')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .then(({ data }) => {
+        if (data) {
+          setFazendas(data);
+        }
+      });
+  }, [activeTenantId]);
+
   const handleCategoriaChange = async (val: string) => {
     setFormData({ ...formData, category: val });
     if (val && val.trim().length > 0 && !categories.find((c) => String(c.nome) === val)) {
@@ -123,7 +133,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
           nome: val.trim(),
           is_active: true,
         });
-        if (catErr) throw catErr;
+        if (catErr) {
+          throw catErr;
+        }
         toast.success('Categoria criada com sucesso.');
         fetchCategories();
       } catch (err) {
@@ -134,7 +146,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   };
 
   React.useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       description: initialData.descricao || '',
       value: initialData.valor_total?.toString() || '',
@@ -179,7 +193,10 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       size="medium"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={title}
       subtitle={subtitle}

@@ -29,21 +29,25 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   height,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [inputValue, setInputValue] = useState('');
+  const [inputValue, setInputValue] = useState(
+    () =>
+      options.find((opt) => opt.value === value)?.label ?? (creatable && value ? String(value) : '')
+  );
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const selectedOption = options.find((opt) => opt.value === value) || (creatable && value ? { value, label: value } : undefined);
+  const selectedOption =
+    options.find((opt) => opt.value === value) ||
+    (creatable && value ? { value, label: value } : undefined);
   const displayPlaceholder = selectedOption ? selectedOption.label : placeholder;
 
   // Sync inputValue with the actual selected option label
-  useEffect(() => {
-    if (!isOpen) {
-      setInputValue(selectedOption ? selectedOption.label : '');
-    } else {
-      setInputValue('');
-    }
-  }, [value, isOpen, options]);
+  // (ajuste de estado durante a renderização quando value/isOpen/options mudam)
+  const [syncKey, setSyncKey] = useState({ value, isOpen, options });
+  if (syncKey.value !== value || syncKey.isOpen !== isOpen || syncKey.options !== options) {
+    setSyncKey({ value, isOpen, options });
+    setInputValue(!isOpen && selectedOption ? selectedOption.label : '');
+  }
 
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
 
@@ -175,7 +179,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               setTimeout(() => {
                 if (creatable && inputValue.trim().length > 0) {
                   const exactMatch = options.find(
-                    (opt) => (opt.label || '').toString().toLowerCase() === inputValue.trim().toLowerCase()
+                    (opt) =>
+                      (opt.label || '').toString().toLowerCase() === inputValue.trim().toLowerCase()
                   );
                   onChange(exactMatch ? exactMatch.value : inputValue.trim());
                 }

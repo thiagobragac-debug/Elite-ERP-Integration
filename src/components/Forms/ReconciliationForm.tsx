@@ -57,7 +57,9 @@ export const ReconciliationForm: React.FC<ReconciliationFormProps> = ({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       account_id: initialData.conta_id || '',
       period: initialData.periodo || 'Mês Atual',
@@ -70,12 +72,6 @@ export const ReconciliationForm: React.FC<ReconciliationFormProps> = ({
     });
   }, [initialData, isOpen, actionId]);
 
-  useEffect(() => {
-    if (isOpen && activeFarm) {
-      fetchAccounts();
-    }
-  }, [isOpen, activeFarm]);
-
   const fetchAccounts = async () => {
     const { data } = await supabase
       .from('contas_bancarias')
@@ -85,6 +81,12 @@ export const ReconciliationForm: React.FC<ReconciliationFormProps> = ({
       setAccounts(data);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && activeFarm) {
+      queueMicrotask(fetchAccounts);
+    }
+  }, [isOpen, activeFarm]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,7 +104,10 @@ export const ReconciliationForm: React.FC<ReconciliationFormProps> = ({
       size="medium"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Conciliação' : 'Nova Conciliação Bancária'}
       subtitle="Importe o extrato OFX/CSV e concilie com o seu financeiro."

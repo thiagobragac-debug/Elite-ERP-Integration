@@ -97,16 +97,6 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
 
-  React.useEffect(() => {
-    if (!actionId) {
-      return;
-    } // Ignore on initial mount / refresh
-
-    if (isOpen && activeTenantId) {
-      fetchCategories();
-    }
-  }, [isOpen, activeTenantId]);
-
   const fetchCategories = async () => {
     if (!activeTenantId) {
       return;
@@ -122,6 +112,16 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
       setCategories(data);
     }
   };
+
+  React.useEffect(() => {
+    if (!actionId) {
+      return;
+    } // Ignore on initial mount / refresh
+
+    if (isOpen && activeTenantId) {
+      queueMicrotask(fetchCategories);
+    }
+  }, [isOpen, activeTenantId]);
 
   const handleCategoriaChange = async (val: string) => {
     setFormData({ ...formData, categoria: val });
@@ -141,7 +141,9 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
   };
 
   React.useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       nome: initialData.nome || '',
       cnpj: initialData.cnpj || initialData.cnpj_cpf || '',
@@ -278,7 +280,10 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Parceiro' : 'Novo Parceiro'}
       subtitle="Cadastre parceiros para compras de insumos e serviços."

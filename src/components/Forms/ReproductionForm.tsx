@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { motion } from 'framer-motion';
 
@@ -41,6 +41,9 @@ interface ReproductionFormProps {
   actionId?: number;
 }
 
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   isOpen,
   onClose,
@@ -68,21 +71,30 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       // (minúsculas) nunca excluía ninguém e animais que já saíram apareciam na lista.
       let query = supabase
         .from('animais')
-        .select('id, brinco, raca, sexo, categoria, fase_atual').eq('tenant_id', activeTenantId)
-        .not('status', 'in', '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","EM_EMBARQUE","EM_TRANSITO","TRANSFERIDO")');
-        
+        .select('id, brinco, raca, sexo, categoria, fase_atual')
+        .eq('tenant_id', activeTenantId)
+        .not(
+          'status',
+          'in',
+          '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","EM_EMBARQUE","EM_TRANSITO","TRANSFERIDO")'
+        );
+
       query = applyFarmFilter(query);
-      
+
       if (inputValue) {
         query = query.ilike('brinco', `%${inputValue}%`);
       }
-      
+
       const { data, error } = await query.limit(50);
-      if (error) throw error;
-      
+      if (error) {
+        throw error;
+      }
+
       if (data) {
         const females = data.filter((a) => {
-          if (!a.sexo) return false;
+          if (!a.sexo) {
+            return false;
+          }
           const s = a.sexo.toLowerCase();
           return (
             s.includes('femea') ||
@@ -116,11 +128,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       if (inputValue) {
         query = query.ilike('nome', `%${inputValue}%`);
       }
-      
+
       const { data, error } = await query.limit(50);
-      if (error) throw error;
-      
-      return (data || []).map(p => ({
+      if (error) {
+        throw error;
+      }
+
+      return (data || []).map((p) => ({
         value: p.nome, // using name for compatibility with existing schema/DB or id if we change DB
         label: p.nome,
       }));
@@ -135,9 +149,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     initialState: {
       animal_id: '',
       tipo_evento: 'IATF',
-      data_evento: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
+      data_evento: todayLocalISO(),
       resultado: '',
       resultado_diagnostico: 'Prenha',
       dias_gestacao: '',
@@ -173,9 +185,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       setFormData({
         animal_id: initialData.animal_id || '',
         tipo_evento: initialData.tipo_evento || 'IATF',
-        data_evento:
-          initialData.data_evento ||
-          new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+        data_evento: initialData.data_evento || todayLocalISO(),
         // No banco o diagnóstico da palpação mora em `resultado`; antes a edição
         // de uma palpação "Vazia" reabria como "Prenha" (default do select).
         resultado: initialData.tipo_evento === 'Palpação' ? '' : initialData.resultado || '',
@@ -196,24 +206,27 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         partida_semen: initialData.partida_semen || '',
         metodo_diagnostico: initialData.metodo_diagnostico || 'Palpação Retal',
         numero_fetos: initialData.numero_fetos || 'Simples',
-        peso_nascimento: initialData.peso_nascimento != null ? String(initialData.peso_nascimento) : '',
+        peso_nascimento:
+          initialData.peso_nascimento != null ? String(initialData.peso_nascimento) : '',
         retencao_placenta: initialData.retencao_placenta || false,
         dificuldade_parto: initialData.dificuldade_parto || 1,
         teat_sealant: initialData.teat_sealant || false,
         periodo_secagem: initialData.periodo_secagem ?? 60,
       });
-      setProdutosAplicados(initialData.produtos || []);
+      queueMicrotask(() => setProdutosAplicados(initialData.produtos || []));
     } else {
-      setProdutosAplicados([]);
+      queueMicrotask(() => setProdutosAplicados([]));
     }
-    setProdutosCarregados(false);
+    queueMicrotask(() => setProdutosCarregados(false));
   }, [initialData, isOpen, actionId]);
 
   // Edição: carrega os fármacos JÁ aplicados neste evento (sanidade + baixa de estoque).
   // Só depois de carregar é seguro mandar a lista como substituição; se a leitura falhar,
   // o evento é salvo sem tocar nos fármacos existentes.
   useEffect(() => {
-    if (!isOpen || !initialData?.id || !activeTenantId) {return;}
+    if (!isOpen || !initialData?.id || !activeTenantId) {
+      return;
+    }
     let cancelado = false;
     (async () => {
       try {
@@ -224,7 +237,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           .eq('tenant_id', activeTenantId)
           .is('deleted_at', null)
           .like('observacao', ref);
-        if (error) {throw error;}
+        if (error) {
+          throw error;
+        }
         const { data: movs } = await supabase
           .from('movimentacoes_estoque')
           .select('id, produto_id, deposito_id, tipo, origem_destino')
@@ -239,7 +254,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         const depositoPorProduto: Record<string, string> = {};
         (movs || [])
           .filter((m: any) => m.tipo === 'SAIDA' && !estornadas.has(m.id))
-          .forEach((m: any) => { depositoPorProduto[m.produto_id] = m.deposito_id; });
+          .forEach((m: any) => {
+            depositoPorProduto[m.produto_id] = m.deposito_id;
+          });
         const itens = (aplic || []).map((s: any, i: number) => {
           const sa = Array.isArray(s.sanidade_animais) ? s.sanidade_animais[0] : s.sanidade_animais;
           return {
@@ -260,13 +277,17 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         console.error('Falha ao carregar fármacos do evento:', e);
       }
     })();
-    return () => { cancelado = true; };
+    return () => {
+      cancelado = true;
+    };
   }, [isOpen, initialData?.id, actionId, activeTenantId]);
 
   // Touros cadastrados (animais machos da categoria Touro/Reprodutor) para sugestão no campo.
   const [touros, setTouros] = useState<Array<{ brinco: string; nome: string | null }>>([]);
   useEffect(() => {
-    if (!isOpen || !activeTenantId) {return;}
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
     let cancelado = false;
     let q = supabase
       .from('animais')
@@ -280,9 +301,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .limit(100);
     q = applyFarmFilter(q);
     q.then(({ data }) => {
-      if (!cancelado) {setTouros((data as any[]) || []);}
+      if (!cancelado) {
+        setTouros((data as any[]) || []);
+      }
     });
-    return () => { cancelado = true; };
+    return () => {
+      cancelado = true;
+    };
   }, [isOpen, activeTenantId]);
 
   const [activeEtapa, setActiveEtapa] = useState('dados');
@@ -290,7 +315,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   // aparecia direto na etapa em que a edição anterior tinha sido fechada.
   useEffect(() => {
     if (isOpen) {
-      setActiveEtapa('dados');
+      queueMicrotask(() => setActiveEtapa('dados'));
     }
   }, [isOpen, actionId]);
 
@@ -303,9 +328,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   // Raça do animal selecionado — define a duração da gestação (previsão de parto).
   useEffect(() => {
     if (!formData.animal_id || !activeTenantId) {
-      setRacaAnimal(null);
-      setFaseAnimal(null);
-      setHistoricoAnimal([]);
+      queueMicrotask(() => {
+        setRacaAnimal(null);
+        setFaseAnimal(null);
+        setHistoricoAnimal([]);
+      });
       return;
     }
     let cancelado = false;
@@ -316,9 +343,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .eq('id', formData.animal_id)
       .maybeSingle()
       .then(({ data }) => {
-        if (cancelado) {return;}
+        if (cancelado) {
+          return;
+        }
         setRacaAnimal(data?.raca ?? null);
-        setRotuloAnimal(data?.brinco ? `${data.brinco} - ${data.raca || 'Sem Raça Especificada'}` : undefined);
+        setRotuloAnimal(
+          data?.brinco ? `${data.brinco} - ${data.raca || 'Sem Raça Especificada'}` : undefined
+        );
         setFaseAnimal((data as { fase_atual?: string | null } | null)?.fase_atual ?? null);
       });
     let q = supabase
@@ -330,9 +361,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .or('status.eq.completed,status.is.null')
       .order('data_evento', { ascending: false })
       .limit(30);
-    if (initialData?.id) {q = q.neq('id', initialData.id);}
+    if (initialData?.id) {
+      q = q.neq('id', initialData.id);
+    }
     q.then(({ data }) => {
-      if (!cancelado) {setHistoricoAnimal((data as any[]) || []);}
+      if (!cancelado) {
+        setHistoricoAnimal((data as any[]) || []);
+      }
     });
     return () => {
       cancelado = true;
@@ -415,11 +450,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   };
 
   // --- REPRODUCTION ENGINE ---
-  const reproductionStats = useMemo(() => {
+  const reproductionStats = (() => {
     // Evita timezone shift criando a data com ano, mes, dia explicitamente
     const [year, month, day] = formData.data_evento.split('-').map(Number);
     const dataEvento = new Date(year, month - 1, day);
-    
+
     let prevDataStr = '';
     let prevLabel = '';
     let prevPartoISO = '';
@@ -457,11 +492,16 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     const eccNum = parseFloat(formData.ecc);
     const diasAte = (iso: string) =>
       Math.round(
-        (new Date(year, month - 1, day).getTime() - new Date(`${iso}T12:00:00`).getTime()) / 86400000
+        (new Date(year, month - 1, day).getTime() - new Date(`${iso}T12:00:00`).getTime()) /
+          86400000
       );
     const noPassado = historicoAnimal.filter((h) => h.data_evento <= formData.data_evento);
-    const ultimoParto = noPassado.find((h) => h.tipo_evento === 'Parto' && h.resultado !== 'Aborto');
-    const ultimaCobertura = noPassado.find((h) => h.tipo_evento === 'IATF' || h.tipo_evento === 'Monta');
+    const ultimoParto = noPassado.find(
+      (h) => h.tipo_evento === 'Parto' && h.resultado !== 'Aborto'
+    );
+    const ultimaCobertura = noPassado.find(
+      (h) => h.tipo_evento === 'IATF' || h.tipo_evento === 'Monta'
+    );
     const avisos: string[] = [];
     const haDias = (d: number) => (d === 0 ? 'hoje' : d === 1 ? 'há 1 dia' : `há ${d} dias`);
 
@@ -469,27 +509,36 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       if (ultimoParto) {
         const d = diasAte(ultimoParto.data_evento);
         if (d >= 0 && d < 45) {
-          avisos.push(`Parto ${haDias(d)}: abaixo do período de espera pós-parto (45–60 dias). Fertilidade reduzida.`);
+          avisos.push(
+            `Parto ${haDias(d)}: abaixo do período de espera pós-parto (45–60 dias). Fertilidade reduzida.`
+          );
         }
       }
       if (ultimaCobertura) {
         const d = diasAte(ultimaCobertura.data_evento);
         if (d >= 0 && d < 18) {
-          avisos.push(`Já há cobertura/IATF registrada ${haDias(d)} (ciclo estral ≈ 21 dias). Possível lançamento duplicado.`);
+          avisos.push(
+            `Já há cobertura/IATF registrada ${haDias(d)} (ciclo estral ≈ 21 dias). Possível lançamento duplicado.`
+          );
         }
       }
     }
     if (formData.tipo_evento === 'Palpação' && formData.resultado_diagnostico === 'Prenha') {
       const informado = parseInt(formData.dias_gestacao) || 0;
-      const desdeCobertura = informado > 0 ? informado : ultimaCobertura ? diasAte(ultimaCobertura.data_evento) : null;
+      const desdeCobertura =
+        informado > 0 ? informado : ultimaCobertura ? diasAte(ultimaCobertura.data_evento) : null;
       if (desdeCobertura !== null && desdeCobertura >= 0 && desdeCobertura < 28) {
-        avisos.push(`Diagnóstico de prenhez com ${desdeCobertura} dia(s) de gestação: antes de ~28–30 dias (ultrassom) o resultado não é confiável.`);
+        avisos.push(
+          `Diagnóstico de prenhez com ${desdeCobertura} dia(s) de gestação: antes de ~28–30 dias (ultrassom) o resultado não é confiável.`
+        );
       }
     }
     if (formData.tipo_evento === 'Parto' && faseAnimal && faseAnimal !== 'Prenha') {
       avisos.push('Esta matriz não consta como Prenha. Confira se há toque positivo registrado.');
     }
-    if (avisos.length > 0) {warningMsg = avisos.join(' ');}
+    if (avisos.length > 0) {
+      warningMsg = avisos.join(' ');
+    }
 
     if (
       (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') &&
@@ -511,24 +560,17 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     }
 
     return { prevDataStr, prevLabel, prevPartoISO, warningMsg, eccNum };
-  }, [
-    formData.data_evento,
-    formData.tipo_evento,
-    formData.resultado_diagnostico,
-    formData.dias_gestacao,
-    formData.ecc,
-    racaAnimal,
-    faseAnimal,
-    historicoAnimal,
-    diasGestacao,
-  ]);
+  })();
 
   return (
     <SidePanel
       size="xlarge"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Evento Reprodutivo' : 'Novo Evento Reprodutivo'}
       subtitle={
@@ -662,7 +704,11 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
             </div>
 
             {activeEtapa === 'dados' && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+              >
                 {reproductionStats.warningMsg && (
                   <div
                     role="alert"
@@ -678,7 +724,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                     }}
                   >
                     <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-                    <span style={{ fontSize: '13px', fontWeight: 700 }}>{reproductionStats.warningMsg}</span>
+                    <span style={{ fontSize: '13px', fontWeight: 700 }}>
+                      {reproductionStats.warningMsg}
+                    </span>
                   </div>
                 )}
 
@@ -711,12 +759,31 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       onChange={(e) => setFormData({ ...formData, data_evento: e.target.value })}
                       required
                     />
-                    {reproductionStats.prevDataStr && (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') && (
-                      <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px', display: 'block' }}>
-                        <CalendarDays size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '2px', color: 'hsl(var(--brand))' }} />
-                        {reproductionStats.prevLabel}: <strong style={{ color: 'hsl(var(--text-main))' }}>{reproductionStats.prevDataStr}</strong>
-                      </span>
-                    )}
+                    {reproductionStats.prevDataStr &&
+                      (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') && (
+                        <span
+                          style={{
+                            fontSize: '11px',
+                            color: 'hsl(var(--text-muted))',
+                            marginTop: '4px',
+                            display: 'block',
+                          }}
+                        >
+                          <CalendarDays
+                            size={12}
+                            style={{
+                              display: 'inline',
+                              verticalAlign: 'middle',
+                              marginRight: '2px',
+                              color: 'hsl(var(--brand))',
+                            }}
+                          />
+                          {reproductionStats.prevLabel}:{' '}
+                          <strong style={{ color: 'hsl(var(--text-main))' }}>
+                            {reproductionStats.prevDataStr}
+                          </strong>
+                        </span>
+                      )}
                   </div>
 
                   <div className="tauze-field-group">
@@ -764,7 +831,14 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                   </div>
                   {formData.tipo_evento !== 'Secagem' && (
                     <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-                      <label className="tauze-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <label
+                        className="tauze-label"
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        }}
+                      >
                         <span>
                           <Activity size={14} /> ECC (Escore de Condição Corporal)
                         </span>
@@ -787,7 +861,10 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                               type="button"
                               // clicar de novo no escore selecionado desmarca ("não avaliado")
                               onClick={() =>
-                                setFormData({ ...formData, ecc: isSelected ? '' : score.val.toString() })
+                                setFormData({
+                                  ...formData,
+                                  ecc: isSelected ? '' : score.val.toString(),
+                                })
                               }
                               style={{
                                 flex: 1,
@@ -805,7 +882,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                               }}
                             >
                               <span style={{ fontWeight: 800, fontSize: '16px' }}>{score.val}</span>
-                              <span style={{ fontSize: '10px', opacity: isSelected ? 1 : 0.6, fontWeight: isSelected ? 700 : 500 }}>
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  opacity: isSelected ? 1 : 0.6,
+                                  fontWeight: isSelected ? 700 : 500,
+                                }}
+                              >
                                 {score.label}
                               </span>
                             </button>
@@ -892,7 +975,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           type="text"
                           placeholder="Código do lote/partida..."
                           value={formData.partida_semen}
-                          onChange={(e) => setFormData({ ...formData, partida_semen: e.target.value })}
+                          onChange={(e) =>
+                            setFormData({ ...formData, partida_semen: e.target.value })
+                          }
                         />
                       </div>
                     </>
@@ -923,7 +1008,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                         </label>
                         <SearchableSelect
                           value={formData.metodo_diagnostico}
-                          onChange={(val: any) => setFormData({ ...formData, metodo_diagnostico: val })}
+                          onChange={(val: any) =>
+                            setFormData({ ...formData, metodo_diagnostico: val })
+                          }
                           options={[
                             { value: `Palpação Retal`, label: `Palpação Retal` },
                             { value: `Ultrassonografia`, label: `Ultrassonografia` },
@@ -934,41 +1021,62 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       {formData.resultado_diagnostico === 'Prenha' && (
                         <>
                           <div className="tauze-field-group">
-                          <label className="tauze-label">
-                            <CalendarDays size={14} /> Dias de Gestação
-                          </label>
-                          <input
-                            className="tauze-input"
-                            type="number"
-                            min={1}
-                            max={300}
-                            placeholder="Ex: 45"
-                            value={formData.dias_gestacao}
-                            onChange={(e) =>
-                              setFormData({ ...formData, dias_gestacao: e.target.value })
-                            }
-                          />
-                          {reproductionStats.prevDataStr && formData.tipo_evento === 'Palpação' && (
-                            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px', display: 'block' }}>
-                              <CalendarDays size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '2px', color: 'hsl(var(--brand))' }} />
-                              {reproductionStats.prevLabel}: <strong style={{ color: 'hsl(var(--text-main))' }}>{reproductionStats.prevDataStr}</strong>
-                            </span>
-                          )}
-                        </div>
-                        <div className="tauze-field-group">
-                          <label className="tauze-label">
-                            <Baby size={14} /> Número de Fetos
-                          </label>
-                          <SearchableSelect
-                            value={formData.numero_fetos}
-                            onChange={(val: any) => setFormData({ ...formData, numero_fetos: val })}
-                            options={[
-                              { value: `Simples`, label: `Único (Simples)` },
-                              { value: `Gemelar`, label: `Gemelar` },
-                              { value: `Múltiplo`, label: `Múltiplo` },
-                            ]}
-                          />
-                        </div>
+                            <label className="tauze-label">
+                              <CalendarDays size={14} /> Dias de Gestação
+                            </label>
+                            <input
+                              className="tauze-input"
+                              type="number"
+                              min={1}
+                              max={300}
+                              placeholder="Ex: 45"
+                              value={formData.dias_gestacao}
+                              onChange={(e) =>
+                                setFormData({ ...formData, dias_gestacao: e.target.value })
+                              }
+                            />
+                            {reproductionStats.prevDataStr &&
+                              formData.tipo_evento === 'Palpação' && (
+                                <span
+                                  style={{
+                                    fontSize: '11px',
+                                    color: 'hsl(var(--text-muted))',
+                                    marginTop: '4px',
+                                    display: 'block',
+                                  }}
+                                >
+                                  <CalendarDays
+                                    size={12}
+                                    style={{
+                                      display: 'inline',
+                                      verticalAlign: 'middle',
+                                      marginRight: '2px',
+                                      color: 'hsl(var(--brand))',
+                                    }}
+                                  />
+                                  {reproductionStats.prevLabel}:{' '}
+                                  <strong style={{ color: 'hsl(var(--text-main))' }}>
+                                    {reproductionStats.prevDataStr}
+                                  </strong>
+                                </span>
+                              )}
+                          </div>
+                          <div className="tauze-field-group">
+                            <label className="tauze-label">
+                              <Baby size={14} /> Número de Fetos
+                            </label>
+                            <SearchableSelect
+                              value={formData.numero_fetos}
+                              onChange={(val: any) =>
+                                setFormData({ ...formData, numero_fetos: val })
+                              }
+                              options={[
+                                { value: `Simples`, label: `Único (Simples)` },
+                                { value: `Gemelar`, label: `Gemelar` },
+                                { value: `Múltiplo`, label: `Múltiplo` },
+                              ]}
+                            />
+                          </div>
                         </>
                       )}
                     </>
@@ -998,7 +1106,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           </label>
                           <SearchableSelect
                             value={formData.dificuldade_parto.toString()}
-                            onChange={(val: any) => setFormData({ ...formData, dificuldade_parto: parseInt(val) })}
+                            onChange={(val: any) =>
+                              setFormData({ ...formData, dificuldade_parto: parseInt(val) })
+                            }
                             options={[
                               { value: `1`, label: `1 - Fácil (Sem assistência)` },
                               { value: `2`, label: `2 - Moderado (Assistência leve)` },
@@ -1054,16 +1164,35 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                               max={90}
                               placeholder="Ex: 35.5"
                               value={formData.peso_nascimento}
-                              onChange={(e) => setFormData({ ...formData, peso_nascimento: e.target.value })}
+                              onChange={(e) =>
+                                setFormData({ ...formData, peso_nascimento: e.target.value })
+                              }
                             />
                           </div>
-                          <div className="tauze-field-group" style={{ display: 'flex', alignItems: 'center' }}>
-                            <label className="tauze-checkbox-container" style={{ display: 'flex', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
+                          <div
+                            className="tauze-field-group"
+                            style={{ display: 'flex', alignItems: 'center' }}
+                          >
+                            <label
+                              className="tauze-checkbox-container"
+                              style={{
+                                display: 'flex',
+                                gap: '8px',
+                                cursor: 'pointer',
+                                fontSize: '13px',
+                              }}
+                            >
                               <input
                                 type="checkbox"
                                 checked={formData.retencao_placenta}
-                                onChange={(e) => setFormData({ ...formData, retencao_placenta: e.target.checked })}
-                                style={{ accentColor: 'hsl(var(--brand))', width: '16px', height: '16px' }}
+                                onChange={(e) =>
+                                  setFormData({ ...formData, retencao_placenta: e.target.checked })
+                                }
+                                style={{
+                                  accentColor: 'hsl(var(--brand))',
+                                  width: '16px',
+                                  height: '16px',
+                                }}
                               />
                               Houve Retenção de Placenta?
                             </label>
@@ -1073,35 +1202,54 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                     </>
                   )}
 
-                      {/* ----- FORMULÁRIO MUTANTE: SECAGEM ----- */}
-                      {formData.tipo_evento === 'Secagem' && (
-                        <>
-                          <div className="tauze-field-group">
-                            <label className="tauze-label">
-                              <CalendarDays size={14} /> Período Esperado de Secagem (dias)
-                            </label>
-                            <input
-                              className="tauze-input"
-                              type="number"
-                              placeholder="Ex: 60"
-                              value={formData.periodo_secagem}
-                              onChange={(e) => setFormData({ ...formData, periodo_secagem: Number(e.target.value) })}
-                            />
-                          </div>
-                          <div className="tauze-field-group" style={{ display: 'flex', alignItems: 'center' }}>
-                            <label className="tauze-checkbox-container" style={{ display: 'flex', gap: '8px', cursor: 'pointer', fontSize: '13px' }}>
-                              <input
-                                type="checkbox"
-                                checked={formData.teat_sealant}
-                                onChange={(e) => setFormData({ ...formData, teat_sealant: e.target.checked })}
-                                style={{ accentColor: 'hsl(var(--brand))', width: '16px', height: '16px' }}
-                              />
-                              Utilizou Selante de Teto (Teat Sealant)?
-                            </label>
-                          </div>
-                        </>
-                      )}
-                      {/* ----- CAMPOS COMPARTILHADOS ----- */}
+                  {/* ----- FORMULÁRIO MUTANTE: SECAGEM ----- */}
+                  {formData.tipo_evento === 'Secagem' && (
+                    <>
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">
+                          <CalendarDays size={14} /> Período Esperado de Secagem (dias)
+                        </label>
+                        <input
+                          className="tauze-input"
+                          type="number"
+                          placeholder="Ex: 60"
+                          value={formData.periodo_secagem}
+                          onChange={(e) =>
+                            setFormData({ ...formData, periodo_secagem: Number(e.target.value) })
+                          }
+                        />
+                      </div>
+                      <div
+                        className="tauze-field-group"
+                        style={{ display: 'flex', alignItems: 'center' }}
+                      >
+                        <label
+                          className="tauze-checkbox-container"
+                          style={{
+                            display: 'flex',
+                            gap: '8px',
+                            cursor: 'pointer',
+                            fontSize: '13px',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={formData.teat_sealant}
+                            onChange={(e) =>
+                              setFormData({ ...formData, teat_sealant: e.target.checked })
+                            }
+                            style={{
+                              accentColor: 'hsl(var(--brand))',
+                              width: '16px',
+                              height: '16px',
+                            }}
+                          />
+                          Utilizou Selante de Teto (Teat Sealant)?
+                        </label>
+                      </div>
+                    </>
+                  )}
+                  {/* ----- CAMPOS COMPARTILHADOS ----- */}
 
                   <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                     <label className="tauze-label">

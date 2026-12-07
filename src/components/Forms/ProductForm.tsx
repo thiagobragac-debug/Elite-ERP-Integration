@@ -115,15 +115,16 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     return categories
       .filter(
         (c) =>
-          (!c.tipo_item || c.tipo_item === 'ambos' || c.tipo_item === formData.tipo) &&
-          !c.parent_id
+          (!c.tipo_item || c.tipo_item === 'ambos' || c.tipo_item === formData.tipo) && !c.parent_id
       )
       .map((c) => ({ value: c.id, label: c.nome }));
   }, [categories, formData.tipo]);
 
   // Filtered Subcategories based on selected category
   const filteredSubcategories = useMemo(() => {
-    if (!formData.categoria_id) return [];
+    if (!formData.categoria_id) {
+      return [];
+    }
     return categories
       .filter((c) => c.parent_id === formData.categoria_id)
       .map((c) => ({ value: c.id, label: c.nome }));
@@ -142,9 +143,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         .eq('is_active', true)
         .order('nome');
 
-      const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('Timeout')), 3000)
-      );
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Timeout')), 3000);
+      });
 
       const result = (await Promise.race([fetchPromise, timeoutPromise])) as any;
       const { data, error } = result;
@@ -167,7 +168,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   const handleCategoriaChange = async (val: string) => {
     const isKnown = categories.find((c) => c.id === val || c.nome === val);
     if (isKnown) {
-      setFormData({ ...formData, categoria_id: isKnown.id, categoria: isKnown.nome, subcategoria_id: '' });
+      setFormData({
+        ...formData,
+        categoria_id: isKnown.id,
+        categoria: isKnown.nome,
+        subcategoria_id: '',
+      });
     } else if (val && val.trim().length > 0) {
       setFormData({ ...formData, categoria_id: '', categoria: val, subcategoria_id: '' });
       if (tenant) {
@@ -185,7 +191,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             .single();
           if (data) {
             fetchCategories();
-            setFormData((prev) => ({ ...prev, categoria_id: String(data.id), subcategoria_id: '' }));
+            setFormData((prev) => ({
+              ...prev,
+              categoria_id: String(data.id),
+              subcategoria_id: '',
+            }));
           }
         } catch (e) {
           console.error('[ProductForm] Erro ao criar categoria', e);
@@ -213,9 +223,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           .eq('is_active', true)
           .order('codigo');
 
-        const timeoutPromise = new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('Timeout')), 3000)
-        );
+        const timeoutPromise = new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('Timeout')), 3000);
+        });
 
         const result = (await Promise.race([fetchPromise, timeoutPromise])) as any;
         const { data, error } = result;
@@ -237,8 +247,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       }
     };
 
-    fetchCategories();
-    fetchNcms();
+    queueMicrotask(() => {
+      fetchCategories();
+      fetchNcms();
+    });
   }, [tenant, isOpen, actionId]);
 
   useEffect(() => {
@@ -299,7 +311,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       size="large"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Produto' : 'Novo Insumo / Produto'}
       subtitle="Cadastre um item no seu estoque."
@@ -340,7 +355,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               <Layers size={14} /> Tipo do Item
             </label>
             <div className="product-form-type-switcher">
-              <label className={`type-switcher-btn produto ${formData.tipo === 'produto' ? 'active' : ''}`}>
+              <label
+                className={`type-switcher-btn produto ${formData.tipo === 'produto' ? 'active' : ''}`}
+              >
                 <input
                   type="radio"
                   name="tipo_item"
@@ -349,7 +366,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 />
                 <span>Insumo / Produto</span>
               </label>
-              <label className={`type-switcher-btn servico ${formData.tipo === 'servico' ? 'active' : ''}`}>
+              <label
+                className={`type-switcher-btn servico ${formData.tipo === 'servico' ? 'active' : ''}`}
+              >
                 <input
                   type="radio"
                   name="tipo_item"
@@ -365,7 +384,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             style={{
               gridColumn: 'span 2',
               display: 'grid',
-              gridTemplateColumns: formData.tipo === 'produto' ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)',
+              gridTemplateColumns:
+                formData.tipo === 'produto' ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)',
               gap: '16px',
             }}
           >
@@ -390,7 +410,11 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 value={formData.subcategoria_id}
                 onChange={(val) => setFormData({ ...formData, subcategoria_id: val })}
                 creatable={false}
-                placeholder={formData.categoria_id ? "Selecione a subcategoria..." : "Selecione uma Categoria primeiro..."}
+                placeholder={
+                  formData.categoria_id
+                    ? 'Selecione a subcategoria...'
+                    : 'Selecione uma Categoria primeiro...'
+                }
                 options={filteredSubcategories}
                 disabled={!formData.categoria_id}
               />
@@ -565,7 +589,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     type="number"
                     placeholder="Ex: 0"
                     value={formData.carencia_abate_dias}
-                    onChange={(e) => setFormData({ ...formData, carencia_abate_dias: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, carencia_abate_dias: e.target.value })
+                    }
                   />
                   <span className="input-suffix">dias</span>
                 </div>
@@ -581,7 +607,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                     type="number"
                     placeholder="Ex: 0"
                     value={formData.carencia_leite_dias}
-                    onChange={(e) => setFormData({ ...formData, carencia_leite_dias: e.target.value })}
+                    onChange={(e) =>
+                      setFormData({ ...formData, carencia_leite_dias: e.target.value })
+                    }
                   />
                   <span className="input-suffix">dias</span>
                 </div>
@@ -884,8 +912,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             </div>
           )}
         </div>
-
-
       </section>
 
       <section className="tauze-form-section">

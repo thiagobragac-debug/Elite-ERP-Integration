@@ -76,7 +76,9 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   const [selectedTemplate, setSelectedTemplate] = useState('none');
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
 
     // Migração reversa básica para o novo formato caso seja legado string[]
     let perms: Record<string, string[]> = {};
@@ -90,7 +92,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       is_global: initialData.is_global || false,
       permissoes: perms,
     });
-    setSelectedTemplate('none');
+    queueMicrotask(() => setSelectedTemplate('none'));
   }, [isOpen, initialData]);
 
   const applyTemplate = (templateId: string) => {
@@ -189,7 +191,10 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       size="xxlarge"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Perfil de Acesso' : 'Criar Perfil de Acesso'}
       subtitle="Configure a Matriz de Segregação de Função (SoD) e controle exatamente o que a equipe pode acessar."

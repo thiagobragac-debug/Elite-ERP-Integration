@@ -36,6 +36,9 @@ import { InsumoEntryTable, type InsumoItem } from './InsumoEntryTable';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 interface OutputInvoiceFormProps {
   isOpen: boolean;
   onClose: () => void;
@@ -62,7 +65,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       series: '1',
       modelo_fiscal: '55',
       client_id: '',
-      date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+      date: todayLocalISO(),
       total_value: '0',
       nature_of_operation: 'Venda de Produção Própria',
 
@@ -102,24 +105,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   const [showXMLField, setShowXMLField] = useState(false);
   const [pendingMatches, setPendingMatches] = useState(0);
 
-  useEffect(() => {
-    if (isOpen && activeFarm) {
-      fetchClients();
-      fetchBankAccounts();
-    }
-  }, [isOpen, activeFarm]);
-
-  // Reseta estados secundários ao fechar o painel
-  useEffect(() => {
-    if (!isOpen && !initialData) {
-      setItems([]);
-      setInstallmentsList([]);
-      setShowFinancialConfirm(false);
-      setShowXMLField(false);
-      setPendingMatches(0);
-    }
-  }, [isOpen]);
-
   const fetchClients = async () => {
     const { data } = await supabase
       .from('parceiros')
@@ -142,6 +127,28 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       setBankAccounts(data);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && activeFarm) {
+      queueMicrotask(() => {
+        fetchClients();
+        fetchBankAccounts();
+      });
+    }
+  }, [isOpen, activeFarm]);
+
+  // Reseta estados secundários ao fechar o painel
+  useEffect(() => {
+    if (!isOpen && !initialData) {
+      queueMicrotask(() => {
+        setItems([]);
+        setInstallmentsList([]);
+        setShowFinancialConfirm(false);
+        setShowXMLField(false);
+        setPendingMatches(0);
+      });
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     const total = items.reduce((acc, curr) => acc + (curr.total || 0), 0);
@@ -184,31 +191,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
   const valorLiquido = Math.max(0, (parseFloat(formData.total_value) || 0) - totalWithholdings);
 
-  // Handle installment generation
-  useEffect(() => {
-    if (
-      formData.payment_condition === 'prazo' &&
-      formData.total_value &&
-      parseFloat(formData.total_value) > 0
-    ) {
-      generateInstallments();
-    } else {
-      setInstallmentsList([]);
-    }
-  }, [
-    formData.payment_condition,
-    formData.installments,
-    formData.total_value,
-    formData.iss_retido,
-    formData.irrf_retido,
-    formData.csll_retido,
-    formData.pis_retido,
-    formData.cofins_retido,
-    formData.inss_retido,
-    isServiceInvoice,
-    valorLiquido,
-  ]);
-
   const generateInstallments = () => {
     const count = formData.installments;
     const baseValue = isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0;
@@ -229,6 +211,31 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     }
     setInstallmentsList(newList);
   };
+
+  // Handle installment generation
+  useEffect(() => {
+    if (
+      formData.payment_condition === 'prazo' &&
+      formData.total_value &&
+      parseFloat(formData.total_value) > 0
+    ) {
+      queueMicrotask(generateInstallments);
+    } else {
+      queueMicrotask(() => setInstallmentsList([]));
+    }
+  }, [
+    formData.payment_condition,
+    formData.installments,
+    formData.total_value,
+    formData.iss_retido,
+    formData.irrf_retido,
+    formData.csll_retido,
+    formData.pis_retido,
+    formData.cofins_retido,
+    formData.inss_retido,
+    isServiceInvoice,
+    valorLiquido,
+  ]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
     setInstallmentsList((prev) =>
@@ -260,11 +267,16 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       const file = e.target.files[0];
       if (file) {
         toast
-          .promise(new Promise((resolve) => setTimeout(resolve, 1500)), {
-            loading: 'Analisando XML externo...',
-            success: `XML importado com sucesso!`,
-            error: 'Falha ao importar o XML',
-          })
+          .promise(
+            new Promise((resolve) => {
+              setTimeout(resolve, 1500);
+            }),
+            {
+              loading: 'Analisando XML externo...',
+              success: `XML importado com sucesso!`,
+              error: 'Falha ao importar o XML',
+            }
+          )
           .then(() => {
             setFormData((prev) => ({
               ...prev,
@@ -301,11 +313,16 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
   const handleSefazMock = () => {
     toast
-      .promise(new Promise((resolve) => setTimeout(resolve, 1500)), {
-        loading: 'Buscando dados na SEFAZ...',
-        success: `Nota importada da SEFAZ com sucesso!`,
-        error: 'Chave não encontrada',
-      })
+      .promise(
+        new Promise((resolve) => {
+          setTimeout(resolve, 1500);
+        }),
+        {
+          loading: 'Buscando dados na SEFAZ...',
+          success: `Nota importada da SEFAZ com sucesso!`,
+          error: 'Chave não encontrada',
+        }
+      )
       .then(() => {
         setFormData((prev) => ({
           ...prev,
@@ -484,7 +501,11 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
             onClose();
           }
         }}
-        onCancel={() => { clearDraft(); setShowFinancialConfirm(false); onClose(); }}
+        onCancel={() => {
+          clearDraft();
+          setShowFinancialConfirm(false);
+          onClose();
+        }}
         onSubmit={handleSubmit}
         title={initialData ? 'Editar Nota Fiscal' : 'Emitir Nota Fiscal de Saída'}
         subtitle="Faturamento de vendas, integrações financeiras e baixas de estoque."

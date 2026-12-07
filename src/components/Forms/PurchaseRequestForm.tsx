@@ -29,6 +29,9 @@ interface PurchaseRequestFormProps {
   actionId?: number;
 }
 
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
   isOpen,
   onClose,
@@ -38,6 +41,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
 }) => {
   const { activeCompany, companies, activeTenantId } = useTenant();
   const [loading, setLoading] = useState(false);
+  const [todayMin] = useState(todayLocalISO);
   const [items, setItems] = useState<any[]>(initialData?.items || []);
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -48,9 +52,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
       requester: initialData?.requester || '',
       cost_center: initialData?.cost_center || '',
       project: initialData?.project || '',
-      deadline:
-        initialData?.deadline ||
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+      deadline: initialData?.deadline || todayLocalISO(),
       priority: initialData?.priority || 'medium',
       justification: initialData?.justification || '',
     },
@@ -61,7 +63,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
   // Reseta todo o estado ao fechar o painel (evita dados do último lançamento persistirem)
   useEffect(() => {
     if (!isOpen && !initialData) {
-      setItems([]);
+      queueMicrotask(() => setItems([]));
     }
   }, [isOpen]);
 
@@ -114,7 +116,10 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Solicitação de Compra' : 'Nova Solicitação de Compra'}
       subtitle="Crie uma nova requisição detalhada para envio à Controladoria."
@@ -219,11 +224,7 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
               type="date"
               title="Até quando o Suprimentos precisa entregar este pedido na fazenda?"
               value={formData.deadline}
-              min={
-                new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-                  .toISOString()
-                  .split('T')[0]
-              } // Não permite retroativo
+              min={todayMin} // Não permite retroativo
               onChange={(e) => setFormData({ ...formData, deadline: e.target.value })}
               required
             />

@@ -1,4 +1,4 @@
-import toast from "react-hot-toast";
+import toast from 'react-hot-toast';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
@@ -24,6 +24,9 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
+
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
 interface PurchaseOrderFormProps {
   isOpen: boolean;
@@ -56,9 +59,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       nature_of_operation: initialData?.nature_of_operation || 'Compra para Industrialização',
       order_number: initialData?.order_number || '',
       supplier_id: initialData?.supplier_id || '',
-      date:
-        initialData?.date ||
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+      date: initialData?.date || todayLocalISO(),
       delivery_date: initialData?.delivery_date || '',
       freight_type: initialData?.freight_type || 'CIF',
       freight_value: initialData?.freight_value || '',
@@ -75,21 +76,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     isOpen,
     isEditMode: !!initialData,
   });
-
-  useEffect(() => {
-    if (activeTenantId) {
-      fetchSuppliers();
-      fetchBankAccounts();
-    }
-  }, [activeTenantId]);
-
-  // Reseta todo o estado ao fechar o painel (evita dados do último lançamento persistirem)
-  useEffect(() => {
-    if (!isOpen && !initialData) {
-      setItems([]);
-      setInstallmentsList([]);
-    }
-  }, [isOpen]);
 
   const fetchSuppliers = async () => {
     const { data } = await supabase
@@ -114,6 +100,25 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (activeTenantId) {
+      queueMicrotask(() => {
+        fetchSuppliers();
+        fetchBankAccounts();
+      });
+    }
+  }, [activeTenantId]);
+
+  // Reseta todo o estado ao fechar o painel (evita dados do último lançamento persistirem)
+  useEffect(() => {
+    if (!isOpen && !initialData) {
+      queueMicrotask(() => {
+        setItems([]);
+        setInstallmentsList([]);
+      });
+    }
+  }, [isOpen]);
+
   // Cálculos Financeiros
   const subtotal = useMemo(() => {
     return items.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
@@ -130,15 +135,6 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   useEffect(() => {
     setFormData((prev) => ({ ...prev, total_value: totalLiquido.toString() }));
   }, [totalLiquido]);
-
-  // Handle installment generation
-  useEffect(() => {
-    if (formData.payment_condition === 'prazo' && totalLiquido > 0) {
-      generateInstallments();
-    } else {
-      setInstallmentsList([]);
-    }
-  }, [formData.payment_condition, formData.installments, totalLiquido]);
 
   const generateInstallments = () => {
     const count = formData.installments;
@@ -159,6 +155,15 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     }
     setInstallmentsList(newList);
   };
+
+  // Handle installment generation
+  useEffect(() => {
+    if (formData.payment_condition === 'prazo' && totalLiquido > 0) {
+      queueMicrotask(generateInstallments);
+    } else {
+      queueMicrotask(() => setInstallmentsList([]));
+    }
+  }, [formData.payment_condition, formData.installments, totalLiquido]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
     setInstallmentsList((prev) =>
@@ -188,7 +193,10 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Pedido de Compra' : 'Novo Pedido de Compra'}
       subtitle="Formalize o pedido com o parceiro após a cotação."
