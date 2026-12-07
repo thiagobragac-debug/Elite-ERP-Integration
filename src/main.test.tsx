@@ -10,6 +10,12 @@ vi.mock('./lib/webVitals', () => ({
   initWebVitals: vi.fn(),
 }));
 
+vi.mock('./App.tsx', () => ({ default: () => null }));
+
+vi.mock('./lib/sentry', () => ({ initSentry: vi.fn() }));
+
+vi.mock('./lib/analytics', () => ({ initAnalytics: vi.fn() }));
+
 vi.mock('react-dom/client', () => ({
   createRoot: vi.fn(() => ({
     render: vi.fn(),
@@ -19,9 +25,10 @@ vi.mock('react-dom/client', () => ({
 describe('main.tsx startup validation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.resetModules();
   });
 
-  it('should render error screen when validation fails', async () => {
+  it('should still render (wrapped by RootErrorBoundary) when validation fails', async () => {
     const { validateEnv } = await import('./lib/validateEnv');
     const { createRoot } = await import('react-dom/client');
 
@@ -47,7 +54,8 @@ describe('main.tsx startup validation', () => {
     // Verify createRoot was called
     expect(createRoot).toHaveBeenCalledWith(mockRoot);
 
-    // Verify render was called (with error screen)
+    // validateEnv foi chamado e o app e renderizado dentro do RootErrorBoundary
+    expect(validateEnv).toHaveBeenCalled();
     expect(mockRender).toHaveBeenCalled();
 
     document.body.removeChild(mockRoot);

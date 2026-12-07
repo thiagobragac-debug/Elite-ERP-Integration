@@ -16,7 +16,7 @@ import {
   Briefcase,
   Landmark,
   Truck,
-  Scale
+  Scale,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { useTenant } from '../../contexts/TenantContext';
@@ -54,12 +54,12 @@ export const FarmForm: React.FC<FarmFormProps> = ({
     companyId: '',
     description: '',
     configuracoes: {
-      peso_minimo_abate_kg: '',
-      capacidade_max_truck: '',
-      capacidade_max_carreta: '',
-      capacidade_max_bitrem: '',
-      capacidade_max_rodotrem: ''
-    }
+      peso_minimo_abate_kg: '' as string | number,
+      capacidade_max_truck: '' as string | number,
+      capacidade_max_carreta: '' as string | number,
+      capacidade_max_bitrem: '' as string | number,
+      capacidade_max_rodotrem: '' as string | number,
+    },
   };
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `farm_form_${activeTenantId}`,
@@ -74,7 +74,9 @@ export const FarmForm: React.FC<FarmFormProps> = ({
   const [configOpen, setConfigOpen] = useState(false);
 
   React.useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       name: initialData.nome || initialData.name || '',
       registrationNumber: initialData.ie_produtor || initialData.registrationNumber || '',
@@ -94,8 +96,8 @@ export const FarmForm: React.FC<FarmFormProps> = ({
         capacidade_max_truck: initialData.configuracoes?.capacidade_max_truck || '',
         capacidade_max_carreta: initialData.configuracoes?.capacidade_max_carreta || '',
         capacidade_max_bitrem: initialData.configuracoes?.capacidade_max_bitrem || '',
-        capacidade_max_rodotrem: initialData.configuracoes?.capacidade_max_rodotrem || ''
-      }
+        capacidade_max_rodotrem: initialData.configuracoes?.capacidade_max_rodotrem || '',
+      },
     });
   }, [isOpen, initialData]);
 
@@ -128,7 +130,10 @@ export const FarmForm: React.FC<FarmFormProps> = ({
       size="medium"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Fazenda' : 'Cadastrar Nova Fazenda'}
       subtitle={
@@ -486,68 +491,110 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                   placeholder="Ex: 500"
                   step="0.1"
                   value={formData.configuracoes.peso_minimo_abate_kg}
-                  onChange={(e) => setFormData({ 
-                    ...formData, 
-                    configuracoes: { ...formData.configuracoes, peso_minimo_abate_kg: e.target.value ? Number(e.target.value) : '' } 
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      configuracoes: {
+                        ...formData.configuracoes,
+                        peso_minimo_abate_kg: e.target.value ? Number(e.target.value) : '',
+                      },
+                    })
+                  }
                 />
               </div>
             </div>
-            
-            <label className="tauze-label" style={{ marginTop: '16px', display: 'block', borderBottom: '1px solid var(--border)', paddingBottom: '8px', marginBottom: '16px' }}>
+
+            <label
+              className="tauze-label"
+              style={{
+                marginTop: '16px',
+                display: 'block',
+                borderBottom: '1px solid var(--border)',
+                paddingBottom: '8px',
+                marginBottom: '16px',
+              }}
+            >
               <Truck size={14} /> Capacidade Máxima de Frota (Cabeças)
             </label>
             <div className="tauze-input-grid grid-col-4">
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>TRUCK</label>
+                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                  TRUCK
+                </label>
                 <input
                   type="number"
                   className="tauze-input"
                   placeholder="Ex: 18"
                   value={formData.configuracoes.capacidade_max_truck}
-                  onChange={(e) => setFormData({ 
-                    ...formData, 
-                    configuracoes: { ...formData.configuracoes, capacidade_max_truck: e.target.value ? Number(e.target.value) : '' } 
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      configuracoes: {
+                        ...formData.configuracoes,
+                        capacidade_max_truck: e.target.value ? Number(e.target.value) : '',
+                      },
+                    })
+                  }
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>CARRETA</label>
+                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                  CARRETA
+                </label>
                 <input
                   type="number"
                   className="tauze-input"
                   placeholder="Ex: 25"
                   value={formData.configuracoes.capacidade_max_carreta}
-                  onChange={(e) => setFormData({ 
-                    ...formData, 
-                    configuracoes: { ...formData.configuracoes, capacidade_max_carreta: e.target.value ? Number(e.target.value) : '' } 
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      configuracoes: {
+                        ...formData.configuracoes,
+                        capacidade_max_carreta: e.target.value ? Number(e.target.value) : '',
+                      },
+                    })
+                  }
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>BI-TREM</label>
+                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                  BI-TREM
+                </label>
                 <input
                   type="number"
                   className="tauze-input"
                   placeholder="Ex: 32"
                   value={formData.configuracoes.capacidade_max_bitrem}
-                  onChange={(e) => setFormData({ 
-                    ...formData, 
-                    configuracoes: { ...formData.configuracoes, capacidade_max_bitrem: e.target.value ? Number(e.target.value) : '' } 
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      configuracoes: {
+                        ...formData.configuracoes,
+                        capacidade_max_bitrem: e.target.value ? Number(e.target.value) : '',
+                      },
+                    })
+                  }
                 />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" style={{ fontSize: '11px' }}>RODO-TREM</label>
+                <label className="tauze-label" style={{ fontSize: '11px' }}>
+                  RODO-TREM
+                </label>
                 <input
                   type="number"
                   className="tauze-input"
                   placeholder="Ex: 45"
                   value={formData.configuracoes.capacidade_max_rodotrem}
-                  onChange={(e) => setFormData({ 
-                    ...formData, 
-                    configuracoes: { ...formData.configuracoes, capacidade_max_rodotrem: e.target.value ? Number(e.target.value) : '' } 
-                  })}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      configuracoes: {
+                        ...formData.configuracoes,
+                        capacidade_max_rodotrem: e.target.value ? Number(e.target.value) : '',
+                      },
+                    })
+                  }
                 />
               </div>
             </div>

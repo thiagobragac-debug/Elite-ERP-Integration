@@ -13,7 +13,7 @@ vi.mock('../../contexts/AuthContext', () => ({
   }),
 }));
 vi.mock('../../contexts/TenantContext', () => ({
-  useTenant: () => ({
+  useTenantProfile: () => ({
     userProfile: {
       full_name: 'Test User',
       email: 'test@example.com',
@@ -46,7 +46,7 @@ describe('ProfileSidebar - Analytics Opt-Out', () => {
 
   it('should show analytics toggle with correct initial state (opted in)', () => {
     vi.mocked(hasOptedOut).mockReturnValue(false);
-    
+
     renderProfileSidebar();
 
     expect(screen.getByText('Analytics & Telemetria')).toBeInTheDocument();
@@ -55,7 +55,7 @@ describe('ProfileSidebar - Analytics Opt-Out', () => {
 
   it('should show analytics toggle with correct initial state (opted out)', () => {
     vi.mocked(hasOptedOut).mockReturnValue(true);
-    
+
     renderProfileSidebar();
 
     expect(screen.getByText('Analytics & Telemetria')).toBeInTheDocument();
@@ -63,12 +63,12 @@ describe('ProfileSidebar - Analytics Opt-Out', () => {
 
   it('should call optOutAnalytics when user opts out', async () => {
     vi.mocked(hasOptedOut).mockReturnValue(false);
-    
+
     renderProfileSidebar();
 
     // Find the analytics toggle button
     const toggleButtons = screen.getAllByRole('button');
-    const analyticsToggle = toggleButtons.find(btn => 
+    const analyticsToggle = toggleButtons.find((btn) =>
       btn.getAttribute('title')?.includes('Analytics')
     );
 
@@ -85,11 +85,11 @@ describe('ProfileSidebar - Analytics Opt-Out', () => {
 
   it('should call optInAnalytics when user opts back in', async () => {
     vi.mocked(hasOptedOut).mockReturnValue(true);
-    
+
     renderProfileSidebar();
 
     const toggleButtons = screen.getAllByRole('button');
-    const analyticsToggle = toggleButtons.find(btn => 
+    const analyticsToggle = toggleButtons.find((btn) =>
       btn.getAttribute('title')?.includes('Analytics')
     );
 
@@ -106,11 +106,11 @@ describe('ProfileSidebar - Analytics Opt-Out', () => {
 
   it('should update toggle state after clicking', async () => {
     vi.mocked(hasOptedOut).mockReturnValue(false);
-    
+
     const { rerender } = renderProfileSidebar();
 
     const toggleButtons = screen.getAllByRole('button');
-    const analyticsToggle = toggleButtons.find(btn => 
+    const analyticsToggle = toggleButtons.find((btn) =>
       btn.getAttribute('title')?.includes('Analytics')
     );
 

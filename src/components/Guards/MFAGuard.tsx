@@ -17,8 +17,11 @@ export const MFAGuard: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   // Se o usuário tem perfil de ADMIN ou SAAS_ADMIN, exige MFA (aal2)
-  const isAuthAdmin = user?.role === 'admin' || user?.role === 'ADMIN';
-  const isProfileAdmin = userProfile?.role === 'admin' || userProfile?.role === 'ADMIN' || userProfile?.role === 'SAAS_ADMIN';
+  const authRole: string | undefined = user?.role;
+  const isAuthAdmin = authRole === 'admin' || authRole === 'ADMIN';
+  const profileRole: string | undefined = userProfile?.role;
+  const isProfileAdmin =
+    profileRole === 'admin' || profileRole === 'ADMIN' || profileRole === 'SAAS_ADMIN';
   const isAdmin = isAuthAdmin || isProfileAdmin;
 
   if (isAdmin && aal !== 'aal2' && location.pathname !== '/mfa-enroll') {
