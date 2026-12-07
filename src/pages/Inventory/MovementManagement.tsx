@@ -79,6 +79,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { usePermissions } from '../../hooks/usePermissions';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 
 export const MovementManagement: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter, canCreate, activeFarm } =
@@ -312,7 +313,7 @@ export const MovementManagement: React.FC = () => {
       return { data: finalData };
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar movimentação: ${err.message}`);
+      toast.error(`❌ Erro ao salvar movimentação: ${traduzErroEstoque(err?.message)}`);
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['movements'] });
@@ -374,7 +375,7 @@ export const MovementManagement: React.FC = () => {
       refetchMovements();
       toast.success('Estorno realizado e saldos recompostos com sucesso!', { id: toastId });
     } catch (err: any) {
-      toast.error(`❌ Erro ao estornar: ${err.message}`, { id: toastId });
+      toast.error(`❌ Erro ao estornar: ${traduzErroEstoque(err?.message)}`, { id: toastId });
     }
   };
 

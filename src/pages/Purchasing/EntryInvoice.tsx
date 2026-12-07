@@ -64,6 +64,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
@@ -311,6 +312,19 @@ export const EntryInvoice: React.FC = () => {
         modelo_fiscal: data.modelo_fiscal,
       };
 
+      // Item de estoque sem depósito não gera saldo (o razão passou a recusar): barra antes de
+      // gravar a nota, para não ficar nota sem entrada de estoque.
+      if (!selectedInvoice) {
+        const semDeposito = (data.itens || []).filter(
+          (item: any) => item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
+        );
+        if (semDeposito.length > 0) {
+          throw new Error(
+            'Informe o depósito de destino de todos os itens de estoque antes de lançar a nota.'
+          );
+        }
+      }
+
       // Validate for duplicate invoice
       const { data: existing } = await supabase
         .from('notas_entrada')
@@ -442,7 +456,7 @@ export const EntryInvoice: React.FC = () => {
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
     },
     onError: (err: any) => {
-      toast.error(`Erro ao salvar nota fiscal: ${err.message}`);
+      toast.error(`Erro ao salvar nota fiscal: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -489,51 +503,21 @@ export const EntryInvoice: React.FC = () => {
           );
         }
 
-        // 1.8. Check if deletion will result in negative stock
-        const { data: movements } = await supabase
-          .from('movimentacoes_estoque')
-          .select('produto_id, deposito_id, quantidade')
-          .eq('tenant_id', activeTenantId)
-          .eq('origem_destino', `Nota Fiscal ${invoice.numero_nota}`)
-          .eq('tipo', 'ENTRADA');
-
-        if (movements && movements.length > 0) {
-          const { data: tenantData } = await supabase
-            .from('tenants')
-            .select('settings')
-            .eq('tenant_id', activeTenantId)
-            .eq('id', activeTenantId)
-            .single();
-
-          const allowNegativeStock =
-            tenantData?.settings?.permitir_estoque_negativo !== false &&
-            tenantData?.settings?.allow_negative_stock !== false;
-
-          if (!allowNegativeStock) {
-            for (const mov of movements) {
-              if (mov.produto_id && mov.deposito_id) {
-                const { data: saldoData } = await supabase
-                  .from('saldos_estoque')
-                  .select('quantidade')
-                  .eq('tenant_id', activeTenantId)
-                  .eq('produto_id', mov.produto_id)
-                  .eq('deposito_id', mov.deposito_id)
-                  .maybeSingle();
-
-                const currentStock = saldoData ? Number(saldoData.quantidade) : 0;
-                const quantityToDelete = Number(mov.quantidade);
-
-                if (currentStock - quantityToDelete < 0) {
-                  throw new Error(
-                    `Não é possível excluir a nota fiscal. A remoção geraria estoque negativo para um ou mais produtos (Estoque atual: ${currentStock}, Tentativa de remover: ${quantityToDelete}). Verifique as configurações da empresa ou o saldo atual.`
-                  );
-                }
-              }
-            }
-          }
+        // 2. Estorna o estoque da nota ANTES de apagar qualquer coisa. O razão é imutável
+        // (DELETE é bloqueado): o estorno é uma contra-movimentação, atômica no servidor.
+        // Se o estoque já foi consumido, o servidor recusa e a nota NÃO é excluída.
+        const { error: estornoError } = await supabase.rpc('estornar_movimentacoes_por_origem', {
+          p_tenant_id: activeTenantId,
+          p_origem_destino: `Nota Fiscal ${invoice.numero_nota}`,
+          p_tipo: 'ENTRADA',
+        });
+        if (estornoError) {
+          throw new Error(
+            `Não foi possível excluir a nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
+          );
         }
 
-        // 2. Delete associated contas a pagar
+        // 3. Delete associated contas a pagar
         const { error: finError } = await supabase
           .from('contas_pagar')
           .delete()
@@ -542,17 +526,6 @@ export const EntryInvoice: React.FC = () => {
 
         if (finError) {
           console.error('Erro ao excluir contas a pagar', finError);
-        }
-
-        // 3. Delete associated movimentacoes de estoque
-        const { error: movError } = await supabase
-          .from('movimentacoes_estoque')
-          .delete()
-          .eq('origem_destino', `Nota Fiscal ${invoice.numero_nota}`)
-          .eq('tipo', 'ENTRADA');
-
-        if (movError) {
-          console.error('Erro ao excluir movimentacoes', movError);
         }
       }
 

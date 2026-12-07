@@ -70,6 +70,7 @@ import {
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { useTenant } from '../../contexts/TenantContext';
 import { OutputInvoiceForm } from '../../components/Forms/OutputInvoiceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -373,9 +374,20 @@ export const Invoices: React.FC = () => {
         }
         return { isUpdate: true, payload, clientName };
       }
-      const { error } = await supabase
+      // Item de estoque sem depósito não baixa saldo (o razão passou a recusar): barra antes
+      // de gravar a nota.
+      const semDeposito = (data.itens || []).filter(
+        (item: any) => item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
+      );
+      if (semDeposito.length > 0) {
+        throw new Error('Informe o depósito de saída de todos os itens de estoque antes de emitir a nota.');
+      }
+
+      const { data: notaCriada, error } = await supabase
         .from('notas_saida')
-        .insert([{ ...payload, ...insertPayload }]);
+        .insert([{ ...payload, ...insertPayload }])
+        .select('id')
+        .single();
       if (error) {
         throw error;
       }
@@ -393,7 +405,9 @@ export const Invoices: React.FC = () => {
               ? item.quantidade * item.embalagem_fator
               : item.quantidade,
             data_movimentacao: payload.data_emissao,
-            origem_destino: `Nota Fiscal Saída ${payload.numero_nota}`,
+            // O sufixo com o id da nota deixa a origem única: o número padrão do formulário
+            // ("Gerado pela SEFAZ") se repete entre notas e o estorno pegaria vendas alheias.
+            origem_destino: `Nota Fiscal Saída ${payload.numero_nota} #${String(notaCriada?.id ?? '').slice(0, 8)}`,
             responsavel: 'Sistema',
             deposito_id: item.deposito_id || null,
             custo_unitario: item.embalagem_fator
@@ -407,6 +421,11 @@ export const Invoices: React.FC = () => {
             .from('movimentacoes_estoque')
             .insert(movimentacoes);
           if (movError) {
+            // Sem a baixa de estoque a nota não pode existir (ex.: saldo insuficiente):
+            // desfaz o cabeçalho para não ficar nota emitida sem movimentação.
+            if (notaCriada?.id) {
+              await supabase.from('notas_saida').delete().eq('id', notaCriada.id);
+            }
             throw movError;
           }
         }
@@ -476,7 +495,7 @@ export const Invoices: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar nota fiscal: ${err.message}`);
+      toast.error(`❌ Erro ao salvar nota fiscal: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -530,7 +549,39 @@ export const Invoices: React.FC = () => {
           );
         }
 
-        // 2. Delete associated contas a receber
+        // 2. Devolve o estoque da nota por estorno ANTES de apagar o financeiro (o razão é
+        // imutável: DELETE é bloqueado e o erro era engolido, deixando o estoque baixado
+        // depois de excluir a nota). Se falhar, nada é excluído.
+        // Origem com o id da nota; notas antigas (sem sufixo) só são buscadas pelo formato legado
+        // quando o número é real, nunca pelo texto padrão repetido entre notas.
+        const origens = [`Nota Fiscal Saída ${invoice.numero_nota} #${id.slice(0, 8)}`];
+        const { count: mesmoNumero } = await supabase
+          .from('notas_saida')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('numero_nota', invoice.numero_nota);
+        if (invoice.numero_nota !== 'Gerado pela SEFAZ' || (mesmoNumero ?? 0) <= 1) {
+          origens.push(`Nota Fiscal Saída ${invoice.numero_nota}`);
+        }
+        let estornoError: { message: string } | null = null;
+        for (const origem of origens) {
+          const { error: e } = await supabase.rpc('estornar_movimentacoes_por_origem', {
+            p_tenant_id: activeTenantId,
+            p_origem_destino: origem,
+            p_tipo: 'SAIDA',
+          });
+          if (e) {
+            estornoError = e;
+            break;
+          }
+        }
+        if (estornoError) {
+          throw new Error(
+            `Não foi possível devolver o estoque da nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
+          );
+        }
+
+        // 3. Delete associated contas a receber
         const { error: finError } = await supabase
           .from('contas_receber')
           .delete()
@@ -539,17 +590,6 @@ export const Invoices: React.FC = () => {
 
         if (finError) {
           console.error('Erro ao excluir contas a receber', finError);
-        }
-
-        // 3. Delete associated movimentacoes de estoque
-        const { error: movError } = await supabase
-          .from('movimentacoes_estoque')
-          .delete()
-          .eq('origem_destino', `Nota Fiscal Saída ${invoice.numero_nota}`)
-          .eq('tipo', 'SAIDA');
-
-        if (movError) {
-          console.error('Erro ao excluir movimentacoes', movError);
         }
       }
 
