@@ -16,8 +16,9 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
-      injectRegister: 'auto',
+      // 'prompt': o service worker novo espera e o usuário escolhe quando atualizar (ver src/lib/pwaUpdate.tsx)
+      registerType: 'prompt',
+      injectRegister: false, // registro manual em src/lib/pwaUpdate.tsx
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',

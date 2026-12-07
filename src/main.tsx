@@ -8,6 +8,7 @@ import { initWebVitals } from './lib/webVitals';
 import { initSentry } from './lib/sentry';
 import { initAnalytics } from './lib/analytics';
 import { RootErrorBoundary } from './components/Feedback/RootErrorBoundary';
+import { initPwaUpdate } from './lib/pwaUpdate';
 
 // Validar variáveis de ambiente antes de iniciar o app
 validateEnv();
@@ -21,6 +22,9 @@ initAnalytics();
 
 // Inicializar monitoramento de Web Vitals (apenas produção)
 initWebVitals();
+
+// Service worker: avisa quando há versão nova em vez de recarregar a página sozinho (apenas produção)
+void initPwaUpdate();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,6 +1,6 @@
 /**
  * Custom Service Worker with Workbox + Background Sync
- * 
+ *
  * This service worker extends Workbox with custom background sync
  * functionality for photo uploads.
  */
@@ -21,8 +21,8 @@ precacheAndRoute(self.__WB_MANIFEST);
 // Clean up outdated caches automatically
 cleanupOutdatedCaches();
 
-// Take control of all clients immediately
-self.skipWaiting();
+// Assume o controle das abas já abertas quando ativar. NÃO chamamos skipWaiting() aqui: a versão
+// nova espera até o usuário aceitar a atualização (mensagem SKIP_WAITING, tratada mais abaixo).
 clientsClaim();
 
 // ===========================
@@ -118,13 +118,13 @@ registerRoute(
 
 /**
  * Background Sync event listener
- * 
+ *
  * Triggers when the browser determines the network is available
  * and a sync tag has been registered.
  */
 self.addEventListener('sync', (event: any) => {
   console.log('[SW] Sync event received:', event.tag);
-  
+
   if (event.tag === 'sync-photos') {
     event.waitUntil(syncPhotos());
   }
@@ -135,38 +135,34 @@ self.addEventListener('sync', (event: any) => {
  */
 async function syncPhotos(): Promise<void> {
   console.log('[SW] Starting photo sync...');
-  
+
   try {
     const cache = await caches.open('pending-photos');
     const requests = await cache.keys();
-    
+
     console.log(`[SW] Found ${requests.length} pending photos to sync`);
-    
+
     let successCount = 0;
     let failedCount = 0;
-    
+
     for (const request of requests) {
       try {
         const response = await cache.match(request);
-        
+
         if (!response) {
           console.warn('[SW] No response found for request:', request.url);
           continue;
         }
-        
+
         const photoData = await response.json();
         const { blob, bucket, path } = photoData;
-        
+
         // Convert base64 data URL back to Blob
         const photoBlob = await dataUrlToBlob(blob);
-        
+
         // Upload to Supabase Storage
-        const uploadSuccess = await uploadPhotoToSupabase(
-          photoBlob,
-          bucket,
-          path
-        );
-        
+        const uploadSuccess = await uploadPhotoToSupabase(photoBlob, bucket, path);
+
         if (uploadSuccess) {
           // Remove from cache on success
           await cache.delete(request);
@@ -176,15 +172,14 @@ async function syncPhotos(): Promise<void> {
           failedCount++;
           console.error('[SW] Failed to upload photo:', path);
         }
-        
       } catch (error) {
         failedCount++;
         console.error('[SW] Error syncing photo:', error);
       }
     }
-    
+
     console.log(`[SW] Photo sync complete. Success: ${successCount}, Failed: ${failedCount}`);
-    
+
     // Notify clients about sync completion
     if (successCount > 0 || failedCount > 0) {
       await notifyClients({
@@ -193,7 +188,6 @@ async function syncPhotos(): Promise<void> {
         failedCount,
       });
     }
-    
   } catch (error) {
     console.error('[SW] Failed to sync photos:', error);
     throw error;
@@ -203,41 +197,36 @@ async function syncPhotos(): Promise<void> {
 /**
  * Upload a photo to Supabase Storage
  */
-async function uploadPhotoToSupabase(
-  blob: Blob,
-  bucket: string,
-  path: string
-): Promise<boolean> {
+async function uploadPhotoToSupabase(blob: Blob, bucket: string, path: string): Promise<boolean> {
   try {
     const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
     const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
-    
+
     if (!supabaseUrl || !supabaseKey) {
       console.error('[SW] Missing Supabase credentials in environment');
       return false;
     }
-    
+
     // Upload to Supabase Storage using the REST API
     const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${path}`;
-    
+
     const response = await fetch(uploadUrl, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${supabaseKey}`,
+        Authorization: `Bearer ${supabaseKey}`,
         'Content-Type': blob.type || 'application/octet-stream',
       },
       body: blob,
     });
-    
+
     if (!response.ok) {
       const errorText = await response.text();
       console.error('[SW] Upload failed:', response.status, errorText);
       return false;
     }
-    
+
     console.log('[SW] Photo uploaded successfully to:', path);
     return true;
-    
   } catch (error) {
     console.error('[SW] Error uploading photo to Supabase:', error);
     return false;
@@ -250,11 +239,10 @@ async function uploadPhotoToSupabase(
 async function notifyClients(message: any): Promise<void> {
   try {
     const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    
+
     clients.forEach((client) => {
       client.postMessage(message);
     });
-    
   } catch (error) {
     console.error('[SW] Error notifying clients:', error);
   }
@@ -277,9 +265,11 @@ async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
  */
 self.addEventListener('message', (event) => {
   console.log('[SW] Message received:', event.data?.type);
-  
-  if (!event.data) return;
-  
+
+  if (!event.data) {
+    return;
+  }
+
   if (event.data.type === 'QUEUE_PHOTO') {
     handleQueuePhoto(event.data.payload)
       .then(() => {
@@ -290,7 +280,7 @@ self.addEventListener('message', (event) => {
         event.ports[0]?.postMessage({ success: false, error: error.message });
       });
   }
-  
+
   if (event.data.type === 'TRIGGER_PHOTO_SYNC') {
     syncPhotos()
       .then(() => {
@@ -301,7 +291,7 @@ self.addEventListener('message', (event) => {
         event.ports[0]?.postMessage({ success: false, error: error.message });
       });
   }
-  
+
   if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
@@ -313,29 +303,28 @@ self.addEventListener('message', (event) => {
 async function handleQueuePhoto(payload: any): Promise<void> {
   try {
     const cache = await caches.open('pending-photos');
-    
+
     // Create a unique cache key
     const cacheKey = new Request(`/pending-photo/${payload.id}`);
-    
+
     // Store photo data in cache
     const response = new Response(JSON.stringify(payload), {
       headers: { 'Content-Type': 'application/json' },
     });
-    
+
     await cache.put(cacheKey, response);
-    
+
     console.log('[SW] Photo queued for sync:', payload.path);
-    
+
     // Try to register background sync
     try {
-      const registration: any = self.registration;
+      const { registration } = self;
       await registration.sync.register('sync-photos');
       console.log('[SW] Background sync registered');
     } catch (error) {
       console.warn('[SW] Background sync registration failed:', error);
       // Will sync on next activation or manual trigger
     }
-    
   } catch (error) {
     console.error('[SW] Error queueing photo:', error);
     throw error;

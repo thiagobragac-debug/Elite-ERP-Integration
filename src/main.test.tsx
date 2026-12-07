@@ -16,6 +16,8 @@ vi.mock('./lib/sentry', () => ({ initSentry: vi.fn() }));
 
 vi.mock('./lib/analytics', () => ({ initAnalytics: vi.fn() }));
 
+vi.mock('./lib/pwaUpdate', () => ({ initPwaUpdate: vi.fn() }));
+
 vi.mock('react-dom/client', () => ({
   createRoot: vi.fn(() => ({
     render: vi.fn(),
