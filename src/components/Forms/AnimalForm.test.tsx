@@ -8,43 +8,37 @@ vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ activeTenantId: 'tenant-1' }),
 }));
 
-// Mock supabase client
-vi.mock('../../lib/supabase', () => ({
-  supabase: {
-    from: vi.fn().mockImplementation((table) => {
-      if (table === 'fazendas') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          order: vi.fn().mockResolvedValue({
-            data: [{ id: 'fazenda-1', nome: 'Fazenda Mock' }],
-            error: null,
-          }),
-        };
-      }
-      if (table === 'categorias_sistema') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          order: vi.fn().mockResolvedValue({
-            data: [
-              { id: 'cat-1', nome: 'Angus', modulo: 'racas' },
-              { id: 'cat-2', nome: 'Boi Gordo', modulo: 'bovinocultura' },
-              { id: 'cat-3', nome: 'Vaca', modulo: 'bovinocultura' },
-            ],
-            error: null,
-          }),
-        };
-      }
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({ data: [], error: null }),
-        maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-      };
-    }),
-  },
-}));
+// Mock supabase client: query builder encadeavel e 'awaitable' (qualquer ordem de eq/is/order/...)
+vi.mock('../../lib/supabase', () => {
+  const makeChain = (data: any[]) => {
+    const chain: any = {};
+    for (const m of ['select', 'eq', 'neq', 'is', 'in', 'order', 'limit', 'ilike', 'not', 'or']) {
+      chain[m] = vi.fn(() => chain);
+    }
+    chain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    chain.insert = vi.fn().mockResolvedValue({ data: null, error: null });
+    chain.then = (resolve: any, reject: any) =>
+      Promise.resolve({ data, error: null }).then(resolve, reject);
+    return chain;
+  };
+  return {
+    supabase: {
+      from: vi.fn((table: string) => {
+        if (table === 'fazendas') {
+          return makeChain([{ id: 'fazenda-1', nome: 'Fazenda Mock' }]);
+        }
+        if (table === 'categorias_sistema') {
+          return makeChain([
+            { id: 'cat-1', nome: 'Angus', modulo: 'racas' },
+            { id: 'cat-2', nome: 'Boi Gordo', modulo: 'bovinocultura' },
+            { id: 'cat-3', nome: 'Vaca', modulo: 'bovinocultura' },
+          ]);
+        }
+        return makeChain([]);
+      }),
+    },
+  };
+});
 
 // Mock SidePanel to avoid animations and portals issues in test environment
 vi.mock('../Layout/SidePanel', () => ({
@@ -110,7 +104,7 @@ describe('AnimalForm', () => {
     render(<AnimalForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
 
     // Default is Male
-    const idadeInput = screen.getByPlaceholderText('Idade (meses)');
+    const idadeInput = screen.getByTitle('Idade em Meses');
     fireEvent.change(idadeInput, { target: { value: '40' } }); // > 36 months, should be Boi Gordo
 
     // The category SearchableSelect should update.
@@ -145,7 +139,7 @@ describe('AnimalForm', () => {
     fireEvent.change(valorInput, { target: { value: '2500' } }); // R$ 2500
 
     // Arroba = 250
-    expect(screen.getByText('Aprox. R$ 250,00 / @')).toBeInTheDocument();
+    expect(screen.getByText(/R\$\s*250,00 \/ @/)).toBeInTheDocument();
   });
 
   it('submits correctly', async () => {
@@ -153,6 +147,16 @@ describe('AnimalForm', () => {
 
     const brincoInput = screen.getByPlaceholderText('Ex: 1234-A');
     fireEvent.change(brincoInput, { target: { value: '9999' } });
+
+    // Raça e Fazenda são obrigatórias (schema zod); aguarda as opções carregarem
+    await waitFor(() => {
+      const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
+      expect(selects[0].querySelector('option[value="Angus"]')).not.toBeNull();
+      expect(selects[1].querySelector('option[value="fazenda-1"]')).not.toBeNull();
+    });
+    const selects = screen.getAllByTestId('mock-searchable-select') as HTMLSelectElement[];
+    fireEvent.change(selects[0], { target: { value: 'Angus' } });
+    fireEvent.change(selects[1], { target: { value: 'fazenda-1' } });
 
     const submitBtn = screen.getByRole('button', { name: 'Salvar Animal' });
     fireEvent.click(submitBtn);

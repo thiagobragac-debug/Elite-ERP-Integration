@@ -3,33 +3,37 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { LotForm } from './LotForm';
 import { vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+const renderWithClient = (ui: React.ReactElement) => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+};
 
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ activeTenantId: 'tenant-1' }),
 }));
 
-// Mock supabase client
-vi.mock('../../lib/supabase', () => ({
-  supabase: {
-    from: vi.fn().mockImplementation((table) => {
-      if (table === 'fazendas') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          order: vi.fn().mockResolvedValue({
-            data: [{ id: 'fazenda-1', nome: 'Fazenda Mock' }],
-            error: null,
-          }),
-        };
-      }
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        order: vi.fn().mockResolvedValue({ data: [], error: null }),
-      };
-    }),
-  },
-}));
+// Mock supabase client: query builder encadeavel e 'awaitable'
+vi.mock('../../lib/supabase', () => {
+  const makeChain = (data: any[]) => {
+    const chain: any = {};
+    for (const m of ['select', 'eq', 'neq', 'is', 'in', 'order', 'limit', 'ilike', 'not', 'or']) {
+      chain[m] = vi.fn(() => chain);
+    }
+    chain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    chain.then = (resolve: any, reject: any) =>
+      Promise.resolve({ data, error: null }).then(resolve, reject);
+    return chain;
+  };
+  return {
+    supabase: {
+      from: vi.fn((table: string) =>
+        makeChain(table === 'fazendas' ? [{ id: 'fazenda-1', nome: 'Fazenda Mock' }] : [])
+      ),
+    },
+  };
+});
 
 // Mock SidePanel
 vi.mock('../Layout/SidePanel', () => ({
@@ -77,7 +81,7 @@ describe('LotForm', () => {
   const mockOnSubmit = vi.fn();
 
   it('renders form when open', async () => {
-    render(<LotForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
+    renderWithClient(<LotForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
     expect(screen.getByText('Novo Lote')).toBeInTheDocument();
 
     await waitFor(() => {
@@ -86,12 +90,12 @@ describe('LotForm', () => {
   });
 
   it('calculates target weight (peso_alvo) based on cycle days and GMD', async () => {
-    render(<LotForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
+    renderWithClient(<LotForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
 
     // Inputs
     const pesoEntrada = screen.getByPlaceholderText('Ex: 300');
     const gmd = screen.getByPlaceholderText('Ex: 1.200');
-    const diasCiclo = screen.getByPlaceholderText('Dias');
+    const diasCiclo = screen.getByTitle('Duração em Dias');
     const pesoAlvo = screen.getByPlaceholderText('Ex: 420') as HTMLInputElement;
 
     fireEvent.change(pesoEntrada, { target: { value: '300' } });
@@ -109,10 +113,18 @@ describe('LotForm', () => {
   });
 
   it('submits correctly', async () => {
-    render(<LotForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
+    renderWithClient(<LotForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
 
     const nomeInput = screen.getByPlaceholderText('Ex: LOTE-ENGORDA-01');
     fireEvent.change(nomeInput, { target: { value: 'LOTE-TESTE' } });
+
+    // Fazenda de destino é obrigatória (schema zod)
+    await waitFor(() => {
+      expect(document.querySelector('option[value="fazenda-1"]')).not.toBeNull();
+    });
+    const fazendaSelect = document.querySelector('option[value="fazenda-1"]')!
+      .parentElement as HTMLSelectElement;
+    fireEvent.change(fazendaSelect, { target: { value: 'fazenda-1' } });
 
     const submitBtn = screen.getByRole('button', { name: 'Criar Lote' });
     fireEvent.click(submitBtn);
@@ -130,7 +142,7 @@ describe('LotForm', () => {
       nome: 'LOTE-EXISTENTE',
       status: 'FINALIZADO',
     };
-    render(
+    renderWithClient(
       <LotForm
         isOpen={true}
         onClose={mockOnClose}

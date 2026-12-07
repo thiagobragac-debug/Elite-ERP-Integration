@@ -158,6 +158,7 @@ vi.mock('react-hot-toast', () => ({
     success: (...args: any[]) => mockToastSuccess(...args),
     error: (...args: any[]) => mockToastError(...args),
     loading: vi.fn(),
+    dismiss: vi.fn(),
   },
 }));
 

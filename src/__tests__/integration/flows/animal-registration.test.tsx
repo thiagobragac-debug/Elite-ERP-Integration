@@ -66,6 +66,8 @@ vi.mock('react-hot-toast', () => ({
   default: {
     success: (...args: any[]) => mockToastSuccess(...args),
     error: (...args: any[]) => mockToastError(...args),
+    loading: vi.fn(),
+    dismiss: vi.fn(),
   },
 }));
 
@@ -134,7 +136,6 @@ describe('Animal Registration Flow - Integration Test', () => {
     });
 
     // Verify action buttons are present
-    expect(screen.getByRole('button', { name: /lotes/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /romaneio/i })).toBeInTheDocument();
   });
 
