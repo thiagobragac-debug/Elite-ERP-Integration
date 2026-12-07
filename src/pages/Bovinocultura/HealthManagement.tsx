@@ -648,6 +648,8 @@ export const HealthManagement: React.FC = () => {
           data_manejo: data.data_manejo,
           produto: p.produto || p.nome,
           produto_id: p.produto_id || null,
+          // Depósito escolhido no carrinho: o servidor baixa deste depósito (valida tenant/fazenda).
+          deposito_id: p.deposito_id || null,
           // Dose com a unidade do estoque ("2 ml"): o servidor converte p/ a unidade
           // do cadastro do produto e valida (ver fn_dose_para_estoque).
           dose:
