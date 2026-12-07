@@ -8,7 +8,22 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'coverage', 'node_modules', '*.config.js', '*.config.ts']),
+  globalIgnores([
+    'dist',
+    'coverage',
+    'node_modules',
+    '*.config.js',
+    '*.config.ts',
+    // Rascunhos locais (pasta ignorada pelo git) e scripts avulsos de uma só vez, sem sintaxe válida
+    'scratch',
+    'patch_settings_ui.cjs',
+    'patch_settings_ui2.cjs',
+    'patch_ui.cjs',
+    'update_management.js',
+    'update_romaneio.js',
+    'update_types.js',
+    'RomaneioEmbarqueModal_HEAD.tsx',
+  ]),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

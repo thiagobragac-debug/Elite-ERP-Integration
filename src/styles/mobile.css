@@ -55,10 +55,19 @@
     padding: 14px;
   }
 
-  /* ── Cartões de animais: o rodapé tem 4 itens em linha; no celular encolhem com reticências ── */
-  .layout .card-footer-meta,
+  /* ── Cartões de animais: o rodapé tem até 4 itens (lote, raça, abate estimado…). No celular
+     quebram em mais de uma linha em vez de serem cortados; só um item maior que o cartão
+     inteiro ainda recebe reticências. ── */
+  .layout .card-footer-meta {
+    flex-wrap: wrap;
+    justify-content: flex-start !important;
+    column-gap: 10px;
+    row-gap: 4px;
+  }
+
   .layout .card-footer-meta > .meta-item {
     min-width: 0;
+    max-width: 100%;
   }
 
   .layout .card-footer-meta > .meta-item > span {

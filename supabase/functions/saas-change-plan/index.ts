@@ -27,6 +27,7 @@ async function getOrCreateAsaasCustomer(asaasKey: string, tenant: any, supabase:
       customerId = obj.id;
       const newGatewayIds = { ...tenant.gateway_ids, asaas: { ...tenant.gateway_ids?.asaas, customerId } };
       await supabase.from('tenants').update({ gateway_ids: newGatewayIds }).eq('id', tenant.id);
+      // eslint-disable-next-line require-atomic-updates -- `tenant` é local desta requisição
       tenant.gateway_ids = newGatewayIds;
     }
   }
@@ -50,6 +51,7 @@ async function getOrCreateStripeCustomer(stripeSecret: string, tenant: any, supa
       customerId = obj.id;
       const newGatewayIds = { ...tenant.gateway_ids, stripe: { ...tenant.gateway_ids?.stripe, customerId } };
       await supabase.from('tenants').update({ gateway_ids: newGatewayIds }).eq('id', tenant.id);
+      // eslint-disable-next-line require-atomic-updates -- `tenant` é local desta requisição
       tenant.gateway_ids = newGatewayIds;
     }
   }
@@ -121,9 +123,9 @@ serve(async (req) => {
     const stripeSecret = Deno.env.get('STRIPE_SECRET_KEY') || '';
     const pagarmeSecret = Deno.env.get('PAGARME_SECRET_KEY') || '';
 
-    let transparent_data: any = { type: 'all' };
-    let gateway_payment_ids: any = {};
-    let updatedGatewayIds = { ...tenant.gateway_ids };
+    const transparent_data: any = { type: 'all' };
+    const gateway_payment_ids: any = {};
+    const updatedGatewayIds = { ...tenant.gateway_ids };
     const promises: Promise<void>[] = [];
 
     // ── CARTÃO via Stripe ──────────────────────────────────────────────────
