@@ -14,6 +14,13 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { useTenant } from '../../contexts/TenantContext';
+import { showValidationAlert } from '../../utils/validationAlert';
+import {
+  BANCOS_COMUNS,
+  soDigitos,
+  sugerirCodigoBanco,
+  validarCodigoBanco,
+} from '../../utils/lcdprCadastro';
 
 interface BankAccountFormProps {
   isOpen: boolean;
@@ -34,6 +41,7 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
 
   const INITIAL_BANK_FORM = {
     banco: '',
+    codigo_banco: '',
     agencia: '',
     conta: '',
     tipo: 'CORRENTE',
@@ -54,11 +62,13 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+  const sugestaoBanco = sugerirCodigoBanco(formData.banco);
 
   React.useEffect(() => {
     if (!isOpen || !initialData) return;
     setFormData({
       banco: initialData.banco || '',
+      codigo_banco: initialData.codigo_banco || '',
       agencia: initialData.agencia || '',
       conta: initialData.conta || '',
       tipo: initialData.tipo || 'CORRENTE',
@@ -76,6 +86,11 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const erroBanco = formData.tipo === 'CAIXA' ? null : validarCodigoBanco(formData.codigo_banco);
+    if (erroBanco) {
+      showValidationAlert(erroBanco);
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit(formData);
@@ -142,6 +157,69 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
                   onChange={(e) => setFormData({ ...formData, banco: e.target.value })}
                   required
                 />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Código do Banco (compensação)
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="tauze-input"
+                  placeholder="Ex: 001"
+                  maxLength={3}
+                  list="bancos-comuns-lista"
+                  data-testid="codigo-banco"
+                  value={formData.codigo_banco ?? ''}
+                  onChange={(e) =>
+                    setFormData({ ...formData, codigo_banco: soDigitos(e.target.value).slice(0, 3) })
+                  }
+                />
+                <datalist id="bancos-comuns-lista">
+                  {BANCOS_COMUNS.map((b) => (
+                    <option key={b.codigo} value={b.codigo}>
+                      {b.codigo} - {b.nome}
+                    </option>
+                  ))}
+                </datalist>
+                {validarCodigoBanco(formData.codigo_banco) ? (
+                  <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#ef4444' }}>
+                    {validarCodigoBanco(formData.codigo_banco)}
+                  </small>
+                ) : !formData.codigo_banco && sugestaoBanco ? (
+                  <small style={{ display: 'block', marginTop: 4, fontSize: 11 }}>
+                    Sugestão pelo nome:{' '}
+                    <button
+                      type="button"
+                      data-testid="usar-sugestao-banco"
+                      onClick={() => setFormData({ ...formData, codigo_banco: sugestaoBanco })}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        padding: 0,
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                        color: 'hsl(var(--brand))',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      usar {sugestaoBanco}
+                    </button>
+                  </small>
+                ) : (
+                  <small
+                    style={{
+                      display: 'block',
+                      marginTop: 4,
+                      fontSize: 11,
+                      fontStyle: 'italic',
+                      color: 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    3 dígitos; usado no LCDPR (opcional)
+                  </small>
+                )}
               </div>
 
               <div className="tauze-field-group">
@@ -229,7 +307,14 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
             <div
               className={`tauze-form-radio-item ${formData.tipo === 'CAIXA' ? 'active' : ''}`}
               onClick={() =>
-                setFormData({ ...formData, tipo: 'CAIXA', banco: '', agencia: '', conta: '' })
+                setFormData({
+                  ...formData,
+                  tipo: 'CAIXA',
+                  banco: '',
+                  codigo_banco: '',
+                  agencia: '',
+                  conta: '',
+                })
               }
             >
               <Hash size={16} />

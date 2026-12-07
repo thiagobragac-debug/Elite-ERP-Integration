@@ -576,6 +576,7 @@ export type Database = {
         Row: {
           agencia: string | null
           banco: string
+          codigo_banco: string | null
           conta: string | null
           created_at: string | null
           descricao: string | null
@@ -590,6 +591,7 @@ export type Database = {
         Insert: {
           agencia?: string | null
           banco: string
+          codigo_banco?: string | null
           conta?: string | null
           created_at?: string | null
           descricao?: string | null
@@ -604,6 +606,7 @@ export type Database = {
         Update: {
           agencia?: string | null
           banco?: string
+          codigo_banco?: string | null
           conta?: string | null
           created_at?: string | null
           descricao?: string | null
@@ -1168,47 +1171,74 @@ export type Database = {
         Row: {
           area_ha: number | null
           area_total: number | null
+          bairro: string | null
+          cep: string | null
+          cod_mun_ibge: string | null
+          complemento: string | null
+          configuracoes: Json | null
           created_at: string | null
+          endereco: string | null
           id: string
           ie_produtor: string | null
+          lcdpr_caepf: string | null
           localizacao: string | null
           municipio: string | null
           nirf: string | null
           nome: string
+          numero: string | null
+          participacao_pct: number | null
           tenant_id: string | null
+          tipo_exploracao: number | null
           uf: string | null
           unidade_id: string | null
-          configuracoes: Json | null
         }
         Insert: {
           area_ha?: number | null
           area_total?: number | null
+          bairro?: string | null
+          cep?: string | null
+          cod_mun_ibge?: string | null
+          complemento?: string | null
+          configuracoes?: Json | null
           created_at?: string | null
+          endereco?: string | null
           id?: string
           ie_produtor?: string | null
+          lcdpr_caepf?: string | null
           localizacao?: string | null
           municipio?: string | null
           nirf?: string | null
           nome: string
+          numero?: string | null
+          participacao_pct?: number | null
           tenant_id?: string | null
+          tipo_exploracao?: number | null
           uf?: string | null
           unidade_id?: string | null
-          configuracoes?: Json | null
         }
         Update: {
           area_ha?: number | null
           area_total?: number | null
+          bairro?: string | null
+          cep?: string | null
+          cod_mun_ibge?: string | null
+          complemento?: string | null
+          configuracoes?: Json | null
           created_at?: string | null
+          endereco?: string | null
           id?: string
           ie_produtor?: string | null
+          lcdpr_caepf?: string | null
           localizacao?: string | null
           municipio?: string | null
           nirf?: string | null
           nome?: string
+          numero?: string | null
+          participacao_pct?: number | null
           tenant_id?: string | null
+          tipo_exploracao?: number | null
           uf?: string | null
           unidade_id?: string | null
-          configuracoes?: Json | null
         }
         Relationships: [
           {
@@ -1317,6 +1347,8 @@ export type Database = {
           origem_id: string | null
           tenant_id: string | null
           tipo: string
+          tipo_documento: number | null
+          tipo_lanc: number | null
           unidade_id: string | null
           valor: number
         }
@@ -1337,6 +1369,8 @@ export type Database = {
           origem_id?: string | null
           tenant_id?: string | null
           tipo: string
+          tipo_documento?: number | null
+          tipo_lanc?: number | null
           unidade_id?: string | null
           valor?: number
         }
@@ -1357,6 +1391,8 @@ export type Database = {
           origem_id?: string | null
           tenant_id?: string | null
           tipo?: string
+          tipo_documento?: number | null
+          tipo_lanc?: number | null
           unidade_id?: string | null
           valor?: number
         }
@@ -1380,6 +1416,54 @@ export type Database = {
             columns: ["unidade_id"]
             isOneToOne: false
             referencedRelation: "unidades"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lcdpr_terceiros: {
+        Row: {
+          cpf_cnpj: string
+          created_at: string | null
+          fazenda_id: string
+          id: string
+          nome: string
+          percentual: number
+          tenant_id: string
+          tipo_contraparte: number
+        }
+        Insert: {
+          cpf_cnpj: string
+          created_at?: string | null
+          fazenda_id: string
+          id?: string
+          nome: string
+          percentual: number
+          tenant_id: string
+          tipo_contraparte: number
+        }
+        Update: {
+          cpf_cnpj?: string
+          created_at?: string | null
+          fazenda_id?: string
+          id?: string
+          nome?: string
+          percentual?: number
+          tenant_id?: string
+          tipo_contraparte?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lcdpr_terceiros_fazenda_id_fkey"
+            columns: ["fazenda_id"]
+            isOneToOne: false
+            referencedRelation: "fazendas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lcdpr_terceiros_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
             referencedColumns: ["id"]
           },
         ]
@@ -4003,10 +4087,13 @@ export type Database = {
           cep: string | null
           cidade: string | null
           cnpj: string | null
+          cod_mun_ibge: string | null
           complemento: string | null
           contador_cpf: string | null
           contador_crc: string | null
+          contador_email: string | null
           contador_nome: string | null
+          contador_telefone: string | null
           created_at: string | null
           documento: string | null
           email: string | null
@@ -4019,8 +4106,11 @@ export type Database = {
           pais: string | null
           razao_social: string | null
           socio_cpf: string | null
+          socio_dt_sit_esp: string | null
+          socio_email: string | null
           socio_ind_sit_esp: number | null
           socio_nome: string | null
+          socio_telefone: string | null
           telefone: string | null
           tenant_id: string | null
           tipo: string | null
@@ -4033,10 +4123,13 @@ export type Database = {
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
+          cod_mun_ibge?: string | null
           complemento?: string | null
           contador_cpf?: string | null
           contador_crc?: string | null
+          contador_email?: string | null
           contador_nome?: string | null
+          contador_telefone?: string | null
           created_at?: string | null
           documento?: string | null
           email?: string | null
@@ -4049,8 +4142,11 @@ export type Database = {
           pais?: string | null
           razao_social?: string | null
           socio_cpf?: string | null
+          socio_dt_sit_esp?: string | null
+          socio_email?: string | null
           socio_ind_sit_esp?: number | null
           socio_nome?: string | null
+          socio_telefone?: string | null
           telefone?: string | null
           tenant_id?: string | null
           tipo?: string | null
@@ -4063,10 +4159,13 @@ export type Database = {
           cep?: string | null
           cidade?: string | null
           cnpj?: string | null
+          cod_mun_ibge?: string | null
           complemento?: string | null
           contador_cpf?: string | null
           contador_crc?: string | null
+          contador_email?: string | null
           contador_nome?: string | null
+          contador_telefone?: string | null
           created_at?: string | null
           documento?: string | null
           email?: string | null
@@ -4079,8 +4178,11 @@ export type Database = {
           pais?: string | null
           razao_social?: string | null
           socio_cpf?: string | null
+          socio_dt_sit_esp?: string | null
+          socio_email?: string | null
           socio_ind_sit_esp?: number | null
           socio_nome?: string | null
+          socio_telefone?: string | null
           telefone?: string | null
           tenant_id?: string | null
           tipo?: string | null

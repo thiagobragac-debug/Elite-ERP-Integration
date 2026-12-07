@@ -15,9 +15,24 @@ import {
   Leaf,
   Briefcase,
   Landmark,
+  Search,
   Truck,
   Scale,
 } from 'lucide-react';
+import { showValidationAlert } from '../../utils/validationAlert';
+import { fetchCEPData } from '../../utils/cep';
+import { TIPO_EXPLORACAO_LABEL } from '../../pages/Finance/LCDPR/utils/lcdprFileBuilder';
+import { CodMunIbgeField } from './UI/CodMunIbgeField';
+import {
+  algumPreenchido,
+  maskCAEPF,
+  maskCEP,
+  soDigitos,
+  validarCAEPF,
+  validarCEP,
+  validarCodMunIbge,
+  validarParticipacao,
+} from '../../utils/lcdprCadastro';
 import { SidePanel } from '../Layout/SidePanel';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
@@ -45,7 +60,6 @@ export const FarmForm: React.FC<FarmFormProps> = ({
     nirf: '',
     car: '',
     situacao_ambiental: 'Regular',
-    tipo_exploracao: 'Própria',
     totalArea: '',
     area_util: '',
     location: '',
@@ -53,6 +67,16 @@ export const FarmForm: React.FC<FarmFormProps> = ({
     uf: '',
     companyId: '',
     description: '',
+    // Dados para o LCDPR (registro 0040), todos opcionais. Padrões = padrões do banco.
+    tipo_exploracao: '1',
+    participacao_pct: '100',
+    lcdpr_caepf: '',
+    cep: '',
+    endereco: '',
+    numero: '',
+    complemento: '',
+    bairro: '',
+    cod_mun_ibge: '',
     configuracoes: {
       peso_minimo_abate_kg: '' as string | number,
       capacidade_max_truck: '' as string | number,
@@ -72,6 +96,25 @@ export const FarmForm: React.FC<FarmFormProps> = ({
   const [locOpen, setLocOpen] = useState(false);
   const [obsOpen, setObsOpen] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
+  // Seção do LCDPR: recolhida, exceto ao editar uma fazenda que já tem dados dela. O estado
+  // manual vale só para o item atual (a chave muda quando se abre outro item).
+  const chaveItem = isOpen ? String(initialData?.id ?? 'novo') : '';
+  const [abertura, setAbertura] = useState({ chave: '', aberto: false });
+  const temDadosLcdpr =
+    !!initialData &&
+    (algumPreenchido([
+      initialData.lcdpr_caepf,
+      initialData.endereco,
+      initialData.cep,
+      initialData.cod_mun_ibge,
+      initialData.bairro,
+      initialData.numero,
+    ]) ||
+      Number(initialData.tipo_exploracao ?? 1) !== 1 ||
+      Number(initialData.participacao_pct ?? 100) !== 100);
+  const lcdprOpen = abertura.chave === chaveItem ? abertura.aberto : temDadosLcdpr;
+  const setLcdprOpen = (aberto: boolean) => setAbertura({ chave: chaveItem, aberto });
+  const [buscandoCep, setBuscandoCep] = useState(false);
 
   React.useEffect(() => {
     if (!isOpen || !initialData) {
@@ -83,7 +126,16 @@ export const FarmForm: React.FC<FarmFormProps> = ({
       nirf: initialData.nirf || '',
       car: initialData.car || '',
       situacao_ambiental: initialData.situacao_ambiental || 'Regular',
-      tipo_exploracao: initialData.tipo_exploracao || 'Própria',
+      tipo_exploracao: String(initialData.tipo_exploracao ?? '1'),
+      participacao_pct:
+        initialData.participacao_pct == null ? '100' : String(initialData.participacao_pct),
+      lcdpr_caepf: maskCAEPF(initialData.lcdpr_caepf || ''),
+      cep: maskCEP(initialData.cep || ''),
+      endereco: initialData.endereco || '',
+      numero: initialData.numero || '',
+      complemento: initialData.complemento || '',
+      bairro: initialData.bairro || '',
+      cod_mun_ibge: initialData.cod_mun_ibge || '',
       totalArea: (initialData.area_total || initialData.totalArea)?.toString() || '',
       area_util: initialData.area_util?.toString() || '',
       location: initialData.localizacao || initialData.location || '',
@@ -112,8 +164,42 @@ export const FarmForm: React.FC<FarmFormProps> = ({
     return 0;
   }, [formData.totalArea, formData.area_util]);
 
+  const buscarCep = async () => {
+    if (soDigitos(formData.cep).length !== 8) {
+      return;
+    }
+    setBuscandoCep(true);
+    try {
+      const d = await fetchCEPData(formData.cep);
+      setFormData((prev) => ({
+        ...prev,
+        endereco: [d.tipo_logradouro, d.street].filter(Boolean).join(' ') || prev.endereco,
+        bairro: d.neighborhood || prev.bairro,
+        municipio: prev.municipio || d.city,
+        uf: prev.uf || d.state,
+      }));
+    } catch {
+      showValidationAlert('Não foi possível localizar este CEP. Preencha o endereço manualmente.');
+    } finally {
+      setBuscandoCep(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const erros = [
+      validarCAEPF(formData.lcdpr_caepf),
+      validarCEP(formData.cep),
+      validarCodMunIbge(formData.cod_mun_ibge),
+      validarParticipacao(formData.participacao_pct),
+      String(formData.numero ?? '').trim().length > 6
+        ? 'Número do endereço do imóvel aceita no máximo 6 caracteres (use S/N se não há número).'
+        : null,
+    ].filter((m): m is string => !!m);
+    if (erros.length > 0) {
+      showValidationAlert(erros);
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit(formData);
@@ -269,24 +355,220 @@ export const FarmForm: React.FC<FarmFormProps> = ({
         </div>
       </section>
 
-      <section className="tauze-form-section">
-        <FormSection title="Gestão Fundiária (LCDPR)" badge="PASSO 03" marginTop={0} />
-        <div className="tauze-field-group full-width">
-          <label className="tauze-label">
-            <Landmark size={14} /> Tipo de Exploração
-          </label>
-          <div className="tauze-form-radio-group" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-            {['Própria', 'Arrendada', 'Parceria', 'Comodato'].map((t) => (
-              <div
-                key={t}
-                className={`tauze-form-radio-item ${formData.tipo_exploracao === t ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, tipo_exploracao: t })}
-              >
-                <span style={{ textTransform: 'capitalize' }}>{t}</span>
+      <section className="tauze-form-section" style={{ padding: 0 }}>
+        <FormSection
+          title="Dados para o LCDPR (opcional)"
+          badge="PASSO 03"
+          marginTop={0}
+          onClick={() => setLcdprOpen(!lcdprOpen)}
+          rightElement={
+            <div style={{ color: 'hsl(var(--text-muted))' }}>
+              {lcdprOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            </div>
+          }
+          className="interactive-header"
+        />
+
+        {lcdprOpen && (
+          <div style={{ padding: '24px' }}>
+            <div className="tauze-form-info-box" style={{ marginBottom: 16 }}>
+              <p>
+                Só é necessário para quem entrega o <strong>Livro Caixa Digital (LCDPR)</strong>.
+                Deixe em branco se não usa. O CAFIR/NIRF e a Inscrição Estadual ficam no Passo 02.
+              </p>
+            </div>
+
+            <div className="tauze-input-grid grid-col-3">
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Landmark size={14} /> Tipo de Exploração
+                </label>
+                <select
+                  className="tauze-input"
+                  value={formData.tipo_exploracao ?? '1'}
+                  data-testid="tipo-exploracao"
+                  onChange={(e) => setFormData({ ...formData, tipo_exploracao: e.target.value })}
+                >
+                  {Object.entries(TIPO_EXPLORACAO_LABEL).map(([cod, rotulo]) => (
+                    <option key={cod} value={cod}>
+                      {cod} - {rotulo}
+                    </option>
+                  ))}
+                </select>
               </div>
-            ))}
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">Participação do declarante (%)</label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="tauze-input"
+                  placeholder="100"
+                  value={formData.participacao_pct ?? ''}
+                  data-testid="participacao-pct"
+                  onChange={(e) =>
+                    setFormData({ ...formData, participacao_pct: e.target.value })
+                  }
+                />
+                {validarParticipacao(formData.participacao_pct) ? (
+                  <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#ef4444' }}>
+                    {validarParticipacao(formData.participacao_pct)}
+                  </small>
+                ) : (
+                  <small
+                    style={{
+                      display: 'block',
+                      marginTop: 4,
+                      fontSize: 11,
+                      fontStyle: 'italic',
+                      color: 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    Vazio = 100%
+                  </small>
+                )}
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <FileText size={14} /> CAEPF
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="tauze-input"
+                  placeholder="000.000.000/000-00"
+                  value={formData.lcdpr_caepf ?? ''}
+                  data-testid="lcdpr-caepf"
+                  onChange={(e) =>
+                    setFormData({ ...formData, lcdpr_caepf: maskCAEPF(e.target.value) })
+                  }
+                />
+                {validarCAEPF(formData.lcdpr_caepf) ? (
+                  <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#ef4444' }}>
+                    {validarCAEPF(formData.lcdpr_caepf)}
+                  </small>
+                ) : (
+                  <small
+                    style={{
+                      display: 'block',
+                      marginTop: 4,
+                      fontSize: 11,
+                      fontStyle: 'italic',
+                      color: 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    Obrigatório na exploração individual
+                  </small>
+                )}
+              </div>
+            </div>
+
+            {(Number(formData.tipo_exploracao) !== 1 ||
+              (Number.isFinite(Number(String(formData.participacao_pct).replace(',', '.'))) &&
+                Number(String(formData.participacao_pct).replace(',', '.')) < 100)) && (
+              <div className="tauze-form-info-box" style={{ marginTop: 16 }}>
+                <p>
+                  Exploração não individual ou participação menor que 100%: cadastre os{' '}
+                  <strong>terceiros</strong> (condôminos, arrendadores, parceiros, comodantes) na
+                  aba <strong>Terceiros</strong> da página LCDPR, no menu Financeiro.
+                </p>
+              </div>
+            )}
+
+            <label
+              className="tauze-label"
+              style={{
+                marginTop: 20,
+                display: 'block',
+                borderBottom: '1px solid hsl(var(--border))',
+                paddingBottom: 8,
+                marginBottom: 16,
+              }}
+            >
+              <MapPin size={14} /> Endereço do imóvel rural
+            </label>
+            <div className="tauze-input-grid grid-col-3">
+              <div className="tauze-field-group">
+                <label className="tauze-label">CEP</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    className="tauze-input"
+                    placeholder="00000-000"
+                    value={formData.cep ?? ''}
+                    data-testid="fazenda-cep"
+                    onChange={(e) => setFormData({ ...formData, cep: maskCEP(e.target.value) })}
+                    onBlur={buscarCep}
+                  />
+                  <button
+                    type="button"
+                    className="glass-btn secondary sm"
+                    onClick={buscarCep}
+                    disabled={buscandoCep || soDigitos(formData.cep).length !== 8}
+                    title="Buscar endereço pelo CEP"
+                  >
+                    <Search size={14} />
+                  </button>
+                </div>
+                {validarCEP(formData.cep) && (
+                  <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#ef4444' }}>
+                    {validarCEP(formData.cep)}
+                  </small>
+                )}
+              </div>
+              <div className="tauze-field-group span-2">
+                <label className="tauze-label">Endereço (estrada, rodovia, linha...)</label>
+                <input
+                  type="text"
+                  className="tauze-input"
+                  placeholder="Ex: Rodovia MT-130, km 45"
+                  value={formData.endereco ?? ''}
+                  onChange={(e) => setFormData({ ...formData, endereco: e.target.value })}
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Número</label>
+                <input
+                  type="text"
+                  className="tauze-input"
+                  placeholder="S/N"
+                  maxLength={6}
+                  value={formData.numero ?? ''}
+                  onChange={(e) => setFormData({ ...formData, numero: e.target.value })}
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Complemento</label>
+                <input
+                  type="text"
+                  className="tauze-input"
+                  value={formData.complemento ?? ''}
+                  onChange={(e) => setFormData({ ...formData, complemento: e.target.value })}
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Bairro / Distrito</label>
+                <input
+                  type="text"
+                  className="tauze-input"
+                  value={formData.bairro ?? ''}
+                  onChange={(e) => setFormData({ ...formData, bairro: e.target.value })}
+                />
+              </div>
+              <div className="span-2">
+                <CodMunIbgeField
+                  value={formData.cod_mun_ibge ?? ''}
+                  onChange={(v) => setFormData((prev) => ({ ...prev, cod_mun_ibge: v }))}
+                  uf={formData.uf}
+                  cidade={formData.municipio}
+                  hint="Busca pelo Município e UF (Passo 05)."
+                />
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </section>
 
       <section className="tauze-form-section">

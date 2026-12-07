@@ -25,6 +25,14 @@ import { SidePanel } from '../Layout/SidePanel';
 import { fetchCNPJData } from '../../utils/cnpj';
 import { fetchCEPData } from '../../utils/cep';
 import { maskCPFCNPJ } from '../../utils/format';
+import { CodMunIbgeField } from './UI/CodMunIbgeField';
+import {
+  maskTelefone,
+  validarCodMunIbge,
+  validarDataSituacaoEspecial,
+  validarEmail,
+  validarTelefone,
+} from '../../utils/lcdprCadastro';
 
 interface CompanyFormProps {
   isOpen: boolean;
@@ -73,9 +81,15 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
     socio_cpf: '',
     socio_nome: '',
     socio_ind_sit_esp: 0,
+    socio_email: '',
+    socio_telefone: '',
+    socio_dt_sit_esp: '',
+    cod_mun_ibge: '',
     contador_cpf: '',
     contador_nome: '',
     contador_crc: '',
+    contador_email: '',
+    contador_telefone: '',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -92,7 +106,9 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
 
   const docDigits = formData.document.replace(/\D/g, '');
   const isCNPJ = formData.tipo_documento === 'CNPJ';
-  const isMatriz = formData.type === 'matriz';
+  // o banco guarda 'MATRIZ' (maiúsculo) em unidades antigas: comparar sem diferenciar caixa
+  const tipoUnidade = String(formData.type ?? '').toLowerCase();
+  const isMatriz = tipoUnidade === 'matriz';
 
   React.useEffect(() => {
     if (!isOpen || !initialData) return;
@@ -123,9 +139,15 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
       socio_cpf: initialData.socio_cpf || '',
       socio_nome: initialData.socio_nome || '',
       socio_ind_sit_esp: initialData.socio_ind_sit_esp ?? 0,
+      socio_email: initialData.socio_email || '',
+      socio_telefone: maskTelefone(initialData.socio_telefone || ''),
+      socio_dt_sit_esp: initialData.socio_dt_sit_esp || '',
+      cod_mun_ibge: initialData.cod_mun_ibge || '',
       contador_cpf: initialData.contador_cpf || '',
       contador_nome: initialData.contador_nome || '',
       contador_crc: initialData.contador_crc || '',
+      contador_email: initialData.contador_email || '',
+      contador_telefone: maskTelefone(initialData.contador_telefone || ''),
     });
   }, [isOpen, initialData]);
 
@@ -192,6 +214,20 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const erros = [
+      validarCodMunIbge(formData.cod_mun_ibge),
+      isCNPJ ? validarEmail(formData.socio_email, 'E-mail do sócio') : null,
+      isCNPJ ? validarTelefone(formData.socio_telefone, 'Telefone do sócio') : null,
+      isCNPJ
+        ? validarDataSituacaoEspecial(formData.socio_dt_sit_esp, formData.socio_ind_sit_esp)
+        : null,
+      isMatriz ? validarEmail(formData.contador_email, 'E-mail do contador') : null,
+      isMatriz ? validarTelefone(formData.contador_telefone, 'Telefone do contador') : null,
+    ].filter((m): m is string => !!m);
+    if (erros.length > 0) {
+      showValidationAlert(erros);
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit(formData);
@@ -485,6 +521,16 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
               onChange={(e) => setFormData({ ...formData, pais: e.target.value })}
             />
           </div>
+
+          <div className="span-2">
+            <CodMunIbgeField
+              value={formData.cod_mun_ibge ?? ''}
+              onChange={(v) => setFormData((prev) => ({ ...prev, cod_mun_ibge: v }))}
+              uf={formData.estado}
+              cidade={formData.cidade}
+              hint="Usado no LCDPR (registro 0030). Opcional."
+            />
+          </div>
         </div>
       </section>
 
@@ -502,7 +548,7 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
             {['matriz', 'filial', 'parceiro'].map((t) => (
               <div
                 key={t}
-                className={`tauze-form-radio-item ${formData.type === t ? 'active' : ''}`}
+                className={`tauze-form-radio-item ${tipoUnidade === t ? 'active' : ''}`}
                 onClick={() => setFormData({ ...formData, type: t })}
               >
                 {t === 'matriz' ? (
@@ -602,6 +648,52 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                   </select>
                 </div>
               </div>
+
+              <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
+                <div className="tauze-field-group span-1">
+                  <label className="tauze-label">
+                    <Mail size={14} /> E-mail do Sócio
+                  </label>
+                  <input
+                    type="email"
+                    className="tauze-input"
+                    placeholder="socio@email.com.br"
+                    value={formData.socio_email ?? ''}
+                    onChange={(e) => setFormData({ ...formData, socio_email: e.target.value })}
+                  />
+                </div>
+
+                <div className="tauze-field-group span-1">
+                  <label className="tauze-label">
+                    <Phone size={14} /> Telefone do Sócio
+                  </label>
+                  <input
+                    type="text"
+                    className="tauze-input"
+                    placeholder="(00) 00000-0000"
+                    value={formData.socio_telefone ?? ''}
+                    onChange={(e) =>
+                      setFormData({ ...formData, socio_telefone: maskTelefone(e.target.value) })
+                    }
+                  />
+                </div>
+
+                {Number(formData.socio_ind_sit_esp) !== 0 && (
+                  <div className="tauze-field-group span-1">
+                    <label className="tauze-label">
+                      <ShieldCheck size={14} /> Data da Situação Especial
+                    </label>
+                    <input
+                      type="date"
+                      className="tauze-input"
+                      value={formData.socio_dt_sit_esp ?? ''}
+                      onChange={(e) =>
+                        setFormData({ ...formData, socio_dt_sit_esp: e.target.value })
+                      }
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </section>
@@ -681,6 +773,36 @@ export const CompanyForm: React.FC<CompanyFormProps> = ({
                     placeholder="Ex: CRC-MT/123456-O"
                     value={formData.contador_crc}
                     onChange={(e) => setFormData({ ...formData, contador_crc: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
+                <div className="tauze-field-group span-1">
+                  <label className="tauze-label">
+                    <Mail size={14} /> E-mail do Contador
+                  </label>
+                  <input
+                    type="email"
+                    className="tauze-input"
+                    placeholder="contador@escritorio.com.br"
+                    value={formData.contador_email ?? ''}
+                    onChange={(e) => setFormData({ ...formData, contador_email: e.target.value })}
+                  />
+                </div>
+
+                <div className="tauze-field-group span-1">
+                  <label className="tauze-label">
+                    <Phone size={14} /> Telefone do Contador
+                  </label>
+                  <input
+                    type="text"
+                    className="tauze-input"
+                    placeholder="(00) 00000-0000"
+                    value={formData.contador_telefone ?? ''}
+                    onChange={(e) =>
+                      setFormData({ ...formData, contador_telefone: maskTelefone(e.target.value) })
+                    }
                   />
                 </div>
               </div>

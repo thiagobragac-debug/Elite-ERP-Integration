@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 
 function buildSparkline(
   records: any[],
@@ -82,6 +83,11 @@ import { useServerPagination } from '../../hooks/useServerPagination';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import {
+  montarCamposOpcionais,
+  parsePercentual,
+  soDigitos as soDigitosLcdpr,
+} from '../../utils/lcdprCadastro';
 
 export const CompanyManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -100,6 +106,7 @@ export const CompanyManagement: React.FC = () => {
       { replace: true }
     );
   };
+  const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [companies, setCompanies] = useState<any[]>([]);
   const [farms, setFarms] = useState<any[]>([]);
@@ -421,30 +428,50 @@ export const CompanyManagement: React.FC = () => {
         cidade: formData.cidade,
         estado: formData.estado,
         pais: formData.pais,
-        // LCDPR â€” Sócio (apenas CNPJ)
+        // LCDPR - Sócio (apenas CNPJ)
         socio_cpf: formData.socio_cpf || null,
         socio_nome: formData.socio_nome || null,
         socio_ind_sit_esp: formData.socio_ind_sit_esp ?? 0,
-        // LCDPR â€” Contador (apenas Matriz)
+        // LCDPR - Contador (apenas Matriz)
         contador_cpf: formData.contador_cpf || null,
         contador_nome: formData.contador_nome || null,
         contador_crc: formData.contador_crc || null,
+        // LCDPR - colunas da migration 20261209110000: só vão se preenchidas (ou se a coluna já
+        // existe na linha editada, para permitir limpar o campo)
+        ...montarCamposOpcionais(
+          {
+            cod_mun_ibge: soDigitosLcdpr(formData.cod_mun_ibge),
+            socio_email: String(formData.socio_email ?? '').trim(),
+            socio_telefone: soDigitosLcdpr(formData.socio_telefone),
+            socio_dt_sit_esp:
+              Number(formData.socio_ind_sit_esp ?? 0) !== 0 ? formData.socio_dt_sit_esp : '',
+            contador_email: String(formData.contador_email ?? '').trim(),
+            contador_telefone: soDigitosLcdpr(formData.contador_telefone),
+          },
+          editingItem
+        ),
       };
 
-      if (editingItem) {
-        await supabase
-          .from('unidades')
-          .update(payload)
-          .eq('id', editingItem.id)
-          .eq('tenant_id', activeTenantId);
-      } else {
-        await supabase.from('unidades').insert([{ ...payload, tenant_id: tenant!.id }]);
+      const { error } = editingItem
+        ? await supabase
+            .from('unidades')
+            .update(payload)
+            .eq('id', editingItem.id)
+            .eq('tenant_id', activeTenantId)
+        : await supabase.from('unidades').insert([{ ...payload, tenant_id: tenant!.id }]);
+      if (error) {
+        throw error;
       }
+      toast.success(editingItem ? 'Empresa atualizada.' : 'Empresa cadastrada.');
       fetchData();
+      queryClient.invalidateQueries({ queryKey: ['unidade_matriz'] });
       setIsCompanyModalOpen(false);
       setEditingItem(null);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      toast.error(`Não foi possível salvar a empresa: ${err?.message || 'erro desconhecido'}`);
+      // relança para o formulário manter o rascunho em vez de descartá-lo como se tivesse salvo
+      throw err;
     }
   };
 
@@ -460,22 +487,47 @@ export const CompanyManagement: React.FC = () => {
         uf: formData.uf || null,
         unidade_id: formData.companyId,
         configuracoes: formData.configuracoes || {},
+        // LCDPR (registro 0040): colunas da migration 20261209110000. Em fazenda nova só vai o que
+        // foi preenchido e difere do padrão do banco (exploração 1, participação 100).
+        ...montarCamposOpcionais(
+          {
+            lcdpr_caepf: soDigitosLcdpr(formData.lcdpr_caepf),
+            endereco: String(formData.endereco ?? '').trim(),
+            numero: String(formData.numero ?? '').trim(),
+            complemento: String(formData.complemento ?? '').trim(),
+            bairro: String(formData.bairro ?? '').trim(),
+            cep: soDigitosLcdpr(formData.cep),
+            cod_mun_ibge: soDigitosLcdpr(formData.cod_mun_ibge),
+            tipo_exploracao: formData.tipo_exploracao ? Number(formData.tipo_exploracao) : '',
+            participacao_pct: Number.isFinite(parsePercentual(formData.participacao_pct))
+              ? parsePercentual(formData.participacao_pct)
+              : '',
+          },
+          editingItem,
+          { tipo_exploracao: 1, participacao_pct: 100 }
+        ),
       };
 
-      if (editingItem) {
-        await supabase
-          .from('fazendas')
-          .update(payload)
-          .eq('id', editingItem.id)
-          .eq('tenant_id', activeTenantId);
-      } else {
-        await supabase.from('fazendas').insert([{ ...payload, tenant_id: tenant!.id }]);
+      const { error } = editingItem
+        ? await supabase
+            .from('fazendas')
+            .update(payload)
+            .eq('id', editingItem.id)
+            .eq('tenant_id', activeTenantId)
+        : await supabase.from('fazendas').insert([{ ...payload, tenant_id: tenant!.id }]);
+      if (error) {
+        throw error;
       }
+      toast.success(editingItem ? 'Fazenda atualizada.' : 'Fazenda cadastrada.');
       fetchData();
+      queryClient.invalidateQueries({ queryKey: ['fazendas'] });
+      queryClient.invalidateQueries({ queryKey: ['lcdpr_terceiros'] });
       setIsFarmModalOpen(false);
       setEditingItem(null);
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      toast.error(`Não foi possível salvar a fazenda: ${err?.message || 'erro desconhecido'}`);
+      throw err;
     }
   };
 

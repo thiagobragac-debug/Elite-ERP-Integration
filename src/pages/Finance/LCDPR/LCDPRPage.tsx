@@ -37,6 +37,7 @@ import {
   type LCDPRPendencia,
 } from './utils/lcdprFileBuilder';
 import { montarLCDPRInput, mapearImoveis } from './utils/lcdprMapeamento';
+import { LCDPRTerceiros } from './LCDPRTerceiros';
 import {
   montarLancamentosImportados,
   removerColunasOpcionais,
@@ -66,7 +67,8 @@ export const LCDPRPage: React.FC = () => {
   const [anoCalendario, setAnoCalendario] = useState(ANO_ATUAL);
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
-    (searchParams.get('tab') as 'lancamentos' | 'resumo' | 'gerar') || 'lancamentos';
+    (searchParams.get('tab') as 'lancamentos' | 'resumo' | 'terceiros' | 'gerar') ||
+    'lancamentos';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -180,22 +182,22 @@ export const LCDPRPage: React.FC = () => {
     enabled: !!tenant?.id,
   });
 
-  // Terceiros (registro 0045). A tabela vem da migration 20261209110000: se ainda não existe,
-  // a consulta falha em silêncio e a lista fica vazia (a validação aponta a pendência).
+  // Terceiros (registro 0045). Em um ambiente sem a migration 20261209110000 a consulta falha em
+  // silêncio e a lista fica vazia (a validação aponta a pendência).
   const { data: terceiros = [] } = useQuery({
     queryKey: ['lcdpr_terceiros', tenant?.id],
     queryFn: async () => {
       if (!tenant?.id) {
         return [];
       }
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from('lcdpr_terceiros')
         .select('*')
         .eq('tenant_id', tenant.id);
       if (error) {
         return [];
       }
-      return (data || []) as any[];
+      return data || [];
     },
     enabled: !!tenant?.id,
   });
@@ -801,6 +803,7 @@ export const LCDPRPage: React.FC = () => {
             [
               ['lancamentos', 'Lançamentos (Q100)'],
               ['resumo', 'Resumo Mensal (Q200)'],
+              ['terceiros', 'Terceiros (0045)'],
               ['gerar', 'Gerar Arquivo (pré-visualização)'],
             ] as const
           ).map(([id, label]) => (
@@ -1082,6 +1085,16 @@ export const LCDPRPage: React.FC = () => {
         </div>
       )}
 
+      {/* Tab: Terceiros (registro 0045) */}
+      {activeTab === 'terceiros' && tenant?.id && (
+        <LCDPRTerceiros
+          tenantId={tenant.id}
+          fazendas={fazendas}
+          terceiros={terceiros}
+          fazendaAtivaId={activeFarm?.id}
+        />
+      )}
+
       {/* Tab: Gerar Arquivo */}
       {activeTab === 'gerar' && (
         <div style={{ maxWidth: 720, margin: '0 auto' }}>
@@ -1267,10 +1280,10 @@ export const LCDPRPage: React.FC = () => {
                   </p>
                 )}
                 <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 10 }}>
-                  Os dados cadastrais exigidos pelo leiaute (endereço e município IBGE do declarante
-                  e dos imóveis, CEP, CAFIR, CAEPF, tipo de exploração, terceiros, código do banco)
-                  dependem da migration 20261209110000 e ainda não têm formulário de cadastro
-                  próprio.
+                  Onde corrigir: endereço, município IBGE, e-mail e telefone do declarante e do
+                  contador em Administração &gt; Empresas (Matriz); CAFIR, CAEPF, endereço, tipo de
+                  exploração e participação do imóvel em Administração &gt; Fazendas; código do
+                  banco em Financeiro &gt; Contas Bancárias; terceiros na aba Terceiros (0045).
                 </p>
               </div>
             )}

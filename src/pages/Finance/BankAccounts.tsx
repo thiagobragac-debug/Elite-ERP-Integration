@@ -89,6 +89,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { montarCamposOpcionais } from '../../utils/lcdprCadastro';
 
 export const BankAccounts: React.FC = () => {
   const { confirm } = useConfirm();
@@ -313,6 +314,12 @@ export const BankAccounts: React.FC = () => {
         throw new Error('Tenant ID is required');
       }
 
+      // LCDPR (migration 20261209110000): só vai preenchido, ou null se a coluna já existe na linha
+      const camposLcdpr = montarCamposOpcionais(
+        { codigo_banco: formData.tipo === 'CAIXA' ? '' : formData.codigo_banco },
+        selectedAccount
+      );
+
       const payload = {
         banco: formData.banco,
         agencia: formData.agencia,
@@ -325,6 +332,7 @@ export const BankAccounts: React.FC = () => {
         tenant_id: activeTenantId,
         unidade_id: formData.is_global ? null : formData.unidade_id || activeCompany?.id || null,
         is_global: formData.is_global || false,
+        ...camposLcdpr,
       };
 
       const saveToSupabase = async (payloadToSave: any) => {
@@ -353,6 +361,10 @@ export const BankAccounts: React.FC = () => {
           saldo_atual: parseFloat(formData.saldo_inicial),
           descricao: formData.descricao,
           tenant_id: activeTenantId,
+          // sem estes dois a conta nova some da lista (a consulta filtra por unidade/global)
+          unidade_id: payload.unidade_id,
+          is_global: payload.is_global,
+          ...camposLcdpr,
         };
         result = await saveToSupabase(basicPayload);
       }
@@ -364,6 +376,7 @@ export const BankAccounts: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+      queryClient.invalidateQueries({ queryKey: ['contas_bancarias'] });
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
       toast.success('Conta bancária salva com sucesso!');
