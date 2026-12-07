@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -47,6 +48,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   onVerificarCarencia,
 }) => {
   const { confirm } = useConfirm();
+  const navigate = useNavigate();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const [selectedPenId, setSelectedPenId] = useState('');
   const [checkOutDate, setCheckOutDate] = useState(getTodayStr());
@@ -935,6 +937,69 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
               <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
                 Ciclo finalizado com sucesso.
               </p>
+              <div
+                style={{
+                  margin: '22px auto 0',
+                  maxWidth: 340,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  textAlign: 'left',
+                  fontSize: 12.5,
+                  color: 'hsl(var(--text-muted))',
+                }}
+              >
+                {(destination === 'ABATE' || destination === 'VENDA') && (
+                  <>
+                    <p>
+                      Próximo passo: registre o <b>romaneio de embarque</b> (comprador, preço e
+                      carência). Os animais continuam no lote até lá.
+                    </p>
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      onClick={() => {
+                        onClose();
+                        navigate('/bovinocultura/romaneios');
+                      }}
+                    >
+                      Ir para Embarques & Romaneios
+                    </button>
+                  </>
+                )}
+                {destination === 'OUTRO' && (
+                  <>
+                    <p>
+                      Os animais não foram alterados. Atualize o status deles no módulo de animais.
+                    </p>
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      onClick={() => {
+                        onClose();
+                        navigate('/bovinocultura/animal');
+                      }}
+                    >
+                      Ir para Animais
+                    </button>
+                  </>
+                )}
+                <p>
+                  Se o lote tinha animais, o peso de saída foi registrado em cada um como{' '}
+                  <b>estimativa</b> a partir da média informada. Para o peso real de cada animal,
+                  ajuste as pesagens do dia em Pesagens & GMD.
+                </p>
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => {
+                    onClose();
+                    navigate('/bovinocultura/pesagem');
+                  }}
+                >
+                  Ir para Pesagens & GMD
+                </button>
+              </div>
             </motion.div>
           )}
         </AnimatePresence>

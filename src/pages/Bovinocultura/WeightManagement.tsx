@@ -821,7 +821,10 @@ export const WeightManagement: React.FC = () => {
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
     if (!activeTenantId || isModalOpen) {return;}
-    if (hasDraftForKey(`weight_form_${activeTenantId}`)) {setIsModalOpen(true);}
+    if (hasDraftForKey(`weight_form_${activeTenantId}`)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsModalOpen(true);
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
@@ -906,6 +909,8 @@ export const WeightManagement: React.FC = () => {
   );
   const filtersKey = JSON.stringify(reportFilters);
   useEffect(() => {
+    // Mudou o filtro: volta para a 1ª página.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPage(1);
   }, [filtersKey]);
 
