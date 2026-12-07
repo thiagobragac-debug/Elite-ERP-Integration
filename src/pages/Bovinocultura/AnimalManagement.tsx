@@ -58,6 +58,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { formatDateBR } from '../../utils/date';
 
 interface Animal {
   id: string;
@@ -894,7 +895,7 @@ export const AnimalManagement: React.FC = () => {
               >
                 {isReady
                   ? 'Pronto'
-                  : new Date(item.data_estimada_abate).toLocaleDateString('pt-BR')}
+                  : formatDateBR(item.data_estimada_abate)}
               </span>
             </div>
           );

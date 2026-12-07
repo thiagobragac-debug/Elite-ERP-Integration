@@ -7,6 +7,7 @@ import { History, Edit3, Trash2, Calendar, TrendingUp, FileText } from 'lucide-r
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import type { SalesOrder } from './types';
+import { formatDateBR } from '../../../utils/date';
 
 interface OrdersTableProps {
   orders: SalesOrder[];
@@ -104,7 +105,7 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}>
             <Calendar size={13} color="#94a3b8" />
-            <span>{new Date(item.data_emissao).toLocaleDateString()}</span>
+            <span>{formatDateBR(item.data_emissao)}</span>
           </div>
           <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 700 }}>
             Nº OS: {item.numero_pedido || 'N/A'}

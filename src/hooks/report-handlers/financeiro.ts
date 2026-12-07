@@ -12,6 +12,7 @@ import {
   buildSparkline,
   fmtBRL as fmt,
 } from '../../utils/report-utils';
+import { formatDateBR } from '../../utils/date';
 
 
 /**
@@ -198,7 +199,7 @@ export const contasPagar: ReportHandler = async (
     {
       header: 'Vencimento',
       accessor: (row: any) =>
-        row.data_vencimento ? new Date(row.data_vencimento).toLocaleDateString('pt-BR') : '---',
+        row.data_vencimento ? formatDateBR(row.data_vencimento) : '---',
     },
     {
       header: 'Status',
@@ -355,7 +356,7 @@ export const contasReceber: ReportHandler = async (
     {
       header: 'Vencimento',
       accessor: (row: any) =>
-        row.data_vencimento ? new Date(row.data_vencimento).toLocaleDateString('pt-BR') : '---',
+        row.data_vencimento ? formatDateBR(row.data_vencimento) : '---',
     },
     {
       header: 'Status',

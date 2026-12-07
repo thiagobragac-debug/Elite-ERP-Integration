@@ -78,6 +78,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR } from '../../utils/date';
 
 export const EntryInvoice: React.FC = () => {
   const { confirm } = useConfirm();
@@ -356,9 +357,13 @@ export const EntryInvoice: React.FC = () => {
           throw error;
         }
       } else {
+        // id gerado aqui para a origem do razão ser única por nota (fornecedores diferentes
+        // repetem o número da NF, e o estorno é por origem).
+        const notaId = crypto.randomUUID();
         const { error } = await supabase.from('notas_entrada').insert([
           {
             ...payload,
+            id: notaId,
             fazenda_id: activeFarm?.id || activeFarmId,
             tenant_id: activeFarm?.tenantId || activeTenantId,
           },
@@ -380,7 +385,7 @@ export const EntryInvoice: React.FC = () => {
                 ? item.quantidade * item.embalagem_fator
                 : item.quantidade,
               data_movimentacao: payload.data_entrada || payload.data_emissao,
-              origem_destino: `Nota Fiscal ${payload.numero_nota}`,
+              origem_destino: `Nota Fiscal ${payload.numero_nota} #${notaId.slice(0, 8)}`,
               responsavel: 'Sistema',
               deposito_id: item.deposito_id || null,
               custo_unitario: item.embalagem_fator
@@ -506,11 +511,29 @@ export const EntryInvoice: React.FC = () => {
         // 2. Estorna o estoque da nota ANTES de apagar qualquer coisa. O razão é imutável
         // (DELETE é bloqueado): o estorno é uma contra-movimentação, atômica no servidor.
         // Se o estoque já foi consumido, o servidor recusa e a nota NÃO é excluída.
-        const { error: estornoError } = await supabase.rpc('estornar_movimentacoes_por_origem', {
-          p_tenant_id: activeTenantId,
-          p_origem_destino: `Nota Fiscal ${invoice.numero_nota}`,
-          p_tipo: 'ENTRADA',
-        });
+        // Origem com o id da nota; notas antigas (sem sufixo) só são buscadas pelo formato legado
+        // quando o número não se repete em outra nota, para não estornar a nota de outro fornecedor.
+        const origens = [`Nota Fiscal ${invoice.numero_nota} #${id.slice(0, 8)}`];
+        const { count: mesmoNumero } = await supabase
+          .from('notas_entrada')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('numero_nota', invoice.numero_nota);
+        if ((mesmoNumero ?? 0) <= 1) {
+          origens.push(`Nota Fiscal ${invoice.numero_nota}`);
+        }
+        let estornoError: { message: string } | null = null;
+        for (const origem of origens) {
+          const { error: e } = await supabase.rpc('estornar_movimentacoes_por_origem', {
+            p_tenant_id: activeTenantId,
+            p_origem_destino: origem,
+            p_tipo: 'ENTRADA',
+          });
+          if (e) {
+            estornoError = e;
+            break;
+          }
+        }
         if (estornoError) {
           throw new Error(
             `Não foi possível excluir a nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
@@ -563,7 +586,7 @@ export const EntryInvoice: React.FC = () => {
       Numero_Nota: item.numero_nota,
       Fornecedor: item.fornecedor || '-',
       Data_Emissao: item.data_emissao
-        ? new Date(item.data_emissao).toLocaleDateString('pt-BR')
+        ? formatDateBR(item.data_emissao)
         : '-',
       Valor_Total: item.valor_total || 0,
       Status: item.status || '-',
@@ -677,7 +700,7 @@ export const EntryInvoice: React.FC = () => {
         >
           <Calendar size={14} />
           <span>
-            {item.data_emissao ? new Date(item.data_emissao).toLocaleDateString() : 'N/A'}
+            {item.data_emissao ? formatDateBR(item.data_emissao) : 'N/A'}
           </span>
         </div>
       ),
@@ -700,7 +723,7 @@ export const EntryInvoice: React.FC = () => {
           <Calendar size={14} color="#10b981" />
           <span>
             {item.data_entrada
-              ? new Date(item.data_entrada).toLocaleDateString()
+              ? formatDateBR(item.data_entrada)
               : new Date(item.created_at).toLocaleDateString()}
           </span>
         </div>

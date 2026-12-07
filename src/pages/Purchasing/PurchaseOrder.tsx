@@ -83,6 +83,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR } from '../../utils/date';
 
 export const PurchaseOrder: React.FC = () => {
   const { confirm } = useConfirm();
@@ -515,7 +516,7 @@ export const PurchaseOrder: React.FC = () => {
         >
           <Calendar size={14} />
           <span>
-            {item.previsao_entrega ? new Date(item.previsao_entrega).toLocaleDateString() : 'N/A'}
+            {item.previsao_entrega ? formatDateBR(item.previsao_entrega) : 'N/A'}
           </span>
         </div>
       ),

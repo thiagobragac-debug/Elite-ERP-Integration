@@ -83,6 +83,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR } from '../../utils/date';
 
 export const Invoices: React.FC = () => {
   const { confirm } = useConfirm();
@@ -701,7 +702,7 @@ export const Invoices: React.FC = () => {
       Parceiro: item.parceiros?.nome || 'N/A',
       CFOP: item.cfop,
       Natureza: item.natureza_operacao,
-      Data_Emissao: new Date(item.data_emissao).toLocaleDateString(),
+      Data_Emissao: formatDateBR(item.data_emissao),
       Valor_Total: `R$ ${Number(item.valor_total).toLocaleString()}`,
       Imposto_Est: `R$ ${item.taxValue.toLocaleString()}`,
       Status: item.status === 'authorized' ? 'Autorizada' : 'Pendente',
@@ -760,7 +761,7 @@ export const Invoices: React.FC = () => {
       accessor: (item: any) => (
         <div className="table-cell-meta flex items-center justify-center gap-1 text-slate-600 font-semibold">
           <Calendar size={14} />
-          <span>{new Date(item.data_emissao).toLocaleDateString('pt-BR')}</span>
+          <span>{formatDateBR(item.data_emissao)}</span>
         </div>
       ),
       align: 'center' as const,

@@ -86,6 +86,7 @@ import './FuelManagement.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR } from '../../utils/date';
 
 const newActionId = () => Date.now();
 
@@ -412,7 +413,7 @@ export const FuelManagement: React.FC = () => {
     });
 
     const exportData = filteredData.map((item) => ({
-      Data: item.data ? new Date(item.data).toLocaleDateString() : 'N/A',
+      Data: item.data ? formatDateBR(item.data) : 'N/A',
       Maquina: item.maquinas?.nome || 'Ativo',
       Litros: item.litros,
       Tipo_Combustivel: item.tipo_combustivel,
@@ -496,7 +497,7 @@ export const FuelManagement: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>{item.data ? new Date(item.data).toLocaleDateString() : 'N/A'}</span>
+          <span>{item.data ? formatDateBR(item.data) : 'N/A'}</span>
         </div>
       ),
       align: 'center' as const,

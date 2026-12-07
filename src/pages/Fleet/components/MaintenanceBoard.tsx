@@ -6,6 +6,7 @@ import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Wrench, Clock, CheckCircle, Package, User } from 'lucide-react';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { formatDateBR } from '../../../utils/date';
 
 interface MaintenanceOrder {
   id: string;
@@ -240,7 +241,7 @@ export const MaintenanceBoard: React.FC = () => {
                       {item.tipo || 'Geral'}
                     </span>
                     <span className="card-date">
-                      {new Date(item.data_inicio).toLocaleDateString('pt-BR')}
+                      {formatDateBR(item.data_inicio)}
                     </span>
                   </div>
 

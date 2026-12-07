@@ -80,6 +80,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { formatDateBR } from '../../utils/date';
 
 const newActionId = () => Date.now();
 
@@ -438,7 +439,7 @@ export const Contracts: React.FC = () => {
     const exportData = filteredData.map((item) => ({
       ID: `#${item.id?.slice(0, 8).toUpperCase()}`,
       Contraparte: item.parceiros?.nome || item.fornecedores?.nome || 'N/A',
-      Vigencia: `${new Date(item.data_inicio).toLocaleDateString()} - ${new Date(item.data_fim).toLocaleDateString()}`,
+      Vigencia: `${formatDateBR(item.data_inicio)} - ${formatDateBR(item.data_fim)}`,
       Tipo_Preco: item.priceType,
       Valor_Total: `R$ ${Number(item.valor_total).toLocaleString()}`,
       Execucao_Fisica: `${item.physicalProgress.toFixed(1)}%`,
@@ -480,8 +481,8 @@ export const Contracts: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px' }}>
             <Calendar size={12} />
             <span>
-              {new Date(item.data_inicio).toLocaleDateString()} -{' '}
-              {new Date(item.data_fim).toLocaleDateString()}
+              {formatDateBR(item.data_inicio)} -{' '}
+              {formatDateBR(item.data_fim)}
             </span>
           </div>
           <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 700 }}>

@@ -28,6 +28,7 @@ import { MaintenanceKPIs } from './components/MaintenanceKPIs';
 import { OSClosingPanel } from './components/OSClosingPanel';
 import { useMaintenanceData, type MaintenanceStatus } from './hooks/useMaintenanceData';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { formatDateBR } from '../../utils/date';
 
 export const MaintenanceManagement: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -124,7 +125,7 @@ export const MaintenanceManagement: React.FC = () => {
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = orders.map((item: any) => ({
-      Data: item.data_inicio ? new Date(item.data_inicio).toLocaleDateString() : 'N/A',
+      Data: item.data_inicio ? formatDateBR(item.data_inicio) : 'N/A',
       Maquina: (item.maquinas as any)?.nome || 'Ativo',
       Tipo: item.tipo,
       Descricao: item.descricao,
@@ -312,7 +313,7 @@ export const MaintenanceManagement: React.FC = () => {
                 header: 'Data',
                 accessor: (item: any) => (
                   <span className="sub-meta">
-                    {item.data_inicio ? new Date(item.data_inicio).toLocaleDateString() : 'N/A'}
+                    {item.data_inicio ? formatDateBR(item.data_inicio) : 'N/A'}
                   </span>
                 ),
                 align: 'center',

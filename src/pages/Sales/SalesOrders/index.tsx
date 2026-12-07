@@ -26,6 +26,7 @@ import { useSalesMutations } from './useSalesMutations';
 import { useFilters } from './useFilters';
 import type { SalesOrder, SalesOrderFormData, HistoryItem } from './types';
 import { hasDraftForKey } from '../../../hooks/useFormDraft';
+import { formatDateBR } from '../../../utils/date';
 
 export const SalesOrders: React.FC = () => {
   const { canCreate, activeTenantId } = useFarmFilter();
@@ -200,7 +201,7 @@ export const SalesOrders: React.FC = () => {
       ID: item.id?.slice(0, 8).toUpperCase(),
       Pedido: item.numero_pedido || '-',
       Parceiro: item.parceiros?.nome || '-',
-      Data: new Date(item.data_pedido).toLocaleDateString(),
+      Data: formatDateBR(item.data_pedido),
       Valor_Total: item.valor_total || 0,
       Margem_Est: `${(item.margin || 0).toFixed(1)}%`,
       Status: item.status,
