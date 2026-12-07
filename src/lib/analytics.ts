@@ -217,8 +217,8 @@ export function identifyUser(user: { id: string; email: string; tenant_id: strin
   }
 
   try {
+    // Sem e-mail (dado pessoal desnecessário para métrica de produto): só ids opacos.
     posthog?.identify(user.id, {
-      email: user.email,
       tenant_id: user.tenant_id,
     });
   } catch (error) {

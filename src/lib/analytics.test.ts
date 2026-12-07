@@ -249,7 +249,6 @@ describe('PostHog Analytics Configuration', () => {
       });
 
       expect(posthog.identify).toHaveBeenCalledWith('user123', {
-        email: 'test@example.com',
         tenant_id: 'tenant456',
       });
     });

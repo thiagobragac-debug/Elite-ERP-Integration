@@ -20,6 +20,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { hasOptedOut, optInAnalytics, optOutAnalytics } from '../../lib/analytics';
 
 const buildLoginHistory = () => [
   {
@@ -61,6 +62,17 @@ export const ProfilePage: React.FC = () => {
     biAlerts: false,
     dailySummary: true,
   });
+
+  // Análise de uso (PostHog): desativável de verdade; a escolha vale neste navegador.
+  const [shareUsage, setShareUsage] = useState(() => !hasOptedOut());
+  const toggleShareUsage = () => {
+    if (shareUsage) {
+      optOutAnalytics();
+    } else {
+      optInAnalytics();
+    }
+    setShareUsage(!shareUsage);
+  };
 
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -233,6 +245,15 @@ export const ProfilePage: React.FC = () => {
                     <span className="d">Receber PDF com os KPIs da fazenda às 07:00.</span>
                   </div>
                   <div className={`toggle ${preferences.dailySummary ? 'active' : ''}`} />
+                </div>
+                <div className="pref-switch" onClick={toggleShareUsage} style={{ cursor: 'pointer' }}>
+                  <div className="info">
+                    <span className="t">Compartilhar dados de uso</span>
+                    <span className="d">
+                      Ajuda a melhorar o produto (sem e-mail e sem gravação de tela). Vale para este navegador.
+                    </span>
+                  </div>
+                  <div className={`toggle ${shareUsage ? 'active' : ''}`} />
                 </div>
               </div>
             </motion.div>

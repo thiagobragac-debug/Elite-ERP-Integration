@@ -25,6 +25,8 @@ interface AuthContextType {
     fullName: string;
     companyName: string;
     planName?: string;
+    /** Versão dos termos aceita no cadastro (gravada como prova do aceite). */
+    termsVersion?: string;
   }) => Promise<{ error: Error | AuthError | null }>;
   logout: () => Promise<void>;
   loading: boolean;
@@ -151,6 +153,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     fullName: string;
     companyName: string;
     planName?: string;
+    termsVersion?: string;
   }) => {
     try {
       // 1. Criar usuário no auth auth (gera o UUID)
@@ -160,6 +163,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         options: {
           data: {
             full_name: payload.fullName,
+            ...(payload.termsVersion
+              ? { terms_version: payload.termsVersion, terms_accepted_at: new Date().toISOString() }
+              : {}),
           },
         },
       });

@@ -46,6 +46,8 @@ import { Login } from './pages/Auth/Login';
 
 // ── Lazy loaded (Auth & SaaS) ─────────────────────────────────────────────────
 const LandingPage = React.lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const TermosDeUso = React.lazy(() => import('./pages/Legal/TermosDeUso').then((m) => ({ default: m.TermosDeUso })));
+const PoliticaPrivacidade = React.lazy(() => import('./pages/Legal/PoliticaPrivacidade').then((m) => ({ default: m.PoliticaPrivacidade })));
 const TenantRegistration = React.lazy(() => import('./pages/Auth/TenantRegistration').then((m) => ({ default: m.TenantRegistration })));
 const OnboardingWizard = React.lazy(() => import('./pages/Onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
 const RoleSelector = React.lazy(() => import('./pages/Auth/RoleSelector').then((m) => ({ default: m.RoleSelector })));
@@ -166,6 +168,8 @@ function AppRoutes() {
         <Routes>
           {/* ── Auth routes ────────────────────────────────────────────── */}
           <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/" replace />} />
+          <Route path="/termos" element={<React.Suspense fallback={<LoadingSkeleton />}><TermosDeUso /></React.Suspense>} />
+          <Route path="/privacidade" element={<React.Suspense fallback={<LoadingSkeleton />}><PoliticaPrivacidade /></React.Suspense>} />
           <Route path="/cadastro" element={<React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Carregando cadastro..." />}><TenantRegistration /></React.Suspense>} />
           <Route path="/onboarding" element={isAuthenticated ? (<React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Preparando onboarding..." />}><OnboardingWizard /></React.Suspense>) : (<Navigate to="/login" replace />)} />
           <Route path="/mfa-enroll" element={isAuthenticated ? (<React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Carregando MFA..." />}><MFAEnroll /></React.Suspense>) : (<Navigate to="/login" replace />)} />

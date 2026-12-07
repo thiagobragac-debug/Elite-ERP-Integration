@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { TERMS_VERSION } from '../../lib/legal';
 
 // ─── Tauze SVG Logo ────────────────────────────────────────────────────────────
 const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
@@ -148,6 +149,7 @@ export const TenantRegistration: React.FC = () => {
   const [companyName, setCompanyName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [showPass, setShowPass] = usePersistentState('TenantRegistration_showPass', false);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -178,6 +180,12 @@ export const TenantRegistration: React.FC = () => {
     setErrorMessage(null);
     setSuccessMessage(null);
 
+    if (!acceptedTerms) {
+      setErrorMessage('Para criar a conta, leia e aceite os Termos de Uso e a Política de Privacidade.');
+      setIsLoading(false);
+      return;
+    }
+
     // Validação Global de Segurança para novas contas
     const hasMin8Chars = password.length >= 8;
     const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
@@ -196,6 +204,7 @@ export const TenantRegistration: React.FC = () => {
         fullName: fullName.trim(),
         companyName: companyName.trim(),
         planName: requestedPlan || undefined,
+        termsVersion: TERMS_VERSION,
       });
 
       if (error) {
@@ -896,6 +905,35 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               </motion.div>
             )}
 
+            <label
+              style={{
+                display: 'flex',
+                gap: 8,
+                alignItems: 'flex-start',
+                fontSize: 12,
+                color: 'rgba(255,255,255,0.7)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                style={{ marginTop: 2 }}
+              />
+              <span>
+                Li e aceito os{' '}
+                <Link to="/termos" target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                  Termos de Uso
+                </Link>{' '}
+                e a{' '}
+                <Link to="/privacidade" target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                  Política de Privacidade
+                </Link>
+                .
+              </span>
+            </label>
+
             {/* Submit */}
             <button
               type="submit"
@@ -923,7 +961,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 marginTop: 4,
               }}
             >
-              Ao se cadastrar, você concorda com nossos Termos de Serviço e Política de Privacidade.
+              O aceite fica registrado com a versão dos termos ({TERMS_VERSION}).
             </div>
           </form>
 

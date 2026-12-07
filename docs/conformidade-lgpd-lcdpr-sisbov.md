@@ -122,3 +122,17 @@ Alternativa de venda: se houver cliente-âncora pecuarista grande, inverter 2 e 
 - **Advogado (LGPD):** papel do Tauze (controlador x operador) por tipo de dado; bases legais por finalidade; texto de termos, política e DPA; tratamento dos dados de terceiros (parceiros, sócio e contador cadastrados pelo tenant); retenção mínima fiscal frente ao direito de eliminação; enquadramento como agente de pequeno porte (Res. 2/2022) e necessidade de encarregado; prazos e conteúdo da comunicação de incidente (Res. 15/2024); transferência internacional (Supabase/Sentry/PostHog/Stripe e região de hospedagem).
 - **MAPA/Defesa agropecuária estadual (SISBOV/PNIB):** texto e cronograma da Portaria SDA/MAPA 1.331/2025 por etapa e categoria; data de 01/01/2033 (vem de imprensa); formato do número individual definitivo e dígito verificador; API/layout da Base Central de Dados e do e-GTA; regras de GTA por estado; se o SISBOV/IN 51/2018 continua válido em paralelo ao PNIB; calendário oficial de vacinação.
 - **Verificação técnica pendente:** conferir no banco real (não só nos tipos gerados) as colunas de `lcdpr_lancamentos` e de `contas_pagar/contas_receber` (`cpf_cnpj`, `parceiro`, `numero_documento`, `categoria`); confirmar se existe trigger de auditoria `tr_audit_elite` no banco (não está nas migrations versionadas); conferir `audit_logs.entity/description` (usadas por `logAudit`, presentes nos tipos, mas criadas fora da migration `20260608095000`).
+
+## 7. Andamento (atualizado em 07/12/2026, mesma data do levantamento)
+
+Feito no código (migrations escritas e testadas em transação revertida; **aplicação no banco depende de autorização**):
+
+| Item | Situação |
+|---|---|
+| Certificado A1: senha cifrada (pgcrypto + chave no Vault), listagem sem pfx/senha, leitura direta bloqueada, segredo decifrado só por service_role | `20261209120000_certificados_senha_cifrada_e_sem_segredo_no_navegador.sql` + tela/Edge Function ajustadas. **Descoberta adicional:** `get_certificados_digitais` devolvia `SELECT *` (pfx e senha em texto) a qualquer usuário do tenant, e o formulário gravava senha e pfx em `sessionStorage` e no rascunho em nuvem (`user_drafts`). Ambos corrigidos |
+| Termos e Privacidade públicos, aceite com versão no cadastro | Páginas `/termos` e `/privacidade` (**minuta**, marcada como em revisão jurídica), checkbox obrigatório, `terms_version` e `terms_accepted_at` em `user_metadata`. Falta: IP do aceite, re-aceite quando a versão mudar, aceite no cadastro via Google, e definir `VITE_PRIVACY_EMAIL` (canal do titular) |
+| PostHog sem e-mail e com opt-out em tela | `identify` sem e-mail; chave em Perfil > Preferências |
+| Exclusão lógica sem falso sucesso | `20261209130000_soft_delete_avisa_quando_nao_exclui.sql` (animal, confinamento, dieta, evento reprodutivo) |
+| SISBOV fase 1: RFID único e validado | `20261209140000_sisbov_rfid_unico_e_importacao_valida.sql` + validação na planilha. **Correção ao item 4.2:** já existe `ux_animais_tenant_brinco` (brinco visual único); o que faltava era o RFID |
+
+Ainda NÃO feito: LGPD operacional (exportação por titular, anonimização, remoção em `auth.users`, retenção, auditoria ampliada, plano de incidentes), vínculo estruturado de GTA por animal, vacinas oficiais, integração com a Base Central do PNIB (aguarda o MAPA).
