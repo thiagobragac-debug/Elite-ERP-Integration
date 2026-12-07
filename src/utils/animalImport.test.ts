@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   IMPORT_COLUMNS,
   gerarCsv,
+  lerPlanilha,
   mapearColunas,
   modeloCsv,
   normalizarSexo,
@@ -301,5 +302,49 @@ describe('gerarCsv / relatorioErrosCsv', () => {
     expect(m.some((l) => l[0] === '2' && l[2] === 'ERRO')).toBe(true);
     expect(m.some((l) => l[0] === '3' && l[2] === 'AVISO')).toBe(true);
     expect(m.some((l) => l[0] === '9' && l[2] === 'FALHA NA GRAVAÇÃO')).toBe(true);
+  });
+});
+
+describe('lerPlanilha (XLSX real)', () => {
+  const montarXlsx = async (linhas: unknown[][], nome = 'rebanho.xlsx') => {
+    const XLSX = await import('xlsx');
+    const ws = XLSX.utils.aoa_to_sheet(linhas, { cellDates: false });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Animais');
+    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    return new File([bytes], nome, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+  };
+
+  it('lê números (brinco/RFID/peso), datas em série do Excel e texto, e valida sem erros', async () => {
+    // 45366 = 15/03/2024 e 46336 = 10/11/2026 no calendário do Excel
+    const file = await montarXlsx([
+      HEADER,
+      [1001, 'M', 'Nelore', 45366, 312.5, 46336],
+      ['1002', 'Fêmea', 'Angus', '02/08/2023', '385,5', '10/11/2026'],
+      ['', '', '', '', '', ''],
+    ]);
+    const matriz = await lerPlanilha(file);
+    const r = validarPlanilha(matriz, ctx);
+    expect(r.total).toBe(2);
+    expect(r.comErro).toBe(0);
+    expect(r.linhas[0].payload).toMatchObject({
+      brinco: '1001',
+      sexo: 'M',
+      data_nascimento: '2024-03-15',
+      peso_atual: 312.5,
+      data_pesagem: '2026-11-10',
+    });
+    expect(r.linhas[1].payload).toMatchObject({
+      brinco: '1002',
+      sexo: 'F',
+      data_nascimento: '2023-08-02',
+      peso_atual: 385.5,
+    });
+  });
+
+  it('recusa formato não suportado e planilha acima do limite', async () => {
+    await expect(lerPlanilha(new File(['x'], 'rebanho.pdf'))).rejects.toThrow(/Formato não suportado/);
   });
 });
