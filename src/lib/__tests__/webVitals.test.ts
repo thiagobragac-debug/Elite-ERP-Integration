@@ -178,56 +178,56 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
     });
   });
 
-  describe('FID (First Input Delay)', () => {
-    it('should log warning when FID > 100ms', async () => {
+  describe('INP (Interaction to Next Paint, substitui o INP)', () => {
+    it('should log warning when INP > 200ms', async () => {
       const { initWebVitals } = await import('../webVitals');
 
       initWebVitals();
 
-      const poorFIDMetric = {
-        name: 'FID',
-        value: 150, // 150ms > 100ms threshold
-        id: 'test-fid-1',
+      const poorINPMetric = {
+        name: 'INP',
+        value: 250, // 250ms > 200ms threshold
+        id: 'test-inp-1',
         navigationType: 'navigate',
         rating: 'poor' as const,
-        delta: 150,
+        delta: 250,
         entries: [],
       };
 
-      const callback = (global as any).__webVitalsCallbacks.onFID;
-      callback(poorFIDMetric);
+      const callback = (global as any).__webVitalsCallbacks.onINP;
+      callback(poorINPMetric);
 
       // Verify warning was logged
       expect(consoleWarnSpy).toHaveBeenCalled();
-      const warningCall = consoleWarnSpy.mock.calls.find((call) => call[0].includes('POOR FID'));
+      const warningCall = consoleWarnSpy.mock.calls.find((call) => call[0].includes('POOR INP'));
       expect(warningCall).toBeDefined();
-      expect(warningCall?.[0]).toContain('150ms');
+      expect(warningCall?.[0]).toContain('250ms');
     });
 
-    it('should send alert to monitoring services when FID > 100ms', async () => {
+    it('should send alert to monitoring services when INP > 200ms', async () => {
       const { initWebVitals } = await import('../webVitals');
 
       initWebVitals();
 
-      const poorFIDMetric = {
-        name: 'FID',
-        value: 200,
-        id: 'test-fid-2',
+      const poorINPMetric = {
+        name: 'INP',
+        value: 300,
+        id: 'test-inp-2',
         navigationType: 'navigate',
         rating: 'poor' as const,
-        delta: 200,
+        delta: 300,
         entries: [],
       };
 
-      const callback = (global as any).__webVitalsCallbacks.onFID;
-      callback(poorFIDMetric);
+      const callback = (global as any).__webVitalsCallbacks.onINP;
+      callback(poorINPMetric);
 
       // Verify Sentry alert
       await new Promise((r) => {
         setTimeout(r, 0);
       }); // captureMessage roda depois do import dinâmico
       expect(Sentry.captureMessage).toHaveBeenCalledWith(
-        expect.stringContaining('POOR FID'),
+        expect.stringContaining('POOR INP'),
         expect.objectContaining({
           level: 'warning',
         })
@@ -237,32 +237,32 @@ describe('Web Vitals Alerting (Requirement 17.4)', () => {
       expect(mockPostHog.capture).toHaveBeenCalledWith(
         'web_vitals_poor_performance',
         expect.objectContaining({
-          metric_name: 'FID',
+          metric_name: 'INP',
           threshold_exceeded: true,
         })
       );
     });
 
-    it('should NOT alert when FID <= 100ms', async () => {
+    it('should NOT alert when INP <= 200ms', async () => {
       const { initWebVitals } = await import('../webVitals');
 
       initWebVitals();
 
-      const goodFIDMetric = {
-        name: 'FID',
-        value: 80, // 80ms <= 100ms threshold
-        id: 'test-fid-3',
+      const goodINPMetric = {
+        name: 'INP',
+        value: 150, // 150ms <= 200ms threshold
+        id: 'test-inp-3',
         navigationType: 'navigate',
         rating: 'good' as const,
-        delta: 80,
+        delta: 150,
         entries: [],
       };
 
-      const callback = (global as any).__webVitalsCallbacks.onFID;
-      callback(goodFIDMetric);
+      const callback = (global as any).__webVitalsCallbacks.onINP;
+      callback(goodINPMetric);
 
       // Verify no poor performance warning
-      const poorWarnings = consoleWarnSpy.mock.calls.filter((call) => call[0].includes('POOR FID'));
+      const poorWarnings = consoleWarnSpy.mock.calls.filter((call) => call[0].includes('POOR INP'));
       expect(poorWarnings).toHaveLength(0);
     });
   });

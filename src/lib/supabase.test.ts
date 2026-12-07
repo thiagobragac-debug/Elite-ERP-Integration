@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { monitoredQuery } from './supabase';
+import { analytics } from './analytics';
 
 describe('monitoredQuery', () => {
   beforeEach(() => {
@@ -88,15 +89,13 @@ describe('monitoredQuery', () => {
     const originalEnv = import.meta.env.PROD;
     vi.stubEnv('PROD', true);
 
-    const mockPostHog = {
-      capture: vi.fn(),
-    };
-    // @ts-ignore - Mocking window.posthog
-    global.window = { posthog: mockPostHog } as any;
+    const slowSpy = vi.spyOn(analytics, 'apiSlowResponse').mockImplementation(() => {});
 
     const mockResult = { data: [], error: null };
     const mockQueryFn = vi.fn(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 1500);
+      });
       return mockResult;
     });
 
@@ -104,12 +103,8 @@ describe('monitoredQuery', () => {
     await vi.advanceTimersByTimeAsync(1500);
     await promise;
 
-    expect(mockPostHog.capture).toHaveBeenCalledWith(
-      'api_slow_response',
-      expect.objectContaining({
-        endpoint: 'slow-production-query',
-        type: 'database_query',
-      })
+    expect(slowSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: 'slow-production-query', method: 'database_query' })
     );
 
     // Restore
@@ -119,7 +114,9 @@ describe('monitoredQuery', () => {
   it('should track query duration accurately', async () => {
     const mockResult = { data: [], error: null };
     const mockQueryFn = vi.fn(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 750));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 750);
+      });
       return mockResult;
     });
 
@@ -165,7 +162,9 @@ describe('monitoredQuery', () => {
 
     const mockResult = { data: [], error: null };
     const mockQueryFn = vi.fn(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 600);
+      });
       return mockResult;
     });
 

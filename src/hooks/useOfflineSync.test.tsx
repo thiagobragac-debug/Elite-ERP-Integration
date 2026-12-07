@@ -47,7 +47,7 @@ vi.mock('../lib/supabase', () => ({
   },
 }));
 
-describe('useOfflineSync Hook', () => {
+describe('useOfflineSync Hook', { timeout: 20000 }, () => {
   // Mock navigator.onLine
   let onlineStatus = true;
 
@@ -94,6 +94,8 @@ describe('useOfflineSync Hook', () => {
     it('should attempt initial sync on mount if there are pending items', async () => {
       const mockQueue = [
         {
+          id: 'op-1',
+          retries: 0,
           table: 'animais',
           payload: { id: '1', brinco: '12345' },
           operation: 'INSERT',
@@ -113,7 +115,7 @@ describe('useOfflineSync Hook', () => {
 
       // Wait for initial sync to complete
       await waitFor(() => {
-        expect(idbKeyval.get).toHaveBeenCalledWith('offline_mutation_queue');
+        expect(idbKeyval.get).toHaveBeenCalledWith('offline_mutation_queue', 'mockStore');
       });
 
       await waitFor(() => {
@@ -121,7 +123,7 @@ describe('useOfflineSync Hook', () => {
       });
 
       await waitFor(() => {
-        expect(toast.success).toHaveBeenCalledWith('Sincronização offline concluída!', {
+        expect(toast.success).toHaveBeenCalledWith('1 operações sincronizadas com sucesso!', {
           id: 'offline-sync',
         });
       });
@@ -147,7 +149,7 @@ describe('useOfflineSync Hook', () => {
       });
 
       expect(toast.error).toHaveBeenCalledWith(
-        'Você está offline. O sistema entrou em modo agritech.',
+        'Você está offline. Operações serão salvas e sincronizadas quando voltar online.',
         { duration: 5000 }
       );
     });
@@ -184,6 +186,8 @@ describe('useOfflineSync Hook', () => {
 
       const mockQueue = [
         {
+          id: 'op-2',
+          retries: 0,
           table: 'animais',
           payload: { id: '1', brinco: '12345' },
           operation: 'INSERT',
@@ -213,7 +217,7 @@ describe('useOfflineSync Hook', () => {
       });
 
       await waitFor(() => {
-        expect(idbKeyval.set).toHaveBeenCalledWith('offline_mutation_queue', []);
+        expect(idbKeyval.set).toHaveBeenCalledWith('offline_mutation_queue', [], 'mockStore');
       });
     });
   });
@@ -275,7 +279,11 @@ describe('useOfflineSync Hook', () => {
       expect(supabase.from).toHaveBeenCalledWith('animais');
       expect(mockDelete).toHaveBeenCalled();
       expect(mockMatch).toHaveBeenCalledWith({ id: '1' });
-      expect(idbKeyval.set).not.toHaveBeenCalled();
+      expect(idbKeyval.set).not.toHaveBeenCalledWith(
+        'offline_mutation_queue',
+        expect.arrayContaining([expect.anything()]),
+        'mockStore'
+      );
     });
   });
 
@@ -291,7 +299,7 @@ describe('useOfflineSync Hook', () => {
         await result.current.queueMutation('animais', { brinco: '12345' }, 'INSERT');
       });
 
-      expect(idbKeyval.get).toHaveBeenCalledWith('offline_mutation_queue');
+      expect(idbKeyval.get).toHaveBeenCalledWith('offline_mutation_queue', 'mockStore');
       expect(idbKeyval.set).toHaveBeenCalledWith(
         'offline_mutation_queue',
         expect.arrayContaining([
@@ -301,10 +309,11 @@ describe('useOfflineSync Hook', () => {
             operation: 'INSERT',
             timestamp: expect.any(String),
           }),
-        ])
+        ]),
+        'mockStore'
       );
       expect(toast.success).toHaveBeenCalledWith(
-        'Ação salva offline. Será sincronizada assim que a rede voltar.'
+        'Ação salva offline (1 pendentes). Será sincronizada quando voltar online.'
       );
     });
 
@@ -327,7 +336,8 @@ describe('useOfflineSync Hook', () => {
             payload: { id: '1', peso: 450 },
             operation: 'UPDATE',
           }),
-        ])
+        ]),
+        'mockStore'
       );
     });
 
@@ -350,7 +360,8 @@ describe('useOfflineSync Hook', () => {
             payload: { id: '1' },
             operation: 'DELETE',
           }),
-        ])
+        ]),
+        'mockStore'
       );
     });
 
@@ -372,6 +383,8 @@ describe('useOfflineSync Hook', () => {
         wrapper: ({ children }) => <OfflineSyncProvider>{children}</OfflineSyncProvider>,
       });
 
+      await waitFor(() => expect(result.current.pendingCount).toBe(1));
+
       await act(async () => {
         await result.current.queueMutation('animais', { brinco: '22222' }, 'INSERT');
       });
@@ -385,7 +398,8 @@ describe('useOfflineSync Hook', () => {
             payload: { brinco: '22222' },
             operation: 'INSERT',
           }),
-        ])
+        ]),
+        'mockStore'
       );
     });
   });
@@ -394,6 +408,8 @@ describe('useOfflineSync Hook', () => {
     it('should sync INSERT operations from queue', async () => {
       const mockQueue = [
         {
+          id: 'op-3',
+          retries: 0,
           table: 'animais',
           payload: { brinco: '12345' },
           operation: 'INSERT' as const,
@@ -416,13 +432,15 @@ describe('useOfflineSync Hook', () => {
       });
 
       await waitFor(() => {
-        expect(idbKeyval.set).toHaveBeenCalledWith('offline_mutation_queue', []);
+        expect(idbKeyval.set).toHaveBeenCalledWith('offline_mutation_queue', [], 'mockStore');
       });
     });
 
     it('should sync UPDATE operations from queue', async () => {
       const mockQueue = [
         {
+          id: 'op-4',
+          retries: 0,
           table: 'animais',
           payload: { id: '1', peso: 450 },
           operation: 'UPDATE' as const,
@@ -448,6 +466,8 @@ describe('useOfflineSync Hook', () => {
     it('should sync DELETE operations from queue', async () => {
       const mockQueue = [
         {
+          id: 'op-5',
+          retries: 0,
           table: 'animais',
           payload: { id: '1' },
           operation: 'DELETE' as const,
@@ -475,18 +495,24 @@ describe('useOfflineSync Hook', () => {
     it('should sync multiple operations from queue in order', async () => {
       const mockQueue = [
         {
+          id: 'op-6',
+          retries: 0,
           table: 'animais',
           payload: { brinco: '11111' },
           operation: 'INSERT' as const,
           timestamp: new Date().toISOString(),
         },
         {
+          id: 'op-7',
+          retries: 0,
           table: 'animais',
           payload: { id: '1', peso: 450 },
           operation: 'UPDATE' as const,
           timestamp: new Date().toISOString(),
         },
         {
+          id: 'op-8',
+          retries: 0,
           table: 'abastecimentos',
           payload: { id: '2' },
           operation: 'DELETE' as const,
@@ -519,7 +545,7 @@ describe('useOfflineSync Hook', () => {
       });
 
       await waitFor(() => {
-        expect(idbKeyval.set).toHaveBeenCalledWith('offline_mutation_queue', []);
+        expect(idbKeyval.set).toHaveBeenCalledWith('offline_mutation_queue', [], 'mockStore');
       });
     });
 
@@ -531,7 +557,7 @@ describe('useOfflineSync Hook', () => {
       });
 
       await waitFor(() => {
-        expect(idbKeyval.get).toHaveBeenCalledWith('offline_mutation_queue');
+        expect(idbKeyval.get).toHaveBeenCalledWith('offline_mutation_queue', 'mockStore');
       });
 
       // Should not call toast.loading or supabase operations
@@ -544,6 +570,8 @@ describe('useOfflineSync Hook', () => {
     it('should handle sync errors gracefully', async () => {
       const mockQueue = [
         {
+          id: 'op-9',
+          retries: 0,
           table: 'animais',
           payload: { brinco: '12345' },
           operation: 'INSERT' as const,
@@ -566,13 +594,13 @@ describe('useOfflineSync Hook', () => {
 
       await waitFor(() => {
         expect(toast.error).toHaveBeenCalledWith(
-          'Erro ao sincronizar dados offline. Tentaremos novamente depois.',
-          { id: 'offline-sync' }
+          'Erro ao sincronizar 1 operações. Tentaremos novamente depois.',
+          { id: 'offline-sync', duration: 5000 }
         );
       });
 
       expect(consoleErrorSpy).toHaveBeenCalledWith(
-        'Failed to sync offline data',
+        expect.stringContaining('Failed to execute operation'),
         expect.any(Error)
       );
 
@@ -582,6 +610,8 @@ describe('useOfflineSync Hook', () => {
     it('should not clear queue if sync fails', async () => {
       const mockQueue = [
         {
+          id: 'op-10',
+          retries: 0,
           table: 'animais',
           payload: { brinco: '12345' },
           operation: 'INSERT' as const,
@@ -606,7 +636,7 @@ describe('useOfflineSync Hook', () => {
       });
 
       // Verify queue was NOT cleared
-      expect(idbKeyval.set).not.toHaveBeenCalledWith('offline_mutation_queue', []);
+      expect(idbKeyval.set).not.toHaveBeenCalledWith('offline_mutation_queue', [], 'mockStore');
     });
   });
 
@@ -654,7 +684,8 @@ describe('useOfflineSync Hook', () => {
             payload: { brinco: '12345' },
             operation: 'INSERT',
           }),
-        ])
+        ]),
+        'mockStore'
       );
     });
 

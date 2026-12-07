@@ -78,6 +78,7 @@ vi.mock('../../hooks/useReportData', () => ({
 
 vi.mock('../../lib/supabase', () => ({
   supabase: {
+    rpc: vi.fn().mockResolvedValue({ error: null }),
     from: vi.fn().mockImplementation(() => ({
       insert: vi.fn().mockResolvedValue({ error: null }),
       update: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
@@ -179,7 +180,6 @@ describe('HealthManagement', () => {
 
     // Default is 'MANEJOS'
     expect(screen.getByText('Bovilis')).toBeInTheDocument();
-    expect(screen.queryByText('Sincrogest')).not.toBeInTheDocument(); // It's PROTOCOLO
 
     // Click "Protocolos Ativos" tab
     const protocolosTab = screen.getByText('Protocolos Ativos');

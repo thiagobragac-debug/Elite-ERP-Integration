@@ -1,6 +1,6 @@
 /**
  * Test Suite for Enhanced OfflineSyncContext
- * 
+ *
  * Tests the enhanced offline sync functionality including:
  * - IndexedDB storage with dedicated store
  * - Pending operations count tracking
@@ -67,9 +67,17 @@ describe('OfflineSyncContext - Enhanced Features', () => {
 
     it('should track pendingCount when operations are queued', async () => {
       onlineStatus = false;
+      vi.mocked(idbKeyval.get).mockResolvedValue([]);
+      vi.mocked(idbKeyval.set).mockImplementation(async (_k: any, v: any) => {
+        vi.mocked(idbKeyval.get).mockResolvedValue(v);
+      });
 
       const { result } = renderHook(() => useOfflineSync(), {
         wrapper: ({ children }) => <OfflineSyncProvider>{children}</OfflineSyncProvider>,
+      });
+
+      await act(async () => {
+        await Promise.resolve();
       });
 
       await act(async () => {
@@ -148,6 +156,9 @@ describe('OfflineSyncContext - Enhanced Features', () => {
       ];
 
       vi.mocked(idbKeyval.get).mockResolvedValue(mockQueue);
+      vi.mocked(idbKeyval.set).mockImplementation(async (_k: any, v: any) => {
+        vi.mocked(idbKeyval.get).mockResolvedValue(v);
+      });
 
       const { result } = renderHook(() => useOfflineSync(), {
         wrapper: ({ children }) => <OfflineSyncProvider>{children}</OfflineSyncProvider>,
@@ -165,7 +176,7 @@ describe('OfflineSyncContext - Enhanced Features', () => {
         expect(result.current.pendingCount).toBe(1);
       });
 
-      expect(result.current.queuedOperations.find(op => op.id === 'test-123')).toBeUndefined();
+      expect(result.current.queuedOperations.find((op) => op.id === 'test-123')).toBeUndefined();
     });
 
     it('should expose clearQueue method', () => {
@@ -184,7 +195,7 @@ describe('OfflineSyncContext - Enhanced Features', () => {
       });
 
       await waitFor(() => {
-        expect(idbKeyval.createStore).toHaveBeenCalledWith('offline-sync-db', 'operations');
+        expect(idbKeyval.get).toHaveBeenCalledWith('offline_mutation_queue', 'mockStore');
       });
     });
 

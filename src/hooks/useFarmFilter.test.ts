@@ -304,18 +304,13 @@ describe('useFarmFilter', () => {
       const { result } = renderHook(() => useFarmFilter());
       const mockQuery = createMockQuery();
 
-      // Mock console.error to verify warning
-      const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-
+      // applyFarmFilter aplica o filtro de tenant primeiro e, com tenant inválido,
+      // filtra por tenant_id nulo (resultado vazio) sem logar; o log de formato
+      // inválido fica em applyTenantFilter.
       result.current.applyFarmFilter(mockQuery);
 
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        '[useFarmFilter] Invalid activeTenantId format',
-        { activeTenantId: mockInvalidId }
-      );
       expect(mockQuery.is).toHaveBeenCalledWith('tenant_id', null);
-
-      consoleErrorSpy.mockRestore();
+      expect(mockQuery.eq).not.toHaveBeenCalledWith('tenant_id', mockInvalidId);
     });
 
     it('should handle invalid activeFarmId by falling back to tenant filter', () => {

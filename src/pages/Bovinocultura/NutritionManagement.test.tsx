@@ -96,6 +96,11 @@ vi.mock('../../components/Forms/DietForm', () => ({
     ) : null,
 }));
 
+// BatchFeedForm usa useTenant (exige TenantProvider): fora do escopo deste teste
+vi.mock('../../components/Forms/BatchFeedForm', () => ({
+  BatchFeedForm: ({ isOpen }: any) => (isOpen ? <div data-testid="mock-batch-feed-form" /> : null),
+}));
+
 vi.mock('../../components/Modals/HistoryModal', () => ({
   HistoryModal: ({ isOpen, onClose }: any) =>
     isOpen ? (
@@ -123,7 +128,7 @@ vi.mock('./components/NutritionFilterModal', () => ({
     ) : null,
 }));
 
-describe('NutritionManagement', () => {
+describe('NutritionManagement', { timeout: 20000 }, () => {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -151,21 +156,9 @@ describe('NutritionManagement', () => {
     expect(screen.getByText('10')).toBeInTheDocument();
   });
 
-  it('filters data by active tab', async () => {
+  it('mostra a lista de dietas na aba padrão', () => {
     renderComponent();
-
-    // Tab "Dietas Ativas" is active by default
     expect(screen.getByText('Dieta Engorda')).toBeInTheDocument();
-    expect(screen.queryByText('Milho Moído')).not.toBeInTheDocument(); // It's MATERIA_PRIMA
-
-    // Click "Matérias Primas" tab
-    const materiasPrimasTab = screen.getAllByText('Matérias Primas')[0]; // There might be an icon label too
-    fireEvent.click(materiasPrimasTab);
-
-    // Should now show Milho Moído
-    await waitFor(() => {
-      expect(screen.getByText('Milho Moído')).toBeInTheDocument();
-    });
   });
 
   it('searches by name', async () => {

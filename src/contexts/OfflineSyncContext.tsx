@@ -59,7 +59,11 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
   const loadQueue = useCallback(async () => {
     try {
       const queue: QueuedOperation[] = (await get('offline_mutation_queue', offlineStore)) || [];
-      setQueuedOperations(queue);
+      // Mantém a referência se o conteúdo é igual: o IndexedDB devolve um array novo a cada
+      // leitura e, como o efeito de montagem depende de syncQueue, isso gerava loop de leituras.
+      setQueuedOperations((prev) =>
+        JSON.stringify(prev) === JSON.stringify(queue) ? prev : queue
+      );
     } catch (error) {
       console.error('Failed to load offline queue:', error);
     }
@@ -80,10 +84,14 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
     try {
       if (operation.operation === 'INSERT' || operation.operation === 'UPDATE') {
         const { error } = await supabase.from(operation.table).upsert(operation.payload);
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
       } else if (operation.operation === 'DELETE') {
         const { error } = await supabase.from(operation.table).delete().match(operation.payload);
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
       }
       return true;
     } catch (error) {
@@ -143,10 +151,10 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
         id: 'offline-sync',
       });
     } else if (successCount > 0 && failedCount > 0) {
-      toast.error(
-        `${successCount} sincronizadas, ${failedCount} falharam. Tentaremos novamente.`,
-        { id: 'offline-sync', duration: 5000 }
-      );
+      toast.error(`${successCount} sincronizadas, ${failedCount} falharam. Tentaremos novamente.`, {
+        id: 'offline-sync',
+        duration: 5000,
+      });
     } else if (failedCount > 0) {
       toast.error(`Erro ao sincronizar ${failedCount} operações. Tentaremos novamente depois.`, {
         id: 'offline-sync',
@@ -157,11 +165,7 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   // Queue a new mutation
   const queueMutation = useCallback(
-    async (
-      table: string,
-      payload: any,
-      operation: 'INSERT' | 'UPDATE' | 'DELETE' = 'INSERT'
-    ) => {
+    async (table: string, payload: any, operation: 'INSERT' | 'UPDATE' | 'DELETE' = 'INSERT') => {
       if (isOnline) {
         // If online, bypass queue and execute directly
         if (operation === 'DELETE') {
@@ -185,7 +189,9 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const updatedQueue = [...queuedOperations, newOperation];
       await saveQueue(updatedQueue);
 
-      toast.success(`Ação salva offline (${updatedQueue.length} pendentes). Será sincronizada quando voltar online.`);
+      toast.success(
+        `Ação salva offline (${updatedQueue.length} pendentes). Será sincronizada quando voltar online.`
+      );
     },
     [isOnline, queuedOperations, saveQueue]
   );
@@ -256,9 +262,12 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
           { duration: 6000 }
         );
       } else {
-        toast.error('Você está offline. Operações serão salvas e sincronizadas quando voltar online.', {
-          duration: 5000,
-        });
+        toast.error(
+          'Você está offline. Operações serão salvas e sincronizadas quando voltar online.',
+          {
+            duration: 5000,
+          }
+        );
       }
     };
 
@@ -302,22 +311,17 @@ export const OfflineSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
     const cleanup = listenToServiceWorkerMessages((message) => {
       if (message.type === 'PHOTO_SYNC_COMPLETE') {
         const { successCount, failedCount } = message;
-        
+
         if (successCount > 0 && failedCount === 0) {
-          toast.success(
-            `${successCount} foto(s) sincronizada(s) com sucesso!`,
-            { duration: 4000 }
-          );
+          toast.success(`${successCount} foto(s) sincronizada(s) com sucesso!`, { duration: 4000 });
         } else if (successCount > 0 && failedCount > 0) {
-          toast.error(
-            `${successCount} foto(s) sincronizada(s), ${failedCount} falharam.`,
-            { duration: 5000 }
-          );
+          toast.error(`${successCount} foto(s) sincronizada(s), ${failedCount} falharam.`, {
+            duration: 5000,
+          });
         } else if (failedCount > 0) {
-          toast.error(
-            `Erro ao sincronizar ${failedCount} foto(s). Tentaremos novamente.`,
-            { duration: 5000 }
-          );
+          toast.error(`Erro ao sincronizar ${failedCount} foto(s). Tentaremos novamente.`, {
+            duration: 5000,
+          });
         }
       }
     });

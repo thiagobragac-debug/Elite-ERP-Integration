@@ -43,7 +43,7 @@ describe('SidePanel', () => {
     expect(overlay).toBeInTheDocument();
 
     if (overlay) {
-      fireEvent.click(overlay);
+      fireEvent.mouseDown(overlay);
     }
     expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
   });

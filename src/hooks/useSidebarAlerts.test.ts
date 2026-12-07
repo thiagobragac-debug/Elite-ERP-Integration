@@ -43,34 +43,28 @@ describe('useSidebarAlerts hook', () => {
     React.createElement(QueryClientProvider, { client: queryClient }, children);
 
   it('should fetch and compute correct counts of alerts', async () => {
-    // Mock Supabase tables query responses
-    const mockIn = vi.fn().mockResolvedValue({ data: null, count: 5, error: null });
-    const mockNeq = vi.fn().mockReturnValue({
-      lt: vi.fn().mockResolvedValue({ data: null, count: 2, error: null }),
-      eq: vi.fn().mockResolvedValue({ data: null, count: 1, error: null }),
-    });
-    const mockEq = vi.fn().mockReturnValue({
-      gt: vi.fn().mockResolvedValue({
-        data: [{ data_manejo: '2026-06-08', carencia_dias: 2 }],
-        error: null,
-      }),
-    });
+    // Query builder encadeável: o hook aplica filtros em ordem variável (tenant, status,
+    // data...), então cada método devolve o próprio builder e o await resolve o resultado.
+    const chain = (result: any) => {
+      const builder: any = {};
+      ['select', 'eq', 'neq', 'in', 'lt', 'gt'].forEach((m) => {
+        builder[m] = vi.fn(() => builder);
+      });
+      builder.then = (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject);
+      return builder;
+    };
 
-    (supabase.from as any).mockImplementation((table: string) => {
-      if (table === 'lotes') {
-        return { select: vi.fn().mockReturnValue({ in: mockIn }) };
-      }
-      if (table === 'contas_pagar' || table === 'contas_receber') {
-        return { select: vi.fn().mockReturnValue({ neq: mockNeq }) };
-      }
-      if (table === 'sanidade') {
-        return { select: vi.fn().mockReturnValue({ eq: mockEq }) };
-      }
-      if (table === 'saas_invoices') {
-        return { select: vi.fn().mockReturnValue({ neq: mockNeq }) };
-      }
-      return { select: vi.fn().mockResolvedValue({ data: [], error: null }) };
-    });
+    const results: Record<string, any> = {
+      lotes: { data: null, count: 5, error: null },
+      contas_pagar: { data: null, count: 2, error: null },
+      contas_receber: { data: null, count: 2, error: null },
+      sanidade: { data: [{ data_manejo: '2026-06-08', carencia_dias: 2 }], error: null },
+      saas_invoices: { data: null, count: 1, error: null },
+    };
+
+    (supabase.from as any).mockImplementation((table: string) =>
+      chain(results[table] ?? { data: [], error: null })
+    );
 
     const { result } = renderHook(() => useSidebarAlerts(), { wrapper });
 
