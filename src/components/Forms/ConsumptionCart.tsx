@@ -71,6 +71,19 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     }
   }, [items.length]);
 
+  // A lista de depósitos chega DEPOIS da linha inicial do carrinho: a linha ficava com o
+  // depósito vazio ("Selec...") e a tela não mostrava de onde sairia a baixa. Assim que a
+  // lista carrega, preenche as linhas sem depósito com o primeiro da lista.
+  useEffect(() => {
+    if (hideDeposit || (mode !== 'consumption' && mode !== 'movement') || deposits.length === 0) {
+      return;
+    }
+    if (items.some((i) => !i.deposito_id)) {
+      onChange(items.map((i) => (i.deposito_id ? i : { ...i, deposito_id: deposits[0].id })));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deposits, items]);
+
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -277,6 +290,31 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           <Plus size={14} /> Adicionar Item
         </button>
       </div>
+
+      {!loading && products.length === 0 && (
+        <div
+          role="status"
+          style={{
+            margin: '0 0 12px',
+            padding: '10px 12px',
+            borderRadius: '10px',
+            background: 'rgba(245, 158, 11, 0.1)',
+            color: '#92400e',
+            fontSize: '12px',
+            fontWeight: 600,
+            display: 'flex',
+            gap: '8px',
+            alignItems: 'flex-start',
+          }}
+        >
+          <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+          <span>
+            Nenhum produto disponível para este módulo. Cadastre o produto em Estoque, ativo e com
+            uma categoria de estoque{filterModule ? ' ligada a este módulo' : ''} (ex.:
+            Medicamentos ou Vacinas); produto sem categoria não aparece aqui.
+          </span>
+        </div>
+      )}
 
       <div style={{ overflowX: 'auto' }}>
         <table
