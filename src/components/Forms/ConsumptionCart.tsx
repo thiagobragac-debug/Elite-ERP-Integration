@@ -42,6 +42,9 @@ interface ConsumptionCartProps {
   hideDeposit?: boolean;
 }
 
+// Id temporário gerado fora do render para manter a pureza
+const newItemId = () => Math.random().toString(36).substr(2, 9);
+
 export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   items,
   onChange,
@@ -58,18 +61,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   const [products, setProducts] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (activeTenantId) {
-      fetchData();
-    }
-  }, [activeTenantId]);
-
-  useEffect(() => {
-    if (items.length === 0) {
-      handleAddItem();
-    }
-  }, [items.length]);
 
   // A lista de depósitos chega DEPOIS da linha inicial do carrinho: a linha ficava com o
   // depósito vazio ("Selec...") e a tela não mostrava de onde sairia a baixa. Assim que a
@@ -118,7 +109,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           // Legado: categorias criadas quando o módulo ainda se chamava "pecuaria"
           // (ex.: Medicamentos/Vacinas ligadas a `pecuaria_sanidade`) sumiam do
           // carrinho — não dava para selecionar nenhum fármaco na Sanidade.
-          allowedModules.push(filterModule.replace('bovinocultura_', 'pecuaria_'), 'pecuaria_geral');
+          allowedModules.push(
+            filterModule.replace('bovinocultura_', 'pecuaria_'),
+            'pecuaria_geral'
+          );
         }
         if (filterModule.startsWith('frota_')) {
           allowedModules.push('frota_geral');
@@ -152,7 +146,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
 
   const handleAddItem = () => {
     const newItem: ConsumptionItem = {
-      id: Math.random().toString(36).substr(2, 9),
+      id: newItemId(),
       produto_id: '',
       nome: '',
       quantidade: 0,
@@ -169,6 +163,20 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     };
     onChange([...items, newItem]);
   };
+
+  useEffect(() => {
+    if (activeTenantId) {
+      queueMicrotask(() => {
+        fetchData();
+      });
+    }
+  }, [activeTenantId]);
+
+  useEffect(() => {
+    if (items.length === 0) {
+      handleAddItem();
+    }
+  }, [items.length]);
 
   const handleRemoveItem = (id: string) => {
     onChange(items.filter((item) => item.id !== id));
@@ -188,7 +196,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     // 1. is_storable=true  → custo_medio (calculado pelas NFs)
     // 2. is_storable=false → custo_ultima_compra (último preço da NF)
     // 3. Fallback          → custo_padrao (informado manualmente no cadastro)
-    let custoRef = 0;
+    let custoRef: number;
     if (product.is_storable) {
       custoRef = product.custo_medio || product.custo_padrao || 0;
     } else {
@@ -208,10 +216,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     };
 
     const newItems = items.map((item) => (item.id === itemId ? { ...item, ...updatedItem } : item));
-    
+
     if (items[items.length - 1].id === itemId) {
       const newItem: ConsumptionItem = {
-        id: Math.random().toString(36).substr(2, 9),
+        id: newItemId(),
         produto_id: '',
         nome: '',
         quantidade: 0,
@@ -310,8 +318,8 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
           <span>
             Nenhum produto disponível para este módulo. Cadastre o produto em Estoque, ativo e com
-            uma categoria de estoque{filterModule ? ' ligada a este módulo' : ''} (ex.:
-            Medicamentos ou Vacinas); produto sem categoria não aparece aqui.
+            uma categoria de estoque{filterModule ? ' ligada a este módulo' : ''} (ex.: Medicamentos
+            ou Vacinas); produto sem categoria não aparece aqui.
           </span>
         </div>
       )}
@@ -543,7 +551,13 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     </span>
                   </div>
                   {!isEntry && mode === 'movement' && item.produto_id && (
-                    <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginTop: '4px' }}>
+                    <div
+                      style={{
+                        fontSize: '10px',
+                        color: 'hsl(var(--text-muted))',
+                        marginTop: '4px',
+                      }}
+                    >
                       Saldo: Consultando...
                     </div>
                   )}
@@ -762,7 +776,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         {items.length === 0 && (
           <div style={{ padding: '32px', textAlign: 'center', color: 'hsl(var(--text-muted))' }}>
             <Package size={24} style={{ margin: '0 auto 8px auto', opacity: 0.5 }} />
-            <div style={{ fontSize: '12px', fontWeight: 600 }}>Nenhum insumo selecionado para esta movimentação.</div>
+            <div style={{ fontSize: '12px', fontWeight: 600 }}>
+              Nenhum insumo selecionado para esta movimentação.
+            </div>
             <div style={{ fontSize: '11px', marginTop: '4px' }}>
               Clique em "Adicionar Item" acima para listar os produtos.
             </div>
@@ -782,74 +798,97 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           }}
         >
           {/* ── Barra de proporção — apenas modo formulation ── */}
-          {mode === 'formulation' && (() => {
-            const totalPct = items.reduce((acc, curr) => acc + (Number(curr.quantidade) || 0), 0);
-            const isOk = totalPct >= 95 && totalPct <= 105;
-            const isOver = totalPct > 105;
-            const barColor = isOk ? '#10b981' : isOver ? '#ef4444' : '#f59e0b';
-            const barWidth = Math.min(totalPct, 110);
+          {mode === 'formulation' &&
+            (() => {
+              const totalPct = items.reduce((acc, curr) => acc + (Number(curr.quantidade) || 0), 0);
+              const isOk = totalPct >= 95 && totalPct <= 105;
+              const isOver = totalPct > 105;
+              const barColor = isOk ? '#10b981' : isOver ? '#ef4444' : '#f59e0b';
+              const barWidth = Math.min(totalPct, 110);
 
-            return (
-              <div>
-                {/* Label + valor */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Proporção Total da Formulação
-                  </span>
-                  <span style={{ fontSize: '14px', fontWeight: 900, color: barColor }}>
-                    {totalPct.toFixed(1)}%
-                  </span>
-                </div>
-
-                {/* Barra de progresso */}
-                <div
-                  style={{
-                    height: '6px',
-                    borderRadius: '4px',
-                    background: 'hsl(var(--border))',
-                    overflow: 'hidden',
-                    marginBottom: '6px',
-                  }}
-                >
-                  <div
-                    style={{
-                      height: '100%',
-                      width: `${barWidth}%`,
-                      background: barColor,
-                      borderRadius: '4px',
-                      transition: 'width 0.3s ease, background 0.3s ease',
-                    }}
-                  />
-                </div>
-
-                {/* Aviso se fora da faixa */}
-                {!isOk && (
+              return (
+                <div>
+                  {/* Label + valor */}
                   <div
                     style={{
                       display: 'flex',
+                      justifyContent: 'space-between',
                       alignItems: 'center',
-                      gap: '6px',
-                      padding: '6px 10px',
-                      borderRadius: '7px',
-                      background: isOver ? '#fef2f2' : '#fffbeb',
-                      border: `1px solid ${isOver ? '#fecaca' : '#fde68a'}`,
-                      color: isOver ? '#b91c1c' : '#92400e',
-                      fontSize: '11px',
-                      fontWeight: 600,
+                      marginBottom: '5px',
                     }}
                   >
-                    <AlertTriangle size={13} />
-                    {isOver
-                      ? `Formulação acima de 100% (${totalPct.toFixed(1)}%) — revise as proporções.`
-                      : `Formulação incompleta (${totalPct.toFixed(1)}%) — adicione mais ingredientes para atingir 100%.`}
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: 'hsl(var(--text-muted))',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.05em',
+                      }}
+                    >
+                      Proporção Total da Formulação
+                    </span>
+                    <span style={{ fontSize: '14px', fontWeight: 900, color: barColor }}>
+                      {totalPct.toFixed(1)}%
+                    </span>
                   </div>
-                )}
-              </div>
-            );
-          })()}
+
+                  {/* Barra de progresso */}
+                  <div
+                    style={{
+                      height: '6px',
+                      borderRadius: '4px',
+                      background: 'hsl(var(--border))',
+                      overflow: 'hidden',
+                      marginBottom: '6px',
+                    }}
+                  >
+                    <div
+                      style={{
+                        height: '100%',
+                        width: `${barWidth}%`,
+                        background: barColor,
+                        borderRadius: '4px',
+                        transition: 'width 0.3s ease, background 0.3s ease',
+                      }}
+                    />
+                  </div>
+
+                  {/* Aviso se fora da faixa */}
+                  {!isOk && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 10px',
+                        borderRadius: '7px',
+                        background: isOver ? '#fef2f2' : '#fffbeb',
+                        border: `1px solid ${isOver ? '#fecaca' : '#fde68a'}`,
+                        color: isOver ? '#b91c1c' : '#92400e',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <AlertTriangle size={13} />
+                      {isOver
+                        ? `Formulação acima de 100% (${totalPct.toFixed(1)}%) — revise as proporções.`
+                        : `Formulação incompleta (${totalPct.toFixed(1)}%) — adicione mais ingredientes para atingir 100%.`}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
           {/* ── Custo Total ── */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '16px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'flex-end',
+              alignItems: 'center',
+              gap: '16px',
+            }}
+          >
             <div
               style={{
                 fontSize: '11px',

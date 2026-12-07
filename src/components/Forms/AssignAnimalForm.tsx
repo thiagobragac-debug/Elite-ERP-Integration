@@ -15,6 +15,7 @@ import {
   Filter,
   ChevronDown,
   X,
+  Save,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
@@ -24,8 +25,11 @@ import { useAuth } from '../../contexts/AuthContext';
 import { logAudit } from '../../utils/audit';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
-import { Save } from 'lucide-react';
 import { DateInput } from '../../components/Form/DateInput';
+
+// Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
 type AssignMode = 'lote' | 'pasto';
 
@@ -388,7 +392,7 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
   onClose,
   onSubmit,
   mode,
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+
   actionId: _actionId,
 }) => {
   const { activeTenantId } = useTenant();
@@ -406,9 +410,7 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
   const [filterCategoria, setFilterCategoria] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [destCapacity, setDestCapacity] = useState<{ current: number; max: number } | null>(null);
-  const [movDate, setMovDate] = useState(
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [movDate, setMovDate] = useState(todayLocalISO);
   const [motivo, setMotivo] = useState('');
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -422,36 +424,6 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
 
   // Whether we have enough context to fetch
   const canFetch = activeFarmId || (isGlobalMode && activeTenantId);
-
-  useEffect(() => {
-    if (isOpen && canFetch) {
-      fetchDestinations();
-      fetchUnassignedAnimals();
-    }
-    if (!isOpen) {
-      setSelectedDestination('');
-      setSelectedDestName('');
-      setSelectedAnimals([]);
-      setSearchTerm('');
-      setFilterSexo('');
-      setFilterCategoria('');
-      setDestCapacity(null);
-      setShowConfirm(false);
-      setShowFilters(false);
-      setMovDate(
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-      );
-      setMotivo('');
-    }
-  }, [isOpen, activeFarmId, isGlobalMode, activeTenantId]);
-
-  useEffect(() => {
-    if (selectedDestination) {
-      fetchDestCapacity(selectedDestination);
-    } else {
-      setDestCapacity(null);
-    }
-  }, [selectedDestination]);
 
   const fetchDestinations = async () => {
     const fields = isLoteMode
@@ -469,7 +441,8 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
         data.map(async (d: any) => {
           const { count } = await supabase
             .from('animais')
-            .select('*', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
+            .select('*', { count: 'exact', head: true })
+            .eq('tenant_id', activeTenantId)
             .eq(fieldName, d.id)
             .eq('tenant_id', activeTenantId)
             .in('status', ['ATIVO', 'Ativo', 'ativo']);
@@ -493,7 +466,8 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
     if (isLoteMode) {
       const { count } = await supabase
         .from('animais')
-        .select('*', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
+        .select('*', { count: 'exact', head: true })
+        .eq('tenant_id', activeTenantId)
         .eq(fieldName, destId)
         .eq('tenant_id', activeTenantId)
         .in('status', ['ATIVO', 'Ativo', 'ativo']);
@@ -501,7 +475,8 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
     } else {
       const { data } = await supabase
         .from('animais')
-        .select('peso_atual').eq('tenant_id', activeTenantId)
+        .select('peso_atual')
+        .eq('tenant_id', activeTenantId)
         .eq(fieldName, destId)
         .eq('tenant_id', activeTenantId)
         .in('status', ['ATIVO', 'Ativo', 'ativo']);
@@ -523,7 +498,8 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
         .from('animais')
         .select(
           'id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id'
-        ).eq('tenant_id', activeTenantId)
+        )
+        .eq('tenant_id', activeTenantId)
         .in('status', ['ATIVO', 'Ativo', 'ativo']);
 
       const { data, error } = isLoteMode
@@ -542,6 +518,40 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (isOpen && canFetch) {
+      queueMicrotask(() => {
+        fetchDestinations();
+        fetchUnassignedAnimals();
+      });
+    }
+    if (!isOpen) {
+      queueMicrotask(() => {
+        setSelectedDestination('');
+        setSelectedDestName('');
+        setSelectedAnimals([]);
+        setSearchTerm('');
+        setFilterSexo('');
+        setFilterCategoria('');
+        setDestCapacity(null);
+        setShowConfirm(false);
+        setShowFilters(false);
+        setMovDate(todayLocalISO());
+        setMotivo('');
+      });
+    }
+  }, [isOpen, activeFarmId, isGlobalMode, activeTenantId]);
+
+  useEffect(() => {
+    if (selectedDestination) {
+      queueMicrotask(() => {
+        fetchDestCapacity(selectedDestination);
+      });
+    } else {
+      queueMicrotask(() => setDestCapacity(null));
+    }
+  }, [selectedDestination]);
 
   const toggleAnimal = (id: string, animalSexo?: string, hasRFID?: boolean) => {
     if (isLoteMode) {
@@ -1045,26 +1055,29 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
                         Exige RFID
                       </div>
                     )}
-                    {!isLoteMode && (dest.status === 'resting' || dest.status === 'em_reforma' || dest.status === 'renovation') && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '6px',
-                          padding: '8px',
-                          background: '#fffbeb',
-                          color: '#d97706',
-                          border: '1px solid #fef3c7',
-                          borderRadius: '8px',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          marginBottom: '8px',
-                        }}
-                      >
-                        <AlertTriangle size={14} /> Atenção: Área de destino está em{' '}
-                        {dest.status === 'resting' ? 'Descanso' : 'Reforma'}.
-                      </div>
-                    )}
+                    {!isLoteMode &&
+                      (dest.status === 'resting' ||
+                        dest.status === 'em_reforma' ||
+                        dest.status === 'renovation') && (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            padding: '8px',
+                            background: '#fffbeb',
+                            color: '#d97706',
+                            border: '1px solid #fef3c7',
+                            borderRadius: '8px',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            marginBottom: '8px',
+                          }}
+                        >
+                          <AlertTriangle size={14} /> Atenção: Área de destino está em{' '}
+                          {dest.status === 'resting' ? 'Descanso' : 'Reforma'}.
+                        </div>
+                      )}
                   </div>
                 );
               })()}
@@ -1080,11 +1093,7 @@ export const AssignAnimalForm: React.FC<AssignAnimalFormProps> = ({
                 value={movDate}
                 onChange={(e) => setMovDate(e.target.value)}
                 required
-                max={
-                  new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-                    .toISOString()
-                    .split('T')[0]
-                }
+                max={todayLocalISO()}
               />
             </div>
 

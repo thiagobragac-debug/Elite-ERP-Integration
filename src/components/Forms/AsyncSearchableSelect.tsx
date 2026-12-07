@@ -36,7 +36,9 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
-  const [options, setOptions] = useState<Option[]>(Array.isArray(defaultOptions) ? defaultOptions : []);
+  const [options, setOptions] = useState<Option[]>(
+    Array.isArray(defaultOptions) ? defaultOptions : []
+  );
   const [loading, setLoading] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -46,14 +48,20 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
     value,
     label: selectedLabel || value,
   };
-  const displayPlaceholder = value && selectedOption && selectedOption.label !== value ? selectedOption.label : placeholder;
+  const displayPlaceholder =
+    value && selectedOption && selectedOption.label !== value ? selectedOption.label : placeholder;
 
   useEffect(() => {
-    if (!isOpen) {
-      setInputValue(value && selectedOption && selectedOption.label !== value ? selectedOption.label : '');
-    } else {
-      setInputValue('');
-    }
+    // Adia o setState para fora do corpo síncrono do effect
+    queueMicrotask(() => {
+      if (!isOpen) {
+        setInputValue(
+          value && selectedOption && selectedOption.label !== value ? selectedOption.label : ''
+        );
+      } else {
+        setInputValue('');
+      }
+    });
   }, [value, isOpen, selectedOption]);
 
   const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({});
@@ -70,7 +78,9 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
     }
     function handleScroll(event: Event) {
       const dropdown = document.getElementById('async-searchable-select-portal');
-      if (dropdown && dropdown.contains(event.target as Node)) return;
+      if (dropdown && dropdown.contains(event.target as Node)) {
+        return;
+      }
       setIsOpen(false);
     }
     document.addEventListener('mousedown', handleClickOutside);
@@ -153,12 +163,16 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
           boxShadow: isOpen ? '0 0 0 4px hsl(var(--brand) / 0.1)' : undefined,
         }}
         onClick={() => {
-          if (disabled) return;
+          if (disabled) {
+            return;
+          }
           setIsOpen(true);
           inputRef.current?.focus();
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden', flex: 1 }}>
+        <div
+          style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden', flex: 1 }}
+        >
           {icon && <span style={{ color: '#94a3b8', display: 'flex' }}>{icon}</span>}
           <input
             ref={inputRef}
@@ -189,11 +203,24 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
             }}
           />
         </div>
-        <div style={{ cursor: 'pointer', padding: '4px' }} onClick={(e) => { e.stopPropagation(); setIsOpen(!isOpen); }}>
+        <div
+          style={{ cursor: 'pointer', padding: '4px' }}
+          onClick={(e) => {
+            e.stopPropagation();
+            setIsOpen(!isOpen);
+          }}
+        >
           {loading ? (
             <Loader2 size={16} color="#94a3b8" className="animate-spin" />
           ) : (
-            <ChevronDown size={16} color="#94a3b8" style={{ transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+            <ChevronDown
+              size={16}
+              color="#94a3b8"
+              style={{
+                transform: isOpen ? 'rotate(180deg)' : 'none',
+                transition: 'transform 0.2s',
+              }}
+            />
           )}
         </div>
       </div>
@@ -218,27 +245,72 @@ export const AsyncSearchableSelect: React.FC<AsyncSearchableSelectProps> = ({
             <div style={{ overflowY: 'auto', padding: '4px' }}>
               {showCreatable && (
                 <div
-                  onClick={(e) => { e.stopPropagation(); onChange(inputValue, inputValue); setIsOpen(false); inputRef.current?.blur(); }}
-                  style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', background: 'hsl(var(--brand) / 0.1)', color: 'hsl(var(--brand))', fontWeight: 600, marginBottom: '4px' }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChange(inputValue, inputValue);
+                    setIsOpen(false);
+                    inputRef.current?.blur();
+                  }}
+                  style={{
+                    padding: '8px 12px',
+                    cursor: 'pointer',
+                    borderRadius: '4px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    background: 'hsl(var(--brand) / 0.1)',
+                    color: 'hsl(var(--brand))',
+                    fontWeight: 600,
+                    marginBottom: '4px',
+                  }}
                 >
                   + Criar "{inputValue}"
                 </div>
               )}
 
               {safeOptions.length === 0 && !showCreatable && !loading ? (
-                <div style={{ padding: '16px', textAlign: 'center', color: 'hsl(var(--text-muted))', fontSize: '13px' }}>
+                <div
+                  style={{
+                    padding: '16px',
+                    textAlign: 'center',
+                    color: 'hsl(var(--text-muted))',
+                    fontSize: '13px',
+                  }}
+                >
                   Nenhum resultado encontrado.
                 </div>
               ) : (
                 safeOptions.map((opt) => (
                   <div
                     key={opt.value}
-                    onClick={(e) => { e.stopPropagation(); onChange(opt.value, opt.label); setIsOpen(false); inputRef.current?.blur(); }}
-                    style={{ padding: '8px 12px', cursor: 'pointer', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: value === opt.value ? 'hsl(var(--brand) / 0.08)' : 'transparent', transition: 'all 0.2s' }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onChange(opt.value, opt.label);
+                      setIsOpen(false);
+                      inputRef.current?.blur();
+                    }}
+                    style={{
+                      padding: '8px 12px',
+                      cursor: 'pointer',
+                      borderRadius: '4px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      background: value === opt.value ? 'hsl(var(--brand) / 0.08)' : 'transparent',
+                      transition: 'all 0.2s',
+                    }}
                     onMouseEnter={(e) => (e.currentTarget.style.background = 'hsl(var(--bg-main))')}
-                    onMouseLeave={(e) => (e.currentTarget.style.background = value === opt.value ? 'hsl(var(--brand) / 0.08)' : 'transparent')}
+                    onMouseLeave={(e) =>
+                      (e.currentTarget.style.background =
+                        value === opt.value ? 'hsl(var(--brand) / 0.08)' : 'transparent')
+                    }
                   >
-                    <span style={{ fontSize: '13px', fontWeight: value === opt.value ? 700 : 500, color: value === opt.value ? 'hsl(var(--brand))' : 'hsl(var(--text-main))' }}>
+                    <span
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: value === opt.value ? 700 : 500,
+                        color: value === opt.value ? 'hsl(var(--brand))' : 'hsl(var(--text-main))',
+                      }}
+                    >
                       {opt.label}
                     </span>
                     {value === opt.value && <Check size={16} color="hsl(var(--brand))" />}

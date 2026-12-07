@@ -82,37 +82,6 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
   // Rastreia quais IDs já passaram pelo auto-match para evitar loop infinito
   const processedIds = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    if (activeTenantId) {
-      fetchProducts();
-      fetchDepositos();
-    }
-  }, [activeTenantId, companyId]);
-
-  // Quando items chegam do XML OU produtos ficam disponíveis, dispara o matching
-  // Usa processedIds ref para garantir que cada item é processado apenas UMA vez
-  useEffect(() => {
-    if (availableProducts.length === 0) {
-      return;
-    }
-
-    const unprocessed = items.filter(
-      (item) =>
-        item.xml_product_name &&
-        item.match_status === 'unmatched' &&
-        !processedIds.current.has(item.id)
-    );
-
-    if (unprocessed.length === 0) {
-      return;
-    }
-
-    // Marca imediatamente para evitar re-entradas antes do async completar
-    unprocessed.forEach((item) => processedIds.current.add(item.id));
-    runAutoMatch(unprocessed, items);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, availableProducts]);
-
   // Notifica o pai sobre itens pendentes
   useEffect(() => {
     const pendingCount = items.filter(
@@ -144,7 +113,8 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       if (pIds.length > 0) {
         const { data: embData } = await supabase
           .from('produto_embalagens')
-          .select('id, produto_id, descricao, fator').eq('tenant_id', activeTenantId)
+          .select('id, produto_id, descricao, fator')
+          .eq('tenant_id', activeTenantId)
           .in('produto_id', pIds);
         if (embData) {
           setAvailableEmbalagens(embData);
@@ -169,6 +139,15 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       setDepositos(data);
     }
   };
+
+  useEffect(() => {
+    if (activeTenantId) {
+      queueMicrotask(() => {
+        fetchProducts();
+        fetchDepositos();
+      });
+    }
+  }, [activeTenantId, companyId]);
 
   /**
    * Roda o matching automático para itens novos do XML:
@@ -283,6 +262,32 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
     },
     [activeTenantId, availableProducts, supplierId, onChange]
   );
+
+  // Quando items chegam do XML OU produtos ficam disponíveis, dispara o matching
+  // Usa processedIds ref para garantir que cada item é processado apenas UMA vez
+  useEffect(() => {
+    if (availableProducts.length === 0) {
+      return;
+    }
+
+    const unprocessed = items.filter(
+      (item) =>
+        item.xml_product_name &&
+        item.match_status === 'unmatched' &&
+        !processedIds.current.has(item.id)
+    );
+
+    if (unprocessed.length === 0) {
+      return;
+    }
+
+    // Marca imediatamente para evitar re-entradas antes do async completar
+    unprocessed.forEach((item) => processedIds.current.add(item.id));
+    queueMicrotask(() => {
+      runAutoMatch(unprocessed, items);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, availableProducts]);
 
   /**
    * Confirma o vínculo manual ou sugerido, salvando no De-Para

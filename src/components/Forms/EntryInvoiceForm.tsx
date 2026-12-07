@@ -44,6 +44,10 @@ interface EntryInvoiceFormProps {
   actionId?: number;
 }
 
+// Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   isOpen,
   onClose,
@@ -66,12 +70,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       invoice_number: initialData?.invoice_number || '',
       series: initialData?.series || '1',
       supplier_id: initialData?.supplier_id || '',
-      issue_date:
-        initialData?.issue_date ||
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
-      entry_date:
-        initialData?.entry_date ||
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+      issue_date: initialData?.issue_date || todayLocalISO(),
+      entry_date: initialData?.entry_date || todayLocalISO(),
       total_value: initialData?.total_value || '',
       modelo_fiscal: initialData?.modelo_fiscal || '55',
       nature_of_operation: initialData?.nature_of_operation || 'Compra para Industrialização',
@@ -125,24 +125,19 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     return false;
   });
 
-  useEffect(() => {
-    if (activeTenantId) {
-      fetchSuppliers();
-      fetchBankAccounts();
-    }
-  }, [activeTenantId]);
-
   // Reseta estados secundários ao fechar o painel.
   // O reset do formData é gerenciado pelo useFormDraft (draft restaurado na próxima abertura).
   useEffect(() => {
     if (!isOpen && !initialData) {
-      setItems([]);
-      setInstallmentsList([]);
-      setShowFinancialConfirm(false);
-      setShowLoteModal(false);
-      setLoteModalDismissed(false);
-      setPendingMatches(0);
-      setSupplierConfirmData(null);
+      queueMicrotask(() => {
+        setItems([]);
+        setInstallmentsList([]);
+        setShowFinancialConfirm(false);
+        setShowLoteModal(false);
+        setLoteModalDismissed(false);
+        setPendingMatches(0);
+        setSupplierConfirmData(null);
+      });
     }
   }, [isOpen]);
 
@@ -158,27 +153,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     (parseFloat(formData.inss_retido) || 0);
 
   const valorLiquido = Math.max(0, (parseFloat(formData.total_value) || 0) - totalWithholdings);
-
-  // Handle installment generation
-  useEffect(() => {
-    if (formData.payment_condition === 'prazo' && formData.total_value) {
-      generateInstallments();
-    } else {
-      setInstallmentsList([]);
-    }
-  }, [
-    formData.payment_condition,
-    formData.installments,
-    formData.total_value,
-    formData.iss_retido,
-    formData.irrf_retido,
-    formData.csll_retido,
-    formData.pis_retido,
-    formData.cofins_retido,
-    formData.inss_retido,
-    isServiceInvoice,
-    valorLiquido,
-  ]);
 
   const generateInstallments = () => {
     const count = formData.installments;
@@ -200,6 +174,27 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     }
     setInstallmentsList(newList);
   };
+
+  // Handle installment generation
+  useEffect(() => {
+    if (formData.payment_condition === 'prazo' && formData.total_value) {
+      queueMicrotask(() => generateInstallments());
+    } else {
+      queueMicrotask(() => setInstallmentsList([]));
+    }
+  }, [
+    formData.payment_condition,
+    formData.installments,
+    formData.total_value,
+    formData.iss_retido,
+    formData.irrf_retido,
+    formData.csll_retido,
+    formData.pis_retido,
+    formData.cofins_retido,
+    formData.inss_retido,
+    isServiceInvoice,
+    valorLiquido,
+  ]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
     setInstallmentsList((prev) =>
@@ -229,6 +224,15 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       setBankAccounts(data);
     }
   };
+
+  useEffect(() => {
+    if (activeTenantId) {
+      queueMicrotask(() => {
+        fetchSuppliers();
+        fetchBankAccounts();
+      });
+    }
+  }, [activeTenantId]);
 
   const checkOrCreateSupplier = async (nfeEmit: any) => {
     if (!nfeEmit) {
@@ -270,7 +274,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           const { error: updateError } = await supabase
             .from('parceiros')
             .update({ is_supplier: true })
-            .eq('id', matchedSupplier.id).eq('tenant_id', activeTenantId);
+            .eq('id', matchedSupplier.id)
+            .eq('tenant_id', activeTenantId);
 
           if (updateError) {
             console.error('Error updating partner to supplier:', updateError);
@@ -487,7 +492,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     }
 
     if (!formData.company_id) {
-      showValidationAlert('Selecione uma Empresa Favorecida / Destinatário antes de buscar na SEFAZ.');
+      showValidationAlert(
+        'Selecione uma Empresa Favorecida / Destinatário antes de buscar na SEFAZ.'
+      );
       return;
     }
 
@@ -838,7 +845,12 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             onClose();
           }
         }}
-        onCancel={() => { clearDraft(); setShowFinancialConfirm(false); setSupplierConfirmData(null); onClose(); }}
+        onCancel={() => {
+          clearDraft();
+          setShowFinancialConfirm(false);
+          setSupplierConfirmData(null);
+          onClose();
+        }}
         onSubmit={handleSubmit}
         title={initialData ? 'Editar Nota Fiscal' : 'Entrada de Nota Fiscal'}
         subtitle="Registro blindado de documentos fiscais e atualização de estoque"
@@ -934,8 +946,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   🐂 Detectamos animais nesta nota!
                 </p>
                 <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                  Deseja criar um Lote de Recebimento no Módulo Bovinocultura para rastrear estes animais
-                  individualmente?
+                  Deseja criar um Lote de Recebimento no Módulo Bovinocultura para rastrear estes
+                  animais individualmente?
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>

@@ -67,7 +67,7 @@ export const ChargeForm: React.FC<ChargeFormProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setIsCustomPlan(false);
+      queueMicrotask(() => setIsCustomPlan(false));
     }
   }, [isOpen]);
 
@@ -110,7 +110,10 @@ export const ChargeForm: React.FC<ChargeFormProps> = ({
       size="large"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title="Emissão de Fatura SaaS"
       subtitle="Geração manual de cobrança B2B (Assinaturas ou Setup)."

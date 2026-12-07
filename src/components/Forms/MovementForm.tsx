@@ -42,6 +42,10 @@ interface MovementFormProps {
   actionId?: number;
 }
 
+// Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const MovementForm: React.FC<MovementFormProps> = ({
   isOpen,
   onClose,
@@ -59,9 +63,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     initialState: {
       destino_deposito_id: '',
       tipo: defaultType as 'in' | 'out' | 'transfer' | 'adjust',
-      data_movimentacao: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
+      data_movimentacao: todayLocalISO(),
       origem_destino: '', // Text for In/Transfer
       motivo: 'Ajuste de Estoque',
       observacao: '',
@@ -103,36 +105,29 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         tipo: initialData.tipo || defaultType,
         data_movimentacao: initialData.data_movimentacao
           ? new Date(initialData.data_movimentacao).toISOString().split('T')[0]
-          : new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-              .toISOString()
-              .split('T')[0],
+          : todayLocalISO(),
         origem_destino: initialData.origem_destino || '',
         responsavel: initialData.responsavel || '',
         deposito_origem_id: initialData.deposito_id || '',
       }));
 
-      setItems([
-        {
-          id: initialData.id, // Keep ID for update
-          produto_id: initialData.produto_id || '',
-          quantidade: initialData.quantidade?.toString() || '',
-          valor_unitario: initialData.valor_unitario?.toString() || '',
-          lote: initialData.lote || '',
-          data_validade: initialData.data_validade || '',
-          deposito_id: initialData.deposito_id || '',
-        },
-      ]);
+      queueMicrotask(() =>
+        setItems([
+          {
+            id: initialData.id, // Keep ID for update
+            produto_id: initialData.produto_id || '',
+            quantidade: initialData.quantidade?.toString() || '',
+            valor_unitario: initialData.valor_unitario?.toString() || '',
+            lote: initialData.lote || '',
+            data_validade: initialData.data_validade || '',
+            deposito_id: initialData.deposito_id || '',
+          },
+        ])
+      );
     } else {
-      setItems([]);
+      queueMicrotask(() => setItems([]));
     }
   }, [initialData, isOpen, defaultType, actionId]);
-
-  useEffect(() => {
-    if (isOpen && activeFarm) {
-      fetchProducts();
-      fetchWarehouses();
-    }
-  }, [isOpen, activeFarm]);
 
   const fetchProducts = async () => {
     let query = supabase.from('produtos').select(`
@@ -157,7 +152,11 @@ export const MovementForm: React.FC<MovementFormProps> = ({
   };
 
   const fetchWarehouses = async () => {
-    let query = supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).neq('status', 'inativo');
+    let query = supabase
+      .from('depositos')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .neq('status', 'inativo');
     query = applyFarmFilter(query);
     const { data, error } = await query;
 
@@ -169,10 +168,21 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (isOpen && activeFarm) {
+      queueMicrotask(() => {
+        fetchProducts();
+        fetchWarehouses();
+      });
+    }
+  }, [isOpen, activeFarm]);
+
   // Animais e Lotes agora usarão busca assíncrona (debounce), removendo limite de 500 no carregamento inicial
   const loadAnimaisELotesOptions = async (inputValue: string) => {
     const term = inputValue.trim();
-    if (term.length < 2) return [];
+    if (term.length < 2) {
+      return [];
+    }
 
     const isNumeric = /^\d+$/.test(term);
 
@@ -184,7 +194,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       .eq('status', 'ativo')
       .ilike('nome', `%${term}%`);
     queryLotes = applyFarmFilter(queryLotes);
-    
+
     // Fetch Animais
     let queryAnimais = supabase
       .from('animais')
@@ -197,34 +207,41 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     if (isNumeric) {
       queryAnimais = queryAnimais.ilike('brinco', `%${term}%`);
     } else {
-      queryAnimais = queryAnimais.or(`brinco.ilike.%${term}%,nome.ilike.%${term}%,raca.ilike.%${term}%`);
+      queryAnimais = queryAnimais.or(
+        `brinco.ilike.%${term}%,nome.ilike.%${term}%,raca.ilike.%${term}%`
+      );
     }
 
     const [resLotes, resAnimais] = await Promise.all([
       queryLotes.limit(10),
-      queryAnimais.limit(20)
+      queryAnimais.limit(20),
     ]);
 
     const opts: any[] = [];
     if (resLotes.data) {
-      opts.push(...resLotes.data.map((l: any) => ({
-        value: `LOTE_${l.id}`,
-        label: `Lote: ${l.nome}`,
-      })));
+      opts.push(
+        ...resLotes.data.map((l: any) => ({
+          value: `LOTE_${l.id}`,
+          label: `Lote: ${l.nome}`,
+        }))
+      );
     }
     if (resAnimais.data) {
-      opts.push(...resAnimais.data.map((a: any) => ({
-        value: `ANIMAL_${a.id}`,
-        label: `Animal: ${a.brinco} - ${a.nome || a.raca || 'Sem Nome'}`,
-      })));
+      opts.push(
+        ...resAnimais.data.map((a: any) => ({
+          value: `ANIMAL_${a.id}`,
+          label: `Animal: ${a.brinco} - ${a.nome || a.raca || 'Sem Nome'}`,
+        }))
+      );
     }
     return opts;
   };
 
-
   const isMedicament = (prodId: string) => {
     const prod = products.find((p) => p.id === prodId);
-    if (!prod || !prod.ncm) return false;
+    if (!prod || !prod.ncm) {
+      return false;
+    }
     const ncm = String(prod.ncm).trim();
     // NCM Capítulo 30 (Produtos farmacêuticos)
     return ncm.startsWith('30');
@@ -232,7 +249,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   const isAgroDefensive = (prodId: string) => {
     const prod = products.find((p) => p.id === prodId);
-    if (!prod || !prod.ncm) return false;
+    if (!prod || !prod.ncm) {
+      return false;
+    }
     const ncm = String(prod.ncm).trim();
     // NCM 3808 (Inseticidas, rodenticidas, fungicidas, herbicidas, etc)
     return ncm.startsWith('3808');
@@ -240,7 +259,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   const isSeedOrFertilizer = (prodId: string) => {
     const prod = products.find((p) => p.id === prodId);
-    if (!prod || !prod.ncm) return false;
+    if (!prod || !prod.ncm) {
+      return false;
+    }
     const ncm = String(prod.ncm).trim();
     // NCM Capítulo 31 (Adubos/Fertilizantes), Capítulo 10 (Cereais), Capítulo 12 (Sementes)
     return ncm.startsWith('31') || ncm.startsWith('10') || ncm.startsWith('12');
@@ -278,11 +299,18 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     // Fill missing deposit ids with the default destination or origin if set
     if (formData.tipo === 'in' && formData.destino_deposito_id) {
       items.forEach((item) => {
-        if (!item.deposito_id) item.deposito_id = formData.destino_deposito_id;
+        if (!item.deposito_id) {
+          item.deposito_id = formData.destino_deposito_id;
+        }
       });
-    } else if ((formData.tipo === 'out' || formData.tipo === 'transfer') && formData.deposito_origem_id) {
+    } else if (
+      (formData.tipo === 'out' || formData.tipo === 'transfer') &&
+      formData.deposito_origem_id
+    ) {
       items.forEach((item) => {
-        if (!item.deposito_id) item.deposito_id = formData.deposito_origem_id;
+        if (!item.deposito_id) {
+          item.deposito_id = formData.deposito_origem_id;
+        }
       });
     }
 
@@ -297,15 +325,16 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
     // Validate stock for out/transfer
     if (formData.tipo === 'out' || formData.tipo === 'transfer') {
-      // Validation should ideally be done against real backend stock balance, 
+      // Validation should ideally be done against real backend stock balance,
       // avoiding race conditions. This will be handled by the backend RPC.
       // But we can add a basic front-end check if we had current_stock fetched.
       // Removed the 150 mock validation.
     }
 
-    const finalOrigemDestino = (formData.tipo === 'in' || formData.tipo === 'out' || formData.tipo === 'transfer')
-      ? `${formData.motivo || ''} ${formData.observacao ? '| ' + formData.observacao : ''}`.trim()
-      : formData.origem_destino;
+    const finalOrigemDestino =
+      formData.tipo === 'in' || formData.tipo === 'out' || formData.tipo === 'transfer'
+        ? `${formData.motivo || ''} ${formData.observacao ? `| ${formData.observacao}` : ''}`.trim()
+        : formData.origem_destino;
 
     setLoading(true);
     try {
@@ -320,7 +349,10 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       size="large"
       title={
@@ -379,7 +411,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
           {(formData.tipo === 'transfer' || formData.tipo === 'out') && (
             <div className="tauze-field-group">
               <label className="tauze-label">
-                <FileText size={14} /> Motivo da {formData.tipo === 'transfer' ? 'Transferência' : 'Saída'}
+                <FileText size={14} /> Motivo da{' '}
+                {formData.tipo === 'transfer' ? 'Transferência' : 'Saída'}
               </label>
               <SearchableSelect
                 value={formData.motivo || ''}
@@ -420,7 +453,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
               />
             </div>
           )}
-          
+
           {/* Observacoes applied to Out and Transfer */}
           {(formData.tipo === 'transfer' || formData.tipo === 'out') && (
             <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
@@ -574,7 +607,10 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                     gridColumn: 'span 2',
                   }}
                 >
-                  <label className="tauze-label" style={{ color: 'hsl(var(--text-warning))', marginBottom: '8px' }}>
+                  <label
+                    className="tauze-label"
+                    style={{ color: 'hsl(var(--text-warning))', marginBottom: '8px' }}
+                  >
                     <Hash size={14} /> Destinação na Bovinocultura (Busca Inteligente)
                   </label>
                   <AsyncSearchableSelect
@@ -657,8 +693,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
               options={[
                 { value: 'usuario_1', label: 'Operador Principal' },
                 { value: 'usuario_2', label: 'Gerente da Fazenda' },
-                { value: formData.responsavel, label: formData.responsavel }
-              ].filter((v, i, a) => a.findIndex(t => t.value === v.value) === i)}
+                { value: formData.responsavel, label: formData.responsavel },
+              ].filter((v, i, a) => a.findIndex((t) => t.value === v.value) === i)}
               placeholder="Selecione o responsável..."
               creatable={true}
             />
@@ -669,9 +705,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       <section className="tauze-form-section">
         <div className="tauze-section-header">
           <div className="tauze-section-badge">ITENS DA MOVIMENTAÇÃO</div>
-          <h4 className="tauze-section-title">
-            {initialData ? 'Detalhes do Insumo' : 'Insumos'}
-          </h4>
+          <h4 className="tauze-section-title">{initialData ? 'Detalhes do Insumo' : 'Insumos'}</h4>
         </div>
 
         {!initialData ? (

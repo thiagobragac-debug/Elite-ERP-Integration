@@ -251,7 +251,9 @@ describe('FormModal - Integration Tests', () => {
       const handleSubmit = vi.fn(async (e) => {
         e.preventDefault();
         // Simulate successful API call
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await new Promise((resolve) => {
+          setTimeout(resolve, 100);
+        });
       });
 
       render(
@@ -606,7 +608,9 @@ describe('FormModal - Integration Tests', () => {
       );
 
       // Wait for timeout to pass
-      await new Promise((r) => setTimeout(r, 200));
+      await new Promise((r) => {
+        setTimeout(r, 200);
+      });
 
       const group = document.querySelector('.form-group');
       expect(group?.classList.contains('tauze-form-highlighted')).toBe(false);

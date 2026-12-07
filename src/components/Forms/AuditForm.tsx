@@ -29,6 +29,10 @@ interface AuditFormProps {
   actionId?: number;
 }
 
+// Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const AuditForm: React.FC<AuditFormProps> = ({
   isOpen,
   onClose,
@@ -43,7 +47,7 @@ export const AuditForm: React.FC<AuditFormProps> = ({
 
   const INITIAL_FORM = {
     title: '',
-    date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+    date: todayLocalISO(),
     responsible: '',
     category: 'Insumos (Sementes/Adubos)',
     description: '',
@@ -63,16 +67,12 @@ export const AuditForm: React.FC<AuditFormProps> = ({
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    // Antes havia `if (!actionId) return;`, mas nenhum chamador passa actionId:
-    // a lista de depósitos nunca carregava e "Depósito Alvo" ficava vazio.
-    if (isOpen && activeFarm && activeTenantId) {
-      fetchWarehouses();
-    }
-  }, [isOpen, activeFarm, activeTenantId]);
-
   const fetchWarehouses = async () => {
-    let query = supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).neq('status', 'inativo');
+    let query = supabase
+      .from('depositos')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .neq('status', 'inativo');
     query = applyFarmFilter(query);
     const { data } = await query;
     if (data) {
@@ -81,13 +81,23 @@ export const AuditForm: React.FC<AuditFormProps> = ({
   };
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    // Antes havia `if (!actionId) return;`, mas nenhum chamador passa actionId:
+    // a lista de depósitos nunca carregava e "Depósito Alvo" ficava vazio.
+    if (isOpen && activeFarm && activeTenantId) {
+      queueMicrotask(() => {
+        fetchWarehouses();
+      });
+    }
+  }, [isOpen, activeFarm, activeTenantId]);
+
+  useEffect(() => {
+    if (!isOpen || !initialData) {
+      return;
+    }
 
     setFormData({
       title: initialData.titulo || '',
-      date:
-        initialData.data_contagem ||
-        new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+      date: initialData.data_contagem || todayLocalISO(),
       responsible: initialData.responsavel || '',
       category: initialData.categoria || 'Insumos (Sementes/Adubos)',
       description: initialData.descricao || '',
@@ -114,7 +124,10 @@ export const AuditForm: React.FC<AuditFormProps> = ({
       size="medium"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Inventário' : 'Novo Inventário / Auditoria'}
       subtitle="Inicie um processo de contagem física para ajuste de saldo de estoque."
@@ -322,7 +335,6 @@ export const AuditForm: React.FC<AuditFormProps> = ({
           </div>
         </div>
       </section>
-
     </SidePanel>
   );
 };

@@ -26,6 +26,10 @@ interface FeedFormProps {
   actionId?: number;
 }
 
+// Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const FeedForm: React.FC<FeedFormProps> = ({ isOpen, onClose, onSubmit, actionId }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
@@ -34,9 +38,7 @@ export const FeedForm: React.FC<FeedFormProps> = ({ isOpen, onClose, onSubmit, a
     initialState: {
       lote_id: '',
       dieta_id: '',
-      data_trato: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
+      data_trato: todayLocalISO(),
       observacoes: '',
     },
     isOpen,
@@ -59,16 +61,14 @@ export const FeedForm: React.FC<FeedFormProps> = ({ isOpen, onClose, onSubmit, a
     { id: 'insumos', label: '2. Insumos Consumidos', icon: Wheat, color: '#f59e0b' },
   ];
 
-  useEffect(() => {
-    if (isOpen) {
-      fetchData();
-    }
-  }, [isOpen, applyFarmFilter]);
-
   const fetchData = async () => {
     // Buscar lotes
     const { data: lotesData } = await applyFarmFilter(
-      supabase.from('lotes').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ATIVO')
+      supabase
+        .from('lotes')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('status', 'ATIVO')
     );
     if (lotesData) {
       setLotes(lotesData);
@@ -76,12 +76,24 @@ export const FeedForm: React.FC<FeedFormProps> = ({ isOpen, onClose, onSubmit, a
 
     // Buscar dietas
     const { data: dietasData } = await applyFarmFilter(
-      supabase.from('dietas').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'active')
+      supabase
+        .from('dietas')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('status', 'active')
     );
     if (dietasData) {
       setDietas(dietasData);
     }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      queueMicrotask(() => {
+        fetchData();
+      });
+    }
+  }, [isOpen, applyFarmFilter]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,7 +111,10 @@ export const FeedForm: React.FC<FeedFormProps> = ({ isOpen, onClose, onSubmit, a
       size="850px"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title="Registro de Trato (Fornecimento)"
       subtitle="Lance o consumo diário de ração, sal ou suplementos para os lotes."

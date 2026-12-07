@@ -95,16 +95,6 @@ export const ClientForm: React.FC<ClientFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState<any[]>([]);
 
-  React.useEffect(() => {
-    if (!actionId) {
-      return;
-    } // Ignore on initial mount / refresh
-
-    if (isOpen && activeTenantId) {
-      fetchCategories();
-    }
-  }, [isOpen, activeTenantId]);
-
   const fetchCategories = async () => {
     if (!activeTenantId) {
       return;
@@ -120,6 +110,18 @@ export const ClientForm: React.FC<ClientFormProps> = ({
       setCategories(data);
     }
   };
+
+  React.useEffect(() => {
+    if (!actionId) {
+      return;
+    } // Ignore on initial mount / refresh
+
+    if (isOpen && activeTenantId) {
+      queueMicrotask(() => {
+        fetchCategories();
+      });
+    }
+  }, [isOpen, activeTenantId]);
 
   const handleCategoriaChange = async (val: string) => {
     const existingCat = categories.find((c) => String(c.id) === val);
@@ -152,7 +154,9 @@ export const ClientForm: React.FC<ClientFormProps> = ({
   };
 
   React.useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       name: initialData.nome || '',
       cnpj: initialData.cnpj_cpf || initialData.documento || '',
@@ -287,7 +291,10 @@ export const ClientForm: React.FC<ClientFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Parceiro' : 'Novo Parceiro'}
       subtitle="Cadastre um novo comprador ou parceiro de vendas."

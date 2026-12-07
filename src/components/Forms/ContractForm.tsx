@@ -36,6 +36,10 @@ interface ContractFormProps {
   actionId?: number;
 }
 
+// Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
+const todayLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+
 export const ContractForm: React.FC<ContractFormProps> = ({
   isOpen,
   onClose,
@@ -59,9 +63,7 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       product_unit: 'SC',
       product_price: 0,
       price_mechanism: 'fixed',
-      start_date: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-        .toISOString()
-        .split('T')[0],
+      start_date: todayLocalISO(),
       end_date: '',
       total_value: 0,
       status: 'active',
@@ -115,13 +117,6 @@ export const ContractForm: React.FC<ContractFormProps> = ({
     }
   }, [initialData, isOpen, activeCompany, actionId]);
 
-  useEffect(() => {
-    if (isOpen && activeTenantId) {
-      fetchParties();
-      fetchBankAccounts();
-    }
-  }, [isOpen, activeTenantId, formData.party_type]);
-
   const fetchParties = async () => {
     const { data } = await supabase
       .from('parceiros')
@@ -143,6 +138,15 @@ export const ContractForm: React.FC<ContractFormProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (isOpen && activeTenantId) {
+      queueMicrotask(() => {
+        fetchParties();
+        fetchBankAccounts();
+      });
+    }
+  }, [isOpen, activeTenantId, formData.party_type]);
+
   // Auto-calculate Total Value based on quantity and price if fixed
   useEffect(() => {
     if (formData.price_mechanism === 'fixed') {
@@ -152,15 +156,6 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       }
     }
   }, [formData.product_quantity, formData.product_price, formData.price_mechanism]);
-
-  // Handle installment generation
-  useEffect(() => {
-    if (formData.payment_condition === 'prazo' && formData.total_value > 0) {
-      generateInstallments();
-    } else {
-      setInstallmentsList([]);
-    }
-  }, [formData.payment_condition, formData.installments, formData.total_value]);
 
   const generateInstallments = () => {
     const count = formData.installments;
@@ -182,6 +177,15 @@ export const ContractForm: React.FC<ContractFormProps> = ({
     }
     setInstallmentsList(newList);
   };
+
+  // Handle installment generation
+  useEffect(() => {
+    if (formData.payment_condition === 'prazo' && formData.total_value > 0) {
+      queueMicrotask(() => generateInstallments());
+    } else {
+      queueMicrotask(() => setInstallmentsList([]));
+    }
+  }, [formData.payment_condition, formData.installments, formData.total_value]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
     setInstallmentsList((prev) =>
@@ -205,7 +209,10 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       size="xxlarge"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Contrato' : 'Novo Contrato / Hedge'}
       subtitle="Formalize contratos de compra, venda ou proteção de preços estruturados (Hedge/Barter)."
