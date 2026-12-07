@@ -44,7 +44,9 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
     {
       header: 'Vencimento',
       accessor: (item: Account) => {
-        const dueDate = new Date(item.data_vencimento);
+        // Coluna DATE ('YYYY-MM-DD') lida como data local: `new Date('2027-01-06')` é UTC e
+        // aparecia um dia antes (e deslocava o "dias restantes").
+        const dueDate = new Date(`${String(item.data_vencimento).slice(0, 10)}T00:00:00`);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const diffTime = dueDate.getTime() - today.getTime();
@@ -60,7 +62,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
                 fontSize: '12px',
               }}
             >
-              {dueDate.toLocaleDateString()}
+              {dueDate.toLocaleDateString('pt-BR')}
             </span>
             {item.status === 'PENDENTE' && (
               <span

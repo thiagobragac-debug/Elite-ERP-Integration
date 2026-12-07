@@ -141,6 +141,35 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     }
   }, [isOpen]);
 
+  // Edição: a nota já gerou estoque e contas a pagar. Só o cabeçalho que não afeta esses
+  // lançamentos pode ser corrigido (série, emissão, chave, modelo, observações); número,
+  // fornecedor, valor e itens ficam travados — para mudá-los, exclui-se e relança-se a nota.
+  const isEdit = !!initialData;
+  useEffect(() => {
+    if (!isOpen || !initialData) {
+      return;
+    }
+    queueMicrotask(() => {
+      setFormData((prev) => ({
+        ...prev,
+        purchase_order_id: '',
+        is_xml_imported: false,
+        invoice_number: initialData.numero_nota || '',
+        series: initialData.serie || '',
+        supplier_id: initialData.fornecedor_id || '',
+        issue_date: initialData.data_emissao || todayLocalISO(),
+        entry_date: initialData.data_entrada || initialData.data_emissao || todayLocalISO(),
+        total_value: initialData.valor_total != null ? String(initialData.valor_total) : '',
+        modelo_fiscal: initialData.modelo_fiscal || '55',
+        xml_key: initialData.chave_xml || '',
+        description: initialData.observacoes || '',
+      }));
+      setItems([]);
+      setInstallmentsList([]);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialData]);
+
   const isServiceInvoice =
     formData.modelo_fiscal === '00' || items.some((item) => item.tipo === 'servico');
 
@@ -582,6 +611,46 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // O botão do painel não dispara a validação nativa (`required`): confere aqui. Antes dava
+    // para lançar nota sem número, sem fornecedor e sem itens.
+    if (!isEdit) {
+      if (!String(formData.invoice_number || '').trim()) {
+        toast.error('Informe o número da nota fiscal.');
+        return;
+      }
+      if (!formData.supplier_id) {
+        toast.error('Selecione o fornecedor emissor da nota.');
+        return;
+      }
+      if (!formData.issue_date) {
+        toast.error('Informe a data de emissão.');
+        return;
+      }
+      if (formData.issue_date > todayLocalISO()) {
+        toast.error('A data de emissão não pode ser futura.');
+        return;
+      }
+      const semProduto = items.filter((item) => !item.produto_id);
+      if (items.length === 0 || semProduto.length === items.length) {
+        toast.error('Adicione pelo menos um item com produto à nota.');
+        return;
+      }
+      if (semProduto.length > 0) {
+        toast.error('Há linhas sem produto. Preencha ou remova antes de lançar a nota.');
+        return;
+      }
+      if (items.some((item) => !(Number(item.quantidade) > 0) || Number(item.preco_unitario) < 0)) {
+        toast.error('Confira os itens: quantidade deve ser maior que zero e preço não pode ser negativo.');
+        return;
+      }
+      if (!(parseFloat(formData.total_value) > 0)) {
+        toast.error('O valor total da nota deve ser maior que zero.');
+        return;
+      }
+    } else if (!formData.issue_date) {
+      toast.error('Informe a data de emissão.');
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit({
@@ -860,6 +929,27 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         submitDisabled={pendingMatches > 0}
         size="xxlarge"
       >
+        {isEdit && (
+          <div
+            role="note"
+            style={{
+              margin: '0 0 16px',
+              padding: '12px 16px',
+              borderRadius: '12px',
+              border: '1px solid hsl(var(--warning) / 0.4)',
+              background: 'hsl(var(--warning) / 0.08)',
+              fontSize: '13px',
+              lineHeight: 1.5,
+              color: 'hsl(var(--text-main))',
+            }}
+          >
+            Esta nota já deu entrada no estoque e gerou o contas a pagar. Aqui você corrige série,
+            data de emissão, chave de acesso, modelo e observações. Para mudar número, fornecedor,
+            valor ou itens, exclua a nota e lance de novo — a exclusão estorna o estoque e remove as
+            parcelas em aberto.
+          </div>
+        )}
+
         {/* IMPORTAÇÃO E METADADOS FUNDIDOS NO PASSO 01 */}
         <section className="tauze-form-section">
           <div
@@ -1103,7 +1193,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     onChange={(e) =>
                       setFormData({ ...formData, xml_key: e.target.value.replace(/\D/g, '') })
                     }
-                    onDoubleClick={handleXMLDoubleClick}
+                    onDoubleClick={isEdit ? undefined : handleXMLDoubleClick}
                     readOnly={formData.is_xml_imported}
                     style={{ flex: 1, cursor: formData.is_xml_imported ? 'default' : 'pointer' }}
                     title={
@@ -1112,7 +1202,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                         : 'Dê um duplo clique para fazer upload do arquivo XML'
                     }
                   />
-                  {!formData.is_xml_imported && (
+                  {!formData.is_xml_imported && !isEdit && (
                     <button
                       type="button"
                       onClick={handleSimulateXMLImport}
@@ -1137,7 +1227,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 <label className="tauze-label">
                   <Building2 size={14} /> Fornecedor Emissor
                 </label>
-                {formData.is_xml_imported ? (
+                {formData.is_xml_imported || isEdit ? (
                   <div
                     className="tauze-input"
                     style={{
@@ -1190,7 +1280,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   placeholder="Ex: 000.123..."
                   value={formData.invoice_number}
                   onChange={(e) => setFormData({ ...formData, invoice_number: e.target.value })}
-                  readOnly={formData.is_xml_imported}
+                  readOnly={formData.is_xml_imported || isEdit}
                   required
                 />
               </div>
@@ -1244,6 +1334,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           </div>
         </section>
 
+        {!isEdit && (
         <section className="tauze-form-section">
           <div className="tauze-section-header">
             <div className="tauze-section-badge">PASSO 02</div>
@@ -1282,8 +1373,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             )}
           </div>
         </section>
+        )}
 
-        {isServiceInvoice && (
+        {!isEdit && isServiceInvoice && (
           <section className="tauze-form-section">
             <div className="tauze-section-header" style={{ borderColor: 'rgba(99,102,241,0.3)' }}>
               <div
@@ -1535,6 +1627,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           </section>
         )}
 
+        {!isEdit && (
         <section className="tauze-form-section">
           <div className="tauze-section-header">
             <div className="tauze-section-badge">PASSO 03</div>
@@ -1823,6 +1916,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             </div>
           )}
         </section>
+        )}
 
         <section className="tauze-form-section">
           <div className="tauze-section-header">

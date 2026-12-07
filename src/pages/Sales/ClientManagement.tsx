@@ -342,8 +342,7 @@ export const ClientManagement: React.FC = () => {
         estado: formData.estado,
         pais: formData.pais,
         status: formData.status,
-        latitude: formData.latitude,
-        longitude: formData.longitude,
+        // latitude/longitude não existem em `parceiros`: enviá-las fazia o salvamento falhar.
       };
 
       if (selectedClient) {

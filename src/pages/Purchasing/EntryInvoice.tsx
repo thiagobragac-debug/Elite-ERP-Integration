@@ -172,10 +172,9 @@ export const EntryInvoice: React.FC = () => {
 
       let query = supabase
         .from('notas_entrada')
-        .select(
-          'id, numero_nota, serie, data_emissao, valor_total, fornecedor_id, created_at, iss_retido, irrf_retido, csll_retido, pis_retido, cofins_retido, inss_retido, valor_liquido, modelo_fiscal, parceiros(nome)',
-          { count: 'exact' }
-        )
+        // '*' traz data de entrada, chave e observações: a edição e a coluna "Data de Entrada"
+        // precisam delas (antes vinham indefinidas).
+        .select('*, parceiros(nome)', { count: 'exact' })
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .range(from, to);
@@ -189,7 +188,9 @@ export const EntryInvoice: React.FC = () => {
       if (filterValues.minAmount > 0) {
         query = query.gte('valor_total', filterValues.minAmount);
       }
-      if (filterValues.maxAmount < 1000000) {
+      // 100000 é o topo do controle deslizante e significa "sem teto": antes o teto valia
+      // sempre e escondia toda nota acima de R$ 100 mil.
+      if (filterValues.maxAmount < 100000) {
         query = query.lte('valor_total', filterValues.maxAmount);
       }
       if (filterValues.dateStart) {
@@ -349,10 +350,20 @@ export const EntryInvoice: React.FC = () => {
       }
 
       if (selectedInvoice) {
+        // Edição só corrige o que não mexe em estoque nem em contas a pagar. Número, fornecedor,
+        // valores e retenções ficam como foram lançados: as parcelas são achadas por
+        // "NF <número>" + fornecedor e o estorno do estoque pela origem com o número.
         const { error } = await supabase
           .from('notas_entrada')
-          .update(payload)
-          .eq('id', selectedInvoice.id);
+          .update({
+            serie: payload.serie,
+            data_emissao: payload.data_emissao,
+            chave_xml: payload.chave_xml || null,
+            observacoes: payload.observacoes || null,
+            modelo_fiscal: payload.modelo_fiscal,
+          })
+          .eq('id', selectedInvoice.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -430,7 +441,7 @@ export const EntryInvoice: React.FC = () => {
               descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
               valor_total: data.valor_liquido || payload.valor_total,
               data_vencimento: payload.data_entrada || payload.data_emissao,
-              status: 'pendente',
+              status: 'PENDENTE',
               metodo_pagamento: data.payment_method || 'Boleto',
             });
           } else if (data.installmentsList && data.installmentsList.length > 0) {
@@ -441,7 +452,7 @@ export const EntryInvoice: React.FC = () => {
               descricao: `NF ${payload.numero_nota} - Parcela ${inst.id}`,
               valor_total: inst.value,
               data_vencimento: inst.dueDate,
-              status: 'pendente',
+              status: 'PENDENTE',
               metodo_pagamento: data.payment_method || 'Boleto',
             }));
           }
@@ -467,9 +478,12 @@ export const EntryInvoice: React.FC = () => {
 
   const handleSubmit = async (data: any) => {
     if (!activeFarm) {
-      return;
+      toast.error('Selecione uma fazenda específica para lançar a nota fiscal.');
+      // Rejeita para o formulário continuar aberto com o que foi digitado.
+      throw new Error('SEM_FAZENDA');
     }
-    saveInvoiceMutation.mutate(data);
+    // mutateAsync: o formulário só fecha e limpa o rascunho (e os itens) se a gravação deu certo.
+    await saveInvoiceMutation.mutateAsync(data);
   };
 
   const deleteInvoiceMutation = useMutation({
@@ -584,7 +598,7 @@ export const EntryInvoice: React.FC = () => {
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = invoices.map((item) => ({
       Numero_Nota: item.numero_nota,
-      Fornecedor: item.fornecedor || '-',
+      Fornecedor: item.parceiros?.nome || '-',
       Data_Emissao: item.data_emissao
         ? formatDateBR(item.data_emissao)
         : '-',

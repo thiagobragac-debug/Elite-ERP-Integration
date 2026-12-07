@@ -170,10 +170,9 @@ export const PurchaseOrder: React.FC = () => {
 
       let query = supabase
         .from('pedidos_compra')
-        .select(
-          'id, numero_pedido, data_pedido, previsao_entrega, valor_total, status, fornecedor_id, created_at, parceiros(nome)',
-          { count: 'exact' }
-        )
+        // '*' traz forma de pagamento, observações e (com a migration 20261211100000) itens,
+        // frete e desconto — a edição precisa de tudo isso para abrir preenchida.
+        .select('*, parceiros(nome)', { count: 'exact' })
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .range(from, to);
@@ -196,7 +195,9 @@ export const PurchaseOrder: React.FC = () => {
       if (filterValues.minAmount > 0) {
         query = query.gte('valor_total', filterValues.minAmount);
       }
-      if (filterValues.maxAmount < 1000000) {
+      // 100000 é o topo do controle deslizante e significa "sem teto": antes o teto valia
+      // sempre e escondia todo pedido acima de R$ 100 mil.
+      if (filterValues.maxAmount < 100000) {
         query = query.lte('valor_total', filterValues.maxAmount);
       }
       if (filterValues.dateStart) {
@@ -312,39 +313,97 @@ export const PurchaseOrder: React.FC = () => {
 
   const saveOrderMutation = useMutation({
     mutationFn: async (data: any) => {
+      const numeroPedido = String(data.order_number || '').trim();
       const payload = {
-        numero_pedido: data.order_number,
-        fornecedor_id: data.supplier_id,
+        numero_pedido: numeroPedido,
+        fornecedor_id: data.supplier_id || null,
         data_pedido: data.date,
-        previsao_entrega: data.delivery_date,
+        // '' em coluna DATE dava erro cru do Postgres com o formulário já fechado.
+        previsao_entrega: data.delivery_date || null,
         forma_pagamento: data.payment_method,
-        valor_total: parseFloat(data.total_value),
+        valor_total: Number(data.total_value) || 0,
         status: selectedOrder?.status || 'ordered',
-        observacoes: data.description,
-        ...insertPayload,
+        observacoes: data.description || null,
       };
+      // Itens, frete e desconto dependem da migration 20261211100000. Enquanto ela não for
+      // aplicada, grava-se o cabeçalho e o usuário é avisado.
+      const extras = {
+        itens: (data.itens || []).map((item: any) => ({
+          produto_id: item.produto_id,
+          nome: item.nome,
+          quantidade: Number(item.quantidade || 0),
+          unidade: item.unidade || null,
+          embalagem_id: item.embalagem_id || null,
+          embalagem_fator: item.embalagem_fator || null,
+          embalagem_nome: item.embalagem_nome || null,
+          preco_unitario: Number(item.preco_unitario || 0),
+          despesa_adicional: Number(item.despesa_adicional || 0),
+          desconto: Number(item.desconto || 0),
+          deposito_id: item.deposito_id || null,
+          total: Number(item.total || 0),
+          tipo: item.tipo || null,
+          is_storable: item.is_storable ?? null,
+        })),
+        frete_tipo: data.freight_type || null,
+        frete_valor: Number(data.freight_value) || 0,
+        desconto: Number(data.discount) || 0,
+      };
+      const colunaAusente = (error: { code?: string; message?: string } | null) =>
+        !!error &&
+        (error.code === 'PGRST204' || /itens|frete_tipo|frete_valor|desconto/.test(error.message || ''));
 
+      // Número de pedido repetido no mesmo tenant confunde conferência e recebimento.
+      const { data: mesmoNumero, error: dupError } = await supabase
+        .from('pedidos_compra')
+        .select('id')
+        .eq('tenant_id', activeTenantId)
+        .eq('numero_pedido', numeroPedido);
+      if (dupError) {
+        throw dupError;
+      }
+      if ((mesmoNumero || []).some((p) => p.id !== selectedOrder?.id)) {
+        throw new Error(`Já existe um pedido com o número ${numeroPedido}. Use outro número.`);
+      }
+
+      let semItens = false;
       if (selectedOrder) {
-        const { error } = await supabase
-          .from('pedidos_compra')
-          .update(payload)
-          .eq('id', selectedOrder.id);
+        // Edição não muda fazenda nem tenant do pedido (antes ia `insertPayload` junto e o
+        // filtro era só por id).
+        const atualizar = (dados: Record<string, unknown>) =>
+          supabase
+            .from('pedidos_compra')
+            .update(dados)
+            .eq('id', selectedOrder.id)
+            .eq('tenant_id', activeTenantId);
+        // Pedido antigo aberto sem itens: preserva o que estiver gravado, não sobrescreve com [].
+        const extrasEdicao = extras.itens.length > 0 ? extras : {};
+        let { error } = await atualizar({ ...payload, ...extrasEdicao });
+        if (colunaAusente(error)) {
+          semItens = true;
+          ({ error } = await atualizar(payload));
+        }
         if (error) {
           throw error;
         }
       } else {
-        const { data: newRecord, error } = await supabase
-          .from('pedidos_compra')
-          .insert([payload])
-          .select()
-          .eq('tenant_id', activeTenantId)
-          .single();
+        const inserir = (dados: Record<string, unknown>) =>
+          supabase
+            .from('pedidos_compra')
+            .insert([{ ...dados, ...insertPayload }])
+            .select()
+            .eq('tenant_id', activeTenantId)
+            .single();
+        let { data: newRecord, error } = await inserir({ ...payload, ...extras });
+        if (colunaAusente(error)) {
+          semItens = true;
+          ({ data: newRecord, error } = await inserir(payload));
+        }
         if (error) {
           throw error;
         }
 
         const { data: userData } = await supabase.auth.getUser();
-        await submitForApproval(
+        const enviadoAprovacao = await submitForApproval(
           'Pedidos de Compra',
           newRecord.id,
           'pedidos_compra',
@@ -352,16 +411,27 @@ export const PurchaseOrder: React.FC = () => {
           `Pedido ${payload.numero_pedido}`,
           userData.user?.email || 'Usuário'
         );
+        return { semItens, enviadoAprovacao };
       }
+      return { semItens, enviadoAprovacao: false };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_orders'] });
       setIsModalOpen(false);
+      // Só diz "enviada para aprovação" quando uma regra de alçada realmente a colocou na fila.
       toast.success(
         selectedOrder
           ? 'Ordem de compra atualizada!'
-          : 'Ordem de compra criada e enviada para aprovação!'
+          : res?.enviadoAprovacao
+            ? 'Ordem de compra criada e enviada para aprovação!'
+            : 'Ordem de compra criada!'
       );
+      if (res?.semItens) {
+        toast(
+          'Itens, frete e desconto ainda não são gravados neste banco (atualização pendente). Cabeçalho e total foram salvos.',
+          { icon: '⚠️', duration: 7000 }
+        );
+      }
     },
     onError: (err: any) => {
       console.error('[PurchaseOrder] Erro ao salvar ordem:', err);
@@ -371,16 +441,23 @@ export const PurchaseOrder: React.FC = () => {
 
   const handleSubmit = async (data: any) => {
     if (!activeFarm) {
-      return;
+      toast.error('Selecione uma fazenda específica para lançar o pedido de compra.');
+      // Rejeita para o formulário continuar aberto com o que foi digitado.
+      throw new Error('SEM_FAZENDA');
     }
-    saveOrderMutation.mutate(data);
+    // mutateAsync: o formulário só fecha e limpa o rascunho se a gravação deu certo.
+    await saveOrderMutation.mutateAsync(data);
   };
 
   const isSubmitting = saveOrderMutation.isPending;
 
   const deleteOrderMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('pedidos_compra').delete().eq('id', id);
+      const { error } = await supabase
+        .from('pedidos_compra')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -410,8 +487,8 @@ export const PurchaseOrder: React.FC = () => {
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = orders.map((item) => ({
-      Numero_Ordem: item.numero_ordem,
-      Fornecedor: item.fornecedor || '-',
+      Numero_Ordem: item.numero_pedido || '-',
+      Fornecedor: item.parceiros?.nome || '-',
       Data_Criacao: item.created_at ? new Date(item.created_at).toLocaleDateString('pt-BR') : '-',
       Valor_Total: item.valor_total || 0,
       Status: item.status || '-',

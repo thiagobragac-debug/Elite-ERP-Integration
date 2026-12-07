@@ -64,9 +64,11 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!actionId) {
+    // Edição: carrega o mapa gravado sempre que o painel abre. Antes dependia de `actionId`,
+    // que nenhuma tela envia, e o painel abria em branco.
+    if (!isOpen) {
       return;
-    } // Ignore on initial mount / refresh
+    }
 
     if (initialData) {
       setFormData({
@@ -180,8 +182,11 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
     e.preventDefault();
     setLoading(true);
     try {
+      // A página grava, avisa e fecha o painel. O rascunho só é descartado se gravou.
       await onSubmit(formData);
       clearDraft();
+    } catch (error) {
+      console.error('Error submitting quotation:', error);
     } finally {
       setLoading(false);
     }

@@ -119,6 +119,35 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     }
   }, [isOpen]);
 
+  // Edição: carrega o pedido gravado. `initialData` é a linha de `pedidos_compra` (colunas em
+  // português); sem isto o painel abria em branco e salvar exigia redigitar tudo.
+  useEffect(() => {
+    if (!isOpen || !initialData) {
+      return;
+    }
+    queueMicrotask(() => {
+      setFormData((prev) => ({
+        ...prev,
+        quotation_id: '',
+        company_id: activeCompany?.id || '',
+        order_number: initialData.numero_pedido || '',
+        supplier_id: initialData.fornecedor_id || '',
+        date: initialData.data_pedido || todayLocalISO(),
+        delivery_date: initialData.previsao_entrega || '',
+        freight_type: initialData.frete_tipo || 'CIF',
+        freight_value: initialData.frete_valor != null ? String(initialData.frete_valor) : '',
+        discount: initialData.desconto != null ? String(initialData.desconto) : '',
+        description: initialData.observacoes || '',
+        payment_condition: 'vista',
+        payment_method: initialData.forma_pagamento || 'Boleto',
+        installments: 1,
+        generate_financial: false,
+      }));
+      setItems(Array.isArray(initialData.itens) ? initialData.itens : []);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialData]);
+
   // Cálculos Financeiros
   const subtotal = useMemo(() => {
     return items.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
@@ -127,10 +156,18 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   const freightValue = parseFloat(formData.freight_value) || 0;
   const discountValue = parseFloat(formData.discount) || 0;
 
+  // Pedido antigo (gravado antes de os itens serem guardados) abre sem itens: mantém o total
+  // registrado até o usuário relançar os itens, em vez de zerar e travar a edição.
+  const totalRegistrado =
+    initialData && items.length === 0 ? Number(initialData.valor_total) || 0 : 0;
+
   const totalLiquido = useMemo(() => {
+    if (totalRegistrado > 0) {
+      return totalRegistrado;
+    }
     const total = subtotal + freightValue - discountValue;
     return total > 0 ? total : 0;
-  }, [subtotal, freightValue, discountValue]);
+  }, [subtotal, freightValue, discountValue, totalRegistrado]);
 
   useEffect(() => {
     setFormData((prev) => ({ ...prev, total_value: totalLiquido.toString() }));
@@ -173,13 +210,50 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // O botão do painel não dispara a validação nativa (`required`): confere aqui.
+    if (!String(formData.order_number || '').trim()) {
+      toast.error('Informe o número do pedido.');
+      return;
+    }
+    if (!formData.supplier_id) {
+      toast.error('Selecione o fornecedor do pedido.');
+      return;
+    }
+    if (!formData.date) {
+      toast.error('Informe a data de emissão do pedido.');
+      return;
+    }
+    if (!formData.delivery_date) {
+      toast.error('Informe a previsão de entrega.');
+      return;
+    }
+    if (formData.delivery_date < formData.date) {
+      toast.error('A previsão de entrega não pode ser anterior à data de emissão.');
+      return;
+    }
+    if (freightValue < 0 || discountValue < 0) {
+      toast.error('Frete e desconto não podem ser negativos.');
+      return;
+    }
+    const itensValidos = items.filter(
+      (item) => item.produto_id && Number(item.quantidade || 0) > 0
+    );
+    if (itensValidos.length < items.length) {
+      toast.error('Há linhas sem produto ou sem quantidade. Preencha ou remova antes de salvar.');
+      return;
+    }
     if (totalLiquido <= 0) {
       toast.error('O total do pedido deve ser maior que zero.');
       return;
     }
     setLoading(true);
     try {
-      await onSubmit({ ...formData, itens: items, installmentsList, total_value: totalLiquido });
+      await onSubmit({
+        ...formData,
+        itens: itensValidos,
+        installmentsList,
+        total_value: totalLiquido,
+      });
       clearDraft();
       onClose();
     } catch (error) {

@@ -273,9 +273,11 @@ export const QuotationMap: React.FC = () => {
       toast.error(
         '⚠️ Selecione uma unidade específica para criar um mapa de cotação. No modo Visão Global, a fazenda emitente deve ser definida.'
       );
-      return;
+      // Rejeita para o formulário manter o rascunho.
+      throw new Error('SEM_FAZENDA');
     }
-    saveQuotationMutation.mutate(formData);
+    // mutateAsync: o rascunho só é descartado se a gravação deu certo.
+    await saveQuotationMutation.mutateAsync(formData);
   };
 
   const deleteQuotationMutation = useMutation({

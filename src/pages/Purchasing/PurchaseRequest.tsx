@@ -158,9 +158,9 @@ export const PurchaseRequest: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('solicitacoes_compra')
-        .select(
-          'id, titulo, departamento, prioridade, status, descricao, valor_estimado, solicitante, fazenda_id, tenant_id, created_at'
-        )
+        // '*' para trazer `itens` e `data_limite` quando a migration 20261211100000 estiver
+        // aplicada, sem quebrar a lista enquanto as colunas não existirem.
+        .select('*')
         .eq('tenant_id', activeTenantId)
         .limit(500)
         .order('created_at', { ascending: false });
@@ -177,7 +177,7 @@ export const PurchaseRequest: React.FC = () => {
   // Dynamic stats calculation
   const abertas = requests.filter((r) => r.status === 'pending').length;
   const urgentes = requests.filter(
-    (r) => r.prioridade === 'high' || r.prioridade === 'Urgente'
+    (r) => r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
   ).length;
   const valorTotal = requests.reduce((acc, curr) => acc + Number(curr.valor_estimado || 0), 0);
   const totalRequests = requests.length || 1;
@@ -269,38 +269,71 @@ export const PurchaseRequest: React.FC = () => {
 
   const saveRequestMutation = useMutation({
     mutationFn: async (formData: any) => {
+      // Nomes das chaves = os que o PurchaseRequestForm envia (title, requester, cost_center,
+      // justification, estimated_value). Antes a página lia outros nomes e gravava só título
+      // e prioridade: valor, solicitante, justificativa e centro de custo se perdiam.
+      const valorEstimado = Number(formData.estimated_value);
       const payload = {
-        titulo: formData.title || formData.titulo,
-        departamento: formData.department || formData.departamento,
-        prioridade: formData.priority || formData.prioridade,
-        valor_estimado: parseFloat(formData.estimatedValue || formData.valor_estimado),
-        descricao: formData.description || formData.descricao,
+        titulo: String(formData.title || '').trim(),
+        departamento: formData.cost_center || null,
+        prioridade: formData.priority || 'medium',
+        valor_estimado: Number.isFinite(valorEstimado) ? valorEstimado : 0,
+        descricao: String(formData.justification || '').trim() || null,
         status: selectedRequest?.status || 'pending',
-        solicitante: formData.solicitante || 'Usuário Atual',
+        solicitante: String(formData.requester || '').trim() || null,
       };
+      // Itens e data limite dependem da migration 20261211100000 (colunas `itens` e
+      // `data_limite`). Enquanto ela não for aplicada, grava-se o restante e o usuário é avisado.
+      const extras = {
+        itens: (formData.items || []).map((item: any) => ({
+          produto_id: item.produto_id,
+          nome: item.nome,
+          quantidade: Number(item.quantidade || 0),
+          unidade: item.unidade || null,
+          embalagem_id: item.embalagem_id || null,
+          embalagem_fator: item.embalagem_fator || null,
+          embalagem_nome: item.embalagem_nome || null,
+          preco_unitario: Number(item.preco_unitario || 0),
+          deposito_id: item.deposito_id || null,
+          total: Number(item.total || 0),
+          tipo: item.tipo || null,
+          is_storable: item.is_storable ?? null,
+        })),
+        data_limite: formData.deadline || null,
+      };
+      const colunaAusente = (error: { code?: string; message?: string } | null) =>
+        !!error && (error.code === 'PGRST204' || /itens|data_limite/.test(error.message || ''));
 
-      if (selectedRequest) {
-        const { error } = await supabase
-          .from('solicitacoes_compra')
-          .update(payload)
-          .eq('id', selectedRequest.id)
-          .eq('tenant_id', activeTenantId);
-        if (error) {
-          throw error;
-        }
-      } else {
-        const { error } = await supabase
-          .from('solicitacoes_compra')
-          .insert([{ ...payload, ...insertPayload }]);
-        if (error) {
-          throw error;
-        }
+      const gravar = (dados: Record<string, unknown>) =>
+        selectedRequest
+          ? supabase
+              .from('solicitacoes_compra')
+              .update(dados)
+              .eq('id', selectedRequest.id)
+              .eq('tenant_id', activeTenantId)
+          : supabase.from('solicitacoes_compra').insert([{ ...dados, ...insertPayload }]);
+
+      let { error } = await gravar({ ...payload, ...extras });
+      let semItens = false;
+      if (colunaAusente(error)) {
+        semItens = true;
+        ({ error } = await gravar(payload));
       }
+      if (error) {
+        throw error;
+      }
+      return { semItens };
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_requests'] });
       setIsModalOpen(false);
       toast.success(selectedRequest ? 'Solicitação atualizada!' : 'Solicitação criada!');
+      if (res?.semItens) {
+        toast(
+          'A lista de itens e a data limite ainda não são gravadas neste banco (atualização pendente). O restante foi salvo.',
+          { icon: '⚠️', duration: 7000 }
+        );
+      }
     },
     onError: (err: any) => {
       toast.error(`Erro ao salvar solicitação: ${err.message}`);
@@ -312,9 +345,11 @@ export const PurchaseRequest: React.FC = () => {
       toast.error(
         '⚠️ Selecione uma unidade específica para criar uma nova solicitação. No modo Visão Global, o cadastro requer uma fazenda definida.'
       );
-      return;
+      // Rejeita para o formulário continuar aberto com o que foi digitado.
+      throw new Error('SEM_FAZENDA');
     }
-    saveRequestMutation.mutate(formData);
+    // mutateAsync: o formulário só fecha e limpa o rascunho se a gravação deu certo.
+    await saveRequestMutation.mutateAsync(formData);
   };
 
   const deleteRequestMutation = useMutation({
@@ -392,7 +427,7 @@ export const PurchaseRequest: React.FC = () => {
         (r.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
       const matchesTab = activeTab === 'PENDING' ? r.status === 'pending' : r.status === 'approved';
       const matchesUrgency = showOnlyUrgent
-        ? r.prioridade === 'high' || r.prioridade === 'Urgente'
+        ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
         : true;
       const matchesPriority =
         filterValues.priorities.length === 0 ||
@@ -763,7 +798,7 @@ export const PurchaseRequest: React.FC = () => {
             const matchesTab =
               activeTab === 'PENDING' ? r.status === 'pending' : r.status === 'approved';
             const matchesUrgency = showOnlyUrgent
-              ? r.prioridade === 'high' || r.prioridade === 'Urgente'
+              ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
               : true;
 
             const matchesPriority =

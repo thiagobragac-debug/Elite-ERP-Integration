@@ -1,5 +1,5 @@
 import React from 'react';
-import { Route, Outlet } from 'react-router-dom';
+import { Route, Outlet, Navigate } from 'react-router-dom';
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
@@ -17,6 +17,7 @@ const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') 
 
 export const comprasRoutes = (
   <Route path="compras" element={<PermissionGuard permission="compras"><ModuleErrorBoundary moduleName="Compras"><Outlet /></ModuleErrorBoundary></PermissionGuard>}>
+    <Route index element={<Navigate to="/compras/dashboard" replace />} />
     <Route path="dashboard" element={<React.Suspense fallback={S('Carregando dashboard de compras...', 'card')}><PurchasingDashboard /></React.Suspense>} />
     <Route path="solicitacao" element={<PermissionGuard permission="compras_pedidos"><React.Suspense fallback={S('Carregando solicitações...')}><PurchaseRequest /></React.Suspense></PermissionGuard>} />
     <Route path="cotacao" element={<PermissionGuard permission="compras_pedidos"><React.Suspense fallback={S('Carregando cotações...')}><QuotationMap /></React.Suspense></PermissionGuard>} />

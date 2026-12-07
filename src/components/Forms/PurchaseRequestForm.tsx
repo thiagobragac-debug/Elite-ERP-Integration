@@ -67,6 +67,29 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
     }
   }, [isOpen]);
 
+  // Edição: carrega o registro gravado. `initialData` é a linha de `solicitacoes_compra`
+  // (colunas em português); sem isto o painel abria com a sobra da última digitação.
+  useEffect(() => {
+    if (!isOpen || !initialData) {
+      return;
+    }
+    const prioridadeGravada = String(initialData.prioridade || 'medium').toLowerCase();
+    queueMicrotask(() => {
+      setFormData({
+        company_id: activeCompany?.id || '',
+        title: initialData.titulo || '',
+        requester: initialData.solicitante || '',
+        cost_center: initialData.departamento || '',
+        project: initialData.projeto || '',
+        deadline: initialData.data_limite || todayLocalISO(),
+        priority: prioridadeGravada === 'urgente' ? 'urgent' : prioridadeGravada,
+        justification: initialData.descricao || '',
+      });
+      setItems(Array.isArray(initialData.itens) ? initialData.itens : []);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialData]);
+
   // Cálculo automático do valor total baseado nos itens (Regra de Negócio de Compras)
   const totalEstimatedValue = useMemo(() => {
     return items.reduce((acc, item) => {
@@ -89,24 +112,41 @@ export const PurchaseRequestForm: React.FC<PurchaseRequestFormProps> = ({
       return;
     }
 
-    if (items.length === 0) {
-      toast.error('A solicitação precisa ter pelo menos um item adicionado.');
+    // O botão do painel não dispara a validação nativa (`required`): confere aqui.
+    if (!formData.title.trim()) {
+      showValidationAlert('Informe o título da solicitação.');
+      return;
+    }
+    if (!formData.requester.trim()) {
+      showValidationAlert('Informe quem está solicitando a compra.');
+      return;
+    }
+
+    // Linha em branco não conta como item: precisa de produto e quantidade.
+    const itensValidos = items.filter(
+      (item) => item.produto_id && Number(item.quantidade || 0) > 0
+    );
+    if (itensValidos.length === 0) {
+      toast.error('Adicione pelo menos um item com produto e quantidade.');
+      return;
+    }
+    if (itensValidos.length < items.length) {
+      toast.error('Há linhas sem produto ou sem quantidade. Preencha ou remova antes de enviar.');
       return;
     }
 
     setLoading(true);
     try {
+      // A página grava e avisa (sucesso ou erro). Só fecha e descarta o rascunho se gravou.
       await onSubmit({
         ...formData,
         estimated_value: totalEstimatedValue,
-        items,
+        items: itensValidos,
       });
       clearDraft();
-      toast.success('Solicitação salva com sucesso!');
       onClose();
     } catch (error) {
       console.error('Error submitting request:', error);
-      toast.error('Erro ao salvar a solicitação.');
     } finally {
       setLoading(false);
     }

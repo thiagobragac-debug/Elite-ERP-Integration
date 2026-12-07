@@ -186,7 +186,14 @@ export const SupplierManagement: React.FC = () => {
         query = query.eq('tenant_id', activeTenantId);
 
         if (debouncedSearch) {
-          query = query.or(`nome.ilike.%${debouncedSearch}%,categoria.ilike.%${debouncedSearch}%`);
+          // `categoria` não existe em `parceiros` (virou categoria_id): filtrar por ela dava 400.
+          // Vírgula e parênteses quebram a sintaxe do .or() do PostgREST.
+          const termo = debouncedSearch.replace(/[,()%]/g, ' ').trim();
+          if (termo) {
+            query = query.or(
+              `nome.ilike.%${termo}%,fantasia.ilike.%${termo}%,cnpj_cpf.ilike.%${termo}%,contato.ilike.%${termo}%`
+            );
+          }
         }
 
         if (activeTab === 'HOMOLOGADO') {
@@ -197,10 +204,6 @@ export const SupplierManagement: React.FC = () => {
 
         if (filterValues.status !== 'all') {
           query = query.eq('status', filterValues.status);
-        }
-
-        if (filterValues.categories.length > 0) {
-          query = query.in('categoria', filterValues.categories);
         }
 
         const { data: supplierData, count, error } = await query;
@@ -382,8 +385,10 @@ export const SupplierManagement: React.FC = () => {
         estado: formData.estado,
         pais: formData.pais,
         status: formData.status,
-        latitude: formData.latitude,
-        longitude: formData.longitude,
+        // telefone e inscrição estadual existem em `parceiros` e eram descartados; latitude e
+        // longitude NÃO existem na tabela e faziam todo salvamento falhar.
+        telefone: formData.telefone || null,
+        inscricao_estadual: formData.inscricao_estadual || null,
       };
 
       if (selectedSupplier) {
