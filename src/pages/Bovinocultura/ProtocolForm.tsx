@@ -21,9 +21,11 @@ import {
   ArrowDown,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useDebounce } from '../../hooks/useDebounce';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../components/Layout/SidePanel';
@@ -68,6 +70,8 @@ interface FarmacoDraft {
   nome: string;
   dose: string;
   unidade: string;
+  /** produto do estoque quando o nome bate com um cadastro (resolvido também no servidor) */
+  produto_id?: string;
 }
 
 interface EtapaDraft {
@@ -91,6 +95,12 @@ const STEPS = [
   { id: 5, label: 'Confirmação', icon: ListChecks },
 ];
 
+// Data local (toISOString usa UTC e vira o dia seguinte depois das 21h no Brasil).
+const hojeLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 const addDays = (base: string, days: number) => {
   const d = new Date(base);
   d.setDate(d.getDate() + days);
@@ -112,7 +122,8 @@ interface ProtocolFormProps {
 
 export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) => {
   const { confirm } = useConfirm();
-  const { activeTenantId, activeFarmId, insertPayload } = useFarmFilter();
+  const queryClient = useQueryClient();
+  const { activeTenantId, activeFarmId } = useFarmFilter();
 
   const [step, setStep] = useState(1);
 
@@ -128,7 +139,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   const [config, setConfig] = useState({
     nome: '',
     tipo: 'IATF' as string,
-    data_inicio: new Date().toISOString().split('T')[0],
+    data_inicio: hojeLocal(),
     tecnico_resp: '',
     touro_id: '',
     data_fim_monta: '',
@@ -147,7 +158,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   // Reset de estado ao abrir
   useEffect(() => {
     if (isOpen) {
-      const hoje = new Date().toISOString().split('T')[0];
+      const hoje = hojeLocal();
       queueMicrotask(() => {
         setStep(1);
         setSelectedTemplate(null);
@@ -195,6 +206,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
         .from('lotes')
         .select('id, nome')
         .eq('tenant_id', activeTenantId!)
+        .is('deleted_at', null)
         .order('nome');
       if (error) {
         throw error;
@@ -203,35 +215,97 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
     },
   });
 
-  const { data: animaisLote = [], isLoading: loadingAnimais } = useQuery<Animal[]>({
-    queryKey: ['animais_lote', selectedLoteId],
-    enabled: !!selectedLoteId,
+  // Insumos do estoque (o nome digitado que bate com um cadastro vincula o produto: baixa de
+  // estoque, custo e carência na execução da etapa).
+  const { data: produtos = [] } = useQuery<{ id: string; nome: string }[]>({
+    queryKey: ['protocolo_form_produtos', activeTenantId],
+    enabled: !!activeTenantId && isOpen && step === 4,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('animais')
-        .select('id, brinco, categoria, fase_atual, lote_id')
-        .eq('lote_id', selectedLoteId)
-        .eq('tenant_id', activeTenantId!);
+        .from('produtos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId!)
+        .is('deleted_at', null)
+        .order('nome')
+        .limit(1000);
       if (error) {
         throw error;
       }
-      return data as Animal[];
+      return data || [];
     },
   });
 
-  const { data: todosAnimais = [] } = useQuery<Animal[]>({
-    queryKey: ['animais_all_select', activeTenantId],
+  // Animais que já estão em protocolo ATIVO não podem entrar em outro (o servidor também valida).
+  const { data: idsEmProtocolo = [] } = useQuery<string[]>({
+    queryKey: ['protocolo_animais_em_uso', activeTenantId],
+    enabled: !!activeTenantId && isOpen,
+    queryFn: async () => {
+      const rows = await fetchAllRows<{ animal_id: string }>(
+        (from, to) =>
+          supabase
+            .from('protocolo_animais')
+            .select('animal_id, protocolos_reprodutivos!inner(status, tenant_id)')
+            .eq('status', 'ativo')
+            .eq('protocolos_reprodutivos.status', 'ativo')
+            .eq('protocolos_reprodutivos.tenant_id', activeTenantId!)
+            .order('id')
+            .range(from, to) as any
+      );
+      return rows.map((r) => r.animal_id);
+    },
+  });
+  const emProtocolo = useMemo(() => new Set(idsEmProtocolo), [idsEmProtocolo]);
+
+  // Só fêmeas vivas (ATIVO), não excluídas, e fora de outro protocolo ativo.
+  const { data: animaisLoteBruto = [] } = useQuery<Animal[]>({
+    queryKey: ['animais_lote', selectedLoteId, activeTenantId],
+    enabled: !!selectedLoteId && !!activeTenantId,
+    queryFn: () =>
+      fetchAllRows<Animal>(
+        (from, to) =>
+          supabase
+            .from('animais')
+            .select('id, brinco, categoria, fase_atual, lote_id')
+            .eq('lote_id', selectedLoteId)
+            .eq('tenant_id', activeTenantId!)
+            .eq('sexo', 'F')
+            .eq('status', 'ATIVO')
+            .is('deleted_at', null)
+            .order('brinco')
+            .order('id')
+            .range(from, to) as any
+      ),
+  });
+  const animaisLote = useMemo(
+    () => animaisLoteBruto.filter((a) => !emProtocolo.has(a.id)),
+    [animaisLoteBruto, emProtocolo]
+  );
+
+  // Busca individual no SERVIDOR (a lista inteira passava de 1000 linhas e era cortada).
+  const termoBusca = useDebounce(animalSearch.trim(), 300);
+  const { data: animaisBusca = [], isFetching: buscandoAnimais } = useQuery<Animal[]>({
+    queryKey: ['animais_busca_protocolo', activeTenantId, termoBusca],
     enabled: !!activeTenantId && (selMode === 'individual' || selMode === 'hibrido'),
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from('animais')
         .select('id, brinco, categoria, fase_atual, lote_id')
         .eq('tenant_id', activeTenantId!)
-        .order('brinco');
+        .eq('sexo', 'F')
+        .eq('status', 'ATIVO')
+        .is('deleted_at', null);
+      if (termoBusca) {
+        // vírgula, parênteses e curingas quebram a sintaxe do filtro .or() do PostgREST
+        const t = termoBusca.replace(/[,()%*\\:"']/g, ' ').trim();
+        if (t) {
+          q = q.or(`brinco.ilike.%${t}%,categoria.ilike.%${t}%`);
+        }
+      }
+      const { data, error } = await q.order('brinco').order('id').limit(120);
       if (error) {
         throw error;
       }
-      return data as Animal[];
+      return (data || []) as Animal[];
     },
   });
 
@@ -251,7 +325,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   // Quando seleciona template — popula etapas
   useEffect(() => {
     if (selectedTemplate?.protocolo_template_etapas) {
-      const base = config.data_inicio || new Date().toISOString().split('T')[0];
+      const base = config.data_inicio || hojeLocal();
       const draft: EtapaDraft[] = selectedTemplate.protocolo_template_etapas
         .slice()
         .sort((a, b) => a.ordem - b.ordem)
@@ -292,7 +366,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
       return selectedAnimais.length > 0;
     }
     if (step === 4) {
-      return etapas.length > 0;
+      return etapas.length > 0 && etapas.every((e) => e.nome_etapa.trim() && e.data_prevista);
     }
     return true;
   }, [step, selectedTemplate, config, selectedAnimais, etapas]);
@@ -309,7 +383,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
         p_tipo: config.tipo,
         p_data_inicio: config.data_inicio,
         p_tecnico_resp: config.tecnico_resp || null,
-        p_touro_id: config.touro_id || null,
+        p_touro_id: config.tipo === 'Monta' ? config.touro_id.trim() || null : null,
         p_data_fim_monta: config.data_fim_monta || null,
         p_observacoes: config.observacoes || null,
         p_etapas: etapas.map((e, idx) => ({
@@ -320,6 +394,17 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
           instrucao: e.instrucao || null,
           obrigatorio: e.obrigatorio,
           ordem: idx + 1,
+          farmacos:
+            e.tipo_acao === 'farmaco'
+              ? (e.farmacos || [])
+                  .filter((f) => f.nome.trim())
+                  .map((f) => ({
+                    nome: f.nome.trim(),
+                    dose: f.dose.replace(',', '.').trim() || null,
+                    unidade: f.unidade || null,
+                    produto_id: f.produto_id || null,
+                  }))
+              : [],
         })),
         p_animais: selectedAnimais.map((a) => a.id),
       };
@@ -333,6 +418,9 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
       return data;
     },
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['protocolos'] });
+      queryClient.invalidateQueries({ queryKey: ['protocolo_animais_em_uso'] });
+      queryClient.invalidateQueries({ queryKey: ['report'] });
       const total = selectedAnimais.length * etapas.length;
       toast.success(
         `✅ Protocolo "${config.nome}" iniciado com sucesso!${
@@ -424,9 +512,19 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
           ? e
           : {
               ...e,
-              farmacos: (e.farmacos || []).map((f) =>
-                f.id === farmacoId ? { ...f, [field]: value } : f
-              ),
+              farmacos: (e.farmacos || []).map((f) => {
+                if (f.id !== farmacoId) {
+                  return f;
+                }
+                const novo = { ...f, [field]: value };
+                if (field === 'nome') {
+                  const achado = produtos.find(
+                    (pr) => pr.nome.trim().toLowerCase() === value.trim().toLowerCase()
+                  );
+                  novo.produto_id = achado?.id;
+                }
+                return novo;
+              }),
             }
       )
     );
@@ -461,12 +559,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
     });
   };
 
-  const filteredAnimais = todosAnimais.filter((a) => {
-    const q = animalSearch.toLowerCase();
-    return (
-      (a.brinco || '').toLowerCase().includes(q) || (a.categoria || '').toLowerCase().includes(q)
-    );
-  });
+  const filteredAnimais = animaisBusca.filter((a) => !emProtocolo.has(a.id));
 
   const templatesPorTipo = useMemo(() => {
     const grupos: Record<string, Template[]> = {};
@@ -1022,7 +1115,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                               <option value="">Escolha um lote...</option>
                               {lotes.map((l) => (
                                 <option key={l.id} value={l.id}>
-                                  {l.nome} ({l.quantidade_animais || 0} animais)
+                                  {l.nome}
                                 </option>
                               ))}
                             </select>
@@ -1049,6 +1142,16 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                 gap: '4px',
                               }}
                             >
+                              {buscandoAnimais && filteredAnimais.length === 0 && (
+                                <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', padding: '8px' }}>
+                                  Buscando...
+                                </div>
+                              )}
+                              {!buscandoAnimais && filteredAnimais.length === 0 && (
+                                <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', padding: '8px' }}>
+                                  Nenhuma fêmea ativa disponível{termoBusca ? ' para essa busca' : ''}.
+                                </div>
+                              )}
                               {filteredAnimais.slice(0, 50).map((a) => {
                                 const isSel = selectedAnimais.some((x) => x.id === a.id);
                                 return (
@@ -1504,6 +1607,11 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                         <span>Unidade</span>
                                         <span />
                                       </div>
+                                      <datalist id="protocolo-produtos-estoque">
+                                        {produtos.map((pr) => (
+                                          <option key={pr.id} value={pr.nome} />
+                                        ))}
+                                      </datalist>
                                       {(e.farmacos || []).map((f) => (
                                         <div
                                           key={f.id}
@@ -1517,6 +1625,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                           <input
                                             type="text"
                                             className="form-input"
+                                            list="protocolo-produtos-estoque"
                                             placeholder="Ex: GnRH — Fertagyl"
                                             value={f.nome}
                                             onChange={(ev) =>

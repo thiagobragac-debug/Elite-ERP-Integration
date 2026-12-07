@@ -14,6 +14,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
+import { usePermissions } from '../../hooks/usePermissions';
 
 // ─────────────────────────────────────────────────────────────────────────────
 interface EtapaDraft {
@@ -57,6 +58,7 @@ const TIPO_ACAO_OPTS = [
 // ─────────────────────────────────────────────────────────────────────────────
 export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, initialData }) => {
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
   const isEdit = !!initialData?.id;
 
   const [step, setStep] = useState(1);
@@ -128,67 +130,28 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
   };
 
   // ── Salvar ──────────────────────────────────────────────────────────────
+  // Template + etapas gravados no servidor numa única transação (antes eram 3 chamadas soltas:
+  // se o insert das etapas falhasse, o template ficava sem etapas, e o delete ignorava erro).
   const saveMutation = useMutation({
     mutationFn: async () => {
-      if (isEdit && initialData?.id) {
-        // Atualizar template
-        const { error: tErr } = await supabase
-          .from('protocolo_templates')
-          .update({ nome: form.nome, tipo: form.tipo, descricao: form.descricao })
-          .eq('id', initialData.id);
-        if (tErr) {
-          throw tErr;
-        }
-
-        // Deletar etapas antigas e reinserir
-        await supabase.from('protocolo_template_etapas').delete().eq('template_id', initialData.id);
-
-        if (etapas.length > 0) {
-          const { error: etErr } = await supabase.from('protocolo_template_etapas').insert(
-            etapas.map((e, idx) => ({
-              template_id: initialData.id,
-              nome_etapa: e.nome_etapa,
-              dia_relativo: e.dia_relativo,
-              tipo_acao: e.tipo_acao,
-              instrucao: e.instrucao || null,
-              obrigatorio: e.obrigatorio,
-              ordem: idx + 1,
-            }))
-          );
-          if (etErr) {
-            throw etErr;
-          }
-        }
-      } else {
-        // Criar template
-        const { data: tpl, error: tErr } = await supabase
-          .from('protocolo_templates')
-          .insert([
-            { nome: form.nome, tipo: form.tipo, descricao: form.descricao, is_sistema: false },
-          ])
-          .select()
-          .single();
-        if (tErr) {
-          throw tErr;
-        }
-
-        if (etapas.length > 0) {
-          const { error: etErr } = await supabase.from('protocolo_template_etapas').insert(
-            etapas.map((e, idx) => ({
-              template_id: tpl.id,
-              nome_etapa: e.nome_etapa,
-              dia_relativo: e.dia_relativo,
-              tipo_acao: e.tipo_acao,
-              instrucao: e.instrucao || null,
-              obrigatorio: e.obrigatorio,
-              ordem: idx + 1,
-            }))
-          );
-          if (etErr) {
-            throw etErr;
-          }
-        }
+      const { data, error } = await supabase.rpc('salvar_protocolo_template', {
+        p_template_id: isEdit && initialData?.id ? initialData.id : null,
+        p_nome: form.nome.trim(),
+        p_tipo: form.tipo,
+        p_descricao: form.descricao.trim() || null,
+        p_etapas: etapas.map((e, idx) => ({
+          nome_etapa: e.nome_etapa.trim(),
+          dia_relativo: Number.isFinite(e.dia_relativo) ? e.dia_relativo : 0,
+          tipo_acao: e.tipo_acao,
+          instrucao: e.instrucao || null,
+          obrigatorio: e.obrigatorio,
+          ordem: idx + 1,
+        })),
+      });
+      if (error) {
+        throw error;
       }
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['protocolo_templates'] });
@@ -198,7 +161,11 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
   });
 
-  const canSave = form.nome.trim().length > 0 && form.tipo;
+  const canSave =
+    can('bovinocultura', 'write') &&
+    form.nome.trim().length > 0 &&
+    !!form.tipo &&
+    etapas.every((e) => e.nome_etapa.trim().length > 0);
   const cor = TIPO_COLOR[form.tipo] || '#10b981'; // green-500 fallback
 
   const STEPS = [

@@ -1,7 +1,10 @@
 import React from 'react';
-import { X, Filter, Check, Tag, Scale, Activity, Beef } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { X, Filter, Check, Tag, Scale, Activity, Beef, Layers, Flag } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../../lib/supabase';
+import { useTenantFarm } from '../../../contexts/TenantContext';
 
 interface AnimalFilterModalProps {
   isOpen: boolean;
@@ -16,11 +19,62 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
   filters,
   setFilters,
 }) => {
+  const { activeTenantId, activeFarmId, isGlobalMode } = useTenantFarm();
+
+  // Raças do cadastro do tenant (antes: lista fixa que não batia com a gravada nos animais)
+  const { data: racas = [] } = useQuery({
+    queryKey: ['animal-filter-racas', activeTenantId],
+    enabled: isOpen && !!activeTenantId,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('categorias_sistema')
+        .select('nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('modulo', 'racas')
+        .eq('is_active', true)
+        .order('nome');
+      return ((data ?? []) as { nome: string }[]).map((r) => r.nome);
+    },
+  });
+
+  const { data: lotes = [] } = useQuery({
+    queryKey: ['animal-filter-lotes', activeTenantId, isGlobalMode ? null : activeFarmId],
+    enabled: isOpen && !!activeTenantId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      let q = supabase
+        .from('lotes')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .order('nome');
+      if (!isGlobalMode && activeFarmId) {
+        q = q.eq('fazenda_id', activeFarmId);
+      }
+      const { data } = await q;
+      return (data ?? []) as { id: string; nome: string }[];
+    },
+  });
+
   if (!isOpen) {
     return null;
   }
 
-  const racas = ['Nelore', 'Angus', 'Brahman', 'Senepol', 'Cruzamento'];
+  // Raças já selecionadas que não estão mais no cadastro continuam visíveis (e removíveis)
+  const racasVisiveis = Array.from(new Set([...racas, ...(filters.racas as string[])]));
+  const statusOpcoes = [
+    { id: 'all', label: 'Todos' },
+    { id: 'ATIVO', label: 'Ativo' },
+    { id: 'QUARENTENA', label: 'Quarentena' },
+    { id: 'EM_EMBARQUE', label: 'Em embarque' },
+    { id: 'EM_TRANSITO', label: 'Em trânsito' },
+    { id: 'VENDIDO', label: 'Vendido' },
+    { id: 'ABATIDO', label: 'Abatido' },
+    { id: 'MORTO', label: 'Morto' },
+    { id: 'DESCARTADO', label: 'Descartado' },
+    { id: 'EXTRAVIADO', label: 'Roubo / extravio' },
+  ];
   const sexos = [
     { id: 'M', label: 'Machos' },
     { id: 'F', label: 'Fêmeas' },
@@ -90,6 +144,46 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
         <div className="tauze-sidebar-body">
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
+              Situação do Animal <Flag size={14} />
+            </label>
+            <select
+              className="tauze-input"
+              aria-label="Situação do animal"
+              value={filters.status}
+              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+            >
+              {statusOpcoes.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+              Com uma aba diferente de "Todos" selecionada, a aba tem prioridade.
+            </span>
+          </div>
+
+          <div className="tauze-filter-section">
+            <label className="tauze-filter-label">
+              Lote <Layers size={14} />
+            </label>
+            <select
+              className="tauze-input"
+              aria-label="Lote"
+              value={filters.lote}
+              onChange={(e) => setFilters({ ...filters, lote: e.target.value })}
+            >
+              <option value="all">Todos os lotes</option>
+              {lotes.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="tauze-filter-section">
+            <label className="tauze-filter-label">
               Status Sanitário <Activity size={14} />
             </label>
             <label className="checkbox-item-premium">
@@ -131,7 +225,12 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
               Raças Predominantes <Beef size={14} />
             </label>
             <div className="tauze-tag-cloud">
-              {racas.map((raca) => (
+              {racasVisiveis.length === 0 && (
+                <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                  Nenhuma raça cadastrada.
+                </span>
+              )}
+              {racasVisiveis.map((raca) => (
                 <button
                   key={raca}
                   className={`tauze-tag-chip ${filters.racas.includes(raca) ? 'active' : ''}`}

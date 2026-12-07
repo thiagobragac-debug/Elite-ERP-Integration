@@ -266,6 +266,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               .select('id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual')
               .eq('tenant_id', activeTenantId)
               .ilike('status', 'ativo')
+              .is('deleted_at', null)
               .order('id', { ascending: true }) as any
           ) as any).range(a, b)
         ).then((data) => ({ data, error: null })),
@@ -273,7 +274,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           supabase.from('dietas').select('id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante').eq('tenant_id', activeTenantId).eq('status', 'active').is('deleted_at', null)
         ),
         applyFarmFilter(
-          supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ativo')
+          supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ativo').is('deleted_at', null)
         ),
         applyFarmFilter(
           supabase.from('produtos').select('id, nome, estoque_atual, unidade_medida').eq('tenant_id', activeTenantId).is('deleted_at', null)

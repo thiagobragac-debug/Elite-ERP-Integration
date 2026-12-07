@@ -35,6 +35,9 @@ import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { CostStatementModal } from '../../components/Modals/CostStatementModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usePermissions } from '../../hooks/usePermissions';
+import { useTenant } from '../../contexts/TenantContext';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { exportToPDF } from '../../utils/export';
 import toast from 'react-hot-toast';
 import './AnimalDetail.css';
@@ -42,7 +45,13 @@ import './AnimalDetail.css';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-import { computeGmd, parseLocalDate } from '../../utils/zootecnia';
+import {
+  arrobasCarcaca,
+  computeGmd,
+  getCarcassYield,
+  getSlaughterTarget,
+  parseLocalDate,
+} from '../../utils/zootecnia';
 
 // Data da pesagem 'YYYY-MM-DD' -> 'DD/MM' sem o deslocamento de fuso (new Date('2026-12-06')
 // vira 05/12 em UTC-3).
@@ -86,6 +95,11 @@ export const AnimalDetail: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeFarmId, activeTenantId, insertPayload } = useFarmFilter();
+  // Escrita no módulo: sem ela, esconde Editar / Novo manejo (o servidor também bloqueia).
+  const { can } = usePermissions();
+  const podeEscrever = can('bovinocultura', 'write');
+  const { farms } = useTenant();
+  const parametrosPecuaria = useParametrosPecuaria();
   const [showRastreabilidade, setShowRastreabilidade] = usePersistentState(
     'AnimalDetail_showRastreabilidade',
     false
@@ -135,6 +149,7 @@ export const AnimalDetail: React.FC = () => {
         .from('pesagens')
         .select('*')
         .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
         .limit(500)
         .eq('animal_id', id)
         .order('data_pesagem', { ascending: true });
@@ -181,8 +196,9 @@ export const AnimalDetail: React.FC = () => {
         const sanidadeIds = [...new Set(saRes.data.map((r: any) => r.sanidade_id).filter(Boolean))];
         const { data: sanidadeRows, error: sanErr } = await supabase
           .from('sanidade')
-          .select('id, titulo, tipo, carencia_dias, status')
+          .select('id, titulo, tipo, carencia_dias, status, observacao')
           .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
           .in('id', sanidadeIds);
         if (sanErr) {
           console.error('sanidade erro:', sanErr);
@@ -193,10 +209,13 @@ export const AnimalDetail: React.FC = () => {
           sanidadeMap[s.id] = s;
         });
 
-        healthData = saRes.data.map((sa: any) => ({
-          ...sa,
-          sanidade: sanidadeMap[sa.sanidade_id] || null,
-        }));
+        // Manejo excluído (deleted_at) ou cancelado não entra em custo nem em carência.
+        healthData = saRes.data
+          .map((sa: any) => ({
+            ...sa,
+            sanidade: sanidadeMap[sa.sanidade_id] || null,
+          }))
+          .filter((sa: any) => sa.sanidade && sa.sanidade.status !== 'CANCELADO');
       }
 
       // 3) Reprodução
@@ -205,6 +224,7 @@ export const AnimalDetail: React.FC = () => {
         .select('id, tipo_evento, data_evento, resultado, observacoes, status, custo')
         .eq('tenant_id', activeTenantId)
         .eq('animal_id', id)
+        .is('deleted_at', null)
         .order('data_evento', { ascending: false });
       if (reproRes.error) {
         console.error('eventos_reprodutivos erro:', reproRes.error);
@@ -242,6 +262,7 @@ export const AnimalDetail: React.FC = () => {
           )
           .eq('tenant_id', activeTenantId)
           .eq('tipo', 'SAIDA')
+          .is('deleted_at', null)
           .or(`animal_id.eq.${id},lote_pecuario_id.in.(${lotesEnvolvidos.join(',')})`);
       } else {
         divRes = await supabase
@@ -251,6 +272,7 @@ export const AnimalDetail: React.FC = () => {
           )
           .eq('tenant_id', activeTenantId)
           .eq('tipo', 'SAIDA')
+          .is('deleted_at', null)
           .eq('animal_id', id);
       }
       if (divRes.error) {
@@ -266,8 +288,10 @@ export const AnimalDetail: React.FC = () => {
           .select('lote_id')
           .eq('tenant_id', activeTenantId)
           .in('lote_id', lotesEnvolvidos)
-          .neq('status', 'morto')
-          .neq('status', 'vendido');
+          .is('deleted_at', null)
+          // Status são gravados em MAIÚSCULAS (ATIVO/QUARENTENA/VENDIDO/MORTO...): o filtro em
+          // minúsculas antigo não excluía ninguém.
+          .in('status', ['ATIVO', 'QUARENTENA']);
 
         if (countData) {
           countData.forEach((row) => {
@@ -291,10 +315,26 @@ export const AnimalDetail: React.FC = () => {
         };
       });
 
+      // Fármaco aplicado num manejo reprodutivo grava a MESMA despesa em duas tabelas:
+      // sanidade_animais (valor_total_aplicado) e eventos_reprodutivos.custo. O vínculo é o
+      // marcador [REF:<id do evento>] na observação da sanidade. Conta só uma vez (sanidade).
+      const eventosJaContados = new Set<string>();
+      healthData.forEach((h: any) => {
+        const m = /\[REF:([0-9a-fA-F-]{36})\]/.exec(String(h.sanidade?.observacao || ''));
+        if (m) {
+          eventosJaContados.add(m[1].toLowerCase());
+        }
+      });
+      const reproduction = (reproRes.data || []).map((r: any) =>
+        eventosJaContados.has(String(r.id).toLowerCase())
+          ? { ...r, custo_original: r.custo, custo: 0 }
+          : r
+      );
+
       return {
         costs: costsRes.data || [],
         health: healthData,
-        reproduction: reproRes.data || [],
+        reproduction,
         lotMovements: moveRes.data || [],
         miscellaneous: miscellaneous || [],
       };
@@ -426,22 +466,31 @@ export const AnimalDetail: React.FC = () => {
   });
 
   const handleEditSubmit = async (formData: any) => {
-    const payload = {
+    // Edição de cadastro NÃO muda a situação do animal (Vendido/Morto só por venda/baixa) e
+    // NÃO sobrescreve com vazio/zero o que já está gravado (fazenda, peso inicial, valor de compra).
+    const payload: Record<string, any> = {
       brinco: formData.brinco,
       raca: formData.raca,
       sexo: formData.sexo,
       data_nascimento: formData.data_nascimento,
-      fazenda_id: formData.fazenda_id || null,
-      status: formData.status || 'Ativo',
-      peso_inicial: parseFloat(formData.peso_inicial) || 0,
       pelagem: formData.pelagem,
       origem: formData.origem,
       mae_brinco: formData.mae_brinco,
       pai_brinco: formData.pai_brinco,
-      valor_compra: parseFloat(formData.valor_compra) || 0,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
     };
+    if (formData.fazenda_id) {
+      payload.fazenda_id = formData.fazenda_id;
+    }
+    const pesoInicial = parseFloat(formData.peso_inicial);
+    if (Number.isFinite(pesoInicial) && pesoInicial > 0) {
+      payload.peso_inicial = pesoInicial;
+    }
+    const valorCompra = parseFloat(formData.valor_compra);
+    if (Number.isFinite(valorCompra) && valorCompra >= 0 && String(formData.valor_compra ?? '').trim() !== '') {
+      payload.valor_compra = valorCompra;
+    }
 
     editAnimalMutation.mutate(payload);
   };
@@ -458,29 +507,33 @@ export const AnimalDetail: React.FC = () => {
       };
     }
 
+    // Mesma regra do embarque (romaneio): bloqueado enquanto data_manejo + carência >= hoje,
+    // ou seja, o ÚLTIMO dia bloqueado é data+carência (inclusive) e liberado a partir do dia seguinte.
     const hoje = new Date();
-    let maxVencimento = new Date(0);
-    let temCarencia = false;
+    hoje.setHours(0, 0, 0, 0);
+    let maxVencimento: Date | null = null;
 
-    financialData.health.forEach((h: any) => {
+    for (const h of financialData.health as any[]) {
       if (h.sanidade?.carencia_dias > 0 && h.data_aplicacao) {
-        const dataApl = new Date(h.data_aplicacao);
-        const vencimento = new Date(
-          dataApl.getTime() + h.sanidade.carencia_dias * 24 * 60 * 60 * 1000
-        );
-        if (vencimento > hoje) {
-          temCarencia = true;
-          if (vencimento > maxVencimento) {
-            maxVencimento = vencimento;
-          }
+        const dataApl = parseLocalDate(h.data_aplicacao);
+        if (!dataApl) {
+          continue;
+        }
+        const ultimoDiaBloqueado = new Date(dataApl);
+        ultimoDiaBloqueado.setDate(ultimoDiaBloqueado.getDate() + Number(h.sanidade.carencia_dias));
+        if (ultimoDiaBloqueado >= hoje && (!maxVencimento || ultimoDiaBloqueado > maxVencimento)) {
+          maxVencimento = ultimoDiaBloqueado;
         }
       }
-    });
+    }
+    const temCarencia = maxVencimento !== null;
 
-    if (temCarencia) {
+    if (temCarencia && maxVencimento) {
+      const liberadoEm = new Date(maxVencimento);
+      liberadoEm.setDate(liberadoEm.getDate() + 1);
       return {
         status: 'carencia',
-        text: `Em Carência (até ${maxVencimento.toLocaleDateString('pt-BR')})`,
+        text: `Em Carência (bloqueado até ${(maxVencimento as Date).toLocaleDateString('pt-BR')}; libera em ${liberadoEm.toLocaleDateString('pt-BR')})`,
         color: '#f59e0b',
         bg: 'rgba(245, 158, 11, 0.15)',
       };
@@ -619,7 +672,16 @@ export const AnimalDetail: React.FC = () => {
 
   const realGmd = calculateRealGMD();
 
-  const targetWeight = 600;
+  // Meta de abate: a da fazenda do animal (cadastro da fazenda); sem ela, a da raça/sexo.
+  const fazendaDoAnimal = farms.find((f) => f.id === animal.fazenda_id);
+  const targetWeight =
+    Number(fazendaDoAnimal?.pesoAbateKg) > 0
+      ? Number(fazendaDoAnimal?.pesoAbateKg)
+      : getSlaughterTarget(animal.raca, animal.sexo);
+  const metaArrobas = arrobasCarcaca(
+    targetWeight,
+    parametrosPecuaria.rendimentoCarcacaPct || getCarcassYield(animal.raca)
+  );
   const remainingWeight = Math.max(0, targetWeight - currentWeight);
   const daysToTarget = calculateDiasParaAbate(currentWeight, targetWeight, realGmd);
   const estimatedDate =
@@ -647,9 +709,8 @@ export const AnimalDetail: React.FC = () => {
   const projectionSparkline = getProjectionSparkline();
 
   // Regra de Negócio: Carência Sanitária (Simulando verificação em registros de manejo)
-  const isUnderGracePeriod = events.some(
-    (e: any) => e.type === 'MEDICAMENTO' && e.expiryDate && new Date(e.expiryDate) > new Date()
-  );
+  // Usa o status de carência já calculado (os campos antigos da linha do tempo não existem).
+  const isUnderGracePeriod = carenciaStatus.status === 'carencia';
 
   const handleRelatorio = () => {
     if (!animal) {
@@ -657,27 +718,13 @@ export const AnimalDetail: React.FC = () => {
       return;
     }
 
-    const publicLink = `https://rastreio.fazenda.app/animal/${animal.id}`;
+    // Link INTERNO (exige login no sistema). Não há mais envio do ID a serviço externo de QR.
+    const publicLink = `${window.location.origin}/bovinocultura/animal/${animal.id}`;
 
     toast.promise(
       new Promise<void>((resolve, reject) => {
         void (async () => {
           try {
-            let qrBase64 = '';
-            try {
-              const qrRes = await fetch(
-                `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(publicLink)}`
-              );
-              const qrBlob = await qrRes.blob();
-              qrBase64 = await new Promise<string>((res) => {
-                const reader = new FileReader();
-                reader.onloadend = () => res(reader.result as string);
-                reader.readAsDataURL(qrBlob);
-              });
-            } catch (qrErr) {
-              console.warn('Falha ao obter imagem do QR Code:', qrErr);
-            }
-
             setTimeout(async () => {
               try {
                 // jsPDF só é baixado quando o usuário gera o PDF
@@ -834,8 +881,7 @@ export const AnimalDetail: React.FC = () => {
                   doc.text('Nenhum evento registrado na linha do tempo.', 36, 190);
                 }
 
-                // ─── FOOTER CONTEÚDO (QR CODE / SEGURANÇA) ───
-                // Draw fake QR Code / Verification card in bottom footer
+                // ─── FOOTER CONTEÚDO (CÓDIGO DE BARRAS / SEGURANÇA) ───
                 doc.setDrawColor(241, 245, 249);
                 doc.setFillColor(248, 250, 252);
                 doc.roundedRect(15, 264, 180, 20, 3, 3, 'FD');
@@ -925,10 +971,14 @@ export const AnimalDetail: React.FC = () => {
                   281
                 );
 
-                // Embed real scannable QR Code image if successfully fetched
-                if (qrBase64) {
-                  doc.addImage(qrBase64, 'PNG', 177, 266, 16, 16);
-                }
+                // Sem QR Code (não há gerador local no projeto e o link público antigo não existia):
+                // imprime o endereço interno do animal em texto.
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(6.5);
+                doc.setTextColor(100, 116, 139);
+                doc.text(`Consulta no sistema (login): ${publicLink}`, 62, 284, {
+                  maxWidth: 130,
+                });
 
                 // Page numbers and metadata
                 doc.setFont('helvetica', 'normal');
@@ -1011,14 +1061,16 @@ export const AnimalDetail: React.FC = () => {
           </div>
 
           <div style={{ display: 'flex', gap: '12px', flexShrink: 0 }}>
-            <button
-              className="glass-btn secondary"
-              title="Editar Animal"
-              onClick={() => setIsEditModalOpen(true)}
-              style={{ padding: '8px 12px' }}
-            >
-              <Edit3 size={18} />
-            </button>
+            {podeEscrever && (
+              <button
+                className="glass-btn secondary"
+                title="Editar Animal"
+                onClick={() => setIsEditModalOpen(true)}
+                style={{ padding: '8px 12px' }}
+              >
+                <Edit3 size={18} />
+              </button>
+            )}
             <button
               className="glass-btn secondary"
               title="Visualizar Rastreabilidade e Genealogia"
@@ -1035,9 +1087,11 @@ export const AnimalDetail: React.FC = () => {
             >
               <FileText size={18} />
             </button>
-            <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
-              <Activity size={18} /> NOVO MANEJO
-            </button>
+            {podeEscrever && (
+              <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
+                <Activity size={18} /> NOVO MANEJO
+              </button>
+            )}
           </div>
         </div>
 
@@ -1061,7 +1115,7 @@ export const AnimalDetail: React.FC = () => {
           value={`${currentWeight} kg`}
           icon={Scale}
           color="#3b82f6"
-          progress={(currentWeight / 600) * 100}
+          progress={Math.min(100, (currentWeight / targetWeight) * 100)}
           change={`${formatNumber(currentWeight - animal.peso_inicial)}kg total`}
           trend="up"
           periodLabel="Última Pesagem"
@@ -1106,7 +1160,7 @@ export const AnimalDetail: React.FC = () => {
                 : 'Requer min. 2 pesagens'
           }
           trend="up"
-          periodLabel="Meta: 600kg (20@)"
+          periodLabel={`Meta: ${formatNumber(targetWeight)}kg (${formatNumber(metaArrobas)}@ carcaça)`}
           sparkline={projectionSparkline}
           interpolate={false}
         />
@@ -1116,7 +1170,7 @@ export const AnimalDetail: React.FC = () => {
           icon={ShieldCheck}
           color={isUnderGracePeriod ? '#ef4444' : '#166534'}
           progress={isUnderGracePeriod ? 40 : 100}
-          change={isUnderGracePeriod ? 'Carência Ativa' : 'Sem Restrições'}
+          change={isUnderGracePeriod ? carenciaStatus.text : 'Sem Restrições'}
           periodLabel="Manejo Sanitário"
           sparkline={
             isUnderGracePeriod
@@ -1709,14 +1763,14 @@ export const AnimalDetail: React.FC = () => {
         events={events}
       />
       <AnimalForm
-        isOpen={isEditModalOpen}
+        isOpen={isEditModalOpen && podeEscrever}
         onClose={() => setIsEditModalOpen(false)}
         onSubmit={handleEditSubmit}
         initialData={animal}
         loading={isSubmitting}
       />
       <QuickManejoModal
-        isOpen={isManejoModalOpen}
+        isOpen={isManejoModalOpen && podeEscrever}
         onClose={() => setIsManejoModalOpen(false)}
         animals={animal ? [animal] : []}
         activeTenantId={activeTenantId || ''}

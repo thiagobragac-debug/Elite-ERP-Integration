@@ -215,6 +215,7 @@ export const validarCompra = (f: {
   data_primeiro_vencimento: string;
   fazenda_destino_id: string;
   placa_veiculo: string;
+  data_pesagem?: string;
 }): ValidacaoCompra | null => {
   if (!f.fornecedor_id) {
     return { etapa: 'negociacao', mensagem: 'Selecione um fornecedor (Etapa 1).' };
@@ -297,5 +298,223 @@ export const validarCompra = (f: {
   if (f.placa_veiculo && !/^[A-Z]{3}-?[0-9][A-Z0-9][0-9]{2}$/.test(f.placa_veiculo.trim())) {
     return { etapa: 'destino', mensagem: 'Placa inválida. Use o formato ABC-1234 ou ABC1D23.' };
   }
+  if (f.data_pesagem && f.data_pesagem > todayISO()) {
+    return { etapa: 'destino', mensagem: 'A data da pesagem não pode ser futura.' };
+  }
+  if (f.data_pesagem && f.data_pesagem < f.data_compra) {
+    return {
+      etapa: 'destino',
+      mensagem: 'A data da pesagem não pode ser anterior à data da compra.',
+    };
+  }
   return null;
 };
+
+// ─────────────────────────────────────────────────────────────
+// Entrada dos animais (sexo, pesos, brincos) — mesma regra da tela e do teste
+// ─────────────────────────────────────────────────────────────
+
+/** Faixa de peso aceita pelo banco (CHECK chk_pesagens_peso_faixa). */
+export const PESO_MIN_KG = 5;
+export const PESO_MAX_KG = 1500;
+
+export const pesoNaFaixa = (kg: number): boolean => kg >= PESO_MIN_KG && kg <= PESO_MAX_KG;
+
+/** Status com que os animais de uma compra nascem: ainda não chegaram à fazenda. */
+export const STATUS_INICIAL_ANIMAL_COMPRA = 'QUARENTENA';
+
+/** Texto do resumo da etapa 4: mostra o status REAL gravado e explica o porquê. */
+export const descricaoStatusInicial = (
+  exigeQuarentena: boolean,
+  diasQuarentena: number | string | null | undefined
+): { valor: string; explicacao: string } => {
+  const dias = Math.floor(num(diasQuarentena)) || 14;
+  return {
+    valor: STATUS_INICIAL_ANIMAL_COMPRA,
+    explicacao: exigeQuarentena
+      ? `Em quarentena até a chegada e por mais ${dias} dia(s) depois dela; a liberação para ATIVO é automática no fim do prazo.`
+      : 'Em quarentena até a chegada: ao registrar a chegada da compra os animais viram ATIVO.',
+  };
+};
+
+/** Só lotes Ativos/Pendentes recebem animais (Finalizado/Arquivado não). */
+export const loteAceitaAnimais = (status: string | null | undefined): boolean =>
+  ['ATIVO', 'PENDENTE'].includes(String(status || 'ATIVO').toUpperCase());
+
+/** Fim da quarentena sanitária: chegada + dias (ISO) — null sem chegada. */
+export const quarentenaAte = (
+  dataChegada: string | null | undefined,
+  dias: number | string | null | undefined
+): string | null => {
+  if (!dataChegada) {
+    return null;
+  }
+  const d = Math.floor(num(dias)) || 14;
+  return addDays(dataChegada.slice(0, 10), d);
+};
+
+/** Peso total na chegada a partir do que o usuário digitou (total do lote ou média por cabeça). */
+export const pesoTotalDeChegada = (
+  modo: 'total' | 'medio',
+  valor: unknown,
+  quantidade: number
+): number | null => {
+  const v = num(valor);
+  if (v <= 0 || quantidade < 1) {
+    return null;
+  }
+  return round2(modo === 'medio' ? v * quantidade : v);
+};
+
+/** Quebra de transporte: perda de peso entre a balança da compra e a chegada. Negativa = ganho. */
+export const calcularQuebraTransporte = (
+  pesoCompraKg: unknown,
+  pesoChegadaKg: unknown
+): { quebraKg: number; quebraPct: number } | null => {
+  const compra = num(pesoCompraKg);
+  const chegada = num(pesoChegadaKg);
+  if (compra <= 0 || chegada <= 0) {
+    return null;
+  }
+  return {
+    quebraKg: round2(compra - chegada),
+    quebraPct: round2(((compra - chegada) / compra) * 100),
+  };
+};
+
+/** Distribui machos/fêmeas por animal (índice 0..qtd-1: primeiro os machos). */
+export const distribuirSexo = (
+  quantidade: number,
+  machos: unknown,
+  femeas: unknown
+): { ok: true; sexos: ('M' | 'F')[] } | { ok: false; mensagem: string } => {
+  const m = Math.floor(num(machos));
+  const f = Math.floor(num(femeas));
+  if (m < 0 || f < 0) {
+    return { ok: false, mensagem: 'Machos e fêmeas não podem ser negativos.' };
+  }
+  if (m + f !== quantidade) {
+    return {
+      ok: false,
+      mensagem: `Informe quantos são machos e quantos são fêmeas: a soma (${m + f}) precisa ser igual às ${quantidade} cabeças da compra.`,
+    };
+  }
+  return {
+    ok: true,
+    sexos: [...Array(m).fill('M'), ...Array(f).fill('F')] as ('M' | 'F')[],
+  };
+};
+
+interface LinhaGrid {
+  brinco: string;
+  rfid: string;
+  sexo: string;
+  peso: string;
+}
+
+/**
+ * Valida a entrada dos animais (etapa 4) antes de gravar qualquer coisa.
+ * Lote fechado: exige a divisão machos/fêmeas. Digitação rápida: todas as linhas
+ * identificadas, sexo M/F, brincos e RFIDs sem repetição, pesos dentro da faixa.
+ */
+export const validarEntradaAnimais = (f: {
+  desm_mode: string;
+  quantidade_cabecas: string;
+  qtd_machos: string;
+  qtd_femeas: string;
+  animais_grid: LinhaGrid[];
+  peso_total_kg: string;
+}): ValidacaoCompra | null => {
+  const qtd = parseInt(f.quantidade_cabecas) || 0;
+  const etapa = 'desmembramento' as const;
+
+  if (f.desm_mode === 'excel') {
+    return {
+      etapa,
+      mensagem:
+        'Importação por planilha na compra ainda não está disponível. Use "Lote Fechado (Média)" ou "Digitação Rápida" (para planilhas, use Animais > Importar rebanho).',
+    };
+  }
+
+  if (f.desm_mode === 'media') {
+    const d = distribuirSexo(qtd, f.qtd_machos, f.qtd_femeas);
+    if (!d.ok) {
+      return { etapa, mensagem: d.mensagem };
+    }
+    const peso = num(f.peso_total_kg);
+    if (peso > 0 && !pesoNaFaixa(peso / qtd)) {
+      return {
+        etapa,
+        mensagem: `Peso médio de ${(peso / qtd).toFixed(1)} kg por cabeça fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg). Confira o peso total e a quantidade.`,
+      };
+    }
+    return null;
+  }
+
+  if (f.desm_mode === 'grid') {
+    const linhas = f.animais_grid.filter((a) => a.brinco.trim());
+    if (linhas.length !== qtd) {
+      return {
+        etapa,
+        mensagem: `Você informou ${qtd} cabeças na Etapa 2, mas identificou ${linhas.length} na grid. Complete todas as linhas (ou use "Lote Fechado").`,
+      };
+    }
+    const brincos = linhas.map((a) => a.brinco.trim());
+    const dup = brincos.filter((b, i) => brincos.indexOf(b) !== i);
+    if (dup.length > 0) {
+      return {
+        etapa,
+        mensagem: `Brincos repetidos na grid: ${Array.from(new Set(dup)).slice(0, 5).join(', ')}.`,
+      };
+    }
+    const rfids = linhas.map((a) => a.rfid.trim()).filter(Boolean);
+    const dupRfid = rfids.filter((b, i) => rfids.indexOf(b) !== i);
+    if (dupRfid.length > 0) {
+      return {
+        etapa,
+        mensagem: `RFIDs repetidos na grid: ${Array.from(new Set(dupRfid)).slice(0, 5).join(', ')}.`,
+      };
+    }
+    const semSexo = linhas.find((a) => a.sexo !== 'M' && a.sexo !== 'F');
+    if (semSexo) {
+      return { etapa, mensagem: `Informe o sexo (M ou F) do brinco ${semSexo.brinco.trim()}.` };
+    }
+    const pesoInvalido = linhas.find((a) => a.peso && !(parseFloat(a.peso) > 0));
+    if (pesoInvalido) {
+      return { etapa, mensagem: `Peso inválido para o brinco ${pesoInvalido.brinco.trim()}.` };
+    }
+    const pesoForaFaixa = linhas.find((a) => a.peso && !pesoNaFaixa(parseFloat(a.peso)));
+    if (pesoForaFaixa) {
+      return {
+        etapa,
+        mensagem: `Peso de ${pesoForaFaixa.peso} kg do brinco ${pesoForaFaixa.brinco.trim()} fora da faixa aceita (${PESO_MIN_KG} a ${PESO_MAX_KG} kg).`,
+      };
+    }
+  }
+  return null;
+};
+
+/**
+ * Compara a soma dos pesos individuais da grid com o peso total da balança.
+ * Devolve a diferença percentual (positiva = grid maior) ou null quando não dá para comparar
+ * (sem peso total, ou nem todas as linhas têm peso).
+ */
+export const divergenciaPesoGrid = (
+  linhas: { peso: string }[],
+  pesoTotalKg: unknown
+): { somaKg: number; diffPct: number } | null => {
+  const total = num(pesoTotalKg);
+  const comPeso = linhas.filter((l) => num(l.peso) > 0);
+  if (total <= 0 || linhas.length === 0 || comPeso.length !== linhas.length) {
+    return null;
+  }
+  const soma = round2(comPeso.reduce((acc, l) => acc + num(l.peso), 0));
+  return { somaKg: soma, diffPct: round2(((soma - total) / total) * 100) };
+};
+
+/**
+ * Edição de compra: com animais ou contas já gerados, alterar quantidade/valores/NF/fornecedor
+ * desacopla animais, contas a pagar e nota. Só observação, transporte, GTA e previsão podem mudar.
+ */
+export const edicaoBloqueiaFinanceiro = (vinculos: { animais: number; contas: number }): boolean =>
+  vinculos.animais > 0 || vinculos.contas > 0;

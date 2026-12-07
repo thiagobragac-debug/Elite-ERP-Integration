@@ -1,8 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { Info } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
+import { RENDIMENTO_CARCACA_PADRAO } from '../../constants/livestock';
+
+// Faixas aceitas (as mesmas que o resolvedor de parâmetros usa: fora delas o valor é descartado).
+const LIMITES = {
+  rendimentoCarcaca: { min: 40, max: 65, nome: 'Rendimento de carcaça' },
+  pesoBoiGordo: { min: 200, max: 1500, nome: 'Peso do boi gordo' },
+  idadeBoiGordo: { min: 6, max: 120, nome: 'Idade do boi gordo' },
+  pesoVaca: { min: 200, max: 1200, nome: 'Peso da vaca' },
+  idadeVaca: { min: 6, max: 120, nome: 'Idade da vaca' },
+} as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
   activeTab: string;
@@ -10,11 +21,12 @@ export const BovinoculturaSettingsTab: React.FC<{
   onSaveStatus: (saving: boolean, success: boolean) => void;
 }> = ({ triggerSave, onSaveStatus }) => {
   const { activeTenantId } = useTenant();
+  const queryClient = useQueryClient();
   const [loading, setLoading] = useState(true);
   const [fazendaId, setFazendaId] = useState<string | null>(null);
 
   const [formData, setFormData] = useState({
-    rendimentoCarcaca: 50,
+    rendimentoCarcaca: RENDIMENTO_CARCACA_PADRAO,
     pesoBoiGordo: 500,
     idadeBoiGordo: 36,
     pesoVaca: 450,
@@ -27,15 +39,18 @@ export const BovinoculturaSettingsTab: React.FC<{
     }
     setLoading(true);
     try {
-      // Pega a primeira fazenda do tenant para configurações globais da bovinocultura
+      // Primeira fazenda do tenant (ordem determinística: a MESMA que useParametrosPecuaria lê;
+      // sem ORDER BY o .limit(1) podia pegar outra fazenda e salvar onde ninguém lê).
       const { data, error } = await supabase
         .from('fazendas')
         .select('id, configuracoes')
         .eq('tenant_id', activeTenantId)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
         .limit(1)
-        .single();
+        .maybeSingle();
 
-      if (error && error.code !== 'PGRST116') {
+      if (error) {
         throw error;
       }
 
@@ -43,15 +58,16 @@ export const BovinoculturaSettingsTab: React.FC<{
         setFazendaId(data.id);
         const configBovinocultura = data.configuracoes?.pecuaria || {};
         setFormData({
-          rendimentoCarcaca: configBovinocultura.rendimentoCarcaca || 50,
-          pesoBoiGordo: configBovinocultura.pesoBoiGordo || 500,
-          idadeBoiGordo: configBovinocultura.idadeBoiGordo || 36,
-          pesoVaca: configBovinocultura.pesoVaca || 450,
-          idadeVaca: configBovinocultura.idadeVaca || 36,
+          rendimentoCarcaca: configBovinocultura.rendimentoCarcaca ?? RENDIMENTO_CARCACA_PADRAO,
+          pesoBoiGordo: configBovinocultura.pesoBoiGordo ?? 500,
+          idadeBoiGordo: configBovinocultura.idadeBoiGordo ?? 36,
+          pesoVaca: configBovinocultura.pesoVaca ?? 450,
+          idadeVaca: configBovinocultura.idadeVaca ?? 36,
         });
       }
     } catch (error) {
       console.error('Erro ao buscar configurações:', error);
+      toast.error('Não foi possível carregar os parâmetros. Os valores exibidos são os padrões.');
     } finally {
       setLoading(false);
     }
@@ -62,20 +78,35 @@ export const BovinoculturaSettingsTab: React.FC<{
       toast.error('Nenhuma fazenda encontrada para este tenant.');
       return;
     }
+    for (const [chave, lim] of Object.entries(LIMITES)) {
+      const v = (formData as Record<string, number>)[chave];
+      if (!Number.isFinite(v) || v < lim.min || v > lim.max) {
+        toast.error(`${lim.nome}: informe um valor entre ${lim.min} e ${lim.max}.`);
+        return;
+      }
+    }
     onSaveStatus(true, false);
 
     try {
-      // Buscar configuracoes atuais
-      const { data: currentData } = await supabase
+      // Lê as configurações ATUAIS e mescla (não substitui): quebra de embarque, faixas de
+      // conversão alimentar e gestação por raça ficam em configuracoes.pecuaria e eram apagadas
+      // a cada salvamento desta tela.
+      const { data: currentData, error: readError } = await supabase
         .from('fazendas')
         .select('configuracoes')
         .eq('tenant_id', activeTenantId)
         .eq('id', fazendaId)
         .single();
+      if (readError) {
+        throw readError;
+      }
 
       const newConfig = {
         ...(currentData?.configuracoes || {}),
-        pecuaria: formData,
+        pecuaria: {
+          ...((currentData?.configuracoes as any)?.pecuaria || {}),
+          ...formData,
+        },
       };
 
       const { error } = await supabase
@@ -88,6 +119,7 @@ export const BovinoculturaSettingsTab: React.FC<{
         throw error;
       }
 
+      queryClient.invalidateQueries({ queryKey: ['parametros_pecuaria'] });
       toast.success('Parâmetros zootécnicos atualizados com sucesso!');
       onSaveStatus(false, true);
       setTimeout(() => onSaveStatus(false, false), 3000);
@@ -124,25 +156,23 @@ export const BovinoculturaSettingsTab: React.FC<{
       style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '24px' }}
     >
       <div
-        className="tauze-alert warning"
         style={{
           display: 'flex',
           gap: '12px',
-          padding: '16px',
-          background: 'rgba(245, 158, 11, 0.1)',
-          border: '1px solid rgba(245, 158, 11, 0.3)',
+          padding: '14px 16px',
+          background: 'hsl(var(--bg-card))',
+          border: '1px solid hsl(var(--border))',
           borderRadius: '8px',
-          color: '#f59e0b',
+          color: 'hsl(var(--text-muted))',
         }}
       >
-        <AlertCircle size={20} style={{ flexShrink: 0 }} />
-        <div>
-          <h4 style={{ margin: '0 0 4px 0', fontSize: '14px', fontWeight: 600 }}>Impacto Global</h4>
-          <p style={{ margin: 0, fontSize: '13px', opacity: 0.9 }}>
-            Alterar estes parâmetros afetará o cálculo de custo de arroba produzida e a
-            classificação automática de todos os animais ativos.
-          </p>
-        </div>
+        <Info size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+        <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5 }}>
+          O rendimento de carcaça vale para os <strong>novos</strong> cálculos de arrobas produzidas
+          (check-out do confinamento e simulações); ciclos já encerrados mantêm os valores gravados.
+          Os limites de peso e idade abaixo ficam guardados na fazenda, mas a classificação
+          automática de categoria ainda usa os limites padrão do sistema.
+        </p>
       </div>
 
       <div
@@ -180,8 +210,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               onChange={(e) =>
                 setFormData({ ...formData, rendimentoCarcaca: Number(e.target.value) })
               }
-              min={30}
-              max={70}
+              min={LIMITES.rendimentoCarcaca.min}
+              max={LIMITES.rendimentoCarcaca.max}
               step={0.1}
             />
             <span
@@ -192,7 +222,7 @@ export const BovinoculturaSettingsTab: React.FC<{
                 display: 'block',
               }}
             >
-              Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão sugerido: 50%)
+              Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa aceita: 40 a 65%)
             </span>
           </div>
         </div>

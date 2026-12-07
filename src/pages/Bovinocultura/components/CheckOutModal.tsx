@@ -20,11 +20,16 @@ import { DateInput } from '../../../components/Form/DateInput';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { daysBetween, parseLocalDate } from '../../../utils/zootecnia';
 import { getTodayStr } from '../../../utils/date';
-import { useConfirm } from '../../../contexts/ConfirmContext';
+import toast from 'react-hot-toast';
 
 // Limites biológicos de saída do confinamento (bloqueantes).
 const PESO_MAX_KG = 1500;
 const GMD_MAX_KG_DIA = 5;
+
+// Cabeças reais: animais vivos do lote (o relatório calcula); sem animal cadastrado no lote,
+// a capacidade informada no check-in é só estimativa.
+const cabecasDe = (pen: any): number =>
+  Number(pen?.animais_base ?? pen?.capacidade_animais ?? 0) || 0;
 
 interface CheckOutModalProps {
   isOpen: boolean;
@@ -47,7 +52,6 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   activeFarm,
   onVerificarCarencia,
 }) => {
-  const { confirm } = useConfirm();
   const navigate = useNavigate();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const [selectedPenId, setSelectedPenId] = useState('');
@@ -59,6 +63,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
   const [step, setStep] = useState(1);
   // Lote do curral encerrado (o curral sai da lista ativa após o check-out).
   const [loteEncerradoId, setLoteEncerradoId] = useState<string | null>(null);
+  // Abate com animal em carência: bloqueia o encerramento (o servidor também bloqueia).
+  const [bloqueioCarencia, setBloqueioCarencia] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -72,10 +78,12 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
       }
       setFinalWeight('');
       setGta('');
+      setBloqueioCarencia(null);
     }
   }, [isOpen, activePens]);
 
   const selectedPen = activePens.find((p) => p.id === selectedPenId);
+  const cabecasEstimadas = !!selectedPen?.animais_estimados;
   // Dia local (new Date('YYYY-MM-DD') é UTC e deslocava o DOF em 1 dia).
   const getDOF = (pen: any) => Math.max(0, daysBetween(pen.data_inicio, getTodayStr()) ?? 0);
 
@@ -91,21 +99,23 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
     setLoading(true);
     try {
       setLoteEncerradoId(selectedPen?.lote_id ?? null);
+      setBloqueioCarencia(null);
       if (destination === 'ABATE' && selectedPen?.lote_id && onVerificarCarencia) {
-        const c = await onVerificarCarencia(selectedPen.lote_id, checkOutDate);
+        let c: { bloqueados: number; liberacao: string | null };
+        try {
+          c = await onVerificarCarencia(selectedPen.lote_id, checkOutDate);
+        } catch (e: any) {
+          // Sem conseguir checar a carência não dá para liberar o abate "por omissão".
+          toast.error(`Não foi possível verificar a carência de abate: ${e?.message || 'erro'}`);
+          return;
+        }
         if (c.bloqueados > 0) {
-          const ok = await confirm({
-            title: 'Animais em carência de abate',
-            description: `${c.bloqueados} animal(is) do lote ainda estão em carência de abate${
+          setBloqueioCarencia(
+            `${c.bloqueados} animal(is) do lote estão em carência de abate${
               c.liberacao ? ` (liberação em ${c.liberacao.split('-').reverse().join('/')})` : ''
-            }. Encerrar mesmo assim? O romaneio vai bloquear o embarque desses animais.`,
-            confirmText: 'Encerrar mesmo assim',
-            cancelText: 'Voltar',
-            variant: 'danger',
-          });
-          if (!ok) {
-            return;
-          }
+            }. Aguarde a liberação ou escolha outro destino.`
+          );
+          return;
         }
       }
       await onCheckOut({
@@ -133,9 +143,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
             : selectedPen.cpd > 0
               ? selectedPen.cpd *
                 (fechamentoStats?.dofReal || 0) *
-                (Number(selectedPen.lotes?.animais?.[0]?.count) > 0
-                  ? Number(selectedPen.lotes?.animais?.[0]?.count)
-                  : selectedPen.capacidade_animais || 0)
+                cabecasDe(selectedPen)
               : null,
         gta: gta || null,
       });
@@ -162,7 +170,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
     const pesoSaida = parseFloat(finalWeight) || 0;
     const gmdRealizado = pesoSaida > 0 && !semPesoEntrada ? (pesoSaida - pesoEntrada) / dofReal : 0;
 
-    const cabecas = selectedPen.capacidade_animais || 0;
+    const cabecas = cabecasDe(selectedPen);
     const pesoGanhoTotal = (pesoSaida - pesoEntrada) * cabecas;
 
     // Parâmetro configurável (antes lia activeFarm.rendimento_carcaca, campo
@@ -215,7 +223,11 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
 
   const stats = selectedPen
     ? [
-        { Icon: Beef, label: 'Cabeças', value: `${selectedPen.capacidade_animais ?? '—'}` },
+        {
+          Icon: Beef,
+          label: 'Cabeças',
+          value: `${cabecasDe(selectedPen) || '—'}${cabecasEstimadas ? ' (estimado)' : ''}`,
+        },
         { Icon: Clock, label: 'DOF', value: `${getDOF(selectedPen)} dias` },
         {
           Icon: Scale,
@@ -383,7 +395,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                                 borderRadius: 5,
                               }}
                             >
-                              <Beef size={9} /> {pen.capacidade_animais} cab.
+                              <Beef size={9} /> {cabecasDe(pen)} cab.
                             </span>
                             <span
                               style={{
@@ -577,7 +589,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     type="date"
                     className="tauze-input"
                     value={checkOutDate}
-                    onChange={(e) => setCheckOutDate(e.target.value)}
+                    onChange={(e) => {
+                      setCheckOutDate(e.target.value);
+                      setBloqueioCarencia(null);
+                    }}
                   />
                 </div>
                 <div className="tauze-field-group">
@@ -594,7 +609,10 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   <label className="tauze-label">Destino</label>
                   <SearchableSelect
                     value={destination}
-                    onChange={setDestination}
+                    onChange={(v: string) => {
+                      setDestination(v);
+                      setBloqueioCarencia(null);
+                    }}
                     options={[
                       { value: 'ABATE', label: 'Frigorífico (Abate)' },
                       { value: 'PASTO', label: 'Recria/Pasto' },
@@ -609,9 +627,29 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   {destination === 'PASTO'
                     ? 'Os animais saem do lote e voltam ao rebanho ativo (sem lote).'
                     : destination === 'ABATE'
-                      ? 'Os animais continuam no lote até o romaneio de embarque (que checa a carência).'
+                      ? 'Os animais continuam no lote até o romaneio de embarque. O abate é bloqueado se houver animal em carência.'
                       : 'Os animais não são alterados; atualize o status deles no módulo de animais.'}
                 </div>
+                {bloqueioCarencia && (
+                  <div
+                    role="alert"
+                    style={{
+                      gridColumn: 'span 2',
+                      display: 'flex',
+                      gap: 10,
+                      padding: '12px 14px',
+                      background: 'hsl(0 84% 60% / 0.08)',
+                      border: '1px solid hsl(0 84% 60% / 0.35)',
+                      borderRadius: 12,
+                      color: 'hsl(0 84% 55%)',
+                      fontSize: 12,
+                      fontWeight: 700,
+                    }}
+                  >
+                    <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+                    <span>{bloqueioCarencia}</span>
+                  </div>
+                )}
                 {needsGta && (
                   <div className="tauze-field-group">
                     <label className="tauze-label">

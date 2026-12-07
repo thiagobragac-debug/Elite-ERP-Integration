@@ -322,7 +322,7 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
                   ? 'Ganho moderado'
                   : lotGmdLevel === 'low'
                     ? 'Ganho baixo'
-                    : 'Sem GMD (são necessárias 2+ pesagens)'}
+                    : 'Sem GMD: registre a pesagem de entrada e pelo menos uma pesagem posterior'}
             </span>
           </div>
         </div>
@@ -739,6 +739,10 @@ const friendlyWeightError = (err: any): string => {
   if (err?.code === '23505' || /ux_pesagens_tenant_animal_data|duplicate key/i.test(msg)) {
     return 'Já existe uma pesagem deste animal nesta data.';
   }
+  // Mensagens do gatilho de datas (já escritas em português): futuro / anterior à entrada.
+  if (/Data da pesagem/i.test(msg)) {
+    return msg;
+  }
   if (/chk_peso|chk_data_pesagem|check constraint/i.test(msg)) {
     return 'O banco recusou o registro: peso fora da faixa permitida ou data no futuro.';
   }
@@ -940,6 +944,69 @@ export const WeightManagement: React.FC = () => {
   } = useReportData('pesagens', { page, pageSize, filters: reportFilters });
   const weighings = (rawWeighings || []) as unknown as WeightRecord[];
 
+  // Sem nenhuma pesagem, "Peso médio por animal" não pode dizer "N animais pesados": o
+  // servidor conta animais com peso_atual > 0 (que pode vir só do peso de cadastro).
+  const statsExibidos = React.useMemo(() => {
+    if (!stats || stats.length === 0) {
+      return stats;
+    }
+    const semPesagens = String((stats[0] as any)?.value ?? '') === '---';
+    if (!semPesagens) {
+      return stats;
+    }
+    return stats.map((s: any) =>
+      s?.label === 'Peso Médio por Animal' || s?.label === 'Peso Total Rebanho'
+        ? { ...s, value: '---', change: 'Sem pesagens registradas', subtitle: 'Registre a primeira pesagem' }
+        : s
+    );
+  }, [stats]);
+
+  /** Entrada do animal na fazenda (compra ou cadastro) — mesma regra do gatilho do servidor. */
+  const buscarEntradaAnimal = async (animalId: string, ignorarPesagemId?: string): Promise<string | null> => {
+    const { data: a } = await supabase
+      .from('animais')
+      .select('created_at, lote_compra_id')
+      .eq('id', animalId)
+      .eq('tenant_id', activeTenantId)
+      .maybeSingle();
+    if (!a) {
+      return null;
+    }
+    let entrada: string | null = a.created_at
+      ? new Date(new Date(a.created_at).getTime() - new Date().getTimezoneOffset() * 60000)
+          .toISOString()
+          .split('T')[0]
+      : null;
+    if (a.lote_compra_id) {
+      const { data: lc } = await supabase
+        .from('lotes_compra')
+        .select('data_compra')
+        .eq('id', a.lote_compra_id)
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
+      if (lc?.data_compra) {
+        entrada = String(lc.data_compra).split('T')[0];
+      }
+    }
+    let q = supabase
+      .from('pesagens')
+      .select('data_pesagem')
+      .eq('tenant_id', activeTenantId)
+      .eq('animal_id', animalId)
+      .is('deleted_at', null)
+      .order('data_pesagem', { ascending: true })
+      .limit(1);
+    if (ignorarPesagemId) {
+      q = q.neq('id', ignorarPesagemId);
+    }
+    const { data: primeira } = await q;
+    const primeiraData = primeira?.[0]?.data_pesagem ? String(primeira[0].data_pesagem).split('T')[0] : null;
+    if (primeiraData && (!entrada || primeiraData < entrada)) {
+      entrada = primeiraData;
+    }
+    return entrada;
+  };
+
   const handleOpenHistory = (weighing: any) => {
     const animalId = weighing.animal_id;
     const brinco = weighing.animais?.brinco || 'N/A';
@@ -1032,6 +1099,25 @@ export const WeightManagement: React.FC = () => {
       payload.ecc = Number(formData.ecc);
     } else if (editId && selectedWeight?.ecc != null) {
       payload.ecc = null;
+    }
+
+    // Mesmas regras do servidor (gatilho de pesagens): sem data futura e sem data anterior
+    // à entrada do animal. Falhar aqui devolve a mensagem clara ao formulário.
+    const dia = String(formData.data_pesagem || '');
+    const hojeIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
+      .toISOString()
+      .split('T')[0];
+    if (dia && dia > hojeIso) {
+      toast.error('❌ Data da pesagem no futuro. Informe hoje ou uma data passada.');
+      throw new Error('Data da pesagem no futuro.');
+    }
+    if (dia && formData.animal_id) {
+      const entrada = await buscarEntradaAnimal(formData.animal_id, editId);
+      if (entrada && dia < entrada) {
+        const msgData = `Data da pesagem (${parseLocalDate(dia)?.toLocaleDateString('pt-BR') ?? dia}) é anterior à entrada do animal na fazenda (${parseLocalDate(entrada)?.toLocaleDateString('pt-BR') ?? entrada}).`;
+        toast.error(`❌ ${msgData}`);
+        throw new Error(msgData);
+      }
     }
 
     if (editId) {
@@ -1210,7 +1296,7 @@ export const WeightManagement: React.FC = () => {
             title={
               hasGmd
                 ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${Number(item.peso_anterior).toFixed(1)} kg)`
-                : 'Sem pesagem anterior em dia diferente — o GMD precisa de pelo menos 2 pesagens'
+                : 'Sem pesagem anterior em dia diferente — o GMD precisa de pelo menos 2 pesagens. Registre a pesagem de entrada do animal.'
             }
           >
             <TrendingUp size={14} color={color} />
@@ -1332,7 +1418,7 @@ export const WeightManagement: React.FC = () => {
           ? Array(4)
               .fill(0)
               .map((_, i) => <KPISkeleton key={i} />)
-          : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
+          : statsExibidos?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
 
       <div className="tauze-controls-row">

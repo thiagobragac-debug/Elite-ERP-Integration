@@ -26,7 +26,39 @@ export interface ConsumptionItem {
   valor_unitario?: number;
   lote?: string;
   data_validade?: string;
+
+  // Sanidade coletiva: a `quantidade` é a dose de UM animal ('ANIMAL', padrão) ou a
+  // dose por 100 kg de peso vivo ('PV100'). O servidor multiplica pelo nº de animais
+  // (ou pelo peso de cada um) ao dar baixa no estoque.
+  dose_modo?: 'ANIMAL' | 'PV100';
 }
+
+/** Alvo (animal único ou lote) usado para projetar o consumo TOTAL na tela. */
+export interface ConsumptionTarget {
+  count: number;
+  totalWeightKg: number;
+  /** animais do alvo sem peso atual registrado (dose por peso não os cobre bem) */
+  semPeso?: number;
+  label?: string;
+}
+
+/** Quantidade total (na unidade do produto) e custo total estimados para o alvo. */
+export const calcConsumoTotal = (
+  item: Pick<ConsumptionItem, 'quantidade' | 'custo_medio' | 'dose_modo'>,
+  target?: ConsumptionTarget | null
+): { totalQty: number; custoTotal: number } => {
+  const q = Number(item.quantidade) || 0;
+  const custo = Number(item.custo_medio) || 0;
+  if (!target || target.count <= 0) {
+    return { totalQty: q, custoTotal: q * custo };
+  }
+  const totalQty =
+    item.dose_modo === 'PV100' ? (q * (Number(target.totalWeightKg) || 0)) / 100 : q * target.count;
+  return { totalQty, custoTotal: totalQty * custo };
+};
+
+const fmtQtd = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
+const fmtBRL = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 interface ConsumptionCartProps {
   items: ConsumptionItem[];
@@ -40,6 +72,13 @@ interface ConsumptionCartProps {
   mode?: 'consumption' | 'formulation' | 'movement';
   isEntry?: boolean; // For movement mode: is it an IN operation?
   hideDeposit?: boolean;
+  /**
+   * Quando informado (sanidade coletiva), a coluna vira "Dose por animal" e cada linha
+   * mostra "× N animais = TOTAL", o custo total e o saldo do depósito antes/depois.
+   */
+  targetAnimals?: ConsumptionTarget | null;
+  /** Permite o modo "dose por 100 kg PV" (só com targetAnimals). */
+  allowWeightDose?: boolean;
 }
 
 // Id temporário gerado fora do render para manter a pureza
@@ -55,12 +94,58 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   mode = 'consumption',
   isEntry = false,
   hideDeposit = false,
+  targetAnimals = null,
+  allowWeightDose = false,
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
   const [products, setProducts] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  // Saldo por "depósito|produto" (na unidade do produto) — só com alvo coletivo.
+  const [saldos, setSaldos] = useState<Record<string, number>>({});
+  const comAlvo = !!targetAnimals && targetAnimals.count > 0;
+
+  // Consulta o saldo de cada depósito/produto escolhido (mesma fórmula do trigger de
+  // estoque negativo). Falha silenciosa: sem saldo a linha só não mostra o "antes/depois".
+  const chaveSaldo = items
+    .filter((i) => i.produto_id && i.deposito_id)
+    .map((i) => `${i.deposito_id}|${i.produto_id}`)
+    .sort()
+    .join(',');
+  useEffect(() => {
+    if (!comAlvo || !activeTenantId || !chaveSaldo) {
+      return;
+    }
+    let cancelado = false;
+    const porDeposito: Record<string, string[]> = {};
+    chaveSaldo.split(',').forEach((k) => {
+      const [dep, prod] = k.split('|');
+      (porDeposito[dep] ||= []).push(prod);
+    });
+    (async () => {
+      const novo: Record<string, number> = {};
+      for (const [dep, prods] of Object.entries(porDeposito)) {
+        // eslint-disable-next-line no-await-in-loop
+        const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
+          p_tenant_id: activeTenantId,
+          p_deposito_id: dep,
+          p_produto_ids: Array.from(new Set(prods)),
+        });
+        if (!error && Array.isArray(data)) {
+          data.forEach((r: any) => {
+            novo[`${dep}|${r.produto_id}`] = Number(r.saldo) || 0;
+          });
+        }
+      }
+      if (!cancelado) {
+        setSaldos((prev) => ({ ...prev, ...novo }));
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [comAlvo, activeTenantId, chaveSaldo]);
 
   // A lista de depósitos chega DEPOIS da linha inicial do carrinho: a linha ficava com o
   // depósito vazio ("Selec...") e a tela não mostrava de onde sairia a baixa. Assim que a
@@ -240,6 +325,16 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     onChange(newItems);
   };
 
+  // Nº de colunas da tabela (linha de resumo ocupa a largura toda).
+  const colCount =
+    1 +
+    (!hideDeposit && (mode === 'consumption' || mode === 'movement') ? 1 : 0) +
+    1 +
+    (showHealthFields ? 2 : 0) +
+    (mode === 'movement' ? (isEntry ? 3 : 2) : 0) +
+    (mode !== 'movement' ? 1 : 0) +
+    1;
+
   return (
     <div
       style={{
@@ -378,10 +473,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   color: 'hsl(var(--text-muted))',
                   textTransform: 'uppercase',
                   borderBottom: '1px solid hsl(var(--border))',
-                  width: mode === 'formulation' ? '70px' : '80px',
+                  width: mode === 'formulation' ? '70px' : comAlvo ? '110px' : '80px',
                 }}
+                title={comAlvo ? 'Quantidade aplicada em CADA animal (o total é calculado abaixo)' : undefined}
               >
-                Qtd
+                {comAlvo ? 'Dose por animal' : 'Qtd'}
               </th>
 
               {showHealthFields && (
@@ -487,7 +583,8 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           </thead>
           <tbody>
             {items.map((item) => (
-              <tr key={item.id}>
+              <React.Fragment key={item.id}>
+              <tr>
                 <td
                   style={{ padding: '8px 8px', borderBottom: '1px solid hsl(var(--border) / 0.5)' }}
                 >
@@ -527,7 +624,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       step="0.01"
                       className="tauze-input"
                       style={{
-                        padding: '0 8px',
+                        padding: comAlvo ? '0 54px 0 8px' : '0 8px',
                         height: '36px',
                         textAlign: 'left',
                         width: '100%',
@@ -547,7 +644,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         pointerEvents: 'none',
                       }}
                     >
-                      {item.unidade}
+                      {comAlvo && item.dose_modo === 'PV100' ? `${item.unidade}/100kg` : item.unidade}
                     </span>
                   </div>
                   {!isEntry && mode === 'movement' && item.produto_id && (
@@ -769,6 +866,109 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   </button>
                 </td>
               </tr>
+              {comAlvo && targetAnimals && item.produto_id && (() => {
+                const { totalQty, custoTotal } = calcConsumoTotal(item, targetAnimals);
+                const saldo = saldos[`${item.deposito_id}|${item.produto_id}`];
+                const temSaldo = typeof saldo === 'number';
+                // Mesmo produto+depósito em outras linhas também sai do mesmo saldo.
+                const outrasLinhas = items
+                  .filter(
+                    (o) =>
+                      o.id !== item.id &&
+                      o.produto_id === item.produto_id &&
+                      o.deposito_id === item.deposito_id
+                  )
+                  .reduce((a, o) => a + calcConsumoTotal(o, targetAnimals).totalQty, 0);
+                const saidaTotal = totalQty + outrasLinhas;
+                const excede = temSaldo && saidaTotal > (saldo as number) + 1e-9;
+                const modoPV = item.dose_modo === 'PV100';
+                const nAnimais = targetAnimals.count;
+                return (
+                  <tr>
+                    <td
+                      colSpan={colCount}
+                      style={{
+                        padding: '0 8px 10px',
+                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexWrap: 'wrap',
+                          alignItems: 'center',
+                          gap: '8px 14px',
+                          fontSize: '11px',
+                          color: 'hsl(var(--text-muted))',
+                        }}
+                      >
+                        {allowWeightDose && (
+                          <div style={{ display: 'inline-flex', gap: '4px' }}>
+                            {(['ANIMAL', 'PV100'] as const).map((m) => {
+                              const ativo = (item.dose_modo || 'ANIMAL') === m;
+                              return (
+                                <button
+                                  key={m}
+                                  type="button"
+                                  onClick={() => handleUpdateItem(item.id, { dose_modo: m })}
+                                  style={{
+                                    border: '1px solid hsl(var(--border))',
+                                    background: ativo ? 'hsl(var(--brand))' : 'transparent',
+                                    color: ativo ? '#fff' : 'hsl(var(--text-muted))',
+                                    borderRadius: '8px',
+                                    padding: '3px 9px',
+                                    fontSize: '10px',
+                                    fontWeight: 800,
+                                    cursor: 'pointer',
+                                  }}
+                                >
+                                  {m === 'ANIMAL' ? 'Dose por animal' : 'Dose por 100 kg PV'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                        <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
+                          {modoPV
+                            ? `${fmtQtd(Number(item.quantidade) || 0)} ${item.unidade}/100 kg × ${fmtQtd(targetAnimals.totalWeightKg)} kg (${nAnimais} ${nAnimais === 1 ? 'animal' : 'animais'}) = ${fmtQtd(totalQty)} ${item.unidade}`
+                            : `${fmtQtd(Number(item.quantidade) || 0)} ${item.unidade} × ${nAnimais} ${nAnimais === 1 ? 'animal' : 'animais'} = ${fmtQtd(totalQty)} ${item.unidade}`}
+                        </span>
+                        <span>
+                          Custo total:{' '}
+                          <strong style={{ color: 'hsl(var(--brand))' }}>{fmtBRL(custoTotal)}</strong>
+                        </span>
+                        {temSaldo && (
+                          <span style={{ color: excede ? '#dc2626' : undefined, fontWeight: excede ? 800 : 600 }}>
+                            Saldo do depósito: {fmtQtd(saldo as number)} {item.unidade} →{' '}
+                            {fmtQtd((saldo as number) - saidaTotal)} {item.unidade}
+                          </span>
+                        )}
+                        {excede && (
+                          <span
+                            role="alert"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                              color: '#dc2626',
+                              fontWeight: 800,
+                            }}
+                          >
+                            <AlertTriangle size={12} /> O total excede o saldo do depósito.
+                          </span>
+                        )}
+                        {modoPV && (targetAnimals.semPeso || 0) > 0 && (
+                          <span style={{ color: '#b45309', fontWeight: 700 }}>
+                            {targetAnimals.semPeso} animal(is) sem peso registrado: o servidor
+                            recusa dose por peso nesses casos.
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })()}
+              </React.Fragment>
             ))}
           </tbody>
         </table>
@@ -897,12 +1097,18 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                 textTransform: 'uppercase',
               }}
             >
-              Custo Total Estimado
+              {comAlvo && targetAnimals
+                ? `Custo Total Estimado (${targetAnimals.count} ${targetAnimals.count === 1 ? 'animal' : 'animais'})`
+                : 'Custo Total Estimado'}
             </div>
             <div style={{ fontSize: '16px', fontWeight: 900, color: 'hsl(var(--brand))' }}>
-              {items
-                .reduce((acc, curr) => acc + (curr.custo_medio || 0) * (curr.quantidade || 0), 0)
-                .toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              {fmtBRL(
+                items.reduce(
+                  (acc, curr) =>
+                    acc + calcConsumoTotal(curr, comAlvo ? targetAnimals : null).custoTotal,
+                  0
+                )
+              )}
             </div>
           </div>
         </div>

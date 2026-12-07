@@ -627,13 +627,13 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
       withTimeout(
         supabase
           .from('contas_pagar')
-          .select('valor_total, status, data_vencimento')
+          .select('valor_total, status, data_vencimento, data_pagamento')
           .match(scope) as unknown as Promise<any>
       ),
       withTimeout(
         supabase
           .from('contas_receber')
-          .select('valor_total, status, data_vencimento')
+          .select('valor_total, status, data_vencimento, data_recebimento')
           .match(scope) as unknown as Promise<any>
       ),
     ]);
@@ -667,12 +667,25 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           ? 9.9
           : 0;
 
-    // Runway: meses de autonomia baseado no burn rate mensal aproximado (A Pagar / 3 meses)
-    const monthlyBurnEstimate = totalPayable > 0 ? totalPayable / 3 : 0;
-    const runway = monthlyBurnEstimate > 0 ? (totalBalance / monthlyBurnEstimate).toFixed(1) : null;
+    // Valores REALIZADOS nos últimos 90 dias (data de pagamento/recebimento efetiva).
+    const limite90 = new Date();
+    limite90.setDate(limite90.getDate() - 90);
+    const desde90 = limite90.toISOString().split('T')[0];
+    const pagos90 = payables
+      .filter((p: any) => p.status === 'PAGO' && (p.data_pagamento || '') >= desde90)
+      .reduce((acc: number, p: any) => acc + Number(p.valor_total || 0), 0);
+    const recebidos90 = receivables
+      .filter((r: any) => r.status === 'PAGO' && (r.data_recebimento || '') >= desde90)
+      .reduce((acc: number, r: any) => acc + Number(r.valor_total || 0), 0);
 
-    // EBITDA estimado = 22% das receitas brutas a receber (margem operacional típica agro)
-    const ebitdaEstimado = totalReceivable > 0 ? totalReceivable * 0.22 : 0;
+    // Runway: saldo ÷ média mensal do que realmente foi pago nos últimos 90 dias.
+    const monthlyBurn = pagos90 / 3;
+    const runway = monthlyBurn > 0 ? (totalBalance / monthlyBurn).toFixed(1) : null;
+
+    // Resultado de caixa (regime de caixa) dos últimos 90 dias — substitui o antigo
+    // "EBITDA = 22% do A/R", que era uma margem fixa inventada, não um número da fazenda.
+    const resultadoCaixa90 = recebidos90 - pagos90;
+    const temMovimento90 = pagos90 > 0 || recebidos90 > 0;
 
     const hasData = totalBalance > 0 || totalPayable > 0 || totalReceivable > 0;
 
@@ -734,24 +747,30 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
         },
         {
           id: 'ebitda',
-          label: 'EBITDA Estimado (22% A/R)',
-          subtitle: 'Estimativa sobre A/R atual',
+          label: 'Resultado de Caixa (90 dias)',
+          subtitle: 'Recebido − pago nos últimos 90 dias',
           sparkline: spReceive,
-          value: ebitdaEstimado > 0 ? fmt(ebitdaEstimado) : '---',
-          change: ebitdaEstimado > 0 ? 'Margem op. estimada 22%' : 'Sem dados',
-          trend: 'neutral' as const,
+          value: temMovimento90 ? fmt(resultadoCaixa90) : '---',
+          change: temMovimento90
+            ? `Recebido ${fmt(recebidos90)} · Pago ${fmt(pagos90)}`
+            : 'Sem movimento realizado',
+          trend: temMovimento90
+            ? resultadoCaixa90 >= 0
+              ? ('up' as const)
+              : ('down' as const)
+            : ('neutral' as const),
           color: '#3b82f6',
           progress:
-            ebitdaEstimado > 0 ? Math.min(100, (ebitdaEstimado / (totalReceivable || 1)) * 100) : 0,
-          periodLabel: 'Estimativa s/ A/R',
+            recebidos90 > 0 ? Math.max(0, Math.min(100, (resultadoCaixa90 / recebidos90) * 100)) : 0,
+          periodLabel: 'Regime de caixa',
         },
         {
           id: 'runway',
           label: 'Runway (Fôlego)',
-          subtitle: 'Baseado no burn rate médio',
+          subtitle: 'Saldo ÷ média mensal paga (90 dias)',
           sparkline: spPay,
           value: runway ? `${runway} meses` : '---',
-          change: runway ? (Number(runway) > 6 ? 'Estável' : 'Atenção') : 'Sem dados',
+          change: runway ? (Number(runway) > 6 ? 'Estável' : 'Atenção') : 'Sem pagamentos no período',
           trend: runway && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
           progress: runway ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,

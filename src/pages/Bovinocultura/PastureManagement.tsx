@@ -48,7 +48,6 @@ import {
   normalizePastureStatus,
   PASTURE_STATUS,
   PASTURE_STATUS_LABEL,
-  ANIMAL_STATUS_ATIVO,
   CARENCIA_ATENCAO_DIAS,
   CAPACIDADE_UA_HA_PADRAO,
   capacidadeTotalUA,
@@ -57,6 +56,7 @@ import {
   PRESSAO_LIMITE_PCT,
 } from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
+import { parseLocalDate } from '../../utils/zootecnia';
 
 const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
 const PASTURES_PAGE_SIZE = 12;
@@ -400,8 +400,11 @@ const PastureManagement: React.FC = () => {
     const { count } = await supabase
       .from('animais')
       .select('*', { count: 'exact', head: true })
+      .eq('tenant_id', activeTenantId)
       .eq('pasto_id', id)
-      .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
+      // QUARENTENA também ocupa o pasto; animais excluídos (soft-delete) não contam.
+      .in('status', ['ATIVO', 'QUARENTENA'])
+      .is('deleted_at', null);
 
     if (count && count > 0) {
       toast.error(
@@ -431,15 +434,29 @@ const PastureManagement: React.FC = () => {
   const savePastureMutation = useMutation({
     mutationFn: async (payload: any) => {
       if (selectedPasture) {
+        // Edição: NÃO regrava espécie/aptidão (o cadastro original manda) e nunca
+        // zera a fazenda — no modo global o formulário pode vir sem fazenda.
+        const { fazenda_id, ...resto } = payload;
+        const updatePayload: Record<string, unknown> = { ...resto };
+        const fazendaFinal = fazenda_id || selectedPasture.fazenda_id;
+        if (fazendaFinal) {
+          updatePayload.fazenda_id = fazendaFinal;
+        }
         const { error } = await supabase
           .from('pastos')
-          .update(payload)
-          .eq('id', selectedPasture.id);
+          .update(updatePayload)
+          .eq('id', selectedPasture.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
       } else {
-        const { error } = await supabase.from('pastos').insert([payload]);
+        if (!payload.fazenda_id) {
+          throw new Error('Selecione a fazenda do pasto.');
+        }
+        const { error } = await supabase
+          .from('pastos')
+          .insert([{ ...payload, especie_id: 'bovino', aptidao_id: 'corte' }]);
         if (error) {
           throw error;
         }
@@ -487,10 +504,8 @@ const PastureManagement: React.FC = () => {
         ? parseFloat(data.custo_manutencao_ha_ano)
         : null,
       poligono: Array.isArray(data.poligono) && data.poligono.length >= 3 ? data.poligono : null,
-      fazenda_id: data.fazenda_id || activeFarmId,
+      fazenda_id: data.fazenda_id || selectedPasture?.fazenda_id || activeFarmId || null,
       tenant_id: activeTenantId,
-      especie_id: 'bovino',
-      aptidao_id: 'corte',
     };
 
     savePastureMutation.mutate(payload);
@@ -592,7 +607,8 @@ const PastureManagement: React.FC = () => {
     let matchesFertilization = true;
     if (filterValues.needsFertilization) {
       if (p.data_ultima_fertilizacao) {
-        const lastFert = new Date(p.data_ultima_fertilizacao);
+        // Data 'AAAA-MM-DD' em calendário LOCAL (new Date(string) é UTC e adianta/atrasa o dia).
+        const lastFert = parseLocalDate(p.data_ultima_fertilizacao) ?? new Date(p.data_ultima_fertilizacao);
         const diffDays = (new Date().getTime() - lastFert.getTime()) / (1000 * 60 * 60 * 24);
         matchesFertilization = diffDays > CARENCIA_ATENCAO_DIAS || p.needs_fertilization === true;
       } else {
@@ -637,7 +653,11 @@ const PastureManagement: React.FC = () => {
       let fertDias = '-';
       if (p.data_ultima_fertilizacao) {
         fertDias = String(
-          Math.floor((Date.now() - new Date(p.data_ultima_fertilizacao).getTime()) / 86400000)
+          Math.floor(
+            (Date.now() -
+              (parseLocalDate(p.data_ultima_fertilizacao) ?? new Date(p.data_ultima_fertilizacao)).getTime()) /
+              86400000
+          )
         );
       }
       return {
@@ -693,7 +713,8 @@ const PastureManagement: React.FC = () => {
         let fertDays = -1;
         if (item.data_ultima_fertilizacao) {
           fertDays = Math.floor(
-            (new Date().getTime() - new Date(item.data_ultima_fertilizacao).getTime()) /
+            (new Date().getTime() -
+              (parseLocalDate(item.data_ultima_fertilizacao) ?? new Date(item.data_ultima_fertilizacao)).getTime()) /
               (1000 * 3600 * 24)
           );
         }

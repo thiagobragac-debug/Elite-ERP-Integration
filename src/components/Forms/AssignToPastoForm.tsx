@@ -4,7 +4,7 @@ import { showValidationAlert } from '../../utils/validationAlert';
  * Formulário para associar animais sem pasto a uma área de manejo.
  *
  * Regras de negócio:
- * - Busca apenas animais com pasto_id IS NULL + status ATIVO (via ANIMAL_STATUS_ATIVO)
+ * - Busca apenas animais com pasto_id IS NULL, vivos (ATIVO/QUARENTENA) e não excluídos
  * - Capacidade em UA (Unidade Animal): peso_atual / 450
  * - BLOQUEIO total para pastos em status Reforma (renovation)
  * - AVISO + confirmação explícita para pastos em Descanso (resting)
@@ -48,9 +48,15 @@ import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../Form/DateInput';
 import { AssignConfirmModal } from './AssignConfirmModal';
+import { fetchAllRows } from '../../utils/supabasePaging';
+import {
+  STATUS_OCUPA_PASTO,
+  atualizarStatusPasto,
+  fetchLotacaoPorPasto,
+  registrarMovimentacoesPasto,
+} from './pastureOccupancy';
 import {
   MOTIVOS_REMANEJAMENTO,
-  ANIMAL_STATUS_ATIVO,
   PASTURE_STATUS,
   normalizePastureStatus,
   carenciaDoPasto,
@@ -550,23 +556,13 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       }
 
       const pastoIds = pastosData.map((p: any) => p.id);
-      const uaMap: Record<string, number> = {};
-      const cabMap: Record<string, number> = {};
-
-      if (pastoIds.length > 0) {
-        const { data: animalData } = await supabase
-          .from('animais')
-          .select('pasto_id, peso_atual')
-          .eq('tenant_id', activeTenantId)
-          .in('pasto_id', pastoIds)
-          .eq('tenant_id', activeTenantId)
-          .in('status', ANIMAL_STATUS_ATIVO as unknown as string[]);
-
-        (animalData || []).forEach((row: { pasto_id: string; peso_atual: number | null }) => {
-          uaMap[row.pasto_id] = (uaMap[row.pasto_id] || 0) + getUa(row.peso_atual);
-          cabMap[row.pasto_id] = (cabMap[row.pasto_id] || 0) + 1;
-        });
-      }
+      // ATIVO + QUARENTENA (ambos ocupam o pasto), sem excluídos e sem o corte de 1.000 linhas.
+      const lotacao =
+        pastoIds.length > 0
+          ? await fetchLotacaoPorPasto(activeTenantId as string, pastoIds)
+          : { ua: {}, cabecas: {} };
+      const uaMap: Record<string, number> = lotacao.ua;
+      const cabMap: Record<string, number> = lotacao.cabecas;
 
       setPastos(
         pastosData.map((p: any) => {
@@ -594,17 +590,22 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
   const fetchAnimals = async () => {
     setLoadingAnimals(true);
     try {
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('animais')
-          .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento')
-          .eq('tenant_id', activeTenantId)
-          .in('status', ANIMAL_STATUS_ATIVO as unknown as string[])
-          .is('pasto_id', null)
+      // Sem pasto, vivos (ATIVO/QUARENTENA) e NÃO excluídos; paginado (corte de 1.000 do PostgREST).
+      const data = await fetchAllRows<UnassignedAnimal>(
+        (from, to) =>
+          applyFarmFilter(
+            supabase
+              .from('animais')
+              .select('id, brinco, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id')
+              .eq('tenant_id', activeTenantId)
+              .in('status', STATUS_OCUPA_PASTO as unknown as string[])
+              .is('deleted_at', null)
+              .is('pasto_id', null)
+              .order('brinco', { ascending: true })
+              .order('id', { ascending: true })
+          ).range(from, to) as any
       );
-      if (!error && data) {
-        setAnimals(data as UnassignedAnimal[]);
-      }
+      setAnimals(data);
     } finally {
       setLoadingAnimals(false);
     }
@@ -773,7 +774,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
     if (destIsResting) {
       const ok = await confirm({
         title: 'Pasto em Descanso',
-        description: `O pasto "${selectedPasto?.nome}" está em período de descanso. Associar animais pode prejudicar a recuperação da pastagem. Confirma mesmo assim?`,
+        description: `O pasto "${selectedPasto?.nome}" está em período de descanso. Associar animais pode prejudicar a recuperação da pastagem. Se confirmar, o pasto passa para "Em Pastejo". Confirma mesmo assim?`,
         confirmText: 'Sim, associar mesmo assim',
         cancelText: 'Cancelar',
         variant: 'warning',
@@ -797,11 +798,44 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       const { error } = await supabase
         .from('animais')
         .update({ pasto_id: selectedPastoId, updated_at: new Date().toISOString() })
+        .eq('tenant_id', activeTenantId)
         .in('id', selectedIds)
         .is('pasto_id', null);
 
       if (error) {
         throw error;
+      }
+
+      // Histórico de movimentação (data de entrada no pasto). Não derruba a associação.
+      const historicoOk = await registrarMovimentacoesPasto(
+        activeTenantId,
+        activeFarmId || (selectedPasto as any)?.fazenda_id || null,
+        user?.id,
+        selectedIds.map((animalId) => ({
+          animal_id: animalId,
+          pasto_origem_id: null,
+          pasto_destino_id: selectedPastoId,
+          data_entrada: movDate,
+          data_saida: null,
+          motivo,
+        }))
+      );
+      if (!historicoOk) {
+        toast('Animais associados, mas o histórico de movimentação não foi gravado.', {
+          icon: '⚠️',
+        });
+      }
+
+      // Pasto em descanso que recebeu animais volta a "Em Pastejo".
+      if (destIsResting) {
+        const okStatus = await atualizarStatusPasto(
+          activeTenantId,
+          selectedPastoId,
+          PASTURE_STATUS.GRAZING
+        );
+        if (okStatus) {
+          toast(`O pasto "${selectedPasto?.nome}" passou para "Em Pastejo".`, { icon: '🌱' });
+        }
       }
 
       // Auditoria em lote

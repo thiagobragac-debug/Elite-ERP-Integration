@@ -1,5 +1,4 @@
-import { showValidationAlert } from '../../utils/validationAlert';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { z } from 'zod';
 import { useTenant } from '../../contexts/TenantContext';
@@ -319,6 +318,26 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     }
   };
 
+  // Erros de validação por campo (nome, area, capacidade_ua, tipo_capim).
+  const [rawFieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  // O erro some assim que o campo fica válido (derivado, sem efeito).
+  const fieldErrors = useMemo(() => {
+    const n = { ...rawFieldErrors };
+    if (n.nome && formData.nome.trim().length >= 2) {
+      delete n.nome;
+    }
+    if (n.area && Number(formData.area) >= 0.01) {
+      delete n.area;
+    }
+    if (n.capacidade_ua && Number(formData.capacidade_ua) >= 0.1) {
+      delete n.capacidade_ua;
+    }
+    if (n.tipo_capim && String(formData.tipo_capim ?? '').trim().length >= 2) {
+      delete n.tipo_capim;
+    }
+    return n;
+  }, [rawFieldErrors, formData.nome, formData.area, formData.capacidade_ua, formData.tipo_capim]);
+
   // ── Submit com validações P0 ─────────────────────────────────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -339,10 +358,33 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       });
     } catch (err) {
       if (err instanceof z.ZodError) {
-        showValidationAlert(err);
+        // Erro NO campo (e não um banner por cima do rodapé): marca, rola até o 1º inválido
+        // e foca. O toast curto fica no topo e não cobre o botão Salvar.
+        const erros: Record<string, string> = {};
+        err.issues.forEach((i) => {
+          const chave = String(i.path[0] ?? '');
+          if (chave && !erros[chave]) {
+            erros[chave] = i.message;
+          }
+        });
+        setFieldErrors(erros);
+        const ordem = ['nome', 'area', 'capacidade_ua', 'tipo_capim'];
+        const primeiro = ordem.find((k) => erros[k]);
+        if (primeiro) {
+          const el = document.getElementById(`pasture-field-${primeiro}`);
+          el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          (el?.querySelector('input,select,button') as HTMLElement | null)?.focus({
+            preventScroll: true,
+          });
+        }
+        toast.error(
+          `Corrija ${Object.keys(erros).length === 1 ? 'o campo destacado' : 'os campos destacados'} para salvar o pasto.`,
+          { id: 'pasture-validation', position: 'top-center', duration: 4000 }
+        );
         return;
       }
     }
+    setFieldErrors({});
 
     if (formData.coordenadas && !coordenadasValidas(formData.coordenadas)) {
       toast.error(
@@ -418,6 +460,25 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       submitLabel={initialData ? 'Salvar Alterações' : 'Salvar Pasto'}
       size="large"
     >
+      {/* Layout responsivo pela LARGURA DO PAINEL (não da janela): em painel estreito os
+          grids de 2/3 colunas viram coluna única e nenhum campo (ex.: Forrageira) colapsa. */}
+      <span className="pasture-form-anchor" style={{ display: 'none' }} />
+      <style>{`
+        .tauze-sidepanel-content:has(.pasture-form-anchor) { container-type: inline-size; }
+        .tauze-sidepanel-content:has(.pasture-form-anchor) .tauze-input-grid > * { min-width: 0; }
+        @container (max-width: 640px) {
+          .tauze-sidepanel-content:has(.pasture-form-anchor) .tauze-input-grid {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          .tauze-sidepanel-content:has(.pasture-form-anchor) .tauze-input-grid > * {
+            grid-column: 1 / -1 !important;
+          }
+          .tauze-sidepanel-content:has(.pasture-form-anchor) .pasture-summary-metrics {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+        }
+      `}</style>
+
       {/* ════════════════════════════════════════════════════════════════
           SEÇÃO 1 — IDENTIFICAÇÃO DA ÁREA
       ════════════════════════════════════════════════════════════════ */}
@@ -445,7 +506,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           {/* Nome do Pasto */}
-          <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+          <div id="pasture-field-nome" className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
             <label className="tauze-label">
               <Tag size={14} /> Nome do Pasto{' '}
               <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
@@ -457,11 +518,17 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               value={formData.nome}
               onChange={(e) => setFormData({ ...formData, nome: e.target.value.toUpperCase() })}
               required
+              style={fieldErrors.nome ? { borderColor: '#ef4444' } : undefined}
             />
+            {fieldErrors.nome && (
+              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+                {fieldErrors.nome}
+              </p>
+            )}
           </div>
 
           {/* Área (ha) */}
-          <div className="tauze-field-group">
+          <div id="pasture-field-area" className="tauze-field-group">
             <label className="tauze-label">
               <Maximize size={14} /> Área (ha){' '}
               <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
@@ -475,11 +542,17 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               value={formData.area}
               onChange={(e) => setFormData({ ...formData, area: e.target.value })}
               required
+              style={fieldErrors.area ? { borderColor: '#ef4444' } : undefined}
             />
+            {fieldErrors.area && (
+              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+                {fieldErrors.area}
+              </p>
+            )}
           </div>
 
           {/* Capacidade UA/ha */}
-          <div className="tauze-field-group">
+          <div id="pasture-field-capacidade_ua" className="tauze-field-group">
             <label
               className="tauze-label"
               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
@@ -511,7 +584,13 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               value={formData.capacidade_ua}
               onChange={(e) => setFormData({ ...formData, capacidade_ua: e.target.value })}
               required
+              style={fieldErrors.capacidade_ua ? { borderColor: '#ef4444' } : undefined}
             />
+            {fieldErrors.capacidade_ua && (
+              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+                {fieldErrors.capacidade_ua}
+              </p>
+            )}
             {capacidadeSugerida !== null &&
               String(capacidadeSugerida) !== formData.capacidade_ua && (
                 <p style={{ margin: '4px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
@@ -674,7 +753,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
         <div className="tauze-input-grid grid-col-3">
           {/* Tipo de Capim — SearchableSelect + creatable */}
-          <div className="tauze-field-group">
+          <div id="pasture-field-tipo_capim" className="tauze-field-group">
             <label className="tauze-label">
               <Trees size={14} /> Forrageira / Capim{' '}
               <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
@@ -686,6 +765,11 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               placeholder="Selecione ou digite..."
               creatable={true}
             />
+            {fieldErrors.tipo_capim && (
+              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+                {fieldErrors.tipo_capim}
+              </p>
+            )}
           </div>
 
           {/* Sistema de Pastejo */}
@@ -1108,6 +1192,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
           {/* Métricas em grid */}
           <div
+            className="pasture-summary-metrics"
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
@@ -1272,11 +1357,39 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 
           {/* Texto narrativo */}
           <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: 'hsl(var(--text-main))' }}>
-            O pasto <strong>{formData.nome || '___'}</strong> possui{' '}
-            <strong>{areaNum.toFixed(2)} hectares</strong> com sistema de pastejo{' '}
-            <strong>{formData.sistema_pastejo}</strong>. Com lotação de {capNum} UA/ha, a área
-            suporta fisicamente até{' '}
-            <strong style={{ color: 'hsl(142 71% 40%)' }}>{totalCapacity} Unidades Animais</strong>.{' '}
+            {formData.nome?.trim() ? (
+              <>
+                O pasto <strong>{formData.nome.trim()}</strong>
+              </>
+            ) : (
+              <>Este pasto</>
+            )}
+            {areaNum > 0 ? (
+              <>
+                {' '}
+                possui <strong>{areaNum.toFixed(2)} hectares</strong>
+              </>
+            ) : (
+              <> ainda não tem a área informada</>
+            )}
+            {formData.sistema_pastejo ? (
+              <>
+                {' '}
+                e sistema de pastejo <strong>{formData.sistema_pastejo}</strong>
+              </>
+            ) : null}
+            .{' '}
+            {areaNum > 0 && capNum > 0 && totalCapacity ? (
+              <>
+                Com lotação máxima de {capNum} UA/ha, a área suporta fisicamente até{' '}
+                <strong style={{ color: 'hsl(142 71% 40%)' }}>
+                  {totalCapacity} Unidades Animais
+                </strong>
+                .{' '}
+              </>
+            ) : (
+              <>Informe a área e a capacidade (UA/ha) para estimar quantos animais o pasto suporta. </>
+            )}
             Status atual:{' '}
             <strong style={{ textTransform: 'uppercase' }}>
               {formData.status === PASTURE_STATUS.GRAZING

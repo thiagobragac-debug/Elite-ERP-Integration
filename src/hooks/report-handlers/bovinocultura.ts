@@ -272,8 +272,12 @@ export const sanidadeAnimal: ReportHandler = async (
           .select('id', { count: 'exact', head: true })
           .match(scope) as unknown as Promise<any>
       ),
-      // Carência de ABATE no rebanho todo (não só na página de 12): animais e lotes legados.
-      fetchCarenciaAbate(tenantId, fazendaId),
+      // Carência de ABATE no rebanho todo (não só na página de 12). Se falhar, o KPI mostra
+      // "---" (indisponível) em vez de "0 em carência" — nunca um zero falso.
+      fetchCarenciaAbate(tenantId, fazendaId).catch((e) => {
+        console.error('[sanidade] carência de abate indisponível', e);
+        return null;
+      }),
     ]);
 
     if (sanidadeRes.error) {
@@ -285,8 +289,9 @@ export const sanidadeAnimal: ReportHandler = async (
     const aplicacoesMes = Number(statsRes.data?.aplicacoes_mes || 0);
     const custoUA = Number(statsRes.data?.custo_ua || 0);
     const totalAnimais = Number(statsRes.data?.animais_total ?? animalTotalRes.count ?? 0);
-    const animaisEmCarencia = carenciaAtiva.animalIds.size;
-    const lotesEmCarencia = carenciaAtiva.loteIds.size;
+    const carenciaDisponivel = carenciaAtiva !== null;
+    const animaisEmCarencia = carenciaAtiva?.animalIds.size ?? 0;
+    const lotesEmCarencia = carenciaAtiva?.loteIds.size ?? 0;
 
     // Fetch product names since sanidade.produto stores UUIDs but lacks FK
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -402,23 +407,30 @@ export const sanidadeAnimal: ReportHandler = async (
           label: 'Em Carência Ativa',
           subtitle: `Abate/venda bloqueados em ${todayBR()}`,
           sparkline: buildSparkline(registros, 'data_manejo', null),
-          value: String(animaisEmCarencia),
-          change:
-            alertasCarencia > 0
-              ? lotesEmCarencia > 0
-                ? `Animais bloqueados (+${lotesEmCarencia} lote${lotesEmCarencia > 1 ? 's' : ''} sem detalhe)`
-                : 'Animais bloqueados'
+          value: carenciaDisponivel ? String(animaisEmCarencia) : '---',
+          change: !carenciaDisponivel
+            ? 'Indisponível: falha ao consultar a carência'
+            : alertasCarencia > 0
+              ? 'Animais bloqueados'
               : 'Todos liberados',
-          trend: alertasCarencia > 0 ? ('down' as const) : ('up' as const),
+          trend: !carenciaDisponivel
+            ? ('neutral' as const)
+            : alertasCarencia > 0
+              ? ('down' as const)
+              : ('up' as const),
           icon: Activity,
-          color: alertasCarencia > 0 ? 'hsl(var(--danger))' : 'hsl(var(--success))',
+          color: !carenciaDisponivel
+            ? '#94a3b8'
+            : alertasCarencia > 0
+              ? 'hsl(var(--danger))'
+              : 'hsl(var(--success))',
         },
       ],
       totalCount: sanidadeRes.count || 0,
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return { data: [], stats: [], columns, totalCount: 0, error: error?.message || 'Falha ao carregar os dados' };
   }
 };
 
@@ -471,11 +483,13 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
       throw pastosRes.error;
     }
 
-    // Linhas: lotação em UA reais (peso/450) dos animais ATIVOS ligados ao pasto.
+    // Linhas: lotação em UA reais (peso/450) dos animais VIVOS (ATIVO + QUARENTENA, como no
+    // resto do sistema e no resumo do banco) ligados ao pasto.
     const pastos = (pastosRes.data || []).map((p: any) => {
       const { animais, fazendas, ...rest } = p;
       const ativos = (animais || []).filter(
-        (a: any) => !a.deleted_at && String(a.status || '').toUpperCase() === 'ATIVO'
+        (a: any) =>
+          !a.deleted_at && ['ATIVO', 'QUARENTENA'].includes(String(a.status || '').toUpperCase())
       );
       const ua = ativos.reduce((acc: number, a: any) => acc + uaFromPeso(a.peso_atual), 0);
       return {
@@ -639,7 +653,7 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
       withTimeout(
         supabase
           .from('confinamento')
-          .select('*, lotes(id, nome, animais(count))', { count: 'exact' })
+          .select('*, lotes(id, nome)', { count: 'exact' })
           .match(scope)
           // Excluídos (soft delete) continuam visíveis pela policy global de tenant
           // (policies permissivas se somam): filtrar aqui, senão voltam como "ativos".
@@ -662,7 +676,7 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
       withTimeout(
         supabase
           .from('confinamento')
-          .select('capacidade_animais, data_inicio, lote_id, lotes(animais(count))')
+          .select('capacidade_animais, data_inicio, lote_id')
           .match(scope)
           .is('deleted_at', null)
           .neq('status', 'archived') as unknown as Promise<any>
@@ -706,18 +720,54 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
       }
     }
 
+    // ── Animais REAIS do curral ───────────────────────────────────────────────────
+    // Vivos (ATIVO + QUARENTENA, não excluídos) do lote vinculado. Antes contava todos os
+    // animais que já passaram pelo lote (vendidos/mortos inclusive) e o check-out multiplicava
+    // pela capacidade informada no check-in. `animais_base` cai na capacidade só quando o lote
+    // não tem animal vivo cadastrado (e a linha avisa: `animais_estimados`).
+    const loteIdsConf = Array.from(
+      new Set([...conf, ...ativos].map((c: any) => c.lote_id).filter(Boolean))
+    ) as string[];
+    const animaisVivosPorLote = new Map<string, number>();
+    for (const ids of chunk(loteIdsConf, 40)) {
+      try {
+        const rows = await fetchAllRows<{ lote_id: string }>(
+          (from, to) =>
+            supabase
+              .from('animais')
+              .select('lote_id')
+              .eq('tenant_id', tenantId)
+              .in('lote_id', ids)
+              .is('deleted_at', null)
+              .in('status', ['ATIVO', 'QUARENTENA'])
+              .order('id', { ascending: true })
+              .range(from, to) as any
+        );
+        for (const row of rows) {
+          animaisVivosPorLote.set(row.lote_id, (animaisVivosPorLote.get(row.lote_id) ?? 0) + 1);
+        }
+      } catch (e) {
+        console.error('confinamento: contagem de animais do lote indisponível', e);
+      }
+    }
+    const animaisReaisDe = (c: any): number =>
+      c.lote_id ? (animaisVivosPorLote.get(c.lote_id) ?? 0) : 0;
+    const animaisBaseDe = (c: any): number => {
+      const real = animaisReaisDe(c);
+      return real > 0 ? real : Number(c.capacidade_animais) || 0;
+    };
+
     const todayStr = getTodayStr();
 
-    // Custo de nutrição. Cada linha de nutricao_animais é o consumo de UM animal em UM
-    // dia, então a média das linhas é o custo por cabeça/dia (CPD). Antes o CPD era a
-    // média das 30 últimas linhas da unidade inteira (sem janela de data e sem separar
-    // por curral). Agora: CPD do curral = média das linhas do lote dele nos últimos
-    // 30 dias; sem consumo no lote, cai na média da unidade; e o custo acumulado do
-    // ciclo soma o consumo real do lote desde a entrada.
+    // Custo do ciclo. nutricao_animais guarda UMA linha por animal POR TRATO (um animal pode ter
+    // vários tratos no dia), então a média das linhas NÃO é o custo por cabeça/dia. O CPD correto
+    // é: soma do custo ÷ (animais × dias). Janela de 30 dias (ou desde a entrada, se mais recente)
+    // por curral; a média da unidade soma custos e animal-dias dos currais ativos COM consumo
+    // lançado (curral sem lançamento não puxa a média para zero).
     const d30 = new Date();
     d30.setDate(d30.getDate() - 30);
     const desde30 = `${d30.getFullYear()}-${String(d30.getMonth() + 1).padStart(2, '0')}-${String(d30.getDate()).padStart(2, '0')}`;
-    const inicioMaisAntigo = ativos
+    const inicioMaisAntigo = [...ativos, ...conf.filter((c: any) => c.status !== 'archived')]
       .map((a: any) => String(a.data_inicio || ''))
       .filter(Boolean)
       .sort()[0];
@@ -740,40 +790,70 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
     } catch (e) {
       console.error('confinamento: nutrição indisponível', e);
     }
-    const nutricao30 = nutricao.filter((n: any) => String(n.data_consumo) >= desde30);
-    const mediaValor = (rows: any[]): number | null =>
-      rows.length > 0
-        ? rows.reduce((acc: number, n: any) => acc + Number(n.valor_total_consumido || 0), 0) /
-          rows.length
-        : null;
-    const cpdReal = mediaValor(nutricao30);
-    const cpdPorLote = new Map<string, number>();
-    {
-      const grupos = new Map<string, any[]>();
-      for (const n of nutricao30) {
-        if (!n.lote_id) {
-          continue;
+    // Sanidade do lote durante o ciclo (manejos REALIZADOS com custo) entra no custo do ciclo.
+    let sanidadeCusto: any[] = [];
+    if (loteIdsConf.length > 0 && inicioMaisAntigo) {
+      try {
+        for (const ids of chunk(loteIdsConf, 40)) {
+          const rows = await fetchAllRows<any>(
+            (from, to) =>
+              supabase
+                .from('sanidade')
+                .select('lote_id, data_manejo, custo')
+                .eq('tenant_id', tenantId)
+                .in('lote_id', ids)
+                .eq('status', 'REALIZADO')
+                .is('deleted_at', null)
+                .gte('data_manejo', inicioMaisAntigo)
+                .order('id', { ascending: true })
+                .range(from, to) as any
+          );
+          sanidadeCusto.push(...rows);
         }
-        const g = grupos.get(n.lote_id) ?? [];
-        g.push(n);
-        grupos.set(n.lote_id, g);
+      } catch (e) {
+        console.error('confinamento: custo sanitário indisponível', e);
+        sanidadeCusto = [];
       }
-      grupos.forEach((rows, loteId) => {
-        const m = mediaValor(rows);
-        if (m !== null) {
-          cpdPorLote.set(loteId, m);
+    }
+    const somaValor = (rows: any[]) =>
+      rows.reduce((acc: number, n: any) => acc + Number(n.valor_total_consumido || 0), 0);
+    const nutricao30 = nutricao.filter((n: any) => String(n.data_consumo) >= desde30);
+    // Dias da janela do curral: de max(entrada, hoje-30) até hoje, inclusive.
+    const janelaDias = (dataInicio: string | null | undefined): number => {
+      const ini = dataInicio && String(dataInicio) > desde30 ? String(dataInicio) : desde30;
+      return Math.max(1, (daysBetween(ini, todayStr) ?? 0) + 1);
+    };
+    const custoJanelaDoCurral = (c: any): number =>
+      c.lote_id
+        ? somaValor(
+            nutricao30.filter(
+              (n: any) =>
+                n.lote_id === c.lote_id && String(n.data_consumo) >= String(c.data_inicio || '')
+            )
+          )
+        : 0;
+    const cpdDoCurral = (c: any): number | null => {
+      const custo = custoJanelaDoCurral(c);
+      const animais = animaisBaseDe(c);
+      return custo > 0 && animais > 0 ? custo / (animais * janelaDias(c.data_inicio)) : null;
+    };
+    let cpdReal: number | null = null;
+    {
+      let custo = 0;
+      let animalDias = 0;
+      for (const c of ativos) {
+        const cc = custoJanelaDoCurral(c);
+        const an = animaisBaseDe(c);
+        if (cc > 0 && an > 0) {
+          custo += cc;
+          animalDias += an * janelaDias(c.data_inicio);
         }
-      });
+      }
+      cpdReal = animalDias > 0 ? custo / animalDias : null;
     }
 
-    // Animais confinados: contagem real de animais do lote vinculado. Lote sem
-    // animais cadastrados (ou curral sem lote) cai na capacidade informada no
-    // check-in, em vez de contar zero (o `??` antigo só caía no fallback se o
-    // count fosse undefined, nunca para 0).
-    const animaisConfinados = ativos.reduce((acc: number, c: any) => {
-      const noLote = Number(c.lotes?.animais?.[0]?.count ?? 0);
-      return acc + (noLote > 0 ? noLote : Number(c.capacidade_animais ?? 0));
-    }, 0);
+    // Animais confinados: vivos do lote; sem animal cadastrado no lote, cai na capacidade.
+    const animaisConfinados = ativos.reduce((acc: number, c: any) => acc + animaisBaseDe(c), 0);
 
     const _lastNutricaoDate = nutricao30.length > 0 ? fmtDateBR(nutricao30[0].data_consumo) : null;
     const _lastConfDate = conf.length > 0 ? latestDate(conf, 'data_inicio') : null;
@@ -820,18 +900,30 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
           !arquivado && c.dof_alvo && dof > Number(c.dof_alvo) ? dof - Number(c.dof_alvo) : 0;
         // CPD do curral: consumo do lote dele nos últimos 30 dias; sem consumo
         // lançado para o lote, usa a média da unidade (cpdOrigem avisa qual).
-        const cpdLote = c.lote_id ? cpdPorLote.get(c.lote_id) : undefined;
+        const cpdLote = cpdDoCurral(c) ?? undefined;
         const cpd = cpdLote ?? cpdReal;
-        // Custo realmente consumido pelo lote durante o ciclo (nutrição lançada).
-        const custoAcumulado =
+        // Custo realmente lançado para o lote durante o ciclo: nutrição + manejos sanitários
+        // realizados (antes só a nutrição entrava, e o ciclo parecia mais barato do que foi).
+        const custoNutricao =
           !arquivado && c.lote_id
-            ? nutricao
-                .filter(
+            ? somaValor(
+                nutricao.filter(
                   (n: any) =>
                     n.lote_id === c.lote_id && String(n.data_consumo) >= String(c.data_inicio || '')
                 )
-                .reduce((acc: number, n: any) => acc + Number(n.valor_total_consumido || 0), 0)
+              )
             : null;
+        const custoSanidade =
+          !arquivado && c.lote_id
+            ? sanidadeCusto
+                .filter(
+                  (m: any) =>
+                    m.lote_id === c.lote_id && String(m.data_manejo) >= String(c.data_inicio || '')
+                )
+                .reduce((acc: number, m: any) => acc + Number(m.custo || 0), 0)
+            : null;
+        const custoAcumulado =
+          custoNutricao === null ? null : custoNutricao + (custoSanidade ?? 0);
         return {
           ...c,
           dof,
@@ -843,6 +935,11 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
           gmd_atual: gmdLote > 0 ? Number(gmdLote.toFixed(2)) : null,
           cpdOrigem: cpdLote !== undefined ? 'lote' : cpdReal !== null ? 'unidade' : null,
           custoAcumulado,
+          custoNutricao,
+          custoSanidade,
+          animais_reais: arquivado ? null : animaisReaisDe(c),
+          animais_base: arquivado ? null : animaisBaseDe(c),
+          animais_estimados: arquivado ? false : animaisReaisDe(c) === 0,
           status: c.status || 'active',
         };
       }),
@@ -900,7 +997,7 @@ export const confinamento: ReportHandler = async (tenantId, fazendaId, page = 1,
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return { data: [], stats: [], columns, totalCount: 0, error: error?.message || 'Falha ao carregar os dados' };
   }
 };
 
@@ -1437,51 +1534,31 @@ export const dietas: ReportHandler = async (
 // Bovinocultura: Gestão de Animais
 // ─────────────────────────────────────────────────────────────
 /**
- * Animais (e lotes, só p/ registros legados) em carência de ABATE — mesma regra
- * do romaneio/banco (process_romaneio_embarque): só manejo REALIZADO, vale o
- * maior entre carencia_dias e carencia_abate_dias, e o animal é o que foi
- * realmente tratado (animal direto > sanidade_animais > lote legado).
- * Usado pela lista de animais, pelos filtros e pela exportação.
+ * Animais VIVOS em carência de ABATE — regra ÚNICA do banco (mesma do romaneio e do confinamento),
+ * resolvida pela RPC get_animais_em_carencia: só manejo REALIZADO, vale o maior entre carencia_dias
+ * e carencia_abate_dias, e o alvo é o animal direto > animais de sanidade_animais > lote legado
+ * (o próprio banco já expande o lote legado em animais, por isso `loteIds` volta sempre vazio).
+ *
+ * Pagina com .range() (sem o corte de 1000 linhas) e PROPAGA o erro: antes um catch silencioso
+ * devolvia "ninguém em carência" quando a consulta falhava, e o sistema liberava animal bloqueado.
  */
 export async function fetchCarenciaAbate(
   tenantId: string,
   fazendaId?: string | null
 ): Promise<{ animalIds: Set<string>; loteIds: Set<string> }> {
-  const animalIds = new Set<string>();
-  const loteIds = new Set<string>();
-  try {
-    let q = supabase
-      .from('sanidade')
-      .select('lote_id, animal_id, data_manejo, carencia_dias, carencia_abate_dias, sanidade_animais(animal_id)')
-      .eq('status', 'REALIZADO')
-      .is('deleted_at', null);
-    q = applyScope(q, tenantId, fazendaId);
-    const { data } = await withTimeout(q as unknown as Promise<any>);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    (data || []).forEach((s: any) => {
-      const dias = Math.max(Number(s.carencia_dias) || 0, Number(s.carencia_abate_dias) || 0);
-      if (!s.data_manejo || dias <= 0) {
-        return;
-      }
-      const release = new Date(s.data_manejo);
-      release.setDate(release.getDate() + dias);
-      if (release < today) {
-        return;
-      }
-      const tratados: any[] = s.sanidade_animais || [];
-      if (s.animal_id) {
-        animalIds.add(s.animal_id);
-      } else if (tratados.length > 0) {
-        tratados.forEach((t) => t.animal_id && animalIds.add(t.animal_id));
-      } else if (s.lote_id) {
-        loteIds.add(s.lote_id);
-      }
-    });
-  } catch (err) {
-    console.error('[fetchCarenciaAbate]', err);
-  }
-  return { animalIds, loteIds };
+  const rows = await fetchAllRows<{ animal_id: string }>(
+    (from, to) =>
+      supabase
+        .rpc('get_animais_em_carencia', {
+          p_tenant_id: tenantId,
+          p_fazenda_id: fazendaId || null,
+        })
+        .range(from, to) as any
+  );
+  return {
+    animalIds: new Set(rows.map((r) => r.animal_id)),
+    loteIds: new Set<string>(),
+  };
 }
 
 export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20, filters: Record<string, unknown> = {}) => {
@@ -1534,6 +1611,12 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
       if (filters.lote && filters.lote !== 'all') {
         r = r.eq('lote_id', String(filters.lote));
       }
+      // "Ocultar em carência": a view calcula em_carencia_abate (mesma regra do romaneio) e o
+      // filtro roda NO BANCO — antes montava um `not.in` com todos os uuids bloqueados, que
+      // estoura o limite da URL com algumas centenas de animais.
+      if (filters.sanidadeOk === true) {
+        r = r.eq('em_carencia_abate', false);
+      }
       return r;
     };
 
@@ -1545,10 +1628,6 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
       .replace(/[,()%*\\:"']/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-
-    // Carência de ABATE por animal (mesma regra do romaneio). Calculada antes
-    // da consulta principal porque o filtro "ocultar em carência" precisa dos ids.
-    const blocked = await fetchCarenciaAbate(tenantId, fazendaId);
 
     // A categoria mostrada na tela é RECALCULADA (idade/peso/castração/partos);
     // a coluna gravada envelhece (uma "Novilha" de 3 anos já é "Vaca"). Quando o
@@ -1581,17 +1660,13 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
         20000
       );
       const casaTexto = (v: unknown) => normalizarTexto(v).includes(termoNorm);
-      const casados = candidatos.filter((r) => {
-        if (filters.sanidadeOk === true && blocked.animalIds.has(r.id)) {
-          return false;
-        }
-        return (
+      const casados = candidatos.filter(
+        (r) =>
           casaTexto(r.brinco) ||
           casaTexto(r.raca) ||
           casaTexto(r.brinco_eletronico) ||
           casaTexto(categoriaExibidaDaLinha(r))
-        );
-      });
+      );
       totalPorCategoria = casados.length;
       idsDaPagina = casados.slice(from, to + 1).map((r) => r.id);
       // .in com lista vazia não é válido no PostgREST: força zero linhas.
@@ -1604,9 +1679,6 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
         animaisQuery = animaisQuery.or(
           `brinco.ilike.%${term}%,raca.ilike.%${term}%,categoria.ilike.%${term}%,brinco_eletronico.ilike.%${term}%`
         );
-      }
-      if (filters.sanidadeOk === true && blocked.animalIds.size > 0) {
-        animaisQuery = animaisQuery.not('id', 'in', `(${[...blocked.animalIds].join(',')})`);
       }
     }
 
@@ -1661,8 +1733,6 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
     const _lastAnimalDate = pageRows[0]?.created_at
       ? fmtDateBR(pageRows[0].created_at)
       : null;
-    const blockedAnimalIds = blocked.animalIds;
-    const blockedLoteIds = blocked.loteIds;
 
     // "@ viva": convenção de 30 kg de peso vivo (≈ 50% de rendimento de
     // carcaça). A arroba oficial/CEPEA é 15 kg de CARCAÇA — não confundir.
@@ -1675,8 +1745,8 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
       data: pageRows.map((a: any) => ({
         ...a,
         lote: a.lotes?.nome || '---',
-        isSanitaryBlocked:
-          blockedAnimalIds.has(a.id) || (a.lote_id && blockedLoteIds.has(a.lote_id)),
+        // vem da view (regra única de carência de abate do banco)
+        isSanitaryBlocked: a.em_carencia_abate === true,
       })),
       columns,
       stats: [
@@ -1737,7 +1807,7 @@ export const animais: ReportHandler = async (tenantId, fazendaId, page = 1, page
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return { data: [], stats: [], columns, totalCount: 0, error: error?.message || 'Falha ao carregar os dados' };
   }
 };
 
@@ -1766,9 +1836,9 @@ export const lotes: ReportHandler = async (
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
-    // Ocupam o lote só os animais que não saíram (abatido/morto/vendido) nem foram
-    // excluídos. Antes o count embutido contava todos e inflava a lotação.
-    const ANIMAIS_SAIRAM = '("ABATIDO","MORTO","VENDIDO")';
+    // Ocupam o lote só os animais VIVOS (ATIVO + QUARENTENA) e não excluídos. Antes a lista
+    // excluía só abatido/morto/vendido e qualquer outro status (ex.: inativo) inflava a lotação.
+    const ANIMAIS_VIVOS = ['ATIVO', 'QUARENTENA'];
     const MIN_ANIMAIS_CV = 3; // CV com menos de 3 pesos não significa nada
     const isAtivoStatus = (s?: string | null) => !s || s.toUpperCase() === 'ATIVO';
     const contagemAnimais = (l: any): number =>
@@ -1794,7 +1864,7 @@ export const lotes: ReportHandler = async (
           .from('lotes')
           .select('id, status, capacidade, created_at, data_limite, animais(count)')
           .is('deleted_at', null)
-          .not('animais.status', 'in', ANIMAIS_SAIRAM)
+          .in('animais.status', ANIMAIS_VIVOS)
           .is('animais.deleted_at', null),
         tenantId,
         fazendaId
@@ -1823,7 +1893,7 @@ export const lotes: ReportHandler = async (
         .from('lotes')
         .select('*, animais(count)', { count: 'exact' })
         .is('deleted_at', null)
-        .not('animais.status', 'in', ANIMAIS_SAIRAM)
+        .in('animais.status', ANIMAIS_VIVOS)
         .is('animais.deleted_at', null),
       tenantId,
       fazendaId
@@ -1857,14 +1927,23 @@ export const lotes: ReportHandler = async (
 
     // ── 3) Animais dos lotes → peso médio, CV, GMD real e carência ───────────────
     // (lotes da lista + lotes ativos p/ o KPI). A view já traz o GMD de cada animal.
-    // Falha aqui não derruba a tela: só deixa esses indicadores vazios.
+    // Falha aqui não derruba a tela, mas NUNCA vira "zero em carência": o erro é registrado,
+    // exposto em `meta` e a linha marca o indicador como indisponível.
     const idsAtivos = todos.filter((l: any) => isAtivoStatus(l.status)).map((l: any) => l.id);
     const idsPesos = Array.from(new Set<string>([...linhas.map((l: any) => l.id), ...idsAtivos]));
     const pesosPorLote: Record<string, number[]> = {};
     const gmdsPorLote: Record<string, number[]> = {};
     const carenciaPorLote: Record<string, number> = {};
+    let carenciaIndisponivel = false;
+    let metricasIndisponiveis = false;
+    let carenciaAnimais: Set<string> | null = null;
     try {
-      const carencia = await fetchCarenciaAbate(tenantId, fazendaId);
+      carenciaAnimais = (await fetchCarenciaAbate(tenantId, fazendaId)).animalIds;
+    } catch (e) {
+      carenciaIndisponivel = true;
+      console.error('[lotes] carência de abate indisponível', e);
+    }
+    try {
       for (const ids of chunk(idsPesos, 100)) {
         const rows = await fetchAllRows<any>(
           (a, b) =>
@@ -1874,7 +1953,7 @@ export const lotes: ReportHandler = async (
               .eq('tenant_id', tenantId)
               .in('lote_id', ids)
               .is('deleted_at', null)
-              .not('status', 'in', ANIMAIS_SAIRAM)
+              .in('status', ANIMAIS_VIVOS)
               .order('id')
               .range(a, b) as any
         );
@@ -1889,13 +1968,14 @@ export const lotes: ReportHandler = async (
           if (r.computed_gmd !== null && r.computed_gmd !== undefined && Number.isFinite(gmdAnimal) && gmdAnimal !== 0) {
             (gmdsPorLote[r.lote_id] ||= []).push(gmdAnimal);
           }
-          if (carencia.animalIds.has(r.id) || carencia.loteIds.has(r.lote_id)) {
+          if (carenciaAnimais?.has(r.id)) {
             carenciaPorLote[r.lote_id] = (carenciaPorLote[r.lote_id] || 0) + 1;
           }
         });
       }
-    } catch {
-      /* peso médio, CV, GMD e carência ficam indisponíveis */
+    } catch (e) {
+      metricasIndisponiveis = true;
+      console.error('[lotes] peso médio/GMD indisponíveis', e);
     }
 
     const estatisticaPeso = (id: string) => {
@@ -1924,7 +2004,7 @@ export const lotes: ReportHandler = async (
         },
         hojeISO
       );
-      return { ...l, quantidade_animais, ...est, ...ind };
+      return { ...l, quantidade_animais, ...est, ...ind, carencia_indisponivel: carenciaIndisponivel };
     });
 
     let totalLista = count || 0;
@@ -1987,7 +2067,7 @@ export const lotes: ReportHandler = async (
     return {
       data: mappedData,
       columns,
-      meta: { tabCounts, pendingAlertCount },
+      meta: { tabCounts, pendingAlertCount, carenciaIndisponivel, metricasIndisponiveis },
       stats: [
         {
           label: 'Lotes Operacionais',
@@ -2039,7 +2119,7 @@ export const lotes: ReportHandler = async (
     };
   } catch (error: any) {
     console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return { data: [], stats: [], columns, totalCount: 0, error: error?.message || 'Falha ao carregar os dados' };
   }
 };
 

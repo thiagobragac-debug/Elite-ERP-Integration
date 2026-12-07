@@ -132,6 +132,52 @@ export function categoriaExibidaDaLinha(row: any): string {
   return categoriaDoAnimal(row, peso, idade);
 }
 
+/** Status em caixa alta (o banco grava ATIVO; dados antigos podem ter "Ativo"). */
+export function statusDoAnimal(status: unknown): string {
+  return String(status ?? '')
+    .trim()
+    .toUpperCase();
+}
+
+/** Tipos de baixa aceitos por `rpc_baixar_animal` e o status em que o animal fica. */
+export const TIPOS_BAIXA = [
+  { id: 'MORTE', label: 'Morte', status: 'MORTO' },
+  { id: 'DESCARTE', label: 'Descarte', status: 'DESCARTADO' },
+  { id: 'ABATE_INTERNO', label: 'Abate interno (consumo na fazenda)', status: 'ABATIDO' },
+  { id: 'ROUBO_EXTRAVIO', label: 'Roubo / extravio', status: 'EXTRAVIADO' },
+] as const;
+
+export type TipoBaixa = (typeof TIPOS_BAIXA)[number]['id'];
+
+/** Limite do servidor por operação de baixa. */
+export const MAX_BAIXA_POR_OPERACAO = 2000;
+
+/** Só animais ATIVO ou em QUARENTENA podem receber baixa (o servidor recusa os demais). */
+export function animalPodeReceberBaixa(status: unknown): boolean {
+  const s = statusDoAnimal(status);
+  return s === 'ATIVO' || s === 'QUARENTENA';
+}
+
+/** Status que significam que o animal saiu do rebanho (para filtro "Baixas"/saídas). */
+export const STATUS_SAIDA_REBANHO = ['MORTO', 'DESCARTADO', 'EXTRAVIADO'] as const;
+
+/**
+ * Total para a paginação. O handler devolve o rebanho vivo (não o total do filtro):
+ * numa página incompleta o total é exato (é a última página); numa página cheia, o
+ * handler só sabe dizer que há ao menos esta página.
+ */
+export function totalParaPaginacao(
+  totalHandler: number,
+  page: number,
+  pageSize: number,
+  linhasNaPagina: number
+): number {
+  if (linhasNaPagina < pageSize) {
+    return (page - 1) * pageSize + linhasNaPagina;
+  }
+  return Math.max(totalHandler, page * pageSize);
+}
+
 /**
  * Calcula o Ganho Médio Diário (GMD) em kg/dia.
  * @param pesoInicial - peso base (kg)

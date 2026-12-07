@@ -48,7 +48,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
-import { addDaysISO, carenciaAbateEfetiva, parseLocalDate } from '../../utils/zootecnia';
+import { parseLocalDate } from '../../utils/zootecnia';
+import { fetchAllRows } from '../../utils/supabasePaging';
 
 // Datas 'YYYY-MM-DD' como dia local: new Date('YYYY-MM-DD') é UTC e exibia 1 dia a menos em GMT-3.
 const fmtData = (value?: string | null) =>
@@ -105,6 +106,10 @@ interface ConfinementLot {
   nome_curral: string;
   status: string;
   capacidade_animais?: number;
+  /** Animais vivos do lote (ou, sem animal cadastrado, a capacidade informada). */
+  animais_base?: number | null;
+  animais_reais?: number | null;
+  animais_estimados?: boolean;
   data_inicio?: string;
   dof?: number;
   dof_alvo?: number;
@@ -122,6 +127,10 @@ interface ConfinementLot {
   fazenda_id?: string;
   [key: string]: unknown;
 }
+
+// Cabeças exibidas: animais vivos reais do lote; a capacidade do check-in é só o plano.
+const cabecasDe = (p: { animais_base?: number | null; capacidade_animais?: number | null }) =>
+  p.animais_base ?? p.capacidade_animais ?? 0;
 
 export const ConfinementManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -307,6 +316,40 @@ export const ConfinementManagement: React.FC = () => {
       }
     }
 
+    // Animais do lote que estão alocados em PASTO: confinados, deixam de ocupar o pasto (senão
+    // a lotação do pasto e o confinamento contam os mesmos animais duas vezes).
+    let idsEmPasto: string[] = [];
+    if (data.lote_id && !editId) {
+      const comPasto = await fetchAllRows<{ id: string }>(
+        (from, to) =>
+          supabase
+            .from('animais')
+            .select('id')
+            .eq('tenant_id', activeTenantId)
+            .eq('lote_id', data.lote_id)
+            .is('deleted_at', null)
+            .in('status', ['ATIVO', 'QUARENTENA'])
+            .not('pasto_id', 'is', null)
+            .order('id')
+            .range(from, to) as any
+      ).catch((e: any) => {
+        throw new Error(`Falha ao verificar os animais em pasto: ${e.message}`);
+      });
+      idsEmPasto = comPasto.map((a) => a.id);
+      if (idsEmPasto.length > 0) {
+        const ok = await confirm({
+          title: 'Animais alocados em pasto',
+          description: `${idsEmPasto.length} animal(is) deste lote estão alocados em pasto. Ao confinar, eles serão removidos da lotação do pasto. Continuar?`,
+          confirmText: 'Remover do pasto e confinar',
+          cancelText: 'Cancelar',
+          variant: 'danger',
+        });
+        if (!ok) {
+          throw new Error('Check-in cancelado: os animais continuam alocados em pasto.');
+        }
+      }
+    }
+
     const gmdProjetado = parseFloat(String(data.gmd_projetado ?? '').replace(',', '.'));
     const payload = {
       nome_curral: nomeCurral,
@@ -332,178 +375,81 @@ export const ConfinementManagement: React.FC = () => {
       toast.success('✅ Curral atualizado com sucesso!');
     } else {
       await addPenMutation.mutateAsync(payload);
+      if (idsEmPasto.length > 0) {
+        let falhou = false;
+        for (let i = 0; i < idsEmPasto.length; i += 200) {
+          const { error: errPasto } = await supabase
+            .from('animais')
+            .update({ pasto_id: null })
+            .eq('tenant_id', activeTenantId)
+            .in('id', idsEmPasto.slice(i, i + 200));
+          if (errPasto) {
+            console.error('Check-in: remoção do pasto falhou', errPasto);
+            falhou = true;
+            break;
+          }
+        }
+        if (falhou) {
+          toast.error(
+            'O curral foi criado, mas os animais NÃO saíram do pasto. Remaneje-os pela tela de Pastagens.'
+          );
+        } else {
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+        }
+      }
     }
   };
 
-  // Grava o peso de saída (média do lote) como pesagem de cada animal do lote, para o
-  // GMD e o histórico individual refletirem o ciclo. Não desfaz o check-out se falhar:
-  // devolve quantos animais foram pesados / se houve problema.
-  // Carência de abate ainda vigente no lote na data do check-out (mesma regra do romaneio).
+  // Carência de abate vigente no lote (regra ÚNICA do banco: RPC get_animais_em_carencia, a mesma
+  // do romaneio). Sem catch silencioso: se a consulta falhar o check-out NÃO prossegue "liberado".
   const verificarCarenciaDoLote = async (loteId: string, dataFim: string) => {
-    try {
-      const { data: animais } = await supabase
-        .from('animais')
-        .select('id')
-        .eq('tenant_id', activeTenantId)
-        .eq('lote_id', loteId)
-        .is('deleted_at', null);
-      const ids = (animais ?? []).map((a: any) => a.id);
-      if (ids.length === 0) {
-        return { bloqueados: 0, liberacao: null as string | null };
-      }
-      const { data: manejos } = await supabase
-        .from('sanidade')
-        .select('animal_id, lote_id, data_manejo, carencia_dias, carencia_abate_dias, status')
-        .eq('tenant_id', activeTenantId)
-        .eq('status', 'REALIZADO')
-        .is('deleted_at', null)
-        .or(`lote_id.eq.${loteId},animal_id.in.(${ids.join(',')})`);
-      const bloqueados = new Set<string>();
-      let liberacao: string | null = null;
-      for (const m of manejos ?? []) {
-        const lib = addDaysISO(m.data_manejo, carenciaAbateEfetiva(m) + 1);
-        if (!lib || carenciaAbateEfetiva(m) <= 0 || lib <= dataFim) {
-          continue;
-        }
-        (m.animal_id ? [m.animal_id] : ids).forEach((id: string) => bloqueados.add(id));
-        if (!liberacao || lib > liberacao) {
-          liberacao = lib;
-        }
-      }
-      return { bloqueados: bloqueados.size, liberacao };
-    } catch {
-      return { bloqueados: 0, liberacao: null as string | null };
-    }
+    const rows = await fetchAllRows<{ lote_id: string | null; liberacao: string }>(
+      (from, to) =>
+        supabase
+          .rpc('get_animais_em_carencia', { p_tenant_id: activeTenantId, p_fazenda_id: null })
+          .range(from, to) as any
+    );
+    const doLote = rows.filter((r) => r.lote_id === loteId && r.liberacao >= dataFim);
+    const liberacao = doLote.reduce<string | null>(
+      (maior, r) => (!maior || r.liberacao > maior ? r.liberacao : maior),
+      null
+    );
+    return { bloqueados: doLote.length, liberacao };
   };
 
-  const registrarPesagemDeSaida = async (data: any) => {
-    const resultado = { pesados: 0, falhou: false, liberados: 0 };
-    if (!data.lote_id || !(data.peso_final > 0)) {
-      return resultado;
-    }
-    try {
-      const { data: animais, error: errAnimais } = await supabase
-        .from('animais')
-        .select('id, peso_atual')
-        .eq('tenant_id', activeTenantId)
-        .eq('lote_id', data.lote_id)
-        .is('deleted_at', null);
-      if (errAnimais) {
-        throw errAnimais;
-      }
-      const ids = (animais ?? []).map((a: any) => a.id);
-      if (ids.length === 0) {
-        return resultado;
-      }
-      // O peso informado é a MÉDIA do lote. Cada animal recebe o peso proporcional ao seu
-      // último peso conhecido (mantém as diferenças entre eles e a média informada); sem
-      // peso anterior, recebe a própria média.
-      const pesosAnteriores = (animais ?? [])
-        .map((a: any) => Number(a.peso_atual))
-        .filter((p: number) => p > 0);
-      const mediaAnterior = pesosAnteriores.length
-        ? pesosAnteriores.reduce((s: number, p: number) => s + p, 0) / pesosAnteriores.length
-        : 0;
-      const pesoDoAnimal = (a: any) => {
-        const anterior = Number(a.peso_atual);
-        if (!(mediaAnterior > 0) || !(anterior > 0)) {
-          return data.peso_final;
-        }
-        return Math.min(1500, Number(((anterior * data.peso_final) / mediaAnterior).toFixed(1)));
-      };
-      // Animal que já tem pesagem nesse dia fica como está (índice único tenant+animal+data).
-      const { data: jaPesados } = await supabase
-        .from('pesagens')
-        .select('animal_id')
-        .eq('tenant_id', activeTenantId)
-        .eq('data_pesagem', data.data_fim)
-        .in('animal_id', ids)
-        .is('deleted_at', null);
-      const pulados = new Set((jaPesados ?? []).map((p: any) => p.animal_id));
-      const linhas = (animais ?? [])
-        .filter((a: any) => !pulados.has(a.id))
-        .map((a: any) => ({
-          tenant_id: activeTenantId,
-          fazenda_id: activeFarm?.id || null,
-          animal_id: a.id,
-          peso: pesoDoAnimal(a),
-          data_pesagem: data.data_fim,
-          observacao: 'Saída do confinamento (estimado a partir do peso médio do lote)',
-        }));
-      if (linhas.length > 0) {
-        const { error: errIns } = await supabase.from('pesagens').insert(linhas);
-        if (errIns) {
-          throw errIns;
-        }
-      }
-      resultado.pesados = linhas.length;
-      // Destino "Recria/Pasto": os animais voltam ao rebanho ativo sem lote de confinamento.
-      // Abate, venda e outros NÃO alteram o animal aqui: abate/venda têm fluxo próprio
-      // (romaneio, carência) e a decisão fica com o usuário.
-      if (data.destino === 'PASTO') {
-        const { error: errLib } = await supabase
-          .from('animais')
-          .update({ lote_id: null })
-          .eq('tenant_id', activeTenantId)
-          .in('id', ids);
-        if (errLib) {
-          throw errLib;
-        }
-        resultado.liberados = ids.length;
-      }
-    } catch (err) {
-      console.error('Pesagem de saída não registrada:', err);
-      resultado.falhou = true;
-    }
-    return resultado;
-  };
-
+  // Encerramento do ciclo numa transação no servidor (RPC encerrar_ciclo_confinamento):
+  // valida data/peso/GTA, BLOQUEIA abate com animal em carência, encerra o curral e, no destino
+  // Recria/Pasto, libera só os animais vivos do lote. Não existe mais pesagem "estimada" por
+  // animal: o peso médio de saída fica no ciclo e as pesagens individuais vêm da tela de Pesagem.
   const checkOutMutation = useMutation({
     mutationFn: async (data: any) => {
-      const { data: atualizados, error } = await supabase
-        .from('confinamento')
-        .update({
-          data_fim: data.data_fim,
-          peso_final: data.peso_final,
-          destino: data.destino,
-          status: 'archived',
-          gmd_realizado: data.gmd_realizado,
-          dof_real: data.dof_real,
-          arrobas_produzidas: data.arrobas_produzidas,
-          custo_total_ciclo: data.custo_total_ciclo,
-          gta: data.gta,
-        })
-        .eq('id', data.id)
-        .eq('tenant_id', activeTenantId)
-        // Só encerra ciclo ativo: evita reencerrar (e sobrescrever os dados reais) em
-        // duplo clique ou com a lista desatualizada.
-        .neq('status', 'archived')
-        .is('deleted_at', null)
-        .select('id');
+      const { data: res, error } = await supabase.rpc('encerrar_ciclo_confinamento', {
+        p_id: data.id,
+        p_tenant_id: activeTenantId,
+        p_data_fim: data.data_fim,
+        p_peso_final: data.peso_final,
+        p_destino: data.destino,
+        p_gmd_realizado: data.gmd_realizado,
+        p_dof_real: data.dof_real,
+        p_arrobas_produzidas: data.arrobas_produzidas,
+        p_custo_total_ciclo: data.custo_total_ciclo,
+        p_gta: data.gta,
+        p_liberar_animais: data.destino === 'PASTO',
+      });
       if (error) {
         throw new Error(traduzirErroBanco(error));
       }
-      if (!atualizados || atualizados.length === 0) {
-        throw new Error(
-          'Este curral não está mais ativo (já foi encerrado ou excluído). Atualize a página.'
-        );
-      }
-      return registrarPesagemDeSaida(data);
+      return { liberados: Number((res as any)?.animais_liberados || 0) };
     },
     // O painel de check-out continua aberto para mostrar a tela de conclusão e é
     // fechado pelo usuário (antes fechava na hora e a tela de sucesso nunca aparecia).
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       toast.success(
-        r?.pesados
-          ? `✅ Check-out realizado. Pesagem de saída em ${r.pesados} animal(is)${
-              r.liberados ? ` e ${r.liberados} liberado(s) do lote para o pasto` : ''
-            }.`
+        r?.liberados
+          ? `✅ Check-out realizado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
           : '✅ Check-out realizado com sucesso!'
       );
-      if (r?.falhou) {
-        toast('O check-out foi salvo, mas a pesagem de saída dos animais não pôde ser registrada.');
-      }
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao realizar check-out: ${err.message}`);
@@ -525,7 +471,7 @@ export const ConfinementManagement: React.FC = () => {
           date: pen.data_inicio,
           title: 'Início do Ciclo',
           subtitle: 'Check-in de lote no curral',
-          value: `${pen.capacidade_animais} cab.`,
+          value: `${cabecasDe(pen)} cab.`,
           status: 'success',
         },
         {
@@ -565,7 +511,7 @@ export const ConfinementManagement: React.FC = () => {
       Curral: item.nome_curral,
       Lote: item.lotes?.nome || 'N/A',
       Data_Inicio: fmtData(item.data_inicio),
-      Animais: item.capacidade_animais || 0,
+      Animais: cabecasDe(item),
       DOF_Atual: item.dof || 0,
       DOF_Alvo: item.dof_alvo || 0,
       Progresso: `${Math.round(item.progress || 0)}%`,
@@ -706,7 +652,7 @@ export const ConfinementManagement: React.FC = () => {
             }}
           >
             <Beef size={14} color="#10b981" />
-            <span>{item.capacidade_animais || 0} cab</span>
+            <span>{cabecasDe(item)} cab</span>
           </div>
         ),
         align: 'center' as const,
@@ -1267,7 +1213,7 @@ export const ConfinementManagement: React.FC = () => {
                         >
                           <div className="meta-item">
                             <Activity size={12} />
-                            <span>{p.capacidade_animais || 0} cab.</span>
+                            <span>{cabecasDe(p)} cab.</span>
                           </div>
                           <div className="meta-item">
                             <TrendingUp size={12} />

@@ -21,6 +21,8 @@ import { useTenant } from '../../../contexts/TenantContext';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../../components/Form/DateInput';
 import { useConfirm } from '../../../contexts/ConfirmContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { fetchAllRows } from '../../../utils/supabasePaging';
 
 interface HealthProtocolsModalProps {
   isOpen: boolean;
@@ -35,6 +37,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
 }) => {
   const { confirm } = useConfirm();
   const { activeFarm, activeTenantId } = useTenant();
+  const { can } = usePermissions();
+  const canWrite = can('bovinocultura', 'write');
+  const canDelete = can('bovinocultura', 'delete');
   const [protocols, setProtocols] = useState<any[]>([]);
   const [selectedProtocol, setSelectedProtocol] = useState<any>(null);
   const [isCreating, setIsCreating] = useState(false);
@@ -68,11 +73,14 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
         return;
       }
 
-      const { data: catData } = await supabase
+      const { data: catData, error: catErr } = await supabase
         .from('categorias_sistema')
-        .select('id, nome').eq('tenant_id', activeTenantId)
+        .select('id, nome')
         .eq('modulo', 'estoque')
         .eq('tenant_id', tenantId);
+      if (catErr) {
+        throw catErr;
+      }
 
       const targetCatIds = catData
         ? catData
@@ -83,31 +91,29 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
             .map((c: any) => c.id)
         : [];
 
-      let query = supabase
-        .from('produtos')
-        .select('id, nome')
-        .eq('tenant_id', tenantId)
-        .eq('is_active', true)
-        .eq('is_storable', true);
+      // Sem .limit(): o PostgREST corta em 1000 linhas; percorre as páginas.
+      const prodData = await fetchAllRows<{ id: string; nome: string }>((from, to) => {
+        let query = supabase
+          .from('produtos')
+          .select('id, nome')
+          .eq('tenant_id', tenantId)
+          .eq('is_active', true)
+          .eq('is_storable', true);
 
-      if (targetCatIds.length > 0) {
-        query = query.in('categoria_id', targetCatIds);
-      }
+        if (targetCatIds.length > 0) {
+          query = query.in('categoria_id', targetCatIds);
+        }
 
-      if (activeFarm?.id) {
-        query = query.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
-      }
+        if (activeFarm?.id) {
+          query = query.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
+        }
+        return query.order('nome').order('id').range(from, to) as any;
+      });
 
-      const { data: prodData } = await query;
-
-      if (prodData && prodData.length > 0) {
-        const mapped = prodData.map((p: any) => ({ value: p.id, label: p.nome }));
-        setAvailableProducts(mapped);
-      } else {
-        setAvailableProducts([]);
-      }
+      setAvailableProducts(prodData.map((p) => ({ value: p.id, label: p.nome })));
     } catch (err) {
       console.error('Error fetching products for protocols:', err);
+      toast.error('Erro ao carregar os produtos do estoque');
     }
   };
 
@@ -121,7 +127,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
           protocolo_sanitario_etapas (*)
         `)
         .eq('status', 'ativo')
-        .or(`is_sistema.eq.true,tenant_id.eq.${activeTenantId}`)
+        .or(`is_sistema.eq.true,tenant_id.eq.${activeTenantId || activeFarm?.tenantId}`)
         .order('nome', { ascending: true });
 
       if (error) {
@@ -159,30 +165,39 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       
       // A tabela animais não tem `identificacao` (é `brinco`) e o status é gravado
       // em MAIÚSCULAS; animal em QUARENTENA também precisa receber protocolo.
-      // Sem .limit(): o PostgREST corta em 1000 linhas.
-      const { data: animais } = await supabase
-        .from('animais')
-        .select('id, brinco, nome')
-        .eq('tenant_id', tenantId)
-        .is('deleted_at', null)
-        .in('status', ['ATIVO', 'QUARENTENA'])
-        .order('brinco');
+      // fetchAllRows: o PostgREST corta em 1000 linhas e o rebanho passa disso.
+      const animais = await fetchAllRows<{ id: string; brinco: string; nome: string | null }>(
+        (from, to) =>
+          supabase
+            .from('animais')
+            .select('id, brinco, nome')
+            .eq('tenant_id', tenantId)
+            .is('deleted_at', null)
+            .in('status', ['ATIVO', 'QUARENTENA'])
+            .order('brinco')
+            .order('id')
+            .range(from, to) as any
+      );
+      setAnimalOptions(
+        animais.map((a) => ({ value: a.id, label: `#${a.brinco}${a.nome ? ` - ${a.nome}` : ''}` }))
+      );
 
-      if (animais) {
-        setAnimalOptions(animais.map(a => ({ value: a.id, label: `#${a.brinco}${a.nome ? ` - ${a.nome}` : ''}` })));
-      }
-
-      const { data: lotes } = await supabase
-        .from('lotes')
-        .select('id, nome')
-        .eq('tenant_id', tenantId)
-        .ilike('status', 'ativo');
-        
-      if (lotes) {
-        setLoteOptions(lotes.map(l => ({ value: l.id, label: l.nome })));
-      }
+      const lotes = await fetchAllRows<{ id: string; nome: string }>(
+        (from, to) =>
+          supabase
+            .from('lotes')
+            .select('id, nome')
+            .eq('tenant_id', tenantId)
+            .is('deleted_at', null)
+            .ilike('status', 'ativo')
+            .order('nome')
+            .order('id')
+            .range(from, to) as any
+      );
+      setLoteOptions(lotes.map((l) => ({ value: l.id, label: l.nome })));
     } catch (err) {
       console.error('Error fetching targets:', err);
+      toast.error('Erro ao carregar animais e lotes');
     } finally {
       setLoadingTargets(false);
     }
@@ -198,6 +213,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   }, [isOpen, activeFarm, activeTenantId]);
 
   const handleDeleteProtocol = async (id: string) => {
+    if (!canDelete) {
+      return toast.error('Seu perfil não tem permissão para excluir protocolos.');
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir este protocolo?',
@@ -215,14 +233,18 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
         return toast.error('Protocolos do sistema não podem ser excluídos.');
       }
 
-      const { error } = await supabase
+      const { data: apagados, error } = await supabase
         .from('protocolo_sanitario_templates')
         .delete()
         .eq('id', id)
-        .eq('tenant_id', activeTenantId);
+        .eq('tenant_id', activeTenantId)
+        .select('id');
 
       if (error) {
         throw error;
+      }
+      if (!apagados || apagados.length === 0) {
+        throw new Error('O protocolo não foi excluído (sem permissão ou já removido).');
       }
 
       setProtocols((prev) => prev.filter((p) => p.id !== id));
@@ -248,85 +270,49 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       return toast.error('Dê um nome ao protocolo');
     }
 
+    if (!canWrite) {
+      return toast.error('Seu perfil não tem permissão para salvar protocolos.');
+    }
+    if (newProtocol.steps.length === 0) {
+      return toast.error('Adicione ao menos uma etapa ao protocolo');
+    }
+    if (newProtocol.steps.some((st: any) => !String(st.product || '').trim() && !st.produto_id)) {
+      return toast.error('Todas as etapas precisam de um produto');
+    }
+
     // Sort steps by day to ensure logical ordering
     const sortedSteps = [...newProtocol.steps].sort((a, b) => a.day - b.day);
 
     try {
-      const isSystemCopy = isEditingId && (protocols.find(p => p.id === isEditingId)?.is_sistema === true);
-      
-      let savedProtocolId = isEditingId;
+      // Protocolo do sistema nunca é alterado: salvar vira uma CÓPIA do tenant (id nulo).
+      const isSystemCopy =
+        !!isEditingId && protocols.find((p) => p.id === isEditingId)?.is_sistema === true;
 
-      if (isEditingId && !isSystemCopy) {
-        // Update existing protocol
-        const { data: templateData, error: templateError } = await supabase
-          .from('protocolo_sanitario_templates')
-          .update({
-            nome: newProtocol.name,
-            descricao: newProtocol.description,
-            categoria: newProtocol.category,
-          })
-          .eq('id', isEditingId)
-          .eq('tenant_id', activeTenantId)
-          .select()
-          .single();
-
-        if (templateError) {throw templateError;}
-
-        // Delete old steps and insert new ones
-        await supabase.from('protocolo_sanitario_etapas').delete().eq('template_id', isEditingId);
-
-        const { error: stepsError } = await supabase
-          .from('protocolo_sanitario_etapas')
-          .insert(sortedSteps.map((step, idx) => ({
-            template_id: isEditingId,
-            dia_relativo: step.day,
-            produto_id: (step as any).produto_id || null,
-            produto_nome: step.product,
-            dose: step.dose,
-            via: step.via,
-            ordem: idx
-          })));
-
-        if (stepsError) {throw stepsError;}
-        toast.success('Protocolo atualizado com sucesso!');
-      } else {
-        // Insert new protocol
-        const { data: templateData, error: templateError } = await supabase
-          .from('protocolo_sanitario_templates')
-          .insert([{
-            tenant_id: activeTenantId,
-            fazenda_id: activeFarm?.id,
-            nome: newProtocol.name,
-            descricao: newProtocol.description,
-            categoria: newProtocol.category,
-            is_sistema: false
-          }])
-          .select()
-          .single();
-
-        if (templateError) {throw templateError;}
-        savedProtocolId = templateData.id;
-
-        if (sortedSteps.length > 0) {
-          const { error: stepsError } = await supabase
-            .from('protocolo_sanitario_etapas')
-            .insert(sortedSteps.map((step, idx) => ({
-              template_id: templateData.id,
-              dia_relativo: step.day,
-              produto_id: (step as any).produto_id || null,
-              produto_nome: step.product,
-              dose: step.dose,
-              via: step.via,
-              ordem: idx
-            })));
-
-          if (stepsError) {throw stepsError;}
-        }
-        toast.success('Protocolo criado com sucesso!');
+      // Template + etapas numa única transação no servidor (antes: 3 chamadas soltas, e o
+      // DELETE das etapas antigas ignorava erro, podendo duplicar/perder etapas).
+      const { error } = await supabase.rpc('salvar_protocolo_sanitario_template', {
+        p_template_id: isEditingId && !isSystemCopy ? isEditingId : null,
+        p_fazenda_id: activeFarm?.id || null,
+        p_nome: newProtocol.name.trim(),
+        p_categoria: newProtocol.category,
+        p_descricao: newProtocol.description?.trim() || null,
+        p_etapas: sortedSteps.map((step: any) => ({
+          dia_relativo: step.day,
+          produto_id: step.produto_id || null,
+          produto_nome: step.product,
+          dose: step.dose,
+          via: step.via,
+        })),
+      });
+      if (error) {
+        throw error;
       }
-      
+      toast.success(
+        isEditingId && !isSystemCopy ? 'Protocolo atualizado com sucesso!' : 'Protocolo criado com sucesso!'
+      );
+
       await fetchProtocols();
-      
+
       setIsCreating(false);
       setIsEditingId(null);
       setNewProtocol({
@@ -337,7 +323,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       });
     } catch (err) {
       console.error('Error saving protocol:', err);
-      toast.error('Erro ao salvar protocolo');
+      toast.error(`Erro ao salvar protocolo: ${(err as any)?.message || 'tente novamente'}`);
     }
   };
 
@@ -359,6 +345,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     step?.produto_id ? String(step.produto_id) : (stepProdutos[idx] ?? sugestaoProduto(step));
 
   const handleConfirmApplication = () => {
+    if (!canWrite) {
+      return toast.error('Seu perfil não tem permissão para aplicar protocolos.');
+    }
     if (!targetId) {
       return toast.error('Selecione um animal ou lote');
     }
@@ -422,7 +411,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       submitLabel={
         isApplying ? 'Confirmar Aplicação' : isCreating ? 'Salvar Protocolo' : 'Aplicar Protocolo'
       }
-      hideSubmit={!selectedProtocol && !isCreating}
+      hideSubmit={(!selectedProtocol && !isCreating) || !canWrite}
       size="950px"
     >
       <div
@@ -454,6 +443,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
               marginBottom: '12px',
             }}
           >
+            {canWrite && (
             <button
               type="button"
               className="primary-btn"
@@ -467,6 +457,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
             >
               <Plus size={14} /> NOVO PROTOCOLO
             </button>
+            )}
           </div>
           <div
             style={{
@@ -500,7 +491,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       textAlign: 'left',
                       cursor: 'pointer',
                       transition: 'all 0.2s',
-                      paddingRight: p.is_sistema ? '12px' : '40px',
+                      paddingRight: p.is_sistema || !canDelete ? '12px' : '40px',
                       boxShadow: isActive ? 'inset 3px 0 0 hsl(var(--brand))' : 'none',
                     }}
                     onClick={() => {
@@ -551,7 +542,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       </div>
                     </div>
                   </motion.button>
-                  {!p.is_sistema && (
+                  {!p.is_sistema && canDelete && (
                     <button
                       type="button"
                       onClick={(e) => {
@@ -1226,6 +1217,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                     <h3 style={{ margin: 0, fontSize: '20px', fontWeight: 900 }}>
                       {selectedProtocol.name}
                     </h3>
+                    {canWrite && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1250,6 +1242,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         ? 'Copiar & Customizar'
                         : 'Editar Protocolo'}
                     </button>
+                    )}
                   </div>
                   <div
                     style={{

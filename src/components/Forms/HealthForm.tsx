@@ -32,7 +32,7 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
-import { ConsumptionCart } from './ConsumptionCart';
+import { ConsumptionCart, type ConsumptionTarget } from './ConsumptionCart';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
@@ -138,7 +138,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const { data: animalData } = await applyFarmFilter(
         supabase
           .from('animais')
-          .select('id, brinco, raca, categoria, sexo').eq('tenant_id', activeTenantId)
+          .select('id, brinco, raca, categoria, sexo, peso_atual').eq('tenant_id', activeTenantId)
           // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
           .or('status.ilike.ativo,status.ilike.quarentena')
           .is('deleted_at', null)
@@ -290,6 +290,70 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     }
   }, [animals, lots, formData.animal_id, formData.lote_id]);
 
+  // Alvo coletivo: nº de animais e peso vivo total (animal escolhido ou lote). O carrinho usa
+  // isso para mostrar "dose por animal × N = total", custo total e saldo do depósito.
+  const [targetInfo, setTargetInfo] = useState<ConsumptionTarget | null>(null);
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    if (formData.animal_id) {
+      const a = animals.find((x) => x.id === formData.animal_id);
+      const peso = Number(a?.peso_atual) || 0;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setTargetInfo({
+        count: 1,
+        totalWeightKg: peso,
+        semPeso: peso > 0 ? 0 : 1,
+        label: a ? `#${a.brinco}` : undefined,
+      });
+      return;
+    }
+    if (!formData.lote_id) {
+      setTargetInfo(null);
+      return;
+    }
+    let cancelado = false;
+    (async () => {
+      let count = 0;
+      let peso = 0;
+      let semPeso = 0;
+      // Mesmo conjunto que o servidor usa (ATIVO/QUARENTENA, não excluído), em blocos de 1000.
+      for (let from = 0; from < 20000; from += 1000) {
+        // eslint-disable-next-line no-await-in-loop
+        const { data, error } = await supabase
+          .from('animais')
+          .select('id, peso_atual')
+          .eq('tenant_id', activeTenantId)
+          .eq('lote_id', formData.lote_id)
+          .in('status', ['ATIVO', 'QUARENTENA'])
+          .is('deleted_at', null)
+          .order('id')
+          .range(from, from + 999);
+        if (error || !data) {
+          break;
+        }
+        data.forEach((r: any) => {
+          count += 1;
+          const w = Number(r.peso_atual) || 0;
+          peso += w;
+          if (w <= 0) {
+            semPeso += 1;
+          }
+        });
+        if (data.length < 1000) {
+          break;
+        }
+      }
+      if (!cancelado) {
+        setTargetInfo({ count, totalWeightKg: peso, semPeso, label: loteSelected?.nome });
+      }
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, activeTenantId, formData.animal_id, formData.lote_id, animals, loteSelected?.nome]);
+
   // O carrinho (ConsumptionCart) adiciona sozinho uma linha VAZIA quando não há itens.
   // Só conta como fármaco aplicado a linha com produto do estoque escolhido; senão o
   // simples ato de abrir a etapa 2 burlava a validação (gravava manejo sem fármaco)
@@ -407,6 +471,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const payload = {
         ...formData,
         produtos: initialData || formData.tipo === 'cirurgia' ? [] : itensValidos,
+        // Para o custo total (dose por animal × nº de animais) calculado na tela.
+        alvo_animais: targetInfo?.count ?? 1,
+        alvo_peso_kg: targetInfo?.totalWeightKg ?? 0,
       };
       await onSubmit(payload);
       clearDraft();
@@ -418,6 +485,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   // --- HEALTH ENGINE ---
   const healthStats = useMemo(() => {
     let bloqueioAbate = null;
+    let bloqueioAbateAte: string | null = null;
     let bloqueioLeite = null;
     let dataReforco = null;
 
@@ -430,6 +498,11 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const libAbate = calcLiberacaoCarencia(formData.data_manejo, carenciaAbate);
       if (libAbate) {
         bloqueioAbate = libAbate.dataLiberacao.toLocaleDateString('pt-BR');
+        // Último dia bloqueado = manejo + carência (inclusive): é o que o servidor
+        // (romaneio e dashboard) compara; o dia seguinte é o 1º liberado.
+        const ultimoBloqueado = new Date(libAbate.dataLiberacao);
+        ultimoBloqueado.setDate(ultimoBloqueado.getDate() - 1);
+        bloqueioAbateAte = ultimoBloqueado.toLocaleDateString('pt-BR');
       }
 
       // Regra 1.1: Carência Leite (último dia de descarte = manejo + carência)
@@ -451,7 +524,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         }
       }
     }
-    return { bloqueioAbate, bloqueioLeite, dataReforco };
+    return { bloqueioAbate, bloqueioAbateAte, bloqueioLeite, dataReforco };
   }, [formData.data_manejo, formData.carencia_abate_dias, formData.carencia_leite_dias, formData.reforco_dias, formData.tipo]);
 
   const limitingProductInfo = useMemo(() => {
@@ -1473,9 +1546,11 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     items={produtosAplicados}
                     onChange={setProdutosAplicados}
                     title="Fármacos / Insumos"
-                    subtitle="Informe os medicamentos ou vacinas aplicados, com baixa automática de estoque."
+                    subtitle="Informe os medicamentos ou vacinas aplicados, com baixa automática de estoque. A dose é POR ANIMAL: o estoque baixa dose × nº de animais do alvo."
                     showHealthFields={true}
                     filterModule="bovinocultura_sanidade"
+                    targetAnimals={targetInfo}
+                    allowWeightDose
                   />
                 </div>
               )}
@@ -1629,11 +1704,15 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         marginTop: '8px',
                       }}
                     >
-                      Respeitando a carência farmacológica informada, o animal só estará liberado para abate e venda a partir de{' '}
+                      Pela carência informada (data do manejo + dias), o animal fica bloqueado até{' '}
+                      <strong style={{ color: 'hsl(0 84% 45%)', fontWeight: 900 }}>
+                        {healthStats.bloqueioAbateAte}
+                      </strong>{' '}
+                      (inclusive) e só está liberado para abate e venda a partir de{' '}
                       <strong style={{ color: 'hsl(0 84% 45%)', fontWeight: 900 }}>
                         {healthStats.bloqueioAbate}
                       </strong>
-                      .
+                      . É a mesma regra que o embarque (romaneio) aplica.
                     </div>
                   </div>
                 )}

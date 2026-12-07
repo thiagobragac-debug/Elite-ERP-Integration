@@ -1,0 +1,259 @@
+import React, { useState } from 'react';
+import { CheckCircle, Calendar, Scale, AlertTriangle, FlaskConical } from 'lucide-react';
+import { SidePanel } from '../../../../components/Layout/SidePanel';
+import {
+  calcularQuebraTransporte,
+  pesoTotalDeChegada,
+  quarentenaAte,
+  todayISO,
+} from '../utils/purchaseRules';
+
+interface ChegadaModalProps {
+  isOpen: boolean;
+  compra: any | null;
+  loading?: boolean;
+  onClose: () => void;
+  /** pesoChegadaKg = total do lote na chegada (null = não informado). */
+  onConfirm: (dados: { dataChegada: string; pesoChegadaKg: number | null }) => void;
+}
+
+const fmtBR = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR');
+
+/** Quebra acima deste valor (%) merece um alerta: costuma ser erro de digitação ou transporte ruim. */
+const QUEBRA_ALERTA_PCT = 8;
+
+export const ChegadaModal: React.FC<ChegadaModalProps> = ({
+  isOpen,
+  compra,
+  loading,
+  onClose,
+  onConfirm,
+}) => {
+  const [dataChegada, setDataChegada] = useState('');
+  const [modo, setModo] = useState<'total' | 'medio'>('total');
+  const [peso, setPeso] = useState('');
+
+  // Reabre limpo a cada compra (ajuste de estado durante a renderização, sem efeito)
+  const chave = isOpen && compra ? compra.id : null;
+  const [ultimaChave, setUltimaChave] = useState<string | null>(null);
+  if (ultimaChave !== chave) {
+    setUltimaChave(chave);
+    if (chave) {
+      const previsao: string | null = compra.data_chegada || null;
+      const hoje = todayISO();
+      // Previsão futura não vale como chegada: sugere hoje.
+      setDataChegada(previsao && previsao <= hoje ? previsao : hoje);
+      setModo('total');
+      setPeso('');
+    }
+  }
+
+  if (!compra) {
+    return null;
+  }
+
+  const qtd = Number(compra.quantidade_cabecas) || 0;
+  const pesoCompra = Number(compra.peso_total_kg) || 0;
+  const totalChegada = pesoTotalDeChegada(modo, peso.replace(',', '.'), qtd);
+  const quebra = calcularQuebraTransporte(pesoCompra, totalChegada);
+  const mediaChegada = totalChegada && qtd ? totalChegada / qtd : null;
+  const mediaForaFaixa = mediaChegada !== null && (mediaChegada < 5 || mediaChegada > 1500);
+  const dataCompra: string = compra.data_compra || '';
+  const dataInvalida =
+    !dataChegada || dataChegada > todayISO() || (!!dataCompra && dataChegada < dataCompra);
+  const fimQuarentena = compra.exige_quarentena
+    ? quarentenaAte(dataChegada, compra.dias_quarentena)
+    : null;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (dataInvalida || mediaForaFaixa) {
+      return;
+    }
+    onConfirm({ dataChegada, pesoChegadaKg: totalChegada });
+  };
+
+  return (
+    <SidePanel
+      size="medium"
+      isOpen={isOpen}
+      onClose={onClose}
+      onCancel={onClose}
+      onSubmit={handleSubmit}
+      title="Registrar chegada"
+      subtitle={`Compra #${String(compra.id).slice(0, 8).toUpperCase()} · ${qtd} cabeça(s)`}
+      icon={CheckCircle}
+      iconSubmit={CheckCircle}
+      submitLabel="Confirmar chegada"
+      loading={loading}
+      submitDisabled={dataInvalida || mediaForaFaixa}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div className="tauze-field-group">
+          <label className="tauze-label">
+            <Calendar size={14} /> Data da chegada
+          </label>
+          <input
+            type="date"
+            className="tauze-input"
+            value={dataChegada}
+            min={dataCompra || undefined}
+            max={todayISO()}
+            onChange={(e) => setDataChegada(e.target.value)}
+          />
+          {dataInvalida && (
+            <span style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+              {!dataChegada
+                ? 'Informe a data da chegada.'
+                : dataChegada > todayISO()
+                  ? 'A chegada não pode ser no futuro.'
+                  : `A chegada não pode ser anterior à compra (${fmtBR(dataCompra)}).`}
+            </span>
+          )}
+        </div>
+
+        <div
+          style={{
+            padding: '16px',
+            borderRadius: '12px',
+            background: 'hsl(var(--bg-main))',
+            border: '1px solid hsl(var(--border))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '12px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Scale size={16} style={{ color: '#10b981' }} />
+            <span style={{ fontWeight: 700, fontSize: '13px' }}>Peso na chegada (opcional)</span>
+          </div>
+          <p style={{ margin: 0, fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+            Pesando o lote ao desembarcar, o sistema calcula a quebra de transporte e grava uma
+            pesagem de chegada para cada animal (o peso do lote é rateado entre eles).
+          </p>
+          <div className="tauze-tab-group" style={{ alignSelf: 'flex-start' }}>
+            {(
+              [
+                { id: 'total', label: 'Peso total (kg)' },
+                { id: 'medio', label: 'Peso médio (kg/cab.)' },
+              ] as const
+            ).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                className={`tauze-tab-item ${modo === o.id ? 'active' : ''}`}
+                onClick={() => setModo(o.id)}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          <input
+            type="number"
+            className="tauze-input"
+            min="0"
+            step="0.1"
+            placeholder={modo === 'total' ? 'Ex: 53200' : 'Ex: 443'}
+            value={peso}
+            onChange={(e) => setPeso(e.target.value)}
+          />
+
+          {totalChegada !== null && (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: '8px',
+                textAlign: 'center',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>Total chegada</div>
+                <div style={{ fontWeight: 800 }}>{totalChegada.toLocaleString('pt-BR')} kg</div>
+              </div>
+              <div>
+                <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>Média/cabeça</div>
+                <div style={{ fontWeight: 800 }}>
+                  {mediaChegada ? mediaChegada.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—'}{' '}
+                  kg
+                </div>
+              </div>
+              <div>
+                <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                  Quebra de transporte
+                </div>
+                <div
+                  style={{
+                    fontWeight: 800,
+                    color:
+                      quebra && quebra.quebraPct > QUEBRA_ALERTA_PCT ? '#ef4444' : 'hsl(var(--text-main))',
+                  }}
+                >
+                  {quebra
+                    ? `${quebra.quebraPct.toLocaleString('pt-BR')}% (${quebra.quebraKg.toLocaleString('pt-BR')} kg)`
+                    : pesoCompra > 0
+                      ? '—'
+                      : 'sem peso na compra'}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {mediaForaFaixa && (
+            <span style={{ color: '#ef4444', fontSize: '12px', fontWeight: 600 }}>
+              Média de {mediaChegada?.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg por
+              cabeça fora da faixa aceita (5 a 1500 kg). Confira o peso e se é total ou médio.
+            </span>
+          )}
+          {quebra && quebra.quebraPct > QUEBRA_ALERTA_PCT && !mediaForaFaixa && (
+            <span
+              style={{
+                color: '#b45309',
+                fontSize: '12px',
+                fontWeight: 600,
+                display: 'flex',
+                gap: '6px',
+                alignItems: 'flex-start',
+              }}
+            >
+              <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
+              Quebra acima de {QUEBRA_ALERTA_PCT}%: confira o peso informado antes de confirmar.
+            </span>
+          )}
+          {quebra && quebra.quebraPct < 0 && (
+            <span style={{ color: 'hsl(var(--text-muted))', fontSize: '12px' }}>
+              O lote chegou mais pesado que na balança de origem (ganho de{' '}
+              {Math.abs(quebra.quebraPct).toLocaleString('pt-BR')}%).
+            </span>
+          )}
+        </div>
+
+        {compra.exige_quarentena ? (
+          <div
+            style={{
+              padding: '12px 14px',
+              borderRadius: '10px',
+              background: 'hsl(38 92% 50% / 0.1)',
+              border: '1px solid hsl(38 92% 50% / 0.3)',
+              fontSize: '12px',
+              lineHeight: 1.5,
+              display: 'flex',
+              gap: '8px',
+            }}
+          >
+            <FlaskConical size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
+            <span>
+              Esta compra exige quarentena sanitária: os animais continuam em QUARENTENA
+              {fimQuarentena ? ` até ${fmtBR(fimQuarentena)}` : ''} e são liberados automaticamente
+              (ATIVO) no fim do prazo.
+            </span>
+          </div>
+        ) : (
+          <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}>
+            Ao confirmar, os animais saem da quarentena de trânsito e passam a ATIVO.
+          </div>
+        )}
+      </div>
+    </SidePanel>
+  );
+};

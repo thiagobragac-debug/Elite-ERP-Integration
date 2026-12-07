@@ -139,6 +139,9 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
         .select('id, nome, fazenda_id, fazendas(nome), animais(count)')
         .eq('tenant_id', activeTenantId)
         .eq('status', 'ATIVO')
+        // Contagem só de animais vivos (sem vendidos/mortos/abatidos/excluídos).
+        .in('animais.status', ['ATIVO', 'QUARENTENA'])
+        .is('animais.deleted_at', null)
     );
     if (data) {
       setLots(data);

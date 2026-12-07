@@ -9,6 +9,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -25,13 +26,29 @@ const STATUS_COLOR: Record<string, string> = {
   pendente:  'hsl(217 91% 55%)',
   pulada:    'hsl(38 92% 50%)',
   atrasada:  'hsl(0 84% 55%)',
+  cancelada: 'hsl(var(--text-muted))',
 };
+
+// Data local (toISOString usa UTC e vira o dia seguinte depois das 21h no Brasil).
+const hojeLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// "Atrasada" é derivada: etapa pendente com data prevista anterior a hoje.
+const statusEfetivo = (e: any) =>
+  e.status === 'pendente' && String(e.data_prevista || '').slice(0, 10) < hojeLocal()
+    ? 'atrasada'
+    : e.status;
+
+const ANIMAL_VIVO = ['ATIVO', 'QUARENTENA'];
 
 const STATUS_LABEL: Record<string, string> = {
   realizada: 'Realizada',
   pendente:  'Pendente',
   pulada:    'Pulada',
   atrasada:  'Atrasada',
+  cancelada: 'Cancelada',
 };
 
 // ─── COMPONENTE ──────────────────────────────────────────────────────────────
@@ -40,6 +57,8 @@ export const ProtocolDetail: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { activeTenantId } = useFarmFilter();
+  const { can } = usePermissions();
+  const podeEscrever = can('bovinocultura', 'write');
   const queryClient = useQueryClient();
 
   const [executorOpen, setExecutorOpen] = useState(searchParams.get('execute') === 'true');
@@ -47,8 +66,8 @@ export const ProtocolDetail: React.FC = () => {
 
   // ── Query ──────────────────────────────────────────────────────────────────
   const { data: protocolo, isLoading } = useQuery({
-    queryKey: ['protocolo', id],
-    enabled: !!id,
+    queryKey: ['protocolo', id, activeTenantId],
+    enabled: !!id && !!activeTenantId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('protocolos_reprodutivos')
@@ -56,9 +75,10 @@ export const ProtocolDetail: React.FC = () => {
           *,
           template:protocolo_templates(nome, descricao),
           protocolo_etapas(*, ordem),
-          protocolo_animais(*, animais(id, brinco, categoria, fase_atual))
+          protocolo_animais(*, animais(id, brinco, categoria, fase_atual, status, deleted_at))
         `)
         .eq('id', id!)
+        .eq('tenant_id', activeTenantId!)
         .single();
       if (error) {throw error;}
       return data;
@@ -66,12 +86,28 @@ export const ProtocolDetail: React.FC = () => {
   });
 
   const etapas: any[] = useMemo(
-    () => [...(protocolo?.protocolo_etapas || [])].sort((a, b) => a.ordem - b.ordem),
+    () =>
+      [...(protocolo?.protocolo_etapas || [])]
+        .sort((a, b) => a.ordem - b.ordem)
+        .map((e) => ({ ...e, statusEfetivo: statusEfetivo(e) })),
     [protocolo]
   );
-  const animais: any[] = protocolo?.protocolo_animais || [];
+  // Participantes ativos no protocolo e ainda no rebanho (vendido/morto/excluído não conta).
+  const animais: any[] = useMemo(
+    () =>
+      (protocolo?.protocolo_animais || []).filter(
+        (pa: any) =>
+          (pa.status ?? 'ativo') === 'ativo' &&
+          pa.animais &&
+          !pa.animais.deleted_at &&
+          ANIMAL_VIVO.includes(String(pa.animais.status || '').toUpperCase())
+      ),
+    [protocolo]
+  );
+  const todosParticipantes: any[] = protocolo?.protocolo_animais || [];
+  const foraDoProtocolo = todosParticipantes.length - animais.length;
 
-  const proximaEtapa = etapas.find((e) => e.status === 'pendente' || e.status === 'atrasada');
+  const proximaEtapa = etapas.find((e) => e.status === 'pendente');
 
   const handleExecuteStep = (etapa: any) => {
     setSelectedEtapa(etapa);
@@ -100,7 +136,8 @@ export const ProtocolDetail: React.FC = () => {
   const etapasRealizadas = etapas.filter((e) => e.status === 'realizada').length;
   const pct = totalEtapas > 0 ? Math.round((etapasRealizadas / totalEtapas) * 100) : 0;
   const totalAnimais = animais.length;
-  const prenhas = animais.filter((a) => a.resultado_final === 'Prenha').length;
+  const diagnosticados = todosParticipantes.filter((a) => !!a.resultado_final).length;
+  const prenhas = todosParticipantes.filter((a) => a.resultado_final === 'Prenha').length;
 
   const animalColumns = [
     {
@@ -140,6 +177,20 @@ export const ProtocolDetail: React.FC = () => {
       },
     },
     {
+      header: 'Situação',
+      accessor: (pa: any) => {
+        const vivo =
+          pa.animais && !pa.animais.deleted_at &&
+          ANIMAL_VIVO.includes(String(pa.animais.status || '').toUpperCase());
+        const noProtocolo = (pa.status ?? 'ativo') === 'ativo';
+        if (noProtocolo && vivo) {
+          return <span className="status-pill success" style={{ fontSize: '10px' }}>Ativo</span>;
+        }
+        const motivo = pa.motivo_saida || (vivo ? 'Cancelado' : 'Saiu do rebanho');
+        return <span className="status-pill stopped" style={{ fontSize: '10px' }}>{motivo}</span>;
+      },
+    },
+    {
       header: 'Diagnóstico',
       accessor: (pa: any) => (
         <span style={{ color: 'hsl(var(--text-muted))' }}>{fmtDate(pa.data_diagnostico)}</span>
@@ -173,7 +224,7 @@ export const ProtocolDetail: React.FC = () => {
             <ChevronLeft size={18} />
             VOLTAR
           </button>
-          {protocolo.status === 'ativo' && proximaEtapa && (
+          {podeEscrever && protocolo.status === 'ativo' && proximaEtapa && (
             <button className="primary-btn" onClick={() => handleExecuteStep(proximaEtapa)}>
               <Play size={18} />
               EXECUTAR PRÓXIMA ETAPA
@@ -196,20 +247,20 @@ export const ProtocolDetail: React.FC = () => {
             icon: <Beef size={22} />,
             label: 'Animais',
             value: totalAnimais,
-            sub: 'matrizes inscritas',
+            sub: foraDoProtocolo > 0 ? `matrizes ativas · ${foraDoProtocolo} fora do protocolo` : 'matrizes inscritas',
             color: 'hsl(142 71% 45%)',
           },
           {
             icon: <CheckCircle2 size={22} />,
             label: 'Prenhas',
-            value: prenhas || '—',
-            sub: totalAnimais > 0 ? `${Math.round((prenhas / totalAnimais) * 100)}% de concepção` : 'Aguardando diagnóstico',
+            value: diagnosticados > 0 ? prenhas : '—',
+            sub: diagnosticados > 0 ? `${Math.round((prenhas / diagnosticados) * 100)}% de concepção (${diagnosticados} diagnosticada(s))` : 'Aguardando diagnóstico',
             color: 'hsl(142 71% 45%)',
           },
           {
             icon: <Calendar size={22} />,
             label: 'Próxima Etapa',
-            value: proximaEtapa ? proximaEtapa.nome_etapa : 'Concluído',
+            value: proximaEtapa ? proximaEtapa.nome_etapa : protocolo.status === 'cancelado' ? 'Cancelado' : 'Concluído',
             sub: proximaEtapa ? fmtDate(proximaEtapa.data_prevista) : '—',
             color: proximaEtapa ? 'hsl(38 92% 50%)' : 'hsl(var(--text-muted))',
           },
@@ -268,7 +319,7 @@ export const ProtocolDetail: React.FC = () => {
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
             {etapas.map((etapa, idx) => {
-              const cor = STATUS_COLOR[etapa.status] || 'hsl(var(--text-muted))';
+              const cor = STATUS_COLOR[etapa.statusEfetivo] || 'hsl(var(--text-muted))';
               const isLast = idx === etapas.length - 1;
               const isNext = proximaEtapa?.id === etapa.id;
               const diff = Math.ceil(
@@ -295,7 +346,7 @@ export const ProtocolDetail: React.FC = () => {
                     >
                       {etapa.status === 'realizada' ? (
                         <Check size={13} color="white" />
-                      ) : etapa.status === 'atrasada' ? (
+                      ) : etapa.statusEfetivo === 'atrasada' ? (
                         <AlertTriangle size={12} color={cor} />
                       ) : (
                         <Clock size={12} color={cor} />
@@ -328,19 +379,21 @@ export const ProtocolDetail: React.FC = () => {
                     <div
                       style={{
                         fontSize: '11px',
-                        color: etapa.status === 'atrasada' ? 'hsl(0 84% 55%)' : 'hsl(var(--text-muted))',
+                        color: etapa.statusEfetivo === 'atrasada' ? 'hsl(0 84% 55%)' : 'hsl(var(--text-muted))',
                         marginTop: '2px',
                       }}
                     >
                       {etapa.status === 'realizada'
                         ? `✓ ${fmtDate(etapa.data_realizada)}`
+                        : etapa.status === 'cancelada'
+                        ? 'Cancelada'
                         : diff < 0
                         ? `Atrasada ${Math.abs(diff)}d`
                         : diff === 0
                         ? 'HOJE'
                         : fmtDate(etapa.data_prevista)}
                     </div>
-                    {isNext && protocolo.status === 'ativo' && (
+                    {podeEscrever && isNext && protocolo.status === 'ativo' && (
                       <button
                         onClick={() => handleExecuteStep(etapa)}
                         style={{
@@ -382,7 +435,7 @@ export const ProtocolDetail: React.FC = () => {
           </h3>
           <ModernTable
             columns={animalColumns}
-            data={animais}
+            data={todosParticipantes}
             loading={isLoading}
             hideHeader={true}
             emptyState={
@@ -405,6 +458,7 @@ export const ProtocolDetail: React.FC = () => {
         animais={animais}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['protocolo', id] });
+          queryClient.invalidateQueries({ queryKey: ['protocolos'] });
           setExecutorOpen(false);
           setSelectedEtapa(null);
           toast.success('Etapa registrada com sucesso!');

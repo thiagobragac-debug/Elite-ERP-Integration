@@ -13,13 +13,18 @@ import {
  * primeira fazenda do tenant (ordenada por created_at, p/ ser determinística).
  */
 export async function fetchParametrosPecuaria(tenantId: string): Promise<ParametrosPecuaria> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('fazendas')
     .select('configuracoes')
     .eq('tenant_id', tenantId)
     .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
     .limit(1)
     .maybeSingle();
+  if (error) {
+    // Cai nos padrões do sistema (a tela segue funcionando), mas o erro NÃO some em silêncio.
+    console.error('[parametros_pecuaria] falha ao ler as configurações da fazenda', error);
+  }
   return resolverParametrosPecuaria((data?.configuracoes as any)?.pecuaria);
 }
 

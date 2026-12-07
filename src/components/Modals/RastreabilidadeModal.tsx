@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom';
+import QRCode from 'qrcode';
 import {
   FileText,
   Tag,
@@ -94,7 +95,33 @@ function generateQRPattern(seed: string, size: number): boolean[][] {
   return grid;
 }
 
-const QRCodeBlock: React.FC<{ link: string }> = ({ link }) => {
+/** Gera o QR no navegador (nenhum dado do animal sai para serviço externo). */
+const useQrDataUrl = (link: string, size = 600) => {
+  const [url, setUrl] = useState<string>('');
+  useEffect(() => {
+    let vivo = true;
+    if (!link) {
+      return;
+    }
+    QRCode.toDataURL(link, { width: size, margin: 1, errorCorrectionLevel: 'M' })
+      .then((u) => {
+        if (vivo) {
+          setUrl(u);
+        }
+      })
+      .catch(() => {
+        if (vivo) {
+          setUrl('');
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [link, size]);
+  return url;
+};
+
+const QRCodeBlock: React.FC<{ link: string; dataUrl: string }> = ({ dataUrl }) => {
   return (
     <div
       style={{
@@ -110,11 +137,15 @@ const QRCodeBlock: React.FC<{ link: string }> = ({ link }) => {
         flexShrink: 0,
       }}
     >
-      <img
-        src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(link)}`}
-        alt="QR Code de Rastreabilidade"
-        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-      />
+      {dataUrl ? (
+        <img
+          src={dataUrl}
+          alt="QR Code de Rastreabilidade"
+          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+        />
+      ) : (
+        <span style={{ fontSize: 10, color: '#666' }}>Gerando QR…</span>
+      )}
     </div>
   );
 };
@@ -153,6 +184,9 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
   events = [],
 }) => {
   const [copied, setCopied] = useState(false);
+  // Link interno da ficha (exige login). Não existe página pública de rastreio.
+  const publicLink = `${window.location.origin}/bovinocultura/animal/${animal?.id ?? ''}`;
+  const qrDataUrl = useQrDataUrl(isOpen && animal ? publicLink : '');
 
   if (!isOpen || !animal) {
     return null;
@@ -222,7 +256,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
     },
   ];
 
-  const publicLink = `https://rastreio.fazenda.app/animal/${animal.id}`;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(publicLink).then(() => {
@@ -233,7 +266,15 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
   };
 
   const handleDownloadQR = () => {
-    toast.success('QR Code exportado! (simulação)');
+    if (!qrDataUrl) {
+      toast.error('O QR Code ainda está sendo gerado.');
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = qrDataUrl;
+    a.download = `qr-animal-${animal.brinco || animal.id}.png`;
+    a.click();
+    toast.success('QR Code baixado.');
   };
 
   const handlePrint = () => {
@@ -640,7 +681,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 20, flexWrap: 'wrap' }}>
-              <QRCodeBlock link={publicLink} />
+              <QRCodeBlock link={publicLink} dataUrl={qrDataUrl} />
 
               <div
                 style={{
@@ -660,8 +701,7 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
                     lineHeight: 1.5,
                   }}
                 >
-                  Escaneie para acessar o histórico público deste animal e verificar sua procedência
-                  com segurança.
+                  Escaneie para abrir a ficha deste animal no sistema (exige login).
                 </p>
                 <div
                   style={{

@@ -49,6 +49,7 @@ import {
   toLocalISODate,
 } from '../../utils/zootecnia';
 import { fmtDateBR } from '../../utils/report-utils';
+import { calcConsumoTotal } from '../../components/Forms/ConsumptionCart';
 
 /** Data 'YYYY-MM-DD' -> dd/mm/aaaa sem deslocamento de fuso; '—' se vazia. */
 const fmtDia = (raw?: string | null): string => (raw ? fmtDateBR(raw) : '—');
@@ -404,7 +405,10 @@ export const HealthManagement: React.FC = () => {
             }}
           >
             <FlaskConical size={14} color="#3b82f6" />
-            <span>{item.dose || 'N/A'}</span>
+            <span>
+              {item.dose || 'N/A'}
+              {item.dose && item.lote_id ? ' por animal' : ''}
+            </span>
           </div>
         </div>
       ),
@@ -447,10 +451,16 @@ export const HealthManagement: React.FC = () => {
                   letterSpacing: '0.05em',
                 }}
               >
-                Liberado em:{' '}
+                Bloqueado até:{' '}
                 {item.dataLiberacao instanceof Date &&
                 !isNaN(new Date(item.dataLiberacao).getTime())
-                  ? new Date(item.dataLiberacao).toLocaleDateString('pt-BR')
+                  ? (() => {
+                      // dataLiberacao = 1º dia livre; o último dia bloqueado (inclusive,
+                      // regra do romaneio no banco) é o dia anterior.
+                      const ultimo = new Date(item.dataLiberacao);
+                      ultimo.setDate(ultimo.getDate() - 1);
+                      return ultimo.toLocaleDateString('pt-BR');
+                    })()
                   : '---'}
               </span>
             </div>
@@ -530,6 +540,9 @@ export const HealthManagement: React.FC = () => {
       if (selectedEvent) {
         const updatePayload = Array.isArray(payload) ? { ...payload[0] } : { ...payload };
         delete updatePayload.produto_id;
+        // O formulário de edição não tem campo de custo: sem isto o UPDATE gravava
+        // custo = 0 por cima do custo do registro a cada edição.
+        delete updatePayload.custo;
 
         // Fechar um manejo agendado (PENDENTE -> REALIZADO) precisa da baixa de
         // estoque/custeio por animal que o registro novo já tinha via
@@ -635,11 +648,20 @@ export const HealthManagement: React.FC = () => {
     }
 
     if (Array.isArray(data.produtos) && data.produtos.length > 0) {
+      // Alvo (animal único ou lote): a dose do carrinho é POR ANIMAL e o servidor baixa
+      // dose × nº de animais; o custo gravado em sanidade.custo é o TOTAL estimado.
+      const alvo = {
+        count: Math.max(1, Number(data.alvo_animais) || 1),
+        totalWeightKg: Number(data.alvo_peso_kg) || 0,
+      };
       const payload = data.produtos.map((p: any) => {
         const custoTotal =
           Number(p.custo_total || 0) > 0
             ? Number(p.custo_total)
-            : Number(p.custo_medio || 0) * Number(p.quantidade || 1);
+            : calcConsumoTotal(
+                { quantidade: Number(p.quantidade || 1), custo_medio: Number(p.custo_medio || 0), dose_modo: p.dose_modo },
+                alvo
+              ).custoTotal;
         return {
           tipo: data.tipo,
           titulo: data.titulo,
@@ -652,9 +674,15 @@ export const HealthManagement: React.FC = () => {
           deposito_id: p.deposito_id || null,
           // Dose com a unidade do estoque ("2 ml"): o servidor converte p/ a unidade
           // do cadastro do produto e valida (ver fn_dose_para_estoque).
+          // Modo "por 100 kg PV" vira "2 ml/100kg": o servidor multiplica pelo peso de
+          // cada animal (fn_dose_para_estoque).
           dose:
             p.dose ||
-            (p.quantidade ? `${p.quantidade}${p.unidade ? ` ${p.unidade}` : ''}` : ''),
+            (p.quantidade
+              ? p.dose_modo === 'PV100'
+                ? `${p.quantidade} ${p.unidade || ''}/100kg`.replace('  ', ' ')
+                : `${p.quantidade}${p.unidade ? ` ${p.unidade}` : ''}`
+              : ''),
           via_aplicacao: p.via_aplicacao || null,
           local_aplicacao: p.local_aplicacao || null,
           carencia_abate_dias: parseInt(p.carencia_abate_dias) || 0,

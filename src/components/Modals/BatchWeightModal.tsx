@@ -61,6 +61,10 @@ interface WeightRow {
   /** Variação > limite de confirmação (30%): exige confirmar ao salvar. */
   isTypoWarning: boolean;
   isTimeTravelWarning: boolean;
+  /** Data de entrada do animal na fazenda (compra ou cadastro); pesagem anterior é recusada. */
+  entrada: string | null;
+  /** Erro de data desta linha (futura / anterior à entrada): bloqueia o salvamento. */
+  dateError: string | null;
   /** Peso fora da faixa da categoria: bloqueia o salvamento. */
   outOfRange: boolean;
   arrobas: number;
@@ -69,6 +73,11 @@ interface WeightRow {
   raca?: string | null;
   sexo?: string | null;
   categoria?: string | null;
+}
+
+/** dd/mm/aaaa a partir de 'AAAA-MM-DD' (sem deslocamento de fuso). */
+function fmtDia(iso: string): string {
+  return parseLocalDate(iso)?.toLocaleDateString('pt-BR') ?? iso;
 }
 
 /** Data local de hoje (YYYY-MM-DD); usada em initializer/handlers, nunca no render puro. */
@@ -119,12 +128,20 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         hasGmd: false,
         isTypoWarning: false,
         isTimeTravelWarning: false,
+        dateError: null,
         outOfRange: false,
         arrobas: 0,
         diasParaAbate: null,
         isAbate: false,
       };
     }
+    // Mesmas regras do servidor (trigger de pesagens): nada no futuro nem antes da entrada.
+    const dateError =
+      date && date > todayLocalISO()
+        ? 'Data futura'
+        : date && row.entrada && date < row.entrada
+          ? `Anterior à entrada (${fmtDia(row.entrada)})`
+          : null;
     const limits = getWeightLimits(row.categoria);
     const lastDay = row.lastDate ? String(row.lastDate).split('T')[0] : null;
     const isTimeTravel = !!lastDay && !!date && date < lastDay;
@@ -145,6 +162,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       // Variação > 30% OU GMD impossível (ex.: +350 kg em 1 dia): exige confirmação explícita
       isTypoWarning: variation === 'confirm' || isGmdImplausivel(gmdVal),
       isTimeTravelWarning: isTimeTravel,
+      dateError,
       outOfRange: w < limits.min || w > limits.max,
       arrobas: arrobasCarcaca(w, getCarcassYield(row.raca)),
       diasParaAbate: days,
@@ -216,8 +234,10 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const animData = await fetchAllRows<any>((from, to) => {
         let q = supabase
           .from('animais')
-          .select('id, brinco, peso_atual, peso_inicial, lote_id, raca, sexo, categoria')
+          .select('id, brinco, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id')
           .eq('tenant_id', activeTenantId)
+          // Animais excluídos (soft-delete) não aparecem na pesagem em massa.
+          .is('deleted_at', null)
           .or(FILTRO_ANIMAL_PESAVEL)
           .order('brinco', { ascending: true })
           .order('id', { ascending: true });
@@ -259,6 +279,27 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           }
         });
 
+        // Entrada do animal = data da compra (lotes_compra) ou, sem compra, o cadastro.
+        const compraIds = Array.from(
+          new Set(animData.map((a: any) => a.lote_compra_id).filter(Boolean))
+        ) as string[];
+        const dataCompra: Record<string, string> = {};
+        const compraBlocks = await Promise.all(
+          chunk(compraIds, 200).map(async (ids) => {
+            const { data } = await supabase
+              .from('lotes_compra')
+              .select('id, data_compra')
+              .eq('tenant_id', activeTenantId)
+              .in('id', ids);
+            return data || [];
+          })
+        );
+        compraBlocks.flat().forEach((c: any) => {
+          if (c.data_compra) {
+            dataCompra[c.id] = String(c.data_compra).split('T')[0];
+          }
+        });
+
         const validAnimals = (animData || []).filter(
           (a: any) => a.brinco && a.brinco.trim().length >= 2
         );
@@ -277,6 +318,18 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
               ? Number(a.peso_atual)
               : Number(a.peso_inicial || 0);
           const lastDate = lastW ? lastW.data_pesagem : null;
+          const cadastroDia = a.created_at
+            ? new Date(new Date(a.created_at).getTime() - new Date().getTimezoneOffset() * 60000)
+                .toISOString()
+                .split('T')[0]
+            : null;
+          let entrada: string | null =
+            (a.lote_compra_id && dataCompra[a.lote_compra_id]) || cadastroDia;
+          // Histórico já existente nunca vira "inválido" (o servidor faz o mesmo).
+          const ultimoDia = lastDate ? String(lastDate).split('T')[0] : null;
+          if (ultimoDia && (!entrada || ultimoDia < entrada)) {
+            entrada = ultimoDia;
+          }
 
           return {
             animal_id: a.id,
@@ -289,6 +342,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
             hasGmd: false,
             isTypoWarning: false,
             isTimeTravelWarning: false,
+            entrada,
+            dateError: null,
             outOfRange: false,
             arrobas: 0,
             diasParaAbate: null,
@@ -534,6 +589,20 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       return;
     }
 
+    // Data anterior à entrada do animal (o servidor também recusa): erro por linha.
+    const comErroData = typedRows.filter((r) => r.dateError);
+    if (comErroData.length > 0) {
+      const lista = comErroData
+        .slice(0, 5)
+        .map((r) => `#${r.brinco} (${r.dateError})`)
+        .join(', ');
+      toast.error(
+        `❌ Data da pesagem inválida em ${comErroData.length} animal(is): ${lista}${comErroData.length > 5 ? '…' : ''}. Ajuste a data padrão ou remova a pesagem desses animais.`,
+        { duration: 7000 }
+      );
+      return;
+    }
+
     // Check Time Travel
     const hasTimeTravel = typedRows.some((r) => r.isTimeTravelWarning);
     if (hasTimeTravel) {
@@ -678,7 +747,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 
   // Linha digitada mas que NÃO pode ser salva (peso fora da faixa ou data anterior à última
   // pesagem): não conta como "pesada", não entra nas médias e o clique em Salvar explica o motivo.
-  const rowBloqueada = (r: WeightRow) => r.outOfRange || r.isTimeTravelWarning;
+  const rowBloqueada = (r: WeightRow) => r.outOfRange || r.isTimeTravelWarning || !!r.dateError;
   const filledCount = rows.filter((r) => {
     const v = parsePeso(r.newWeight);
     return !isNaN(v) && v > 0 && !rowBloqueada(r);
@@ -1746,6 +1815,23 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               Data Retroativa!
                             </div>
                           )}
+                          {row.dateError && (
+                            <div
+                              role="alert"
+                              style={{ fontSize: '10px', fontWeight: 800, color: '#ef4444' }}
+                            >
+                              {row.dateError}
+                            </div>
+                          )}
+                          {row.outOfRange && !row.isTimeTravelWarning && (
+                            <div
+                              role="alert"
+                              style={{ fontSize: '10px', fontWeight: 800, color: '#ef4444' }}
+                            >
+                              Use entre {getWeightLimits(row.categoria).min} e{' '}
+                              {getWeightLimits(row.categoria).max} kg
+                            </div>
+                          )}
                         </div>
                       </td>
 
@@ -1811,7 +1897,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                             style={{ color: 'hsl(var(--text-muted) / 0.5)', fontSize: '12px' }}
                             title={
                               row.newWeight && !row.isTimeTravelWarning
-                                ? 'Sem GMD: o animal não tem pesagem anterior em dia diferente'
+                                ? 'Sem GMD: não há pesagem anterior em outro dia. Registre a pesagem de entrada do animal para o GMD ser calculado.'
                                 : undefined
                             }
                           >
@@ -1834,7 +1920,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           >
                             Pendente
                           </span>
-                        ) : row.isTimeTravelWarning ? (
+                        ) : row.isTimeTravelWarning || row.dateError ? (
                           <span
                             style={{
                               fontSize: '11px',

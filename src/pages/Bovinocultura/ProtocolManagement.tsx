@@ -50,7 +50,7 @@ interface Protocolo {
   data_fim_monta?: string;
   observacoes?: string;
   protocolo_etapas?: EtapaProtocolo[];
-  protocolo_animais?: { count: number }[];
+  protocolo_animais?: { id: string; status?: string | null; resultado_final?: string | null }[];
   template?: { nome: string };
 }
 
@@ -67,6 +67,17 @@ interface EtapaProtocolo {
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
+// Data local (toISOString usa UTC e vira o dia seguinte depois das 21h no Brasil).
+const hojeLocalISO = (offsetDias = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDias);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// Animais que seguem no protocolo (quem foi pulado em etapa obrigatória ou saiu do rebanho não conta).
+const qtdAnimais = (p: Protocolo) =>
+  (p.protocolo_animais || []).filter((a) => (a.status ?? 'ativo') === 'ativo').length;
+
 const fmtDate = (d?: string | null) =>
   d ? new Date(String(d).length <= 10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR') : '---';
 
@@ -159,7 +170,7 @@ export const ProtocolManagement: React.FC<{
           *,
           template:protocolo_templates(nome),
           protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem),
-          protocolo_animais(count)
+          protocolo_animais(id, status, resultado_final)
         `
         )
         .order('created_at', { ascending: false });
@@ -174,11 +185,13 @@ export const ProtocolManagement: React.FC<{
 
   // ── Query templates (para o gerenciador) ────────────────────────────────────────
   const { data: templates = [], isLoading: isLoadingTemplates } = useQuery<Template[]>({
-    queryKey: ['protocolo_templates'],
+    queryKey: ['protocolo_templates', activeTenantId],
+    enabled: !!activeTenantId,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('protocolo_templates')
-        .select('*, protocolo_template_etapas(*)');
+        .select('*, protocolo_template_etapas(*)')
+        .or(`tenant_id.eq.${activeTenantId},is_sistema.eq.true`);
       if (error) {
         throw error;
       }
@@ -299,30 +312,31 @@ export const ProtocolManagement: React.FC<{
 
   // ── KPIs ──────────────────────────────────────────────────────────────────
   const stats = useMemo(() => {
-    const ativos = protocolos.filter((p) => p.status === 'ativo').length;
-    const animaisTotal = protocolos
-      .filter((p) => p.status === 'ativo')
-      .reduce((acc, p) => {
-        const cnt = (p.protocolo_animais as any)?.[0]?.count ?? 0;
-        return acc + Number(cnt);
-      }, 0);
+    const ativosList = protocolos.filter((p) => p.status === 'ativo');
+    const ativos = ativosList.length;
+    const animaisTotal = ativosList.reduce((acc, p) => acc + qtdAnimais(p), 0);
 
-    const hoje = new Date();
-    const em7Dias = new Date();
-    em7Dias.setDate(em7Dias.getDate() + 7);
-    const proximasEtapas = protocolos
-      .filter((p) => p.status === 'ativo')
+    const hoje = hojeLocalISO();
+    const em7Dias = hojeLocalISO(7);
+    const pendentes = ativosList
       .flatMap((p) => p.protocolo_etapas || [])
-      .filter(
-        (e) =>
-          e.status === 'pendente' &&
-          new Date(e.data_prevista) >= hoje &&
-          new Date(e.data_prevista) <= em7Dias
-      ).length;
+      .filter((e) => e.status === 'pendente');
+    const proximasEtapas = pendentes.filter((e) => {
+      const d = String(e.data_prevista).slice(0, 10);
+      return d >= hoje && d <= em7Dias;
+    }).length;
+    const atrasadas = pendentes.filter((e) => String(e.data_prevista).slice(0, 10) < hoje).length;
 
+    // Taxa de concepção: animais prenhas ÷ animais diagnosticados (resultado_final gravado na
+    // etapa de diagnóstico), em todos os protocolos que não foram cancelados.
+    const diagnosticados = protocolos
+      .filter((p) => p.status !== 'cancelado')
+      .flatMap((p) => p.protocolo_animais || [])
+      .filter((a) => !!a.resultado_final);
+    const prenhas = diagnosticados.filter((a) => a.resultado_final === 'Prenha').length;
     const concluidos = protocolos.filter((p) => p.status === 'concluido');
-    // Taxa de concepção: % de animais com resultado_final = 'Prenha' (placeholder — viria de query detalhada)
-    const taxaConcep = concluidos.length > 0 ? '—' : '---';
+    const taxaConcep =
+      diagnosticados.length > 0 ? `${Math.round((prenhas / diagnosticados.length) * 100)}%` : '---';
 
     return [
       {
@@ -347,18 +361,28 @@ export const ProtocolManagement: React.FC<{
         label: 'Etapas Próximos 7 dias',
         value: proximasEtapas || '0',
         icon: Calendar,
-        color: proximasEtapas > 0 ? 'hsl(38 92% 50%)' : 'hsl(var(--text-muted))',
+        color: proximasEtapas > 0 || atrasadas > 0 ? 'hsl(38 92% 50%)' : 'hsl(var(--text-muted))',
         subtitle: 'Pendentes até 7 dias',
-        change: proximasEtapas > 0 ? 'Requer atenção!' : 'Nada pendente',
-        trend: proximasEtapas > 0 ? ('up' as const) : ('neutral' as const),
+        change:
+          atrasadas > 0
+            ? `${atrasadas} atrasada${atrasadas > 1 ? 's' : ''}!`
+            : proximasEtapas > 0
+              ? 'Requer atenção!'
+              : 'Nada pendente',
+        trend: proximasEtapas > 0 || atrasadas > 0 ? ('up' as const) : ('neutral' as const),
       },
       {
         label: 'Taxa Concepção Média',
         value: taxaConcep,
         icon: TrendingUp,
         color: 'hsl(258 90% 66%)',
-        subtitle: 'Protocolos concluídos',
-        change: concluidos.length > 0 ? `${concluidos.length} concluído(s)` : 'Sem concluídos',
+        subtitle: 'Prenhas ÷ diagnosticadas',
+        change:
+          diagnosticados.length > 0
+            ? `${prenhas} de ${diagnosticados.length} diagnosticada(s)`
+            : concluidos.length > 0
+              ? `${concluidos.length} concluído(s), sem diagnóstico`
+              : 'Sem diagnósticos',
         trend: 'neutral' as const,
       },
     ];
@@ -367,17 +391,24 @@ export const ProtocolManagement: React.FC<{
   // ── Cancelar protocolo ────────────────────────────────────────────────────
   const cancelMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('protocolos_reprodutivos')
-        .update({ status: 'cancelado' })
-        .eq('id', id);
+      // Cascata no servidor: etapas, agenda reprodutiva e manejos sanitários pendentes.
+      const { data, error } = await supabase.rpc('cancelar_protocolo_reprodutivo', {
+        p_protocolo_id: id,
+        p_tenant_id: activeTenantId,
+        p_motivo: null,
+      });
       if (error) {
         throw error;
       }
+      return data as { eventos_cancelados?: number; manejos_cancelados?: number } | null;
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['protocolos'] });
-      toast.success('Protocolo cancelado.');
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+      const n = (r?.eventos_cancelados ?? 0) + (r?.manejos_cancelados ?? 0);
+      toast.success(
+        n > 0 ? `Protocolo cancelado. ${n} item(ns) da agenda também foram cancelados.` : 'Protocolo cancelado.'
+      );
     },
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
   });
@@ -385,7 +416,8 @@ export const ProtocolManagement: React.FC<{
   const handleCancel = async (id: string) => {
     const ok = await confirm({
       title: 'Cancelar Protocolo',
-      description: 'Tem certeza? Esta ação não poderá ser desfeita.',
+      description:
+        'Tem certeza? As etapas, os eventos reprodutivos e os manejos sanitários ainda pendentes deste protocolo serão cancelados. Esta ação não poderá ser desfeita.',
       confirmText: 'Cancelar Protocolo',
       variant: 'danger',
     });
@@ -415,7 +447,7 @@ export const ProtocolManagement: React.FC<{
         if (!filterProtocol.onlyComSaldo) {
           return true;
         }
-        const cnt = (p.protocolo_animais as any)?.[0]?.count ?? 0;
+        const cnt = qtdAnimais(p);
         return cnt > 0;
       })
       .filter((p) => {
@@ -479,7 +511,7 @@ export const ProtocolManagement: React.FC<{
     {
       header: 'Animais',
       accessor: (p: Protocolo) => {
-        const cnt = (p.protocolo_animais as any)?.[0]?.count ?? 0;
+        const cnt = qtdAnimais(p);
         return (
           <div style={{ textAlign: 'center' }}>
             <span style={{ fontWeight: 800, fontSize: '18px' }}>{cnt}</span>
@@ -492,7 +524,7 @@ export const ProtocolManagement: React.FC<{
     {
       header: 'Progresso',
       accessor: (p: Protocolo) => {
-        const etapas = p.protocolo_etapas || [];
+        const etapas = (p.protocolo_etapas || []).filter((e) => e.status !== 'cancelada');
         const total = etapas.length;
         const feitas = etapas.filter((e) => e.status === 'realizada').length;
         const pct = total > 0 ? Math.round((feitas / total) * 100) : 0;
@@ -554,7 +586,11 @@ export const ProtocolManagement: React.FC<{
           .sort((a, b) => a.ordem - b.ordem)[0];
 
         if (!proxima) {
-          return (
+          return p.status === 'cancelado' ? (
+            <span className="status-pill stopped" style={{ fontSize: '11px' }}>
+              Cancelado
+            </span>
+          ) : (
             <span className="status-pill success" style={{ fontSize: '11px' }}>
               Todas concluídas
             </span>

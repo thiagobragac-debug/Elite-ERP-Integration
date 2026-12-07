@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Play, FlaskConical, Check, Minus, ChevronDown } from 'lucide-react';
-import { useMutation } from '@tanstack/react-query';
+import { X, Play, Check, Minus, Plus, Syringe, Trash2, AlertTriangle } from 'lucide-react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { usePermissions } from '../../../hooks/usePermissions';
 
 interface ProtocolStepExecutorProps {
   isOpen: boolean;
@@ -23,6 +24,33 @@ const hojeLocal = () => {
 };
 
 const MOTIVOS_PULO = ['Doença', 'Saiu do Lote', 'Morte', 'Recusa', 'Outro'];
+const UNIDADES = ['mL', 'mg', 'UI', 'mcg', 'doses', 'comprimido'];
+const PRODUTO_LIVRE = '__livre__';
+
+interface FarmacoExec {
+  key: string;
+  nome: string;
+  dose: string;
+  unidade: string;
+  /** id do produto do estoque, ou PRODUTO_LIVRE (sem baixa de estoque) */
+  produtoId: string;
+  depositoId: string;
+}
+
+interface ProdutoOpt {
+  id: string;
+  nome: string;
+  is_storable: boolean | null;
+}
+
+const novoFarmaco = (): FarmacoExec => ({
+  key: crypto.randomUUID(),
+  nome: '',
+  dose: '',
+  unidade: 'mL',
+  produtoId: '',
+  depositoId: '',
+});
 
 export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
   isOpen,
@@ -32,13 +60,68 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
   animais,
   onSuccess,
 }) => {
-  const { activeTenantId, activeFarmId, insertPayload } = useFarmFilter();
+  const { activeTenantId, activeFarmId } = useFarmFilter();
+  const { can } = usePermissions();
+  const podeEscrever = can('bovinocultura', 'write');
   const [dataRealizada, setDataRealizada] = useState(hojeLocal());
   const [notas, setNotas] = useState('');
+  const [reagendar, setReagendar] = useState(true);
   // Estado individual de cada animal: 'aplicado' | 'pulado'
   const [animalStatus, setAnimalStatus] = useState<
     Record<string, { status: 'aplicado' | 'pulado'; motivo?: string }>
   >({});
+  // Resultado do diagnóstico por animal ('Prenha' | 'Vazia')
+  const [resultados, setResultados] = useState<Record<string, 'Prenha' | 'Vazia'>>({});
+  const [farmacos, setFarmacos] = useState<FarmacoExec[]>([]);
+
+  const isFarmaco = etapa?.tipo_acao === 'farmaco';
+  const isDiag = etapa?.tipo_acao === 'diagnostico';
+
+  // Só animais que continuam no protocolo (pulado em etapa obrigatória sai das seguintes).
+  const animaisAtivos = useMemo(
+    () => animais.filter((pa) => (pa.status ?? 'ativo') === 'ativo'),
+    [animais]
+  );
+
+  const { data: produtos = [] } = useQuery<ProdutoOpt[]>({
+    queryKey: ['protocolo_exec_produtos', activeTenantId],
+    enabled: !!activeTenantId && isOpen && isFarmaco,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('produtos')
+        .select('id, nome, is_storable')
+        .eq('tenant_id', activeTenantId!)
+        .is('deleted_at', null)
+        .order('nome')
+        .limit(1000);
+      if (error) {
+        throw error;
+      }
+      return (data || []) as ProdutoOpt[];
+    },
+  });
+
+  const { data: depositos = [] } = useQuery<{ id: string; nome: string }[]>({
+    queryKey: ['protocolo_exec_depositos', activeTenantId, protocolo?.fazenda_id],
+    enabled: !!activeTenantId && isOpen && isFarmaco,
+    queryFn: async () => {
+      let q = supabase
+        .from('depositos')
+        .select('id, nome, fazenda_id')
+        .eq('tenant_id', activeTenantId!)
+        .is('deleted_at', null)
+        .order('nome');
+      const fazenda = protocolo?.fazenda_id || activeFarmId;
+      if (fazenda) {
+        q = q.or(`fazenda_id.eq.${fazenda},fazenda_id.is.null`);
+      }
+      const { data, error } = await q;
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string }[];
+    },
+  });
 
   // O componente fica montado entre etapas: sem este reset, o "pulado" de uma etapa
   // (e as notas/data) vazava para a seguinte e descartava eventos sem o usuário pedir.
@@ -46,11 +129,28 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     if (isOpen) {
       queueMicrotask(() => {
         setAnimalStatus({});
+        setResultados({});
         setNotas('');
+        setReagendar(true);
         setDataRealizada(hojeLocal());
+        const planejados: any[] = Array.isArray(etapa?.farmacos) ? etapa.farmacos : [];
+        setFarmacos(
+          planejados.length > 0
+            ? planejados.map((f) => ({
+                key: crypto.randomUUID(),
+                nome: f.nome || '',
+                dose: f.dose || '',
+                unidade: f.unidade || 'mL',
+                produtoId: f.produto_id || '',
+                depositoId: '',
+              }))
+            : etapa?.tipo_acao === 'farmaco'
+              ? [novoFarmaco()]
+              : []
+        );
       });
     }
-  }, [isOpen, etapa?.id]);
+  }, [isOpen, etapa?.id, etapa?.farmacos, etapa?.tipo_acao]);
 
   const getStatus = (animalId: string) => animalStatus[animalId] ?? { status: 'aplicado' };
 
@@ -74,164 +174,117 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
   const marcarTodos = () => setAnimalStatus({});
   const desmarcarTodos = () => {
     const next: typeof animalStatus = {};
-    animais.forEach((pa) => {
+    animaisAtivos.forEach((pa) => {
       next[pa.animal_id] = { status: 'pulado', motivo: 'Outro' };
     });
     setAnimalStatus(next);
   };
 
-  const aplicados = animais.filter((pa) => getStatus(pa.animal_id).status === 'aplicado');
-  const pulados = animais.filter((pa) => getStatus(pa.animal_id).status === 'pulado');
+  const aplicados = animaisAtivos.filter((pa) => getStatus(pa.animal_id).status === 'aplicado');
+  const pulados = animaisAtivos.filter((pa) => getStatus(pa.animal_id).status === 'pulado');
+
+  const produtoPorId = useMemo(() => new Map(produtos.map((p) => [p.id, p])), [produtos]);
+
+  const updFarmaco = (key: string, patch: Partial<FarmacoExec>) =>
+    setFarmacos((prev) => prev.map((f) => (f.key === key ? { ...f, ...patch } : f)));
+
+  const escolherProduto = (key: string, produtoId: string) => {
+    const p = produtoPorId.get(produtoId);
+    updFarmaco(key, { produtoId, nome: p ? p.nome : '', depositoId: '' });
+  };
+
+  // ── Validação ──────────────────────────────────────────────────────────────
+  const dataFutura = dataRealizada > hojeLocal();
+  const dataAntesDoInicio = !!protocolo?.data_inicio && dataRealizada < protocolo.data_inicio;
+  const prevista: string = String(etapa?.data_prevista || '').slice(0, 10);
+  const atrasada = !!prevista && dataRealizada > prevista;
+  const etapasSeguintes = (protocolo?.protocolo_etapas || []).filter(
+    (e: any) => e.status === 'pendente' && e.ordem > (etapa?.ordem ?? 0)
+  );
+  const podeReagendar = atrasada && etapasSeguintes.length > 0;
+
+  const erroFarmacos = (() => {
+    if (!isFarmaco || aplicados.length === 0) {
+      return null;
+    }
+    if (farmacos.length === 0) {
+      return 'Informe ao menos um fármaco aplicado.';
+    }
+    for (const f of farmacos) {
+      if (!f.produtoId) {
+        return 'Selecione o produto de cada fármaco (ou "Outro — sem baixa de estoque").';
+      }
+      if (f.produtoId === PRODUTO_LIVRE && !f.nome.trim()) {
+        return 'Informe o nome do fármaco que não está no estoque.';
+      }
+      if (!f.dose.trim() || !(Number(f.dose.replace(',', '.')) > 0)) {
+        return 'Informe a dose de cada fármaco (número maior que zero).';
+      }
+      const p = produtoPorId.get(f.produtoId);
+      if (p?.is_storable && !f.depositoId) {
+        return `Selecione o depósito de onde sai "${p.nome}" para dar baixa no estoque.`;
+      }
+    }
+    return null;
+  })();
+
+  const erroDiag =
+    isDiag && aplicados.some((pa) => !resultados[pa.animal_id])
+      ? 'Informe o resultado (Prenha ou Vazia) de todos os animais diagnosticados.'
+      : null;
+
+  const bloqueio = dataFutura
+    ? 'A data de realização não pode ser futura.'
+    : dataAntesDoInicio
+      ? 'A data não pode ser anterior ao início do protocolo.'
+      : erroFarmacos || erroDiag;
 
   const executeMutation = useMutation({
     mutationFn: async () => {
       if (!etapa || !protocolo) {
-        return;
+        return null;
       }
-
-      // protocolo_etapas e protocolo_animais não têm tenant_id (o isolamento é por RLS via protocolo);
-      // filtrar por essa coluna fazia o UPDATE falhar sem ninguém perceber, porque o erro era ignorado.
-
-      // 1. Atualizar etapa como realizada
-      const { error: errEtapa } = await supabase
-        .from('protocolo_etapas')
-        .update({
-          status: 'realizada',
-          data_realizada: dataRealizada,
-          notas,
-        })
-        .eq('id', etapa.id);
-      if (errEtapa) {
-        throw errEtapa;
+      const { data, error } = await supabase.rpc('executar_etapa_protocolo', {
+        p_etapa_id: etapa.id,
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: protocolo.fazenda_id || activeFarmId || null,
+        p_data_realizada: dataRealizada,
+        p_notas: notas.trim() || null,
+        p_aplicados: aplicados.map((pa) => pa.animal_id),
+        p_pulados: pulados.map((pa) => ({
+          animal_id: pa.animal_id,
+          motivo: getStatus(pa.animal_id).motivo || 'Outro',
+        })),
+        p_resultados: isDiag ? resultados : {},
+        p_farmacos: isFarmaco
+          ? farmacos.map((f) => ({
+              nome: f.nome.trim(),
+              dose: f.dose.replace(',', '.').trim(),
+              unidade: f.unidade,
+              produto_id: f.produtoId && f.produtoId !== PRODUTO_LIVRE ? f.produtoId : null,
+              deposito_id: f.depositoId || null,
+            }))
+          : null,
+        p_reagendar: podeReagendar && reagendar,
+      });
+      if (error) {
+        throw error;
       }
-
-      const tipoEvento =
-        etapa.tipo_acao === 'ia'
-          ? 'IATF'
-          : etapa.tipo_acao === 'diagnostico'
-            ? 'Palpação'
-            : 'Protocolo';
-
-      // 2. Eventos dos aplicados: conclui o evento "Agendado" criado com o protocolo e,
-      //    onde não houver, cria um novo (evita duplicar o lançamento).
-      if (aplicados.length > 0) {
-        const idsAplicados = aplicados.map((pa) => pa.animal_id);
-        const { data: existentes, error: errSel } = await supabase
-          .from('eventos_reprodutivos')
-          .select('id, animal_id')
-          .eq('protocolo_etapa_id', etapa.id)
-          .is('deleted_at', null)
-          .in('animal_id', idsAplicados);
-        if (errSel) {
-          throw errSel;
-        }
-
-        if (existentes && existentes.length > 0) {
-          const { error: errUpd } = await supabase
-            .from('eventos_reprodutivos')
-            .update({ status: 'completed', data_evento: dataRealizada })
-            .in(
-              'id',
-              existentes.map((e) => e.id)
-            );
-          if (errUpd) {
-            throw errUpd;
-          }
-        }
-
-        const comEvento = new Set((existentes || []).map((e) => e.animal_id));
-        const novos = aplicados
-          .filter((pa) => !comEvento.has(pa.animal_id))
-          .map((pa) => ({
-            animal_id: pa.animal_id,
-            tipo_evento: tipoEvento,
-            data_evento: dataRealizada,
-            status: 'completed',
-            observacoes: `Etapa "${etapa.nome_etapa}" do protocolo "${protocolo.nome}"`,
-            protocolo_etapa_id: etapa.id,
-            tenant_id: activeTenantId,
-            fazenda_id: activeFarmId,
-          }));
-        if (novos.length > 0) {
-          const { error: errIns } = await supabase.from('eventos_reprodutivos').insert(novos);
-          if (errIns) {
-            throw errIns;
-          }
-        }
-      }
-
-      // 3. Pulados: descarta o evento agendado e anota o motivo em protocolo_animais
-      if (pulados.length > 0) {
-        const { error: errDel } = await supabase
-          .from('eventos_reprodutivos')
-          .update({ deleted_at: new Date().toISOString() })
-          .eq('protocolo_etapa_id', etapa.id)
-          .is('deleted_at', null)
-          .neq('status', 'completed')
-          .in(
-            'animal_id',
-            pulados.map((pa) => pa.animal_id)
-          );
-        if (errDel) {
-          throw errDel;
-        }
-      }
-      // 4. Etapa de fármaco: conclui (ou cancela, se pulado) o registro de sanidade PENDENTE
-      //    criado junto com o protocolo, identificado pela referência [PROTOCOLO:id] + nome da etapa.
-      if (etapa.tipo_acao === 'farmaco') {
-        const ref = `%[PROTOCOLO:${protocolo.id}]%`;
-        if (aplicados.length > 0) {
-          const { error: errSan } = await supabase
-            .from('sanidade')
-            .update({ status: 'REALIZADO', data_manejo: dataRealizada })
-            .eq('status', 'PENDENTE')
-            .eq('titulo', etapa.nome_etapa)
-            .like('observacao', ref)
-            .in(
-              'animal_id',
-              aplicados.map((pa) => pa.animal_id)
-            );
-          if (errSan) {
-            throw errSan;
-          }
-        }
-        if (pulados.length > 0) {
-          const { error: errSan } = await supabase
-            .from('sanidade')
-            .update({ status: 'CANCELADO' })
-            .eq('status', 'PENDENTE')
-            .eq('titulo', etapa.nome_etapa)
-            .like('observacao', ref)
-            .in(
-              'animal_id',
-              pulados.map((pa) => pa.animal_id)
-            );
-          if (errSan) {
-            throw errSan;
-          }
-        }
-      }
-      for (const pa of pulados) {
-        const motivo = getStatus(pa.animal_id).motivo || 'Outro';
-        const { error: errPa } = await supabase
-          .from('protocolo_animais')
-          .update({
-            observacoes: `Pulado na etapa "${etapa.nome_etapa}" — motivo: ${motivo}`,
-          })
-          .eq('id', pa.id);
-        if (errPa) {
-          throw errPa;
-        }
-      }
+      return data as { protocolo_concluido?: boolean } | null;
     },
-    onSuccess,
+    onSuccess: (r) => {
+      if (r?.protocolo_concluido) {
+        toast.success('Última etapa concluída: protocolo encerrado.');
+      }
+      onSuccess();
+    },
     onError: (err: any) => {
       console.error('Erro ao executar etapa:', err);
       toast.error(`Não foi possível registrar a etapa: ${err?.message || 'erro desconhecido'}`);
     },
   });
 
-  if (!isOpen || !etapa) {
+  if (!isOpen || !etapa || !podeEscrever) {
     return null;
   }
 
@@ -285,6 +338,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     type="date"
                     className="form-input"
                     value={dataRealizada}
+                    max={hojeLocal()}
                     onChange={(e) => setDataRealizada(e.target.value)}
                   />
                 </div>
@@ -299,7 +353,179 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                   />
                 </div>
               </div>
+              {podeReagendar && (
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '8px',
+                    marginTop: '8px',
+                    fontSize: '12px',
+                    padding: '8px 12px',
+                    borderRadius: '8px',
+                    background: 'hsl(38 92% 50% / 0.08)',
+                    border: '1px solid hsl(38 92% 50% / 0.25)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={reagendar}
+                    onChange={(e) => setReagendar(e.target.checked)}
+                    style={{ marginTop: 2 }}
+                  />
+                  <span>
+                    Esta etapa estava prevista para{' '}
+                    {prevista.split('-').reverse().join('/')}. Reagendar as{' '}
+                    {etapasSeguintes.length} etapa(s) seguinte(s) mantendo os intervalos do
+                    protocolo.
+                  </span>
+                </label>
+              )}
             </div>
+
+            {/* Fármacos aplicados (baixa de estoque, custo e carência) */}
+            {isFarmaco && (
+              <div className="form-section" style={{ marginTop: '12px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      fontWeight: 800,
+                      fontSize: '12px',
+                    }}
+                  >
+                    <Syringe size={14} /> FÁRMACOS APLICADOS
+                  </div>
+                  <button
+                    type="button"
+                    className="glass-btn secondary"
+                    style={{ padding: '4px 10px', fontSize: '11px' }}
+                    onClick={() => setFarmacos((prev) => [...prev, novoFarmaco()])}
+                  >
+                    <Plus size={12} /> Adicionar
+                  </button>
+                </div>
+                <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', margin: '0 0 8px' }}>
+                  Cada animal aplicado gera o manejo sanitário com baixa de estoque, custo e carência
+                  do produto.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {farmacos.map((f) => {
+                    const p = produtoPorId.get(f.produtoId);
+                    return (
+                      <div
+                        key={f.key}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: '1.6fr 70px 90px 1.2fr 28px',
+                          gap: '6px',
+                          alignItems: 'center',
+                        }}
+                      >
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                          <select
+                            className="form-input"
+                            value={f.produtoId}
+                            onChange={(e) => escolherProduto(f.key, e.target.value)}
+                          >
+                            <option value="">Produto do estoque...</option>
+                            {produtos.map((pr) => (
+                              <option key={pr.id} value={pr.id}>
+                                {pr.nome}
+                              </option>
+                            ))}
+                            <option value={PRODUTO_LIVRE}>Outro — sem baixa de estoque</option>
+                          </select>
+                          {f.produtoId === PRODUTO_LIVRE && (
+                            <input
+                              type="text"
+                              className="form-input"
+                              placeholder="Nome do fármaco"
+                              value={f.nome}
+                              onChange={(e) => updFarmaco(f.key, { nome: e.target.value })}
+                            />
+                          )}
+                        </div>
+                        <input
+                          type="text"
+                          className="form-input"
+                          placeholder="Dose"
+                          value={f.dose}
+                          onChange={(e) => updFarmaco(f.key, { dose: e.target.value })}
+                          style={{ textAlign: 'center' }}
+                        />
+                        <select
+                          className="form-input"
+                          value={f.unidade}
+                          onChange={(e) => updFarmaco(f.key, { unidade: e.target.value })}
+                        >
+                          {UNIDADES.map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          className="form-input"
+                          value={f.depositoId}
+                          disabled={!p?.is_storable}
+                          title={p?.is_storable ? 'Depósito da baixa de estoque' : 'Sem baixa de estoque'}
+                          onChange={(e) => updFarmaco(f.key, { depositoId: e.target.value })}
+                        >
+                          <option value="">{p?.is_storable ? 'Depósito...' : '—'}</option>
+                          {depositos.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          title="Remover"
+                          onClick={() => setFarmacos((prev) => prev.filter((x) => x.key !== f.key))}
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            cursor: 'pointer',
+                            color: 'hsl(0 84% 55%)',
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {bloqueio && aplicados.length + pulados.length > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  gap: '8px',
+                  alignItems: 'center',
+                  margin: '12px 0',
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  background: 'hsl(0 84% 55% / 0.08)',
+                  border: '1px solid hsl(0 84% 55% / 0.25)',
+                  color: 'hsl(0 84% 45%)',
+                }}
+              >
+                <AlertTriangle size={14} /> {bloqueio}
+              </div>
+            )}
 
             {/* Resumo */}
             <div
@@ -342,10 +568,16 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                 </button>
               </div>
             </div>
+            {etapa.obrigatorio !== false && pulados.length > 0 && (
+              <p style={{ fontSize: '11px', color: 'hsl(38 92% 40%)', margin: '-8px 0 12px' }}>
+                Animal pulado numa etapa obrigatória sai do protocolo e não recebe as etapas
+                seguintes.
+              </p>
+            )}
 
             {/* Lista de animais */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              {animais.map((pa: any) => {
+              {animaisAtivos.map((pa: any) => {
                 const animal = pa.animais;
                 const st = getStatus(pa.animal_id);
                 const isPulado = st.status === 'pulado';
@@ -402,6 +634,25 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                       </span>
                     </div>
 
+                    {/* Resultado do diagnóstico */}
+                    {isDiag && !isPulado && (
+                      <select
+                        className="form-input"
+                        style={{ padding: '2px 8px', fontSize: '11px', height: '28px', minWidth: '100px' }}
+                        value={resultados[pa.animal_id] || ''}
+                        onChange={(e) =>
+                          setResultados((prev) => ({
+                            ...prev,
+                            [pa.animal_id]: e.target.value as 'Prenha' | 'Vazia',
+                          }))
+                        }
+                      >
+                        <option value="">Resultado...</option>
+                        <option value="Prenha">Prenha</option>
+                        <option value="Vazia">Vazia</option>
+                      </select>
+                    )}
+
                     {/* Motivo se pulado */}
                     {isPulado && (
                       <div style={{ position: 'relative' }}>
@@ -439,7 +690,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
             <button
               className="primary-btn"
               style={{ flex: 1 }}
-              disabled={executeMutation.isPending}
+              disabled={executeMutation.isPending || !!bloqueio}
               onClick={() => executeMutation.mutate()}
             >
               {executeMutation.isPending

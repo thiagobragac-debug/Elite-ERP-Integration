@@ -1,0 +1,269 @@
+import React, { useMemo, useState } from 'react';
+import { Skull, Calendar, AlertTriangle } from 'lucide-react';
+import { SidePanel } from '../../../components/Layout/SidePanel';
+import { supabase } from '../../../lib/supabase';
+import { getTodayStr } from '../../../utils/date';
+import {
+  MAX_BAIXA_POR_OPERACAO,
+  TIPOS_BAIXA,
+  animalPodeReceberBaixa,
+  type TipoBaixa,
+} from '../../../utils/animalUtils';
+
+interface AnimalBaixaModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  /** Animais escolhidos (linha, seleção em massa ou todo o filtro). */
+  animals: { id: string; brinco?: string; status?: string; data_nascimento?: string | null }[];
+  activeTenantId: string;
+  onSuccess: (baixados: number) => void;
+}
+
+const CAUSAS_MORTE = [
+  'Doença / enfermidade',
+  'Acidente',
+  'Picada de cobra',
+  'Raio',
+  'Intoxicação',
+  'Problema no parto',
+  'Timpanismo',
+  'Predador',
+  'Causa desconhecida',
+];
+
+const fmtBR = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR');
+
+export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
+  isOpen,
+  onClose,
+  animals,
+  activeTenantId,
+  onSuccess,
+}) => {
+  const [tipo, setTipo] = useState<TipoBaixa>('MORTE');
+  const [data, setData] = useState(getTodayStr());
+  const [causa, setCausa] = useState('');
+  const [observacao, setObservacao] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  // Reabre limpo a cada abertura (ajuste de estado durante a renderização, sem efeito)
+  const [abertoAntes, setAbertoAntes] = useState(false);
+  if (abertoAntes !== isOpen) {
+    setAbertoAntes(isOpen);
+    if (isOpen) {
+      setTipo('MORTE');
+      setData(getTodayStr());
+      setCausa('');
+      setObservacao('');
+      setErro(null);
+    }
+  }
+
+  const { elegiveis, ignorados } = useMemo(() => {
+    const ok = animals.filter((a) => animalPodeReceberBaixa(a.status));
+    return { elegiveis: ok, ignorados: animals.length - ok.length };
+  }, [animals]);
+
+  const nascimentoMaisRecente = useMemo(
+    () =>
+      elegiveis.reduce<string>((max, a) => {
+        const n = a.data_nascimento ? String(a.data_nascimento).slice(0, 10) : '';
+        return n > max ? n : max;
+      }, ''),
+    [elegiveis]
+  );
+
+  const hoje = getTodayStr();
+  const dataInvalida =
+    !data || data > hoje || (!!nascimentoMaisRecente && data < nascimentoMaisRecente);
+  const excedeLimite = elegiveis.length > MAX_BAIXA_POR_OPERACAO;
+  const tipoInfo = TIPOS_BAIXA.find((t) => t.id === tipo)!;
+  const bloqueado = elegiveis.length === 0 || dataInvalida || excedeLimite;
+
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (bloqueado || salvando) {
+      return;
+    }
+    setSalvando(true);
+    setErro(null);
+    try {
+      const { data: res, error } = await supabase.rpc('rpc_baixar_animal', {
+        p_tenant_id: activeTenantId,
+        p_animal_ids: elegiveis.map((a) => a.id),
+        p_tipo: tipo,
+        p_data: data,
+        p_motivo: observacao.trim() || null,
+        p_causa: causa.trim() || null,
+      });
+      if (error) {
+        throw error;
+      }
+      onSuccess(Number((res as { baixados?: number } | null)?.baixados ?? elegiveis.length));
+    } catch (err: any) {
+      setErro(err?.message || 'Não foi possível registrar a baixa.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const brincos = elegiveis
+    .slice(0, 8)
+    .map((a) => `#${a.brinco ?? '—'}`)
+    .join(', ');
+
+  return (
+    <SidePanel
+      size="medium"
+      isOpen={isOpen}
+      onClose={onClose}
+      onCancel={onClose}
+      onSubmit={handleSubmit}
+      title="Registrar baixa"
+      subtitle={`${elegiveis.length} animal(is) · ${tipoInfo.label}`}
+      icon={Skull}
+      iconSubmit={Skull}
+      submitLabel="Confirmar baixa"
+      loading={salvando}
+      submitDisabled={bloqueado}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div className="tauze-field-group">
+          <label className="tauze-label">Tipo de baixa *</label>
+          <div className="tauze-tab-group" style={{ flexWrap: 'wrap' }}>
+            {TIPOS_BAIXA.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={`tauze-tab-item ${tipo === t.id ? 'active' : ''}`}
+                onClick={() => setTipo(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}>
+            O animal passa a {tipoInfo.status} e sai do lote e do pasto. O histórico do animal é
+            mantido.
+          </span>
+        </div>
+
+        <div className="tauze-field-group">
+          <label className="tauze-label">
+            <Calendar size={14} /> Data da baixa *
+          </label>
+          <input
+            type="date"
+            className="tauze-input"
+            value={data}
+            min={nascimentoMaisRecente || undefined}
+            max={hoje}
+            onChange={(e) => setData(e.target.value)}
+          />
+          {dataInvalida && (
+            <span style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+              {!data
+                ? 'Informe a data da baixa.'
+                : data > hoje
+                  ? 'A data da baixa não pode ser futura.'
+                  : `A data não pode ser anterior ao nascimento de um dos animais (${fmtBR(nascimentoMaisRecente)}).`}
+            </span>
+          )}
+        </div>
+
+        <div className="tauze-field-group">
+          <label className="tauze-label">Causa</label>
+          <input
+            className="tauze-input"
+            list="causas-baixa-animal"
+            maxLength={120}
+            placeholder={tipo === 'MORTE' ? 'Ex: Picada de cobra' : 'Opcional'}
+            value={causa}
+            onChange={(e) => setCausa(e.target.value)}
+          />
+          {tipo === 'MORTE' && (
+            <datalist id="causas-baixa-animal">
+              {CAUSAS_MORTE.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          )}
+        </div>
+
+        <div className="tauze-field-group">
+          <label className="tauze-label">Observação</label>
+          <textarea
+            className="tauze-input"
+            rows={3}
+            maxLength={500}
+            placeholder="Detalhes que ajudem a auditoria (opcional)"
+            value={observacao}
+            onChange={(e) => setObservacao(e.target.value)}
+          />
+        </div>
+
+        <div
+          style={{
+            padding: '12px 14px',
+            borderRadius: '10px',
+            background: 'hsl(var(--bg-main))',
+            border: '1px solid hsl(var(--border))',
+            fontSize: '12px',
+            lineHeight: 1.6,
+          }}
+        >
+          <b>{elegiveis.length}</b> animal(is) receberão a baixa
+          {brincos ? `: ${brincos}${elegiveis.length > 8 ? '…' : ''}` : '.'}
+          {ignorados > 0 && (
+            <div
+              style={{
+                color: '#b45309',
+                marginTop: '6px',
+                display: 'flex',
+                gap: '6px',
+                alignItems: 'flex-start',
+              }}
+            >
+              <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
+              {ignorados} animal(is) selecionado(s) já saíram do rebanho (vendido, abatido, baixado
+              ou em embarque) e foram desconsiderados.
+            </div>
+          )}
+          {excedeLimite && (
+            <div style={{ color: '#ef4444', marginTop: '6px' }}>
+              Máximo de {MAX_BAIXA_POR_OPERACAO.toLocaleString('pt-BR')} animais por operação:
+              reduza a seleção.
+            </div>
+          )}
+          {elegiveis.length === 0 && (
+            <div style={{ color: '#ef4444', marginTop: '6px' }}>
+              Nenhum animal da seleção pode receber baixa.
+            </div>
+          )}
+        </div>
+
+        <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}>
+          A baixa não tem botão de desfazer nesta tela. Confira o tipo e a data antes de confirmar.
+        </div>
+
+        {erro && (
+          <div
+            role="alert"
+            style={{
+              padding: '10px 12px',
+              borderRadius: '10px',
+              background: 'hsl(0 84% 60% / 0.1)',
+              border: '1px solid hsl(0 84% 60% / 0.3)',
+              color: '#ef4444',
+              fontSize: '12px',
+              fontWeight: 600,
+            }}
+          >
+            {erro}
+          </div>
+        )}
+      </div>
+    </SidePanel>
+  );
+};

@@ -179,6 +179,15 @@ export const LotManagement: React.FC = () => {
 
   const tabCounts: Record<string, number> = meta?.tabCounts || {};
   const pendingAlertCount: number = meta?.pendingAlertCount || 0;
+  // Carência/peso/GMD que não puderam ser consultados NÃO viram "zero em carência": avisa.
+  const indicadoresIndisponiveis = !!(meta?.carenciaIndisponivel || meta?.metricasIndisponiveis);
+  useEffect(() => {
+    if (indicadoresIndisponiveis) {
+      toast.error('Não foi possível calcular carência, peso ou GMD dos lotes. Atualize a página.', {
+        id: 'lotes-indicadores-indisponiveis',
+      });
+    }
+  }, [indicadoresIndisponiveis]);
 
   const handleOpenCreate = () => {
     setSelectedLot(null);
@@ -246,6 +255,7 @@ export const LotManagement: React.FC = () => {
         .select('*', { count: 'exact', head: true })
         .eq('lote_id', lot.id)
         .not('status', 'in', '("ABATIDO","MORTO","VENDIDO")')
+        .is('deleted_at', null)
         .eq('tenant_id', activeTenantId);
 
       if (countError) {

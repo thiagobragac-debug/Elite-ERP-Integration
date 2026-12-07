@@ -30,6 +30,7 @@ import toast from 'react-hot-toast';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { getTodayStr, formatDateBR } from '../../../utils/date';
+import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 
 interface BatchReproModalProps {
   isOpen: boolean;
@@ -146,37 +147,56 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const handleLotSelect = async (lotId: string) => {
     setSelectedLotId(lotId);
     setLotAnimals([]);
-    const { data, count } = await supabase
-      .from('animais')
-      .select('id, brinco, raca, categoria, fase_atual', { count: 'exact' })
-      .eq('lote_id', lotId)
-      .ilike('status', 'ativo')
-      .eq('sexo', 'F')
-      .eq('tenant_id', tenantId)
-      .order('brinco');
-    setLotAnimalCount(count || 0);
-    if (data) {
+    // Só fêmeas vivas e não excluídas; sem .limit() o PostgREST cortaria em 1000 linhas.
+    let data: any[];
+    try {
+      data = await fetchAllRows<any>(
+        (from, to) =>
+          supabase
+            .from('animais')
+            .select('id, brinco, raca, categoria, fase_atual')
+            .eq('lote_id', lotId)
+            .ilike('status', 'ativo')
+            .eq('sexo', 'F')
+            .eq('tenant_id', tenantId)
+            .is('deleted_at', null)
+            .order('brinco')
+            .order('id')
+            .range(from, to) as any
+      );
+    } catch (err: any) {
+      toast.error(`Erro ao carregar as matrizes do lote: ${err.message}`);
+      return;
+    }
+    setLotAnimalCount(data.length);
+    {
       // Último parto de cada matriz: define o período de espera pós-parto.
       const ultimoParto = new Map<string, string>();
-      if (data.length > 0) {
-        const { data: partos } = await supabase
+      // .in() com centenas de ids estoura o limite da URL: consulta em blocos.
+      for (const ids of chunk(
+        data.map((a: any) => a.id),
+        150
+      )) {
+        const { data: partos, error: partosErr } = await supabase
           .from('eventos_reprodutivos')
           .select('animal_id, data_evento')
           .eq('tenant_id', tenantId)
           .eq('tipo_evento', 'Parto')
           .is('deleted_at', null)
-          .in(
-            'animal_id',
-            data.map((a) => a.id)
-          )
+          .in('animal_id', ids)
           .order('data_evento', { ascending: false });
+        if (partosErr) {
+          toast.error(`Erro ao carregar os partos anteriores: ${partosErr.message}`);
+          return;
+        }
         for (const p of partos || []) {
-          if (!ultimoParto.has(p.animal_id)) {
+          const atual = ultimoParto.get(p.animal_id);
+          if (!atual || p.data_evento > atual) {
             ultimoParto.set(p.animal_id, p.data_evento);
           }
         }
       }
-      const base = data.map((animal) => {
+      const base = data.map((animal: any) => {
         const dp = ultimoParto.get(animal.id);
         return {
           ...animal,

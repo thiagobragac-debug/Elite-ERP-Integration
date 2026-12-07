@@ -5,6 +5,10 @@ import {
   categoriaExibidaDaLinha,
   normalizarTexto,
   CATEGORIAS_CALCULADAS,
+  animalPodeReceberBaixa,
+  statusDoAnimal,
+  TIPOS_BAIXA,
+  totalParaPaginacao,
 } from './animalUtils';
 
 describe('calculateAnimalCategory', () => {
@@ -79,5 +83,32 @@ describe('normalizarTexto / busca por categoria', () => {
     expect(casa('boi')).toEqual(['Boi Gordo', 'Boi Magro']);
     expect(casa('vaca')).toEqual(['Vaca']);
     expect(casa('xyz')).toEqual([]);
+  });
+});
+
+describe('baixa de animal e paginação', () => {
+  it('status é comparado sem depender de caixa', () => {
+    expect(statusDoAnimal('Ativo')).toBe('ATIVO');
+    expect(statusDoAnimal(' ativo ')).toBe('ATIVO');
+    expect(statusDoAnimal(null)).toBe('');
+  });
+
+  it('só ATIVO e QUARENTENA (em qualquer caixa) recebem baixa', () => {
+    expect(animalPodeReceberBaixa('Ativo')).toBe(true);
+    expect(animalPodeReceberBaixa('QUARENTENA')).toBe(true);
+    ['VENDIDO', 'ABATIDO', 'MORTO', 'DESCARTADO', 'EM_EMBARQUE', '', null].forEach((s) =>
+      expect(animalPodeReceberBaixa(s)).toBe(false)
+    );
+  });
+
+  it('tipos de baixa mapeiam para os status do banco', () => {
+    expect(TIPOS_BAIXA.map((t) => t.status)).toEqual(['MORTO', 'DESCARTADO', 'ABATIDO', 'EXTRAVIADO']);
+  });
+
+  it('total da paginação: exato em página incompleta, do handler em página cheia', () => {
+    expect(totalParaPaginacao(500, 1, 50, 12)).toBe(12);
+    expect(totalParaPaginacao(500, 3, 50, 7)).toBe(107);
+    expect(totalParaPaginacao(500, 1, 50, 50)).toBe(500);
+    expect(totalParaPaginacao(10, 2, 50, 50)).toBe(100);
   });
 });

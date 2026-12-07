@@ -45,6 +45,11 @@ vi.mock('@/hooks/useFarmFilter', () => ({
   }),
 }));
 
+// Perfil com escrita/exclusão em bovinocultura (botões de ação dependem de can()).
+vi.mock('@/hooks/usePermissions', () => ({
+  usePermissions: () => ({ can: () => true, hasRole: () => true }),
+}));
+
 vi.mock('@/hooks/useReportData', () => ({
   useReportData: vi.fn(() => ({
     data: existingAnimals,

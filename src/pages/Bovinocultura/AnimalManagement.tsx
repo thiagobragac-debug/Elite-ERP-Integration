@@ -21,13 +21,26 @@ import {
   List as ListIcon,
   Truck,
   Calendar,
+  Upload,
+  Skull,
+  X,
+  ShieldAlert,
 } from 'lucide-react';
-import { calculateIdadeMeses, calculateAnimalCategory } from '../../utils/animalUtils';
+import {
+  calculateIdadeMeses,
+  categoriaExibidaDaLinha,
+  statusDoAnimal,
+  animalPodeReceberBaixa,
+  totalParaPaginacao,
+} from '../../utils/animalUtils';
 
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { AnimalFilterModal } from './components/AnimalFilterModal';
 import { QuickManejoModal } from './components/QuickManejoModal';
+import { AnimalImportModal } from './components/AnimalImportModal';
+import { AnimalBaixaModal } from './components/AnimalBaixaModal';
+import { liberarQuarentenaVencida } from './PurchaseManagement/utils/quarentena';
 import { supabase } from '../../lib/supabase';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -40,7 +53,7 @@ import { hasDraftForFullKey } from '../../hooks/useFormDraft';
 import { RomaneioEmbarqueModal } from '../../components/Modals/RomaneioEmbarqueModal';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
 
@@ -72,9 +85,44 @@ interface Animal {
   [key: string]: unknown;
 }
 
+const PAGE_SIZES = [25, 50, 100] as const;
+const EXPORT_PAGE_SIZE = 1000;
+/** Manejo em massa renderiza um campo por animal: acima disso a tela fica inutilizável. */
+const MAX_MANEJO_MASSA = 500;
+
+/** Classe da pílula de status, sem depender de caixa (o banco grava ATIVO; legado tem "Ativo"). */
+function statusPillClass(status: unknown): 'active' | 'warning' | 'stopped' | 'neutral' {
+  switch (statusDoAnimal(status)) {
+    case 'ATIVO':
+      return 'active';
+    case 'QUARENTENA':
+    case 'EM_EMBARQUE':
+    case 'EM_TRANSITO':
+      return 'warning';
+    case 'MORTO':
+    case 'DESCARTADO':
+    case 'EXTRAVIADO':
+      return 'stopped';
+    default:
+      return 'neutral';
+  }
+}
+
+/** O handler de animais é pesado: só entra no bundle da tela quando a carência/exportação precisam. */
+let handlersBovinoPromise: Promise<typeof import('../../hooks/report-handlers/bovinocultura')> | null = null;
+const carregarHandlersBovino = () => {
+  handlersBovinoPromise ??= import('../../hooks/report-handlers/bovinocultura');
+  return handlersBovinoPromise;
+};
+
+const statusRotulo = (status: unknown): string =>
+  statusDoAnimal(status).replace(/_/g, ' ') || 'N/I';
+
 export const AnimalManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
+  const podeEscrever = can('bovinocultura', 'write');
+  const podeExcluir = can('bovinocultura', 'delete');
   const {
     activeFarm,
     isGlobalMode,
@@ -96,7 +144,14 @@ export const AnimalManagement: React.FC = () => {
     false
   );
   const [manejoAnimals, setManejoAnimals] = useState<any[]>([]);
-  const [selectedAnimalIds, setSelectedAnimalIds] = useState<(string | number)[]>([]);
+  // Seleção guardada como mapa id → animal: sobrevive à troca de página e alimenta o Manejo/Baixa
+  const [selectedMap, setSelectedMap] = useState<Record<string, Animal>>({});
+  const selectedAnimalIds = useMemo(() => Object.keys(selectedMap), [selectedMap]);
+  const [allFilterSelected, setAllFilterSelected] = useState(false);
+  const [selectingAll, setSelectingAll] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
+  const [baixaAnimals, setBaixaAnimals] = useState<Animal[]>([]);
+  const [isBaixaOpen, setIsBaixaOpen] = useState(false);
   const [activeTab, setActiveTab] = usePersistentState<
     'TODOS' | 'ATIVO' | 'ABATIDO' | 'EM_EMBARQUE' | 'EM_TRANSITO'
   >('AnimalManagement_activeTab', 'TODOS');
@@ -118,12 +173,31 @@ export const AnimalManagement: React.FC = () => {
   });
 
   const [page, setPage] = useState(1);
-  const pageSize = 12;
+  const [pageSizeSalvo, setPageSize] = usePersistentState<number>('AnimalManagement_pageSize', 50);
+  const pageSize = (PAGE_SIZES as readonly number[]).includes(pageSizeSalvo) ? pageSizeSalvo : 50;
   const [viewMode, setViewMode] = useViewMode('pecuaria-animal-management', 'grid');
+
+  // Ao abrir a tela: animais de compras com quarentena vencida voltam a ATIVO.
+  useEffect(() => {
+    if (!activeTenantId) {
+      return;
+    }
+    let cancelado = false;
+    liberarQuarentenaVencida(activeTenantId).then((n) => {
+      if (cancelado || n <= 0) {
+        return;
+      }
+      toast.success(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`);
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [activeTenantId, queryClient]);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) {
+    if (!activeTenantId || isModalOpen || !podeEscrever) {
       return;
     }
     if (!hasDraftForFullKey(`draft_animal_${activeTenantId}_new`)) {
@@ -164,6 +238,14 @@ export const AnimalManagement: React.FC = () => {
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
     setPage(1);
+    // A seleção valia para o filtro anterior
+    setSelectedMap({});
+    setAllFilterSelected(false);
+  }
+  const [prevPageSize, setPrevPageSize] = useState(pageSize);
+  if (prevPageSize !== pageSize) {
+    setPrevPageSize(pageSize);
+    setPage(1);
   }
 
   const {
@@ -178,6 +260,24 @@ export const AnimalManagement: React.FC = () => {
   const animals = _rawAnimals as unknown[] as Animal[];
   const stats = _rawStats as unknown[];
 
+  // Página vazia depois da primeira (o filtro encolheu ou o último item saiu): volta uma página.
+  if (!loading && animals.length === 0 && page > 1) {
+    setPage(page - 1);
+  }
+
+  // Quantos animais estão em carência sanitária de abate (mesma regra da lista/romaneio).
+  // Com "apenas animais em dia" ligado (padrão) eles ficam FORA da lista: o chip avisa.
+  const { data: carenciaCount = 0 } = useQuery({
+    queryKey: ['animais-carencia', activeTenantId, activeFarmId],
+    enabled: !!activeTenantId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { fetchCarenciaAbate } = await carregarHandlersBovino();
+      const r = await fetchCarenciaAbate(activeTenantId as string, activeFarmId || undefined);
+      return r.animalIds.size;
+    },
+  });
+
   const [searchParams] = useSearchParams();
 
   const { tenant } = useTenantCore();
@@ -187,6 +287,9 @@ export const AnimalManagement: React.FC = () => {
   const isAnimalLimitReached = totalCount >= animalsLimit;
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      return;
+    }
     if (isAnimalLimitReached) {
       import('react-hot-toast').then(({ toast }) => {
         toast.error(
@@ -202,6 +305,9 @@ export const AnimalManagement: React.FC = () => {
   };
 
   const handleOpenEdit = (animal: any) => {
+    if (!podeEscrever) {
+      return;
+    }
     setSelectedAnimal(animal);
     setFormActionId(Date.now());
     setIsModalOpen(true);
@@ -291,7 +397,7 @@ export const AnimalManagement: React.FC = () => {
       raca: formData.raca,
       sexo: formData.sexo,
       data_nascimento: formData.data_nascimento || null,
-      status: formData.status || 'Ativo',
+      status: formData.status || 'ATIVO',
       peso_inicial: parseFloat(formData.peso_inicial) || 0,
       pelagem: formData.pelagem,
       origem: formData.origem,
@@ -313,57 +419,90 @@ export const AnimalManagement: React.FC = () => {
 
   const isSubmitting = saveAnimalMutation.isPending;
 
-  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
-    toast.loading('Preparando exportação completa...', { id: 'export-toast' });
-    try {
-      let query = supabase
-        .from('vw_animais_metricas_dashboard')
-        .select('*')
-        .eq('tenant_id', activeTenantId);
-      if (!isGlobalMode && activeFarmId) {
-        query = query.eq('fazenda_id', activeFarmId);
-      }
-      if (
-        serverFilters.status &&
-        serverFilters.status !== 'all' &&
-        serverFilters.status !== 'TODOS'
-      ) {
-        query = query.eq(
-          'status',
-          serverFilters.status === 'ATIVO' ? 'Ativo' : serverFilters.status
+  /**
+   * Percorre TODAS as páginas do filtro atual, com o MESMO handler e os mesmos filtros da tela
+   * (busca, aba/status, sexo, raças, lote, peso mínimo e "apenas em dia"), já com o nome do lote,
+   * o GMD e a carência de abate reais. O handler engole erros e devolve `stats` vazio: tratamos
+   * isso como falha, para nunca entregar uma lista truncada como se fosse completa.
+   */
+  const carregarTodosDoFiltro = async (onProgress?: (n: number) => void): Promise<Animal[]> => {
+    const { animais: animaisHandler } = await carregarHandlersBovino();
+    const todos: Animal[] = [];
+    for (let p = 1; p <= 100; p++) {
+      const r = await animaisHandler(
+        activeTenantId as string,
+        activeFarmId || undefined,
+        p,
+        EXPORT_PAGE_SIZE,
+        serverFilters
+      );
+      if (!r.stats || r.stats.length === 0) {
+        throw new Error(
+          'A consulta ao banco falhou no meio do caminho. Nada foi exportado para não entregar dados incompletos.'
         );
       }
+      const rows = (r.data ?? []) as unknown as Animal[];
+      todos.push(...rows);
+      onProgress?.(todos.length);
+      if (rows.length < EXPORT_PAGE_SIZE) {
+        return todos;
+      }
+    }
+    throw new Error('O filtro tem mais de 100.000 animais: refine os filtros antes de exportar.');
+  };
 
-      const { data: fullData, error } = await query;
-      if (error) {
-        throw error;
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    if (!activeTenantId) {
+      return;
+    }
+    toast.loading('Buscando os animais do filtro atual...', { id: 'export-toast' });
+    try {
+      const todos = await carregarTodosDoFiltro((n) =>
+        toast.loading(`Buscando os animais do filtro atual... ${n.toLocaleString('pt-BR')}`, {
+          id: 'export-toast',
+        })
+      );
+      if (todos.length === 0) {
+        toast.error('Nenhum animal no filtro atual para exportar.', { id: 'export-toast' });
+        return;
+      }
+      if (format === 'pdf' && todos.length > 3000) {
+        toast.dismiss('export-toast');
+        const ok = await confirm({
+          title: 'PDF muito grande',
+          description: `O filtro tem ${todos.length.toLocaleString('pt-BR')} animais. O PDF pode demorar e ficar pesado: prefira Excel ou CSV. Gerar o PDF mesmo assim?`,
+          confirmText: 'Gerar PDF',
+          cancelText: 'Cancelar',
+          variant: 'danger',
+        });
+        if (!ok) {
+          return;
+        }
+        toast.loading('Gerando o PDF...', { id: 'export-toast' });
       }
 
-      const exportData = (fullData || []).map((item: any) => {
-        const pesoAtual = item.peso_atual || item.peso_inicial || 0;
+      const exportData = todos.map((item: any) => {
+        const pesoAtual = Number(item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0));
         const arrobas = pesoAtual > 0 ? (pesoAtual / 30).toFixed(2) : 'Sem pesagem';
-        let ageStr = 'N/I';
-        if (item.data_nascimento) {
-          const months = Math.floor(
-            (new Date().getTime() - new Date(item.data_nascimento).getTime()) /
-              (1000 * 3600 * 24 * 30.44)
-          );
-          ageStr = `${months} meses`;
-        }
+        const idadeMeses = Number(
+          item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento)
+        );
+        const gmd = Number(item.computed_gmd);
         return {
           Brinco: item.brinco,
-          Categoria: item.categoria || 'N/I',
+          Brinco_Eletronico: item.brinco_eletronico || '',
+          Categoria: categoriaExibidaDaLinha(item),
           Raca: item.raca,
           Sexo: item.sexo === 'M' ? 'Macho' : item.sexo === 'F' ? 'Fêmea' : 'N/I',
-          Idade: ageStr,
+          Idade: item.data_nascimento ? `${idadeMeses} meses` : 'N/I',
           Peso_Atual_kg: pesoAtual > 0 ? pesoAtual : 'Sem pesagem',
           Arrobas_30kg: arrobas,
-          GMD_kg_dia: item.gmd_periodo || 'N/I',
-          Status: item.status,
-          Lote: item.lote || 'N/A',
+          GMD_kg_dia: Number.isFinite(gmd) ? gmd.toFixed(3) : 'N/I',
+          Status: statusRotulo(item.status),
+          Lote: item.lote && item.lote !== '---' ? item.lote : 'N/A',
           Data_Nascimento: item.data_nascimento || 'N/I',
-          Data_Entrada: item.data_entrada || 'N/I',
-          Sanidade: item.isSanitaryBlocked ? 'Em Carência' : 'OK',
+          Data_Entrada: item.data_entrada || (item.created_at ? String(item.created_at).slice(0, 10) : 'N/I'),
+          Carencia_Sanitaria: item.isSanitaryBlocked ? 'Em carência' : 'Liberado',
         };
       });
 
@@ -374,7 +513,14 @@ export const AnimalManagement: React.FC = () => {
       } else if (format === 'pdf') {
         exportToPDF(exportData, 'inventario_animais', 'Inventário de Animais');
       }
-      toast.success('Exportação concluída!', { id: 'export-toast' });
+      const ocultos =
+        serverFilters.sanidadeOk === true && carenciaCount > 0
+          ? ` Animais em carência (${carenciaCount.toLocaleString('pt-BR')}) ficaram de fora: desligue "apenas animais em dia" para incluí-los.`
+          : '';
+      toast.success(
+        `Exportação concluída: ${exportData.length.toLocaleString('pt-BR')} animal(is), com os filtros da tela.${ocultos}`,
+        { id: 'export-toast', duration: ocultos ? 8000 : 4000 }
+      );
     } catch (err: any) {
       toast.error(`Erro ao exportar: ${err.message}`, { id: 'export-toast' });
     }
@@ -382,12 +528,10 @@ export const AnimalManagement: React.FC = () => {
 
   const deleteAnimalMutation = useMutation({
     mutationFn: async (id: string) => {
-      // Soft-delete via RPC transacional
+      // Soft-delete via RPC transacional: a assinatura real é (p_id, p_tenant_id)
       const { error } = await supabase.rpc('rpc_soft_delete_animal', {
         p_id: id,
         p_tenant_id: activeTenantId,
-        especie_id: 'bovino',
-        aptidao_id: 'corte',
       });
       if (error) {
         throw error;
@@ -430,6 +574,9 @@ export const AnimalManagement: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Tem certeza que deseja excluir este animal?',
@@ -451,7 +598,8 @@ export const AnimalManagement: React.FC = () => {
       // Usa campos calculados no DB (vw_animais_metricas_dashboard) se disponíveis, com fallback client-side
       const currentWeight = item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0);
       const ageMonths = item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento);
-      const category = calculateAnimalCategory(item.sexo, currentWeight, ageMonths);
+      // Mesma regra da exportação e da busca: respeita categoria_manual, castração e partos
+      const category = categoriaExibidaDaLinha(item);
       const gain = item.computed_gain ?? currentWeight - (item.peso_inicial || 0);
       const daysOnFarm =
         item.computed_days_on_farm ??
@@ -477,6 +625,97 @@ export const AnimalManagement: React.FC = () => {
 
   const filteredAnimals = processedAnimals;
 
+  // Total para a paginação (o handler devolve o rebanho vivo, não o total do filtro)
+  const totalPaginacao = totalParaPaginacao(totalCount, page, pageSize, filteredAnimals.length);
+  const totalPaginas = Math.max(1, Math.ceil(totalPaginacao / pageSize));
+
+  // Seleção: o cabeçalho da tabela devolve a lista de ids; reconstruímos o mapa mantendo
+  // o que foi marcado em outras páginas. Clicar no checkbox do cabeçalho SOMA a página.
+  const handleSelectionChange = (ids: (string | number)[]) => {
+    const novos = ids.map(String);
+    const naPagina = new Map(filteredAnimals.map((a) => [String(a.id), a as Animal]));
+    setAllFilterSelected(false);
+    setSelectedMap((prev) => {
+      const next: Record<string, Animal> = {};
+      const selecionouPagina =
+        novos.length > 0 &&
+        novos.length === naPagina.size &&
+        novos.every((id) => naPagina.has(id));
+      if (selecionouPagina) {
+        Object.assign(next, prev);
+      }
+      novos.forEach((id) => {
+        const a = naPagina.get(id) ?? prev[id];
+        if (a) {
+          next[id] = a;
+        }
+      });
+      return next;
+    });
+  };
+
+  const toggleAnimalSelecionado = (a: Animal) => {
+    setAllFilterSelected(false);
+    setSelectedMap((prev) => {
+      const next = { ...prev };
+      if (next[a.id]) {
+        delete next[a.id];
+      } else {
+        next[a.id] = a;
+      }
+      return next;
+    });
+  };
+
+  const limparSelecao = () => {
+    setSelectedMap({});
+    setAllFilterSelected(false);
+  };
+
+  const selecionarTodosDoFiltro = async () => {
+    if (!activeTenantId || selectingAll) {
+      return;
+    }
+    setSelectingAll(true);
+    toast.loading('Selecionando todos os animais do filtro...', { id: 'select-all-toast' });
+    try {
+      const todos = await carregarTodosDoFiltro();
+      const mapa: Record<string, Animal> = {};
+      todos.forEach((a) => {
+        mapa[a.id] = a;
+      });
+      setSelectedMap(mapa);
+      setAllFilterSelected(true);
+      toast.success(`${todos.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`, {
+        id: 'select-all-toast',
+      });
+    } catch (err: any) {
+      toast.error(`Não foi possível selecionar todos: ${err.message}`, { id: 'select-all-toast' });
+    } finally {
+      setSelectingAll(false);
+    }
+  };
+
+  const abrirManejoEmMassa = () => {
+    const selecionados = Object.values(selectedMap);
+    if (selecionados.length === 0) {
+      return;
+    }
+    if (selecionados.length > MAX_MANEJO_MASSA) {
+      toast.error(
+        `Manejo em massa aceita até ${MAX_MANEJO_MASSA} animais por vez (selecionados: ${selecionados.length.toLocaleString('pt-BR')}). Reduza a seleção.`
+      );
+      return;
+    }
+    setManejoAnimals(selecionados);
+    setIsManejoModalOpen(true);
+  };
+
+  const abrirBaixa = (lista: Animal[]) => {
+    setBaixaAnimals(lista);
+    setIsBaixaOpen(true);
+  };
+
   const tableColumns = useMemo(
     () => [
       {
@@ -490,7 +729,7 @@ export const AnimalManagement: React.FC = () => {
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   #{item.brinco}
                 </span>
-                {item.status === 'Ativo' && item.computedWeight > 500 && (
+                {statusDoAnimal(item.status) === 'ATIVO' && item.computedWeight > 500 && (
                   <span
                     className="status-pill warning"
                     style={{ fontSize: '9px', padding: '2px 6px' }}
@@ -634,8 +873,8 @@ export const AnimalManagement: React.FC = () => {
         accessor: (item: any) => {
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span className={`status-pill ${item.status === 'Ativo' ? 'active' : 'neutral'}`}>
-                {item.status.toUpperCase()}
+              <span className={`status-pill ${statusPillClass(item.status)}`}>
+                {statusRotulo(item.status)}
               </span>
             </div>
           );
@@ -671,27 +910,38 @@ export const AnimalManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary" onClick={() => setShowRomaneio(true)}>
-            <Truck size={18} />
-            Romaneio
-          </button>
-          {selectedAnimalIds.length > 0 && (
+          {podeEscrever && (
+            <button className="glass-btn secondary" onClick={() => setShowRomaneio(true)}>
+              <Truck size={18} />
+              Romaneio
+            </button>
+          )}
+          {podeEscrever && (
+            <button className="glass-btn secondary" onClick={() => setIsImportOpen(true)}>
+              <Upload size={18} />
+              Importar rebanho
+            </button>
+          )}
+          {podeEscrever && selectedAnimalIds.length > 0 && (
             <button
               className="primary-btn"
               style={{ background: 'hsl(var(--warning))', color: '#000' }}
-              onClick={() => {
-                const selected = filteredAnimals.filter((a) => selectedAnimalIds.includes(a.id));
-                if (selected.length > 0) {
-                  setManejoAnimals(selected);
-                  setIsManejoModalOpen(true);
-                }
-              }}
+              onClick={abrirManejoEmMassa}
             >
               <Activity size={18} />
-              Manejo em Massa ({selectedAnimalIds.length})
+              Manejo em Massa ({selectedAnimalIds.length.toLocaleString('pt-BR')})
             </button>
           )}
-          {can('bovinocultura', 'write') && (
+          {podeEscrever && selectedAnimalIds.length > 0 && (
+            <button
+              className="glass-btn secondary"
+              onClick={() => abrirBaixa(Object.values(selectedMap))}
+            >
+              <Skull size={18} />
+              Registrar baixa ({selectedAnimalIds.length.toLocaleString('pt-BR')})
+            </button>
+          )}
+          {podeEscrever && (
             <button
               className={`primary-btn ${isAnimalLimitReached ? 'disabled' : ''}`}
               onClick={() => !isAnimalLimitReached && handleOpenCreate()}
@@ -769,6 +1019,20 @@ export const AnimalManagement: React.FC = () => {
         </div>
 
         <div className="tauze-filter-group">
+          <select
+            className="tauze-input"
+            aria-label="Animais por página"
+            title="Animais por página"
+            value={pageSize}
+            onChange={(e) => setPageSize(Number(e.target.value))}
+            style={{ width: 'auto', minWidth: '84px', height: '40px', padding: '0 10px' }}
+          >
+            {PAGE_SIZES.map((n) => (
+              <option key={n} value={n}>
+                {n} / pág.
+              </option>
+            ))}
+          </select>
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
             title="Filtros Avançados"
@@ -834,6 +1098,79 @@ export const AnimalManagement: React.FC = () => {
         </div>
       </div>
 
+      {carenciaCount > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', margin: '0 0 12px' }}>
+          {filterValues.sanidadeOk ? (
+            <button
+              type="button"
+              className="tauze-tag-chip active"
+              data-testid="chip-carencia"
+              onClick={() => setFilterValues({ ...filterValues, sanidadeOk: false })}
+              title="Esses animais estão em carência sanitária de abate e não aparecem na lista"
+            >
+              <ShieldAlert size={14} />
+              Ocultando animais em carência ({carenciaCount.toLocaleString('pt-BR')}) — mostrar
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="tauze-tag-chip"
+              data-testid="chip-carencia"
+              onClick={() => setFilterValues({ ...filterValues, sanidadeOk: true })}
+            >
+              <ShieldAlert size={14} />
+              Mostrando animais em carência ({carenciaCount.toLocaleString('pt-BR')}) — ocultar
+            </button>
+          )}
+        </div>
+      )}
+
+      {podeEscrever && selectedAnimalIds.length > 0 && (
+        <div
+          data-testid="barra-selecao"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '10px 14px',
+            margin: '0 0 12px',
+            borderRadius: '12px',
+            background: 'hsl(var(--brand) / 0.08)',
+            border: '1px solid hsl(var(--brand) / 0.25)',
+            fontSize: '13px',
+            fontWeight: 600,
+          }}
+        >
+          <span>
+            {allFilterSelected
+              ? `Todos os ${selectedAnimalIds.length.toLocaleString('pt-BR')} animais do filtro estão selecionados.`
+              : `${selectedAnimalIds.length.toLocaleString('pt-BR')} animal(is) selecionado(s).`}
+          </span>
+          {!allFilterSelected && (
+            <button
+              type="button"
+              className="glass-btn secondary"
+              style={{ padding: '4px 10px', fontSize: '12px' }}
+              disabled={selectingAll}
+              onClick={selecionarTodosDoFiltro}
+            >
+              {totalPaginas > 1 || filteredAnimals.length >= pageSize
+                ? 'Selecionar todos do filtro'
+                : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`}
+            </button>
+          )}
+          <button
+            type="button"
+            className="glass-btn secondary"
+            style={{ padding: '4px 10px', fontSize: '12px' }}
+            onClick={limparSelecao}
+          >
+            <X size={12} /> Limpar seleção
+          </button>
+        </div>
+      )}
+
       <AnimalFilterModal
         isOpen={showAdvancedFilters}
         onClose={() => setShowAdvancedFilters(false)}
@@ -848,8 +1185,8 @@ export const AnimalManagement: React.FC = () => {
               <EmptyState
                 title="Nenhum animal cadastrado"
                 description="Não há animais registrados para esta unidade. Inicie o controle do rebanho cadastrando o primeiro animal."
-                actionLabel="Novo Animal"
-                onAction={handleOpenCreate}
+                actionLabel={podeEscrever ? 'Novo Animal' : undefined}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Beef}
               />
             }
@@ -857,10 +1194,10 @@ export const AnimalManagement: React.FC = () => {
             columns={tableColumns}
             loading={loading}
             hideHeader={true}
-            selectable={true}
+            selectable={podeEscrever}
             selectedItems={selectedAnimalIds}
-            onSelectionChange={setSelectedAnimalIds}
-            totalCount={totalCount}
+            onSelectionChange={handleSelectionChange}
+            totalCount={totalPaginacao}
             currentPage={page}
             onPageChange={setPage}
             itemsPerPage={pageSize}
@@ -874,17 +1211,19 @@ export const AnimalManagement: React.FC = () => {
                 >
                   <Eye size={18} />
                 </button>
-                <button
-                  className="action-dot primary"
-                  onClick={() => {
-                    setManejoAnimals([item]);
-                    setIsManejoModalOpen(true);
-                  }}
-                  title="Manejo"
-                >
-                  <Activity size={18} />
-                </button>
-                {can('bovinocultura', 'write') && (
+                {podeEscrever && (
+                  <button
+                    className="action-dot primary"
+                    onClick={() => {
+                      setManejoAnimals([item]);
+                      setIsManejoModalOpen(true);
+                    }}
+                    title="Manejo"
+                  >
+                    <Activity size={18} />
+                  </button>
+                )}
+                {podeEscrever && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -893,7 +1232,16 @@ export const AnimalManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && (
+                {podeEscrever && animalPodeReceberBaixa(item.status) && (
+                  <button
+                    className="action-dot delete"
+                    onClick={() => abrirBaixa([item as Animal])}
+                    title="Registrar baixa"
+                  >
+                    <Skull size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
@@ -960,7 +1308,7 @@ export const AnimalManagement: React.FC = () => {
                   Não há animais registrados para esta unidade. Inicie o controle do rebanho
                   cadastrando o primeiro animal.
                 </p>
-                {can('bovinocultura', 'write') && (
+                {podeEscrever && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -985,16 +1333,14 @@ export const AnimalManagement: React.FC = () => {
                   minColumnWidth={280}
                   gap={16}
                   renderItem={(a) => {
-                    const statusStr = a.status || 'Ativo';
-                    let badgeClass = 'active'; // green
-                    let badgeText = statusStr.toUpperCase();
+                    const pill = statusPillClass(a.status);
+                    const badgeClass = pill === 'neutral' ? 'stopped' : pill;
+                    const badgeText = statusRotulo(a.status);
                     let borderClass = 'active';
 
-                    if (a.isSanitaryBlocked) {
+                    if (a.isSanitaryBlocked || pill === 'warning') {
                       borderClass = 'warning-badge';
-                    } else if (statusStr.toLowerCase() !== 'ativo') {
-                      badgeClass = 'stopped';
-                      badgeText = statusStr.toUpperCase();
+                    } else if (pill !== 'active') {
                       borderClass = 'danger-badge';
                     }
 
@@ -1026,6 +1372,19 @@ export const AnimalManagement: React.FC = () => {
 
                     return (
                       <div key={a.id} className={`animal-card-premium ${borderClass}`}>
+                        {podeEscrever && (
+                          <label
+                            title="Selecionar animal"
+                            style={{ position: 'absolute', top: '10px', left: '16px', zIndex: 2 }}
+                          >
+                            <input
+                              type="checkbox"
+                              aria-label={`Selecionar animal #${a.brinco}`}
+                              checked={!!selectedMap[a.id]}
+                              onChange={() => toggleAnimalSelecionado(a)}
+                            />
+                          </label>
+                        )}
                         <div className="card-left-section">
                           <div className="card-avatar">
                             <Beef size={28} />
@@ -1038,31 +1397,46 @@ export const AnimalManagement: React.FC = () => {
                             >
                               <Eye size={14} />
                             </button>
-                            <button
-                              className="action-icon-btn success"
-                              onClick={() => {
-                                setManejoAnimals([a]);
-                                setIsManejoModalOpen(true);
-                              }}
-                              title="Manejos"
-                              style={{ color: '#10b981' }}
-                            >
-                              <Activity size={14} />
-                            </button>
-                            <button
-                              className="action-icon-btn edit"
-                              onClick={() => handleOpenEdit(a)}
-                              title="Editar"
-                            >
-                              <Edit3 size={14} />
-                            </button>
-                            <button
-                              className="action-icon-btn delete"
-                              onClick={() => handleDelete(a.id)}
-                              title="Excluir"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {podeEscrever && (
+                              <button
+                                className="action-icon-btn success"
+                                onClick={() => {
+                                  setManejoAnimals([a]);
+                                  setIsManejoModalOpen(true);
+                                }}
+                                title="Manejo"
+                                style={{ color: '#10b981' }}
+                              >
+                                <Activity size={14} />
+                              </button>
+                            )}
+                            {podeEscrever && (
+                              <button
+                                className="action-icon-btn edit"
+                                onClick={() => handleOpenEdit(a)}
+                                title="Editar"
+                              >
+                                <Edit3 size={14} />
+                              </button>
+                            )}
+                            {podeEscrever && animalPodeReceberBaixa(a.status) && (
+                              <button
+                                className="action-icon-btn delete"
+                                onClick={() => abrirBaixa([a as Animal])}
+                                title="Registrar baixa"
+                              >
+                                <Skull size={14} />
+                              </button>
+                            )}
+                            {podeExcluir && (
+                              <button
+                                className="action-icon-btn delete"
+                                onClick={() => handleDelete(a.id)}
+                                title="Excluir"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </div>
                         </div>
 
@@ -1323,7 +1697,46 @@ export const AnimalManagement: React.FC = () => {
                     );
                   }}
                 />
-                {can('bovinocultura', 'write') && (
+                <div
+                  data-testid="paginacao-cards"
+                  style={{
+                    padding: '12px 16px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    flexWrap: 'wrap',
+                    fontSize: '13px',
+                  }}
+                >
+                  <span>
+                    Mostrando <b>{((page - 1) * pageSize + 1).toLocaleString('pt-BR')}</b>-
+                    <b>{((page - 1) * pageSize + filteredAnimals.length).toLocaleString('pt-BR')}</b>{' '}
+                    de <b>{totalPaginacao.toLocaleString('pt-BR')}</b>
+                  </span>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button
+                      type="button"
+                      className="glass-btn secondary"
+                      disabled={page <= 1}
+                      onClick={() => setPage(page - 1)}
+                    >
+                      Anterior
+                    </button>
+                    <span>
+                      Página {page} de {totalPaginas}
+                    </span>
+                    <button
+                      type="button"
+                      className="glass-btn secondary"
+                      disabled={page >= totalPaginas}
+                      onClick={() => setPage(page + 1)}
+                    >
+                      Próxima
+                    </button>
+                  </span>
+                </div>
+                {podeEscrever && (
                   <div style={{ padding: '16px', display: 'flex', justifyContent: 'center' }}>
                     <button
                       className="add-animal-card-premium"
@@ -1370,6 +1783,34 @@ export const AnimalManagement: React.FC = () => {
         activeFarmId={activeFarmId || ''}
         insertPayload={insertPayload}
         onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animais-carencia'] });
+        }}
+      />
+
+      <AnimalImportModal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        activeTenantId={activeTenantId || ''}
+        activeFarmId={activeFarmId || null}
+        animalsLimit={animalsLimit}
+        animalsAtuais={totalCount}
+        onImported={(n) => {
+          toast.success(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`);
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+        }}
+      />
+
+      <AnimalBaixaModal
+        isOpen={isBaixaOpen}
+        onClose={() => setIsBaixaOpen(false)}
+        animals={baixaAnimals}
+        activeTenantId={activeTenantId || ''}
+        onSuccess={(n) => {
+          toast.success(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`);
+          setIsBaixaOpen(false);
+          setBaixaAnimals([]);
+          limparSelecao();
           queryClient.invalidateQueries({ queryKey: ['report'] });
         }}
       />

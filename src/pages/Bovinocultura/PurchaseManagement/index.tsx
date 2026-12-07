@@ -23,12 +23,20 @@ import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../../components/Feedback/Skeleton';
 import { PurchaseForm } from './components/PurchaseForm';
+import { ChegadaModal } from './components/ChegadaModal';
 import { PurchaseFilterModal } from './components/PurchaseFilterModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
-import { custoTotalAquisicao, todayISO, KG_POR_ARROBA_VIVA } from './utils/purchaseRules';
+import {
+  custoTotalAquisicao,
+  todayISO,
+  KG_POR_ARROBA_VIVA,
+  quarentenaAte,
+} from './utils/purchaseRules';
+import { liberarQuarentenaVencida } from './utils/quarentena';
+import { useConfirm } from '../../../contexts/ConfirmContext';
 
 type TabKey = 'TODOS' | 'PENDENTE' | 'EM_TRANSITO' | 'CONCLUIDO' | 'CANCELADO';
 
@@ -43,6 +51,8 @@ export const PurchaseManagement: React.FC = () => {
   const { can } = usePermissions();
   const { activeTenantId } = useTenantFarm();
   const queryClient = useQueryClient();
+  const { confirm } = useConfirm();
+  const [chegadaItem, setChegadaItem] = useState<any>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -100,6 +110,24 @@ export const PurchaseManagement: React.FC = () => {
     },
     enabled: !!activeTenantId,
   });
+
+  // Ao abrir a tela: animais de compras com quarentena vencida voltam a ATIVO.
+  useEffect(() => {
+    if (!activeTenantId) {
+      return;
+    }
+    let cancelado = false;
+    liberarQuarentenaVencida(activeTenantId).then((n) => {
+      if (cancelado || n <= 0) {
+        return;
+      }
+      toast.success(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`);
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [activeTenantId, queryClient]);
 
   // Build sparkline from lotes by month
   const sparkline = useMemo(() => {
@@ -306,6 +334,8 @@ export const PurchaseManagement: React.FC = () => {
               </span>
               <span className="sub-meta">
                 {arrobas ? `${arrobas} @` : item.categoria_predominante || '—'}
+                {item.quebra_transporte_pct != null &&
+                  ` · quebra ${Number(item.quebra_transporte_pct).toLocaleString('pt-BR')}%`}
               </span>
             </div>
           );
@@ -348,24 +378,34 @@ export const PurchaseManagement: React.FC = () => {
               <span className="main-text" style={{ fontWeight: 600, fontSize: '12px' }}>
                 {fazenda?.nome || '—'}
               </span>
-              {item.exige_quarentena && (
-                <span
-                  style={{
-                    fontSize: '10px',
-                    fontWeight: 700,
-                    color: '#f59e0b',
-                    background: 'hsl(38 92% 50% / 0.12)',
-                    padding: '2px 6px',
-                    borderRadius: '4px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '3px',
-                    width: 'fit-content',
-                  }}
-                >
-                  ⚠ QUARENTENA
-                </span>
-              )}
+              {item.exige_quarentena &&
+                (() => {
+                  const concluida = String(item.status || '').toUpperCase() === 'CONCLUIDO';
+                  const ate = concluida ? quarentenaAte(item.data_chegada, item.dias_quarentena) : null;
+                  const encerrada = !!ate && ate <= todayISO();
+                  return (
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        color: encerrada ? '#10b981' : '#f59e0b',
+                        background: encerrada ? 'hsl(152 60% 40% / 0.12)' : 'hsl(38 92% 50% / 0.12)',
+                        padding: '2px 6px',
+                        borderRadius: '4px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        width: 'fit-content',
+                      }}
+                    >
+                      {ate
+                        ? encerrada
+                          ? `QUARENTENA ENCERRADA EM ${new Date(`${ate}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
+                          : `⚠ QUARENTENA ATÉ ${new Date(`${ate}T00:00:00`).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
+                        : `⚠ QUARENTENA (${item.dias_quarentena || 14} dias após a chegada)`}
+                    </span>
+                  );
+                })()}
             </div>
           );
         },
@@ -446,9 +486,13 @@ export const PurchaseManagement: React.FC = () => {
     setBusyId(item.id);
     try {
       const ef = await desfazerEfeitos(item);
-      const ok = window.confirm(
-        `Excluir definitivamente esta compra?\n\n• ${ef.animais.length} animal(is) serão removidos do rebanho\n• ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas\n• A nota de entrada gerada por esta compra também será apagada\n\nEsta ação não pode ser desfeita. Para manter o histórico, prefira "Cancelar compra".`
-      );
+      const ok = await confirm({
+        title: 'Excluir definitivamente esta compra?',
+        description: `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A nota de entrada gerada por esta compra também será apagada. Esta ação não pode ser desfeita. Para manter o histórico, prefira "Cancelar compra".`,
+        confirmText: 'Excluir',
+        cancelText: 'Voltar',
+        variant: 'danger',
+      });
       if (!ok) {
         return;
       }
@@ -477,9 +521,13 @@ export const PurchaseManagement: React.FC = () => {
     try {
       if (novo === 'CANCELADO') {
         const ef = await desfazerEfeitos(item);
-        const ok = window.confirm(
-          `Cancelar esta compra?\n\n• ${ef.animais.length} animal(is) serão removidos do rebanho\n• ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas\n• A compra fica no histórico como Cancelada (a nota de entrada, se houver, é mantida)`
-        );
+        const ok = await confirm({
+          title: 'Cancelar esta compra?',
+          description: `• ${ef.animais.length} animal(is) serão removidos do rebanho. • ${ef.contas.length} parcela(s) do Contas a Pagar serão apagadas. • A compra fica no histórico como Cancelada (a nota de entrada, se houver, é mantida).`,
+          confirmText: 'Cancelar compra',
+          cancelText: 'Voltar',
+          variant: 'danger',
+        });
         if (!ok) {
           return;
         }
@@ -492,16 +540,9 @@ export const PurchaseManagement: React.FC = () => {
           throw cancelErr;
         }
       } else if (novo === 'CONCLUIDO') {
-        // Uma única transação: libera os animais da quarentena de trânsito (viram ATIVO, exceto
-        // quando a compra exige quarentena sanitária), grava a chegada e conclui a compra.
-        const { error: concErr } = await supabase.rpc('rpc_concluir_compra_animais', {
-          p_tenant_id: activeTenantId,
-          p_lote_id: item.id,
-          p_data_chegada: item.data_chegada || todayISO(),
-        });
-        if (concErr) {
-          throw concErr;
-        }
+        // A chegada é registrada no modal (data + peso opcional): ver confirmarChegada.
+        setChegadaItem(item);
+        return;
       } else {
         const { error } = await supabase
           .from('lotes_compra')
@@ -513,13 +554,42 @@ export const PurchaseManagement: React.FC = () => {
         }
       }
       invalidate();
+      // (a conclusão sai antes, pelo modal de chegada: ver confirmarChegada)
+      toast.success(novo === 'EM_TRANSITO' ? '🚚 Embarque registrado.' : 'Compra cancelada.');
+    } catch (err: any) {
+      toast.error(`❌ ${err.message}`, { duration: 8000 });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  // Uma única transação: libera os animais da quarentena de trânsito (viram ATIVO, exceto
+  // quando a compra exige quarentena sanitária), grava a chegada, a quebra de transporte e
+  // a pesagem de chegada (quando o peso foi informado) e conclui a compra.
+  const confirmarChegada = async (dados: { dataChegada: string; pesoChegadaKg: number | null }) => {
+    if (!chegadaItem || busyId) {
+      return;
+    }
+    setBusyId(chegadaItem.id);
+    try {
+      const { data, error } = await supabase.rpc('rpc_concluir_compra_animais', {
+        p_tenant_id: activeTenantId,
+        p_lote_id: chegadaItem.id,
+        p_data_chegada: dados.dataChegada,
+        p_peso_chegada_kg: dados.pesoChegadaKg,
+      });
+      if (error) {
+        throw error;
+      }
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ['report'] });
+      const quebra = (data as any)?.quebra_transporte_pct;
       toast.success(
-        novo === 'EM_TRANSITO'
-          ? '🚚 Embarque registrado.'
-          : novo === 'CONCLUIDO'
-            ? '✅ Chegada registrada — compra concluída.'
-            : 'Compra cancelada.'
+        quebra != null
+          ? `✅ Chegada registrada — quebra de transporte de ${Number(quebra).toLocaleString('pt-BR')}%.`
+          : '✅ Chegada registrada — compra concluída.'
       );
+      setChegadaItem(null);
     } catch (err: any) {
       toast.error(`❌ ${err.message}`, { duration: 8000 });
     } finally {
@@ -539,6 +609,7 @@ export const PurchaseManagement: React.FC = () => {
         Quantidade_Cabecas: item.quantidade_cabecas || 0,
         Valor_Total: item.valor_total || 0,
         Status: item.status || '',
+        Quebra_Transporte_Pct: item.quebra_transporte_pct ?? '',
         Destino:
           (Array.isArray(item.fazenda_destino) ? item.fazenda_destino[0] : item.fazenda_destino)
             ?.nome || '',
@@ -791,6 +862,13 @@ export const PurchaseManagement: React.FC = () => {
         filters={filterValues}
         setFilters={setFilterValues}
         fornecedores={uniqueFornecedores}
+      />
+      <ChegadaModal
+        isOpen={!!chegadaItem}
+        compra={chegadaItem}
+        loading={!!busyId && busyId === chegadaItem?.id}
+        onClose={() => setChegadaItem(null)}
+        onConfirm={confirmarChegada}
       />
       <PurchaseForm
         isOpen={isModalOpen}

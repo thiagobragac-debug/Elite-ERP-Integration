@@ -31,6 +31,7 @@ import {
   Hash,
   FileText,
   Info,
+  UserPlus,
 } from 'lucide-react';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { useTenantFarm } from '../../../../contexts/TenantContext';
@@ -38,14 +39,23 @@ import { supabase } from '../../../../lib/supabase';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
 import { showValidationAlert } from '../../../../utils/validationAlert';
+import { useConfirm } from '../../../../contexts/ConfirmContext';
+import { formatCpfCnpj, isValidCNPJ, isValidCPF } from '../../../../utils/validators';
 import {
   custoTotalAquisicao,
+  descricaoStatusInicial,
+  distribuirSexo,
+  divergenciaPesoGrid,
+  edicaoBloqueiaFinanceiro,
   gerarContaComissao,
   gerarContaFrete,
   gerarParcelasCompra,
+  loteAceitaAnimais,
   validarCompra,
+  validarEntradaAnimais,
   todayISO,
   KG_POR_ARROBA_VIVA,
+  STATUS_INICIAL_ANIMAL_COMPRA,
 } from '../utils/purchaseRules';
 
 // ─────────────────────────────────────────────────────────────
@@ -111,6 +121,9 @@ const INITIAL_FORM = {
   // Etapa 4 — Desmembramento
   desm_mode: 'media' as DesmMode,
   animais_grid: [] as GridAnimal[],
+  // Lote fechado: divisão por sexo (exigida; antes os animais ficavam sem sexo)
+  qtd_machos: '' as string,
+  qtd_femeas: '' as string,
 };
 
 const ETAPAS = [
@@ -212,7 +225,11 @@ const mensagemErroCompra = (err: any): string => {
   if (msg.includes('PERIOD_CLOSED')) {
     return 'O período contábil do vencimento de alguma parcela está fechado. Escolha um vencimento em período aberto.';
   }
-  if (msg.includes('enforce_tenant_animal_limit') || /limite de animais/i.test(msg)) {
+  if (/limite de \d+ animais do plano seria ultrapassado/i.test(msg)) {
+    // A mensagem do servidor já diz quantas vagas restam.
+    return `${msg.replace(/\.$/, '')}. Faça upgrade do plano ou reduza a quantidade.`;
+  }
+  if (msg.includes('enforce_tenant_animal_limit') || /limite de (\d+ )?animais/i.test(msg)) {
     return 'O limite de animais do seu plano seria ultrapassado por esta compra.';
   }
   return msg.endsWith('.') ? msg : `${msg}.`;
@@ -354,6 +371,19 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const [showFornDrop, setShowFornDrop] = useState(false);
   const [loteSearch, setLoteSearch] = useState('');
   const [showLoteDrop, setShowLoteDrop] = useState(false);
+  const { confirm } = useConfirm();
+
+  // Cadastro rápido de fornecedor (sem sair da compra)
+  const [novoForn, setNovoForn] = useState<{
+    aberto: boolean;
+    nome: string;
+    documento: string;
+    telefone: string;
+    salvando: boolean;
+  }>({ aberto: false, nome: '', documento: '', telefone: '', salvando: false });
+
+  // Edição: com animais/contas já gerados, quantidade/valores/NF/fornecedor ficam travados.
+  const [vinculos, setVinculos] = useState({ animais: 0, contas: 0, carregado: true });
 
   const set = useCallback(
     <K extends keyof typeof INITIAL_FORM>(field: K, value: (typeof INITIAL_FORM)[K]) =>
@@ -419,10 +449,14 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         animais_grid: [],
       });
       setFornSearch(d.parceiro?.nome || '');
+      setVinculos({ animais: 0, contas: 0, carregado: false });
+      setNovoForn({ aberto: false, nome: '', documento: '', telefone: '', salvando: false });
     } else if (resetKey) {
       setFormData({ ...INITIAL_FORM });
       setFornSearch('');
       setLoteSearch('');
+      setVinculos({ animais: 0, contas: 0, carregado: true });
+      setNovoForn({ aberto: false, nome: '', documento: '', telefone: '', salvando: false });
     }
   }
 
@@ -461,19 +495,58 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         setFazendas(data || []);
       });
 
-    let q = supabase.from('lotes').select('id, nome, fazenda_id').eq('tenant_id', activeTenantId);
-    if (activeFarmId) {
-      q = q.eq('fazenda_id', activeFarmId);
+    // Todos os lotes do tenant (não excluídos); o filtro por fazenda de destino e por status
+    // (só Ativo/Pendente recebem animais) é feito na lista exibida.
+    supabase
+      .from('lotes')
+      .select('id, nome, fazenda_id, status')
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .order('nome')
+      .then(({ data, error }) => {
+        if (error) {
+          toast.error(`Não foi possível carregar os lotes: ${error.message}`, {
+            id: 'compra-lote-err',
+          });
+        }
+        setLotes(data || []);
+      });
+  }, [isOpen, activeTenantId]);
+
+  // Edição: conta animais e contas a pagar gerados pela compra (decide o que pode ser editado).
+  const editId: string | undefined = isOpen ? initialData?.id : undefined;
+  useEffect(() => {
+    if (!editId || !activeTenantId) {
+      return;
     }
-    q.order('nome').then(({ data, error }) => {
-      if (error) {
-        toast.error(`Não foi possível carregar os lotes: ${error.message}`, {
-          id: 'compra-lote-err',
-        });
+    let cancelado = false;
+    Promise.all([
+      supabase
+        .from('animais')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', activeTenantId)
+        .eq('lote_compra_id', editId)
+        .is('deleted_at', null),
+      supabase
+        .from('contas_pagar')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', activeTenantId)
+        .eq('compra_id', editId),
+    ]).then(([a, c]) => {
+      if (cancelado) {
+        return;
       }
-      setLotes(data || []);
+      if (a.error || c.error) {
+        // Sem conseguir contar, continua travado (mais seguro).
+        setVinculos({ animais: 1, contas: 0, carregado: true });
+        return;
+      }
+      setVinculos({ animais: a.count || 0, contas: c.count || 0, carregado: true });
     });
-  }, [isOpen, activeTenantId, activeFarmId]);
+    return () => {
+      cancelado = true;
+    };
+  }, [editId, activeTenantId]);
 
   // ── Computed / derived ──
   const filteredForn = useMemo(
@@ -484,10 +557,108 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     [fornecedores, fornSearch]
   );
 
+  // Lote destino: só Ativo/Pendente (Finalizado/Arquivado não recebem animais) e da fazenda de
+  // destino escolhida (o banco move o animal para a fazenda do lote).
   const filteredLotes = useMemo(
-    () => lotes.filter((l) => l.nome?.toLowerCase().includes(loteSearch.toLowerCase())),
-    [lotes, loteSearch]
+    () =>
+      lotes.filter(
+        (l) =>
+          loteAceitaAnimais(l.status) &&
+          (!formData.fazenda_destino_id || l.fazenda_id === formData.fazenda_destino_id) &&
+          l.nome?.toLowerCase().includes(loteSearch.toLowerCase())
+      ),
+    [lotes, loteSearch, formData.fazenda_destino_id]
   );
+
+  // Edição com animais/contas já gerados: quantidade, valores, NF e fornecedor não mudam.
+  const lockFin = !!initialData && (!vinculos.carregado || edicaoBloqueiaFinanceiro(vinculos));
+  const compraConcluida = ['CONCLUIDO', 'CANCELADO'].includes(
+    String(initialData?.status || '').toUpperCase()
+  );
+  // Status REAL com que os animais serão gravados (e o porquê) — o resumo da etapa 4 mostra isto.
+  const statusInicial = descricaoStatusInicial(formData.exige_quarentena, formData.dias_quarentena);
+
+  // ── Cadastro rápido de fornecedor ──
+  const salvarNovoFornecedor = async () => {
+    if (novoForn.salvando || !activeTenantId) {
+      return;
+    }
+    const nome = novoForn.nome.trim();
+    if (nome.length < 2) {
+      toast.error('Informe o nome do fornecedor.');
+      return;
+    }
+    const digitos = novoForn.documento.replace(/\D/g, '');
+    if (digitos) {
+      const ok = digitos.length === 11 ? isValidCPF(digitos) : digitos.length === 14 ? isValidCNPJ(digitos) : false;
+      if (!ok) {
+        toast.error('CPF/CNPJ inválido. Confira os dígitos ou deixe em branco.');
+        return;
+      }
+    }
+    const documento = digitos ? formatCpfCnpj(digitos) : null;
+    setNovoForn((p) => ({ ...p, salvando: true }));
+    try {
+      // Mesmo documento já cadastrado no tenant: reaproveita (marca como fornecedor se preciso).
+      if (documento) {
+        const { data: existentes, error: exErr } = await supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, is_supplier')
+          .eq('tenant_id', activeTenantId)
+          .in('cnpj_cpf', [documento, digitos])
+          .limit(1);
+        if (exErr) {
+          throw exErr;
+        }
+        const ex = existentes?.[0];
+        if (ex) {
+          if (!ex.is_supplier) {
+            const { error: upErr } = await supabase
+              .from('parceiros')
+              .update({ is_supplier: true })
+              .eq('id', ex.id)
+              .eq('tenant_id', activeTenantId);
+            if (upErr) {
+              throw upErr;
+            }
+          }
+          setFornecedores((prev) =>
+            prev.some((f) => f.id === ex.id) ? prev : [...prev, { id: ex.id, nome: ex.nome, fantasia: ex.fantasia }]
+          );
+          set('fornecedor_id', ex.id);
+          set('fornecedor_nome', ex.nome);
+          setFornSearch(ex.nome);
+          setNovoForn({ aberto: false, nome: '', documento: '', telefone: '', salvando: false });
+          toast.success(`Esse documento já estava cadastrado: "${ex.nome}" foi selecionado como fornecedor.`);
+          return;
+        }
+      }
+      const { data: criado, error } = await supabase
+        .from('parceiros')
+        .insert({
+          tenant_id: activeTenantId,
+          nome,
+          cnpj_cpf: documento,
+          telefone: novoForn.telefone.trim() || null,
+          is_supplier: true,
+          status: 'ATIVO',
+        })
+        .select('id, nome, fantasia')
+        .single();
+      if (error) {
+        throw error;
+      }
+      setFornecedores((prev) => [...prev, criado].sort((a, b) => a.nome.localeCompare(b.nome)));
+      set('fornecedor_id', criado.id);
+      set('fornecedor_nome', criado.nome);
+      setFornSearch(criado.nome);
+      setNovoForn({ aberto: false, nome: '', documento: '', telefone: '', salvando: false });
+      toast.success('Fornecedor cadastrado e selecionado.');
+    } catch (err: any) {
+      setNovoForn((p) => ({ ...p, salvando: false }));
+      toast.error(`Não foi possível cadastrar o fornecedor: ${err?.message || 'erro desconhecido'}`);
+    }
+  };
 
   const totalArrobas = useMemo(() => {
     const kg = parseFloat(formData.peso_total_kg);
@@ -597,36 +768,28 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     // ── Pré-validações da entrada dos animais (antes de gravar QUALQUER coisa) ──
     let gridRows: GridAnimal[] = [];
     if (!isEdit) {
-      if (formData.desm_mode === 'excel') {
-        showValidationAlert(
-          'Importação por planilha ainda não está disponível. Use "Lote Fechado (Média)" ou "Digitação Rápida".'
-        );
-        setActiveEtapa('desmembramento');
+      const erroEntrada = validarEntradaAnimais(formData);
+      if (erroEntrada) {
+        showValidationAlert(erroEntrada.mensagem);
+        setActiveEtapa(erroEntrada.etapa);
         return;
       }
       if (formData.desm_mode === 'grid') {
         gridRows = formData.animais_grid.filter((a) => a.brinco.trim());
-        if (gridRows.length !== qty) {
-          showValidationAlert(
-            `Você informou ${qty} cabeças na Etapa 2, mas identificou ${gridRows.length} na grid. Complete todas as linhas (ou use "Lote Fechado").`
-          );
-          setActiveEtapa('desmembramento');
-          return;
-        }
-        const brincos = gridRows.map((a) => a.brinco.trim());
-        const dup = brincos.filter((b, i) => brincos.indexOf(b) !== i);
-        if (dup.length > 0) {
-          showValidationAlert(
-            `Brincos repetidos na grid: ${Array.from(new Set(dup)).slice(0, 5).join(', ')}.`
-          );
-          setActiveEtapa('desmembramento');
-          return;
-        }
-        const pesoInvalido = gridRows.find((a) => a.peso && !(parseFloat(a.peso) > 0));
-        if (pesoInvalido) {
-          showValidationAlert(`Peso inválido para o brinco ${pesoInvalido.brinco}.`);
-          setActiveEtapa('desmembramento');
-          return;
+        // Soma dos pesos individuais x balança: diferença grande costuma ser erro de digitação.
+        const div = divergenciaPesoGrid(gridRows, formData.peso_total_kg);
+        if (div && Math.abs(div.diffPct) > 10) {
+          const seguir = await confirm({
+            title: 'Pesos não batem com a balança',
+            description: `A soma dos pesos individuais (${div.somaKg.toLocaleString('pt-BR')} kg) difere ${Math.abs(div.diffPct).toLocaleString('pt-BR')}% do peso total da balança (${(parseFloat(formData.peso_total_kg) || 0).toLocaleString('pt-BR')} kg). Registrar assim mesmo?`,
+            confirmText: 'Registrar assim mesmo',
+            cancelText: 'Revisar pesos',
+            variant: 'warning',
+          });
+          if (!seguir) {
+            setActiveEtapa('desmembramento');
+            return;
+          }
         }
       }
     }
@@ -635,8 +798,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     try {
       const nf = formData.nota_fiscal.trim() || null;
 
-      // NF duplicada para o mesmo fornecedor (compra ou nota de entrada)
-      if (nf) {
+      // NF duplicada para o mesmo fornecedor (compra ou nota de entrada).
+      // Na edição com animais/contas a NF fica travada: não há o que conferir.
+      if (nf && !(isEdit && lockFin)) {
         let dupQ = supabase
           .from('lotes_compra')
           .select('id')
@@ -736,16 +900,37 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
       if (isEdit) {
         // Edição NÃO altera o status (ciclo é controlado pelas ações da linha), nem o financeiro/animais já gerados.
+        // Com animais/contas já gerados só observação, transporte, GTA e previsão de chegada mudam:
+        // quantidade/valores/NF/fornecedor desacoplariam animais, contas a pagar e nota de entrada.
+        const payloadEdicao: Record<string, any> = lockFin
+          ? {
+              observacoes: payload.observacoes,
+              transportadora: payload.transportadora,
+              motorista: payload.motorista,
+              placa_veiculo: payload.placa_veiculo,
+              gta_numero: payload.gta_numero,
+              gta_serie: payload.gta_serie,
+              gta_emissao: payload.gta_emissao,
+              gta_validade: payload.gta_validade,
+              municipio_origem: payload.municipio_origem,
+              uf_origem: payload.uf_origem,
+              nome_corretor: payload.nome_corretor,
+              exige_quarentena: payload.exige_quarentena,
+              dias_quarentena: payload.dias_quarentena,
+              // Compra já concluída: a data de chegada real não é mais "previsão" — não mexe.
+              ...(compraConcluida ? {} : { data_chegada: payload.data_chegada }),
+            }
+          : payload;
         const { error } = await supabase
           .from('lotes_compra')
-          .update(payload)
+          .update(payloadEdicao)
           .eq('id', initialData.id)
           .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
         toast.success('✅ Compra atualizada.');
-        onSubmit(payload);
+        onSubmit(payloadEdicao);
         return;
       }
 
@@ -758,7 +943,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       const loteId = formData.lote_destino_id || null;
       const valorPorCabeca = custoCabeca ? Math.round(custoCabeca * 100) / 100 : null;
       // Animais ainda nao chegaram (compra nasce PENDENTE): QUARENTENA ate a chegada (rpc_concluir_compra_animais).
-      const statusAnimal = 'QUARENTENA';
+      const statusAnimal = STATUS_INICIAL_ANIMAL_COMPRA;
       const base = {
         fazenda_id: fazendaId,
         lote_id: loteId,
@@ -769,6 +954,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         origem: 'COMPRA',
         status: statusAnimal,
       };
+      const distSexo = distribuirSexo(qty, formData.qtd_machos, formData.qtd_femeas);
+      const sexosLoteFechado: ('M' | 'F')[] = distSexo.ok ? distSexo.sexos : [];
       const animaisPayload =
         formData.desm_mode === 'grid'
           ? gridRows.map((a) => ({
@@ -782,6 +969,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           : Array.from({ length: qty }, (_, i) => ({
               ...base,
               brinco: `COMPRA-${loteCompraId.slice(0, 8).toUpperCase()}-${String(i + 1).padStart(3, '0')}`,
+              // validarEntradaAnimais já garantiu machos + fêmeas = quantidade
+              sexo: sexosLoteFechado[i],
               peso_inicial: pesoMedio || null,
               peso_atual: pesoMedio || null,
             }));
@@ -1085,6 +1274,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         }
                       }}
                       autoComplete="off"
+                      disabled={lockFin}
+                      title={
+                        lockFin
+                          ? 'O fornecedor não pode ser trocado: já há animais/contas gerados por esta compra. Cancele a compra e refaça.'
+                          : undefined
+                      }
                       style={{ paddingRight: '36px' }}
                     />
                     <Search
@@ -1124,6 +1319,24 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                             }}
                           >
                             Nenhum fornecedor encontrado
+                            {!lockFin && (
+                              <button
+                                type="button"
+                                className="glass-btn secondary"
+                                style={{ display: 'flex', margin: '8px auto 0', fontSize: '12px' }}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  setNovoForn((p) => ({
+                                    ...p,
+                                    aberto: true,
+                                    nome: p.nome || fornSearch.trim(),
+                                  }));
+                                  setShowFornDrop(false);
+                                }}
+                              >
+                                <UserPlus size={13} /> Cadastrar fornecedor
+                              </button>
+                            )}
                           </div>
                         ) : (
                           filteredForn.map((f) => (
@@ -1175,6 +1388,92 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       ✓ Fornecedor selecionado
                     </span>
                   )}
+                  {!lockFin && !novoForn.aberto && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNovoForn((p) => ({ ...p, aberto: true, nome: p.nome || fornSearch.trim() }))
+                      }
+                      style={{
+                        marginTop: '6px',
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        cursor: 'pointer',
+                        color: 'hsl(var(--brand))',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                      }}
+                    >
+                      <UserPlus size={13} /> Cadastrar fornecedor
+                    </button>
+                  )}
+                  {!lockFin && novoForn.aberto && (
+                    <div
+                      style={{
+                        marginTop: '8px',
+                        padding: '12px',
+                        borderRadius: '12px',
+                        background: 'hsl(var(--bg-main))',
+                        border: '1px solid hsl(var(--border))',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                      }}
+                    >
+                      <span style={{ fontWeight: 700, fontSize: '12px' }}>Novo fornecedor</span>
+                      <input
+                        type="text"
+                        className="tauze-input"
+                        placeholder="Nome / Razão social *"
+                        value={novoForn.nome}
+                        onChange={(e) => setNovoForn((p) => ({ ...p, nome: e.target.value }))}
+                      />
+                      <div className="tauze-input-grid grid-col-2">
+                        <input
+                          type="text"
+                          className="tauze-input"
+                          placeholder="CNPJ/CPF (opcional)"
+                          value={novoForn.documento}
+                          onChange={(e) =>
+                            setNovoForn((p) => ({ ...p, documento: formatCpfCnpj(e.target.value) }))
+                          }
+                        />
+                        <input
+                          type="text"
+                          className="tauze-input"
+                          placeholder="Telefone (opcional)"
+                          value={novoForn.telefone}
+                          onChange={(e) => setNovoForn((p) => ({ ...p, telefone: e.target.value }))}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                        <button
+                          type="button"
+                          className="glass-btn secondary"
+                          style={{ fontSize: '12px' }}
+                          disabled={novoForn.salvando}
+                          onClick={() =>
+                            setNovoForn({ aberto: false, nome: '', documento: '', telefone: '', salvando: false })
+                          }
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          className="primary-btn"
+                          style={{ fontSize: '12px' }}
+                          disabled={novoForn.salvando}
+                          onClick={salvarNovoFornecedor}
+                        >
+                          {novoForn.salvando ? 'Salvando...' : 'Salvar fornecedor'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Data da Compra */}
@@ -1186,6 +1485,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     type="date"
                     className="tauze-input"
                     value={formData.data_compra}
+                    max={todayISO()}
+                    disabled={lockFin}
                     onChange={(e) => set('data_compra', e.target.value)}
                   />
                 </div>
@@ -1200,6 +1501,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     className="tauze-input"
                     placeholder="Número da NF-e"
                     value={formData.nota_fiscal}
+                    disabled={lockFin}
                     onChange={(e) => set('nota_fiscal', e.target.value)}
                   />
                 </div>
@@ -1213,6 +1515,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     type="date"
                     className="tauze-input"
                     value={formData.data_chegada}
+                    disabled={compraConcluida}
                     onChange={(e) => set('data_chegada', e.target.value)}
                   />
                 </div>
@@ -1365,6 +1668,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     min="0"
                     step="0.01"
                     value={formData.comissao_corretor}
+                    disabled={lockFin}
                     onChange={(e) => set('comissao_corretor', e.target.value)}
                   />
                 </div>
@@ -1376,10 +1680,36 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               ETAPA 2 — Peso & Financeiro
           ══════════════════════════════════════════════════ */}
           {activeEtapa === 'financeiro' && (
-            <div
+            <fieldset
+              disabled={lockFin}
               className="animate-slide-up"
-              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '20px',
+                border: 0,
+                padding: 0,
+                margin: 0,
+                minWidth: 0,
+              }}
             >
+              {lockFin && (
+                <div
+                  style={{
+                    padding: '12px 14px',
+                    borderRadius: '10px',
+                    background: 'hsl(38 92% 50% / 0.1)',
+                    border: '1px solid hsl(38 92% 50% / 0.3)',
+                    fontSize: '12px',
+                    lineHeight: 1.5,
+                  }}
+                >
+                  <strong>Quantidade, valores, pagamento e NF estão travados.</strong> Esta compra
+                  já gerou animais{vinculos.contas > 0 ? ' e contas a pagar' : ''}; alterar esses
+                  dados os desvincularia. Para corrigir, cancele a compra e registre-a novamente.
+                  Observações, transporte e GTA continuam editáveis.
+                </div>
+              )}
               {/* Peso & Quantidade */}
               <div
                 style={{
@@ -1771,7 +2101,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   </div>
                 )}
               </div>
-            </div>
+            </fieldset>
           )}
 
           {/* ══════════════════════════════════════════════════
@@ -1806,7 +2136,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     Destino dos Animais
                   </span>
                 </div>
-                <div className="tauze-input-grid grid-col-2">
+                <fieldset
+                  disabled={lockFin}
+                  className="tauze-input-grid grid-col-2"
+                  style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+                >
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <MapPin size={14} /> Fazenda de Destino
@@ -1818,6 +2152,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         const f = fazendas.find((x) => x.id === e.target.value);
                         set('fazenda_destino_id', e.target.value);
                         set('fazenda_destino_nome', f?.nome || '');
+                        // Lote de outra fazenda deixa de valer (o banco moveria os animais para a fazenda do lote).
+                        const loteAtual = lotes.find((l) => l.id === formData.lote_destino_id);
+                        if (loteAtual && e.target.value && loteAtual.fazenda_id !== e.target.value) {
+                          set('lote_destino_id', '');
+                          set('lote_destino_nome', '');
+                          setLoteSearch('');
+                        }
                       }}
                     >
                       <option value="">Selecione a fazenda...</option>
@@ -1974,7 +2315,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       <option value="Reprodução">Reprodução</option>
                     </select>
                   </div>
-                </div>
+                </fieldset>
               </div>
 
               {/* Logística / Transporte */}
@@ -2045,6 +2386,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     <select
                       className="tauze-input"
                       value={formData.frete_por_conta}
+                      disabled={lockFin}
                       onChange={(e) => set('frete_por_conta', e.target.value as 'CIF' | 'FOB')}
                     >
                       <option value="CIF">CIF — Vendedor arca com o frete</option>
@@ -2242,8 +2584,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           value: pesoMedio ? `${pesoMedio.toFixed(1)} kg` : '—',
                         },
                         {
-                          label: 'Status',
-                          value: formData.exige_quarentena ? 'QUARENTENA' : 'ATIVO',
+                          label: 'Status ao registrar',
+                          value: statusInicial.valor,
                         },
                       ].map((item) => (
                         <div key={item.label} style={{ textAlign: 'center' }}>
@@ -2268,7 +2610,101 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         </div>
                       ))}
                     </div>
+                    <p
+                      style={{
+                        margin: '10px 0 0',
+                        fontSize: '12px',
+                        color: 'hsl(var(--text-muted))',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      {statusInicial.explicacao}
+                    </p>
                   </div>
+
+                  {!initialData && (
+                    <div
+                      style={{
+                        marginTop: '16px',
+                        padding: '16px',
+                        background: 'hsl(var(--bg-main))',
+                        border: '1px solid hsl(var(--border))',
+                        borderRadius: '12px',
+                      }}
+                    >
+                      <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '4px' }}>
+                        Divisão por sexo *
+                      </div>
+                      <p
+                        style={{
+                          margin: '0 0 12px',
+                          fontSize: '12px',
+                          color: 'hsl(var(--text-muted))',
+                        }}
+                      >
+                        As fichas provisórias nascem com o sexo informado aqui (a soma precisa fechar
+                        com as {formData.quantidade_cabecas || '—'} cabeças).
+                      </p>
+                      <div className="tauze-input-grid grid-col-2">
+                        <div className="tauze-field-group">
+                          <label className="tauze-label">♂ Machos</label>
+                          <input
+                            type="number"
+                            className="tauze-input"
+                            min="0"
+                            step="1"
+                            placeholder="0"
+                            value={formData.qtd_machos}
+                            onChange={(e) => {
+                              const qtd = parseInt(formData.quantidade_cabecas) || 0;
+                              const m = Math.max(0, parseInt(e.target.value) || 0);
+                              set('qtd_machos', e.target.value);
+                              if (qtd > 0 && e.target.value !== '') {
+                                set('qtd_femeas', String(Math.max(0, qtd - m)));
+                              }
+                            }}
+                          />
+                        </div>
+                        <div className="tauze-field-group">
+                          <label className="tauze-label">♀ Fêmeas</label>
+                          <input
+                            type="number"
+                            className="tauze-input"
+                            min="0"
+                            step="1"
+                            placeholder="0"
+                            value={formData.qtd_femeas}
+                            onChange={(e) => {
+                              const qtd = parseInt(formData.quantidade_cabecas) || 0;
+                              const f = Math.max(0, parseInt(e.target.value) || 0);
+                              set('qtd_femeas', e.target.value);
+                              if (qtd > 0 && e.target.value !== '') {
+                                set('qtd_machos', String(Math.max(0, qtd - f)));
+                              }
+                            }}
+                          />
+                        </div>
+                      </div>
+                      {(() => {
+                        const qtd = parseInt(formData.quantidade_cabecas) || 0;
+                        const soma =
+                          (parseInt(formData.qtd_machos) || 0) + (parseInt(formData.qtd_femeas) || 0);
+                        return qtd > 0 && soma !== qtd ? (
+                          <span
+                            style={{
+                              display: 'block',
+                              marginTop: '8px',
+                              fontSize: '12px',
+                              color: '#f59e0b',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Soma atual: {soma} de {qtd} cabeças.
+                          </span>
+                        ) : null;
+                      })()}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2816,7 +3252,30 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         </span>
                       )}
                     </div>
-                    <div style={{ display: 'flex', gap: '8px' }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      {(() => {
+                        const div = divergenciaPesoGrid(
+                          formData.animais_grid.filter((a) => a.brinco.trim()),
+                          formData.peso_total_kg
+                        );
+                        if (!div) {
+                          return null;
+                        }
+                        const alto = Math.abs(div.diffPct) > 10;
+                        return (
+                          <span
+                            title="Soma dos pesos individuais comparada ao peso total da balança (Etapa 2)"
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              color: alto ? '#ef4444' : 'hsl(var(--text-muted))',
+                            }}
+                          >
+                            Σ {div.somaKg.toLocaleString('pt-BR')} kg ({div.diffPct > 0 ? '+' : ''}
+                            {div.diffPct.toLocaleString('pt-BR')}% da balança)
+                          </span>
+                        );
+                      })()}
                       <button
                         type="button"
                         className="glass-btn secondary"
@@ -2845,8 +3304,15 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           type="button"
                           className="glass-btn secondary"
                           style={{ fontSize: '12px', color: '#ef4444' }}
-                          onClick={() => {
-                            if (window.confirm('Limpar toda a grid?')) {
+                          onClick={async () => {
+                            const ok = await confirm({
+                              title: 'Limpar a grid',
+                              description: 'Remove todas as linhas digitadas. Deseja continuar?',
+                              confirmText: 'Limpar',
+                              cancelText: 'Manter',
+                              variant: 'danger',
+                            });
+                            if (ok) {
                               setFormData((prev) => ({ ...prev, animais_grid: [] }));
                             }
                           }}
