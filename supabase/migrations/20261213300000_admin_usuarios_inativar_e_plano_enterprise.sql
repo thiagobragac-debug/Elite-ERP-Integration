@@ -57,8 +57,8 @@ REVOKE ALL ON FUNCTION public.admin_set_user_ban(uuid, boolean) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.admin_set_user_ban(uuid, boolean) TO authenticated;
 
 -- Plano enterprise (só se ainda não existir). Não público: não aparece na vitrine de upgrade.
-INSERT INTO public.saas_plans (name, price, users_limit, storage_gb, animals_limit, farms_limit, is_public, billing_cycle)
-SELECT 'enterprise', 0, 25, 100, 0, 0, false, 'monthly'
+INSERT INTO public.saas_plans (name, price, users_limit, storage_gb, animals_limit, farms_limit, is_public, billing_cycle, modules)
+SELECT 'enterprise', 0, 25, 100, 0, 0, false, 'monthly', NULL -- NULL = sem restrição de módulos (o padrão da coluna limitava a 29 módulos)
 WHERE NOT EXISTS (SELECT 1 FROM public.saas_plans WHERE name = 'enterprise');
 
 -- ---------------------------------------------------------------------------
