@@ -301,3 +301,41 @@ export const PLANO_PADRAO: Record<
     { descricao: 'Líquido de arrefecimento', intervalo_dias: 720 },
   ],
 };
+
+/**
+ * Campos de uma máquina que a tela de edição pode regravar. Não inclui o medidor
+ * (horímetro/hodômetro avança pelos abastecimentos e ordens de serviço) nem o
+ * tipo de medidor. Usado pela tela de Frota e pelo editor da Auditoria.
+ */
+export function camposEdicaoMaquina(f: any): Record<string, unknown> {
+  const num = (v: unknown) => parseFloat(String(v ?? '')) || null;
+  const int = (v: unknown) => parseInt(String(v ?? ''), 10) || null;
+  const campos: Record<string, unknown> = {
+    nome: f.nome,
+    patrimonio: f.patrimonio,
+    tipo: f.categoria,
+    marca: f.marca,
+    modelo: f.modelo,
+    ano: int(f.ano_fabricacao ?? f.ano),
+    ano_modelo: int(f.ano_modelo),
+    placa: f.placa,
+    chassi: f.chassi,
+    combustivel: f.combustivel,
+    capacidade_tanque: num(f.capacidade_tanque),
+    valor_compra: num(f.valor_compra),
+    potencia: int(f.potencia),
+    peso_operacional: num(f.peso_operacional),
+    consumo_estimado: num(f.consumo_estimado),
+    data_proxima_revisao: f.data_proxima_revisao || null,
+    status: f.status || 'active',
+    observacoes: f.observacoes,
+    propriedade: f.propriedade || 'Próprio',
+    telemetry_provider: f.telemetry_provider || 'Nenhum',
+    telemetry_id: f.telemetry_id || null,
+  };
+  const intervalo = int(f.intervalo_revisao);
+  if (intervalo) {
+    campos.intervalo_revisao = intervalo;
+  }
+  return campos;
+}

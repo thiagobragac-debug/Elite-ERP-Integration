@@ -155,7 +155,7 @@ export const FuelManagement: React.FC = () => {
       let query = supabase
         .from('abastecimentos')
         .select(
-          '*, maquinas:maquina_id(nome, consumo_estimado), contas_pagar:conta_pagar_id(status, valor_total, data_vencimento)'
+          '*, maquinas:maquina_id(nome, consumo_estimado, tipo_medidor), contas_pagar:conta_pagar_id(status, valor_total, data_vencimento)'
         )
         .eq('tenant_id', activeTenantId)
         .order('data', { ascending: false })
@@ -284,34 +284,16 @@ export const FuelManagement: React.FC = () => {
         sparkline: buildSparkline(logs, 'data', 'valor_total'),
       },
       {
-        label: 'Eficiência Diesel',
+        label: 'Máquinas Abastecidas',
         value: (() => {
-          const maquinas = new Set(logs.map((l: any) => l.maquina_id).filter(Boolean));
-          const totalMaq = maquinas.size;
-          if (totalMaq === 0 || logs.length === 0) {
-            return '---';
-          }
-          const mediaLitros =
-            logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) /
-            logs.length;
-          const eficientes = logs.filter((l: any) => Number(l.litros || 0) <= mediaLitros).length;
-          const pct = Math.round((eficientes / logs.length) * 100);
-          return `${pct}%`;
+          const total = new Set(logs.map((l: any) => l.maquina_id).filter(Boolean)).size;
+          return total > 0 ? String(total) : '---';
         })(),
         icon: Gauge,
         color: '#3b82f6',
-        progress: (() => {
-          if (logs.length === 0) {
-            return 0;
-          }
-          const mediaLitros =
-            logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) /
-            logs.length;
-          const eficientes = logs.filter((l: any) => Number(l.litros || 0) <= mediaLitros).length;
-          return Math.round((eficientes / logs.length) * 100);
-        })(),
-        change: logs.length > 0 ? 'Amostra de telemetria' : 'Sem dados',
-        sparkline: buildSparkline(logs, 'data', null),
+        progress: 0,
+        change: logs.length > 0 ? `${logs.length} abastecimento(s) no período` : 'Sem dados',
+        sparkline: buildSparkline(logs, 'data', 'litros'),
       },
       {
         label: 'Preço Médio (L)',
@@ -680,10 +662,11 @@ export const FuelManagement: React.FC = () => {
       if (!acc[id]) {
         acc[id] = {
           nome: log.maquinas?.nome || 'Desconhecido',
-          unidade_medida: log.tipo_combustivel === 'Especial' ? 'km' : 'horas',
+          unidade_medida: log.maquinas?.tipo_medidor === 'Odômetro' ? 'km' : 'horas',
           litrosTotais: 0,
           custoTotal: 0,
           medidores: [],
+          leituras: [],
         };
       }
 
@@ -691,6 +674,8 @@ export const FuelManagement: React.FC = () => {
       acc[id].custoTotal += Number(log.valor_total || 0);
       if (log.valor_medidor) {
         acc[id].medidores.push(Number(log.valor_medidor));
+        acc[id].leituras.push({ medidor: Number(log.valor_medidor), litros: Number(log.litros || 0) });
+        acc[id].leituras.push({ medidor: Number(log.valor_medidor), litros: Number(log.litros || 0) });
       }
 
       return acc;
@@ -707,10 +692,17 @@ export const FuelManagement: React.FC = () => {
           deltaMedidor = max - min;
 
           if (deltaMedidor > 0) {
-            if (m.unidade_medida === 'horas') {
-              consumoReal = m.litrosTotais / deltaMedidor;
+            // O litro da leitura inicial abasteceu o trecho ANTERIOR a ela: fica de fora.
+            const ordenadas = [...m.leituras].sort((a: any, b: any) => a.medidor - b.medidor);
+            const litrosNoTrecho = ordenadas
+              .slice(1)
+              .reduce((acc: number, l: any) => acc + l.litros, 0);
+            if (litrosNoTrecho <= 0) {
+              consumoReal = 0;
+            } else if (m.unidade_medida === 'horas') {
+              consumoReal = litrosNoTrecho / deltaMedidor;
             } else {
-              consumoReal = deltaMedidor / m.litrosTotais;
+              consumoReal = deltaMedidor / litrosNoTrecho;
             }
           }
         }

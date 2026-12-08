@@ -10,6 +10,7 @@
  */
 
 import React, { useState } from 'react';
+import { camposEdicaoMaquina } from '@/utils/manutencaoFrota';
 import {
   RefreshCw,
   Search,
@@ -335,27 +336,7 @@ export const AuditLog: React.FC = () => {
     mutationFn: async (formData: any) => {
       const { error } = await supabase
         .from('maquinas')
-        .update({
-          nome: formData.nome,
-          marca: formData.marca,
-          modelo: formData.modelo,
-          categoria: formData.categoria,
-          horimetro_atual: parseFloat(formData.horimetro_inicial) || 0,
-          quilometragem_atual: parseFloat(formData.quilometragem_inicial) || 0,
-          placa: formData.placa,
-          ano: parseInt(formData.ano) || null,
-          status: formData.status,
-          chassi: formData.chassi,
-          combustivel: formData.combustivel,
-          capacidade_tanque: parseFloat(formData.capacidade_tanque) || null,
-          valor_compra: parseFloat(formData.valor_compra) || null,
-          potencia: parseFloat(formData.potencia) || null,
-          peso_operacional: parseFloat(formData.peso_operacional) || null,
-          intervalo_revisao: parseFloat(formData.intervalo_revisao) || 250,
-          consumo_estimado: parseFloat(formData.consumo_estimado) || null,
-          data_proxima_revisao: formData.data_proxima_revisao || null,
-          observacoes: formData.observacoes,
-        })
+        .update(camposEdicaoMaquina(formData))
         .eq('id', formInitialData.id);
       if (error) {
         throw error;
@@ -1477,27 +1458,7 @@ export const AuditLog: React.FC = () => {
           try {
             const { error } = await supabase
               .from('maquinas')
-              .update({
-                nome: formData.nome,
-                marca: formData.marca,
-                modelo: formData.modelo,
-                categoria: formData.categoria,
-                horimetro_atual: parseFloat(formData.horimetro_inicial) || 0,
-                quilometragem_atual: parseFloat(formData.quilometragem_inicial) || 0,
-                placa: formData.placa,
-                ano: parseInt(formData.ano) || null,
-                status: formData.status,
-                chassi: formData.chassi,
-                combustivel: formData.combustivel,
-                capacidade_tanque: parseFloat(formData.capacidade_tanque) || null,
-                valor_compra: parseFloat(formData.valor_compra) || null,
-                potencia: parseFloat(formData.potencia) || null,
-                peso_operacional: parseFloat(formData.peso_operacional) || null,
-                intervalo_revisao: parseFloat(formData.intervalo_revisao) || 250,
-                consumo_estimado: parseFloat(formData.consumo_estimado) || null,
-                data_proxima_revisao: formData.data_proxima_revisao || null,
-                observacoes: formData.observacoes,
-              })
+              .update(camposEdicaoMaquina(formData))
               .eq('id', formInitialData.id);
             if (error) {
               throw error;

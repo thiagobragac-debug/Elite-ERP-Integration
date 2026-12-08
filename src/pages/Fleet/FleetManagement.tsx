@@ -114,7 +114,7 @@ import {
   MEDIDOR_KM,
   formatarMedidor,
   infoStatusMaquina,
-  intervaloRevisaoPadrao,
+  intervaloRevisaoPadrao, camposEdicaoMaquina,
   medidorAtual,
   proximaRevisao,
   statusOS,
@@ -445,26 +445,9 @@ export const FleetManagement: React.FC = () => {
       const emKm = formData.unidade_medida === 'km';
       const tipoMedidor = emKm ? MEDIDOR_KM : MEDIDOR_HORAS;
       const payload: Record<string, unknown> = {
-        nome: formData.nome,
-        patrimonio: formData.patrimonio,
-        tipo: formData.categoria,
-        marca: formData.marca,
-        modelo: formData.modelo,
-        ano: parseInt(formData.ano_fabricacao) || null,
-        ano_modelo: parseInt(formData.ano_modelo) || null,
-        placa: formData.placa,
-        chassi: formData.chassi,
-        combustivel: formData.combustivel,
-        capacidade_tanque: parseFloat(formData.capacidade_tanque) || null,
-        valor_compra: parseFloat(formData.valor_compra) || null,
-        potencia: parseInt(formData.potencia) || null,
-        peso_operacional: parseFloat(formData.peso_operacional) || null,
+        ...camposEdicaoMaquina(formData),
         intervalo_revisao:
           parseInt(formData.intervalo_revisao) || intervaloRevisaoPadrao(tipoMedidor),
-        consumo_estimado: parseFloat(formData.consumo_estimado) || null,
-        data_proxima_revisao: formData.data_proxima_revisao || null,
-        status: formData.status || 'active',
-        observacoes: formData.observacoes,
         // centro de custo = fazenda dona do ativo, escolhida no formulário
         fazenda_id: formData.unidade_id || insertPayload.fazenda_id,
       };
@@ -508,7 +491,14 @@ export const FleetManagement: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`Erro ao salvar máquina: ${err.message}`);
+      const msg = String(err?.message || '');
+      if (err?.code === '23505' && msg.includes('ux_maquinas_placa')) {
+        toast.error('Já existe uma máquina ativa com esta placa. Confira o cadastro.');
+      } else if (err?.code === '23505' && msg.includes('ux_maquinas_patrimonio')) {
+        toast.error('Já existe uma máquina ativa com este patrimônio. Confira o cadastro.');
+      } else {
+        toast.error(`Erro ao salvar máquina: ${msg}`);
+      }
     },
   });
 
