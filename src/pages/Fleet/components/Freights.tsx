@@ -266,6 +266,15 @@ export const Freights: React.FC = () => {
                   >
                     margem {brl(Number(f.margem))}
                   </span>
+                  {f.maquina_id && Number(f.custo_proprio) === 0 && (
+                    <span
+                      className="sub-meta"
+                      style={{ fontSize: '10px', color: '#f59e0b' }}
+                      title="Informe o custo por km da máquina para a margem descontar o custo do caminhão."
+                    >
+                      sem custo do caminhão
+                    </span>
+                  )}
                 </div>
               ) : (
                 <span className="sub-meta">—</span>
