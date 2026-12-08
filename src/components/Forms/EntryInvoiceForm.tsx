@@ -1591,6 +1591,11 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
               </div>
               <h4 className="tauze-section-title">Retenções Tributárias na Fonte</h4>
             </div>
+            <p style={{ margin: '0 0 10px', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+              Reforma tributária: PIS e COFINS dão lugar à CBS a partir de 2027 e o ISS ao IBS
+              (extinção gradual até 2033). Os campos abaixo seguem valendo na transição; confirme
+              com o contador a retenção aplicável em cada ano.
+            </p>
             <div
               className="tauze-input-grid"
               style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '12px' }}

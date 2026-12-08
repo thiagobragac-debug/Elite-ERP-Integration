@@ -174,7 +174,7 @@ export const EntryInvoice: React.FC = () => {
         .from('notas_entrada')
         // '*' traz data de entrada, chave e observações: a edição e a coluna "Data de Entrada"
         // precisam delas (antes vinham indefinidas).
-        .select('*, parceiros(nome)', { count: 'exact' })
+        .select('*, parceiros(nome, produtor_rural, tipo_pessoa)', { count: 'exact' })
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .range(from, to);
@@ -550,6 +550,9 @@ export const EntryInvoice: React.FC = () => {
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+    // Impostos destacados no XML (valor do fornecedor, não o crédito apurado). Nota sem XML: vazio.
+    const imp = (item: any, k: string) =>
+      item.impostos_xml && item.impostos_xml[k] != null ? Number(item.impostos_xml[k]) : '';
     const exportData = invoices.map((item) => ({
       Numero_Nota: item.numero_nota,
       Fornecedor: item.parceiros?.nome || '-',
@@ -558,6 +561,15 @@ export const EntryInvoice: React.FC = () => {
         : '-',
       Valor_Total: item.valor_total || 0,
       Status: item.status || '-',
+      ICMS: imp(item, 'vICMS'),
+      ST: imp(item, 'vST'),
+      IPI: imp(item, 'vIPI'),
+      PIS: imp(item, 'vPIS'),
+      COFINS: imp(item, 'vCOFINS'),
+      CBS: imp(item, 'vCBS'),
+      IBS: imp(item, 'vIBS'),
+      Produtor_Rural_PF:
+        item.parceiros?.produtor_rural && item.parceiros?.tipo_pessoa === 'PF' ? 'Sim' : 'Não',
     }));
 
     if (format === 'csv') {
