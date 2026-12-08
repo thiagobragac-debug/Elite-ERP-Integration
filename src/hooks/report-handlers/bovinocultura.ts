@@ -89,7 +89,11 @@ export const performancePonderal: ReportHandler = async (
     }
 
     const pesagens = pesagensRes.data || [];
-    const gmdGlobal = Number(gmdRes.data || 0);
+    // null = RPC sem dados; valores negativos (perda de peso) são resultados reais.
+    const gmdGlobalBruto = gmdRes.data == null ? null : Number(gmdRes.data);
+    const temGmdGlobal =
+      gmdGlobalBruto !== null && Number.isFinite(gmdGlobalBruto) && gmdGlobalBruto !== 0;
+    const gmdGlobal = temGmdGlobal ? (gmdGlobalBruto as number) : 0;
     const pesoTotal = Number(weightRes.data || 0);
 
     // GMD por animal: (peso atual - peso anterior) / dias entre pesagens
@@ -129,8 +133,12 @@ export const performancePonderal: ReportHandler = async (
             ? `Última pesagem em ${_lastWeighDate1}`
             : `Calculado em ${todayBR()}`,
           sparkline: buildSparkline(pesagens, 'data_pesagem', 'peso'),
-          value: gmdGlobal > 0 ? `${gmdGlobal.toFixed(3)} kg/dia` : '---',
-          change: gmdGlobal > 0 ? 'Calculado do rebanho' : 'Sem pesagens',
+          value: temGmdGlobal ? `${gmdGlobal.toFixed(3)} kg/dia` : '---',
+          change: !temGmdGlobal
+            ? 'Sem pesagens'
+            : gmdGlobal < 0
+              ? 'Rebanho perdendo peso'
+              : 'Calculado do rebanho',
           trend: 'neutral' as const,
           icon: TrendingUp,
           color: 'hsl(var(--success))',
