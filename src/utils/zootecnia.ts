@@ -395,3 +395,34 @@ export const arrobasProduzidasPorAnimal = (
   const carcacaEntrada = pesoEntradaKg * (rendEntrada / 100);
   return (carcacaSaida - carcacaEntrada) / ARROBA_CARCACA_KG;
 };
+
+// ── Peso ajustado à desmama (padrão de melhoramento: 205 dias) ──────────────
+
+/** Idade de referência (dias) e janela em que uma pesagem ainda serve de "peso à desmama". */
+export const IDADE_AJUSTE_DESMAMA_DIAS = 205;
+export const JANELA_DESMAMA_DIAS = { min: 120, max: 300 } as const;
+/** Peso ao nascer assumido (kg) quando não há registro confiável. */
+export const PESO_NASCER_PADRAO_KG = 30;
+
+/**
+ * Peso ajustado aos 205 dias: ((Pdesmama − Pnascer) ÷ idade) × 205 + Pnascer.
+ * É o que permite comparar bezerros pesados em idades diferentes (e a base do ranking de
+ * matrizes e touros). Devolve null fora da janela de desmama ou com dados inválidos.
+ */
+export const pesoAjustado205 = (
+  pesoNoDiaKg: number,
+  idadeDias: number,
+  pesoNascerKg?: number | null
+): number | null => {
+  if (!(pesoNoDiaKg > 0) || !(idadeDias >= JANELA_DESMAMA_DIAS.min) || idadeDias > JANELA_DESMAMA_DIAS.max) {
+    return null;
+  }
+  const nascer =
+    Number(pesoNascerKg) > 0 && Number(pesoNascerKg) < pesoNoDiaKg
+      ? Number(pesoNascerKg)
+      : PESO_NASCER_PADRAO_KG;
+  if (nascer >= pesoNoDiaKg) {
+    return null;
+  }
+  return ((pesoNoDiaKg - nascer) / idadeDias) * IDADE_AJUSTE_DESMAMA_DIAS + nascer;
+};
