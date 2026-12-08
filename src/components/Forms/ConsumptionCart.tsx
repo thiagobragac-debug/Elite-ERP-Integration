@@ -185,6 +185,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   // dele (só se o usuário ainda não escolheu o depósito daquela linha).
   const depositoManual = useRef<Set<string>>(new Set());
   const produtoResolvido = useRef<Record<string, string>>({});
+  // Sempre os itens mais recentes: o preenchimento do custo muda `items` enquanto o saldo carrega.
+  const itensAtuais = useRef(items);
+  useEffect(() => {
+    itensAtuais.current = items;
+  }, [items]);
   useEffect(() => {
     const saida = mode === 'consumption' || (mode === 'movement' && !isEntry);
     if (!saida || hideDeposit || depositoPadraoId || deposits.length < 2 || !activeTenantId) {
@@ -203,7 +208,6 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     pendentes.forEach((i) => {
       produtoResolvido.current[i.id] = i.produto_id;
     });
-    let cancelado = false;
     (async () => {
       const ids = Array.from(new Set(pendentes.map((i) => i.produto_id)));
       const melhor: Record<string, { dep: string; saldo: number }> = {};
@@ -224,22 +228,19 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           }
         });
       }
-      if (cancelado) {
-        return;
-      }
       onChange(
-        items.map((i) => {
+        itensAtuais.current.map((i) => {
           const alvo = melhor[i.produto_id];
           const era = pendentes.some((p) => p.id === i.id);
-          return era && alvo && !depositoManual.current.has(i.id)
+          return era &&
+            alvo &&
+            i.deposito_id === depositoInicial &&
+            !depositoManual.current.has(i.id)
             ? { ...i, deposito_id: alvo.dep }
             : i;
         })
       );
     })();
-    return () => {
-      cancelado = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, deposits, mode, isEntry, hideDeposit, depositoPadraoId, activeTenantId]);
 
