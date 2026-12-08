@@ -82,3 +82,43 @@ describe('zootecnia', () => {
     expect(projectDaysToTarget(400, 480, null)).toBeNull();
   });
 });
+
+describe('meta de abate única e GMD com perda de peso', () => {
+  it('macho usa o peso do boi gordo das Configurações; fêmea é proporcional à raça', async () => {
+    const { metaAbateKg } = await import('./zootecnia');
+    expect(metaAbateKg('Nelore', 'M', 500)).toBe(500);
+    expect(metaAbateKg('Nelore', 'F', 480)).toBe(420); // 480 × 420/480
+    expect(metaAbateKg('Angus', 'F', 520)).toBe(460);
+    expect(metaAbateKg(null, 'F', 500)).toBe(440); // padrão 440/500
+    expect(metaAbateKg('Nelore', 'M', null)).toBe(500);
+    expect(metaAbateKg('Nelore', 'M', 0)).toBe(500);
+  });
+
+  it('calculateGMD devolve negativo quando o animal perdeu peso', async () => {
+    const { calculateGMD } = await import('./animalUtils');
+    expect(calculateGMD(400, 380, 20)).toBe(-1);
+    expect(calculateGMD(400, 430, 30)).toBe(1);
+    expect(calculateGMD(400, 430, 0)).toBe(0);
+  });
+});
+
+describe('faixa de peso da pesagem', () => {
+  it('sem peso anterior vale a faixa da categoria', async () => {
+    const { limitesDePesagem } = await import('./zootecnia');
+    expect(limitesDePesagem('Garrote', null)).toEqual({ min: 80, max: 480 });
+  });
+
+  it('garrote que terminou a 490 kg não é mais barrado pela categoria desatualizada', async () => {
+    const { limitesDePesagem } = await import('./zootecnia');
+    const l = limitesDePesagem('Garrote', 470);
+    expect(490).toBeLessThanOrEqual(l.max);
+    expect(l.max).toBe(611);
+  });
+
+  it('erro de digitação continua barrado (49 e 4900 para um animal de 470 kg)', async () => {
+    const { limitesDePesagem } = await import('./zootecnia');
+    const l = limitesDePesagem('Boi', 470);
+    expect(49).toBeLessThan(l.min);
+    expect(4900).toBeGreaterThan(l.max);
+  });
+});

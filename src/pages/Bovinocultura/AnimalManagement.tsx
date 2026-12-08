@@ -5,6 +5,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
+import { metaAbateKg } from '../../utils/zootecnia';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { showValidationAlert } from '../../utils/validationAlert';
 import {
@@ -369,9 +370,34 @@ export const AnimalManagement: React.FC = () => {
         }
         return { isUpdate: true, payload };
       }
-      const { error } = await supabase.from('animais').insert([{ ...insertPayload, ...payload }]);
+      const { data: criado, error } = await supabase
+        .from('animais')
+        .insert([{ ...insertPayload, ...payload }])
+        .select('id, fazenda_id, peso_inicial')
+        .single();
       if (error) {
         throw error;
+      }
+      // Pesagem de entrada: sem ela o primeiro período (entrada até a 1ª pesagem) nunca entrava no
+      // GMD e o animal aparecia "Sem pesagem". Compra e importação já faziam isso; o cadastro manual não.
+      const pesoEntrada = Number(criado?.peso_inicial);
+      if (criado?.id && Number.isFinite(pesoEntrada) && pesoEntrada > 0) {
+        const d = new Date();
+        const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const { error: pesErr } = await supabase.from('pesagens').insert([
+          {
+            tenant_id: activeTenantId,
+            fazenda_id: criado.fazenda_id,
+            animal_id: criado.id,
+            peso: pesoEntrada,
+            data_pesagem: hoje,
+            observacao: 'Pesagem de entrada — cadastro',
+          },
+        ]);
+        if (pesErr) {
+          // O animal já foi cadastrado; a pesagem pode ser lançada depois.
+          console.warn('[cadastro] pesagem de entrada não gravada:', pesErr.message);
+        }
       }
       return { isUpdate: false, payload };
     },
@@ -766,7 +792,8 @@ export const AnimalManagement: React.FC = () => {
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   #{item.brinco}
                 </span>
-                {statusDoAnimal(item.status) === 'ATIVO' && item.computedWeight > 500 && (
+                {statusDoAnimal(item.status) === 'ATIVO' &&
+                  item.computedWeight > metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
                   <span
                     className="status-pill warning"
                     style={{ fontSize: '9px', padding: '2px 6px' }}

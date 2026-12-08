@@ -19,7 +19,7 @@ import {
 } from '../../utils/zootecnia';
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr } from '../../utils/date';
-import { analisarCiclo } from '../../utils/reproducao';
+import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
 import { fetchAllRows, chunk } from '../../utils/supabasePaging';
 import {
   CATEGORIAS_CALCULADAS,
@@ -732,7 +732,8 @@ export const confinamento: ReportHandler = async (
         );
         if (!r.error) {
           for (const row of r.data || []) {
-            if (Number(row.gmd) > 0) {
+            // GMD negativo (lote perdendo peso) entra: antes sumia e a projeção usava a meta digitada
+            if (row.gmd !== null && row.gmd !== undefined && Number.isFinite(Number(row.gmd))) {
               gmdPorLote.set(row.lote_id, Number(row.gmd));
             }
           }
@@ -2357,8 +2358,16 @@ export const reproducao: ReportHandler = async (
     const _lastEventDate = historico.length > 0 ? fmtDateBR(historico[0].data_evento) : null;
     const totalPrenhas = analise.ativas.length;
     const diagnosticadas = totalPrenhas + analise.vazias;
+    // Taxa de prenhez de verdade: prenhas ÷ matrizes EXPOSTAS (cobertas na janela). A razão antiga
+    // (prenhas ÷ diagnosticadas) esconde a vaca coberta que ainda não foi tocada. Sem cobertura
+    // lançada, cai na razão antiga para a tela não ficar vazia.
+    const expostas = taxaPrenhezSobreExpostas(historicoAtivo, hoje);
     const taxaPrenhez =
-      diagnosticadas > 0 ? `${((totalPrenhas / diagnosticadas) * 100).toFixed(1)}%` : '---';
+      expostas.taxaPct !== null
+        ? `${expostas.taxaPct.toFixed(1)}%`
+        : diagnosticadas > 0
+          ? `${((totalPrenhas / diagnosticadas) * 100).toFixed(1)}%`
+          : '---';
 
     const daqui30 = new Date(hoje.getTime());
     daqui30.setDate(daqui30.getDate() + 30);
@@ -2375,13 +2384,18 @@ export const reproducao: ReportHandler = async (
       stats: [
         {
           label: 'Taxa de Prenhez',
-          subtitle: 'Prenhas ÷ matrizes com diagnóstico (último toque)',
+          subtitle:
+            expostas.taxaPct !== null
+              ? 'Prenhas ÷ matrizes expostas (cobertas nos últimos 12 meses, há 30+ dias)'
+              : 'Prenhas ÷ matrizes com diagnóstico (último toque)',
           sparkline: buildSparkline(historico, 'data_evento', null),
           value: taxaPrenhez,
           change:
-            diagnosticadas > 0
-              ? `${totalPrenhas} prenhas de ${diagnosticadas} diagnosticadas`
-              : 'Sem diagnósticos',
+            expostas.taxaPct !== null
+              ? `${expostas.prenhas} prenhas de ${expostas.expostas} expostas`
+              : diagnosticadas > 0
+                ? `${totalPrenhas} prenhas de ${diagnosticadas} diagnosticadas`
+                : 'Sem diagnósticos',
           trend: totalPrenhas > 0 ? ('up' as const) : ('neutral' as const),
           icon: TrendingUp,
           color: 'hsl(var(--success))',

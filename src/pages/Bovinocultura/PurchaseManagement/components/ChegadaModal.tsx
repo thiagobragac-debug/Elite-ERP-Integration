@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { CheckCircle, Calendar, Scale, AlertTriangle, FlaskConical } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { CheckCircle, Calendar, Scale, AlertTriangle, FlaskConical, MapPin, Skull } from 'lucide-react';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
+import { supabase } from '../../../../lib/supabase';
 import {
   calcularQuebraTransporte,
   pesoTotalDeChegada,
@@ -8,13 +10,22 @@ import {
   todayISO,
 } from '../utils/purchaseRules';
 
+export interface DadosChegadaCompra {
+  dataChegada: string;
+  /** Peso total dos animais que chegaram vivos (null = não pesou). */
+  pesoChegadaKg: number | null;
+  /** Pasto que recebe os animais (null = decide depois, em Pastos). */
+  pastoId: string | null;
+  /** Animais que morreram no transporte: recebem baixa por morte na data da chegada. */
+  mortos: string[];
+}
+
 interface ChegadaModalProps {
   isOpen: boolean;
   compra: any | null;
   loading?: boolean;
   onClose: () => void;
-  /** pesoChegadaKg = total do lote na chegada (null = não informado). */
-  onConfirm: (dados: { dataChegada: string; pesoChegadaKg: number | null }) => void;
+  onConfirm: (dados: DadosChegadaCompra) => void;
 }
 
 const fmtBR = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-BR');
@@ -32,6 +43,8 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
   const [dataChegada, setDataChegada] = useState('');
   const [modo, setModo] = useState<'total' | 'medio'>('total');
   const [peso, setPeso] = useState('');
+  const [pastoId, setPastoId] = useState('');
+  const [mortos, setMortos] = useState<Set<string>>(new Set());
 
   // Reabre limpo a cada compra (ajuste de estado durante a renderização, sem efeito)
   const chave = isOpen && compra ? compra.id : null;
@@ -45,18 +58,77 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       setDataChegada(previsao && previsao <= hoje ? previsao : hoje);
       setModo('total');
       setPeso('');
+      setPastoId('');
+      setMortos(new Set());
     }
   }
+
+  // Pastos da fazenda que recebe os animais. Sem isso a compra entrava sem pasto e a lotação
+  // ficava zerada até alguém ir em Pastos > Associar.
+  const fazendaDestino: string | null = compra?.fazenda_destino_id || compra?.fazenda_id || null;
+  const { data: pastos = [] } = useQuery({
+    queryKey: ['chegada_pastos', compra?.tenant_id, fazendaDestino],
+    enabled: isOpen && !!compra && !!fazendaDestino,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('pastos')
+        .select('id, nome, area')
+        .eq('tenant_id', compra.tenant_id)
+        .eq('fazenda_id', fazendaDestino)
+        .is('deleted_at', null)
+        .order('nome');
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string; area: number | null }[];
+    },
+  });
+
+  // Animais da compra ainda no rebanho, para marcar quem morreu no transporte.
+  const { data: animais = [], isLoading: carregandoAnimais } = useQuery({
+    queryKey: ['chegada_animais', compra?.id],
+    enabled: isOpen && !!compra,
+    staleTime: 30 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('animais')
+        .select('id, brinco, sexo')
+        .eq('tenant_id', compra.tenant_id)
+        .eq('lote_compra_id', compra.id)
+        .is('deleted_at', null)
+        .in('status', ['QUARENTENA', 'ATIVO'])
+        .order('brinco')
+        .limit(1000);
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; brinco: string; sexo: string | null }[];
+    },
+  });
 
   if (!compra) {
     return null;
   }
 
   const qtd = Number(compra.quantidade_cabecas) || 0;
+  const vivos = Math.max(qtd - mortos.size, 0);
   const pesoCompra = Number(compra.peso_total_kg) || 0;
-  const totalChegada = pesoTotalDeChegada(modo, peso.replace(',', '.'), qtd);
-  const quebra = calcularQuebraTransporte(pesoCompra, totalChegada);
-  const mediaChegada = totalChegada && qtd ? totalChegada / qtd : null;
+  // O peso de chegada é só dos animais vivos; a quebra compara com a parte deles no peso de origem.
+  const pesoCompraDosVivos = qtd > 0 ? (pesoCompra * vivos) / qtd : pesoCompra;
+  const totalChegada = pesoTotalDeChegada(modo, peso.replace(',', '.'), vivos);
+  const quebra = calcularQuebraTransporte(pesoCompraDosVivos, totalChegada);
+  const mediaChegada = totalChegada && vivos ? totalChegada / vivos : null;
+  const alternarMorto = (id: string) =>
+    setMortos((prev) => {
+      const novo = new Set(prev);
+      if (novo.has(id)) {
+        novo.delete(id);
+      } else {
+        novo.add(id);
+      }
+      return novo;
+    });
   const mediaForaFaixa = mediaChegada !== null && (mediaChegada < 5 || mediaChegada > 1500);
   const dataCompra: string = compra.data_compra || '';
   const dataInvalida =
@@ -70,7 +142,12 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
     if (dataInvalida || mediaForaFaixa) {
       return;
     }
-    onConfirm({ dataChegada, pesoChegadaKg: totalChegada });
+    onConfirm({
+      dataChegada,
+      pesoChegadaKg: totalChegada,
+      pastoId: pastoId || null,
+      mortos: [...mortos],
+    });
   };
 
   return (
@@ -226,6 +303,88 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
               {Math.abs(quebra.quebraPct).toLocaleString('pt-BR')}%).
             </span>
           )}
+        </div>
+
+        <div className="tauze-field-group">
+          <label className="tauze-label" htmlFor="chegada-pasto">
+            <MapPin size={14} /> Pasto de destino (opcional)
+          </label>
+          <select
+            id="chegada-pasto"
+            className="tauze-input"
+            value={pastoId}
+            onChange={(e) => setPastoId(e.target.value)}
+          >
+            <option value="">Definir depois, em Pastos</option>
+            {pastos.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.nome}
+                {p.area ? ` · ${Number(p.area).toLocaleString('pt-BR')} ha` : ''}
+              </option>
+            ))}
+          </select>
+          <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginTop: '4px', display: 'block' }}>
+            {pastos.length === 0
+              ? 'Nenhum pasto cadastrado nesta fazenda.'
+              : 'Os animais já entram na lotação do pasto escolhido.'}
+          </span>
+        </div>
+
+        <div
+          style={{
+            padding: '16px',
+            borderRadius: '12px',
+            background: 'hsl(var(--bg-main))',
+            border: '1px solid hsl(var(--border))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Skull size={16} style={{ color: '#ef4444' }} />
+            <span style={{ fontWeight: 700, fontSize: '13px' }}>
+              Mortes no transporte (marque, se houver)
+            </span>
+          </div>
+          <div
+            style={{
+              maxHeight: '160px',
+              overflowY: 'auto',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+            }}
+          >
+            {carregandoAnimais && (
+              <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                Carregando animais…
+              </span>
+            )}
+            {animais.map((a) => (
+              <label
+                key={a.id}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={mortos.has(a.id)}
+                  onChange={() => alternarMorto(a.id)}
+                />
+                <span style={{ fontWeight: 700 }}>#{a.brinco}</span>
+                {a.sexo && (
+                  <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                    {a.sexo === 'F' ? 'fêmea' : 'macho'}
+                  </span>
+                )}
+              </label>
+            ))}
+          </div>
+          <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+            {mortos.size > 0
+              ? `${mortos.size} recebe(m) baixa por morte na data da chegada · ${vivos} entram no rebanho. O custo da compra é absorvido pelos que chegaram vivos.`
+              : 'Nenhuma marcada: todos chegaram vivos.'}
+          </span>
         </div>
 
         {compra.exige_quarentena ? (

@@ -18,6 +18,7 @@ import {
   Navigation,
   Flag,
   Pencil,
+  HandCoins,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -36,6 +37,7 @@ import { RomaneioFilterModal } from './components/RomaneioFilterModal';
 import { RomaneioDetailsModal } from './components/RomaneioDetailsModal';
 import { RomaneioCancelModal } from './components/RomaneioCancelModal';
 import { RomaneioChegadaModal, type DadosChegada } from './components/RomaneioChegadaModal';
+import { RomaneioAcertoModal, type DadosAcerto } from './components/RomaneioAcertoModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import {
@@ -463,6 +465,38 @@ export default function RomaneioManagement() {
     setConcludeTarget(row);
   };
 
+  // Acerto da venda/abate: o que o comprador de fato pagou (romaneio já Concluído).
+  const [acertoTarget, setAcertoTarget] = useState<any | null>(null);
+
+  const acertoMutation = useMutation({
+    mutationFn: async ({ row, acerto }: { row: any; acerto: DadosAcerto }) => {
+      const { data, error } = await supabase.rpc('registrar_acerto_romaneio', {
+        p_id: row.id,
+        p_tenant_id: activeTenantId,
+        p_acerto: acerto,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as { valor_liquido?: number } | null;
+    },
+    onSuccess: (data) => {
+      setAcertoTarget(null);
+      queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
+      queryClient.invalidateQueries({ queryKey: ['animais'] });
+      queryClient.invalidateQueries({ queryKey: ['contas_receber'] });
+      const liquido = Number(data?.valor_liquido || 0);
+      toast.success(
+        `Acerto gravado${
+          liquido > 0
+            ? `: ${liquido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} a receber`
+            : ''
+        }. Conta a receber e valor de venda dos animais atualizados.`
+      );
+    },
+    onError: (err: any) => toast.error(err.message || 'Não foi possível gravar o acerto.'),
+  });
+
   const [cancelTarget, setCancelTarget] = useState<any | null>(null);
 
   const cancelMutation = useMutation({
@@ -560,9 +594,15 @@ export default function RomaneioManagement() {
           </div>
           <span style={{ fontWeight: 700, color: 'hsl(142 71% 45%)', fontSize: '12px' }}>
             {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-              row.valor_estimado
+              row.acerto_data ? row.valor_liquido : row.valor_estimado
             )}
           </span>
+          {/* Sem acerto, o valor é só a estimativa do embarque. */}
+          {row.status === 'Concluído' && row.tipo_destino !== 'TRANSFERENCIA' && (
+            <span className="sub-meta" style={{ fontSize: '10px' }}>
+              {row.acerto_data ? 'acertado' : 'estimado · sem acerto'}
+            </span>
+          )}
         </div>
       ),
     },
@@ -663,6 +703,19 @@ export default function RomaneioManagement() {
               <Flag size={14} />
             </button>
           )}
+          {can('bovinocultura', 'write') &&
+            row.status === 'Concluído' &&
+            (row.tipo_destino === 'ABATE' || row.tipo_destino === 'VENDA') && (
+              <button
+                onClick={() => setAcertoTarget(row)}
+                className="action-dot"
+                title={row.acerto_data ? 'Refazer acerto da venda' : 'Lançar acerto da venda'}
+                aria-label={row.acerto_data ? 'Refazer acerto da venda' : 'Lançar acerto da venda'}
+                style={{ background: 'hsl(142 71% 45% / 0.1)', color: 'hsl(142 71% 45%)' }}
+              >
+                <HandCoins size={14} />
+              </button>
+            )}
           {can('bovinocultura', 'delete') &&
             row.status !== 'Cancelado' &&
             row.status !== 'Concluído' && (
@@ -1001,6 +1054,15 @@ export default function RomaneioManagement() {
           saving={concludeMutation.isPending}
           onClose={() => setConcludeTarget(null)}
           onConfirm={(chegada) => concludeMutation.mutate({ row: concludeTarget, chegada })}
+        />
+      )}
+
+      {acertoTarget && (
+        <RomaneioAcertoModal
+          romaneio={acertoTarget}
+          saving={acertoMutation.isPending}
+          onClose={() => setAcertoTarget(null)}
+          onConfirm={(acerto) => acertoMutation.mutate({ row: acertoTarget, acerto })}
         />
       )}
 

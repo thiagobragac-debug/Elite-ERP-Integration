@@ -23,6 +23,7 @@ import {
   quebraPesoPct,
   TIPO_DESTINO_LABEL,
 } from '../../../utils/romaneio';
+import { BASE_ACERTO_LABEL, type BaseAcerto } from '../../../utils/acertoRomaneio';
 
 interface RomaneioDetailsModalProps {
   isOpen: boolean;
@@ -30,6 +31,9 @@ interface RomaneioDetailsModalProps {
   romaneio: any;
   onDownloadPDF: (row: any) => void;
 }
+
+const moeda = (v: unknown) =>
+  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 
 const getStatusIcon = (status: string) => {
   switch (status) {
@@ -443,6 +447,106 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
           </div>
         )}
 
+        {/* Acerto da venda/abate (o que o comprador de fato pagou) */}
+        {romaneio.status === 'Concluído' && romaneio.tipo_destino !== 'TRANSFERENCIA' && (
+          <div
+            style={{
+              background: 'hsl(var(--bg-main)/0.4)',
+              border: '1px solid hsl(var(--border))',
+              borderRadius: '16px',
+              padding: '14px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '6px',
+              fontSize: '13px',
+              color: 'hsl(var(--text-main))',
+            }}
+          >
+            <h4
+              style={{
+                margin: 0,
+                fontSize: '11px',
+                fontWeight: 900,
+                textTransform: 'uppercase',
+                color: 'hsl(var(--text-muted))',
+              }}
+            >
+              Acerto
+            </h4>
+            {!romaneio.acerto_data ? (
+              <span style={{ color: 'hsl(38 92% 40%)' }}>
+                Acerto ainda não lançado: a conta a receber está pelo valor estimado no embarque.
+              </span>
+            ) : (
+              <>
+                <span>
+                  <strong>Data:</strong> {formatarDataBR(romaneio.acerto_data)}
+                  {romaneio.acerto_vencimento
+                    ? ` · vencimento ${formatarDataBR(romaneio.acerto_vencimento)}`
+                    : ''}
+                </span>
+                <span>
+                  <strong>Apuração:</strong>{' '}
+                  {BASE_ACERTO_LABEL[romaneio.acerto_base as BaseAcerto] || '—'}
+                  {Number(romaneio.preco_acerto) > 0
+                    ? ` · ${moeda(romaneio.preco_acerto)}${
+                        { CARCACA: '/@', PESO_VIVO: '/kg', CABECA: '/cab.', VALOR: '' }[
+                          romaneio.acerto_base as BaseAcerto
+                        ] ?? ''
+                      }`
+                    : ''}
+                </span>
+                {romaneio.peso_carcaca_kg ? (
+                  <span>
+                    <strong>Carcaça:</strong>{' '}
+                    {Number(romaneio.peso_carcaca_kg).toLocaleString('pt-BR', {
+                      maximumFractionDigits: 1,
+                    })}{' '}
+                    kg (
+                    {(Number(romaneio.peso_carcaca_kg) / 15).toLocaleString('pt-BR', {
+                      maximumFractionDigits: 2,
+                    })}{' '}
+                    @)
+                    {romaneio.rendimento_real_pct
+                      ? ` · rendimento real ${Number(romaneio.rendimento_real_pct).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`
+                      : ''}
+                  </span>
+                ) : null}
+                {romaneio.peso_vivo_acerto_kg ? (
+                  <span>
+                    <strong>Peso vivo pago:</strong>{' '}
+                    {Number(romaneio.peso_vivo_acerto_kg).toLocaleString('pt-BR', {
+                      maximumFractionDigits: 1,
+                    })}{' '}
+                    kg
+                  </span>
+                ) : null}
+                <span>
+                  <strong>Bruto:</strong> {moeda(romaneio.valor_bruto)}
+                  {Number(romaneio.valor_bonificacoes) > 0
+                    ? ` · bonificações ${moeda(romaneio.valor_bonificacoes)}`
+                    : ''}
+                  {Number(romaneio.valor_descontos) > 0
+                    ? ` · descontos ${moeda(romaneio.valor_descontos)}`
+                    : ''}
+                  {Number(romaneio.valor_funrural) > 0
+                    ? ` · Funrural/Senar ${moeda(romaneio.valor_funrural)}`
+                    : ''}
+                </span>
+                <span>
+                  <strong>Líquido a receber:</strong>{' '}
+                  <strong style={{ color: 'hsl(142 71% 40%)' }}>{moeda(romaneio.valor_liquido)}</strong>
+                </span>
+                {romaneio.acerto_observacao && (
+                  <span>
+                    <strong>Obs.:</strong> {romaneio.acerto_observacao}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
         {/* Valores e Cargas */}
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
           <div
@@ -515,12 +619,10 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                   textTransform: 'uppercase',
                 }}
               >
-                Faturamento Est.
+                {romaneio.acerto_data ? 'Faturamento (acerto)' : 'Faturamento Est.'}
               </label>
               <span style={{ fontSize: '16px', fontWeight: 900, color: 'hsl(142 71% 45%)' }}>
-                {new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-                  romaneio.valor_estimado
-                )}
+                {moeda(romaneio.acerto_data ? romaneio.valor_liquido : romaneio.valor_estimado)}
               </span>
             </div>
           </div>

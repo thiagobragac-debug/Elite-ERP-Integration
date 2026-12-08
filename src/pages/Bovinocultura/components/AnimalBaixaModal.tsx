@@ -79,7 +79,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
     !data || data > hoje || (!!nascimentoMaisRecente && data < nascimentoMaisRecente);
   const excedeLimite = elegiveis.length > MAX_BAIXA_POR_OPERACAO;
   const tipoInfo = TIPOS_BAIXA.find((t) => t.id === tipo)!;
-  const bloqueado = elegiveis.length === 0 || dataInvalida || excedeLimite;
+  // Morte exige a causa (o servidor também recusa): sem ela não há análise de mortalidade.
+  const causaFaltando = tipo === 'MORTE' && causa.trim().length < 3;
+  const bloqueado = elegiveis.length === 0 || dataInvalida || excedeLimite || causaFaltando;
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -173,7 +175,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
         </div>
 
         <div className="tauze-field-group">
-          <label className="tauze-label">Causa</label>
+          <label className="tauze-label">Causa{tipo === 'MORTE' ? ' *' : ''}</label>
           <input
             className="tauze-input"
             list="causas-baixa-animal"

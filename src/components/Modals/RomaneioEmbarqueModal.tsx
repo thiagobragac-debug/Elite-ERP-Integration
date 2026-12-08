@@ -31,6 +31,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { ComparativoCepea } from '../Market/ComparativoCepea';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { pesoVivoParaArrobas } from '../../constants/livestock';
@@ -100,7 +101,8 @@ const getTodayStr = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-const PRECO_ARROBA_DEFAULT = '330.00';
+// Sem preço padrão: um R$ 330/@ fixo ficava no formulário e virava venda se ninguém conferisse.
+const PRECO_ARROBA_DEFAULT = '';
 
 // ─── Animal Card (disponível) ─────────────────────────────────────────────────
 
@@ -487,7 +489,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   // Quebra e rendimento são configuráveis em Configurações > Bovinocultura.
   const { rendimentoCarcacaPct, quebraEmbarquePct } = useParametrosPecuaria();
   const carga = useMemo(() => {
-    const preco = parseFloat(formData.preco_por_arroba) || 330;
+    const preco = parseFloat(formData.preco_por_arroba) || 0;
     const abate = formData.tipo_destino === 'ABATE';
     // Transferência entre fazendas do grupo não é venda: sem preço nem valor.
     const transferencia = formData.tipo_destino === 'TRANSFERENCIA';
@@ -2713,13 +2715,20 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           type="number"
                           step="0.01"
                           min="0"
-                          placeholder="330.00"
+                          placeholder="Preço combinado (R$/@)"
                           value={formData.preco_por_arroba}
                           onChange={(e) =>
                             setFormData({ ...formData, preco_por_arroba: e.target.value })
                           }
                           disabled={isEdit || carga.transferencia}
                         />
+                        {formData.tipo_destino === 'ABATE' && (
+                          <ComparativoCepea
+                            preco={Number(formData.preco_por_arroba)}
+                            base="carcaca"
+                            verbo="vendeu"
+                          />
+                        )}
                       </div>
                       <div
                         style={{
@@ -2767,7 +2776,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           <>
                             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
                               {arrobasTotal} @ × R${' '}
-                              {parseFloat(formData.preco_por_arroba || '330').toLocaleString(
+                              {parseFloat(formData.preco_por_arroba || '0').toLocaleString(
                                 'pt-BR'
                               )}
                             </span>

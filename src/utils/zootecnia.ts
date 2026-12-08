@@ -285,3 +285,81 @@ export const parsePeso = (raw: string | number | null | undefined): number =>
 /** Preço de referência da @ (R$/@ de carcaça) — por tenant. */
 export const arrobaPriceStorageKey = (tenantId?: string | null) =>
   `tauze_arroba_price:${tenantId || 'default'}`;
+
+// ── Unidade de estoque → kg ─────────────────────────────────────────────────
+
+/**
+ * Fator unidade → kg. Espelha public.fn_fator_kg no banco: o estoque é guardado na unidade
+ * do produto (kg, g, tonelada) e a nutrição trabalha em kg. Devolve null quando a unidade
+ * não é de massa (saco, litro, dose...): nesse caso não existe conversão segura.
+ */
+export const fatorKg = (unidade?: string | null): number | null => {
+  const u = (unidade || '').trim().toUpperCase();
+  if (u === '' || ['KG', 'KGS', 'QUILO', 'QUILOS'].includes(u)) {
+    return 1;
+  }
+  if (['G', 'GR', 'GRAMA', 'GRAMAS'].includes(u)) {
+    return 0.001;
+  }
+  if (['T', 'TON', 'TONELADA', 'TONELADAS'].includes(u)) {
+    return 1000;
+  }
+  return null;
+};
+
+/**
+ * Custo por kg a partir do custo por unidade de estoque (R$/t → R$/kg, R$/g → R$/kg).
+ * Unidade sem conversão para kg devolve null: quem chama decide o que mostrar.
+ */
+export const custoPorKg = (
+  custoPorUnidade: number | null | undefined,
+  unidade?: string | null
+): number | null => {
+  const f = fatorKg(unidade);
+  if (f == null) {
+    return null;
+  }
+  return (Number(custoPorUnidade) || 0) / f;
+};
+
+/**
+ * Meta de peso para abate (kg): UMA fonte para lista, dossiê e pesagem.
+ * O macho usa o "peso do boi gordo" das Configurações > Bovinocultura (o mesmo que classifica a
+ * categoria "Boi Gordo"). A fêmea usa a mesma meta ajustada pela proporção fêmea/macho da raça
+ * (Nelore: 420 ÷ 480). Antes havia três metas diferentes para o mesmo animal (500 na lista,
+ * 450 no dossiê, e a da raça na pesagem) e a tabela por raça nunca era usada.
+ */
+export const metaAbateKg = (
+  raca?: string | null,
+  sexo?: string | null,
+  pesoBoiGordo?: number | null
+): number => {
+  const base = Number(pesoBoiGordo) > 0 ? Number(pesoBoiGordo) : SLAUGHTER_TARGET_BY_BREED.default.macho;
+  if (!isFemale(sexo)) {
+    return base;
+  }
+  const t = SLAUGHTER_TARGET_BY_BREED[normalizeBreedKey(raca)] ?? SLAUGHTER_TARGET_BY_BREED.default;
+  return Math.round(base * (t.femea / t.macho));
+};
+
+/**
+ * Faixa de peso aceita numa pesagem. A faixa da categoria gravada no animal bloqueava pesagem
+ * legítima (garrote terminando a 490 kg, novilha de 430, bezerro desmamado de 310) porque a
+ * categoria só muda quando alguém edita o animal. Com o peso anterior conhecido, a faixa se
+ * alarga em torno dele (a variação extrema já pede confirmação em outra regra); sem ele, vale a
+ * da categoria. Erro de digitação (49 em vez de 490, 4900) continua barrado.
+ */
+export const limitesDePesagem = (
+  categoria?: string | null,
+  pesoAnterior?: number | null
+): { min: number; max: number } => {
+  const base = getWeightLimits(categoria);
+  const prev = Number(pesoAnterior);
+  if (!Number.isFinite(prev) || prev <= 0) {
+    return base;
+  }
+  return {
+    min: Math.min(base.min, Math.floor(prev * 0.5)),
+    max: Math.max(base.max, Math.ceil(prev * 1.3)),
+  };
+};

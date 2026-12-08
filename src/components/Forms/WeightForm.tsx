@@ -37,7 +37,7 @@ import {
   daysBetween,
   getCarcassYield,
   getSlaughterTarget,
-  getWeightLimits,
+  limitesDePesagem,
   gmdLevel,
   isGmdImplausivel,
   parseLocalDate,
@@ -441,7 +441,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
     // Validação 3: limites de peso por categoria
     const pesoNum = Number(formData.peso);
-    const limits = getWeightLimits(animalSelected?.categoria);
+    const limits = limitesDePesagem(animalSelected?.categoria, Number(lastWeighing?.peso) || null);
     if (!Number.isFinite(pesoNum) || pesoNum < limits.min || pesoNum > limits.max) {
       toast.error(
         `⚠️ Peso ${pesoNum} kg fora do intervalo esperado para esta categoria (${limits.min}–${limits.max} kg). Verifique o valor.`

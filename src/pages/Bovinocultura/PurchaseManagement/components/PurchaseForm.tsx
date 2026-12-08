@@ -56,7 +56,18 @@ import {
   todayISO,
   KG_POR_ARROBA_VIVA,
   STATUS_INICIAL_ANIMAL_COMPRA,
+  FORMA_NEGOCIACAO_LABEL,
+  PRECO_NEGOCIACAO_LABEL,
+  categoriaDoAnimalComprado,
+  idadePadraoMeses,
+  nascimentoEstimado,
+  precoArrobaEquivalente,
+  valorPelaNegociacao,
+  type FormaNegociacao,
 } from '../utils/purchaseRules';
+import { calculateAnimalCategory } from '../../../../utils/animalUtils';
+import { useParametrosPecuaria } from '../../../../hooks/useParametrosPecuaria';
+import { ComparativoCepea } from '../../../../components/Market/ComparativoCepea';
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -92,7 +103,10 @@ const INITIAL_FORM = {
   // Etapa 2 — Peso, Valores & Financeiro
   quantidade_cabecas: '' as string,
   peso_total_kg: '' as string,
+  // Preço combinado na forma de negociação escolhida (por @ viva, por kg, por cabeça).
+  // Em "valor fechado" é só o preço/@ de referência.
   preco_arroba: '' as string,
+  forma_negociacao: 'ARROBA' as FormaNegociacao,
   valor_total: '' as string,
   valor_desconto: '' as string,
   integracao_financeira: 'new' as IntegracaoFinanceira,
@@ -110,6 +124,8 @@ const INITIAL_FORM = {
   data_pesagem: '' as string,
   raca_predominante: '' as string,
   categoria_predominante: '' as string,
+  // Idade média do lote (meses): vira data de nascimento estimada e define a categoria por animal.
+  idade_media_meses: '' as string,
   finalidade: '' as string,
   transportadora: '' as string,
   motorista: '' as string,
@@ -243,6 +259,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   initialData,
 }) => {
   const { activeTenantId, activeFarmId } = useTenantFarm();
+  // Limites de categoria das Configurações (os mesmos que o cadastro e a lista de animais usam).
+  const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
+  const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
   const [activeEtapa, setActiveEtapa] = useState('negociacao');
   const [saving, setSaving] = useState(false);
   // Painel estreito (celular): o stepper passa para cima do formulário em vez de ocupar 220px ao lado.
@@ -419,6 +438,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         quantidade_cabecas: d.quantidade_cabecas ? String(d.quantidade_cabecas) : '',
         peso_total_kg: d.peso_total_kg ? String(d.peso_total_kg) : '',
         preco_arroba: d.preco_arroba ? String(d.preco_arroba) : '',
+        // Compra já gravada: o valor é o que está no banco (não recalcula a partir do preço).
+        forma_negociacao: 'TOTAL',
         valor_total: d.valor_total ? String(d.valor_total) : '',
         valor_desconto: d.valor_desconto ? String(d.valor_desconto) : '',
         integracao_financeira: d.integracao_financeira || 'new',
@@ -697,6 +718,10 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
   // Confronto entre o valor digitado e (preço/@ × arrobas): ajuda a pegar erro de digitação.
   const divergenciaValor = useMemo(() => {
+    // Nas outras formas o total é calculado do preço: não há o que confrontar.
+    if (formData.forma_negociacao !== 'TOTAL') {
+      return null;
+    }
     const preco = parseFloat(formData.preco_arroba);
     const total = parseFloat(formData.valor_total);
     if (!preco || !total || !totalArrobas) {
@@ -705,7 +730,19 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     const esperado = preco * totalArrobas;
     const diffPct = Math.abs(total - esperado) / esperado;
     return diffPct > 0.05 ? { esperado, diffPct } : null;
-  }, [formData.preco_arroba, formData.valor_total, totalArrobas]);
+  }, [formData.forma_negociacao, formData.preco_arroba, formData.valor_total, totalArrobas]);
+
+  // Valor do lote calculado do preço combinado (por @, por kg ou por cabeça). Antes o preço/@
+  // era só informativo e o comprador fazia a conta por fora. Ajuste de estado durante a
+  // renderização (sem efeito): roda só quando o valor calculado muda.
+  const valorNegociado = valorPelaNegociacao(formData.forma_negociacao, formData.preco_arroba, {
+    cabecas: formData.quantidade_cabecas,
+    pesoKg: formData.peso_total_kg,
+  });
+  const valorNegociadoTxt = valorNegociado === null ? null : String(valorNegociado);
+  if (valorNegociadoTxt !== null && formData.valor_total !== valorNegociadoTxt) {
+    setFormData((prev) => ({ ...prev, valor_total: valorNegociadoTxt }));
+  }
 
   const pesoMedio = useMemo(() => {
     const kg = parseFloat(formData.peso_total_kg);
@@ -881,7 +918,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         valor_desconto: parseFloat(formData.valor_desconto) || 0,
         peso_total_kg: totalKg,
         peso_medio_kg: pesoMedio,
-        preco_arroba: parseFloat(formData.preco_arroba) || null,
+        // Gravado sempre em R$/@ viva: o preço digitado quando a negociação é por @ (ou a
+        // referência do valor fechado); nas outras formas, o equivalente do valor do lote.
+        preco_arroba:
+          formData.forma_negociacao === 'ARROBA' || formData.forma_negociacao === 'TOTAL'
+            ? parseFloat(formData.preco_arroba) ||
+              precoArrobaEquivalente(formData.valor_total, totalKg)
+            : precoArrobaEquivalente(formData.valor_total, totalKg),
         total_arrobas: arrobas,
         fazenda_destino_id: formData.fazenda_destino_id || null,
         raca_predominante: formData.raca_predominante || null,
@@ -944,11 +987,29 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       const valorPorCabeca = custoCabeca ? Math.round(custoCabeca * 100) / 100 : null;
       // Animais ainda nao chegaram (compra nasce PENDENTE): QUARENTENA ate a chegada (rpc_concluir_compra_animais).
       const statusAnimal = STATUS_INICIAL_ANIMAL_COMPRA;
+      // Idade média informada → nascimento estimado. Com idade, a categoria sai da mesma regra
+      // do cadastro (sexo + idade + peso); sem idade, usa a predominante trocada pelo sexo
+      // (antes toda fêmea de um lote "Garrote" era gravada como Garrote).
+      const idadeMeses = parseInt(formData.idade_media_meses) || 0;
+      const nascimento = nascimentoEstimado(formData.data_compra, idadeMeses);
+      const categoriaDe = (sexo: string | null | undefined, peso: number | null) => {
+        const s = String(sexo || '').toUpperCase();
+        if (nascimento && (s === 'M' || s === 'F')) {
+          const calc = calculateAnimalCategory(s, peso || 0, idadeMeses, limitesCategoria, {
+            finalidade: formData.finalidade,
+          });
+          if (calc && calc !== 'N/I') {
+            return calc;
+          }
+        }
+        return categoriaDoAnimalComprado(formData.categoria_predominante, s);
+      };
       const base = {
         fazenda_id: fazendaId,
         lote_id: loteId,
         raca: formData.raca_predominante || null,
-        categoria: formData.categoria_predominante || null,
+        data_nascimento: nascimento,
+        data_nascimento_estimada: nascimento ? true : null,
         finalidade: formData.finalidade || null,
         valor_compra: valorPorCabeca,
         origem: 'COMPRA',
@@ -963,6 +1024,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               brinco: a.brinco.trim(),
               brinco_eletronico: a.rfid.trim() || null,
               sexo: a.sexo || null,
+              categoria: categoriaDe(a.sexo, parseFloat(a.peso) || pesoMedio || null),
               peso_inicial: parseFloat(a.peso) || pesoMedio || null,
               peso_atual: parseFloat(a.peso) || pesoMedio || null,
             }))
@@ -971,6 +1033,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               brinco: `COMPRA-${loteCompraId.slice(0, 8).toUpperCase()}-${String(i + 1).padStart(3, '0')}`,
               // validarEntradaAnimais já garantiu machos + fêmeas = quantidade
               sexo: sexosLoteFechado[i],
+              categoria: categoriaDe(sexosLoteFechado[i], pesoMedio || null),
               peso_inicial: pesoMedio || null,
               peso_atual: pesoMedio || null,
             }));
@@ -978,7 +1041,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       const notaPayload =
         nf && gerarFinanceiro
           ? {
-              fazenda_id: activeFarmId || null,
+              fazenda_id: fazendaId,
               fornecedor_id: formData.fornecedor_id,
               numero_nota: nf,
               data_emissao: formData.data_compra,
@@ -998,9 +1061,28 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           ...(contaFrete ? [contaFrete] : []),
           ...(contaComissao ? [contaComissao] : []),
         ];
+        // Frete e comissão: se a transportadora/corretor digitado já é um parceiro cadastrado
+        // (mesmo nome), a conta nasce vinculada a ele. Sem cadastro, o nome fica na descrição.
+        const nomesParceiros = [
+          ...new Set(parcelas.map((x) => x.parceiroNome?.trim()).filter(Boolean) as string[]),
+        ];
+        const parceiroPorNome = new Map<string, string>();
+        if (nomesParceiros.length > 0) {
+          const { data: achados } = await supabase
+            .from('parceiros')
+            .select('id, nome')
+            .eq('tenant_id', activeTenantId)
+            .in('nome', nomesParceiros);
+          (achados || []).forEach((x: { id: string; nome: string }) =>
+            parceiroPorNome.set(x.nome.trim().toLowerCase(), x.id)
+          );
+        }
+        // O custo é da fazenda que recebe os animais (não da fazenda aberta na tela).
         contasPayload = parcelas.map((p) => ({
-          fazenda_id: activeFarmId || null,
-          fornecedor_id: p.semFornecedor ? null : formData.fornecedor_id,
+          fazenda_id: fazendaId,
+          fornecedor_id: p.semFornecedor
+            ? (parceiroPorNome.get((p.parceiroNome || '').trim().toLowerCase()) ?? null)
+            : formData.fornecedor_id,
           descricao: p.descricao,
           valor_total: p.valor_total,
           data_vencimento: p.data_vencimento,
@@ -1837,6 +1919,37 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     Valores do Negócio
                   </span>
                 </div>
+                <div
+                  role="group"
+                  aria-label="Forma de negociação"
+                  style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '14px' }}
+                >
+                  {(Object.keys(FORMA_NEGOCIACAO_LABEL) as FormaNegociacao[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      disabled={lockFin}
+                      aria-pressed={formData.forma_negociacao === f}
+                      onClick={() => set('forma_negociacao', f)}
+                      style={{
+                        padding: '8px 12px',
+                        borderRadius: '10px',
+                        fontSize: '12px',
+                        fontWeight: 700,
+                        cursor: lockFin ? 'not-allowed' : 'pointer',
+                        border: `1px solid ${formData.forma_negociacao === f ? 'hsl(var(--brand))' : 'hsl(var(--border))'}`,
+                        background:
+                          formData.forma_negociacao === f ? 'hsl(var(--brand) / 0.12)' : 'transparent',
+                        color:
+                          formData.forma_negociacao === f
+                            ? 'hsl(var(--brand))'
+                            : 'hsl(var(--text-main))',
+                      }}
+                    >
+                      {FORMA_NEGOCIACAO_LABEL[f]}
+                    </button>
+                  ))}
+                </div>
                 <div className="tauze-input-grid grid-col-2">
                   <div className="tauze-field-group">
                     <label className="tauze-label">
@@ -1849,8 +1962,18 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       min="0"
                       step="0.01"
                       value={formData.valor_total}
+                      readOnly={formData.forma_negociacao !== 'TOTAL'}
                       onChange={(e) => set('valor_total', e.target.value)}
                     />
+                    {formData.forma_negociacao !== 'TOTAL' && (
+                      <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px' }}>
+                        {valorNegociado === null
+                          ? formData.forma_negociacao === 'CABECA'
+                            ? 'Calculado do preço × cabeças: informe os dois.'
+                            : 'Calculado do preço × peso de balança: informe os dois.'
+                          : 'Calculado do preço combinado. Para digitar o valor, escolha "Valor fechado".'}
+                      </p>
+                    )}
                     {divergenciaValor && (
                       <p style={{ fontSize: '11px', color: '#f59e0b', marginTop: '4px' }}>
                         ⚠ Preço/@ × arrobas = R${' '}
@@ -1865,7 +1988,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   </div>
                   <div className="tauze-field-group">
                     <label className="tauze-label">
-                      <DollarSign size={14} /> Preço Negociado por @ (R$)
+                      <DollarSign size={14} /> {PRECO_NEGOCIACAO_LABEL[formData.forma_negociacao]}
                     </label>
                     <input
                       type="number"
@@ -1876,6 +1999,14 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       value={formData.preco_arroba}
                       onChange={(e) => set('preco_arroba', e.target.value)}
                     />
+                    {(formData.forma_negociacao === 'ARROBA' ||
+                      formData.forma_negociacao === 'TOTAL') && (
+                      <ComparativoCepea
+                        preco={Number(formData.preco_arroba)}
+                        base="viva"
+                        verbo="comprou"
+                      />
+                    )}
                   </div>
                   <div className="tauze-field-group">
                     <label className="tauze-label">
@@ -2267,7 +2398,26 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     <select
                       className="tauze-input"
                       value={formData.categoria_predominante}
-                      onChange={(e) => set('categoria_predominante', e.target.value)}
+                      onChange={(e) => {
+                        const cat = e.target.value;
+                        // Sugere a idade típica da categoria enquanto o usuário não digitou a dele.
+                        setFormData((prev) => {
+                          const sugeridaAntes = idadePadraoMeses(prev.categoria_predominante);
+                          const livre =
+                            prev.idade_media_meses === '' ||
+                            prev.idade_media_meses === String(sugeridaAntes ?? '');
+                          const nova = idadePadraoMeses(cat);
+                          return {
+                            ...prev,
+                            categoria_predominante: cat,
+                            idade_media_meses: livre
+                              ? nova === null
+                                ? ''
+                                : String(nova)
+                              : prev.idade_media_meses,
+                          };
+                        });
+                      }}
                     >
                       <option value="">Selecione...</option>
                       <option value="Bezerro">Bezerro (0–12m)</option>
@@ -2279,6 +2429,29 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       <option value="Misto">Misto</option>
                     </select>
                   </div>
+                  {!initialData && (
+                    <div className="tauze-field-group">
+                      <label className="tauze-label" htmlFor="compra-idade-media">
+                        <Calendar size={14} /> Idade média (meses)
+                      </label>
+                      <input
+                        id="compra-idade-media"
+                        type="number"
+                        className="tauze-input"
+                        placeholder="Ex: 18"
+                        min="1"
+                        max="360"
+                        step="1"
+                        value={formData.idade_media_meses}
+                        onChange={(e) => set('idade_media_meses', e.target.value)}
+                      />
+                      <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px' }}>
+                        Vira a data de nascimento estimada de cada animal e define a categoria por
+                        sexo (ex.: fêmea de 18 meses entra como Novilha). Em branco, a idade fica
+                        desconhecida.
+                      </p>
+                    </div>
+                  )}
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <Layers size={14} /> Raça Predominante
@@ -2434,6 +2607,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   <input
                     type="checkbox"
                     checked={formData.exige_quarentena}
+                    // Depois da chegada a quarentena já está correndo (ou já foi dispensada):
+                    // desmarcar aqui deixava os animais presos em QUARENTENA para sempre.
+                    disabled={compraConcluida}
                     onChange={(e) => set('exige_quarentena', e.target.checked)}
                     style={{ accentColor: '#f59e0b', width: '16px', height: '16px' }}
                   />
@@ -2467,8 +2643,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         lineHeight: 1.5,
                       }}
                     >
-                      <strong>⚠️ Os animais serão criados com status QUARENTENA</strong> e ficarão
-                      inacessíveis para movimentação até liberação pelo veterinário.
+                      <strong>Os animais ficam em QUARENTENA</strong> pelo prazo escolhido, contado
+                      da chegada, e não entram em embarque nem em lote nesse período. No fim do prazo
+                      o sistema libera sozinho (ATIVO).
                     </div>
                   </div>
                 )}

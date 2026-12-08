@@ -34,6 +34,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';
 import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
+import { custoPorKg } from '../../utils/zootecnia';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -148,9 +149,13 @@ export const DietForm: React.FC<DietFormProps> = ({
     if (ingredients.length > 0) {
       const totalQty = ingredients.reduce((s, i) => s + (Number(i.quantidade) || 0), 0);
       if (totalQty > 0) {
-        // Custo ponderado real: cada ingrediente contribui proporcionalmente ao seu peso na fórmula
+        // Custo ponderado real: cada ingrediente contribui proporcionalmente ao seu peso na fórmula.
+        // O custo do produto é por unidade de ESTOQUE (R$/t, R$/kg...): converte para R$/kg antes
+        // de ponderar, senão milho comprado em tonelada entra 1000x mais caro na dieta. Unidade
+        // sem conversão para kg (saco, litro) fica com o custo informado, como antes.
         const custoPonderado = ingredients.reduce(
-          (s, i) => s + (i.custo_medio || 0) * (Number(i.quantidade) || 0),
+          (s, i) =>
+            s + (custoPorKg(i.custo_medio, i.unidade) ?? (i.custo_medio || 0)) * (Number(i.quantidade) || 0),
           0
         ) / totalQty;
         // eslint-disable-next-line react-hooks/set-state-in-effect -- custo derivado dos ingredientes (campo editável)

@@ -35,6 +35,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   );
   const wrapperRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Clicar numa opção tira o foco do campo. Sem esta marca, o onBlur (que confirma o texto
+  // digitado nos campos "creatable") rodava 200 ms depois e trocava a opção escolhida pelo
+  // pedaço digitado no filtro (ex.: digitar "decu", clicar em "Brachiaria decumbens" e
+  // gravar "decu").
+  const escolheuOpcaoRef = useRef(false);
 
   const selectedOption =
     options.find((opt) => opt.value === value) ||
@@ -171,18 +176,24 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               setIsOpen(true);
             }}
             onFocus={() => {
+              escolheuOpcaoRef.current = false;
               setIsOpen(true);
               setInputValue('');
             }}
             onBlur={() => {
+              const digitado = inputValue.trim();
               // Give click events on dropdown options time to fire first
               setTimeout(() => {
-                if (creatable && inputValue.trim().length > 0) {
+                if (escolheuOpcaoRef.current) {
+                  // O usuário clicou numa opção (ou em "+ Criar"): a escolha já foi gravada.
+                  escolheuOpcaoRef.current = false;
+                  return;
+                }
+                if (creatable && digitado.length > 0) {
                   const exactMatch = options.find(
-                    (opt) =>
-                      (opt.label || '').toString().toLowerCase() === inputValue.trim().toLowerCase()
+                    (opt) => (opt.label || '').toString().toLowerCase() === digitado.toLowerCase()
                   );
-                  onChange(exactMatch ? exactMatch.value : inputValue.trim());
+                  onChange(exactMatch ? exactMatch.value : digitado);
                 }
               }, 200);
             }}
@@ -239,7 +250,8 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                 <div
                   onClick={(e) => {
                     e.stopPropagation();
-                    onChange(inputValue); // Using the exact typed value
+                    escolheuOpcaoRef.current = true;
+                    onChange(inputValue.trim()); // o texto digitado, sem espaços nas pontas
                     setIsOpen(false);
                     inputRef.current?.blur();
                   }}
@@ -276,6 +288,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
                     key={opt.value}
                     onClick={(e) => {
                       e.stopPropagation();
+                      escolheuOpcaoRef.current = true;
                       onChange(opt.value);
                       setIsOpen(false);
                       inputRef.current?.blur();

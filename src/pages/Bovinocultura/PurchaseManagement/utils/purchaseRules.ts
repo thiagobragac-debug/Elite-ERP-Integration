@@ -63,6 +63,11 @@ export interface ParcelaCompra {
   data_vencimento: string;
   /** true quando a conta não é devida ao vendedor dos animais (ex.: frete da transportadora). */
   semFornecedor?: boolean;
+  /**
+   * Nome de quem recebe (transportadora, corretor). Se existir um parceiro cadastrado com esse
+   * nome, a conta é vinculada a ele; senão o nome fica só na descrição.
+   */
+  parceiroNome?: string;
 }
 
 /**
@@ -89,6 +94,7 @@ export const gerarContaFrete = (
     valor_total: frete,
     data_vencimento: input.data_chegada || input.data_compra,
     semFornecedor: true,
+    ...(transp ? { parceiroNome: transp } : {}),
   };
 };
 
@@ -112,6 +118,7 @@ export const gerarContaComissao = (
     valor_total: valor,
     data_vencimento: input.data_compra,
     semFornecedor: true,
+    ...(nome ? { parceiroNome: nome } : {}),
   };
 };
 
@@ -518,3 +525,126 @@ export const divergenciaPesoGrid = (
  */
 export const edicaoBloqueiaFinanceiro = (vinculos: { animais: number; contas: number }): boolean =>
   vinculos.animais > 0 || vinculos.contas > 0;
+
+// ── Forma de negociação ──────────────────────────────────────────────────────
+
+/** Como o preço foi combinado. TOTAL = valor fechado digitado direto. */
+export type FormaNegociacao = 'ARROBA' | 'KG' | 'CABECA' | 'TOTAL';
+
+export const FORMA_NEGOCIACAO_LABEL: Record<FormaNegociacao, string> = {
+  ARROBA: 'Por @ viva',
+  KG: 'Por kg vivo',
+  CABECA: 'Por cabeça',
+  TOTAL: 'Valor fechado',
+};
+
+export const PRECO_NEGOCIACAO_LABEL: Record<FormaNegociacao, string> = {
+  ARROBA: 'Preço negociado por @ (R$)',
+  KG: 'Preço negociado por kg (R$)',
+  CABECA: 'Preço negociado por cabeça (R$)',
+  TOTAL: 'Preço por @ (R$) — referência',
+};
+
+/**
+ * Valor do lote a partir do preço combinado. Devolve null quando falta o dado da forma escolhida
+ * (peso para @/kg, cabeças para "por cabeça") ou quando a forma é valor fechado.
+ */
+export const valorPelaNegociacao = (
+  forma: FormaNegociacao,
+  preco: unknown,
+  base: { cabecas?: unknown; pesoKg?: unknown }
+): number | null => {
+  const p = num(preco);
+  if (p <= 0 || forma === 'TOTAL') {
+    return null;
+  }
+  if (forma === 'CABECA') {
+    const cab = Math.floor(num(base.cabecas));
+    return cab > 0 ? round2(p * cab) : null;
+  }
+  const kg = num(base.pesoKg);
+  if (kg <= 0) {
+    return null;
+  }
+  return forma === 'KG' ? round2(p * kg) : round2((p * kg) / KG_POR_ARROBA_VIVA);
+};
+
+/** Preço por @ viva equivalente ao valor do lote (o que fica gravado em preco_arroba). */
+export const precoArrobaEquivalente = (valorTotal: unknown, pesoKg: unknown): number | null => {
+  const v = num(valorTotal);
+  const kg = num(pesoKg);
+  return v > 0 && kg > 0 ? round2(v / (kg / KG_POR_ARROBA_VIVA)) : null;
+};
+
+// ── Idade e categoria dos animais comprados ──────────────────────────────────
+
+/**
+ * Idade típica (meses) da categoria predominante: o meio da faixa mostrada no seletor.
+ * "Misto" (ou vazio) não tem idade típica: o comprador informa, ou a idade fica desconhecida.
+ */
+export const IDADE_PADRAO_CATEGORIA: Record<string, number> = {
+  Bezerro: 8,
+  Novilha: 18,
+  Garrote: 18,
+  Boi: 30,
+  Vaca: 48,
+  Touro: 48,
+};
+
+export const idadePadraoMeses = (categoria: string | null | undefined): number | null =>
+  IDADE_PADRAO_CATEGORIA[String(categoria || '')] ?? null;
+
+/** Data de nascimento estimada: data da compra menos a idade em meses (null se não der). */
+export const nascimentoEstimado = (dataCompraISO: string, idadeMeses: unknown): string | null => {
+  const meses = Math.floor(num(idadeMeses));
+  if (!dataCompraISO || meses <= 0 || meses > 360) {
+    return null;
+  }
+  const d = parseLocalDate(dataCompraISO);
+  if (Number.isNaN(d.getTime())) {
+    return null;
+  }
+  const dia = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - meses);
+  // 31/03 menos 1 mês não vira 03/03: fica no último dia do mês de destino.
+  const ultimoDia = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(dia, ultimoDia));
+  return toISODate(d);
+};
+
+/** Categoria "macho" do seletor da compra e a equivalente para fêmea (e vice-versa). */
+const CATEGORIA_FEMEA: Record<string, string> = {
+  Bezerro: 'Bezerra',
+  Garrote: 'Novilha',
+  Boi: 'Novilha',
+  Touro: 'Vaca',
+};
+const CATEGORIA_MACHO: Record<string, string> = {
+  Bezerra: 'Bezerro',
+  Novilha: 'Garrote',
+  Vaca: 'Boi',
+};
+
+/**
+ * Categoria gravada no animal quando a idade NÃO é conhecida: a "predominante" da compra,
+ * trocada pela equivalente do outro sexo (fêmea não fica "Garrote", macho não fica "Novilha").
+ * "Misto" não é categoria de animal: devolve null.
+ */
+export const categoriaDoAnimalComprado = (
+  predominante: string | null | undefined,
+  sexo: string | null | undefined
+): string | null => {
+  const cat = String(predominante || '').trim();
+  if (!cat || cat === 'Misto') {
+    return null;
+  }
+  const s = String(sexo || '').toUpperCase();
+  if (s === 'F') {
+    return CATEGORIA_FEMEA[cat] ?? cat;
+  }
+  if (s === 'M') {
+    return CATEGORIA_MACHO[cat] ?? cat;
+  }
+  return cat;
+};

@@ -23,7 +23,7 @@ import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../../components/Feedback/Skeleton';
 import { PurchaseForm } from './components/PurchaseForm';
-import { ChegadaModal } from './components/ChegadaModal';
+import { ChegadaModal, type DadosChegadaCompra } from './components/ChegadaModal';
 import { PurchaseFilterModal } from './components/PurchaseFilterModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
 import toast from 'react-hot-toast';
@@ -544,6 +544,17 @@ export const PurchaseManagement: React.FC = () => {
         setChegadaItem(item);
         return;
       } else {
+        // Um clique no caminhão mudava o status na hora: agora confirma antes.
+        const ok = await confirm({
+          title: 'Registrar embarque?',
+          description: `A compra #${String(item.id).slice(0, 8).toUpperCase()} (${item.quantidade_cabecas || 0} cab.) passa para Em Trânsito. Quando os animais chegarem, registre a chegada para liberá-los.`,
+          confirmText: 'Registrar embarque',
+          cancelText: 'Voltar',
+          variant: 'primary',
+        });
+        if (!ok) {
+          return;
+        }
         const { error } = await supabase
           .from('lotes_compra')
           .update({ status: novo })
@@ -566,7 +577,7 @@ export const PurchaseManagement: React.FC = () => {
   // Uma única transação: libera os animais da quarentena de trânsito (viram ATIVO, exceto
   // quando a compra exige quarentena sanitária), grava a chegada, a quebra de transporte e
   // a pesagem de chegada (quando o peso foi informado) e conclui a compra.
-  const confirmarChegada = async (dados: { dataChegada: string; pesoChegadaKg: number | null }) => {
+  const confirmarChegada = async (dados: DadosChegadaCompra) => {
     if (!chegadaItem || busyId) {
       return;
     }
@@ -577,6 +588,8 @@ export const PurchaseManagement: React.FC = () => {
         p_lote_id: chegadaItem.id,
         p_data_chegada: dados.dataChegada,
         p_peso_chegada_kg: dados.pesoChegadaKg,
+        p_pasto_id: dados.pastoId,
+        p_mortos: dados.mortos,
       });
       if (error) {
         throw error;
@@ -584,10 +597,13 @@ export const PurchaseManagement: React.FC = () => {
       invalidate();
       queryClient.invalidateQueries({ queryKey: ['report'] });
       const quebra = (data as any)?.quebra_transporte_pct;
+      const mortos = Number((data as any)?.mortos || 0);
       toast.success(
-        quebra != null
-          ? `✅ Chegada registrada — quebra de transporte de ${Number(quebra).toLocaleString('pt-BR')}%.`
-          : '✅ Chegada registrada — compra concluída.'
+        `✅ Chegada registrada${
+          quebra != null
+            ? ` — quebra de transporte de ${Number(quebra).toLocaleString('pt-BR')}%`
+            : ' — compra concluída'
+        }${mortos > 0 ? ` · ${mortos} morte(s) no transporte baixada(s)` : ''}.`
       );
       setChegadaItem(null);
     } catch (err: any) {

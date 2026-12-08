@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { fatorKg } from '../../utils/zootecnia';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -75,18 +76,6 @@ interface SaldoInsumo {
   unidade: string;
   aproximado: boolean; // true = veio de produtos.estoque_atual (total, não por depósito)
 }
-
-/**
- * Fator unidade → kg. Espelha public.fn_fator_kg (migração 20260906120000):
- * o estoque é guardado na unidade do produto, e o trato é lançado em kg.
- */
-const fatorKg = (unidade?: string | null): number | null => {
-  const u = (unidade || '').trim().toUpperCase();
-  if (u === '' || ['KG', 'KGS', 'QUILO', 'QUILOS'].includes(u)) return 1;
-  if (['G', 'GR', 'GRAMA', 'GRAMAS'].includes(u)) return 0.001;
-  if (['T', 'TON', 'TONELADA', 'TONELADAS'].includes(u)) return 1000;
-  return null;
-};
 
 /** Dieta com vigência bloqueante só pode ser usada a partir da data de vigência. */
 const dietaBloqueadaNaData = (d: Dieta, dataTrato: string): boolean =>
@@ -277,7 +266,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ativo').is('deleted_at', null)
         ),
         applyFarmFilter(
-          supabase.from('produtos').select('id, nome, estoque_atual, unidade_medida').eq('tenant_id', activeTenantId).is('deleted_at', null)
+          supabase.from('produtos').select('id, nome, estoque_atual, unidade, unidade_medida').eq('tenant_id', activeTenantId).is('deleted_at', null)
         ),
       ]);
 
@@ -299,7 +288,14 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       setAnimais(animaisData);
       setDietas(dietasRes.data || []);
       setDepositos(depRes.data || []);
-      setProdutos(prodRes.data || []);
+      // O cadastro de produto grava a unidade em `unidade`; `unidade_medida` é a coluna antiga
+      // (vazia na maioria dos itens). Vale a que estiver preenchida, com `unidade` na frente.
+      setProdutos(
+        (prodRes.data || []).map((p: any) => ({
+          ...p,
+          unidade_medida: (p.unidade || '').trim() || p.unidade_medida || '',
+        }))
+      );
     } finally {
       setLoadingLotes(false);
     }

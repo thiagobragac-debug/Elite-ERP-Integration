@@ -84,7 +84,14 @@ interface RomaneioKpiRow {
   animais_qtd: number | string | null;
   valor_estimado: number | string | null;
   tipo_destino?: string | null;
+  /** Preenchidos pelo acerto da venda: quando há acerto, o valor que vale é o líquido. */
+  acerto_data?: string | null;
+  valor_liquido?: number | string | null;
 }
+
+/** Valor do romaneio: o líquido do acerto quando existe, senão a estimativa do embarque. */
+export const valorDoRomaneio = (r: Pick<RomaneioKpiRow, 'valor_estimado' | 'acerto_data' | 'valor_liquido'>) =>
+  r.acerto_data ? num(r.valor_liquido) : num(r.valor_estimado);
 
 /**
  * KPIs da listagem. Romaneio cancelado não conta em nada; "despachados" são os
@@ -99,7 +106,7 @@ export function calcularKpisRomaneios(lista: RomaneioKpiRow[]) {
     totalAnimals: despachados.reduce((s, r) => s + num(r.animais_qtd), 0),
     totalValue: ativos
       .filter((r) => r.tipo_destino !== 'TRANSFERENCIA')
-      .reduce((s, r) => s + num(r.valor_estimado), 0),
+      .reduce((s, r) => s + valorDoRomaneio(r), 0),
     pendentesCount: ativos.filter((r) => r.status === 'Pendente').length,
   };
 }

@@ -78,6 +78,61 @@ describe('SearchableSelect', () => {
     expect(defaultProps.onChange).toHaveBeenCalledWith('New Option');
   });
 
+  describe('campo com digitação livre (creatable) e perda de foco', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('clicar numa opção depois de filtrar grava a opção, não o texto digitado', () => {
+      render(<SearchableSelect {...defaultProps} creatable={true} />);
+      const input = screen.getByPlaceholderText('Selecione...');
+
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: 'App' } });
+      // No navegador o mousedown na opção tira o foco do campo antes do click.
+      fireEvent.blur(input);
+      fireEvent.click(screen.getByText('Apple'));
+      vi.advanceTimersByTime(300);
+
+      expect(defaultProps.onChange).toHaveBeenCalledTimes(1);
+      expect(defaultProps.onChange).toHaveBeenCalledWith('3');
+    });
+
+    it('sair do campo sem clicar em nada confirma o texto digitado', () => {
+      render(<SearchableSelect {...defaultProps} creatable={true} />);
+      const input = screen.getByPlaceholderText('Selecione...');
+
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: '  Capim novo ' } });
+      fireEvent.blur(input);
+      vi.advanceTimersByTime(300);
+
+      expect(defaultProps.onChange).toHaveBeenCalledTimes(1);
+      expect(defaultProps.onChange).toHaveBeenCalledWith('Capim novo');
+    });
+
+    it('depois de escolher uma opção, uma nova digitação volta a ser confirmada ao sair', () => {
+      render(<SearchableSelect {...defaultProps} creatable={true} />);
+      const input = screen.getByPlaceholderText('Selecione...');
+
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: 'App' } });
+      fireEvent.blur(input);
+      fireEvent.click(screen.getByText('Apple'));
+      vi.advanceTimersByTime(300);
+
+      fireEvent.focus(input);
+      fireEvent.change(input, { target: { value: 'Outro' } });
+      fireEvent.blur(input);
+      vi.advanceTimersByTime(300);
+
+      expect(defaultProps.onChange).toHaveBeenLastCalledWith('Outro');
+    });
+  });
+
   it('does not show creatable option if exact match exists', () => {
     render(<SearchableSelect {...defaultProps} creatable={true} />);
     const input = screen.getByPlaceholderText('Selecione...');

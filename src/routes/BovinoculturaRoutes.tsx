@@ -1,6 +1,7 @@
 import React from 'react';
-import { Route, Outlet } from 'react-router-dom';
+import { Route } from 'react-router-dom';
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
+import { BovinoculturaShell } from '../pages/Bovinocultura/components/BovinoculturaShell';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
 
@@ -23,7 +24,7 @@ const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') 
 );
 
 export const bovinoculturaRoutes = (
-  <Route path="bovinocultura" element={<PermissionGuard permission="bovinocultura"><ModuleErrorBoundary moduleName="Bovinocultura"><Outlet /></ModuleErrorBoundary></PermissionGuard>}>
+  <Route path="bovinocultura" element={<PermissionGuard permission="bovinocultura"><ModuleErrorBoundary moduleName="Bovinocultura"><BovinoculturaShell /></ModuleErrorBoundary></PermissionGuard>}>
     <Route path="dashboard" element={<PermissionGuard permission="bovinocultura_dashboard"><React.Suspense fallback={S('Carregando dashboard...', 'card')}><LivestockDashboard /></React.Suspense></PermissionGuard>} />
     <Route path="animal" element={<PermissionGuard permission="bovinocultura_animais"><React.Suspense fallback={S('Carregando animais...')}><AnimalManagement /></React.Suspense></PermissionGuard>} />
     <Route path="compras" element={<PermissionGuard permission="bovinocultura_animais"><React.Suspense fallback={S('Carregando compras...')}><PurchaseManagement /></React.Suspense></PermissionGuard>} />

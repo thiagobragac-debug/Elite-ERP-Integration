@@ -13,6 +13,10 @@ const LIMITES = {
   idadeBoiGordo: { min: 6, max: 120, nome: 'Idade do boi gordo' },
   pesoVaca: { min: 200, max: 1200, nome: 'Peso da vaca' },
   idadeVaca: { min: 6, max: 120, nome: 'Idade da vaca' },
+  // Aptidão para cobertura: as mesmas faixas de fn_matrizes_inaptas_cobertura (servidor).
+  diasMinimosPosParto: { min: 0, max: 120, nome: 'Dias mínimos pós-parto' },
+  idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
+  pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -31,6 +35,9 @@ export const BovinoculturaSettingsTab: React.FC<{
     idadeBoiGordo: 36,
     pesoVaca: 450,
     idadeVaca: 36,
+    diasMinimosPosParto: 30,
+    idadeMinimaCoberturaMeses: 12,
+    pesoMinimoCoberturaKg: 0,
   });
 
   const fetchSettings = async () => {
@@ -63,6 +70,9 @@ export const BovinoculturaSettingsTab: React.FC<{
           idadeBoiGordo: configBovinocultura.idadeBoiGordo ?? 36,
           pesoVaca: configBovinocultura.pesoVaca ?? 450,
           idadeVaca: configBovinocultura.idadeVaca ?? 36,
+          diasMinimosPosParto: configBovinocultura.diasMinimosPosParto ?? 30,
+          idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
+          pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
         });
       }
     } catch (error) {
@@ -325,6 +335,96 @@ export const BovinoculturaSettingsTab: React.FC<{
           >
             Fêmea que já pariu, ou acima do peso ou da idade informados, é classificada
             automaticamente como "Vaca".
+          </span>
+        </div>
+
+        <div
+          style={{
+            gridColumn: '1 / -1',
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
+            Aptidão para cobertura (IATF e monta)
+          </h3>
+          <div
+            className="form-grid-2"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: '16px',
+            }}
+          >
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-pos-parto">
+                Dias mínimos pós-parto
+              </label>
+              <input
+                id="cfg-pos-parto"
+                type="number"
+                min={0}
+                max={120}
+                className="tauze-input"
+                value={formData.diasMinimosPosParto}
+                onChange={(e) =>
+                  setFormData({ ...formData, diasMinimosPosParto: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-idade-cobertura">
+                Idade mínima da novilha (meses)
+              </label>
+              <input
+                id="cfg-idade-cobertura"
+                type="number"
+                min={0}
+                max={48}
+                className="tauze-input"
+                value={formData.idadeMinimaCoberturaMeses}
+                onChange={(e) =>
+                  setFormData({ ...formData, idadeMinimaCoberturaMeses: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-peso-cobertura">
+                Peso mínimo (kg)
+              </label>
+              <input
+                id="cfg-peso-cobertura"
+                type="number"
+                min={0}
+                max={700}
+                className="tauze-input"
+                value={formData.pesoMinimoCoberturaKg}
+                onChange={(e) =>
+                  setFormData({ ...formData, pesoMinimoCoberturaKg: Number(e.target.value) })
+                }
+              />
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              marginTop: '8px',
+              display: 'block',
+            }}
+          >
+            Fêmea prenha nunca entra em protocolo nem recebe nova cobertura. Além disso, o sistema
+            recusa a recém-parida e a novilha abaixo destes mínimos. Use 0 para desligar uma regra
+            (o peso mínimo vem desligado: em geral 60 a 65% do peso adulto da raça).
           </span>
         </div>
       </div>

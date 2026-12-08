@@ -49,7 +49,7 @@ import {
   arrobasCarcaca,
   computeGmd,
   getCarcassYield,
-  getSlaughterTarget,
+  metaAbateKg,
   parseLocalDate,
 } from '../../utils/zootecnia';
 
@@ -679,12 +679,9 @@ export const AnimalDetail: React.FC = () => {
 
   const realGmd = calculateRealGMD();
 
-  // Meta de abate: a da fazenda do animal (cadastro da fazenda); sem ela, a da raça/sexo.
-  const fazendaDoAnimal = farms.find((f) => f.id === animal.fazenda_id);
-  const targetWeight =
-    Number(fazendaDoAnimal?.pesoAbateKg) > 0
-      ? Number(fazendaDoAnimal?.pesoAbateKg)
-      : getSlaughterTarget(animal.raca, animal.sexo);
+  // Meta de abate: a mesma da lista e da pesagem (Configurações > Bovinocultura, ajustada por sexo
+  // e raça). O peso_abate_kg da fazenda vinha 450 por padrão do banco e anulava essa regra.
+  const targetWeight = metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo);
   const metaArrobas = arrobasCarcaca(
     targetWeight,
     parametrosPecuaria.rendimentoCarcacaPct || getCarcassYield(animal.raca)
@@ -1059,18 +1056,40 @@ export const AnimalDetail: React.FC = () => {
             <div className="status-pill active" style={{ flexShrink: 0 }}>
               {animal.status}
             </div>
-            <div
-              className="status-pill"
-              style={{
-                flexShrink: 0,
-                background: carenciaStatus.bg,
-                color: carenciaStatus.color,
-                border: `1px solid ${carenciaStatus.color}40`,
-                fontWeight: 700,
-              }}
-            >
-              {carenciaStatus.text}
-            </div>
+            {['MORTO', 'VENDIDO', 'ABATIDO', 'DESCARTADO', 'EXTRAVIADO', 'TRANSFERIDO'].includes(
+              String(animal.status || '').toUpperCase()
+            ) ? (
+              // Animal que saiu do rebanho: "Pronto p/ abate" não faz sentido; mostra a saída.
+              <div
+                className="status-pill"
+                style={{
+                  flexShrink: 0,
+                  background: 'rgba(100, 116, 139, 0.12)',
+                  color: '#475569',
+                  border: '1px solid #47556940',
+                  fontWeight: 700,
+                }}
+              >
+                {animal.baixa_data
+                  ? `Saiu em ${new Date(`${animal.baixa_data}T00:00:00`).toLocaleDateString('pt-BR')}`
+                  : 'Fora do rebanho'}
+                {animal.baixa_tipo ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase()}` : ''}
+                {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
+              </div>
+            ) : (
+              <div
+                className="status-pill"
+                style={{
+                  flexShrink: 0,
+                  background: carenciaStatus.bg,
+                  color: carenciaStatus.color,
+                  border: `1px solid ${carenciaStatus.color}40`,
+                  fontWeight: 700,
+                }}
+              >
+                {carenciaStatus.text}
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: '12px', flexShrink: 0 }}>
@@ -1573,7 +1592,7 @@ export const AnimalDetail: React.FC = () => {
                     marginBottom: '4px',
                   }}
                 >
-                  Resultado (Lucro)
+                  {animal.valor_venda ? 'Resultado (Lucro)' : 'Custo acumulado'}
                 </label>
                 {(() => {
                   const custoNutricao = (financialData?.costs || []).reduce(
@@ -1599,12 +1618,15 @@ export const AnimalDetail: React.FC = () => {
                     custoReproducao +
                     custoDiversos;
                   const receita = animal.valor_venda || 0;
-                  const lucro = receita - custoTotal;
-                  const isLucro = lucro >= 0;
+                  // Animal ainda sem venda: não há resultado a apurar. Mostrar -custo em vermelho
+                  // parecia prejuízo; aqui é só o custo acumulado até agora (em neutro).
+                  const semVenda = !receita;
+                  const lucro = semVenda ? custoTotal : receita - custoTotal;
+                  const isLucro = semVenda || lucro >= 0;
                   return (
                     <span
                       style={{
-                        color: isLucro ? '#10b981' : '#ef4444',
+                        color: semVenda ? '#cbd5e1' : isLucro ? '#10b981' : '#ef4444',
                         fontSize: '18px',
                         fontWeight: 900,
                         textShadow: isLucro
@@ -1612,7 +1634,7 @@ export const AnimalDetail: React.FC = () => {
                           : '0 2px 10px rgba(239,68,68,0.3)',
                       }}
                     >
-                      {isLucro ? '+' : ''}
+                      {isLucro && !semVenda ? '+' : ''}
                       <AnimatedNumber value={lucro} isCurrency={true} />
                     </span>
                   );

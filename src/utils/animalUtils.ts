@@ -202,7 +202,8 @@ export function totalParaPaginacao(
  * @param dias - intervalo em dias entre as pesagens
  */
 export function calculateGMD(pesoInicial: number, pesoAtual: number, dias: number): number {
-  if (dias <= 0 || pesoAtual <= pesoInicial) return 0;
+  if (dias <= 0) return 0;
+  // Perda de peso aparece como GMD NEGATIVO (rebanho emagrecendo na seca não pode virar "0" nem sumir).
   return Number(((pesoAtual - pesoInicial) / dias).toFixed(3));
 }
 

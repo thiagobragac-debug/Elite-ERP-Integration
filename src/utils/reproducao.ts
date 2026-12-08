@@ -246,3 +246,80 @@ export function analisarCiclo(
 
   return { porEvento, ativas, vazias, intervaloEntrePartos, alertas };
 }
+
+// ── Taxa de prenhez sobre as matrizes EXPOSTAS ───────────────────────────────
+
+export interface EventoCobertura {
+  animal_id?: string | null;
+  tipo_evento?: string | null;
+  resultado?: string | null;
+  data_evento?: string | null;
+  status?: string | null;
+}
+
+export interface TaxaPrenhezExpostas {
+  expostas: number;
+  prenhas: number;
+  /** Percentual (0–100) ou null quando não há matriz exposta. */
+  taxaPct: number | null;
+}
+
+/** Dias mínimos entre a cobertura e o toque para a matriz já poder ser avaliada. */
+export const DIAS_MINIMOS_PARA_DIAGNOSTICO = 30;
+/** Janela de exposição considerada (dias para trás a partir de hoje). */
+export const JANELA_EXPOSICAO_DIAS = 365;
+
+/**
+ * Taxa de prenhez = matrizes prenhas ÷ matrizes expostas (cobertas por IATF ou monta, na janela).
+ * Antes o denominador eram só as matrizes já diagnosticadas: vaca coberta e ainda sem toque (ou
+ * com toque vazio esquecido) saía da conta e a taxa aparecia inflada.
+ *
+ * Exposta: tem IATF/Monta concluída entre (hoje − 365 d) e (hoje − 30 d) — antes disso ainda é
+ * cedo para tocar. Prenha: tem toque "Prenha" em data igual ou posterior à última cobertura da
+ * janela. Cada matriz conta uma vez.
+ */
+export function taxaPrenhezSobreExpostas(
+  eventos: EventoCobertura[],
+  hoje: Date,
+  janelaDias = JANELA_EXPOSICAO_DIAS,
+  diasMinimos = DIAS_MINIMOS_PARA_DIAGNOSTICO
+): TaxaPrenhezExpostas {
+  const limiteRecente = new Date(hoje.getTime());
+  limiteRecente.setDate(limiteRecente.getDate() - diasMinimos);
+  const limiteAntigo = new Date(hoje.getTime());
+  limiteAntigo.setDate(limiteAntigo.getDate() - janelaDias);
+
+  const ultimaCobertura = new Map<string, Date>();
+  for (const e of eventos) {
+    if (!e.animal_id || (e.tipo_evento !== 'IATF' && e.tipo_evento !== 'Monta')) {
+      continue;
+    }
+    if (e.status && e.status !== 'completed') {
+      continue;
+    }
+    const d = parseLocalDate(e.data_evento);
+    if (!d || d > limiteRecente || d < limiteAntigo) {
+      continue;
+    }
+    const atual = ultimaCobertura.get(e.animal_id);
+    if (!atual || d > atual) {
+      ultimaCobertura.set(e.animal_id, d);
+    }
+  }
+
+  let prenhas = 0;
+  for (const [animalId, cobertura] of ultimaCobertura) {
+    const positivo = eventos.some((e) => {
+      if (e.animal_id !== animalId || e.tipo_evento !== 'Palpação' || e.resultado !== 'Prenha') {
+        return false;
+      }
+      const d = parseLocalDate(e.data_evento);
+      return !!d && d >= cobertura;
+    });
+    if (positivo) {
+      prenhas += 1;
+    }
+  }
+  const expostas = ultimaCobertura.size;
+  return { expostas, prenhas, taxaPct: expostas > 0 ? (prenhas / expostas) * 100 : null };
+}

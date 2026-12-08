@@ -20,6 +20,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { SearchableSelect } from '../Forms/SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -36,8 +37,8 @@ import {
   classifyVariation,
   computeGmd,
   getCarcassYield,
-  getSlaughterTarget,
-  getWeightLimits,
+  metaAbateKg,
+  limitesDePesagem,
   isGmdImplausivel,
   parseLocalDate,
   parsePeso,
@@ -98,6 +99,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const { confirm } = useConfirm();
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
+  const { pesoBoiGordo } = useParametrosPecuaria();
   const { state: scaleState } = useScale();
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLoteId, setSelectedLoteId] = useState<string>('');
@@ -147,7 +149,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         : date && row.entrada && date < row.entrada
           ? `Anterior à entrada (${fmtDia(row.entrada)})`
           : null;
-    const limits = getWeightLimits(row.categoria);
+    const limits = limitesDePesagem(row.categoria, row.lastWeight);
     const lastDay = row.lastDate ? String(row.lastDate).split('T')[0] : null;
     const isTimeTravel = !!lastDay && !!date && date < lastDay;
     const hasLast = row.lastWeight > 0;
@@ -155,8 +157,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     const gmdVal =
       hasLast && !isTimeTravel ? computeGmd(w, date, row.lastWeight, row.lastDate) : null;
     const variation = hasLast ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
-    // Meta: a configurada na fazenda tem prioridade; senão, por raça e sexo do animal
-    const target = activeFarm?.pesoAbateKg || getSlaughterTarget(row.raca, row.sexo);
+    // Meta de abate: a mesma da lista e do dossiê (Configurações, ajustada por sexo e raça)
+    const target = metaAbateKg(row.raca, row.sexo, pesoBoiGordo);
     const days = projectDaysToTarget(w, target, gmdVal);
 
     return {
@@ -707,7 +709,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const lista = foraDaFaixa
         .slice(0, 5)
         .map((r) => {
-          const l = getWeightLimits(r.categoria);
+          const l = limitesDePesagem(r.categoria, r.lastWeight);
           return `#${r.brinco} (${r.newWeight} kg; esperado ${l.min}–${l.max})`;
         })
         .join(', ');
@@ -1973,8 +1975,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               role="alert"
                               style={{ fontSize: '10px', fontWeight: 800, color: '#ef4444' }}
                             >
-                              Use entre {getWeightLimits(row.categoria).min} e{' '}
-                              {getWeightLimits(row.categoria).max} kg
+                              Use entre {limitesDePesagem(row.categoria, row.lastWeight).min} e{' '}
+                              {limitesDePesagem(row.categoria, row.lastWeight).max} kg
                             </div>
                           )}
                         </div>
@@ -2080,7 +2082,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           </span>
                         ) : row.outOfRange ? (
                           <span
-                            title={`Faixa esperada para ${row.categoria || 'a categoria'}: ${getWeightLimits(row.categoria).min}–${getWeightLimits(row.categoria).max} kg`}
+                            title={`Faixa esperada para ${row.categoria || 'a categoria'}: ${limitesDePesagem(row.categoria, row.lastWeight).min}–${limitesDePesagem(row.categoria, row.lastWeight).max} kg`}
                             style={{
                               fontSize: '11px',
                               fontWeight: 700,
