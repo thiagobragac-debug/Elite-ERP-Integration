@@ -974,7 +974,7 @@ export const HealthManagement: React.FC = () => {
               title="Nenhum registro sanitário"
               description="Nenhum manejo ou protocolo foi lançado para esta unidade. Inicie o controle sanitário registrando a primeira vacinação ou tratamento."
               actionLabel="Novo Registro"
-              onAction={handleOpenCreate}
+              onAction={can('bovinocultura_sanidade', 'write') ? handleOpenCreate : undefined}
               icon={HeartPulse}
             />
           }

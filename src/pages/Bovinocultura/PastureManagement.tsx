@@ -1062,7 +1062,7 @@ const PastureManagement: React.FC = () => {
                   title="Nenhum pasto cadastrado"
                   description="Não há áreas de pastagem registradas. Comece cadastrando seus piquetes para monitorar a lotação."
                   actionLabel="Novo Pasto"
-                  onAction={handleOpenCreate}
+                  onAction={can('bovinocultura_pastos', 'write') ? handleOpenCreate : undefined}
                   icon={Trees}
                 />
               ) : (

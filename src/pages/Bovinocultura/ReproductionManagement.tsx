@@ -994,7 +994,7 @@ export const ReproductionManagement: React.FC = () => {
                   title="Nenhum evento reprodutivo"
                   description="Não há registros reprodutivos para esta unidade. Inicie o controle registrando a primeira inseminação ou diagnóstico."
                   actionLabel="Novo Evento"
-                  onAction={handleOpenCreate}
+                  onAction={can('bovinocultura_reproducao', 'write') ? handleOpenCreate : undefined}
                   icon={Heart}
                 />
               )
