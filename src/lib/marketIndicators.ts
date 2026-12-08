@@ -201,3 +201,40 @@ export function resumoRelacao(serie: PontoRelacao[]): ResumoRelacao | null {
     pontos: serie.length,
   };
 }
+
+/**
+ * Converte o preço da @ VIVA (30 kg de peso vivo) para o equivalente em @ de CARCAÇA (15 kg), que é
+ * a unidade do indicador CEPEA: R$/@ viva ÷ 30 kg × 15 kg de carcaça ÷ rendimento.
+ */
+export const arrobaVivaParaCarcaca = (precoArrobaViva: number, rendimentoPct: number): number =>
+  rendimentoPct > 0 ? (precoArrobaViva * 0.5) / (rendimentoPct / 100) : NaN;
+
+export interface ComparacaoCepea {
+  /** preço negociado já na unidade do indicador (R$/@ de carcaça) */
+  precoCarcaca: number;
+  /** diferença para o indicador, R$/@ (positivo = pagou/vendeu acima da CEPEA) */
+  diferenca: number;
+  /** diferença em % sobre o indicador */
+  diferencaPct: number;
+}
+
+/** Compara um preço negociado com o indicador CEPEA do boi gordo. */
+export function compararComCepea(
+  preco: number,
+  base: 'carcaca' | 'viva',
+  cepea: number,
+  rendimentoPct = 52
+): ComparacaoCepea | null {
+  if (!(preco > 0) || !(cepea > 0)) {
+    return null;
+  }
+  const precoCarcaca = base === 'viva' ? arrobaVivaParaCarcaca(preco, rendimentoPct) : preco;
+  if (!Number.isFinite(precoCarcaca)) {
+    return null;
+  }
+  return {
+    precoCarcaca,
+    diferenca: precoCarcaca - cepea,
+    diferencaPct: (precoCarcaca / cepea - 1) * 100,
+  };
+}

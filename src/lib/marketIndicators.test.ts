@@ -100,3 +100,28 @@ describe('relação de troca', () => {
     expect(resumoRelacao([])).toBeNull();
   });
 });
+
+import { arrobaVivaParaCarcaca, compararComCepea } from './marketIndicators';
+
+describe('comparação com a CEPEA', () => {
+  it('@ viva vira @ de carcaça pelo rendimento', () => {
+    // R$ 200/@ viva, rendimento 50% -> R$ 200/kg-vivo... 200/30*15/0,5 = 200
+    expect(arrobaVivaParaCarcaca(200, 50)).toBeCloseTo(200, 6);
+    // rendimento 52%: 200 × 0,5 ÷ 0,52 = 192,31
+    expect(arrobaVivaParaCarcaca(200, 52)).toBeCloseTo(192.3077, 3);
+  });
+  it('preço em carcaça compara direto', () => {
+    const r = compararComCepea(390, 'carcaca', 397.5)!;
+    expect(r.diferenca).toBeCloseTo(-7.5, 6);
+    expect(r.diferencaPct).toBeCloseTo(-1.8868, 3);
+  });
+  it('preço em @ viva é convertido antes de comparar', () => {
+    const r = compararComCepea(200, 'viva', 192.3077, 52)!;
+    expect(r.diferencaPct).toBeCloseTo(0, 3);
+  });
+  it('entradas inválidas -> null', () => {
+    expect(compararComCepea(0, 'carcaca', 397.5)).toBeNull();
+    expect(compararComCepea(390, 'carcaca', 0)).toBeNull();
+    expect(compararComCepea(200, 'viva', 397.5, 0)).toBeNull();
+  });
+});
