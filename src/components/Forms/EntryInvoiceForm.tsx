@@ -1,6 +1,7 @@
 import { showValidationAlert } from '../../utils/validationAlert';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
+import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 import ReactDOM from 'react-dom';
 import toast from 'react-hot-toast';
 import {
@@ -64,6 +65,20 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [funruralAtivo, setFunruralAtivo] = useState(true);
   const [funruralAliquota, setFunruralAliquota] = useState('1.5');
+  // Configuração fiscal da empresa (Administração > Configuração fiscal) define a sugestão de retenção.
+  const { config: cfgFiscal, informada: cfgFiscalInformada } = useConfigFiscal();
+  useEffect(() => {
+    if (!cfgFiscalInformada || !cfgFiscal) {
+      return;
+    }
+    queueMicrotask(() => {
+      setFunruralAtivo(cfgFiscal.funrural_retem_compra);
+      if (cfgFiscal.funrural_aliquota_compra != null) {
+        setFunruralAliquota(String(cfgFiscal.funrural_aliquota_compra));
+      }
+    });
+  }, [cfgFiscalInformada, cfgFiscal?.funrural_retem_compra, cfgFiscal?.funrural_aliquota_compra]);
+  const [adiantFornecedor, setAdiantFornecedor] = useState(0);
   const [items, setItems] = useState<InsumoItem[]>(initialData?.itens || []);
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -201,6 +216,35 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   // o fornecedor recebe o valor da nota menos a retenção (o custo do estoque segue o bruto).
   const fornecedorSel = suppliers.find((s) => String(s.id) === String(formData.supplier_id));
   const isProdutorPF = !!fornecedorSel?.produtor_rural && fornecedorSel?.tipo_pessoa === 'PF';
+  const fornecedorSelId = fornecedorSel?.id;
+  // Adiantamento pago a este fornecedor e ainda não compensado (aviso; compensa-se em Financeiro).
+  useEffect(() => {
+    if (!activeTenantId || !fornecedorSelId) {
+      queueMicrotask(() => setAdiantFornecedor(0));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('adiantamentos')
+      .select('valor, valor_utilizado')
+      .eq('tenant_id', activeTenantId)
+      .eq('tipo', 'FORNECEDOR')
+      .eq('status', 'ABERTO')
+      .eq('parceiro_id', fornecedorSelId)
+      .then(({ data }) => {
+        if (ativo) {
+          setAdiantFornecedor(
+            (data || []).reduce(
+              (t, a) => t + Number(a.valor || 0) - Number(a.valor_utilizado || 0),
+              0
+            )
+          );
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [activeTenantId, fornecedorSelId]);
   const funruralPct = Math.min(Math.max(parseFloat(funruralAliquota) || 0, 0), 5);
   const funruralValor =
     funruralAtivo && isProdutorPF && !isServiceInvoice
@@ -1493,6 +1537,27 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   />
                 </div>
               </div>
+              {adiantFornecedor > 0 && (
+                <div
+                  style={{
+                    margin: '12px 0 0',
+                    padding: '10px 14px',
+                    borderRadius: 10,
+                    border: '1px dashed hsl(var(--brand)/0.4)',
+                    fontSize: 13,
+                  }}
+                >
+                  Há{' '}
+                  <strong>
+                    {adiantFornecedor.toLocaleString('pt-BR', {
+                      style: 'currency',
+                      currency: 'BRL',
+                    })}
+                  </strong>{' '}
+                  de adiantamento pago a este fornecedor. Depois de lançar a nota, compense o valor
+                  contra o título em Financeiro &gt; Adiantamentos. A nota segue pelo valor cheio.
+                </div>
+              )}
               {isProdutorPF && !isServiceInvoice && (
                 <div
                   style={{
