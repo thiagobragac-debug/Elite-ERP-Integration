@@ -114,7 +114,10 @@ export const MaintenanceManagement: React.FC = () => {
         responsavel: data.responsavel,
         status: data.status,
         valor_medidor: data.meter_value,
-        custo: (parseFloat(data.custo_pecas) || 0) + (parseFloat(data.custo_mao_obra) || 0),
+        // o custo total é somado pelo servidor: peças do estoque + de fora + mão de obra
+        custo_pecas_externas: parseFloat(data.custo_pecas) || 0,
+        custo_mao_obra: parseFloat(data.custo_mao_obra) || 0,
+        itens: data.itens || [],
       },
       {
         onSuccess: () => {
@@ -128,7 +131,7 @@ export const MaintenanceManagement: React.FC = () => {
     const ok = await confirm({
       title: 'Excluir ordem de serviço',
       description:
-        'A ordem sai do histórico e do custo de manutenção da máquina. Para encerrar sem apagar, use o status Cancelada.',
+        'A ordem sai do histórico e do custo de manutenção da máquina, e as peças lançadas voltam ao estoque. Para encerrar sem apagar, use o status Cancelada.',
       confirmText: 'Excluir',
       cancelText: 'Voltar',
       variant: 'danger',
@@ -146,6 +149,9 @@ export const MaintenanceManagement: React.FC = () => {
       Tipo: rotuloTipoOS(item.tipo),
       Descricao: item.descricao,
       Responsavel: item.responsavel,
+      Pecas_Estoque: item.custo_pecas_estoque || 0,
+      Pecas_Servicos_Fora: item.custo_pecas_externas || 0,
+      Mao_de_Obra: item.custo_mao_obra || 0,
       Custo_Total: item.custo || 0,
       Status: rotuloStatusOS(item.status),
       Conclusao: item.data_fim ? formatDateBR(item.data_fim) : '',
@@ -163,7 +169,8 @@ export const MaintenanceManagement: React.FC = () => {
     saveOrder(
       {
         id: data.orderId,
-        custo: data.finalCost,
+        custo_pecas_externas: data.custoPecasExternas,
+        custo_mao_obra: data.custoMaoObra,
         // meio-dia local: a data escolhida não escorrega para o dia anterior ao virar timestamp
         data_fim: `${data.closingDate}T12:00:00`,
         responsavel: data.responsavel,
@@ -396,8 +403,11 @@ export const MaintenanceManagement: React.FC = () => {
         actionId={formActionId}
         initialData={
           selectedOrder
-            ? // a OS guarda só o custo total; na edição ele volta inteiro em "peças/serviços"
-              { ...selectedOrder, custo_pecas: selectedOrder.custo ?? 0, custo_mao_obra: 0 }
+            ? {
+                ...selectedOrder,
+                custo_pecas: selectedOrder.custo_pecas_externas ?? selectedOrder.custo ?? 0,
+                custo_mao_obra: selectedOrder.custo_mao_obra ?? 0,
+              }
             : undefined
         }
         onSubmit={handleFormSubmit}

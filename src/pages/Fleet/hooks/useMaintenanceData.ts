@@ -3,6 +3,7 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useServerPagination } from '../../../hooks/useServerPagination';
 import toast from 'react-hot-toast';
+import { traduzErroEstoque } from '../../../lib/estoqueErros';
 import {
   STATUS_OS_ATIVOS,
   STATUS_OS_ENCERRADOS,
@@ -13,13 +14,8 @@ import {
 
 export type MaintenanceStatus = StatusOS;
 
-/** Mensagem do servidor sem o prefixo técnico; as regras da OS já vêm em português. */
-const mensagemErro = (err: any) => String(err?.message || 'erro desconhecido');
-
-/** A coluna valor_medidor chega com a migration 20261211120000; sem ela, grava o resto. */
-const semColunaMedidor = (err: any) =>
-  !!err && /valor_medidor/.test(`${err.message || ''} ${err.details || ''}`) &&
-  (err.code === 'PGRST204' || err.code === '42703');
+/** As regras da OS já vêm em português; as do estoque (saldo, lote vencido) são traduzidas. */
+const mensagemErro = (err: any) => traduzErroEstoque(String(err?.message || 'erro desconhecido'));
 
 export const useMaintenanceData = (filterValues: any, activeTab: string, searchTerm: string) => {
   const { activeFarmId, activeTenantId, isGlobalMode, applyFarmFilter, insertPayload } =
@@ -113,6 +109,9 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
     // o servidor muda a situação e o medidor da máquina conforme a OS
     queryClient.invalidateQueries({ queryKey: ['machines'] });
+    // peças da OS entram e saem do estoque
+    queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+    queryClient.invalidateQueries({ queryKey: ['movements'] });
   };
 
   const saveMutation = useMutation({
@@ -136,8 +135,12 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       if (data.status !== undefined) {
         campos.status = statusOS(data.status);
       }
-      if (data.custo !== undefined) {
-        campos.custo = Number(data.custo) || 0;
+      // o total ("custo") é somado pelo servidor a partir das parcelas
+      if (data.custo_pecas_externas !== undefined) {
+        campos.custo_pecas_externas = Number(data.custo_pecas_externas) || 0;
+      }
+      if (data.custo_mao_obra !== undefined) {
+        campos.custo_mao_obra = Number(data.custo_mao_obra) || 0;
       }
       if (data.data_fim !== undefined) {
         campos.data_fim = data.data_fim || null;
@@ -147,22 +150,32 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
         campos.valor_medidor = leitura !== null && Number.isFinite(leitura) ? leitura : null;
       }
 
-      const grava = async (c: Record<string, unknown>) => {
-        if (data.id) {
-          return supabase
-            .from('manutencao_frota')
-            .update(c)
-            .eq('id', data.id)
-            .eq('tenant_id', activeTenantId);
+      // Formulário da OS (nova, ou edição com a lista de peças): OS e peças são gravadas numa
+      // operação só no servidor — se faltar saldo de uma peça, nada é gravado.
+      if (!data.id || data.itens !== undefined) {
+        const { data: res, error } = await supabase.rpc('salvar_manutencao_frota', {
+          payload: {
+            ...campos,
+            ...(data.id ? { id: data.id } : { fazenda_id: insertPayload.fazenda_id }),
+            tenant_id: activeTenantId,
+            ...(data.itens !== undefined ? { itens: data.itens } : {}),
+          },
+        });
+        if (error) {
+          throw error;
         }
-        return supabase.from('manutencao_frota').insert([{ ...c, ...insertPayload }]);
-      };
-
-      let { error } = await grava(campos);
-      if (semColunaMedidor(error)) {
-        const { valor_medidor: _semMedidor, ...resto } = campos;
-        ({ error } = await grava(resto));
+        if (res && res.success === false) {
+          throw new Error(res.error || 'Erro ao salvar a ordem de serviço');
+        }
+        return;
       }
+
+      // Fechamento da OS: atualização parcial (as peças não são tocadas).
+      const { error } = await supabase
+        .from('manutencao_frota')
+        .update(campos)
+        .eq('id', data.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }

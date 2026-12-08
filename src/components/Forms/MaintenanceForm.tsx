@@ -24,6 +24,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { SearchableSelect } from './SearchableSelect';
 import toast from 'react-hot-toast';
+import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 import {
   STATUS_OS,
   TIPOS_OS,
@@ -75,10 +76,15 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     isEditMode: !!initialData,
   });
 
-  const [items, setItems] = useState<any[]>([]);
+  // Peças do almoxarifado aplicadas na OS. As já gravadas guardam aqui o que foi lançado
+  // (produto, depósito, quantidade, custo real): se a linha não mudou, ela é só mantida; se
+  // mudou, o servidor devolve a antiga ao estoque e baixa a nova.
+  const [items, setItems] = useState<ConsumptionItem[]>([]);
+  const [pecasGravadas, setPecasGravadas] = useState<
+    Record<string, { produto_id: string; deposito_id: string; quantidade: number; custo_total: number }>
+  >({});
 
   const [machines, setMachines] = useState<any[]>([]);
-  const [inventory, setInventory] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
   const [activeEtapa, setActiveEtapa] = useState('contexto');
@@ -87,8 +93,59 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     if (!actionId) {
       return;
     }
-    queueMicrotask(() => setActiveEtapa('contexto'));
+    queueMicrotask(() => {
+      setActiveEtapa('contexto');
+      // cada abertura começa sem peças; na edição elas são carregadas logo abaixo
+      setItems([]);
+      setPecasGravadas({});
+    });
   }, [actionId]);
+
+  // Edição: carrega as peças já lançadas na OS.
+  useEffect(() => {
+    if (!isOpen || !initialData?.id) {
+      return;
+    }
+    let ativo = true;
+    (async () => {
+      const { data, error } = await supabase
+        .from('manutencao_frota_itens')
+        .select('id, produto_id, deposito_id, quantidade, custo_unitario, custo_total, produtos(nome, unidade)')
+        .eq('manutencao_id', initialData.id)
+        .order('created_at');
+      if (!ativo) {
+        return;
+      }
+      if (error) {
+        toast.error(`Não foi possível carregar as peças desta OS: ${error.message}`);
+        return;
+      }
+      const gravadas: typeof pecasGravadas = {};
+      const linhas: ConsumptionItem[] = (data || []).map((i: any) => {
+        gravadas[i.id] = {
+          produto_id: i.produto_id,
+          deposito_id: i.deposito_id,
+          quantidade: Number(i.quantidade),
+          custo_total: Number(i.custo_total || 0),
+        };
+        return {
+          id: i.id,
+          produto_id: i.produto_id,
+          nome: i.produtos?.nome || '',
+          quantidade: Number(i.quantidade),
+          unidade: i.produtos?.unidade || '',
+          custo_medio: Number(i.custo_unitario || 0),
+          deposito_id: i.deposito_id,
+        };
+      });
+      setPecasGravadas(gravadas);
+      setItems(linhas);
+    })();
+    return () => {
+      ativo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialData?.id, actionId]);
 
   useEffect(() => {
     if (!isOpen || !initialData) {
@@ -106,9 +163,6 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
         status: statusOS(initialData.status),
         meter_value: initialData.valor_medidor?.toString() || '',
       });
-      if (initialData.materiais) {
-        setItems(initialData.materiais);
-      }
     });
   }, [initialData, isOpen, actionId]);
 
@@ -135,14 +189,41 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     [formData.maquina_id, machines]
   );
 
-  // Totalizer Engine
-  const totalCost = useMemo(() => {
-    let total = 0;
-    total += parseFloat(formData.custo_pecas || '0');
-    total += parseFloat(formData.custo_mao_obra || '0');
+  // Linha já gravada e sem alteração: mantém (e vale o custo real da saída).
+  const pecaInalterada = (i: ConsumptionItem) => {
+    const g = pecasGravadas[i.id];
+    return (
+      !!g &&
+      g.produto_id === i.produto_id &&
+      g.deposito_id === i.deposito_id &&
+      g.quantidade === Number(i.quantidade)
+    );
+  };
 
-    return total;
-  }, [formData.custo_pecas, formData.custo_mao_obra]);
+  // Peças do estoque: custo real das já lançadas + estimativa (custo médio) das novas.
+  const custoPecasEstoque = useMemo(
+    () =>
+      items
+        .filter((i) => i.produto_id)
+        .reduce(
+          (acc, i) =>
+            acc +
+            (pecaInalterada(i)
+              ? pecasGravadas[i.id].custo_total
+              : (Number(i.quantidade) || 0) * (Number(i.custo_medio) || 0)),
+          0
+        ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [items, pecasGravadas]
+  );
+
+  const totalCost = useMemo(
+    () =>
+      custoPecasEstoque +
+      (parseFloat(formData.custo_pecas || '0') || 0) +
+      (parseFloat(formData.custo_mao_obra || '0') || 0),
+    [custoPecasEstoque, formData.custo_pecas, formData.custo_mao_obra]
+  );
 
   const fetchData = async () => {
     // Fetch Machines
@@ -156,28 +237,6 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
         unidade_medida: unidadeMedidor(m) === 'km' ? 'km' : 'horas',
       }));
       setMachines(transformed);
-    }
-
-    // Fetch Inventory (Lubricants, Filters, Spare Parts)
-    // 'produtos' é por tenant (não tem fazenda_id): filtrar por fazenda dava 400 e a lista vinha vazia.
-    // 'produtos' não tem coluna 'categoria' (é categoria_id -> categorias_sistema): filtra o nome no cliente.
-    const { data: pData } = await supabase
-      .from('produtos')
-      .select('id, nome, custo_medio, categorias_sistema!produtos_categoria_id_fkey(nome)')
-      .eq('tenant_id', activeTenantId)
-      .is('deleted_at', null);
-    if (pData) {
-      const re = /lubrific|pe[cç]a|pneu|filtro|oleo|óleo/i;
-      const transformed = (pData as any[])
-        .filter((p) => re.test(p.categorias_sistema?.nome ?? '') || re.test(p.nome ?? ''))
-        .map((p) => ({
-          id: p.id,
-          nome: p.nome,
-          categoria: p.categorias_sistema?.nome,
-          preco_custo: p.custo_medio || 0,
-          preco_venda: p.custo_medio || 0,
-        }));
-      setInventory(transformed);
     }
   };
 
@@ -223,9 +282,27 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       setActiveEtapa('custos');
       return;
     }
+    // peças: linha com produto precisa de depósito e quantidade
+    const pecas = items.filter((i) => i.produto_id);
+    if (pecas.some((i) => !i.deposito_id)) {
+      toast.error('Informe o depósito (almoxarifado) de onde sai cada peça.');
+      setActiveEtapa('custos');
+      return;
+    }
+    if (pecas.some((i) => !(Number(i.quantidade) > 0))) {
+      toast.error('Informe a quantidade de cada peça (maior que zero).');
+      setActiveEtapa('custos');
+      return;
+    }
+    // já gravada e igual → só o id (fica como está); nova ou alterada → sai do estoque agora
+    const itens = pecas.map((i) =>
+      pecaInalterada(i)
+        ? { id: i.id }
+        : { produto_id: i.produto_id, deposito_id: i.deposito_id, quantidade: Number(i.quantidade) }
+    );
     setLoading(true);
     try {
-      await onSubmit({ ...formData, items });
+      await onSubmit({ ...formData, itens });
       clearDraft();
     } finally {
       setLoading(false);
@@ -239,7 +316,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
   const ETAPAS_CONFIG = [
     { id: 'contexto', label: '1. Contexto & Ativo', icon: Truck, color: '#3b82f6' },
     { id: 'descricao', label: '2. Diagnóstico & Status', icon: Activity, color: '#f59e0b' },
-    { id: 'custos', label: '3. Custos', icon: DollarSign, color: '#10b981' },
+    { id: 'custos', label: '3. Peças & Custos', icon: DollarSign, color: '#10b981' },
   ];
 
   return (
@@ -369,7 +446,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   marginBottom: '4px',
                 }}
               >
-                Custo da OS
+                Custo da OS {custoPecasEstoque > 0 ? '(estoque + fora + mão de obra)' : ''}
               </span>
               <span style={{ fontSize: '24px', fontWeight: 900, color: '#3b82f6' }}>
                 {totalCost.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
@@ -426,7 +503,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
               {activeEtapa === 'descricao' &&
                 'Defina o status e detalhe os serviços que serão realizados.'}
               {activeEtapa === 'custos' &&
-                'Informe o valor das peças/materiais e da mão de obra. O total é o custo da OS.'}
+                'Lance as peças do almoxarifado e informe o que foi comprado fora e a mão de obra.'}
             </p>
           </div>
 
@@ -563,12 +640,23 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
-              {/* Peças do estoque: a OS ainda não grava itens nem baixa estoque. O carrinho
-                  (ConsumptionCart) volta quando houver a baixa; até lá o valor entra em "Peças". */}
+              <ConsumptionCart
+                items={items}
+                onChange={setItems}
+                mode="consumption"
+                filterModule="frota_manutencao"
+                title="Peças do almoxarifado"
+                subtitle={
+                  formData.status === 'cancelled'
+                    ? 'OS cancelada: ao salvar, as peças lançadas voltam ao estoque.'
+                    : 'Ao salvar, cada peça sai do depósito escolhido. Remover a linha devolve a peça ao estoque.'
+                }
+              />
+
               <div className="tauze-input-grid grid-col-2">
                 <div className="tauze-field-group">
                   <label className="tauze-label">
-                    <DollarSign size={14} /> Peças e materiais (R$)
+                    <DollarSign size={14} /> Peças e serviços de fora (R$)
                   </label>
                   <input
                     className="tauze-input"
