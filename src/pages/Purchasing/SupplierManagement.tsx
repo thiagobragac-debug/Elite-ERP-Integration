@@ -231,6 +231,22 @@ export const SupplierManagement: React.FC = () => {
           purchaseData = pd || [];
         }
 
+        // Adiantamentos pagos ainda não compensados (crédito junto ao fornecedor). Erro não derruba a tela.
+        const adiantMap: Record<string, number> = {};
+        if (supplierIds.length > 0) {
+          const { data: ad } = await supabase
+            .from('adiantamentos')
+            .select('parceiro_id, valor, valor_utilizado')
+            .eq('tenant_id', activeTenantId)
+            .eq('tipo', 'FORNECEDOR')
+            .eq('status', 'ABERTO')
+            .in('parceiro_id', supplierIds);
+          (ad || []).forEach((a: any) => {
+            adiantMap[a.parceiro_id] =
+              (adiantMap[a.parceiro_id] || 0) + Number(a.valor || 0) - Number(a.valor_utilizado || 0);
+          });
+        }
+
         const spendMap: Record<string, number> = {};
         let totalSpend = 0;
         purchaseData.forEach((n: any) => {
@@ -244,6 +260,7 @@ export const SupplierManagement: React.FC = () => {
           categoria: s.categoria_rel?.nome || '',
           categoria_nome: s.categoria_rel?.nome || '',
           totalSpend: spendMap[s.id] || 0,
+          adiantamento: adiantMap[s.id] || 0,
           rating: spendMap[s.id] ? Math.min(5, 3 + spendMap[s.id] / 100000) : 0,
         }));
 
@@ -674,6 +691,7 @@ export const SupplierManagement: React.FC = () => {
       Cidade: item.cidade || '-',
       Estado: item.estado || '-',
       Gasto_Total: item.totalSpend || 0,
+      Adiantamento_Disponivel: item.adiantamento || 0,
       Rating: item.rating?.toFixed(1) || '0.0',
       Status: item.status,
     }));
@@ -841,6 +859,11 @@ export const SupplierManagement: React.FC = () => {
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
             R$ {Number(item.totalSpend || 0).toLocaleString('pt-BR')}
           </span>
+          {item.adiantamento > 0 && (
+            <span style={{ fontSize: '11px', opacity: 0.8, marginLeft: 8 }}>
+              adiant. R$ {Number(item.adiantamento).toLocaleString('pt-BR')}
+            </span>
+          )}
         </div>
       ),
       align: 'center' as const,
@@ -1324,6 +1347,11 @@ export const SupplierManagement: React.FC = () => {
                       <span style={{ fontSize: '15px', fontWeight: 900, color: '#059669' }}>
                         R$ {Number(sup.totalSpend || 0).toLocaleString('pt-BR')}
                       </span>
+                      {sup.adiantamento > 0 && (
+                        <span style={{ fontSize: '11px', opacity: 0.8 }}>
+                          Adiantamento disponível: R$ {Number(sup.adiantamento).toLocaleString('pt-BR')}
+                        </span>
+                      )}
                     </div>
 
                     {/* Spend bar */}

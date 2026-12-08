@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { usePermissions } from '../../hooks/usePermissions';
 
 interface Parametro {
   id: string;
@@ -44,6 +45,9 @@ interface Props {
  */
 export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { activeTenantId } = useTenant();
+  const { can } = usePermissions();
+  const podeEscrever = can('compras', 'write');
+  const podeExcluir = can('compras', 'delete');
   const [parametros, setParametros] = useState<Parametro[]>([]);
   const [linhas, setLinhas] = useState<LinhaApuracao[]>([]);
   const [loading, setLoading] = useState(false);
@@ -103,6 +107,10 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
   }
 
   const salvar = async () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para alterar os parâmetros.');
+      return;
+    }
     const anoNum = parseInt(ano, 10);
     if (!(anoNum >= 2026 && anoNum <= 2040)) {
       toast.error('Informe um ano entre 2026 e 2040.');
@@ -135,6 +143,10 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
   };
 
   const remover = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para remover parâmetros.');
+      return;
+    }
     const { error } = await supabase.from('reforma_parametros').delete().eq('id', id);
     if (error) {
       toast.error(`Não foi possível remover: ${error.message}`);
@@ -180,6 +192,7 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
         </p>
 
         <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>Parâmetros por ano</h4>
+        {podeEscrever && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <label style={{ fontSize: 11 }}>
             Ano
@@ -235,6 +248,7 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
             Salvar parâmetro
           </button>
         </div>
+        )}
 
         <table style={{ width: '100%', marginTop: 10, borderCollapse: 'collapse' }}>
           <thead>
@@ -263,9 +277,11 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 </td>
                 <td style={celula}>{p.observacao || ''}</td>
                 <td style={celula}>
-                  <button type="button" className="btn-secondary" onClick={() => remover(p.id)}>
+                  {podeExcluir && (
+                    <button type="button" className="btn-secondary" onClick={() => remover(p.id)}>
                     Remover
                   </button>
+                  )}
                 </td>
               </tr>
             ))}

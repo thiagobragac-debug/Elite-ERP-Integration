@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
+import { usePermissions } from '../../hooks/usePermissions';
 
 function buildSparkline(
   records: any[],
@@ -82,6 +83,10 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 
 export const EntryInvoice: React.FC = () => {
+  // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
+  const { can } = usePermissions();
+  const podeEscrever = can('compras', 'write');
+  const podeExcluir = can('compras', 'delete');
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -307,11 +312,19 @@ export const EntryInvoice: React.FC = () => {
   ];
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar em Compras.');
+      return;
+    }
     setSelectedInvoice(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (invoice: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para editar em Compras.');
+      return;
+    }
     setSelectedInvoice(invoice);
     setIsModalOpen(true);
   };
@@ -544,6 +557,10 @@ export const EntryInvoice: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir em Compras.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir esta nota fiscal?',
@@ -778,10 +795,12 @@ export const EntryInvoice: React.FC = () => {
             <Activity size={18} />
             {showDivergences ? 'AUDITORIA ATIVA' : 'DIVERGÊNCIAS'}
           </button>
+          {podeEscrever && (
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             LANÇAR NOTA
           </button>
+          )}
         </div>
       </header>
 
@@ -958,6 +977,7 @@ export const EntryInvoice: React.FC = () => {
               >
                 <History size={18} />
               </button>
+              {podeEscrever && (
               <button
                 className="action-dot edit"
                 onClick={() => handleOpenEdit(item)}
@@ -965,6 +985,8 @@ export const EntryInvoice: React.FC = () => {
               >
                 <Edit3 size={18} />
               </button>
+              )}
+              {podeExcluir && (
               <button
                 className="action-dot delete"
                 onClick={() => handleDelete(item.id)}
@@ -972,6 +994,7 @@ export const EntryInvoice: React.FC = () => {
               >
                 <Trash2 size={18} />
               </button>
+              )}
             </div>
           )}
         />
