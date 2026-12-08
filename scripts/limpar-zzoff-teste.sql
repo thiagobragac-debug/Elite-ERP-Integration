@@ -1,0 +1,19 @@
+-- Limpa o animal ZZOFF1 e o que o teste da fila offline (reprodução/remanejamento) deixou.
+BEGIN;
+DO $c$
+DECLARE v uuid; n int;
+BEGIN
+  SELECT id INTO v FROM animais WHERE brinco = 'ZZOFF1' AND tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
+  IF v IS NULL THEN RAISE NOTICE 'nada a limpar'; RETURN; END IF;
+  DELETE FROM eventos_reprodutivos WHERE animal_id = v;
+  DELETE FROM historico_movimentacao_animal WHERE animal_id = v;
+  DELETE FROM animais WHERE id = v;
+  DELETE FROM operacao_idempotencia
+   WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3'
+     AND (chave LIKE 'repro:%' OR chave LIKE 'remanejar:%') AND created_at > now() - interval '1 day';
+  SELECT count(*) INTO n FROM animais WHERE brinco = 'ZZOFF1';
+  IF n <> 0 THEN RAISE EXCEPTION 'animal ainda existe'; END IF;
+END $c$;
+COMMIT;
+select (select count(*) from animais where brinco='ZZOFF1') animais,
+       (select count(*) from operacao_idempotencia) chaves;
