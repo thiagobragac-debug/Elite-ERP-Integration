@@ -25,7 +25,9 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import toast from 'react-hot-toast';
 import { MaintenanceKanban } from './components/MaintenanceKanban';
 import { MaintenanceKPIs } from './components/MaintenanceKPIs';
-import { OSClosingPanel } from './components/OSClosingPanel';
+import { OSClosingPanel, type OSClosingData } from './components/OSClosingPanel';
+import { useConfirm } from '../../contexts/ConfirmContext';
+import { infoStatusOS, rotuloStatusOS, rotuloTipoOS } from '../../utils/manutencaoFrota';
 import { useMaintenanceData, type MaintenanceStatus } from './hooks/useMaintenanceData';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { formatDateBR } from '../../utils/date';
@@ -79,6 +81,7 @@ export const MaintenanceManagement: React.FC = () => {
   const [closingOrder, setClosingOrder] = useState<any>(null);
 
   const { canCreate } = useFarmFilter();
+  const { confirm } = useConfirm();
   const [formActionId, setFormActionId] = useState(0);
 
   const handleOpenCreate = () => {
@@ -94,7 +97,8 @@ export const MaintenanceManagement: React.FC = () => {
 
   // O formulário informa peças e mão de obra separados; a ordem guarda só o custo total.
   const handleFormSubmit = (data: any) => {
-    if (!canCreate) {
+    // a OS nova nasce na fazenda em uso; editar uma OS existente não depende disso
+    if (!canCreate && !selectedOrder) {
       toast.error(
         '⚠️ Selecione uma unidade específica para registrar uma manutenção. No modo Visão Global, a fazenda deve ser definida.'
       );
@@ -102,8 +106,14 @@ export const MaintenanceManagement: React.FC = () => {
     }
     saveOrder(
       {
-        ...data,
         id: selectedOrder?.id,
+        maquina_id: data.maquina_id,
+        tipo: data.tipo,
+        descricao: data.descricao,
+        data_inicio: data.data_inicio,
+        responsavel: data.responsavel,
+        status: data.status,
+        valor_medidor: data.meter_value,
         custo: (parseFloat(data.custo_pecas) || 0) + (parseFloat(data.custo_mao_obra) || 0),
       },
       {
@@ -114,24 +124,31 @@ export const MaintenanceManagement: React.FC = () => {
       }
     );
   };
-  const handleDelete = (id: string) => {
-    if (window.confirm('Excluir OS?')) {
+  const handleDelete = async (id: string) => {
+    const ok = await confirm({
+      title: 'Excluir ordem de serviço',
+      description:
+        'A ordem sai do histórico e do custo de manutenção da máquina. Para encerrar sem apagar, use o status Cancelada.',
+      confirmText: 'Excluir',
+      cancelText: 'Voltar',
+      variant: 'danger',
+    });
+    if (ok) {
       deleteOrder(id);
     }
-  }; // Minimalist for now, ideally useConfirm
-  const handleViewDetails = (order: any) => {
-    console.log('View details', order);
-  }; // To be implemented or restored
+  };
+  const handleViewDetails = (order: any) => handleOpenEdit(order);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = orders.map((item: any) => ({
       Data: item.data_inicio ? formatDateBR(item.data_inicio) : 'N/A',
       Maquina: (item.maquinas as any)?.nome || 'Ativo',
-      Tipo: item.tipo,
+      Tipo: rotuloTipoOS(item.tipo),
       Descricao: item.descricao,
       Responsavel: item.responsavel,
       Custo_Total: item.custo || 0,
-      Status: item.status,
+      Status: rotuloStatusOS(item.status),
+      Conclusao: item.data_fim ? formatDateBR(item.data_fim) : '',
     }));
     if (format === 'csv') {
       exportToCSV(exportData, 'log_manutencao');
@@ -142,20 +159,16 @@ export const MaintenanceManagement: React.FC = () => {
     }
   };
 
-  const handleConfirmCloseOS = async (data: {
-    orderId: string;
-    finalCost: number;
-    closingDate: string;
-    horometroFinal: number;
-    responsavel: string;
-  }) => {
+  const handleConfirmCloseOS = async (data: OSClosingData) => {
     saveOrder(
       {
         id: data.orderId,
         custo: data.finalCost,
-        data_fim: data.closingDate,
+        // meio-dia local: a data escolhida não escorrega para o dia anterior ao virar timestamp
+        data_fim: `${data.closingDate}T12:00:00`,
         responsavel: data.responsavel,
-        status: 'COMPLETED',
+        valor_medidor: data.horometroFinal ?? undefined,
+        status: 'completed',
       },
       {
         onSuccess: () => {
@@ -211,7 +224,7 @@ export const MaintenanceManagement: React.FC = () => {
           <input
             type="text"
             className="tauze-search-input"
-            placeholder="Buscar por máquina, descrição..."
+            placeholder="Buscar por descrição ou responsável..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -306,7 +319,7 @@ export const MaintenanceManagement: React.FC = () => {
               },
               {
                 header: 'Tipo',
-                accessor: (item: any) => <span className="sub-meta">{item.tipo}</span>,
+                accessor: (item: any) => <span className="sub-meta">{rotuloTipoOS(item.tipo)}</span>,
                 align: 'left',
               },
               {
@@ -316,6 +329,27 @@ export const MaintenanceManagement: React.FC = () => {
                     {item.data_inicio ? formatDateBR(item.data_inicio) : 'N/A'}
                   </span>
                 ),
+                align: 'center',
+              },
+              {
+                header: 'Status',
+                accessor: (item: any) => {
+                  const st = infoStatusOS(item.status);
+                  return (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: st.cor,
+                        background: st.fundo,
+                        padding: '4px 10px',
+                        borderRadius: '20px',
+                      }}
+                    >
+                      {st.rotulo}
+                    </span>
+                  );
+                },
                 align: 'center',
               },
               {
@@ -362,13 +396,15 @@ export const MaintenanceManagement: React.FC = () => {
         actionId={formActionId}
         initialData={
           selectedOrder
-            ? { ...selectedOrder, custo_pecas: selectedOrder.custo ?? 0, custo_mao_obra: 0 }
+            ? // a OS guarda só o custo total; na edição ele volta inteiro em "peças/serviços"
+              { ...selectedOrder, custo_pecas: selectedOrder.custo ?? 0, custo_mao_obra: 0 }
             : undefined
         }
         onSubmit={handleFormSubmit}
       />
 
       <OSClosingPanel
+        key={closingOrder?.id ?? 'sem-os'}
         isOpen={isClosingPanelOpen}
         order={closingOrder}
         onClose={() => {

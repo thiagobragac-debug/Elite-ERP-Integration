@@ -25,6 +25,8 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { showValidationAlert } from '../../utils/validationAlert';
+import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usaKm } from '../../utils/manutencaoFrota';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
 const SectionBadge = ({
@@ -59,7 +61,7 @@ const getMachineSchema = (unidadeMedida: string) => {
     marca: z.string().min(1, 'A Marca é obrigatória.'),
     modelo: z.string().min(1, 'O Modelo é obrigatório.'),
     categoria: z.string().min(1, 'A Categoria é obrigatória.'),
-    unidade_id: z.string().min(1, 'O Centro de Custo é obrigatório.'),
+    unidade_id: z.string().min(1, 'Selecione a fazenda (centro de custo) da máquina.'),
     ano_fabricacao: z.coerce
       .number()
       .min(1950, 'Ano de fabricação irreal.')
@@ -111,6 +113,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
   actionId,
 }) => {
   const { activeTenantId } = useTenant();
+  const { activeFarmId } = useFarmFilter();
   const { can } = usePermissions();
 
   const INITIAL_MACHINE_FORM = {
@@ -167,11 +170,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         .eq('modulo', 'frota')
         .eq('is_active', true)
         .order('nome'),
-      supabase
-        .from('unidades_produtivas')
-        .select('id, nome')
-        .eq('tenant_id', activeTenantId)
-        .order('nome'),
+      // O centro de custo da máquina é a fazenda dona do ativo (maquinas.fazenda_id).
+      supabase.from('fazendas').select('id, nome').eq('tenant_id', activeTenantId).order('nome'),
       supabase.from('maquinas').select('marca, modelo').eq('tenant_id', activeTenantId),
     ]);
     if (catRes.data) {
@@ -179,6 +179,13 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     }
     if (farmsRes.data) {
       setFarms(farmsRes.data);
+      // Cadastro novo: já vem na fazenda em uso (ou na única fazenda do cliente).
+      const sugerida =
+        farmsRes.data.find((f) => f.id === activeFarmId)?.id ||
+        (farmsRes.data.length === 1 ? farmsRes.data[0].id : '');
+      if (!initialData && sugerida) {
+        setFormData((prev: any) => (prev.unidade_id ? prev : { ...prev, unidade_id: sugerida }));
+      }
     }
 
     if (machinesRes.data) {
@@ -251,8 +258,9 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         consumo_estimado: initialData.consumo_estimado?.toString() || '',
         data_proxima_revisao: initialData.data_proxima_revisao || '',
         observacoes: initialData.observacoes || '',
-        unidade_medida: initialData.unidade_medida || 'horas',
-        unidade_id: initialData.unidade_id || '',
+        // a unidade de medida é o tipo de medidor gravado; o centro de custo é a fazenda
+        unidade_medida: usaKm(initialData.tipo_medidor) ? 'km' : 'horas',
+        unidade_id: initialData.fazenda_id || '',
         propriedade: initialData.propriedade || 'Próprio',
         telemetry_id: initialData.telemetry_id || '',
         telemetry_provider: initialData.telemetry_provider || 'Nenhum',
@@ -533,7 +541,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         >
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <MapPin size={14} /> Centro de Custo (Fazenda)
+              <MapPin size={14} /> Fazenda (Centro de Custo) {reqIndicator}
             </label>
             <SearchableSelect
               value={formData.unidade_id}
@@ -611,7 +619,25 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                 <div
                   key={t}
                   className={`tauze-form-radio-item ${formData.unidade_medida === t ? 'active' : ''}`}
-                  onClick={() => setFormData({ ...formData, unidade_medida: t })}
+                  onClick={() =>
+                    !initialData &&
+                    setFormData({
+                      ...formData,
+                      unidade_medida: t,
+                      // o intervalo sugerido acompanha a unidade (250 h x 10.000 km)
+                      intervalo_revisao:
+                        t === 'km' && formData.intervalo_revisao === '250'
+                          ? '10000'
+                          : t === 'horas' && formData.intervalo_revisao === '10000'
+                            ? '250'
+                            : formData.intervalo_revisao,
+                    })
+                  }
+                  title={
+                    initialData
+                      ? 'Bloqueado: a unidade do medidor não muda depois do cadastro.'
+                      : undefined
+                  }
                   style={{
                     height: '100%',
                     padding: '0',
@@ -622,7 +648,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                     background: formData.unidade_medida === t ? 'white' : 'transparent',
                     boxShadow: formData.unidade_medida === t ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
                     borderRadius: '6px',
-                    cursor: 'pointer',
+                    cursor: initialData ? 'not-allowed' : 'pointer',
                     color:
                       formData.unidade_medida === t
                         ? 'var(--text-primary, #0f172a)'
@@ -647,7 +673,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           {formData.unidade_medida === 'horas' ? (
             <div className="tauze-field-group">
               <label className="tauze-label">
-                <Clock size={14} /> Horímetro Inicial (h) {reqIndicator}
+                <Clock size={14} /> {initialData ? 'Horímetro Atual (h)' : 'Horímetro Inicial (h)'}{' '}
+                {reqIndicator}
               </label>
               <div style={{ position: 'relative' }}>
                 <input
@@ -664,7 +691,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                   }}
                   title={
                     initialData
-                      ? 'Bloqueado: Base de cálculo para manutenções não pode ser alterada.'
+                      ? 'Bloqueado: o horímetro avança pelos abastecimentos e pelas ordens de serviço.'
                       : 'Crucial para o plano de manutenção'
                   }
                   onChange={(e) =>
@@ -688,7 +715,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           ) : (
             <div className="tauze-field-group">
               <label className="tauze-label">
-                <Gauge size={14} /> KM Inicial {reqIndicator}
+                <Gauge size={14} /> {initialData ? 'KM Atual' : 'KM Inicial'} {reqIndicator}
               </label>
               <div style={{ position: 'relative' }}>
                 <input
@@ -707,7 +734,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                   }}
                   title={
                     initialData
-                      ? 'Bloqueado: Base de cálculo para manutenções não pode ser alterada.'
+                      ? 'Bloqueado: o hodômetro avança pelos abastecimentos e pelas ordens de serviço.'
                       : 'Crucial para o plano de manutenção'
                   }
                   onChange={(e) =>

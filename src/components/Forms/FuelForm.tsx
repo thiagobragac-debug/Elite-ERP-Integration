@@ -26,6 +26,7 @@ import { ConsumptionCart } from './ConsumptionCart';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { medidorAtual, unidadeMedidor } from '../../utils/manutencaoFrota';
 
 interface FuelFormProps {
   isOpen: boolean;
@@ -85,7 +86,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
       setActiveEtapa('contexto');
       setFormData({
         machine_id: initialData.maquina_id || '',
-        date: initialData.data_abastecimento || getLocalDateISO(),
+        date: initialData.data || getLocalDateISO(),
         meter_value: initialData.valor_medidor?.toString() || '',
         responsible: initialData.responsavel || '',
         is_interno: initialData.is_interno ?? true,
@@ -97,16 +98,18 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   }, [initialData, isOpen, actionId]);
 
   const fetchData = async () => {
-    // Fetch Machines with specs, only active
+    // Máquinas que podem ser abastecidas: tudo menos as baixadas (máquina na oficina também
+    // recebe combustível para teste e deslocamento).
     const { data: mData } = await applyFarmFilter(
       supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId)
-    ).eq('status', 'active');
+    ).neq('status', 'inactive');
     if (mData) {
-      // Add mock fields for UI compatibility based on what DB has or fallback
       const transformed = mData.map((m: any) => ({
         ...m,
-        unidade_medida: m.unidade_medida || 'horas',
-        horimetro_atual: m.horimetro_atual || 0,
+        // a unidade vem do tipo de medidor da máquina; "horimetro_atual" aqui é a leitura
+        // atual na unidade dela (horas ou km), que é o que o formulário compara
+        unidade_medida: unidadeMedidor(m) === 'km' ? 'km' : 'horas',
+        horimetro_atual: medidorAtual(m),
         capacidade_tanque: m.capacidade_tanque || 0,
         consumo_estimado: m.consumo_estimado || 0,
       }));
@@ -464,7 +467,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                   />
                   {selectedMachine &&
                     lastMeterValue !== null &&
-                    Number(formData.meter_value) <= lastMeterValue &&
+                    Number(formData.meter_value) < lastMeterValue &&
                     formData.meter_value !== '' && (
                       <div
                         className="tauze-field-error"
@@ -478,7 +481,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                           gap: '4px',
                         }}
                       >
-                        <AlertCircle size={12} /> Valor deve ser maior que {lastMeterValue}!
+                        <AlertCircle size={12} /> A leitura não pode ser menor que a última (
+                        {lastMeterValue}).
                       </div>
                     )}
                 </div>

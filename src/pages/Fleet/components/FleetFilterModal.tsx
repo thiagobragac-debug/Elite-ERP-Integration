@@ -42,9 +42,9 @@ export const FleetFilterModal: React.FC<FleetFilterModalProps> = ({
   ];
   const statusOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
-    { id: 'active', label: 'Em Campo', icon: Truck },
-    { id: 'maintenance', label: 'Em Revisão', icon: Wrench },
-    { id: 'stopped', label: 'Crítico', icon: AlertCircle },
+    { id: 'active', label: 'Operacional', icon: Truck },
+    { id: 'maintenance', label: 'Em manutenção', icon: Wrench },
+    { id: 'broken', label: 'Quebrada', icon: AlertCircle },
   ];
 
   const toggleMarca = (marca: string) => {

@@ -23,7 +23,16 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { SearchableSelect } from './SearchableSelect';
-import { ConsumptionCart } from './ConsumptionCart';
+import toast from 'react-hot-toast';
+import {
+  STATUS_OS,
+  TIPOS_OS,
+  infoStatusOS,
+  medidorAtual,
+  statusOS,
+  tipoOS,
+  unidadeMedidor,
+} from '../../utils/manutencaoFrota';
 
 interface MaintenanceFormProps {
   isOpen: boolean;
@@ -49,7 +58,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
 
   const INITIAL_MAINTENANCE_FORM = {
     maquina_id: '',
-    tipo: 'preventive',
+    tipo: 'preventiva',
     descricao: '',
     data_inicio: getLocalDateISO(),
     custo_pecas: '0',
@@ -88,13 +97,13 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     queueMicrotask(() => {
       setFormData({
         maquina_id: initialData.maquina_id || '',
-        tipo: initialData.tipo || 'preventive',
+        tipo: tipoOS(initialData.tipo),
         descricao: initialData.descricao || '',
         data_inicio: initialData.data_inicio || getLocalDateISO(),
         custo_pecas: initialData.custo_pecas?.toString() || '0',
         custo_mao_obra: initialData.custo_mao_obra?.toString() || '0',
         responsavel: initialData.responsavel || '',
-        status: initialData.status || 'open',
+        status: statusOS(initialData.status),
         meter_value: initialData.valor_medidor?.toString() || '',
       });
       if (initialData.materiais) {
@@ -110,7 +119,8 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
         queueMicrotask(() => {
           setFormData((prev) => ({
             ...prev,
-            meter_value: machine.horimetro_atual?.toString() || '',
+            // leitura atual da máquina, na unidade dela (horas ou km)
+            meter_value: medidorAtual(machine) ? String(medidorAtual(machine)) : '',
           }));
         });
       }
@@ -131,13 +141,8 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     total += parseFloat(formData.custo_pecas || '0');
     total += parseFloat(formData.custo_mao_obra || '0');
 
-    items.forEach((mat) => {
-      const qty = parseFloat(mat.quantidade) || 0;
-      const unitPrice = parseFloat(mat.valor_unitario) || 0;
-      total += qty * unitPrice;
-    });
     return total;
-  }, [formData.custo_pecas, formData.custo_mao_obra, items]);
+  }, [formData.custo_pecas, formData.custo_mao_obra]);
 
   const fetchData = async () => {
     // Fetch Machines
@@ -148,7 +153,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       const transformed = mData.map((m: any) => ({
         ...m,
         horimetro_atual: m.horimetro_atual || 0,
-        unidade_medida: m.unidade_medida || 'horas',
+        unidade_medida: unidadeMedidor(m) === 'km' ? 'km' : 'horas',
       }));
       setMachines(transformed);
     }
@@ -186,6 +191,38 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // os campos "required" do painel não bloqueiam o envio: a conferência é aqui
+    const faltas: string[] = [];
+    if (!formData.maquina_id) {
+      faltas.push('a máquina');
+    }
+    if (!formData.data_inicio) {
+      faltas.push('a data de início');
+    }
+    if (!formData.descricao.trim()) {
+      faltas.push('a descrição do problema ou serviço');
+    }
+    if (faltas.length > 0) {
+      toast.error(`Para salvar a ordem de serviço, informe ${faltas.join(', ')}.`);
+      setActiveEtapa(!formData.maquina_id || !formData.data_inicio ? 'contexto' : 'descricao');
+      return;
+    }
+    if (formData.data_inicio > getLocalDateISO()) {
+      toast.error('A data de início não pode estar no futuro. Para programar, deixe a OS como Aberta.');
+      setActiveEtapa('contexto');
+      return;
+    }
+    const leitura = formData.meter_value === '' ? null : Number(formData.meter_value);
+    if (leitura !== null && (!Number.isFinite(leitura) || leitura < 0)) {
+      toast.error('A leitura do medidor é inválida.');
+      setActiveEtapa('contexto');
+      return;
+    }
+    if ((parseFloat(formData.custo_pecas) || 0) < 0 || (parseFloat(formData.custo_mao_obra) || 0) < 0) {
+      toast.error('Os custos não podem ser negativos.');
+      setActiveEtapa('custos');
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit({ ...formData, items });
@@ -195,19 +232,14 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     }
   };
 
-  const isContextoDone =
-    !!formData.maquina_id &&
-    !!formData.tipo &&
-    !!formData.data_inicio &&
-    !!formData.meter_value &&
-    !!formData.responsavel;
+  const isContextoDone = !!formData.maquina_id && !!formData.tipo && !!formData.data_inicio;
   const isDescricaoDone = !!formData.status && !!formData.descricao;
   const isCustosDone = true; // Materiais e custos são opcionais
 
   const ETAPAS_CONFIG = [
     { id: 'contexto', label: '1. Contexto & Ativo', icon: Truck, color: '#3b82f6' },
     { id: 'descricao', label: '2. Diagnóstico & Status', icon: Activity, color: '#f59e0b' },
-    { id: 'custos', label: '3. Materiais & Custos', icon: DollarSign, color: '#10b981' },
+    { id: 'custos', label: '3. Custos', icon: DollarSign, color: '#10b981' },
   ];
 
   return (
@@ -228,7 +260,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       }
       icon={Wrench}
       loading={loading}
-      submitLabel={initialData ? 'Salvar Alterações' : 'Abrir Ordem'}
+      submitLabel={initialData ? 'Salvar Alterações' : 'Salvar Ordem'}
     >
       <div style={{ display: 'flex', gap: '24px' }}>
         {/* Left Sidebar - Phase Navigation */}
@@ -337,7 +369,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   marginBottom: '4px',
                 }}
               >
-                Custo Total Previsto (OS)
+                Custo da OS
               </span>
               <span style={{ fontSize: '24px', fontWeight: 900, color: '#3b82f6' }}>
                 {totalCost.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
@@ -360,39 +392,13 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                 style={{
                   fontSize: '14px',
                   fontWeight: 800,
-                  color:
-                    formData.status === 'open'
-                      ? '#3b82f6'
-                      : formData.status === 'scheduled'
-                        ? '#8b5cf6'
-                        : formData.status === 'waiting_parts'
-                          ? '#f59e0b'
-                          : formData.status === 'completed'
-                            ? '#10b981'
-                            : '#ef4444',
+                  color: infoStatusOS(formData.status).cor,
                   padding: '4px 12px',
                   borderRadius: '20px',
-                  background:
-                    formData.status === 'open'
-                      ? 'rgba(59, 130, 246, 0.1)'
-                      : formData.status === 'scheduled'
-                        ? 'rgba(139, 92, 246, 0.1)'
-                        : formData.status === 'waiting_parts'
-                          ? 'rgba(245, 158, 11, 0.1)'
-                          : formData.status === 'completed'
-                            ? 'rgba(16, 185, 129, 0.1)'
-                            : 'rgba(239, 68, 68, 0.1)',
+                  background: infoStatusOS(formData.status).fundo,
                 }}
               >
-                {formData.status === 'open'
-                  ? 'Em Aberto'
-                  : formData.status === 'scheduled'
-                    ? 'Na Oficina'
-                    : formData.status === 'waiting_parts'
-                      ? 'Aguardando Peças'
-                      : formData.status === 'completed'
-                        ? 'Concluída'
-                        : 'Cancelada'}
+                {infoStatusOS(formData.status).rotulo}
               </span>
             </div>
           </div>
@@ -420,7 +426,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
               {activeEtapa === 'descricao' &&
                 'Defina o status e detalhe os serviços que serão realizados.'}
               {activeEtapa === 'custos' &&
-                'Lance as peças do estoque e adicione os custos de mão de obra.'}
+                'Informe o valor das peças/materiais e da mão de obra. O total é o custo da OS.'}
             </p>
           </div>
 
@@ -454,11 +460,7 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   <SearchableSelect
                     value={formData.tipo}
                     onChange={(val: any) => setFormData({ ...formData, tipo: val })}
-                    options={[
-                      { value: 'preventive', label: 'Preventiva' },
-                      { value: 'corrective', label: 'Corretiva' },
-                      { value: 'scheduled', label: 'Agendada' },
-                    ]}
+                    options={TIPOS_OS.map((t) => ({ value: t.id, label: t.rotulo }))}
                   />
                 </div>
 
@@ -527,14 +529,15 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                   <SearchableSelect
                     value={formData.status}
                     onChange={(val: any) => setFormData({ ...formData, status: val })}
-                    options={[
-                      { value: 'open', label: 'Em Aberto (Pendente)' },
-                      { value: 'scheduled', label: 'Na Oficina' },
-                      { value: 'waiting_parts', label: 'Aguardando Peças' },
-                      { value: 'completed', label: 'Concluída (Finalizada)' },
-                      { value: 'cancelled', label: 'Cancelada' },
-                    ]}
+                    options={STATUS_OS.map((s) => ({ value: s.id, label: s.rotulo }))}
                   />
+                  <div
+                    className="tauze-field-hint"
+                    style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}
+                  >
+                    A máquina fica &quot;em manutenção&quot; enquanto a OS estiver na oficina ou
+                    aguardando peças. OS apenas aberta não para a máquina.
+                  </div>
                 </div>
               </div>
               <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
@@ -560,14 +563,12 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
-              <div style={{ marginBottom: '12px' }}>
-                <ConsumptionCart items={items} onChange={setItems} mode="consumption" />
-              </div>
-
+              {/* Peças do estoque: a OS ainda não grava itens nem baixa estoque. O carrinho
+                  (ConsumptionCart) volta quando houver a baixa; até lá o valor entra em "Peças". */}
               <div className="tauze-input-grid grid-col-2">
                 <div className="tauze-field-group">
                   <label className="tauze-label">
-                    <DollarSign size={14} /> Peças Compradas Fora (R$)
+                    <DollarSign size={14} /> Peças e materiais (R$)
                   </label>
                   <input
                     className="tauze-input"

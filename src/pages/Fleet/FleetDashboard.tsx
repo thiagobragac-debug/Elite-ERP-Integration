@@ -25,6 +25,20 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { useNavigate } from 'react-router-dom';
+import { formatDateBR } from '../../utils/date';
+import {
+  STATUS_OS_MAQUINA_PARADA,
+  formatarMedidor,
+  infoStatusMaquina,
+  proximaRevisao,
+  rotuloStatusOS,
+  statusOS,
+} from '../../utils/manutencaoFrota';
+
+// Data sem hora ("2026-12-07") é dia local: lida como UTC ela aparece um dia antes no Brasil.
+const tempoLocal = (v: any): number =>
+  new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).getTime();
 
 function buildSparkline(
   records: any[],
@@ -37,19 +51,19 @@ function buildSparkline(
   }
   const sorted = [...records]
     .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
+    .sort((a, b) => tempoLocal(a[dateField]) - tempoLocal(b[dateField]));
   if (sorted.length === 0) {
     return [];
   }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
+  const first = tempoLocal(sorted[0][dateField]);
+  const last = tempoLocal(sorted[sorted.length - 1][dateField]);
   const totalMs = Math.max(last - first, 1);
   const bucketMs = totalMs / buckets;
   return Array.from({ length: buckets }, (_, i) => {
     const bStart = first + i * bucketMs;
     const bEnd = bStart + bucketMs;
     const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
+      const t = tempoLocal(r[dateField]);
       return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
     });
     const v =
@@ -71,13 +85,20 @@ function buildSparkline(
 export const FleetDashboard: React.FC = () => {
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, activeTenantId } =
     useFarmFilter();
+  const navigate = useNavigate();
 
   const { data: dashboardData, isLoading: loading } = useQuery({
     queryKey: ['fleet_dashboard', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
       const queries = [
         applyFarmFilter(
-          supabase.from('maquinas').select('id, nome, tipo, placa, status, created_at, valor_compra, vida_util_anos, hodometro_atual, intervalo_revisao').eq('tenant_id', activeTenantId).limit(500)
+          supabase
+            .from('maquinas')
+            .select(
+              'id, nome, tipo, placa, status, created_at, valor_compra, vida_util_anos, tipo_medidor, horimetro_atual, quilometragem_atual, ultimo_medidor_revisao, intervalo_revisao'
+            )
+            .eq('tenant_id', activeTenantId)
+            .limit(500)
         ),
         applyFarmFilter(
           supabase
@@ -97,10 +118,19 @@ export const FleetDashboard: React.FC = () => {
           p_tenant_id: activeTenantId || '',
           p_fazenda_id: isGlobalMode ? null : activeFarmId,
         }),
-        applyFarmFilter(supabase.from('manutencao_frota').select('custo, maquina_id, status, tipo_manutencao, data_inicio, data_fim').eq('tenant_id', activeTenantId)),
+        applyFarmFilter(
+          supabase
+            .from('manutencao_frota')
+            .select('custo, maquina_id, status, tipo, data_inicio, data_fim')
+            .eq('tenant_id', activeTenantId)
+        ),
+        supabase.rpc('get_fleet_fuel_kpis', {
+          p_tenant_id: activeTenantId || '',
+          p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        }),
       ];
 
-      const [machRes, fuelRes, maintRes, consumptionRes, maintStatsRes] =
+      const [machRes, fuelRes, maintRes, consumptionRes, maintStatsRes, fuelKpiRes] =
         await Promise.all(queries);
 
       if (machRes.error) {
@@ -129,7 +159,9 @@ export const FleetDashboard: React.FC = () => {
         machines: transformedMachines,
         fuelings: fuelRes.data || [],
         maintenance: maintRes.data || [],
-        consumption: consumptionRes.data?.[0] || { total_fuel_cost: 0, avg_fuel_consumption: 0, uptime_percentage: 0, mtbf_hours: 0, total_maint_cost: 0 },
+        // calculate_fleet_kpis devolve um objeto: availability, fuel_cost, maint_cost, mtbf...
+        consumption: (consumptionRes.data || {}) as Record<string, number>,
+        fuelKpi: (fuelKpiRes.data?.[0] || {}) as Record<string, number>,
         maintStats: maintStatsRes.data || [],
       };
     },
@@ -141,16 +173,23 @@ export const FleetDashboard: React.FC = () => {
       return [];
     }
     const { machines, maintStats } = dashboardData;
-    // Identificar máquinas em manutenção ativa
-    const inMaintIds = new Set(
+    // Pedem atenção: máquina parada (na oficina, aguardando peça, quebrada) ou com a revisão
+    // preventiva vencida / a menos de 10% do intervalo.
+    const comOSParada = new Set(
       maintStats
-        .filter(
-          (m: any) =>
-            m.status !== 'CONCLUIDO' && m.status !== 'completed' && m.status !== 'FINALIZADO'
-        )
+        .filter((m: any) => STATUS_OS_MAQUINA_PARADA.includes(statusOS(m.status)))
         .map((m: any) => m.maquina_id)
     );
-    return machines.filter((m: any) => inMaintIds.has(m.id)).slice(0, 4);
+    return machines
+      .filter((m: any) => m.status !== 'inactive')
+      .map((m: any) => {
+        const rev = proximaRevisao(m);
+        const parada = comOSParada.has(m.id) || ['maintenance', 'broken'].includes(m.status);
+        return { ...m, rev, parada, alerta: parada || rev.progresso >= 90 };
+      })
+      .filter((m: any) => m.alerta)
+      .sort((a: any, b: any) => Number(b.parada) - Number(a.parada) || b.rev.progresso - a.rev.progresso)
+      .slice(0, 4);
   }, [dashboardData]);
 
   const recentActivities = useMemo(() => {
@@ -164,14 +203,17 @@ export const FleetDashboard: React.FC = () => {
         date: f.data,
         title: `Abastecimento: ${f.maquinas?.nome || 'Equipamento'}`,
         subtitle: `${f.litros}L`,
-        value: `R$ ${f.valor_total}`,
+        value: Number(f.valor_total || 0).toLocaleString('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+        }),
       })),
       ...(maintenance || []).map((m: any) => ({
         type: 'maint',
         date: m.data_inicio,
         title: `Manutenção: ${m.maquinas?.nome || 'Equipamento'}`,
         subtitle: m.descricao || 'Reparo Geral',
-        value: m.status === 'CONCLUIDO' || m.status === 'completed' ? 'Finalizada' : 'Em Aberto',
+        value: rotuloStatusOS(m.status),
       })),
     ]
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
@@ -217,14 +259,14 @@ export const FleetDashboard: React.FC = () => {
           isEmpty: true,
         },
         {
-          label: 'Eficiência Diesel',
+          label: 'Preço Médio do Litro',
           value: '---',
           icon: Droplets,
           color: '#f59e0b',
           progress: 0,
           trend: 'none' as const,
           change: 'Processando...',
-          periodLabel: 'Consumo Médio',
+          periodLabel: 'Combustível',
           sparkline: [],
           isEmpty: true,
         },
@@ -233,37 +275,42 @@ export const FleetDashboard: React.FC = () => {
     const { machines, fuelings, maintenance, consumption, maintStats } = dashboardData;
     const total = machines.length;
 
-    const availability = Number(consumption?.uptime_percentage || 0);
+    const { fuelKpi } = dashboardData;
+    const availability = Number(consumption?.availability || 0);
 
-    const totalFuelCost = Number(consumption?.total_fuel_cost || 0);
-    const totalMaintCost = Number(consumption?.total_maint_cost || 0);
-    const depreciacaoAnual = machines.reduce((acc: number, cur: any) => {
-      const valor = Number(cur.valor_compra || 0);
-      const vidaUtil = Number(cur.vida_util_anos || 5);
-      return acc + (vidaUtil > 0 ? valor / vidaUtil : 0);
-    }, 0);
-    const depreciacaoMensal = depreciacaoAnual / 12;
-    const totalTCO = totalFuelCost + totalMaintCost + depreciacaoMensal;
+    // Custo lançado = combustível + oficina (todo o histórico). A depreciação é mensal e fica
+    // de fora desta soma para não misturar períodos.
+    const totalFuelCost = Number(consumption?.fuel_cost || 0);
+    const totalMaintCost = Number(consumption?.maint_cost || 0);
+    const totalTCO = totalFuelCost + totalMaintCost;
 
-    const mtbf = Number(consumption?.mtbf_hours || 0);
-    const avgDiesel = Number(consumption?.avg_fuel_consumption || 0);
+    const mtbf = Number(consumption?.mtbf || 0);
+    const precoLitro = Number(fuelKpi?.preco_medio || 0);
+    const totalLitros = Number(fuelKpi?.total_litros || 0);
 
     return [
       {
-        label: 'Disponibilidade Real',
-        value: availability > 0 ? `${availability.toFixed(1)}%` : '---',
+        label: 'Disponibilidade',
+        value: total > 0 ? `${availability.toFixed(1)}%` : '---',
         icon: Truck,
         color: 'hsl(var(--brand))',
         progress: availability,
         trend: 'none' as const,
-        change: availability > 0 ? 'Uptime calculado' : 'Sem dados',
-        periodLabel: 'Uptime',
-        sparkline: buildSparkline(machines, 'created_at', null),
-        isEmpty: availability === 0,
+        change: total > 0 ? 'Máquinas aptas a trabalhar agora' : 'Sem máquinas',
+        periodLabel: 'Situação atual',
+        sparkline: [],
+        isEmpty: total === 0,
       },
       {
-        label: 'Custo Total Frota (TCO)',
-        value: totalTCO > 0 ? `R$ ${(totalTCO / 1000).toFixed(1)}k` : '---',
+        label: 'Custo Lançado da Frota',
+        value:
+          totalTCO > 0
+            ? totalTCO.toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+                maximumFractionDigits: 0,
+              })
+            : '---',
         icon: DollarSign,
         color: '#ef4444',
         progress: totalTCO > 0 ? Math.min(100, (totalTCO / 500000) * 100) : 0,
@@ -280,22 +327,28 @@ export const FleetDashboard: React.FC = () => {
         color: '#10b981',
         progress: mtbf > 0 ? Math.min(100, (mtbf / 1000) * 100) : 0,
         trend: mtbf > 0 ? 'up' : 'none',
-        change: mtbf > 0 ? `Calculado pelo servidor` : 'Sem manutenções',
-        periodLabel: 'Ciclo Falhas',
+        change: mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva em máquina de horímetro',
+        periodLabel: 'Intervalo entre falhas',
         sparkline: buildSparkline(maintenance, 'data_inicio', 'custo'),
         isEmpty: mtbf === 0,
       },
       {
-        label: 'Eficiência Diesel',
-        value: avgDiesel > 0 ? `${avgDiesel.toFixed(1)} L/abast.` : '---',
+        label: 'Preço Médio do Litro',
+        value:
+          precoLitro > 0
+            ? precoLitro.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+            : '---',
         icon: Droplets,
         color: '#f59e0b',
-        progress: avgDiesel > 0 ? Math.min(100, (avgDiesel / 200) * 100) : 0,
-        trend: avgDiesel > 0 ? 'up' : 'none',
-        change: avgDiesel > 0 ? 'Média real de abastecimentos' : 'Sem abastecimentos',
-        periodLabel: 'Consumo Médio',
+        progress: precoLitro > 0 ? Math.min(100, (precoLitro / 10) * 100) : 0,
+        trend: 'none',
+        change:
+          totalLitros > 0
+            ? `${totalLitros.toLocaleString('pt-BR')} L abastecidos`
+            : 'Sem abastecimentos',
+        periodLabel: 'Combustível',
         sparkline: buildSparkline(fuelings, 'data', 'litros'),
-        isEmpty: avgDiesel === 0,
+        isEmpty: precoLitro === 0,
       },
     ];
   }, [dashboardData]);
@@ -312,13 +365,13 @@ export const FleetDashboard: React.FC = () => {
           />
           <h1 className="page-title">Intelligence Hub</h1>
           <p className="page-subtitle">
-            Central de comando para monitoramento de custos, telemetria e disponibilidade mecânica.
+            Disponibilidade da frota, custos lançados e máquinas que pedem atenção.
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn primary">
+          <button className="glass-btn primary" onClick={() => navigate('/relatorios')}>
             <BarChart3 size={18} />
-            RELATÓRIO TCO
+            RELATÓRIOS
           </button>
         </div>
       </header>
@@ -353,7 +406,7 @@ export const FleetDashboard: React.FC = () => {
               <Activity size={20} className="section-icon" />
               <h3>Monitor de Saúde da Frota</h3>
             </div>
-            <span className="header-meta">Manutenção Preditiva</span>
+            <span className="header-meta">Paradas e revisões</span>
           </div>
 
           <div className="critical-assets-grid">
@@ -366,46 +419,53 @@ export const FleetDashboard: React.FC = () => {
                     </div>
                     <div className="asset-name-group">
                       <h4>{m.nome}</h4>
-                      <span>{m.modelo || 'Maquinário'}</span>
+                      <span>{infoStatusMaquina(m.status).rotulo}</span>
                     </div>
                   </div>
 
                   <div className="health-status-bar">
                     <div className="bar-label">
-                      <span>Revisão {m.intervalo_revisao || 250}h</span>
-                      <span className="urgent">Urgente</span>
+                      <span>Revisão a cada {formatarMedidor(m.rev.intervalo, m.rev.unidade)}</span>
+                      {(m.parada || m.rev.atrasada) && (
+                        <span className="urgent">{m.parada ? 'Parada' : 'Vencida'}</span>
+                      )}
                     </div>
                     <div className="bar-progress-bg">
-                      {(() => {
-                        const current = m.horimetro_atual || 0;
-                        const interval = m.intervalo_revisao || 250;
-                        const remaining = interval - (current % interval);
-                        const progress = ((interval - remaining) / interval) * 100;
-                        return (
-                          <motion.div
-                            className="bar-progress-fill"
-                            initial={{ width: 0 }}
-                            animate={{ width: `${progress}%` }}
-                            style={{ backgroundColor: '#ef4444' }}
-                          />
-                        );
-                      })()}
+                      <motion.div
+                        className="bar-progress-fill"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${m.rev.progresso}%` }}
+                        style={{
+                          backgroundColor:
+                            m.rev.progresso >= 90
+                              ? '#ef4444'
+                              : m.rev.progresso > 70
+                                ? '#f59e0b'
+                                : '#10b981',
+                        }}
+                      />
                     </div>
                     <div className="bar-footer">
-                      <span>{m.horimetro_atual}h atuais</span>
-                      <span className="remaining-text">Atraso Crítico</span>
+                      <span>{formatarMedidor(m.rev.atual, m.rev.unidade)} atuais</span>
+                      <span className="remaining-text">
+                        {m.rev.atrasada
+                          ? `Revisão atrasada ${formatarMedidor(m.rev.atraso, m.rev.unidade)}`
+                          : `Faltam ${formatarMedidor(m.rev.restante, m.rev.unidade)}`}
+                      </span>
                     </div>
                   </div>
 
                   <div className="asset-card-actions">
-                    <button className="asset-btn">ABRIR O.S.</button>
+                    <button className="asset-btn" onClick={() => navigate('/frota/manutencao')}>
+                      VER ORDENS DE SERVIÇO
+                    </button>
                   </div>
                 </div>
               ))
             ) : (
               <div className="empty-health">
                 <CheckCircle2 size={32} />
-                <p>Toda a frota operando dentro dos parâmetros de revisão.</p>
+                <p>Nenhuma máquina parada nem com revisão a vencer.</p>
               </div>
             )}
           </div>
@@ -439,15 +499,15 @@ export const FleetDashboard: React.FC = () => {
                   <div className="act-meta-row">
                     <span>{act.subtitle}</span>
                     <span>•</span>
-                    <span>{new Date(act.date).toLocaleDateString()}</span>
+                    <span>{formatDateBR(act.date)}</span>
                   </div>
                 </div>
               </div>
             ))}
           </div>
 
-          <button className="view-all-btn">
-            VER LOG COMPLETO
+          <button className="view-all-btn" onClick={() => navigate('/frota/abastecimento')}>
+            VER ABASTECIMENTOS
             <ChevronRight size={16} />
           </button>
         </section>

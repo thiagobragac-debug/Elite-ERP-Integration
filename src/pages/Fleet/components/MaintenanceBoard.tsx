@@ -7,6 +7,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Wrench, Clock, CheckCircle, Package, User } from 'lucide-react';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { formatDateBR } from '../../../utils/date';
+import { rotuloTipoOS, statusOS } from '../../../utils/manutencaoFrota';
 
 interface MaintenanceOrder {
   id: string;
@@ -27,24 +28,25 @@ export const MaintenanceBoard: React.FC = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
   const [draggedItem, setDraggedItem] = useState<MaintenanceOrder | null>(null);
+  // Mesmos status do quadro de Manutenções (ver utils/manutencaoFrota).
   const [boardData, setBoardData] = useState<{ [key: string]: MaintenanceOrder[] }>({
-    AGENDADA: [],
-    'EM ANDAMENTO': [],
-    'AGUARDANDO PEÇAS': [],
-    CONCLUIDO: [],
+    open: [],
+    in_progress: [],
+    waiting_parts: [],
+    completed: [],
   });
 
   const columns = [
-    { id: 'AGENDADA', label: 'Em Aberto', icon: Clock, color: '#3b82f6', bg: '#eff6ff' },
-    { id: 'EM ANDAMENTO', label: 'Na Oficina', icon: Wrench, color: '#f59e0b', bg: '#fffbeb' },
+    { id: 'open', label: 'Aberta', icon: Clock, color: '#3b82f6', bg: '#eff6ff' },
+    { id: 'in_progress', label: 'Na oficina', icon: Wrench, color: '#f59e0b', bg: '#fffbeb' },
     {
-      id: 'AGUARDANDO PEÇAS',
-      label: 'Aguardando Peças',
+      id: 'waiting_parts',
+      label: 'Aguardando peças',
       icon: Package,
       color: '#f97316',
       bg: '#fff7ed',
     },
-    { id: 'CONCLUIDO', label: 'Concluída', icon: CheckCircle, color: '#10b981', bg: '#ecfdf5' },
+    { id: 'completed', label: 'Concluída', icon: CheckCircle, color: '#10b981', bg: '#ecfdf5' },
   ];
 
   const { data: maintenanceData, isLoading } = useQuery({
@@ -75,19 +77,17 @@ export const MaintenanceBoard: React.FC = () => {
   useEffect(() => {
     if (maintenanceData) {
       const grouped: { [key: string]: MaintenanceOrder[] } = {
-        AGENDADA: [],
-        'EM ANDAMENTO': [],
-        'AGUARDANDO PEÇAS': [],
-        CONCLUIDO: [],
+        open: [],
+        in_progress: [],
+        waiting_parts: [],
+        completed: [],
       };
 
       maintenanceData.forEach((item: any) => {
-        const s = (item.status || 'AGENDADA').toUpperCase();
+        const s = statusOS(item.status);
+        // cancelada não entra no quadro (fica no histórico de Manutenções)
         if (grouped[s]) {
           grouped[s].push(item);
-        } else {
-          // fallback
-          grouped.AGENDADA.push(item);
         }
       });
 
@@ -117,6 +117,10 @@ export const MaintenanceBoard: React.FC = () => {
       queryClient.invalidateQueries({
         queryKey: ['maintenance_board', activeFarmId, activeTenantId, isGlobalMode],
       });
+      // o servidor muda a situação da máquina conforme a OS
+      queryClient.invalidateQueries({ queryKey: ['machines'] });
+      queryClient.invalidateQueries({ queryKey: ['maintenance_orders'] });
+      queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
     },
     onError: (err: any) => {
       toast.error(`Erro ao atualizar status: ${err.message}`);
@@ -144,24 +148,13 @@ export const MaintenanceBoard: React.FC = () => {
       return;
     }
 
-    const sourceStatus = (draggedItem.status || 'AGENDADA').toUpperCase();
-
-    // Normalize target status
-    let tStatus = targetStatus;
-    if (targetStatus === 'AGUARDANDO PEÇAS') {
-      tStatus = 'waiting_parts';
-    } else if (targetStatus === 'CONCLUIDO') {
-      tStatus = 'CONCLUIDO';
-    } else if (targetStatus === 'EM ANDAMENTO') {
-      tStatus = 'EM ANDAMENTO';
-    } else {
-      tStatus = 'AGENDADA';
-    }
+    const sourceStatus = statusOS(draggedItem.status);
+    const tStatus = statusOS(targetStatus);
 
     if (sourceStatus !== targetStatus) {
       // Optimistic UI update
       setBoardData((prev) => {
-        const newSourceList = prev[sourceStatus].filter((i) => i.id !== draggedItem.id);
+        const newSourceList = (prev[sourceStatus] || []).filter((i) => i.id !== draggedItem.id);
         const newItem = { ...draggedItem, status: tStatus };
         const newTargetList = [newItem, ...prev[targetStatus]];
         return {
@@ -238,7 +231,7 @@ export const MaintenanceBoard: React.FC = () => {
                       className="card-type"
                       style={{ color: col.color, backgroundColor: col.bg }}
                     >
-                      {item.tipo || 'Geral'}
+                      {rotuloTipoOS(item.tipo)}
                     </span>
                     <span className="card-date">
                       {formatDateBR(item.data_inicio)}

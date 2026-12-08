@@ -5,13 +5,16 @@ import {
   Wrench,
   CheckCircle2,
   Calendar,
-  History,
   Edit3,
   Trash2,
   ArrowRight,
+  Package,
+  XCircle,
 } from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { type MaintenanceStatus } from '../hooks/useMaintenanceData';
+import { formatDateBR } from '../../../utils/date';
+import { rotuloTipoOS, statusOS, tipoOS, type StatusOS } from '../../../utils/manutencaoFrota';
 
 interface MaintenanceKanbanProps {
   orders: any[];
@@ -24,73 +27,98 @@ interface MaintenanceKanbanProps {
   isUpdatingStatus: boolean;
 }
 
+type Coluna = {
+  titulo: string;
+  status: StatusOS[];
+  proximo: StatusOS | null;
+  textoBotao: string | null;
+  cor: string;
+  vazioTitulo: string;
+  vazioTexto: string;
+  icone: any;
+};
+
+// Uma coluna para cada status da OS: nenhuma ordem fica sem lugar no quadro.
+const COLUNAS: Coluna[] = [
+  {
+    titulo: 'Aberta',
+    status: ['open'],
+    proximo: 'in_progress',
+    textoBotao: 'Levar à oficina',
+    cor: '#3b82f6',
+    vazioTitulo: 'Nenhuma OS aberta',
+    vazioTexto: 'Ordens abertas ainda não param a máquina.',
+    icone: Clock,
+  },
+  {
+    titulo: 'Na oficina',
+    status: ['in_progress'],
+    proximo: 'completed',
+    textoBotao: 'Concluir OS',
+    cor: '#f59e0b',
+    vazioTitulo: 'Oficina vazia',
+    vazioTexto: 'Nenhuma máquina em serviço.',
+    icone: Wrench,
+  },
+  {
+    titulo: 'Aguardando peças',
+    status: ['waiting_parts'],
+    proximo: 'in_progress',
+    textoBotao: 'Retomar serviço',
+    cor: '#f97316',
+    vazioTitulo: 'Nada aguardando peça',
+    vazioTexto: 'Serviços parados por falta de peça aparecem aqui.',
+    icone: Package,
+  },
+  {
+    titulo: 'Encerrada',
+    status: ['completed', 'cancelled'],
+    proximo: null,
+    textoBotao: null,
+    cor: '#10b981',
+    vazioTitulo: 'Nenhuma OS encerrada',
+    vazioTexto: 'Concluídas e canceladas ficam na aba Histórico.',
+    icone: CheckCircle2,
+  },
+];
+
 export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
   orders,
-  searchTerm,
   onUpdateStatus,
   onOpenClosingPanel,
-  onViewDetails,
   onEdit,
   onDelete,
   isUpdatingStatus,
 }) => {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const columns = [
-    {
-      title: '📌 Pendente',
-      statusKeys: ['PENDING', 'open', 'ABERTA', 'pending'],
-      nextStatus: 'IN_PROGRESS' as MaintenanceStatus,
-      btnText: 'Iniciar Trabalho',
-      color: '#f59e0b',
-      emptyTitle: 'Nenhuma OS Pendente',
-      emptyDesc: 'Não há ordens aguardando.',
-      emptyIcon: Clock,
-    },
-    {
-      title: '🛠️ Em Oficina',
-      statusKeys: ['IN_PROGRESS', 'oficina', 'in_progress'],
-      nextStatus: 'COMPLETED' as MaintenanceStatus,
-      btnText: 'Finalizar OS',
-      color: '#3b82f6',
-      emptyTitle: 'Oficina Vazia',
-      emptyDesc: 'Nenhum ativo em manutenção.',
-      emptyIcon: Wrench,
-    },
-    {
-      title: '✅ Concluída',
-      statusKeys: ['COMPLETED', 'completed', 'CONCLUIDA', 'finalizada'],
-      nextStatus: null,
-      btnText: null,
-      color: '#10b981',
-      emptyTitle: 'Nenhuma OS Concluída',
-      emptyDesc: 'As finalizadas aparecerão aqui.',
-      emptyIcon: CheckCircle2,
-    },
-  ];
-
-  const handleStatusTransition = (order: any, nextStatus: MaintenanceStatus) => {
-    if (nextStatus === 'COMPLETED') {
+  const mudarStatus = (order: any, proximo: StatusOS) => {
+    if (proximo === 'completed') {
+      // concluir pede custo final, data e leitura do medidor
       onOpenClosingPanel(order);
-    } else {
-      setUpdatingId(order.id);
-      onUpdateStatus({ orderId: order.id, status: nextStatus });
+      return;
     }
+    setUpdatingId(order.id);
+    onUpdateStatus({ orderId: order.id, status: proximo });
   };
+
+  // Só mostra as colunas que fazem sentido para o que foi carregado (aba Ativas x Histórico).
+  const temEncerrada = orders.some((o) => ['completed', 'cancelled'].includes(statusOS(o.status)));
+  const temAtiva = orders.some((o) => !['completed', 'cancelled'].includes(statusOS(o.status)));
+  const colunas = COLUNAS.filter((c) =>
+    c.proximo === null ? temEncerrada || !temAtiva : temAtiva || !temEncerrada
+  );
 
   return (
     <div className="kanban-board animate-fade-in tauze-kanban-grid">
-      {columns.map((col) => {
-        const colOrders = orders.filter((o) => {
-          const currentStatus = o.status?.toUpperCase() || 'PENDING';
-          return col.statusKeys.map((k) => k.toUpperCase()).includes(currentStatus);
-        });
+      {colunas.map((col) => {
+        const colOrders = orders.filter((o) => col.status.includes(statusOS(o.status)));
 
         return (
-          <div key={col.title} className="kanban-column tauze-kanban-column">
-            <div className="kanban-column-header" style={{ borderBottomColor: col.color }}>
-              <h3>{col.title}</h3>
-              <span className="kanban-badge" style={{ backgroundColor: col.color }}>
+          <div key={col.titulo} className="kanban-column tauze-kanban-column">
+            <div className="kanban-column-header" style={{ borderBottomColor: col.cor }}>
+              <h3>{col.titulo}</h3>
+              <span className="kanban-badge" style={{ backgroundColor: col.cor }}>
                 {colOrders.length}
               </span>
             </div>
@@ -100,15 +128,16 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                 {colOrders.length === 0 ? (
                   <div className="kanban-empty">
                     <EmptyState
-                      title={col.emptyTitle}
-                      description={col.emptyDesc}
-                      icon={col.emptyIcon}
+                      title={col.vazioTitulo}
+                      description={col.vazioTexto}
+                      icon={col.icone}
                     />
                   </div>
                 ) : (
                   colOrders.map((o) => {
                     const totalCost = Number(o.custo || 0);
                     const isUpdating = isUpdatingStatus && updatingId === o.id;
+                    const st = statusOS(o.status);
 
                     return (
                       <motion.div
@@ -124,9 +153,9 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                             {o.maquinas?.nome || 'Equipamento'}
                           </span>
                           <span
-                            className={`kanban-type-badge ${o.tipo === 'preventiva' ? 'preventiva' : 'corretiva'}`}
+                            className={`kanban-type-badge ${tipoOS(o.tipo) === 'preventiva' ? 'preventiva' : 'corretiva'}`}
                           >
-                            {o.tipo}
+                            {rotuloTipoOS(o.tipo)}
                           </span>
                         </div>
 
@@ -135,7 +164,7 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                         <div className="kanban-meta">
                           <span className="kanban-date">
                             <Calendar size={12} />
-                            {o.data_inicio ? new Date(o.data_inicio).toLocaleDateString() : 'N/A'}
+                            {formatDateBR(o.data_inicio, 'Sem data')}
                           </span>
                           <span className="kanban-cost">
                             {totalCost.toLocaleString('pt-BR', {
@@ -148,16 +177,9 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                         <div className="kanban-footer">
                           <div className="kanban-actions">
                             <button
-                              className="action-icon-btn info"
-                              onClick={() => onViewDetails(o)}
-                              title="Dossiê"
-                            >
-                              <History size={12} />
-                            </button>
-                            <button
                               className="action-icon-btn edit"
                               onClick={() => onEdit(o)}
-                              title="Editar"
+                              title="Abrir / editar"
                             >
                               <Edit3 size={12} />
                             </button>
@@ -168,35 +190,47 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                             >
                               <Trash2 size={12} />
                             </button>
+                            {st === 'in_progress' && (
+                              <button
+                                className="action-icon-btn"
+                                onClick={() => mudarStatus(o, 'waiting_parts')}
+                                title="Parar: aguardando peças"
+                                disabled={isUpdating}
+                              >
+                                <Package size={12} />
+                              </button>
+                            )}
                           </div>
 
-                          {col.nextStatus && (
+                          {col.proximo && (
                             <button
                               className="kanban-btn-next"
-                              style={{
-                                backgroundColor: col.title.includes('Pendente')
-                                  ? '#f59e0b'
-                                  : '#3b82f6',
-                              }}
+                              style={{ backgroundColor: col.cor }}
                               disabled={isUpdating}
-                              onClick={() => handleStatusTransition(o, col.nextStatus!)}
+                              onClick={() => mudarStatus(o, col.proximo!)}
                             >
                               {isUpdating ? (
                                 <div className="kanban-spinner" />
                               ) : (
                                 <>
-                                  <span>{col.btnText}</span>
+                                  <span>{col.textoBotao}</span>
                                   <ArrowRight size={10} />
                                 </>
                               )}
                             </button>
                           )}
 
-                          {!col.nextStatus && (
-                            <span className="kanban-status-done">
-                              <CheckCircle2 size={12} /> Pronto
-                            </span>
-                          )}
+                          {!col.proximo &&
+                            (st === 'cancelled' ? (
+                              <span className="kanban-status-done" style={{ color: '#94a3b8' }}>
+                                <XCircle size={12} /> Cancelada
+                              </span>
+                            ) : (
+                              <span className="kanban-status-done">
+                                <CheckCircle2 size={12} /> Concluída
+                                {o.data_fim ? ` em ${formatDateBR(o.data_fim)}` : ''}
+                              </span>
+                            ))}
                         </div>
                       </motion.div>
                     );

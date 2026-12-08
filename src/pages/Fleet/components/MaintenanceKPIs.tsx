@@ -1,6 +1,11 @@
 import React, { useMemo } from 'react';
 import { AlertCircle, Clock, DollarSign, Zap, Wrench } from 'lucide-react';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
+import { osAtiva, statusOS, tipoOS } from '../../../utils/manutencaoFrota';
+
+// Data sem hora ("2026-12-07") é dia local: lida como UTC ela aparece um dia antes no Brasil.
+const tempoLocal = (v: any): number =>
+  new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).getTime();
 
 function buildSparkline(
   records: any[],
@@ -13,19 +18,19 @@ function buildSparkline(
   }
   const sorted = [...records]
     .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
+    .sort((a, b) => tempoLocal(a[dateField]) - tempoLocal(b[dateField]));
   if (sorted.length === 0) {
     return [];
   }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
+  const first = tempoLocal(sorted[0][dateField]);
+  const last = tempoLocal(sorted[sorted.length - 1][dateField]);
   const totalMs = Math.max(last - first, 1);
   const bucketMs = totalMs / buckets;
   return Array.from({ length: buckets }, (_, i) => {
     const bStart = first + i * bucketMs;
     const bEnd = bStart + bucketMs;
     const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
+      const t = tempoLocal(r[dateField]);
       return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
     });
     const v =
@@ -55,38 +60,36 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
       return [
         { label: 'OS em Aberto', value: 0, icon: AlertCircle, color: '#ed6c02', progress: 0, change: '', trend: undefined, sparkline: [] },
         { label: 'Custo Manutencao', value: 'R$ 0,00', icon: DollarSign, color: '#ef4444', progress: 0, change: '', trend: undefined, sparkline: [] },
-        { label: 'MTBF (Confiabilidade)', value: '0h', icon: Zap, color: '#10b981', progress: 0, change: '', trend: undefined, sparkline: [] },
-        { label: 'MTTR (Eficiencia)', value: '0h', icon: Clock, color: '#3b82f6', progress: 0, change: '', trend: undefined, sparkline: [] },
+        { label: 'Corretivas', value: '---', icon: Zap, color: '#10b981', progress: 0, change: '', trend: undefined, sparkline: [] },
+        { label: 'Tempo médio de reparo', value: '---', icon: Clock, color: '#3b82f6', progress: 0, change: '', trend: undefined, sparkline: [] },
       ];
     }
-    const abertas = orders.filter(
-      (o: any) => o.status === 'PENDING' || o.status === 'IN_PROGRESS' || o.status === 'ABERTA' || o.status === 'open' || o.status === 'pending'
-    ).length;
-    const custoTotal = orders.reduce((acc: number, curr: any) => acc + Number(curr.custo || 0), 0);
+    const validas = orders.filter((o: any) => statusOS(o.status) !== 'cancelled');
+    const abertas = orders.filter((o: any) => osAtiva(o.status)).length;
+    const custoTotal = validas.reduce((acc: number, curr: any) => acc + Number(curr.custo || 0), 0);
 
-    const corretivas = orders.filter((o: any) => o.tipo === 'corretiva').length;
-    
-    // O ideal é buscar o horímetro total das máquinas operadas. 
-    // Como fallback simulado (para não ficar vazio): 300h mensais por máquina.
-    const maquinasUnicas = new Set(orders.map(o => o.maquina_id)).size;
-    const mtbf = corretivas > 0 ? Math.round((maquinasUnicas * 300) / corretivas) : 0;
+    // Proporção de corretivas: quanto menor, mais a frota é mantida por plano e menos por quebra.
+    const corretivas = validas.filter((o: any) => tipoOS(o.tipo) === 'corretiva').length;
+    const pctCorretivas = validas.length > 0 ? Math.round((corretivas / validas.length) * 100) : 0;
 
-    const osComData = orders.filter(
-      (o: any) => (o.status === 'COMPLETED' || o.status === 'completed' || o.status === 'CONCLUIDA') && o.data_inicio
+    // Tempo médio de reparo: da data de início à data de conclusão REAL das OS concluídas.
+    const concluidas = validas.filter(
+      (o: any) => statusOS(o.status) === 'completed' && o.data_inicio && o.data_fim
     );
-    
-    // Correção: Para MTTR não usamos Date.now() se a OS está concluída, 
-    // pois isso faria o tempo crescer infinitamente. Usaremos data_conclusao se existir, 
-    // ou assumiremos um tempo médio realista fallback (ex: 24h) caso o backend ainda não tenha a coluna.
-    const mttr = osComData.length > 0
-      ? Math.round(
-          (osComData.reduce((acc: number, o: any) => {
-            const dataFim = o.data_conclusao ? new Date(o.data_conclusao).getTime() : new Date(o.data_inicio).getTime() + (24 * 3600 * 1000);
-            const days = (dataFim - new Date(o.data_inicio).getTime()) / (1000 * 3600 * 24);
-            return acc + Math.max(days, 0.5); // Min 0.5 days
-          }, 0) / osComData.length) * 10
-        ) / 10
-      : 0;
+    const mttr =
+      concluidas.length > 0
+        ? Math.round(
+            (concluidas.reduce((acc: number, o: any) => {
+              // dias corridos entre as duas datas (OS aberta e concluída no mesmo dia = 0)
+              const inicio = new Date(`${String(o.data_inicio).slice(0, 10)}T00:00:00`);
+              const fim = new Date(o.data_fim);
+              fim.setHours(0, 0, 0, 0);
+              return acc + Math.max(Math.round((fim.getTime() - inicio.getTime()) / 86400000), 0);
+            }, 0) /
+              concluidas.length) *
+              10
+          ) / 10
+        : null;
 
     return [
       {
@@ -95,7 +98,7 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
         icon: AlertCircle,
         color: '#ed6c02',
         progress: orders.length > 0 ? (abertas / orders.length) * 100 : 0,
-        change: abertas > 0 ? 'Ordens Ativas' : 'Nenhuma OS aberta',
+        change: abertas > 0 ? 'Abertas, na oficina ou aguardando peça' : 'Nenhuma OS aberta',
         sparkline: buildSparkline(orders || [], 'data_inicio', null),
       },
       {
@@ -105,27 +108,33 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
         color: '#ef4444',
         progress: custoTotal > 0 ? Math.min(100, (custoTotal / 100000) * 100) : 0,
         trend: custoTotal > 0 ? ('up' as const) : ('neutral' as const),
-        change: custoTotal > 0 ? 'Custo Total' : 'Sem custos',
+        change: custoTotal > 0 ? 'Soma das OS listadas' : 'Sem custos',
         sparkline: buildSparkline(orders || [], 'data_inicio', 'custo'),
       },
       {
-        label: 'MTBF (Confiabilidade)',
-        value: mtbf > 0 ? `${mtbf}h` : '---',
+        label: 'Corretivas',
+        value: validas.length > 0 ? `${pctCorretivas}%` : '---',
         icon: Zap,
-        color: '#10b981',
-        progress: mtbf > 0 ? Math.min(100, (mtbf / 720) * 100) : 0,
-        trend: mtbf > 0 ? ('up' as const) : ('neutral' as const),
-        change: mtbf > 0 ? `${corretivas} corretivas` : 'Sem dados',
+        color: pctCorretivas > 50 ? '#ef4444' : '#10b981',
+        progress: pctCorretivas,
+        trend: 'neutral' as const,
+        change:
+          validas.length > 0
+            ? `${corretivas} de ${validas.length} OS (o resto é preventiva)`
+            : 'Sem dados',
         sparkline: buildSparkline(orders || [], 'data_inicio', null),
       },
       {
-        label: 'MTTR (Resolução)',
-        value: mttr > 0 ? `${mttr}d` : '---',
+        label: 'Tempo médio de reparo',
+        value: mttr === null ? '---' : mttr < 1 ? 'No mesmo dia' : `${mttr.toLocaleString('pt-BR')} d`,
         icon: Clock,
         color: '#3b82f6',
-        progress: mttr > 0 ? Math.max(0, 100 - mttr * 10) : 0,
-        trend: mttr > 0 ? ('down' as const) : ('neutral' as const),
-        change: mttr > 0 ? 'Dias médios' : 'Sem dados',
+        progress: mttr !== null ? Math.max(0, 100 - mttr * 10) : 0,
+        trend: 'neutral' as const,
+        change:
+          mttr !== null
+            ? `Média de ${concluidas.length} OS concluída(s)`
+            : 'Sem OS concluída na lista',
         sparkline: buildSparkline(orders || [], 'data_inicio', null),
       },
     ];
@@ -142,7 +151,7 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
               value=""
               icon={Wrench}
               color=""
-              periodLabel="Mês Atual"
+              periodLabel="OS listadas"
             />
           ))
         : stats.map((stat, idx) => (
@@ -154,9 +163,9 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
               color={stat.color}
               progress={stat.progress}
               change={stat.change || '---'}
-              trend={stat.trend === 'up' || stat.trend === 'down' ? stat.trend : undefined}
+              trend={stat.trend === 'up' ? 'up' : undefined}
               sparkline={stat.sparkline}
-              periodLabel="Mês Atual"
+              periodLabel="OS listadas"
             />
           ))}
     </div>

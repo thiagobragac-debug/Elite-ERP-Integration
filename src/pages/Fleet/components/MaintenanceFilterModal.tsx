@@ -33,18 +33,12 @@ export const MaintenanceFilterModal: React.FC<MaintenanceFilterModalProps> = ({
     return null;
   }
 
-  const maintenanceTypes = [
-    'Preventiva',
-    'Corretiva',
-    'Preditiva',
-    'Revisão',
-    'Pneus',
-    'Lubrificação',
-  ];
+  // os dois tipos que a OS grava (ver utils/manutencaoFrota)
+  const maintenanceTypes = ['Preventiva', 'Corretiva'];
   const statusOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
-    { id: 'open', label: 'Pendentes', icon: Clock },
-    { id: 'in_progress', label: 'Em Oficina', icon: Settings },
+    { id: 'open', label: 'Abertas', icon: Clock },
+    { id: 'in_progress', label: 'Na oficina / peças', icon: Settings },
     { id: 'completed', label: 'Concluídas', icon: Check },
   ];
 

@@ -2,6 +2,10 @@ import { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
+// Data sem hora ("2026-12-07") é dia local: lida como UTC ela aparece um dia antes no Brasil.
+const tempoLocal = (v: any): number =>
+  new Date(typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? `${v}T12:00:00` : v).getTime();
+
 function buildSparkline(
   records: any[],
   dateField: string,
@@ -13,12 +17,12 @@ function buildSparkline(
   }
   const sorted = [...records]
     .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
+    .sort((a, b) => tempoLocal(a[dateField]) - tempoLocal(b[dateField]));
   if (sorted.length === 0) {
     return [];
   }
-  const first = new Date(sorted[0][dateField]).getTime();
-  let last = new Date(sorted[sorted.length - 1][dateField]).getTime();
+  const first = tempoLocal(sorted[0][dateField]);
+  let last = tempoLocal(sorted[sorted.length - 1][dateField]);
   // Ensure at least 7 days spread if all records are on the same day to avoid duplicate labels
   if (last - first < 86400000 * 7) {
     last = first + 86400000 * 7;
@@ -29,7 +33,7 @@ function buildSparkline(
     const bStart = first + i * bucketMs;
     const bEnd = bStart + bucketMs;
     const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
+      const t = tempoLocal(r[dateField]);
       return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
     });
     const v =
@@ -102,6 +106,17 @@ import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { MaintenanceBoard } from './components/MaintenanceBoard';
+import {
+  MEDIDOR_HORAS,
+  MEDIDOR_KM,
+  formatarMedidor,
+  infoStatusMaquina,
+  intervaloRevisaoPadrao,
+  medidorAtual,
+  proximaRevisao,
+  statusOS,
+  unidadeMedidor,
+} from '../../utils/manutencaoFrota';
 
 export const FleetManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -244,7 +259,7 @@ export const FleetManagement: React.FC = () => {
     if (machines.length === 0) {
       return [
         {
-          label: 'Frota Operacional',
+          label: 'Frota Cadastrada',
           value: '---',
           icon: Truck,
           color: 'hsl(var(--brand))',
@@ -255,7 +270,7 @@ export const FleetManagement: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Em Manutenção',
+          label: 'Paradas',
           value: 0,
           icon: Tool,
           color: '#ef4444',
@@ -284,15 +299,20 @@ export const FleetManagement: React.FC = () => {
           progress: 0,
           trend: 'none' as const,
           change: 'Sem dados',
-          periodLabel: 'Uptime Real',
+          periodLabel: 'Situação atual',
           sparkline: [],
         },
       ];
     }
     const total = machines.length;
-    const emManutencao = machines.filter((m: any) => m.status === 'maintenance').length;
-    const emOperacao = total - emManutencao;
-    const disponibilidade = total > 0 ? (emOperacao / total) * 100 : 0;
+    // parada = em manutenção, quebrada ou em reforma; máquina baixada não entra na conta
+    const baixadas = machines.filter((m: any) => m.status === 'inactive').length;
+    const emManutencao = machines.filter((m: any) =>
+      ['maintenance', 'broken', 'reforming'].includes(m.status)
+    ).length;
+    const frotaUtil = total - baixadas;
+    const emOperacao = frotaUtil - emManutencao;
+    const disponibilidade = frotaUtil > 0 ? (emOperacao / frotaUtil) * 100 : 0;
 
     const totalLitros = fuelData.reduce((acc: number, f: any) => acc + Number(f.litros || 0), 0);
     const machinesWithFuel = new Set(fuelData.map((f: any) => f.maquina_id)).size;
@@ -300,18 +320,18 @@ export const FleetManagement: React.FC = () => {
 
     return [
       {
-        label: 'Frota Operacional',
+        label: 'Frota Cadastrada',
         value: total > 0 ? total : '0',
         icon: Truck,
         color: total > 0 ? 'hsl(var(--brand))' : '#94a3b8',
         progress: 100,
         trend: 'none' as const,
-        change: total > 0 ? formatPlural(total, 'ativo', 'ativos') : 'Sem máquinas',
+        change: total > 0 ? `${emOperacao} em operação` : 'Sem máquinas',
         periodLabel: 'Frota Geral',
         sparkline: [],
       },
       {
-        label: 'Em Manutenção',
+        label: 'Paradas',
         value: emManutencao,
         icon: Tool,
         color: emManutencao > 0 ? '#ef4444' : '#10b981',
@@ -319,7 +339,7 @@ export const FleetManagement: React.FC = () => {
         trend: 'none' as const,
         change:
           emManutencao > 0
-            ? formatPlural(emManutencao, 'em oficina', 'em oficina')
+            ? formatPlural(emManutencao, 'parada', 'paradas')
             : 'Nenhum parado',
         periodLabel: 'Parada Técnica',
         sparkline: [],
@@ -342,8 +362,8 @@ export const FleetManagement: React.FC = () => {
         color: total > 0 ? '#10b981' : '#94a3b8',
         progress: disponibilidade,
         trend: disponibilidade >= 80 ? ('up' as const) : ('down' as const),
-        change: total > 0 ? 'Tempo de atividade' : 'Sem dados',
-        periodLabel: 'Uptime Real',
+        change: total > 0 ? 'Aptas a trabalhar agora' : 'Sem dados',
+        periodLabel: 'Situação atual',
         sparkline: [],
       },
     ];
@@ -363,7 +383,11 @@ export const FleetManagement: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async (formData: any) => {
-      const payload = {
+      // A unidade escolhida no formulário (horas x km) é o tipo de medidor da máquina.
+      // Antes vinha do NOME da categoria: colheitadeira e pá carregadeira viravam "km".
+      const emKm = formData.unidade_medida === 'km';
+      const tipoMedidor = emKm ? MEDIDOR_KM : MEDIDOR_HORAS;
+      const payload: Record<string, unknown> = {
         nome: formData.nome,
         patrimonio: formData.patrimonio,
         tipo: formData.categoria,
@@ -378,19 +402,28 @@ export const FleetManagement: React.FC = () => {
         valor_compra: parseFloat(formData.valor_compra) || null,
         potencia: parseInt(formData.potencia) || null,
         peso_operacional: parseFloat(formData.peso_operacional) || null,
-        intervalo_revisao: parseInt(formData.intervalo_revisao) || 250,
+        intervalo_revisao:
+          parseInt(formData.intervalo_revisao) || intervaloRevisaoPadrao(tipoMedidor),
         consumo_estimado: parseFloat(formData.consumo_estimado) || null,
         data_proxima_revisao: formData.data_proxima_revisao || null,
         status: formData.status || 'active',
         observacoes: formData.observacoes,
-        tipo_medidor:
-          formData.categoria === 'Trator' || formData.categoria === 'Implemento'
-            ? 'Horômetro'
-            : 'Odômetro',
-        horimetro_atual: parseFloat(formData.horimetro_inicial) || 0,
-        quilometragem_atual: parseFloat(formData.quilometragem_inicial) || 0,
-        ...insertPayload,
+        // centro de custo = fazenda dona do ativo, escolhida no formulário
+        fazenda_id: formData.unidade_id || insertPayload.fazenda_id,
       };
+
+      // Edição não regrava o medidor nem troca a unidade: o horímetro/hodômetro avança pelos
+      // abastecimentos e ordens de serviço, e regravar o valor aberto na tela o faria voltar.
+      if (!selectedMachine) {
+        payload.tenant_id = insertPayload.tenant_id;
+        payload.tipo_medidor = tipoMedidor;
+        payload.horimetro_atual = emKm ? 0 : parseFloat(formData.horimetro_inicial) || 0;
+        payload.quilometragem_atual = emKm ? parseFloat(formData.quilometragem_inicial) || 0 : 0;
+        // a contagem para a primeira revisão parte da leitura com que a máquina entrou na frota
+        payload.ultimo_medidor_revisao = emKm
+          ? payload.quilometragem_atual
+          : payload.horimetro_atual;
+      }
 
       if (selectedMachine) {
         const { error } = await supabase
@@ -423,7 +456,7 @@ export const FleetManagement: React.FC = () => {
   });
 
   const handleSubmit = async (formData: any) => {
-    if (!canCreate && !selectedMachine) {
+    if (!formData.unidade_id && !canCreate && !selectedMachine) {
       toast.error(
         '⚠️ Selecione uma unidade específica para cadastrar um novo ativo. No modo Visão Global, a fazenda proprietária deve ser definida.'
       );
@@ -520,17 +553,8 @@ export const FleetManagement: React.FC = () => {
       Modelo: item.modelo || '-',
       Ano: item.ano || '-',
       Placa: item.placa || '-',
-      Uso_Atual: item.horimetro_atual
-        ? `${item.horimetro_atual}h`
-        : item.quilometragem_atual
-          ? `${item.quilometragem_atual}km`
-          : '0',
-      Status:
-        item.status === 'active'
-          ? 'Em Campo'
-          : item.status === 'maintenance'
-            ? 'Manutenção'
-            : 'Parado',
+      Uso_Atual: formatarMedidor(medidorAtual(item), unidadeMedidor(item)),
+      Status: infoStatusMaquina(item.status).rotulo,
       Combustivel: item.combustivel || '-',
     }));
 
@@ -573,7 +597,7 @@ export const FleetManagement: React.FC = () => {
           m.custo > 0
             ? Number(m.custo).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
             : 'Sem custo',
-        status: m.status === 'CONCLUIDO' || m.status === 'completed' ? 'success' : 'warning',
+        status: statusOS(m.status) === 'completed' ? 'success' : 'warning',
       }));
 
       const fuelItems = (fuelResult.data || []).map((f: any) => ({
@@ -677,19 +701,13 @@ export const FleetManagement: React.FC = () => {
           }}
         >
           <Gauge size={14} color="#6366f1" />
-          <span>
-            {item.horimetro_atual
-              ? `${item.horimetro_atual} h`
-              : item.quilometragem_atual
-                ? `${item.quilometragem_atual} km`
-                : '0'}
-          </span>
+          <span>{formatarMedidor(medidorAtual(item), unidadeMedidor(item))}</span>
         </div>
       ),
       align: 'center' as const,
     },
     {
-      header: 'Eficiência Estimada',
+      header: 'Meta de Consumo',
       accessor: (item: any) => (
         <div
           style={{
@@ -702,7 +720,11 @@ export const FleetManagement: React.FC = () => {
             color: '#475569',
           }}
         >
-          <span>{item.consumo_estimado ? `${item.consumo_estimado} L/h` : '14.2 L/h'}</span>
+          <span>
+            {item.consumo_estimado
+              ? `${item.consumo_estimado} ${unidadeMedidor(item) === 'km' ? 'km/L' : 'L/h'}`
+              : 'Meta não informada'}
+          </span>
         </div>
       ),
       align: 'center' as const,
@@ -710,12 +732,8 @@ export const FleetManagement: React.FC = () => {
     {
       header: 'Próxima Revisão',
       accessor: (item: any) => {
-        const current = item.horimetro_atual || item.quilometragem_atual || 0;
-        const lastRev = item.ultimo_medidor_revisao || 0;
-        const interval = item.intervalo_revisao || 250;
-        const usageSinceLast = Math.max(0, current - lastRev);
-        const remaining = Math.max(0, interval - usageSinceLast);
-        const progressPercent = Math.min(100, (usageSinceLast / interval) * 100);
+        const rev = proximaRevisao(item);
+        const progressPercent = rev.progresso;
         const isCritical = progressPercent > 90;
 
         return (
@@ -738,7 +756,11 @@ export const FleetManagement: React.FC = () => {
                 color: '#64748b',
               }}
             >
-              <span>Faltam {remaining}h</span>
+              <span>
+                {rev.atrasada
+                  ? `Atrasada ${formatarMedidor(rev.atraso, rev.unidade)}`
+                  : `Faltam ${formatarMedidor(rev.restante, rev.unidade)}`}
+              </span>
               <span
                 style={{
                   color: isCritical ? '#f43f5e' : progressPercent > 70 ? '#f59e0b' : '#10b981',
@@ -778,16 +800,8 @@ export const FleetManagement: React.FC = () => {
       header: 'Status Operacional',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span
-            className={`status-pill ${item.status === 'active' ? 'active' : item.status === 'maintenance' ? 'warning' : item.status === 'stopped' ? 'stopped' : 'inactive'}`}
-          >
-            {item.status === 'active'
-              ? 'Operacional'
-              : item.status === 'maintenance'
-                ? 'Manutenção'
-                : item.status === 'stopped'
-                  ? 'Parado'
-                  : 'Baixado (Inativo)'}
+          <span className={`status-pill ${infoStatusMaquina(item.status).classe}`}>
+            {infoStatusMaquina(item.status).rotulo}
           </span>
         </div>
       ),
@@ -809,8 +823,7 @@ export const FleetManagement: React.FC = () => {
           />
           <h1 className="page-title">Máquinas & Equipamentos</h1>
           <p className="page-subtitle">
-            Telemetria de ativos, controle de manutenção e eficiência operacional do maquinário em
-            tempo real.
+            Cadastro da frota, situação de cada máquina e contagem para a próxima revisão.
           </p>
         </div>
         <div className="page-actions">
@@ -849,7 +862,7 @@ export const FleetManagement: React.FC = () => {
             type="text"
             className="tauze-search-input"
             style={{ width: '100%' }}
-            placeholder="Pesquisar por placa, modelo ou chassi..."
+            placeholder="Pesquisar por nome, placa ou modelo..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -1089,7 +1102,7 @@ export const FleetManagement: React.FC = () => {
               return filteredMachines.map((m) => (
                 <div
                   key={m.id}
-                  className={`user-card-premium ${m.status === 'active' ? 'active' : m.status === 'maintenance' ? 'warning-badge' : m.status === 'stopped' ? 'danger-badge' : 'inactive-badge'}`}
+                  className={`user-card-premium ${m.status === 'active' ? 'active' : m.status === 'maintenance' || m.status === 'reforming' ? 'warning-badge' : m.status === 'broken' ? 'danger-badge' : 'inactive-badge'}`}
                 >
                   <div className="card-left-section">
                     <div className="card-avatar">
@@ -1150,9 +1163,7 @@ export const FleetManagement: React.FC = () => {
                               boxShadow:
                                 m.status === 'active' ? '0 0 8px rgba(16, 185, 137, 0.6)' : 'none',
                             }}
-                            title={
-                              m.status === 'active' ? 'Telemetria Online' : 'Telemetria Offline'
-                            }
+                            title={infoStatusMaquina(m.status).rotulo}
                           />
                           {m.nome}
                         </h3>
@@ -1175,13 +1186,7 @@ export const FleetManagement: React.FC = () => {
                         </div>
                         <div className="meta-item">
                           <Gauge size={14} className="meta-icon" />
-                          <span>
-                            {m.horimetro_atual
-                              ? `${m.horimetro_atual}h`
-                              : m.quilometragem_atual
-                                ? `${m.quilometragem_atual}km`
-                                : '0'}
-                          </span>
+                          <span>{formatarMedidor(medidorAtual(m), unidadeMedidor(m))}</span>
                         </div>
                       </div>
                       <div className="meta-item">
@@ -1199,10 +1204,8 @@ export const FleetManagement: React.FC = () => {
                           <span>Próxima Revisão</span>
                         </div>
                         {(() => {
-                          const current = m.horimetro_atual || 0;
-                          const interval = m.intervalo_revisao || 250;
-                          const remaining = interval - (current % interval);
-                          const progress = ((interval - remaining) / (interval || 1)) * 100;
+                          const rev = proximaRevisao(m);
+                          const progress = rev.progresso;
                           return (
                             <div className="countdown-progress-wrapper">
                               <div className="progress-bar-bg">
@@ -1220,7 +1223,11 @@ export const FleetManagement: React.FC = () => {
                                   }}
                                 />
                               </div>
-                              <span className="countdown-text">{remaining}h restantes</span>
+                              <span className="countdown-text">
+                                {rev.atrasada
+                                  ? `Atrasada ${formatarMedidor(rev.atraso, rev.unidade)}`
+                                  : `${formatarMedidor(rev.restante, rev.unidade)} restantes`}
+                              </span>
                             </div>
                           );
                         })()}
