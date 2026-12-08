@@ -80,6 +80,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       ncm: '',
       cest: '',
       origem_mercadoria: '0',
+      cst_icms: '',
+      cst_ibs_cbs: '',
+      c_class_trib: '',
       marca: '',
       localizacao: '',
       is_purchasable: true,
@@ -287,6 +290,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         ncm: initialData.ncm || '',
         cest: initialData.cest || '',
         origem_mercadoria: initialData.origem_mercadoria || '0',
+        cst_icms: initialData.cst_icms || '',
+        cst_ibs_cbs: initialData.cst_ibs_cbs || '',
+        c_class_trib: initialData.c_class_trib || '',
         marca: initialData.marca || '',
         localizacao: initialData.localizacao || '',
         is_purchasable:
@@ -321,6 +327,21 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     if (numero(formData.carencia_abate_dias) < 0 || numero(formData.carencia_leite_dias) < 0) {
       toast.error('A carência não pode ser negativa.');
       return;
+    }
+    if (formData.tipo !== 'servico') {
+      const confere = (v: string, re: RegExp) => !v || re.test(v);
+      if (!confere(String(formData.cst_icms || ''), /^\d{2,3}$/)) {
+        toast.error('CST/CSOSN do ICMS deve ter 2 ou 3 dígitos.');
+        return;
+      }
+      if (!confere(String(formData.cst_ibs_cbs || ''), /^\d{3}$/)) {
+        toast.error('CST de IBS/CBS deve ter 3 dígitos.');
+        return;
+      }
+      if (!confere(String(formData.c_class_trib || ''), /^\d{6}$/)) {
+        toast.error('cClassTrib deve ter 6 dígitos.');
+        return;
+      }
     }
     const estoqueInicial =
       !initialData && formData.tipo !== 'servico' && formData.is_storable
@@ -570,6 +591,63 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <option value="7">7 - Estrangeira (CAMEX Interno)</option>
                 <option value="8">8 - Nacional (Conteúdo &gt; 70%)</option>
               </select>
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Hash size={14} /> CST / CSOSN (ICMS)
+              </label>
+              <input
+                className="tauze-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                placeholder="Ex: 00, 40 ou 102"
+                value={formData.cst_icms}
+                onChange={(e) =>
+                  setFormData({ ...formData, cst_icms: e.target.value.replace(/\D/g, '') })
+                }
+              />
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Hash size={14} /> CST IBS/CBS (reforma)
+              </label>
+              <input
+                className="tauze-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={3}
+                placeholder="3 dígitos, ex: 000"
+                value={formData.cst_ibs_cbs}
+                onChange={(e) =>
+                  setFormData({ ...formData, cst_ibs_cbs: e.target.value.replace(/\D/g, '') })
+                }
+              />
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Hash size={14} /> cClassTrib (reforma)
+              </label>
+              <input
+                className="tauze-input"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="6 dígitos, ex: 000001"
+                value={formData.c_class_trib}
+                onChange={(e) =>
+                  setFormData({ ...formData, c_class_trib: e.target.value.replace(/\D/g, '') })
+                }
+              />
+              {!formData.c_class_trib && !formData.cst_ibs_cbs && (
+                <small style={{ color: 'hsl(var(--text-muted))', fontSize: 11 }}>
+                  Sem classificação IBS/CBS: confirme com o contador (tabela oficial de cClassTrib
+                  por NCM).
+                </small>
+              )}
             </div>
           </div>
         </section>
