@@ -82,7 +82,10 @@ export const NotificationCenter: React.FC = () => {
         .select('id, descricao, data_vencimento, valor_total')
         .eq('tenant_id', activeTenantId)
         .eq('status', 'PENDENTE')
-        .lt('data_vencimento', new Date().toISOString())
+        .lt(
+          'data_vencimento',
+          new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
+        )
         .order('data_vencimento', { ascending: true })
         .limit(15);
 

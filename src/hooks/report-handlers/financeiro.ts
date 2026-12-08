@@ -14,7 +14,6 @@ import {
 } from '../../utils/report-utils';
 import { formatDateBR } from '../../utils/date';
 
-
 /**
  * Financeiro: Fluxo de Caixa
  * Combina contas_pagar + contas_receber com KPIs via RPC
@@ -26,7 +25,7 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
     { header: 'Valor', accessor: (row: any) => (row.amount ? fmt(row.amount) : 'R$ 0,00') },
     {
       header: 'Vencimento / Data',
-      accessor: (row: any) => (row.date ? new Date(row.date).toLocaleDateString('pt-BR') : 'N/A'),
+      accessor: (row: any) => (row.date ? formatDateBR(row.date) : 'N/A'),
     },
     { header: 'Tipo', accessor: (row: any) => (row.type === 'inflow' ? '🟢 Entrada' : '🔴 Saída') },
     {
@@ -48,21 +47,24 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
           p_fazenda_id: fazendaId,
         }) as unknown as Promise<any>
       ),
+      // para paginar o livro caixa (as duas listas juntas) busca-se do início até o fim da página
       withTimeout(
         supabase
           .from('contas_pagar')
-          .select('*', { count: 'exact' })
+          .select('*, categorias_sistema(nome)', { count: 'exact' })
           .match(scope)
+          .neq('status', 'CANCELADO')
           .order('data_vencimento', { ascending: false })
-          .range(from, to) as unknown as Promise<any>
+          .range(0, to) as unknown as Promise<any>
       ),
       withTimeout(
         supabase
           .from('contas_receber')
-          .select('*', { count: 'exact' })
+          .select('*, categorias_sistema(nome)', { count: 'exact' })
           .match(scope)
+          .neq('status', 'CANCELADO')
           .order('data_vencimento', { ascending: false })
-          .range(from, to) as unknown as Promise<any>
+          .range(0, to) as unknown as Promise<any>
       ),
       withTimeout(
         supabase.rpc('calculate_cash_flow_summary', {
@@ -87,13 +89,13 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
     // Runway: meses de fôlego com base no burn rate mensal
     const runway = outMonth > 0 ? (totalBalance / outMonth).toFixed(1) : '---';
 
-    const pageTx = [
+    const todas = [
       ...(payRes.data || []).map((p: any) => ({
         ...p,
         date: p.data_vencimento,
-        amount: Number(p.valor_total || 0),
+        amount: Number((p.status === 'PAGO' ? p.valor_baixado : null) ?? p.valor_total ?? 0),
         type: 'outflow',
-        category: p.categoria || 'Despesa Operacional',
+        category: p.categorias_sistema?.nome || 'Sem categoria',
         description: p.descricao || '---',
         status: p.status === 'PAGO' ? 'paid' : 'pending',
         entity: 'contas_pagar',
@@ -101,18 +103,19 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
       ...(recRes.data || []).map((r: any) => ({
         ...r,
         date: r.data_vencimento,
-        amount: Number(r.valor_total || 0),
+        amount: Number((r.status === 'RECEBIDO' ? r.valor_baixado : null) ?? r.valor_total ?? 0),
         type: 'inflow',
-        category: r.categoria || 'Receita Bruta',
+        category: r.categorias_sistema?.nome || 'Sem categoria',
         description: r.descricao || '---',
-        status: r.status === 'PAGO' ? 'paid' : 'pending',
+        status: r.status === 'RECEBIDO' ? 'paid' : 'pending',
         entity: 'contas_receber',
       })),
-    ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const pageTx = todas.slice(from, from + pageSize);
 
-    // Calcular vencidos reais nos dados carregados
+    // Vencidos (em aberto com vencimento anterior a hoje) nos dados carregados
     const vencidosPagar = (payRes.data || []).filter(
-      (p: any) => p.status !== 'PAGO' && p.data_vencimento && p.data_vencimento < today
+      (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
     ).length;
 
     const spPagar = buildSparkline(payRes.data || [], 'data_vencimento', 'valor_total');
@@ -124,51 +127,59 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
       stats: [
         {
           id: 'patrimonio',
-          label: 'Patrimônio Líquido',
+          label: 'Saldo em contas',
           subtitle: `Saldo em ${todayBR()}`,
           sparkline: spReceber.length > 0 ? spReceber : spPagar,
           value: totalBalance !== 0 ? fmt(totalBalance) : '---',
-          change: vencidosPagar > 0 ? `${vencidosPagar} títulos vencidos` : 'Consolidado',
+          change:
+            vencidosPagar > 0
+              ? `${vencidosPagar} título(s) a pagar vencido(s)`
+              : 'Contas bancárias e caixa',
           trend: 'neutral' as const,
           color: '#10b981',
           progress: 100,
         },
         {
           id: 'resultado',
-          label: 'Resultado Operacional',
-          subtitle: `Período: ${periodoBR()}`,
+          label: 'Resultado do mês (caixa)',
+          subtitle: `Recebido − pago em ${periodoBR()}`,
           sparkline: spReceber,
           value: inMonth > 0 || outMonth > 0 ? fmt(netMonth) : '---',
-          change: inMonth > 0 || outMonth > 0 ? 'Mês Atual' : 'Sem lançamentos',
+          change: inMonth > 0 || outMonth > 0 ? 'Baixas do mês' : 'Sem baixas no mês',
           trend: netMonth >= 0 ? ('up' as const) : ('down' as const),
           color: '#3b82f6',
           progress: inMonth > 0 ? Math.min(100, Math.max(0, (inMonth / (outMonth || 1)) * 50)) : 0,
         },
         {
           id: 'runway',
-          label: 'Runway / Fôlego',
-          subtitle: 'Com base no burn rate atual',
+          label: 'Fôlego de caixa',
+          subtitle: 'Saldo ÷ gasto pago no mês',
           sparkline: spPagar,
           value: runway !== '---' ? `${runway} meses` : '---',
           change:
-            runway !== '---' ? (Number(runway) > 12 ? 'Excelente' : 'Atenção') : 'Sem burn rate',
+            runway !== '---'
+              ? Number(runway) > 12
+                ? 'Folgado'
+                : 'Atenção'
+              : 'Sem pagamentos no mês',
           trend: runway !== '---' && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
           progress: runway !== '---' ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,
         },
         {
           id: 'entradas',
-          label: 'Entradas (Mês)',
+          label: 'Entradas no mês',
           subtitle: `Referência: ${monthYearBR()}`,
           sparkline: spReceber,
           value: inMonth > 0 ? fmt(inMonth) : '---',
-          change: inMonth > 0 ? 'Realizado' : 'Sem entradas',
+          change: inMonth > 0 ? 'Recebido' : 'Sem recebimentos no mês',
           trend: inMonth > 0 ? ('up' as const) : ('neutral' as const),
           color: '#10b981',
           progress: inMonth > 0 ? 100 : 0,
         },
       ],
       totalCount: (payRes.count || 0) + (recRes.count || 0),
+      meta: { saldoContas: totalBalance },
     };
   } catch (error: any) {
     console.error('Error:', error);
@@ -177,311 +188,9 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
 };
 
 /**
- * Financeiro: Contas a Pagar
+ * Financeiro: Contas a Pagar / a Receber — ver financeiroTitulos.ts
  */
-export const contasPagar: ReportHandler = async (
-  tenantId,
-  fazendaId,
-  page = 1,
-  pageSize = 25,
-  filters: any = {}
-) => {
-  const columns = [
-    { header: 'Descrição', accessor: 'descricao' },
-    {
-      header: 'Fornecedor',
-      accessor: (row: any) => row.parceiros?.nome || row.fornecedores?.nome || '---',
-    },
-    {
-      header: 'Valor Total',
-      accessor: (row: any) => (row.valor_total ? fmt(Number(row.valor_total)) : 'R$ 0,00'),
-    },
-    {
-      header: 'Vencimento',
-      accessor: (row: any) =>
-        row.data_vencimento ? formatDateBR(row.data_vencimento) : '---',
-    },
-    {
-      header: 'Status',
-      accessor: (row: any) => (row.status === 'PAGO' ? '✅ Pago' : '⏳ Pendente'),
-    },
-  ];
-
-  try {
-    const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-    const today = new Date().toISOString().split('T')[0];
-
-    let query = supabase
-      .from('contas_pagar')
-      .select('*, parceiros(nome)', { count: 'exact' })
-      .match(scope)
-      .order('data_vencimento', { ascending: true })
-      .range(from, to);
-
-    if (filters.status && filters.status !== 'all' && filters.status !== 'TODAS') {
-      query = query.eq('status', filters.status);
-    }
-    if (filters.search) {
-      query = query.ilike('descricao', `%${filters.search}%`);
-    }
-    if (filters.dateStart) {
-      query = query.gte('data_vencimento', filters.dateStart);
-    }
-    if (filters.dateEnd) {
-      query = query.lte('data_vencimento', filters.dateEnd);
-    }
-
-    const [billsRes, summaryRes] = await Promise.all([
-      withTimeout(query as unknown as Promise<any>),
-      withTimeout(
-        supabase.rpc('get_finance_summary', {
-          p_table_name: 'contas_pagar',
-          p_tenant_id: tenantId,
-          p_fazenda_id: fazendaId,
-        }) as unknown as Promise<any>
-      ),
-    ]);
-
-    if (billsRes.error) {
-      throw billsRes.error;
-    }
-
-    const bills = billsRes.data || [];
-    const totalPendente = Number(
-      summaryRes.data?.find((s: any) => s.status === 'PENDENTE')?.total_value || 0
-    );
-    const totalPago = Number(
-      summaryRes.data?.find((s: any) => s.status === 'PAGO')?.total_value || 0
-    );
-
-    // Calcular vencidos reais nos dados carregados
-    const vencidos = bills.filter(
-      (b: any) => b.status !== 'PAGO' && b.data_vencimento && b.data_vencimento < today
-    ).length;
-
-    // Eficiência: proporção do total já pago
-    const totalGeral = totalPendente + totalPago;
-    const eficiencia = totalGeral > 0 ? `${((totalPago / totalGeral) * 100).toFixed(0)}%` : '---';
-
-    const spBills = buildSparkline(bills, 'data_vencimento', 'valor_total');
-
-    // Real dates from payables
-    const _nextDuePagar = earliestPending(bills, 'data_vencimento');
-    const _lastPaidPagar = latestPaid(bills, 'data_vencimento');
-    const _lastBillDatePagar = latestDate(bills, 'data_vencimento');
-
-    return {
-      data: bills,
-      columns,
-      stats: [
-        {
-          label: 'Passivo Circulante',
-          subtitle: _nextDuePagar
-            ? `Próx. vencimento: ${_nextDuePagar}`
-            : `Posição em ${todayBR()}`,
-          sparkline: spBills,
-          value: totalPendente > 0 ? fmt(totalPendente) : '---',
-          color: '#6366f1',
-          progress: totalPendente > 0 ? 100 : 0,
-          change: vencidos > 0 ? `${vencidos} títulos vencidos` : 'Em dia',
-          periodLabel: 'Próximos 30 dias',
-          trend: vencidos > 0 ? ('down' as const) : ('neutral' as const),
-        },
-        {
-          label: 'Total Liquidado',
-          subtitle: _lastPaidPagar
-            ? `Último pagamento: ${_lastPaidPagar}`
-            : `Histórico até ${todayBR()}`,
-          sparkline: spBills,
-          value: totalPago > 0 ? fmt(totalPago) : '---',
-          color: '#10b981',
-          progress: totalPago > 0 ? 100 : 0,
-          change: totalPago > 0 ? 'Histórico' : 'Sem pagamentos',
-          periodLabel: 'Histórico',
-          trend: totalPago > 0 ? ('up' as const) : ('neutral' as const),
-        },
-        {
-          label: 'Volume de Títulos',
-          subtitle: _lastBillDatePagar ? `Emissão até ${_lastBillDatePagar}` : `Em ${todayBR()}`,
-          sparkline: buildSparkline(bills, 'data_vencimento', null),
-          value: billsRes.count !== null ? String(billsRes.count) : '---',
-          color: '#ef4444',
-          progress: billsRes.count ? 100 : 0,
-          change: billsRes.count > 0 ? 'Total localizado' : 'Sem registros',
-          periodLabel: 'Total',
-          trend: 'neutral' as const,
-        },
-        {
-          label: 'Eficiência Pagamento',
-          subtitle: `Taxa até ${todayBR()}`,
-          sparkline: spBills,
-          value: eficiencia,
-          color: '#f59e0b',
-          progress: totalGeral > 0 ? (totalPago / totalGeral) * 100 : 0,
-          change: totalGeral > 0 ? 'Títulos pagos / total' : 'Sem dados',
-          periodLabel: 'Taxa liquidação',
-          trend: 'neutral' as const,
-        },
-      ],
-      totalCount: billsRes.count || 0,
-    };
-  } catch (error: any) {
-    console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
-  }
-};
-
-/**
- * Financeiro: Contas a Receber
- */
-export const contasReceber: ReportHandler = async (
-  tenantId,
-  fazendaId,
-  page = 1,
-  pageSize = 25,
-  filters: any = {}
-) => {
-  const columns = [
-    { header: 'Descrição', accessor: 'descricao' },
-    {
-      header: 'Cliente',
-      accessor: (row: any) => row.parceiros?.nome || row.clientes?.nome || '---',
-    },
-    {
-      header: 'Valor Total',
-      accessor: (row: any) => (row.valor_total ? fmt(Number(row.valor_total)) : 'R$ 0,00'),
-    },
-    {
-      header: 'Vencimento',
-      accessor: (row: any) =>
-        row.data_vencimento ? formatDateBR(row.data_vencimento) : '---',
-    },
-    {
-      header: 'Status',
-      accessor: (row: any) => (row.status === 'PAGO' ? '✅ Recebido' : '⏳ Pendente'),
-    },
-  ];
-
-  try {
-    const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-    const today = new Date().toISOString().split('T')[0];
-
-    let query = supabase
-      .from('contas_receber')
-      .select('*, parceiros(nome)', { count: 'exact' })
-      .match(scope)
-      .order('data_vencimento', { ascending: true })
-      .range(from, to);
-
-    if (filters.status && filters.status !== 'all' && filters.status !== 'TODAS') {
-      query = query.eq('status', filters.status);
-    }
-    if (filters.search) {
-      query = query.ilike('descricao', `%${filters.search}%`);
-    }
-
-    const [billsRes, summaryRes] = await Promise.all([
-      withTimeout(query as unknown as Promise<any>),
-      withTimeout(
-        supabase.rpc('get_finance_summary', {
-          p_table_name: 'contas_receber',
-          p_tenant_id: tenantId,
-          p_fazenda_id: fazendaId,
-        }) as unknown as Promise<any>
-      ),
-    ]);
-
-    if (billsRes.error) {
-      throw billsRes.error;
-    }
-
-    const bills = billsRes.data || [];
-    const totalPendente = Number(
-      summaryRes.data?.find((s: any) => s.status === 'PENDENTE')?.total_value || 0
-    );
-    const totalRecebido = Number(
-      summaryRes.data?.find((s: any) => s.status === 'PAGO')?.total_value || 0
-    );
-
-    // Inadimplência: títulos vencidos e ainda não pagos (calculado nos dados reais)
-    const vencidos = bills.filter(
-      (b: any) => b.status !== 'PAGO' && b.data_vencimento && b.data_vencimento < today
-    ).length;
-
-    // Eficiência de cobrança real: recebido / (recebido + pendente) * 100
-    const totalGeral = totalRecebido + totalPendente;
-    const eficiencia =
-      totalGeral > 0 ? `${((totalRecebido / totalGeral) * 100).toFixed(0)}%` : '---';
-
-    const spRec = buildSparkline(bills, 'data_vencimento', 'valor_total');
-
-    // Real dates from receivables
-    const _nextDueRec = earliestPending(bills, 'data_vencimento');
-    const _lastReceivedDate = latestPaid(bills, 'data_vencimento');
-    const _lastBillDateRec = latestDate(bills, 'data_vencimento');
-
-    return {
-      data: bills,
-      columns,
-      stats: [
-        {
-          label: 'Ativo Circulante',
-          subtitle: _nextDueRec ? `Próx. recebimento: ${_nextDueRec}` : `Posição em ${todayBR()}`,
-          sparkline: spRec,
-          value: totalPendente > 0 ? fmt(totalPendente) : '---',
-          color: '#10b981',
-          progress: totalPendente > 0 ? 100 : 0,
-          change: vencidos > 0 ? `${vencidos} títulos em atraso` : 'Em dia',
-          periodLabel: 'A Receber',
-          trend: vencidos > 0 ? ('down' as const) : ('up' as const),
-        },
-        {
-          label: 'Total Recebido',
-          subtitle: _lastReceivedDate
-            ? `Último recebimento: ${_lastReceivedDate}`
-            : `Histórico até ${todayBR()}`,
-          sparkline: spRec,
-          value: totalRecebido > 0 ? fmt(totalRecebido) : '---',
-          color: '#3b82f6',
-          progress: totalRecebido > 0 ? 100 : 0,
-          change: totalRecebido > 0 ? 'Histórico' : 'Sem recebimentos',
-          periodLabel: 'Histórico',
-          trend: totalRecebido > 0 ? ('up' as const) : ('neutral' as const),
-        },
-        {
-          label: 'Volume de Títulos',
-          subtitle: _lastBillDateRec ? `Emissão até ${_lastBillDateRec}` : `Em ${todayBR()}`,
-          sparkline: buildSparkline(bills, 'data_vencimento', null),
-          value: billsRes.count !== null ? String(billsRes.count) : '---',
-          color: '#6366f1',
-          progress: billsRes.count ? 100 : 0,
-          change: billsRes.count > 0 ? 'Total localizado' : 'Sem registros',
-          periodLabel: 'Total',
-          trend: 'neutral' as const,
-        },
-        {
-          label: 'Eficiência de Cobrança',
-          subtitle: `Taxa até ${todayBR()}`,
-          sparkline: spRec,
-          value: eficiencia,
-          color: '#8b5cf6',
-          progress: totalGeral > 0 ? (totalRecebido / totalGeral) * 100 : 0,
-          change: totalGeral > 0 ? `${vencidos} inadimplentes` : 'Sem dados',
-          periodLabel: 'Taxa de Recebimento',
-          trend: 'neutral' as const,
-        },
-      ],
-      totalCount: billsRes.count || 0,
-    };
-  } catch (error: any) {
-    console.error('Error:', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
-  }
-};
+export { contasPagar, contasReceber } from './financeiroTitulos';
 
 /**
  * Financeiro: Extrato Bancário
@@ -628,13 +337,13 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
       withTimeout(
         supabase
           .from('contas_pagar')
-          .select('valor_total, status, data_vencimento, data_pagamento')
+          .select('valor_total, valor_baixado, status, data_vencimento, data_pagamento')
           .match(scope) as unknown as Promise<any>
       ),
       withTimeout(
         supabase
           .from('contas_receber')
-          .select('valor_total, status, data_vencimento, data_recebimento')
+          .select('valor_total, valor_baixado, status, data_vencimento, data_recebimento')
           .match(scope) as unknown as Promise<any>
       ),
     ]);
@@ -644,20 +353,21 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
     const payables = payableRes.data || [];
     const receivables = receivableRes.data || [];
 
+    // em aberto = PENDENTE (pagar) / PENDENTE (receber); cancelados e baixados ficam de fora
     const totalPayable = payables
-      .filter((p: any) => p.status !== 'PAGO')
+      .filter((p: any) => p.status === 'PENDENTE')
       .reduce((acc: number, p: any) => acc + Number(p.valor_total || 0), 0);
 
     const totalReceivable = receivables
-      .filter((r: any) => r.status !== 'PAGO')
+      .filter((r: any) => r.status === 'PENDENTE')
       .reduce((acc: number, r: any) => acc + Number(r.valor_total || 0), 0);
 
     const overduePayable = payables.filter(
-      (p: any) => p.status !== 'PAGO' && p.data_vencimento && p.data_vencimento < today
+      (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
     ).length;
 
     const overdueReceivable = receivables.filter(
-      (r: any) => r.status !== 'PAGO' && r.data_vencimento && r.data_vencimento < today
+      (r: any) => r.status === 'PENDENTE' && r.data_vencimento && r.data_vencimento < today
     ).length;
 
     // Índice de Liquidez Corrente: (Caixa + A Receber) / A Pagar
@@ -673,11 +383,19 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
     limite90.setDate(limite90.getDate() - 90);
     const desde90 = limite90.toISOString().split('T')[0];
     const pagos90 = payables
-      .filter((p: any) => p.status === 'PAGO' && (p.data_pagamento || '') >= desde90)
-      .reduce((acc: number, p: any) => acc + Number(p.valor_total || 0), 0);
+      .filter(
+        (p: any) =>
+          p.status === 'PAGO' &&
+          String(p.data_pagamento || p.data_vencimento || '').slice(0, 10) >= desde90
+      )
+      .reduce((acc: number, p: any) => acc + Number(p.valor_baixado ?? p.valor_total ?? 0), 0);
     const recebidos90 = receivables
-      .filter((r: any) => r.status === 'PAGO' && (r.data_recebimento || '') >= desde90)
-      .reduce((acc: number, r: any) => acc + Number(r.valor_total || 0), 0);
+      .filter(
+        (r: any) =>
+          r.status === 'RECEBIDO' &&
+          String(r.data_recebimento || r.data_vencimento || '').slice(0, 10) >= desde90
+      )
+      .reduce((acc: number, r: any) => acc + Number(r.valor_baixado ?? r.valor_total ?? 0), 0);
 
     // Runway: saldo ÷ média mensal do que realmente foi pago nos últimos 90 dias.
     const monthlyBurn = pagos90 / 3;
@@ -695,9 +413,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           totalReceivable > 0 && {
             id: 1,
             type: 'opportunity',
-            title: 'Otimização de Fluxo',
-            desc: `Você tem ${fmt(totalReceivable)} a receber. Antecipar 20% pode melhorar liquidez imediata.`,
-            impact: 'ALTO',
+            title: 'Contas a receber em aberto',
+            desc: `Você tem ${fmt(totalReceivable)} a receber${overdueReceivable > 0 ? `, sendo ${overdueReceivable} título(s) em atraso` : ''}.`,
+            impact: overdueReceivable > 0 ? 'ALTO' : 'MÉDIO',
             color: '#10b981',
           },
           overduePayable > 0 && {
@@ -736,11 +454,11 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
       stats: [
         {
           id: 'patrimonio',
-          label: 'Patrimônio Líquido Real',
+          label: 'Saldo em contas',
           subtitle: `Saldo em ${todayBR()}`,
           sparkline: spReceive.length > 0 ? spReceive : spPay,
           value: totalBalance !== 0 ? fmt(totalBalance) : '---',
-          change: totalBalance !== 0 ? 'Consolidado bancário' : 'Sem dados',
+          change: totalBalance !== 0 ? 'Contas bancárias e caixa' : 'Sem contas ou saldo zerado',
           trend: totalBalance > 0 ? ('up' as const) : ('neutral' as const),
           color: '#10b981',
           progress: totalBalance > 0 ? 100 : 0,
@@ -762,7 +480,9 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             : ('neutral' as const),
           color: '#3b82f6',
           progress:
-            recebidos90 > 0 ? Math.max(0, Math.min(100, (resultadoCaixa90 / recebidos90) * 100)) : 0,
+            recebidos90 > 0
+              ? Math.max(0, Math.min(100, (resultadoCaixa90 / recebidos90) * 100))
+              : 0,
           periodLabel: 'Regime de caixa',
         },
         {
@@ -771,7 +491,11 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           subtitle: 'Saldo ÷ média mensal paga (90 dias)',
           sparkline: spPay,
           value: runway ? `${runway} meses` : '---',
-          change: runway ? (Number(runway) > 6 ? 'Estável' : 'Atenção') : 'Sem pagamentos no período',
+          change: runway
+            ? Number(runway) > 6
+              ? 'Estável'
+              : 'Atenção'
+            : 'Sem pagamentos no período',
           trend: runway && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
           progress: runway ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,

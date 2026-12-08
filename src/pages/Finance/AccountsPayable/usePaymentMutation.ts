@@ -7,63 +7,53 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useApprovalQueue } from '../../../hooks/useApprovalQueue';
 import toast from 'react-hot-toast';
-import type { Account, AccountFormData } from './types';
+import type { Account } from './types';
+import { salvarTitulo, traduzirErroFinanceiro, type TituloFormData } from '../titulos';
 
 export function usePaymentMutation(selectedBill: Account | null, onSuccess: () => void) {
   const queryClient = useQueryClient();
   const { canCreate, insertPayload, activeTenantId: tenantId } = useFarmFilter();
   const { submitForApproval } = useApprovalQueue();
 
+  const refrescar = () => {
+    queryClient.invalidateQueries({ queryKey: ['report'] });
+    queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+  };
+
   const saveMutation = useMutation({
-    mutationFn: async (formData: AccountFormData) => {
-      const payload = {
-        descricao: formData.description,
-        valor_total: parseFloat(String(formData.value)),
-        data_vencimento: formData.dueDate,
-        categoria_id: formData.category || null,
-        fornecedor_id: formData.entityId || null,
-        metodo_pagamento: formData.paymentMethod,
-        status: formData.status,
-      };
+    mutationFn: async (formData: TituloFormData) => {
+      const resultado = await salvarTitulo({
+        tipo: 'payable',
+        dados: formData,
+        tenantId: tenantId as string,
+        id: selectedBill?.id ?? null,
+        insertPayload: insertPayload as Record<string, unknown>,
+      });
 
-      if (selectedBill) {
-        const { error } = await supabase
-          .from('contas_pagar')
-          .update(payload)
-          .eq('id', selectedBill.id)
-          .eq('tenant_id', tenantId);
-        if (error) {
-          throw error;
-        }
-      } else {
-        const { data: newRecord, error } = await supabase
-          .from('contas_pagar')
-          .insert([{ ...payload, ...insertPayload }])
-          .select()
-          .single();
-        if (error) {
-          throw error;
-        }
-
+      if (!selectedBill) {
         const { data: userData } = await supabase.auth.getUser();
         await submitForApproval(
           'Contas a Pagar',
-          newRecord.id,
+          resultado.id,
           'contas_pagar',
-          payload.valor_total,
-          payload.descricao || 'Nova Conta a Pagar',
+          Number(formData.value),
+          formData.description || 'Nova Conta a Pagar',
           userData.user?.email || 'Usuário'
         );
       }
+      return resultado;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
+    onSuccess: (resultado) => {
+      refrescar();
       onSuccess();
-      toast.success('Título salvo com sucesso!');
-    },
-    onError: (err: any) => {
-      console.error('[AccountsPayable] Erro ao salvar:', err);
-      toast.error(`❌ Erro ao salvar título: ${err.message || 'Erro desconhecido'}`);
+      if (resultado.baixaFalhou) {
+        toast(
+          `Título lançado, mas a baixa não foi registrada: ${resultado.baixaFalhou} Use "Liquidar" na lista.`,
+          { icon: '⚠️', duration: 8000 }
+        );
+      } else {
+        toast.success('Título salvo com sucesso!');
+      }
     },
   });
 
@@ -79,22 +69,22 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
+      refrescar();
       toast.success('Título excluído com sucesso!');
     },
-    onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir título: ${err.message}`);
+    onError: (err: unknown) => {
+      toast.error(`Não foi possível excluir: ${traduzirErroFinanceiro(err)}`);
     },
   });
 
-  const handleSubmit = async (formData: AccountFormData) => {
+  /** Quem chama (o formulário) captura o erro, mostra a mensagem e mantém o rascunho. */
+  const handleSubmit = async (formData: TituloFormData) => {
     if (!canCreate && !selectedBill) {
-      toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma nova conta. No modo Visão Global, a fazenda devedora deve ser definida.'
+      throw new Error(
+        'Selecione uma unidade específica para registrar uma nova conta. No modo Visão Global, a fazenda devedora deve ser definida.'
       );
-      return;
     }
-    saveMutation.mutate(formData);
+    await saveMutation.mutateAsync(formData);
   };
 
   return {

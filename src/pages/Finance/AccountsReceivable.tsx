@@ -18,6 +18,7 @@ import {
   Eye,
   Check,
   Edit3,
+  Undo2,
   Filter,
   AlertTriangle,
   TrendingDown,
@@ -45,13 +46,25 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { parseLocalDate } from '../../utils/date';
+import { parseLocalDate, formatDateBR } from '../../utils/date';
+import { EstornoBaixaModal } from '../../components/Modals/EstornoBaixaModal';
+import {
+  salvarTitulo,
+  carregarDossieTitulo,
+  traduzirErroFinanceiro,
+  estaBaixado,
+  estaEmAberto,
+  diasParaVencer,
+  type TituloFormData,
+} from './titulos';
+import { listarTitulosParaExportar } from '../../hooks/report-handlers/financeiroTitulos';
 
 export const AccountsReceivable: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, canCreate, insertPayload } = useFarmFilter();
   const { confirm } = useConfirm();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'TODAS' | 'PENDENTE' | 'RECEBIDO') || 'TODAS';
+  // abre no que importa no dia a dia: o que ainda está em aberto
+  const activeTab = (searchParams.get('tab') as 'TODAS' | 'PENDENTE' | 'RECEBIDO') || 'PENDENTE';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -66,6 +79,9 @@ export const AccountsReceivable: React.FC = () => {
   const [formActionId, setFormActionId] = useState<number>(0);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
+  const [invoiceToReverse, setInvoiceToReverse] = useState<any>(null);
+  /** ids que a janela de baixa está liquidando (um título ou a seleção em lote) */
+  const [baixaIds, setBaixaIds] = useState<string[]>([]);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
@@ -111,7 +127,8 @@ export const AccountsReceivable: React.FC = () => {
     pageSize,
     filters: {
       ...filterValues,
-      status: activeTab,
+      // a aba manda; na aba "Todas" vale o status escolhido nos filtros avançados
+      status: activeTab !== 'TODAS' ? activeTab : filterValues.status,
       search: debouncedSearch,
     },
   });
@@ -136,44 +153,31 @@ export const AccountsReceivable: React.FC = () => {
 
   const queryClient = useQueryClient();
 
-  const saveMutation = useMutation({
-    mutationFn: async (formData: any) => {
-      const payload = {
-        descricao: formData.description,
-        valor_total: parseFloat(formData.value),
-        data_vencimento: formData.dueDate,
-        categoria_id: formData.category || null,
-        cliente_id: formData.entityId || null,
-        metodo_recebimento: formData.paymentMethod,
-        status: formData.status,
-      };
+  const refrescar = () => {
+    queryClient.invalidateQueries({ queryKey: ['report'] });
+    queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+  };
 
-      if (selectedInvoice) {
-        const { error } = await supabase
-          .from('contas_receber')
-          .update(payload)
-          .eq('id', selectedInvoice.id)
-          .eq('tenant_id', activeTenantId);
-        if (error) {
-          throw error;
-        }
-      } else {
-        const { error } = await supabase
-          .from('contas_receber')
-          .insert([{ ...payload, ...insertPayload }]);
-        if (error) {
-          throw error;
-        }
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report', 'contas-receber'] });
+  const saveMutation = useMutation({
+    mutationFn: (formData: TituloFormData) =>
+      salvarTitulo({
+        tipo: 'receivable',
+        dados: formData,
+        tenantId: activeTenantId as string,
+        id: selectedInvoice?.id ?? null,
+        insertPayload: insertPayload as Record<string, unknown>,
+      }),
+    onSuccess: (resultado) => {
+      refrescar();
       setIsModalOpen(false);
-      toast.success('Receita salva com sucesso!');
-    },
-    onError: (err: any) => {
-      console.error('[AccountsReceivable] Erro ao salvar:', err);
-      toast.error(`❌ Erro ao salvar receita: ${err.message || 'Erro desconhecido'}`);
+      if (resultado.baixaFalhou) {
+        toast(
+          `Receita lançada, mas o recebimento não foi registrado: ${resultado.baixaFalhou} Use "Baixar" na lista.`,
+          { icon: '⚠️', duration: 8000 }
+        );
+      } else {
+        toast.success('Receita salva com sucesso!');
+      }
     },
   });
 
@@ -189,58 +193,77 @@ export const AccountsReceivable: React.FC = () => {
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['report', 'contas-receber'] });
+      refrescar();
       toast.success('Receita excluída com sucesso!');
     },
-    onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir receita: ${err.message}`);
+    onError: (err: unknown) => {
+      toast.error(`Não foi possível excluir: ${traduzirErroFinanceiro(err)}`);
     },
   });
 
-  const handleSubmit = async (formData: any) => {
+  /** O formulário captura o erro, mostra a mensagem e mantém o rascunho. */
+  const handleSubmit = async (formData: TituloFormData) => {
     if (!canCreate && !selectedInvoice) {
-      toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma nova receita. No modo Visão Global, a fazenda beneficiária deve ser definida.'
+      throw new Error(
+        'Selecione uma unidade específica para registrar uma nova receita. No modo Visão Global, a fazenda beneficiária deve ser definida.'
       );
-      return;
     }
-    saveMutation.mutate(formData);
+    await saveMutation.mutateAsync(formData);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = invoices.filter((i) => {
-      const matchesSearch =
-        (i.descricao || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (i.parceiros?.nome || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'TODAS' || i.status === activeTab;
-      const matchesStatus = filterValues.status === 'all' || i.status === filterValues.status;
-      const amount = Number(i.valor_total);
-      const matchesAmount =
-        filterValues.maxAmount >= 1000000 ||
-        (amount >= (filterValues.minAmount || 0) && amount <= (filterValues.maxAmount || 1000000));
-      const matchesDate =
-        (!filterValues.dateStart ||
-          parseLocalDate(i.data_vencimento) >= parseLocalDate(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || parseLocalDate(i.data_vencimento) <= parseLocalDate(filterValues.dateEnd));
-      return matchesSearch && matchesTab && matchesStatus && matchesAmount && matchesDate;
-    });
-
-    const exportData = filteredData.map((item) => ({
-      Vencimento: item.data_vencimento,
-      Descricao: item.descricao,
-      Parceiro: item.parceiros?.nome || item.parceiro || 'Geral',
-      Valor: item.valor_total,
-      Status: item.status,
-      Categoria: item.categoria,
-      Metodo_Recebimento: item.metodo_recebimento,
-    }));
-
-    if (format === 'csv') {
-      exportToCSV(exportData, 'log_contas_receber');
-    } else if (format === 'excel') {
-      exportToExcel(exportData, 'log_contas_receber');
-    } else if (format === 'pdf') {
-      exportToPDF(exportData, 'log_contas_receber', 'Relatório de Contas a Receber');
+  /** Exporta TODOS os títulos que batem com a aba, a busca e os filtros (não só a página aberta). */
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    if (!activeTenantId) {
+      return;
+    }
+    const aviso = toast.loading('Preparando exportação...');
+    try {
+      const filtros = {
+        ...filterValues,
+        search: searchTerm,
+        status: activeTab !== 'TODAS' ? activeTab : filterValues.status,
+      };
+      const rows = await listarTitulosParaExportar(
+        'RECEBER',
+        activeTenantId,
+        activeFarmId || undefined,
+        filtros
+      );
+      if (rows.length === 0) {
+        toast.error('Nenhum título para exportar com os filtros atuais.', { id: aviso });
+        return;
+      }
+      const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+      const exportData = rows.map((item: any) => ({
+        Vencimento: formatDateBR(item.data_vencimento),
+        Descricao: item.descricao,
+        Cliente: item.parceiros?.nome || 'Não informado',
+        Documento: item.documento || '',
+        Categoria: item.categoria || 'Sem categoria',
+        Forma_de_Recebimento: item.metodo_recebimento || '',
+        Valor: item.valor_total,
+        Situacao:
+          item.status === 'RECEBIDO'
+            ? 'Recebido'
+            : item.status === 'CANCELADO'
+              ? 'Cancelado'
+              : item.data_vencimento < hoje
+                ? 'Em atraso'
+                : 'Em aberto',
+        Data_do_Recebimento: item.data_recebimento ? formatDateBR(item.data_recebimento) : '',
+        Valor_Recebido: item.valor_baixado ?? '',
+      }));
+      if (format === 'csv') {
+        exportToCSV(exportData, 'contas_receber');
+      } else if (format === 'excel') {
+        exportToExcel(exportData, 'contas_receber');
+      } else {
+        exportToPDF(exportData, 'contas_receber', 'Relatório de Contas a Receber');
+      }
+      toast.success(`${rows.length} título(s) exportado(s).`, { id: aviso });
+    } catch (err) {
+      console.error('[AccountsReceivable] Erro ao exportar:', err);
+      toast.error('Não foi possível exportar. Tente novamente.', { id: aviso });
     }
   };
 
@@ -259,41 +282,22 @@ export const AccountsReceivable: React.FC = () => {
   };
 
   const handleMarkAsReceived = (id: string) => {
-    setSelectedInvoice(invoices.find((i) => i.id === id));
+    setBaixaIds([id]);
     setIsBatchModalOpen(true);
   };
 
-  const handleViewDetails = (inv: any) => {
+  const handleViewDetails = async (inv: any) => {
+    setHistoryItems([]);
+    setHistoryLoading(true);
     setIsHistoryModalOpen(true);
-    setHistoryItems([
-      {
-        id: '1',
-        date: inv.data_vencimento,
-        title: `Título: ${inv.descricao}`,
-        subtitle: `Parceiro: ${inv.parceiros?.nome || inv.parceiro || 'Geral'}`,
-        value: Number(inv.valor_total).toLocaleString('pt-BR', {
-          style: 'currency',
-          currency: 'BRL',
-        }),
-        status: inv.status === 'RECEBIDO' ? 'success' : 'pending',
-      },
-      {
-        id: '2',
-        date: inv.data_vencimento,
-        title: 'Categoria',
-        subtitle: inv.categoria || 'Geral',
-        value: inv.metodo_recebimento || 'N/A',
-        status: 'info',
-      },
-      {
-        id: '3',
-        date: inv.data_vencimento,
-        title: 'Origem',
-        subtitle: 'Venda de Gado',
-        value: '100%',
-        status: 'success',
-      },
-    ]);
+    try {
+      setHistoryItems(await carregarDossieTitulo('receivable', inv));
+    } catch (err) {
+      console.error('[AccountsReceivable] Erro ao carregar o dossiê:', err);
+      toast.error('Não foi possível carregar o dossiê do título.');
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   const columns = [
@@ -301,11 +305,8 @@ export const AccountsReceivable: React.FC = () => {
       header: 'Vencimento',
       accessor: (item: any) => {
         const dueDate = parseLocalDate(item.data_vencimento);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const diffTime = dueDate.getTime() - today.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        const isOverdue = diffDays < 0 && item.status === 'PENDENTE';
+        const diffDays = diasParaVencer(item.data_vencimento) ?? 0;
+        const isOverdue = diffDays < 0 && estaEmAberto(item.status);
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
@@ -316,9 +317,9 @@ export const AccountsReceivable: React.FC = () => {
                 fontSize: '12px',
               }}
             >
-              {dueDate.toLocaleDateString("pt-BR")}
+              {dueDate.toLocaleDateString('pt-BR')}
             </span>
-            {item.status === 'PENDENTE' && (
+            {estaEmAberto(item.status) && (
               <span
                 className={`status-pill ${diffDays <= 0 ? 'danger' : 'info'}`}
                 style={{ fontSize: '9px', padding: '2px 4px', width: 'fit-content' }}
@@ -429,30 +430,47 @@ export const AccountsReceivable: React.FC = () => {
     },
     {
       header: 'Situação',
-      accessor: (item: any) => (
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span
-            className={`status-pill ${item.status === 'RECEBIDO' ? 'active' : item.status === 'ATRASADO' ? 'danger' : item.status === 'CANCELADO' ? 'pending' : 'warning'}`}
-          >
-            {item.status}
-          </span>
-        </div>
-      ),
+      accessor: (item: any) => {
+        const baixado = estaBaixado(item.status);
+        const dias = diasParaVencer(item.data_vencimento);
+        const atrasado = !baixado && item.status !== 'CANCELADO' && dias !== null && dias < 0;
+        const rotulo = baixado
+          ? 'RECEBIDO'
+          : item.status === 'CANCELADO'
+            ? 'CANCELADO'
+            : atrasado
+              ? 'EM ATRASO'
+              : 'EM ABERTO';
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+            <span
+              className={`status-pill ${baixado ? 'active' : atrasado ? 'danger' : item.status === 'CANCELADO' ? 'pending' : 'warning'}`}
+            >
+              {rotulo}
+            </span>
+            {baixado && item.data_recebimento && (
+              <span style={{ fontSize: 9, color: '#94a3b8', fontWeight: 700 }}>
+                em {formatDateBR(item.data_recebimento)}
+              </span>
+            )}
+          </div>
+        );
+      },
       align: 'center' as const,
     },
   ];
 
   const getIcon = (label: string) => {
-    switch (label) {
-      case 'Ativo Circulante':
-        return HandCoins;
-      case 'Total Recebido':
-        return CheckCircle2;
-      case 'Volume de Títulos':
-        return FileText;
-      default:
-        return ZapIcon;
+    if (label.startsWith('A receber')) {
+      return HandCoins;
     }
+    if (label.startsWith('Recebido')) {
+      return CheckCircle2;
+    }
+    if (label.startsWith('Em atraso')) {
+      return FileText;
+    }
+    return ZapIcon;
   };
 
   return (
@@ -498,7 +516,7 @@ export const AccountsReceivable: React.FC = () => {
                 change={stat.change || '---'}
                 trend={stat.trend === 'neutral' ? undefined : stat.trend}
                 sparkline={stat.sparkline}
-                periodLabel="Mês Atual"
+                periodLabel={stat.periodLabel}
               />
             ))}
       </div>
@@ -623,22 +641,31 @@ export const AccountsReceivable: React.FC = () => {
           onPageChange={setPage}
           itemsPerPage={pageSize}
           selectable={true}
-          isSelectable={(item) => item.status !== 'RECEBIDO' && item.status !== 'CANCELADO'}
+          isSelectable={(item) => estaEmAberto(item.status)}
           selectedItems={selectedItems}
           onSelectionChange={(ids) => {
-            const selectableIds = invoices.filter((i) => i.status !== 'RECEBIDO' && i.status !== 'CANCELADO').map((i) => i.id);
+            const selectableIds = invoices.filter((i) => estaEmAberto(i.status)).map((i) => i.id);
             const onlySelectableSelected = ids.filter((id) => selectableIds.includes(id as string));
             setSelectedItems(onlySelectableSelected);
           }}
           actions={(item) => (
             <div className="modern-actions">
-              {item.status === 'PENDENTE' && (
+              {estaEmAberto(item.status) && (
                 <button
                   className="action-dot success"
                   onClick={() => handleMarkAsReceived(item.id)}
                   title="Baixar"
                 >
                   <Check size={18} />
+                </button>
+              )}
+              {estaBaixado(item.status) && (
+                <button
+                  className="action-dot edit"
+                  onClick={() => setInvoiceToReverse(item)}
+                  title="Estornar recebimento"
+                >
+                  <Undo2 size={18} />
                 </button>
               )}
               <button
@@ -648,20 +675,24 @@ export const AccountsReceivable: React.FC = () => {
               >
                 <FileText size={18} />
               </button>
-              <button
-                className="action-dot edit"
-                onClick={() => handleOpenEdit(item)}
-                title="Editar"
-              >
-                <Edit3 size={18} />
-              </button>
-              <button
-                className="action-dot delete"
-                onClick={() => handleDelete(item.id)}
-                title="Excluir"
-              >
-                <Trash2 size={18} />
-              </button>
+              {estaEmAberto(item.status) && (
+                <button
+                  className="action-dot edit"
+                  onClick={() => handleOpenEdit(item)}
+                  title="Editar"
+                >
+                  <Edit3 size={18} />
+                </button>
+              )}
+              {!estaBaixado(item.status) && (
+                <button
+                  className="action-dot delete"
+                  onClick={() => handleDelete(item.id)}
+                  title="Excluir"
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
             </div>
           )}
         />
@@ -683,7 +714,13 @@ export const AccountsReceivable: React.FC = () => {
               <button className="batch-btn secondary" onClick={() => setSelectedItems([])}>
                 CANCELAR
               </button>
-              <button className="batch-btn success" onClick={() => setIsBatchModalOpen(true)}>
+              <button
+                className="batch-btn success"
+                onClick={() => {
+                  setBaixaIds(selectedItems.map(String));
+                  setIsBatchModalOpen(true);
+                }}
+              >
                 <Check size={18} />
                 LIQUIDAR EM LOTE
               </button>
@@ -714,20 +751,28 @@ export const AccountsReceivable: React.FC = () => {
         isOpen={isBatchModalOpen}
         onClose={() => {
           setIsBatchModalOpen(false);
-          setSelectedInvoice(null);
+          setBaixaIds([]);
         }}
         onSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['report', 'contas-receber'] });
+          refrescar();
           setSelectedItems([]);
         }}
-        selectedIds={selectedInvoice ? [selectedInvoice.id] : selectedItems}
+        selectedIds={baixaIds}
         type="receivable"
-        title={selectedInvoice ? 'Baixa Individual' : 'Baixa em Lote'}
+        title={baixaIds.length === 1 ? 'Receber título' : 'Receber em lote'}
         subtitle={
-          selectedInvoice
-            ? `Liquidando título: ${selectedInvoice.descricao}`
-            : `Liquidando ${selectedItems.length} títulos selecionados.`
+          baixaIds.length === 1
+            ? invoices.find((i) => i.id === baixaIds[0])?.descricao
+            : `${baixaIds.length} títulos selecionados.`
         }
+      />
+
+      <EstornoBaixaModal
+        isOpen={!!invoiceToReverse}
+        onClose={() => setInvoiceToReverse(null)}
+        onSuccess={refrescar}
+        tipo="receivable"
+        titulo={invoiceToReverse}
       />
 
       <FinancialCalendarModal

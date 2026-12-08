@@ -15,20 +15,20 @@ export interface Account {
   metodo_pagamento?: string;
   /** destino do gasto (bovinocultura, lavoura, frota...), herdado da nota de compra */
   centro_custo?: string | null;
-  status: 'PENDENTE' | 'PAGO' | 'ATRASADO';
+  /** gravado: PENDENTE | PAGO | CANCELADO. "Atrasado" é calculado pelo vencimento. */
+  status: 'PENDENTE' | 'PAGO' | 'CANCELADO';
+  data_pagamento?: string | null;
+  data_emissao?: string | null;
+  documento?: string | null;
+  conta_bancaria_id?: string | null;
+  valor_baixado?: number | null;
+  juros_multa?: number | null;
+  desconto?: number | null;
+  nota_entrada_id?: string | null;
+  compra_id?: string | null;
   parceiros?: {
     nome: string;
   };
-}
-
-export interface AccountFormData {
-  description: string;
-  value: string | number;
-  dueDate: string;
-  category?: string | null;
-  entityId?: string | null;
-  paymentMethod?: string;
-  status: 'PENDENTE' | 'PAGO' | 'ATRASADO';
 }
 
 export interface FilterValues {

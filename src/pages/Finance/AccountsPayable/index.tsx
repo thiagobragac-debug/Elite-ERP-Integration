@@ -7,9 +7,13 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { CreditCard, Plus, Calendar, CheckCircle2, FileText, Zap as ZapIcon } from 'lucide-react';
-import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { EstornoBaixaModal } from '../../../components/Modals/EstornoBaixaModal';
+import { carregarDossieTitulo } from '../titulos';
+import { listarTitulosParaExportar } from '../../../hooks/report-handlers/financeiroTitulos';
+import toast from 'react-hot-toast';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
+import { formatDateBR } from '../../../utils/date';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../../components/Navigation/Breadcrumb';
@@ -40,22 +44,14 @@ export const AccountsPayable: React.FC = () => {
   const [formActionId, setFormActionId] = useState<number>(0);
   const [selectedBill, setSelectedBill] = useState<Account | null>(null);
 
-  const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
-    'AccountsPayable_isHistoryModalOpen',
-    false
-  );
+  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
   const [selectedItems, setSelectedItems] = useState<(string | number)[]>([]);
-  const [isBatchModalOpen, setIsBatchModalOpen] = usePersistentState(
-    'AccountsPayable_isBatchModalOpen',
-    false
-  );
-  const [isCalendarOpen, setIsCalendarOpen] = usePersistentState(
-    'AccountsPayable_isCalendarOpen',
-    false
-  );
+  const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const [billToReverse, setBillToReverse] = useState<Account | null>(null);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -120,40 +116,60 @@ export const AccountsPayable: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = bills.filter((b) => {
-      const matchesSearch =
-        (b.descricao || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (b.parceiros?.nome || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'TODAS' || b.status === activeTab;
-      const matchesStatus = filterValues.status === 'all' || b.status === filterValues.status;
-      const amount = Number(b.valor_total);
-      const matchesAmount =
-        filterValues.maxAmount >= 1000000 ||
-        (amount >= (filterValues.minAmount || 0) && amount <= (filterValues.maxAmount || 1000000));
-      const matchesDate =
-        (!filterValues.dateStart ||
-          new Date(b.data_vencimento) >= new Date(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || new Date(b.data_vencimento) <= new Date(filterValues.dateEnd));
-      return matchesSearch && matchesTab && matchesStatus && matchesAmount && matchesDate;
-    });
-
-    const exportData = filteredData.map((item) => ({
-      Vencimento: item.data_vencimento,
-      Descricao: item.descricao,
-      Parceiro: item.parceiros?.nome || item.parceiro || 'Geral',
-      Valor: item.valor_total,
-      Status: item.status,
-      Categoria: item.categoria,
-      Metodo_Pagamento: item.metodo_pagamento,
-    }));
-
-    if (format === 'csv') {
-      exportToCSV(exportData, 'log_contas_pagar');
-    } else if (format === 'excel') {
-      exportToExcel(exportData, 'log_contas_pagar');
-    } else if (format === 'pdf') {
-      exportToPDF(exportData, 'log_contas_pagar', 'Relatório de Contas a Pagar');
+  /** Exporta TODOS os títulos que batem com a aba, a busca e os filtros (não só a página aberta). */
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    if (!activeTenantId) {
+      return;
+    }
+    const aviso = toast.loading('Preparando exportação...');
+    try {
+      const filtros = {
+        ...filterValues,
+        search: searchTerm,
+        status: activeTab !== 'TODAS' ? activeTab : filterValues.status,
+      };
+      const rows = await listarTitulosParaExportar(
+        'PAGAR',
+        activeTenantId,
+        activeFarmId || undefined,
+        filtros
+      );
+      if (rows.length === 0) {
+        toast.error('Nenhum título para exportar com os filtros atuais.', { id: aviso });
+        return;
+      }
+      const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+      const exportData = rows.map((item: any) => ({
+        Vencimento: formatDateBR(item.data_vencimento),
+        Descricao: item.descricao,
+        Fornecedor: item.parceiros?.nome || 'Não informado',
+        Documento: item.documento || '',
+        Categoria: item.categoria || 'Sem categoria',
+        Centro_de_Custo: item.centro_custo || '',
+        Forma_de_Pagamento: item.metodo_pagamento || '',
+        Valor: item.valor_total,
+        Situacao:
+          item.status === 'PAGO'
+            ? 'Pago'
+            : item.status === 'CANCELADO'
+              ? 'Cancelado'
+              : item.data_vencimento < hoje
+                ? 'Atrasado'
+                : 'Em aberto',
+        Data_do_Pagamento: item.data_pagamento ? formatDateBR(item.data_pagamento) : '',
+        Valor_Pago: item.valor_baixado ?? '',
+      }));
+      if (format === 'csv') {
+        exportToCSV(exportData, 'contas_pagar');
+      } else if (format === 'excel') {
+        exportToExcel(exportData, 'contas_pagar');
+      } else {
+        exportToPDF(exportData, 'contas_pagar', 'Relatório de Contas a Pagar');
+      }
+      toast.success(`${rows.length} título(s) exportado(s).`, { id: aviso });
+    } catch (err) {
+      console.error('[AccountsPayable] Erro ao exportar:', err);
+      toast.error('Não foi possível exportar. Tente novamente.', { id: aviso });
     }
   };
 
@@ -176,50 +192,31 @@ export const AccountsPayable: React.FC = () => {
     setIsBatchModalOpen(true);
   };
 
-  const handleViewDetails = (bill: Account) => {
+  const handleViewDetails = async (bill: Account) => {
+    setHistoryItems([]);
+    setHistoryLoading(true);
     setIsHistoryModalOpen(true);
-    setHistoryItems([
-      {
-        id: '1',
-        date: bill.data_vencimento,
-        title: `Título: ${bill.descricao}`,
-        subtitle: `Parceiro: ${bill.parceiros?.nome || bill.parceiro || 'Geral'}`,
-        value: Number(bill.valor_total).toLocaleString('pt-BR', {
-          style: 'currency',
-          currency: 'BRL',
-        }),
-        status: bill.status === 'PAGO' ? 'success' : 'info',
-      },
-      {
-        id: '2',
-        date: bill.data_vencimento,
-        title: 'Categoria',
-        subtitle: bill.categoria || 'Geral',
-        value: bill.metodo_pagamento || 'N/A',
-        status: 'info',
-      },
-      {
-        id: '3',
-        date: bill.data_vencimento,
-        title: 'Centro de Custo',
-        subtitle: 'Geral Fazenda',
-        value: '100%',
-        status: 'success',
-      },
-    ]);
+    try {
+      setHistoryItems((await carregarDossieTitulo('payable', bill)) as HistoryItem[]);
+    } catch (err) {
+      console.error('[AccountsPayable] Erro ao carregar o dossiê:', err);
+      toast.error('Não foi possível carregar o dossiê do título.');
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   const getIcon = (label: string) => {
-    switch (label) {
-      case 'Passivo Circulante':
-        return CreditCard;
-      case 'Total Liquidado':
-        return CheckCircle2;
-      case 'Volume de Títulos':
-        return FileText;
-      default:
-        return ZapIcon;
+    if (label.startsWith('A pagar')) {
+      return CreditCard;
     }
+    if (label.startsWith('Pago')) {
+      return CheckCircle2;
+    }
+    if (label.startsWith('Vencido')) {
+      return FileText;
+    }
+    return ZapIcon;
   };
 
   return (
@@ -276,7 +273,7 @@ export const AccountsPayable: React.FC = () => {
                   change={stat.change || '---'}
                   trend={stat.trend}
                   sparkline={stat.sparkline}
-                  periodLabel="Mes Atual"
+                  periodLabel={(stat as { periodLabel?: string }).periodLabel}
                 />
               );
             })}
@@ -305,6 +302,7 @@ export const AccountsPayable: React.FC = () => {
           selectedItems={selectedItems}
           onSelectionChange={setSelectedItems}
           onMarkAsPaid={handleMarkAsPaid}
+          onReverse={setBillToReverse}
           onViewDetails={handleViewDetails}
           onEdit={handleOpenEdit}
           onDelete={handleDelete}
@@ -321,7 +319,8 @@ export const AccountsPayable: React.FC = () => {
         selectedBill={selectedBill}
         selectedItems={selectedItems}
         onBatchSuccess={() => {
-          queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
           setSelectedItems([]);
         }}
         isHistoryModalOpen={isHistoryModalOpen}
@@ -338,6 +337,17 @@ export const AccountsPayable: React.FC = () => {
         actionId={formActionId}
         selectedBill={selectedBill}
         onSubmit={handleSubmit}
+      />
+
+      <EstornoBaixaModal
+        isOpen={!!billToReverse}
+        onClose={() => setBillToReverse(null)}
+        onSuccess={() => {
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+        }}
+        tipo="payable"
+        titulo={billToReverse}
       />
 
       <FinancialCalendarModal

@@ -4,8 +4,8 @@ import { useFarmFilter } from './useFarmFilter';
 
 export interface SidebarAlertsData {
   lotes: number;
-  financeiro: number;       // total (pagar + receber) — usado no badge do módulo
-  financeiroPagar: number;  // apenas contas a pagar vencidas
+  financeiro: number; // total (pagar + receber) — usado no badge do módulo
+  financeiroPagar: number; // apenas contas a pagar vencidas
   financeiroReceber: number; // apenas contas a receber vencidas
   sanidade: number;
   configuracoes: number;
@@ -22,38 +22,50 @@ export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
 
   const fetchAlerts = async (): Promise<SidebarAlertsData> => {
     if (!activeTenantId) {
-      return { lotes: 0, financeiro: 0, financeiroPagar: 0, financeiroReceber: 0, sanidade: 0, configuracoes: 0 };
+      return {
+        lotes: 0,
+        financeiro: 0,
+        financeiroPagar: 0,
+        financeiroReceber: 0,
+        sanidade: 0,
+        configuracoes: 0,
+      };
     }
 
-    const today = new Date().toISOString().split('T')[0];
+    // dia de hoje no Brasil (toISOString usa UTC e adianta o "vencido" no fim da tarde)
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
     // 1. Query Lotes (status = 'PENDENTE' or 'DIVERGENTE')
     let lotesQuery = supabase
       .from('lotes')
-      .select('id', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', activeTenantId)
       .in('status', ['PENDENTE', 'DIVERGENTE', 'pendente', 'divergente']);
     lotesQuery = applyFarmFilter(lotesQuery);
 
     // 2. Query contas_pagar (status != 'PAGO', data_vencimento < today)
     let pagarQuery = supabase
       .from('contas_pagar')
-      .select('id', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
-      .neq('status', 'PAGO')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', activeTenantId)
+      .eq('status', 'PENDENTE')
       .lt('data_vencimento', today);
     pagarQuery = applyFarmFilter(pagarQuery);
 
     // 3. Query contas_receber (status != 'PAGO', data_vencimento < today)
     let receberQuery = supabase
       .from('contas_receber')
-      .select('id', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
-      .neq('status', 'PAGO')
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', activeTenantId)
+      .eq('status', 'PENDENTE') // recebidos e cancelados não são "em atraso"
       .lt('data_vencimento', today);
     receberQuery = applyFarmFilter(receberQuery);
 
     // 4. Query sanidade carencia_dias (status = 'REALIZADO', carencia_dias > 0)
     let sanidadeQuery = supabase
       .from('sanidade')
-      .select('data_manejo, carencia_dias').eq('tenant_id', activeTenantId)
+      .select('data_manejo, carencia_dias')
+      .eq('tenant_id', activeTenantId)
       .eq('status', 'REALIZADO')
       .gt('carencia_dias', 0);
     sanidadeQuery = applyFarmFilter(sanidadeQuery);
@@ -61,7 +73,8 @@ export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
     // 5. Query saas_invoices (status != 'pago') for configurations
     const invoicesQuery = supabase
       .from('saas_invoices')
-      .select('id', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
+      .select('id', { count: 'exact', head: true })
+      .eq('tenant_id', activeTenantId)
       .neq('status', 'pago')
       .eq('tenant_id', activeTenantId);
 
@@ -108,12 +121,19 @@ export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
     queryKey: ['sidebar-alerts', activeTenantId, activeFarmId],
     queryFn: fetchAlerts,
     enabled: !!activeTenantId,
-    staleTime: 5 * 60 * 1000,  // 5min — alinhado com padrão global do QueryProvider (evita 10x mais queries em sessões longas)
+    staleTime: 5 * 60 * 1000, // 5min — alinhado com padrão global do QueryProvider (evita 10x mais queries em sessões longas)
     refetchInterval: 5 * 60 * 1000, // Atualização em background a cada 5min
   });
 
   return {
-    alerts: data || { lotes: 0, financeiro: 0, financeiroPagar: 0, financeiroReceber: 0, sanidade: 0, configuracoes: 0 },
+    alerts: data || {
+      lotes: 0,
+      financeiro: 0,
+      financeiroPagar: 0,
+      financeiroReceber: 0,
+      sanidade: 0,
+      configuracoes: 0,
+    },
     loading: isLoading,
     refresh: refetch,
   };

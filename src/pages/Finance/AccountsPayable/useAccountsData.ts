@@ -31,7 +31,8 @@ export function useAccountsData({ activeTab, searchTerm, filterValues }: UseAcco
     pageSize,
     filters: {
       ...filterValues,
-      status: activeTab,
+      // a aba manda; na aba "Todas" vale o status escolhido nos filtros avançados
+      status: activeTab !== 'TODAS' ? activeTab : filterValues.status,
       search: debouncedSearch,
     },
   });

@@ -28,7 +28,9 @@ export function ReceivableForm({
       actionId={actionId}
       type="receivable"
       initialData={selectedInvoice}
-      onSubmit={onSubmit}
+      // Este módulo em pasta não é o que a rota usa (a tela viva é AccountsReceivable.tsx, que grava
+      // pelo ./titulos). O formulário agora entrega TituloFormData; o cast só mantém a compilação.
+      onSubmit={onSubmit as unknown as (data: import('../titulos').TituloFormData) => void}
     />
   );
 }

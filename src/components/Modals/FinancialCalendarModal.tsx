@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { supabase } from '../../lib/supabase';
+import { useFarmFilter } from '../../hooks/useFarmFilter';
 import {
   X,
   ChevronLeft,
@@ -21,20 +23,79 @@ interface FinancialCalendarModalProps {
   type: 'payable' | 'receivable';
 }
 
+/** 'YYYY-MM-DD' como data LOCAL (new Date('YYYY-MM-DD') é UTC e mostrava o vencimento um dia antes). */
+const dataLocal = (s: string): Date => {
+  const [a, m, d] = String(s).slice(0, 10).split('-').map(Number);
+  return new Date(a, (m || 1) - 1, d || 1);
+};
+const valorDe = (item: any): number => Number(item.valor_total ?? item.valor ?? 0) || 0;
+const meiaNoite = () => {
+  const h = new Date();
+  h.setHours(0, 0, 0, 0);
+  return h;
+};
+
 export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
   isOpen,
   onClose,
-  data,
+  data: dadosDaTela,
   type,
 }) => {
+  const { activeTenantId, activeFarmId } = useFarmFilter();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<number | null>(null);
+  // O calendário busca o mês que está aberto (a lista da tela só tem a página atual).
+  const [dadosDoMes, setDadosDoMes] = useState<any[] | null>(null);
+
+  const anoAberto = currentDate.getFullYear();
+  const mesAberto = currentDate.getMonth();
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    let ativo = true;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const ini = `${anoAberto}-${pad(mesAberto + 1)}-01`;
+    const fim = `${anoAberto}-${pad(mesAberto + 1)}-${pad(new Date(anoAberto, mesAberto + 1, 0).getDate())}`;
+    const tabela = type === 'payable' ? 'contas_pagar' : 'contas_receber';
+    const scope = activeFarmId ? { fazenda_id: activeFarmId } : { tenant_id: activeTenantId };
+    supabase
+      .from(tabela)
+      .select('id, descricao, valor_total, data_vencimento, status, categorias_sistema(nome)')
+      .match(scope)
+      .neq('status', 'CANCELADO')
+      .gte('data_vencimento', ini)
+      .lte('data_vencimento', fim)
+      .order('data_vencimento', { ascending: true })
+      .limit(1000)
+      .then(({ data: rows, error }) => {
+        if (ativo && !error) {
+          setDadosDoMes(
+            (rows || []).map((r: any) => ({ ...r, categoria: r.categorias_sistema?.nome || null }))
+          );
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, activeTenantId, activeFarmId, type, anoAberto, mesAberto]);
 
   if (!isOpen) {
     return null;
   }
 
+  const data = dadosDoMes ?? dadosDaTela;
   const isSuccess = (status: string) => status === 'PAGO' || status === 'RECEBIDO';
+  const emAtraso = (item: any) =>
+    !isSuccess(item.status) && dataLocal(item.data_vencimento) < meiaNoite();
+  const rotuloStatus = (item: any) =>
+    isSuccess(item.status)
+      ? type === 'payable'
+        ? 'PAGO'
+        : 'RECEBIDO'
+      : emAtraso(item)
+        ? 'ATRASADO'
+        : 'EM ABERTO';
 
   const daysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
   const firstDayOfMonth = (year: number, month: number) => new Date(year, month, 1).getDay();
@@ -66,25 +127,25 @@ export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
 
   const getDayData = (day: number) => {
     const dateStr = new Date(year, month, day).toDateString();
-    return data.filter((item) => new Date(item.data_vencimento).toDateString() === dateStr);
+    return data.filter((item) => dataLocal(item.data_vencimento).toDateString() === dateStr);
   };
 
   // Month stats
   const currentMonthData = data.filter((item) => {
-    const d = new Date(item.data_vencimento);
+    const d = dataLocal(item.data_vencimento);
     return d.getFullYear() === year && d.getMonth() === month;
   });
 
-  const totalMes = currentMonthData.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+  const totalMes = currentMonthData.reduce((sum, item) => sum + valorDe(item), 0);
   const totalPago = currentMonthData
     .filter((item) => isSuccess(item.status))
-    .reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+    .reduce((sum, item) => sum + valorDe(item), 0);
   const totalPendente = totalMes - totalPago;
 
   // For heatmap
   let maxDailyValue = 0;
   for (let d = 1; d <= totalDays; d++) {
-    const dailyTotal = getDayData(d).reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+    const dailyTotal = getDayData(d).reduce((sum, item) => sum + valorDe(item), 0);
     if (dailyTotal > maxDailyValue) {
       maxDailyValue = dailyTotal;
     }
@@ -99,7 +160,7 @@ export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
     const dayData = getDayData(d);
     const isToday = new Date().toDateString() === new Date(year, month, d).toDateString();
     const isSelected = selectedDate === d;
-    const dailyTotal = dayData.reduce((sum, item) => sum + (Number(item.valor) || 0), 0);
+    const dailyTotal = dayData.reduce((sum, item) => sum + valorDe(item), 0);
 
     // Heatmap calculation
     let bgColor = 'hsl(var(--bg-card))';
@@ -145,7 +206,7 @@ export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
           {dayData.slice(0, 2).map((item, idx) => (
             <div
               key={idx}
-              className={`event-tag ${isSuccess(item.status) ? 'success' : new Date(item.data_vencimento) < new Date() ? 'danger' : 'warning'}`}
+              className={`event-tag ${isSuccess(item.status) ? 'success' : emAtraso(item) ? 'danger' : 'warning'}`}
             >
               {item.descricao}
             </div>
@@ -262,15 +323,15 @@ export const FinancialCalendarModal: React.FC<FinancialCalendarModalProps> = ({
                     <div key={idx} className="transaction-detail-card">
                       <div className="card-header">
                         <span
-                          className={`status-badge ${isSuccess(item.status) ? 'success' : new Date(item.data_vencimento) < new Date() ? 'danger' : 'warning'}`}
+                          className={`status-badge ${isSuccess(item.status) ? 'success' : emAtraso(item) ? 'danger' : 'warning'}`}
                         >
-                          {item.status}
+                          {rotuloStatus(item)}
                         </span>
                         <span className="value">
                           {new Intl.NumberFormat('pt-BR', {
                             style: 'currency',
                             currency: 'BRL',
-                          }).format(item.valor)}
+                          }).format(valorDe(item))}
                         </span>
                       </div>
                       <div className="card-body">

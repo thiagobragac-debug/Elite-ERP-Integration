@@ -13,11 +13,20 @@ import {
   CheckCircle2,
   Receipt,
   MapPin,
-  Barcode,
+  Landmark,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { getTodayStr } from '../../utils/date';
+import { showValidationAlert } from '../../utils/validationAlert';
+import {
+  CENTROS_CUSTO,
+  FORMAS_PAGAMENTO_TITULO,
+  validarTitulo,
+  traduzirErroFinanceiro,
+  type TituloFormData,
+} from '../../pages/Finance/titulos';
 
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
@@ -26,10 +35,25 @@ interface TransactionFormProps {
   isOpen: boolean;
   onClose: () => void;
   type: 'payable' | 'receivable';
-  onSubmit: (data: any) => void;
+  onSubmit: (data: TituloFormData) => void | Promise<void>;
   initialData?: any;
   actionId?: number;
 }
+
+const INITIAL_TRANSACTION_FORM = {
+  description: '',
+  value: '',
+  dueDate: '',
+  issueDate: '',
+  documentNumber: '',
+  category: '', // id da categoria
+  costCenter: '',
+  entityId: '',
+  paymentMethod: 'Boleto',
+  jaBaixado: false,
+  contaBancariaId: '',
+  dataBaixa: '',
+};
 
 export const TransactionForm: React.FC<TransactionFormProps> = ({
   isOpen,
@@ -39,43 +63,40 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   initialData,
   actionId,
 }) => {
-  const { activeFarm, activeTenantId } = useTenant();
+  const { activeTenantId } = useTenant();
 
-  const INITIAL_TRANSACTION_FORM = {
-    description: '',
-    value: '',
-    dueDate: '',
-    issueDate: '',
-    documentNumber: '',
-    category: '',
-    costCenter: '',
-    entityId: '',
-    paymentMethod: 'Boleto',
-    status: 'PENDENTE',
-  };
-
-  const { formData, setFormData, clearDraft } = useFormDraft({
+  const {
+    formData: rascunho,
+    setFormData,
+    clearDraft,
+  } = useFormDraft({
     key: `transaction_form_${activeTenantId}`,
     initialState: INITIAL_TRANSACTION_FORM,
     isOpen,
     isEditMode: !!initialData,
   });
+  // rascunhos antigos não têm os campos novos
+  const formData = { ...INITIAL_TRANSACTION_FORM, ...rascunho };
 
-  const [entities, setEntities] = useState<any[]>([]);
-  const [categories, setCategories] = useState<any[]>([]);
-  const [fazendas, setFazendas] = useState<any[]>([]);
+  const [entities, setEntities] = useState<{ id: string; nome: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: string; nome: string }[]>([]);
+  const [contas, setContas] = useState<
+    { id: string; banco: string; descricao: string | null; saldo_atual: number }[]
+  >([]);
   const [loading, setLoading] = useState(false);
 
+  const isPayable = type === 'payable';
+
   const fetchEntities = async () => {
-    let query = supabase.from('parceiros').select('id, nome').eq('tenant_id', activeTenantId);
-    if (type === 'payable') {
-      query = query.eq('is_supplier', true);
-    } else {
-      query = query.eq('is_customer', true);
-    }
+    let query = supabase
+      .from('parceiros')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .order('nome');
+    query = isPayable ? query.eq('is_supplier', true) : query.eq('is_customer', true);
     const { data } = await query;
     if (data) {
-      setEntities(data);
+      setEntities(data as any);
     }
   };
 
@@ -91,102 +112,122 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       .eq('is_active', true)
       .order('nome');
     if (data) {
-      setCategories(data);
+      setCategories(data as any);
+    }
+  };
+
+  const fetchContas = async () => {
+    if (!activeTenantId) {
+      return;
+    }
+    const { data } = await supabase
+      .from('contas_bancarias')
+      .select('id, banco, descricao, saldo_atual')
+      .eq('tenant_id', activeTenantId)
+      .order('banco');
+    if (data) {
+      setContas(data as any);
     }
   };
 
   useEffect(() => {
     if (!actionId) {
       return;
-    } // Ignore on initial mount / refresh
-
+    } // ignora a montagem inicial / refresh
     if (isOpen && activeTenantId) {
       queueMicrotask(() => {
         fetchEntities();
         fetchCategories();
+        fetchContas();
       });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activeTenantId]);
 
-  useEffect(() => {
-    if (!activeTenantId) {
+  /** Escolheu uma categoria existente (id) ou digitou uma nova (texto): a nova é criada/reaproveitada no servidor. */
+  const handleCategoriaChange = async (val: string) => {
+    if (!val) {
+      setFormData({ ...formData, category: '' });
       return;
     }
-    supabase
-      .from('fazendas')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId)
-      .then(({ data }) => {
-        if (data) {
-          setFazendas(data);
-        }
+    if (categories.some((c) => c.id === val)) {
+      setFormData({ ...formData, category: val });
+      return;
+    }
+    try {
+      const { data, error } = await supabase.rpc('fn_categoria_financeira', {
+        p_tenant: activeTenantId,
+        p_nome: val,
+        p_cor: '#64748b',
       });
-  }, [activeTenantId]);
-
-  const handleCategoriaChange = async (val: string) => {
-    setFormData({ ...formData, category: val });
-    if (val && val.trim().length > 0 && !categories.find((c) => String(c.nome) === val)) {
-      try {
-        const { error: catErr } = await supabase.from('categorias_sistema').insert({
-          tenant_id: activeTenantId,
-          modulo: 'financeiro',
-          nome: val.trim(),
-          is_active: true,
-        });
-        if (catErr) {
-          throw catErr;
-        }
-        toast.success('Categoria criada com sucesso.');
-        fetchCategories();
-      } catch (err) {
-        console.error('[TransactionForm] Erro ao criar categoria:', err);
-        toast.error('Erro ao criar categoria.');
+      if (error) {
+        throw error;
       }
+      await fetchCategories();
+      setFormData({ ...formData, category: data as string });
+      toast.success('Categoria criada.');
+    } catch (err) {
+      console.error('[TransactionForm] Erro ao criar categoria:', err);
+      toast.error('Não foi possível criar a categoria.');
     }
   };
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!isOpen || !initialData) {
       return;
     }
     setFormData({
+      ...INITIAL_TRANSACTION_FORM,
       description: initialData.descricao || '',
       value: initialData.valor_total?.toString() || '',
       dueDate: initialData.data_vencimento || '',
       issueDate: initialData.data_emissao || '',
       documentNumber: initialData.documento || '',
-      category: initialData.categoria || '',
+      category: initialData.categoria_id || '',
       costCenter: initialData.centro_custo || '',
-      entityId: initialData.parceiro_id || initialData.parceiro_id || '',
+      entityId: (isPayable ? initialData.fornecedor_id : initialData.cliente_id) || '',
       paymentMethod: initialData.metodo_pagamento || initialData.metodo_recebimento || 'Boleto',
-      status: initialData.status || 'PENDENTE',
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData, isOpen, actionId]);
 
   const title = initialData
-    ? type === 'payable'
+    ? isPayable
       ? 'Editar Conta a Pagar'
       : 'Editar Conta a Receber'
-    : type === 'payable'
+    : isPayable
       ? 'Nova Conta a Pagar'
       : 'Nova Conta a Receber';
 
-  const subtitle =
-    type === 'payable'
-      ? 'Registre uma saída de caixa para fornecedores.'
-      : 'Registre uma entrada de caixa de parceiros.';
-  const entityLabel = type === 'payable' ? 'Fornecedor' : 'Cliente';
+  const subtitle = isPayable
+    ? 'Registre uma saída de caixa para fornecedores.'
+    : 'Registre uma entrada de caixa de parceiros.';
+  const entityLabel = isPayable ? 'Fornecedor' : 'Cliente';
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    const dados: TituloFormData = { ...formData };
+    const erros = validarTitulo(dados, type, !!initialData);
+    if (erros.length > 0) {
+      showValidationAlert(erros);
+      return;
+    }
     setLoading(true);
     try {
-      await onSubmit({ ...formData, type: type === 'receivable' ? 'inflow' : 'outflow' });
+      await onSubmit(dados);
       clearDraft();
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
     } finally {
       setLoading(false);
     }
   };
+
+  const optsCentro = [{ value: '', label: 'Não informado' }, ...CENTROS_CUSTO];
+  // centro de custo vindo de documentos (ex.: "Frota: Trator X") não está na lista: mostra como está
+  if (formData.costCenter && !optsCentro.some((o) => o.value === formData.costCenter)) {
+    optsCentro.push({ value: formData.costCenter, label: formData.costCenter });
+  }
 
   return (
     <SidePanel
@@ -202,7 +243,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       subtitle={subtitle}
       icon={DollarSign}
       loading={loading}
-      submitLabel={`Registrar ${type === 'payable' ? 'Despesa' : 'Receita'}`}
+      submitLabel={
+        initialData ? 'Salvar Alterações' : `Registrar ${isPayable ? 'Despesa' : 'Receita'}`
+      }
     >
       <section className="tauze-form-section">
         <div className="tauze-section-header">
@@ -212,59 +255,57 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
         <div className="tauze-input-grid grid-col-1">
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <FileText size={14} /> Descrição da Transação
+              <FileText size={14} /> Descrição *
             </label>
             <input
               className="tauze-input"
               type="text"
               placeholder={
-                type === 'payable' ? 'Ex: Compra de Farelo de Soja' : 'Ex: Venda de 1000 sc de Soja'
+                isPayable ? 'Ex: Compra de farelo de soja' : 'Ex: Venda de 30 bois gordos'
               }
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              required
+              maxLength={200}
             />
           </div>
         </div>
         <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <DollarSign size={14} /> Valor (R$)
+              <DollarSign size={14} /> Valor (R$) *
             </label>
             <input
               className="tauze-input"
               type="number"
               step="0.01"
-              placeholder="0.00"
+              min="0.01"
+              placeholder="0,00"
               value={formData.value}
               onChange={(e) => setFormData({ ...formData, value: e.target.value })}
-              required
             />
           </div>
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Calendar size={14} /> Competência (Emissão)
+              <Calendar size={14} /> Data do documento
             </label>
             <DateInput
               className="tauze-input"
               type="date"
               value={formData.issueDate}
               onChange={(e) => setFormData({ ...formData, issueDate: e.target.value })}
-              required
             />
           </div>
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Calendar size={14} /> Data de Vencimento
+              <Calendar size={14} /> Vencimento *
             </label>
             <DateInput
               className="tauze-input"
               type="date"
               value={formData.dueDate}
               onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
-              required
             />
           </div>
         </div>
@@ -272,14 +313,15 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
         <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Receipt size={14} /> Documento Fiscal / Contrato (NF-e, CPR, Boleto)
+              <Receipt size={14} /> Nº do documento (NF-e, contrato, CPR, boleto)
             </label>
             <input
               className="tauze-input"
               type="text"
-              placeholder="Ex: NF 123456 / Linha Digitável"
+              placeholder="Ex: NF 123456"
               value={formData.documentNumber}
               onChange={(e) => setFormData({ ...formData, documentNumber: e.target.value })}
+              maxLength={120}
             />
           </div>
         </div>
@@ -300,24 +342,21 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, entityId: val })}
               options={[
                 { value: '', label: `Selecionar ${entityLabel.toLowerCase()}...` },
-                ...(entities || []).map((e) => ({ value: String(e.id), label: String(e.nome) })),
+                ...entities.map((e) => ({ value: String(e.id), label: String(e.nome) })),
               ]}
             />
           </div>
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Target size={14} /> Plano de Contas (Categoria)
+              <Target size={14} /> Categoria (plano de contas)
             </label>
             <SearchableSelect
               value={formData.category}
               onChange={handleCategoriaChange}
               options={[
                 { value: '', label: 'Selecionar...' },
-                ...(categories || []).map((cat) => ({
-                  value: String(cat.nome),
-                  label: String(cat.nome),
-                })),
+                ...categories.map((cat) => ({ value: String(cat.id), label: String(cat.nome) })),
               ]}
               creatable={true}
             />
@@ -325,69 +364,101 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <MapPin size={14} /> Centro de Custo (Local)
+              <MapPin size={14} /> Centro de custo (destino do gasto)
             </label>
             <SearchableSelect
               value={formData.costCenter}
               onChange={(val: any) => setFormData({ ...formData, costCenter: val })}
-              options={[
-                { value: '', label: 'Nenhum / Global' },
-                ...fazendas.map((f) => ({ value: String(f.id), label: String(f.nome) })),
-              ]}
+              options={optsCentro}
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <CreditCard size={14} /> Forma de {isPayable ? 'pagamento' : 'recebimento'}
+            </label>
+            <SearchableSelect
+              value={formData.paymentMethod}
+              onChange={(val: any) => setFormData({ ...formData, paymentMethod: val })}
+              options={FORMAS_PAGAMENTO_TITULO.map((f) => ({ value: f, label: f }))}
             />
           </div>
         </div>
       </section>
 
-      <section className="tauze-form-section">
-        <div className="tauze-section-header">
-          <div className="tauze-section-badge">PASSO 03</div>
-          <h4 className="tauze-section-title">Pagamento e Status</h4>
-        </div>
-        <div className="tauze-input-grid grid-col-2">
-          <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-            <label className="tauze-label">
-              <CreditCard size={14} /> Forma de Pagamento
-            </label>
-            <SearchableSelect
-              value={formData.paymentMethod}
-              onChange={(val: any) => setFormData({ ...formData, paymentMethod: val })}
-              options={[
-                { value: 'Boleto', label: 'Boleto' },
-                { value: 'PIX', label: 'PIX' },
-                { value: 'Transferência', label: 'Transferência' },
-                { value: 'Cartão', label: 'Cartão' },
-                { value: 'Dinheiro', label: 'Dinheiro' },
-              ]}
-            />
+      {!initialData && (
+        <section className="tauze-form-section">
+          <div className="tauze-section-header">
+            <div className="tauze-section-badge">PASSO 03</div>
+            <h4 className="tauze-section-title">Situação</h4>
           </div>
-        </div>
-        <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Activity size={14} /> Situação do Lançamento
-            </label>
-            <div className="tauze-form-radio-group">
-              <div
-                className={`tauze-form-radio-item ${formData.status === 'PENDENTE' ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, status: 'PENDENTE' })}
-              >
-                <Calendar size={16} />
-                <span>Pendente</span>
-              </div>
-              <div
-                className={`tauze-form-radio-item ${formData.status === 'PAGO' || formData.status === 'RECEBIDO' ? 'active' : ''}`}
-                onClick={() =>
-                  setFormData({ ...formData, status: type === 'payable' ? 'PAGO' : 'RECEBIDO' })
-                }
-              >
-                <CheckCircle2 size={16} />
-                <span>{type === 'payable' ? 'Pago' : 'Recebido'}</span>
+          <div className="tauze-input-grid grid-col-1">
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Activity size={14} /> Este lançamento já foi {isPayable ? 'pago' : 'recebido'}?
+              </label>
+              <div className="tauze-form-radio-group">
+                <div
+                  className={`tauze-form-radio-item ${!formData.jaBaixado ? 'active' : ''}`}
+                  onClick={() => setFormData({ ...formData, jaBaixado: false })}
+                >
+                  <Calendar size={16} />
+                  <span>{isPayable ? 'A pagar' : 'A receber'}</span>
+                </div>
+                <div
+                  className={`tauze-form-radio-item ${formData.jaBaixado ? 'active' : ''}`}
+                  onClick={() =>
+                    setFormData({
+                      ...formData,
+                      jaBaixado: true,
+                      dataBaixa: formData.dataBaixa || getTodayStr(),
+                    })
+                  }
+                >
+                  <CheckCircle2 size={16} />
+                  <span>{isPayable ? 'Já foi pago' : 'Já foi recebido'}</span>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+          {formData.jaBaixado && (
+            <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Landmark size={14} /> Conta bancária / caixa *
+                </label>
+                <SearchableSelect
+                  value={formData.contaBancariaId}
+                  onChange={(val: any) => setFormData({ ...formData, contaBancariaId: val })}
+                  options={[
+                    {
+                      value: '',
+                      label: contas.length
+                        ? 'Selecionar conta...'
+                        : 'Cadastre uma conta em Contas Bancárias',
+                    },
+                    ...contas.map((c) => ({
+                      value: c.id,
+                      label: `${c.descricao || c.banco} — ${Number(c.saldo_atual || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`,
+                    })),
+                  ]}
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Calendar size={14} /> Data em que foi {isPayable ? 'pago' : 'recebido'} *
+                </label>
+                <DateInput
+                  className="tauze-input"
+                  type="date"
+                  value={formData.dataBaixa}
+                  onChange={(e) => setFormData({ ...formData, dataBaixa: e.target.value })}
+                />
+              </div>
+            </div>
+          )}
+        </section>
+      )}
     </SidePanel>
   );
 };
