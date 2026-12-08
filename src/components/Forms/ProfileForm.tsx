@@ -83,7 +83,20 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     // Migração reversa básica para o novo formato caso seja legado string[]
     let perms: Record<string, string[]> = {};
     if (typeof initialData.permissoes === 'object' && !Array.isArray(initialData.permissoes)) {
-      perms = initialData.permissoes || {};
+      perms = { ...(initialData.permissoes || {}) };
+      // Perfis gravados antes da correção usam a chave 'pecuaria' (a matriz usa 'bovinocultura').
+      if (perms.pecuaria && !perms.bovinocultura) {
+        perms.bovinocultura = perms.pecuaria;
+      }
+      delete perms.pecuaria;
+    } else if (Array.isArray(initialData.permissoes)) {
+      // Formato legado (array): 'all' vira acesso total; o resto é mapeado módulo a módulo.
+      const legado = initialData.permissoes.map((p: unknown) => String(p).toLowerCase());
+      MODULES.forEach((m) => {
+        if (legado.includes('all') || legado.includes(m.id)) {
+          perms[m.id] = [...m.actions];
+        }
+      });
     }
 
     setFormData({
@@ -109,7 +122,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.financeiro = ['read', 'write', 'approve', 'delete'];
       newPerms.compras = ['read', 'approve'];
       newPerms.comercial = ['read', 'approve'];
-      newPerms.pecuaria = ['read'];
+      newPerms.bovinocultura = ['read'];
       newPerms.logistica = ['read'];
       newPerms.frota = ['read'];
     } else if (templateId === 'gerente_fazenda') {
@@ -120,7 +133,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       });
       newPerms.financeiro = ['read', 'write'];
     } else if (templateId === 'operador') {
-      newPerms.pecuaria = ['read', 'write'];
+      newPerms.bovinocultura = ['read', 'write'];
       newPerms.logistica = ['read', 'write'];
       newPerms.frota = ['read', 'write'];
     }

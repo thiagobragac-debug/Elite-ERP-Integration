@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import toast from 'react-hot-toast';
 import {
   Settings,
   PieChart,
@@ -473,6 +474,7 @@ export const SystemSettingsTab: React.FC<{
       const targetData = saveScope === 'global' ? tenant.settings : userProfile?.settings;
 
       if (!id) {
+        setIsSaving(false);
         return;
       }
 
@@ -509,6 +511,9 @@ export const SystemSettingsTab: React.FC<{
         }
       } else {
         console.error('Erro ao salvar no banco:', error);
+        toast.error(`Não foi possível salvar as configurações: ${error.message}`);
+        setIsSaving(false);
+        return;
       }
     }
 
@@ -519,8 +524,12 @@ export const SystemSettingsTab: React.FC<{
     }, 1000);
   };
 
+  // Contador compartilhado entre abas: só salva quando muda depois da montagem (antes, entrar na aba
+  // com o contador > 0 regravava metas e métricas do tenant com o estado inicial).
+  const triggerInicialRef = useRef(triggerSave);
   useEffect(() => {
-    if (triggerSave > 0) {
+    if (triggerSave !== triggerInicialRef.current) {
+      triggerInicialRef.current = triggerSave;
       queueMicrotask(() => {
         handleSave();
       });

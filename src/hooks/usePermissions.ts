@@ -83,7 +83,11 @@ export const usePermissions = () => {
         Object.entries(permissions as Record<string, any>).map(([k, v]) => [k.toLowerCase(), v])
       );
 
-      const modulePerms = normalizedPermissions[moduleLower] || normalizedPermissions[parentModule];
+      // 'pecuaria' é o nome antigo de 'bovinocultura' em perfis gravados antes da correção dos modelos.
+      const modulePerms =
+        normalizedPermissions[moduleLower] ||
+        normalizedPermissions[parentModule] ||
+        (parentModule === 'bovinocultura' ? normalizedPermissions['pecuaria'] : undefined);
 
       if (!modulePerms || !Array.isArray(modulePerms)) {
         return false;

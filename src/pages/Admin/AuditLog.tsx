@@ -53,6 +53,7 @@ import {
   useAuditLogs,
   MODULE_LABELS,
   ACTION_CONFIG,
+  getActionConfig,
   ENTITY_ROUTES,
   FIELD_TRANSLATIONS,
   type LogEntry,
@@ -153,7 +154,7 @@ export const AuditLog: React.FC = () => {
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = (logs || []).map((item) => ({
       Módulo: MODULE_LABELS[item.table_name] || item.table_name,
-      Ação: ACTION_CONFIG[item.action]?.label || item.action,
+      Ação: getActionConfig(item.action).label,
       Usuário: item.user_name,
       Descrição: item.description,
       Subrótulo: item.sublabel || '-',
@@ -624,7 +625,9 @@ export const AuditLog: React.FC = () => {
 
     (window as any).__lastAuditLog = selectedLog;
 
-    if (logData && Object.keys(logData).length > 0) {
+    // Abre sempre o registro ATUAL: o snapshot do log pode ser antigo e salvar por cima
+    // sobrescreveria a edição mais recente. O snapshot só serve quando não há id para buscar.
+    if (!entityId && logData && Object.keys(logData).length > 0) {
       openFormForTable(tableName, logData, entityId);
     } else if (entityId) {
       setIsFetchingRecord(true);
@@ -789,18 +792,11 @@ export const AuditLog: React.FC = () => {
         <AuditTimeline
           logs={logs}
           loading={loading}
+          // Auditoria é consulta: o clique sempre abre o Dossiê (antes/depois). Quem quiser editar o
+          // registro usa o botão "Abrir registro" do Dossiê, que leva à tela do módulo de origem.
           onLogClick={(log) => {
-            const tableName = log.table_name;
-            const entityId = log.entity_id;
-            const logData = log.new_data || log.old_data;
-
             (window as any).__lastAuditLog = log;
-
-            if (logData && Object.keys(logData).length > 0) {
-              openFormForTable(tableName, logData, entityId);
-            } else {
-              setSelectedLog(log);
-            }
+            setSelectedLog(log);
           }}
         />
 

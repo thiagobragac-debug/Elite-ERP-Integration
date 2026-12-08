@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Shield, Search, FileText, Edit2, XCircle, Plus } from 'lucide-react';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
+import { perfilTemAcessoTotal } from '../../../../utils/permissoesPerfil';
 
 interface ProfilesTabProps {
   filteredProfiles: any[];
@@ -211,7 +212,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
                         marginTop: '6px',
                       }}
                     >
-                      {(profile.permissions || []).includes('all') ? (
+                      {perfilTemAcessoTotal(profile.permissoes ?? profile.permissions) ? (
                         <span
                           style={{
                             fontSize: '9px',

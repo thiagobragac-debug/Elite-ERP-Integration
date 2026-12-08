@@ -7,7 +7,7 @@ import React from 'react';
 import { Shield, FileText } from 'lucide-react';
 import { AuditTimelineItem } from './AuditTimelineItem';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
-import { MODULE_ICONS, MODULE_LABELS, ACTION_CONFIG } from './constants';
+import { MODULE_ICONS, MODULE_LABELS, getActionConfig } from './constants';
 import type { LogEntry } from './types';
 
 interface AuditTimelineProps {
@@ -84,7 +84,7 @@ export const AuditTimeline: React.FC<AuditTimelineProps> = ({ logs, loading, onL
   return (
     <div className="premium-card audit-card" style={{ padding: '8px' }}>
       {logs.map((log, i) => {
-        const actionConfig = ACTION_CONFIG[log.action];
+        const actionConfig = getActionConfig(log.action);
         const ModuleIcon = (MODULE_ICONS as Record<string, typeof FileText>)[log.table_name] || FileText;
         const moduleLabel = MODULE_LABELS[log.table_name] || log.table_name;
 
