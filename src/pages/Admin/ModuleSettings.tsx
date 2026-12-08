@@ -7,6 +7,7 @@ import { RoleSettingsTab } from './RoleManagement';
 import { NcmSettingsTab } from '../Inventory/InventorySettings';
 import { CertificateSettingsTab } from './CertificateSettingsTab';
 import { PeriodManagementTab } from './PeriodManagementTab';
+import { RebanhoPeriodTab } from './RebanhoPeriodTab';
 import { BovinoculturaSettingsTab } from './BovinoculturaSettingsTab';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 
@@ -85,6 +86,7 @@ export const ModuleSettings: React.FC = () => {
       case 'bovinocultura':
         return [
           { id: 'parametros', label: 'Parâmetros Zootécnicos' },
+          { id: 'fechamento', label: 'Fechamento do Rebanho' },
           { id: 'categorias', label: 'Categorias de Animais' },
           { id: 'racas', label: 'Raças' },
         ];
@@ -119,6 +121,7 @@ export const ModuleSettings: React.FC = () => {
   // Abas sem ação de cabeçalho: o botão não faria nada (períodos têm Fechar/Reabrir na própria linha).
   const semAcaoPrincipal =
     activeSetting === 'periodos' ||
+    activeSetting === 'fechamento' ||
     activeSetting === 'planos' ||
     activeSetting === 'regras' ||
     activeSetting === 'manutencao';
@@ -322,6 +325,7 @@ export const ModuleSettings: React.FC = () => {
               triggerCreate={triggerCreate}
             />
           )}
+          {activeModule === 'bovinocultura' && activeSetting === 'fechamento' && <RebanhoPeriodTab />}
           {activeSetting === 'periodos' && (
             <PeriodManagementTab searchTerm={searchTerm} triggerCreate={triggerCreate} />
           )}
