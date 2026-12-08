@@ -323,3 +323,114 @@ export function taxaPrenhezSobreExpostas(
   const expostas = ultimaCobertura.size;
   return { expostas, prenhas, taxaPct: expostas > 0 ? (prenhas / expostas) * 100 : null };
 }
+
+// ── Estação de monta ─────────────────────────────────────────────────────────
+
+export interface JanelaEstacao {
+  data_inicio: string;
+  data_fim: string;
+}
+
+export type SituacaoEstacao = 'FUTURA' | 'EM_ANDAMENTO' | 'ENCERRADA';
+
+export interface IndicadoresEstacao {
+  situacao: SituacaoEstacao;
+  /** Matrizes cobertas (IATF ou monta concluída) dentro da janela; cada matriz conta uma vez. */
+  expostas: number;
+  prenhas: number;
+  vazias: number;
+  /** Cobertas há menos de {diasMinimos} dias: ainda é cedo para o toque (fora da taxa). */
+  aguardandoDiagnostico: number;
+  /** Cobertas há tempo suficiente, mas sem toque conclusivo lançado (precisa de atenção). */
+  semDiagnostico: number;
+  /** Prenhas ÷ (expostas − aguardando). Null quando nenhuma matriz já pode ser avaliada. */
+  taxaPrenhezPct: number | null;
+  iatf: { expostas: number; prenhas: number };
+  monta: { expostas: number; prenhas: number };
+}
+
+/**
+ * Indicadores de UMA estação de monta, a partir dos eventos reprodutivos que caem na sua janela.
+ * - Exposta: tem IATF/Monta (status concluído ou vazio) com data entre início e fim da estação.
+ *   Se houver mais de uma cobertura na janela, vale a última (é a que define a prenhez).
+ * - Prenha/vazia: último toque conclusivo (Prenha/Vazia) em data ≥ à da cobertura.
+ * - Aguardando: sem toque conclusivo e coberta há menos de `diasMinimos` dias.
+ */
+export function indicadoresEstacao(
+  eventos: EventoCobertura[],
+  janela: JanelaEstacao,
+  hoje: Date,
+  diasMinimos = DIAS_MINIMOS_PARA_DIAGNOSTICO
+): IndicadoresEstacao {
+  const ini = parseLocalDate(janela.data_inicio);
+  const fim = parseLocalDate(janela.data_fim);
+  const base: IndicadoresEstacao = {
+    situacao: 'ENCERRADA',
+    expostas: 0,
+    prenhas: 0,
+    vazias: 0,
+    aguardandoDiagnostico: 0,
+    semDiagnostico: 0,
+    taxaPrenhezPct: null,
+    iatf: { expostas: 0, prenhas: 0 },
+    monta: { expostas: 0, prenhas: 0 },
+  };
+  if (!ini || !fim) {
+    return base;
+  }
+  base.situacao = hoje < ini ? 'FUTURA' : hoje <= fim ? 'EM_ANDAMENTO' : 'ENCERRADA';
+
+  const ultima = new Map<string, { data: Date; metodo: 'IATF' | 'Monta' }>();
+  for (const e of eventos) {
+    if (!e.animal_id || (e.tipo_evento !== 'IATF' && e.tipo_evento !== 'Monta')) {
+      continue;
+    }
+    if (e.status && e.status !== 'completed') {
+      continue;
+    }
+    const d = parseLocalDate(e.data_evento);
+    if (!d || d < ini || d > fim) {
+      continue;
+    }
+    const atual = ultima.get(e.animal_id);
+    if (!atual || d > atual.data) {
+      ultima.set(e.animal_id, { data: d, metodo: e.tipo_evento });
+    }
+  }
+
+  const limiteRecente = new Date(hoje.getTime());
+  limiteRecente.setDate(limiteRecente.getDate() - diasMinimos);
+
+  for (const [animalId, cob] of ultima) {
+    let toque: { data: Date; resultado: 'Prenha' | 'Vazia' } | null = null;
+    for (const e of eventos) {
+      if (e.animal_id !== animalId || e.tipo_evento !== 'Palpação') {
+        continue;
+      }
+      if (e.resultado !== 'Prenha' && e.resultado !== 'Vazia') {
+        continue;
+      }
+      const d = parseLocalDate(e.data_evento);
+      if (d && d >= cob.data && (!toque || d >= toque.data)) {
+        toque = { data: d, resultado: e.resultado };
+      }
+    }
+    const grupo = cob.metodo === 'IATF' ? base.iatf : base.monta;
+    base.expostas += 1;
+    grupo.expostas += 1;
+    if (toque?.resultado === 'Prenha') {
+      base.prenhas += 1;
+      grupo.prenhas += 1;
+    } else if (toque?.resultado === 'Vazia') {
+      base.vazias += 1;
+    } else if (cob.data > limiteRecente) {
+      base.aguardandoDiagnostico += 1;
+    } else {
+      base.semDiagnostico += 1;
+    }
+  }
+
+  const avaliaveis = base.expostas - base.aguardandoDiagnostico;
+  base.taxaPrenhezPct = avaliaveis > 0 ? (base.prenhas / avaliaveis) * 100 : null;
+  return base;
+}
