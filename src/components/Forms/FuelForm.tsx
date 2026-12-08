@@ -457,7 +457,9 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     value={formData.machine_id}
                     onChange={(val: any) => setFormData({ ...formData, machine_id: val })}
                     placeholder="Selecione a máquina..."
-                    options={machines.map((m) => ({ value: m.id, label: m.nome }))}
+                    options={machines
+                      .filter((m) => m.tipo !== 'Implemento')
+                      .map((m) => ({ value: m.id, label: m.nome }))}
                   />
                   {selectedMachine && (
                     <div

@@ -368,6 +368,9 @@ const UsageForm: React.FC<UsageFormProps> = ({
   const [operador, setOperador] = useState(item?.operador || '');
   const [observacao, setObservacao] = useState(item?.observacao || '');
   const [custo, setCusto] = useState('');
+  const [implementoId, setImplementoId] = useState(item?.implemento_id || '');
+  const motorizadas = opcoes.maquinas.filter((m) => m.tipo !== 'Implemento');
+  const implementos = opcoes.maquinas.filter((m) => m.tipo === 'Implemento');
 
   const maquina = opcoes.maquinas.find((m) => m.id === maquinaId);
   const emKm = item ? usaKm(item.maquinas?.tipo_medidor) : usaKm(maquina?.tipo_medidor);
@@ -409,6 +412,7 @@ const UsageForm: React.FC<UsageFormProps> = ({
       atividade,
       pasto_id: pastoId || null,
       lote_id: loteId || null,
+      implemento_id: implementoId || null,
       operador: operador || null,
       observacao: observacao || null,
       custo_unitario: c,
@@ -437,7 +441,7 @@ const UsageForm: React.FC<UsageFormProps> = ({
               <SearchableSelect
                 value={maquinaId}
                 onChange={(v: any) => setMaquinaId(v)}
-                options={opcoes.maquinas.map((m) => ({ value: m.id, label: m.nome }))}
+                options={motorizadas.map((m) => ({ value: m.id, label: m.nome }))}
                 placeholder="Selecione a máquina..."
               />
             )}
@@ -474,6 +478,19 @@ const UsageForm: React.FC<UsageFormProps> = ({
               placeholder="Selecione ou digite..."
             />
           </div>
+          {implementos.length > 0 && (
+            <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+              <label className="tauze-label">Implemento acoplado (opcional)</label>
+              <SearchableSelect
+                value={implementoId}
+                onChange={(v: any) => setImplementoId(v)}
+                options={[
+                  { value: '', label: 'Nenhum' },
+                  ...implementos.map((i) => ({ value: i.id, label: i.nome })),
+                ]}
+              />
+            </div>
+          )}
           <div className="tauze-field-group">
             <label className="tauze-label">Pasto (opcional)</label>
             <SearchableSelect

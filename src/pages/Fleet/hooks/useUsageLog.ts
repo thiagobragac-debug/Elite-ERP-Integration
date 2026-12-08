@@ -19,6 +19,7 @@ export interface Apontamento {
   atividade: string;
   pasto_id: string | null;
   lote_id: string | null;
+  implemento_id?: string | null;
   operador: string | null;
   observacao: string | null;
   custo_unitario: number | null;
@@ -36,6 +37,7 @@ export interface DadosApontamento {
   atividade: string;
   pasto_id: string | null;
   lote_id: string | null;
+  implemento_id?: string | null;
   operador: string | null;
   observacao: string | null;
   /** só no lançamento: informado à mão quando a máquina ainda não tem custo calculado */
@@ -103,7 +105,7 @@ export const useUsageLog = () => {
     queryFn: async () => {
       let m = supabase
         .from('maquinas')
-        .select('id, nome, tipo_medidor, status')
+        .select('id, nome, tipo, tipo_medidor, status')
         .eq('tenant_id', activeTenantId)
         .neq('status', 'inactive')
         .order('nome');
@@ -195,6 +197,7 @@ export const useUsageLog = () => {
         atividade: d.atividade.trim(),
         pasto_id: d.pasto_id,
         lote_id: d.lote_id,
+        implemento_id: d.implemento_id || null,
         operador: d.operador?.trim() || null,
         observacao: d.observacao?.trim() || null,
       };

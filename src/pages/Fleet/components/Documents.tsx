@@ -1,0 +1,383 @@
+import React, { useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { Archive, Check, Edit3, FileText, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { ModernTable } from '../../../components/DataTable/ModernTable';
+import { EmptyState } from '../../../components/Feedback/EmptyState';
+import { SidePanel } from '../../../components/Layout/SidePanel';
+import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
+import { useConfirm } from '../../../contexts/ConfirmContext';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { formatDateBR } from '../../../utils/date';
+import {
+  SITUACAO_DOCUMENTO,
+  TIPOS_DOCUMENTO,
+  useDocuments,
+  useMaquinasOpcoes,
+  type DadosDocumento,
+  type DocumentoFrota,
+  type TipoDocumento,
+} from '../hooks/useFleetControls';
+
+const diasTexto = (d: number) =>
+  d < 0
+    ? `venceu há ${Math.abs(d)} ${Math.abs(d) === 1 ? 'dia' : 'dias'}`
+    : d === 0
+      ? 'vence hoje'
+      : `faltam ${d} ${d === 1 ? 'dia' : 'dias'}`;
+
+/** Licenciamento, seguro, tacógrafo e garantia de cada máquina, com aviso de vencimento. */
+export const Documents: React.FC = () => {
+  const { documentos, loading, saveDocument, isSaving, toggleDocument, deleteDocument } =
+    useDocuments();
+  const { maquinas } = useMaquinasOpcoes();
+  const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('frota', 'write');
+  const podeExcluir = can('frota', 'delete');
+
+  const [busca, setBusca] = useState('');
+  const [aberto, setAberto] = useState(false);
+  const [emEdicao, setEmEdicao] = useState<DocumentoFrota | null>(null);
+  const [chave, setChave] = useState(0);
+
+  const linhas = useMemo(() => {
+    const t = busca.trim().toLowerCase();
+    return documentos.filter(
+      (d) =>
+        !t ||
+        d.maquina_nome.toLowerCase().includes(t) ||
+        (d.maquina_placa || '').toLowerCase().includes(t) ||
+        (d.numero || '').toLowerCase().includes(t) ||
+        TIPOS_DOCUMENTO[d.tipo].toLowerCase().includes(t)
+    );
+  }, [documentos, busca]);
+  const vencidos = documentos.filter((d) => d.ativo && d.situacao === 'VENCIDO').length;
+  const aVencer = documentos.filter((d) => d.ativo && d.situacao === 'VENCE_EM_BREVE').length;
+
+  const abrir = (d: DocumentoFrota | null) => {
+    setEmEdicao(d);
+    setChave((n) => n + 1);
+    setAberto(true);
+  };
+
+  const excluir = async (d: DocumentoFrota) => {
+    const ok = await confirm({
+      title: 'Excluir documento',
+      description: `${TIPOS_DOCUMENTO[d.tipo]} de ${d.maquina_nome} sai do histórico. Para só tirar dos avisos (documento substituído por um novo), use Arquivar.`,
+      confirmText: 'Excluir',
+      cancelText: 'Voltar',
+      variant: 'danger',
+    });
+    if (ok) {
+      deleteDocument(d.id);
+    }
+  };
+
+  return (
+    <div className="fleet-documents">
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '12px',
+          marginBottom: '16px',
+        }}
+      >
+        <div
+          style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}
+        >
+          Licenciamento, seguro, tacógrafo e garantia de cada máquina, com aviso antes de vencer.
+          {(vencidos > 0 || aVencer > 0) && (
+            <strong style={{ color: vencidos > 0 ? '#dc2626' : '#b45309', marginLeft: '6px' }}>
+              {vencidos > 0 ? `${vencidos} vencido(s)` : ''}
+              {vencidos > 0 && aVencer > 0 ? ' · ' : ''}
+              {aVencer > 0 ? `${aVencer} vencendo em 30 dias` : ''}
+            </strong>
+          )}
+        </div>
+        <div className="tauze-search-wrapper" style={{ minWidth: '200px' }}>
+          <Search size={18} className="s-icon" />
+          <input
+            className="tauze-search-input"
+            placeholder="Buscar documento ou máquina..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+        {podeEscrever && (
+          <button type="button" className="primary-btn" onClick={() => abrir(null)}>
+            <Plus size={16} /> Novo documento
+          </button>
+        )}
+      </div>
+
+      <ModernTable
+        data={linhas}
+        loading={loading}
+        hideHeader={true}
+        emptyState={
+          <EmptyState
+            title="Nenhum documento cadastrado"
+            description="Cadastre o licenciamento, o seguro, a aferição do tacógrafo e a garantia das máquinas para ser avisado antes de vencer."
+            actionLabel={podeEscrever ? 'Novo documento' : undefined}
+            onAction={podeEscrever ? () => abrir(null) : undefined}
+            icon={FileText}
+          />
+        }
+        columns={[
+          {
+            header: 'Máquina',
+            accessor: (d: DocumentoFrota) => (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  textAlign: 'left',
+                  opacity: d.ativo ? 1 : 0.55,
+                }}
+              >
+                <span style={{ fontWeight: 800 }}>{d.maquina_nome}</span>
+                <span className="sub-meta" style={{ fontSize: '11px' }}>
+                  {d.maquina_placa || 'Sem placa'}
+                  {!d.ativo ? ' · arquivado' : ''}
+                </span>
+              </div>
+            ),
+            align: 'left' as const,
+          },
+          {
+            header: 'Documento',
+            accessor: (d: DocumentoFrota) => (
+              <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'center' }}>
+                <span style={{ fontWeight: 700 }}>{TIPOS_DOCUMENTO[d.tipo]}</span>
+                <span className="sub-meta" style={{ fontSize: '11px' }}>
+                  {[d.numero, d.emissor].filter(Boolean).join(' · ') || '—'}
+                </span>
+              </div>
+            ),
+            align: 'center' as const,
+          },
+          {
+            header: 'Validade',
+            accessor: (d: DocumentoFrota) => (
+              <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'center' }}>
+                <span style={{ fontWeight: 700 }}>{formatDateBR(d.validade)}</span>
+                {d.ativo && (
+                  <span className="sub-meta" style={{ fontSize: '11px' }}>
+                    {diasTexto(d.dias)}
+                  </span>
+                )}
+              </div>
+            ),
+            align: 'center' as const,
+          },
+          {
+            header: 'Situação',
+            accessor: (d: DocumentoFrota) => {
+              if (!d.ativo) {
+                return <span className="sub-meta">Arquivado</span>;
+              }
+              const s = SITUACAO_DOCUMENTO[d.situacao];
+              return (
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: s.cor,
+                    background: s.fundo,
+                    padding: '4px 10px',
+                    borderRadius: '20px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {s.rotulo}
+                </span>
+              );
+            },
+            align: 'center' as const,
+          },
+        ]}
+        actions={(d: DocumentoFrota) => (
+          <div className="modern-actions">
+            {podeEscrever && (
+              <button className="action-dot edit" title="Editar" onClick={() => abrir(d)}>
+                <Edit3 size={18} />
+              </button>
+            )}
+            {podeEscrever && (
+              <button
+                className="action-dot"
+                title={d.ativo ? 'Arquivar' : 'Reativar'}
+                onClick={() => toggleDocument({ id: d.id, ativo: !d.ativo })}
+              >
+                {d.ativo ? <Archive size={18} /> : <RotateCcw size={18} />}
+              </button>
+            )}
+            {podeExcluir && (
+              <button className="action-dot delete" title="Excluir" onClick={() => excluir(d)}>
+                <Trash2 size={18} />
+              </button>
+            )}
+          </div>
+        )}
+      />
+
+      <DocumentForm
+        key={`doc-${chave}`}
+        isOpen={aberto}
+        item={emEdicao}
+        isSaving={isSaving}
+        maquinas={maquinas.map((m) => ({
+          value: m.id,
+          label: m.placa ? `${m.nome} (${m.placa})` : m.nome,
+        }))}
+        onClose={() => setAberto(false)}
+        onSubmit={(d) => saveDocument(d, { onSuccess: () => setAberto(false) })}
+      />
+    </div>
+  );
+};
+
+const DocumentForm: React.FC<{
+  isOpen: boolean;
+  item: DocumentoFrota | null;
+  isSaving: boolean;
+  maquinas: { value: string; label: string }[];
+  onClose: () => void;
+  onSubmit: (d: DadosDocumento) => void;
+}> = ({ isOpen, item, isSaving, maquinas, onClose, onSubmit }) => {
+  const [maquina, setMaquina] = useState(item?.maquina_id || '');
+  const [tipo, setTipo] = useState<TipoDocumento>(item?.tipo || 'LICENCIAMENTO');
+  const [numero, setNumero] = useState(item?.numero || '');
+  const [emissor, setEmissor] = useState(item?.emissor || '');
+  const [emissao, setEmissao] = useState(item?.data_emissao || '');
+  const [validade, setValidade] = useState(item?.validade || '');
+  const [valor, setValor] = useState(item?.valor != null ? String(item.valor) : '');
+  const [observacao, setObservacao] = useState(item?.observacao || '');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!maquina) {
+      toast.error('Escolha a máquina do documento.');
+      return;
+    }
+    if (!validade) {
+      toast.error('Informe a validade do documento.');
+      return;
+    }
+    if (validade < '1990-01-01') {
+      toast.error('A validade não parece correta.');
+      return;
+    }
+    if (emissao && emissao > validade) {
+      toast.error('A emissão não pode ser depois da validade.');
+      return;
+    }
+    if (valor !== '' && Number(valor) < 0) {
+      toast.error('O valor não pode ser negativo.');
+      return;
+    }
+    onSubmit({
+      id: item?.id,
+      maquina_id: maquina,
+      tipo,
+      numero: numero.trim() || null,
+      emissor: emissor.trim() || null,
+      data_emissao: emissao || null,
+      validade,
+      valor: valor === '' ? null : Number(valor),
+      observacao: observacao.trim() || null,
+    });
+  };
+
+  return (
+    <SidePanel
+      isOpen={isOpen}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      title={item ? 'Editar documento' : 'Novo documento'}
+      subtitle="Licenciamento, seguro, tacógrafo ou garantia da máquina."
+      icon={FileText}
+      loading={isSaving}
+      submitLabel={item ? 'Salvar alterações' : 'Cadastrar'}
+      iconSubmit={Check}
+    >
+      <section className="tauze-form-section" style={{ marginBottom: 0 }}>
+        <div className="tauze-input-grid grid-col-2">
+          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="tauze-label">Máquina</label>
+            <SearchableSelect
+              value={maquina}
+              onChange={(v: any) => setMaquina(v)}
+              options={maquinas}
+              placeholder="Selecione a máquina..."
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Tipo</label>
+            <SearchableSelect
+              value={tipo}
+              onChange={(v: any) => setTipo(v)}
+              options={Object.entries(TIPOS_DOCUMENTO).map(([value, label]) => ({ value, label }))}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Número / apólice</label>
+            <input
+              className="tauze-input"
+              value={numero}
+              onChange={(e) => setNumero(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="tauze-label">Emissor (seguradora, órgão, fabricante)</label>
+            <input
+              className="tauze-input"
+              value={emissor}
+              onChange={(e) => setEmissor(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Emissão</label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={emissao}
+              onChange={(e) => setEmissao(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Validade</label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={validade}
+              onChange={(e) => setValidade(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="tauze-label">Valor pago (prêmio ou taxa), R$</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              value={valor}
+              onChange={(e) => setValor(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="tauze-label">Observações</label>
+            <textarea
+              className="tauze-input tauze-textarea"
+              rows={2}
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+            />
+          </div>
+        </div>
+      </section>
+    </SidePanel>
+  );
+};

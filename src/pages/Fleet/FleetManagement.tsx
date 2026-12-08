@@ -60,6 +60,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UsageLog } from './components/UsageLog';
 import { Freights } from './components/Freights';
 import { Operators } from './components/Operators';
+import { Documents } from './components/Documents';
+import { Tires } from './components/Tires';
+import { PumpClosing } from './components/PumpClosing';
+import { Checklist } from './components/Checklist';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
   Truck,
@@ -142,15 +146,10 @@ export const FleetManagement: React.FC = () => {
   const podeExcluir = can('frota', 'delete');
   const [searchParams, setSearchParams] = useSearchParams();
   const abaParam = searchParams.get('aba');
-  const aba: 'maquinas' | 'uso' | 'fretes' | 'operadores' =
-    abaParam === 'uso'
-      ? 'uso'
-      : abaParam === 'fretes'
-        ? 'fretes'
-        : abaParam === 'operadores'
-          ? 'operadores'
-          : 'maquinas';
-  const setAba = (a: 'maquinas' | 'uso' | 'fretes' | 'operadores') =>
+  const ABAS = ['maquinas', 'uso', 'fretes', 'operadores', 'documentos', 'pneus', 'bomba', 'checklist'] as const;
+  type Aba = (typeof ABAS)[number];
+  const aba: Aba = ABAS.find((x) => x === abaParam) ?? 'maquinas';
+  const setAba = (a: Aba) =>
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
@@ -925,11 +924,39 @@ export const FleetManagement: React.FC = () => {
         >
           Operadores
         </button>
+        <button
+          className={`tauze-tab-item ${aba === 'documentos' ? 'active' : ''}`}
+          onClick={() => setAba('documentos')}
+        >
+          Documentos
+        </button>
+        <button
+          className={`tauze-tab-item ${aba === 'pneus' ? 'active' : ''}`}
+          onClick={() => setAba('pneus')}
+        >
+          Pneus
+        </button>
+        <button
+          className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
+          onClick={() => setAba('bomba')}
+        >
+          Bomba interna
+        </button>
+        <button
+          className={`tauze-tab-item ${aba === 'checklist' ? 'active' : ''}`}
+          onClick={() => setAba('checklist')}
+        >
+          Checklist
+        </button>
       </div>
 
       {aba === 'uso' && <UsageLog />}
       {aba === 'fretes' && <Freights />}
       {aba === 'operadores' && <Operators />}
+      {aba === 'documentos' && <Documents />}
+      {aba === 'pneus' && <Tires />}
+      {aba === 'bomba' && <PumpClosing />}
+      {aba === 'checklist' && <Checklist />}
 
       <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
         <div className="next-gen-kpi-grid">
