@@ -43,3 +43,11 @@ select (select count(*) from animais where brinco in ('ZZNA1','ZZOFF1')) animais
        (select count(*) from auth.users where email='zz.naoadmin@example.com') usuarios,
        (select count(*) from perfis_usuario where nome='ZZ Teste Nao Admin') perfis,
        (select count(*) from operacao_idempotencia) chaves;
+
+-- ── Teste do calendário sanitário (ZZCAL1 + item de teste) ───────────────────────
+BEGIN;
+DELETE FROM sanidade WHERE animal_id IN (SELECT id FROM animais WHERE brinco = 'ZZCAL1' AND tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3');
+DELETE FROM animais WHERE brinco = 'ZZCAL1' AND tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
+DELETE FROM calendario_sanitario WHERE nome LIKE 'ZZ %' AND tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
+COMMIT;
+select (select count(*) from animais where brinco='ZZCAL1') animais, (select count(*) from calendario_sanitario) itens;
