@@ -14,6 +14,7 @@ import {
   Trophy,
   ClipboardList,
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -61,6 +62,7 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
 
   const [products, setProducts] = useState<any[]>([]);
   const [suppliersList, setSuppliersList] = useState<any[]>([]);
+  const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -94,22 +96,41 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
     if (!activeFarm) {
       return;
     }
+    // Só produtos ativos e compráveis: o mesmo critério do pedido e da nota.
     const { data: pData } = await supabase
       .from('produtos')
-      .select('id, nome')
+      .select('id, nome, unidade_medida')
       .eq('tenant_id', activeFarm.tenantId)
-      .is('deleted_at', null);
+      .eq('is_active', true)
+      .eq('is_purchasable', true)
+      .is('deleted_at', null)
+      .order('nome');
     const { data: sData } = await supabase
       .from('parceiros')
-      .select('id, nome')
+      .select('id, nome, status')
       .eq('tenant_id', activeFarm.tenantId)
-      .eq('is_supplier', true);
+      .eq('is_supplier', true)
+      .order('nome');
+    // Solicitações ainda sem compra, para preencher item e quantidade.
+    const { data: rData } = await supabase
+      .from('solicitacoes_compra')
+      .select('id, titulo, itens, status')
+      .eq('tenant_id', activeFarm.tenantId)
+      .in('status', ['pending', 'approved'])
+      .order('created_at', { ascending: false })
+      .limit(100);
     if (pData) {
       setProducts(pData);
     }
     if (sData) {
-      setSuppliersList(sData);
+      // Fornecedor inativo ou bloqueado não recebe cotação nova; em edição, os que já estão no
+      // mapa continuam listados para a proposta não ficar sem nome.
+      const jaNoMapa = new Set(
+        (initialData?.dados_fornecedores || []).map((s: any) => String(s?.supplier_id))
+      );
+      setSuppliersList(sData.filter((s) => s.status === 'ATIVO' || jaNoMapa.has(String(s.id))));
     }
+    setRequests(rData || []);
   };
 
   useEffect(() => {
@@ -180,6 +201,43 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    // O botão do painel não dispara a validação nativa (`required`): confere aqui.
+    if (!formData.item_id) {
+      toast.error('Selecione o item que será cotado.');
+      return;
+    }
+    if (!(Number(formData.quantity) > 0)) {
+      toast.error('Informe a quantidade (maior que zero).');
+      return;
+    }
+    const propostas = formData.suppliers;
+    if (propostas.some((s) => !s.supplier_id)) {
+      toast.error('Selecione o fornecedor de todas as propostas ou remova a linha em branco.');
+      return;
+    }
+    const ids = propostas.map((s) => s.supplier_id);
+    if (new Set(ids).size !== ids.length) {
+      toast.error('O mesmo fornecedor aparece em mais de uma proposta.');
+      return;
+    }
+    if (propostas.some((s) => !(Number(s.price) > 0))) {
+      toast.error('Todas as propostas precisam de preço unitário maior que zero.');
+      return;
+    }
+    if (propostas.some((s) => s.delivery_days === '' || Number(s.delivery_days) < 0)) {
+      toast.error('Informe o prazo de entrega (zero ou mais dias) em todas as propostas.');
+      return;
+    }
+    if (propostas.some((s) => Number(s.freight || 0) < 0)) {
+      toast.error('O frete não pode ser negativo.');
+      return;
+    }
+    if (propostas.length < 2) {
+      toast.error('Um mapa de cotação compara propostas: informe pelo menos 2 fornecedores.');
+      return;
+    }
+
     setLoading(true);
     try {
       // A página grava, avisa e fecha o painel. O rascunho só é descartado se gravou.
@@ -217,15 +275,32 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
         <div className="tauze-input-grid grid-col-1" style={{ marginBottom: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <ClipboardList size={14} /> Vincular à Solicitação de Compra (Origem)
+              <ClipboardList size={14} /> Preencher a partir de uma Solicitação de Compra
             </label>
             <SearchableSelect
               value={formData.request_id}
-              onChange={(val: any) => setFormData({ ...formData, request_id: val })}
+              onChange={(val: any) => {
+                // Traz o primeiro item da solicitação (produto, quantidade e unidade).
+                const sol = requests.find((r) => String(r.id) === String(val));
+                const item = Array.isArray(sol?.itens) ? sol.itens[0] : null;
+                setFormData({
+                  ...formData,
+                  request_id: val,
+                  ...(item?.produto_id
+                    ? {
+                        item_id: String(item.produto_id),
+                        quantity: String(item.quantidade || ''),
+                        unit: item.unidade || formData.unit,
+                      }
+                    : {}),
+                });
+              }}
               options={[
-                { value: '', label: 'Cotação Avulsa (Sem vínculo)' },
-                { value: 'REQ-001', label: 'REQ-001 - Fertilizantes Safra' },
-                { value: 'REQ-002', label: 'REQ-002 - Peças Trator JD' },
+                { value: '', label: 'Cotação avulsa (sem solicitação)' },
+                ...requests.map((r) => ({
+                  value: String(r.id),
+                  label: String(r.titulo),
+                })),
               ]}
             />
           </div>

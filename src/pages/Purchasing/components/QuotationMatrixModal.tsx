@@ -15,6 +15,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../../lib/supabase';
 import { LoadingSkeleton } from '../../../components/Feedback/LoadingSkeleton';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import { normalizarPropostas, motivoNaoAprovar, brl } from '../utils/cotacao';
 
 interface SupplierBid {
   supplier_id?: string;
@@ -44,6 +45,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
   onApprove,
 }) => {
   const [suppliers, setSuppliers] = useState<Record<string, string>>({});
+  const [statusFornecedor, setStatusFornecedor] = useState<Record<string, string>>({});
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -54,15 +56,18 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
       if (tenantId) {
         const { data } = await supabase
           .from('parceiros')
-          .select('id, nome')
+          .select('id, nome, status')
           .eq('tenant_id', tenantId);
 
         if (data) {
           const map: Record<string, string> = {};
+          const st: Record<string, string> = {};
           data.forEach((s) => {
             map[s.id] = s.nome;
+            st[s.id] = s.status;
           });
           setSuppliers(map);
+          setStatusFornecedor(st);
         }
       }
     } catch (err) {
@@ -82,32 +87,18 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
     return null;
   }
 
-  const rawBids: SupplierBid[] = quotation.suppliers || quotation.dados_fornecedores || [];
+  // Propostas normalizadas (mesma regra da lista): o comparativo é pelo CUSTO TOTAL
+  // (preço × quantidade + frete), não pelo preço unitário.
+  const bids = normalizarPropostas(quotation, suppliers, statusFornecedor).map((p) => ({
+    ...p,
+    resolvedName: p.nome,
+    parsedPrice: p.preco,
+    parsedDeliveryDays: p.prazo,
+    isWinner: p.vencedor,
+  }));
 
-  // Parse and normalize bids
-  const bids = rawBids.map((b, index) => {
-    const sId = b.supplier_id || '';
-    const name = b.name || b.parceiro_nome || suppliers[sId] || `Parceiro ${index + 1}`;
-    const price = Number(b.price || b.preco || 0);
-    const deliveryDays = Number(b.delivery_days || b.deliveryDays || b.prazo_entrega || 0);
-    const isWinner = !!(
-      b.isWinner ||
-      b.vencedor ||
-      (quotation.status === 'closed' && (b.isWinner || b.vencedor))
-    );
-
-    return {
-      ...b,
-      resolvedName: name,
-      parsedPrice: price,
-      parsedDeliveryDays: deliveryDays,
-      isWinner,
-    };
-  });
-
-  // Calculate best metrics
-  const validPrices = bids.map((b) => b.parsedPrice).filter((p) => p > 0);
-  const minPrice = validPrices.length > 0 ? Math.min(...validPrices) : 0;
+  const custosValidos = bids.filter((b) => b.valida).map((b) => b.custoTotal);
+  const minCost = custosValidos.length > 0 ? Math.min(...custosValidos) : 0;
 
   const validDays = bids.map((b) => b.parsedDeliveryDays).filter((d) => d > 0);
   const minDays = validDays.length > 0 ? Math.min(...validDays) : 0;
@@ -131,8 +122,8 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
         e.preventDefault();
         onClose();
       }}
-      title="Matriz Comparativa de Parceiroes"
-      subtitle={`Análise das propostas comerciais para o item: ${quotation.produto_id || 'N/A'}`}
+      title="Matriz Comparativa de Fornecedores"
+      subtitle={`Análise das propostas comerciais para o item: ${quotation.titulo || 'N/A'}`}
       icon={BarChart2}
       hideSubmit={true}
       size="large"
@@ -218,11 +209,11 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                       color: 'hsl(var(--text-main))',
                     }}
                   >
-                    Menor Preço de Mercado
+                    Menor Custo Total
                   </h4>
                   <span style={{ fontSize: '14px', fontWeight: 900, color: '#10b981' }}>
-                    {minPrice > 0
-                      ? minPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+                    {minCost > 0
+                      ? brl(minCost)
                       : '---'}
                   </span>
                 </div>
@@ -272,7 +263,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                     Melhor Prazo de Entrega
                   </h4>
                   <span style={{ fontSize: '14px', fontWeight: 900, color: '#3b82f6' }}>
-                    {minDays > 0 ? `${minDays} dias úteis` : '---'}
+                    {minDays > 0 ? `${minDays} ${minDays === 1 ? 'dia' : 'dias'}` : '---'}
                   </span>
                 </div>
               </div>
@@ -301,16 +292,17 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                   letterSpacing: '0.05em',
                 }}
               >
-                <div>Parceiro</div>
-                <div style={{ textAlign: 'center' }}>Preço Unitário</div>
+                <div>Fornecedor</div>
+                <div style={{ textAlign: 'center' }}>Preço · Custo total</div>
                 <div style={{ textAlign: 'center' }}>Prazo de Entrega</div>
-                <div style={{ textAlign: 'right' }}>Ação de Tauze</div>
+                <div style={{ textAlign: 'right' }}>Ação</div>
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 <AnimatePresence>
                   {bids.map((bid, index) => {
-                    const isLowest = bid.parsedPrice === minPrice && minPrice > 0;
+                    const isLowest = bid.valida && bid.custoTotal === minCost && minCost > 0;
+                    const motivoBloqueio = motivoNaoAprovar(bid);
                     const isFastest = bid.parsedDeliveryDays === minDays && minDays > 0;
                     const isRowWinner = bid.isWinner;
                     const isAnyWinner = bids.some((b) => b.isWinner);
@@ -383,7 +375,27 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                                   border: '1px solid rgba(16, 185, 129, 0.2)',
                                 }}
                               >
-                                MENOR PREÇO
+                                MENOR CUSTO TOTAL
+                              </span>
+                            )}
+                            {motivoBloqueio && (
+                              <span
+                                className="status-pill"
+                                title={motivoBloqueio}
+                                style={{
+                                  fontSize: '8px',
+                                  padding: '1px 6px',
+                                  fontWeight: 950,
+                                  background: 'rgba(239, 68, 68, 0.1)',
+                                  color: '#ef4444',
+                                  border: '1px solid rgba(239, 68, 68, 0.25)',
+                                }}
+                              >
+                                {bid.statusFornecedor === 'BLOQUEADO'
+                                  ? 'FORNECEDOR BLOQUEADO'
+                                  : bid.statusFornecedor === 'INATIVO'
+                                    ? 'FORNECEDOR INATIVO'
+                                    : 'PROPOSTA INVÁLIDA'}
                               </span>
                             )}
                             {isFastest && (
@@ -413,11 +425,20 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                               color: isLowest ? '#10b981' : 'hsl(var(--text-main))',
                             }}
                           >
-                            {bid.parsedPrice.toLocaleString('pt-BR', {
-                              style: 'currency',
-                              currency: 'BRL',
-                            })}
+                            {brl(bid.parsedPrice)}
                           </span>
+                          <div
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 800,
+                              color: 'hsl(var(--text-muted))',
+                              marginTop: '2px',
+                            }}
+                            title={`${quotation.quantidade} ${quotation.unidade} × ${brl(bid.preco)}${bid.frete > 0 ? ` + frete ${brl(bid.frete)}` : ''}`}
+                          >
+                            Total {brl(bid.custoTotal)}
+                            {bid.frete > 0 ? ` (frete ${brl(bid.frete)})` : ''}
+                          </div>
                         </div>
 
                         {/* Prazo */}
@@ -467,7 +488,8 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                             <button
                               type="button"
                               className="primary-btn"
-                              disabled={approvingId !== null}
+                              disabled={approvingId !== null || !!motivoBloqueio}
+                              title={motivoBloqueio || 'Contratar este fornecedor'}
                               onClick={() => handleSelectWinner(bid, index)}
                               style={{
                                 padding: '6px 12px',

@@ -80,6 +80,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { resumirCotacao, motivoNaoAprovar, brl } from './utils/cotacao';
 
 export const QuotationMap: React.FC = () => {
   const { activeTenantId } = useTenant();
@@ -137,7 +138,7 @@ export const QuotationMap: React.FC = () => {
       let query = supabase
         .from('mapas_cotacao')
         .select(
-          'id, status, produto_id, quantidade, unidade, dados_fornecedores, fazenda_id, tenant_id, created_at'
+          'id, status, produto_id, quantidade, unidade, dados_fornecedores, fazenda_id, tenant_id, created_at, produtos(nome)'
         )
         .eq('tenant_id', activeTenantId)
         .limit(500)
@@ -147,10 +148,32 @@ export const QuotationMap: React.FC = () => {
       if (error) {
         throw error;
       }
+
+      // O jsonb guarda só o id do fornecedor: busca nome e status para exibir o vencedor e
+      // para barrar a contratação de fornecedor inativo ou bloqueado.
+      const ids = new Set<string>();
+      (data || []).forEach((q: any) =>
+        (q.dados_fornecedores || []).forEach((s: any) => s?.supplier_id && ids.add(s.supplier_id))
+      );
+      const nomes: Record<string, string> = {};
+      const status: Record<string, string> = {};
+      if (ids.size > 0) {
+        const { data: parceiros } = await supabase
+          .from('parceiros')
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId)
+          .in('id', [...ids]);
+        (parceiros || []).forEach((p: any) => {
+          nomes[p.id] = p.nome;
+          status[p.id] = p.status;
+        });
+      }
+
       return (data || []).map((q: any) => ({
         ...q,
-        titulo: q.produto_id,
+        titulo: q.produtos?.nome || 'Produto não encontrado',
         suppliers: q.dados_fornecedores || [],
+        resumo: resumirCotacao(q, nomes, status),
       }));
     },
     enabled: isReady,
@@ -158,19 +181,13 @@ export const QuotationMap: React.FC = () => {
 
   // Calculate real saving metrics dynamically
   const abertas = quotations.filter((q) => q.status === 'analyzing').length;
+  // Diferença de custo total (preço × quantidade + frete) entre a proposta mais cara e a mais
+  // barata de cada mapa — é a economia de escolher a melhor, não um preço unitário.
   let totalSaving = 0;
   let totalBids = 0;
-  quotations.forEach((q) => {
-    const bids = (q.dados_fornecedores as any) || (q as any).suppliers || [];
-    totalBids += bids.length;
-    if (bids.length > 1) {
-      const prices = bids
-        .map((b: any) => Number(b.price || b.preco || 0))
-        .filter((p: number) => p > 0);
-      const max = Math.max(...prices);
-      const min = Math.min(...prices);
-      totalSaving += max - min;
-    }
+  quotations.forEach((q: any) => {
+    totalBids += q.resumo?.propostas.length || 0;
+    totalSaving += q.resumo?.economiaValor || 0;
   });
   const avgBids = quotations.length > 0 ? (totalBids / quotations.length).toFixed(1) : 0;
 
@@ -186,7 +203,7 @@ export const QuotationMap: React.FC = () => {
     },
     {
       label: 'Saving Acumulado',
-      value: totalSaving > 0 ? `R$ ${totalSaving.toLocaleString('pt-BR')}` : '---',
+      value: totalSaving > 0 ? brl(totalSaving) : '---',
       icon: TrendingDown,
       color: '#3b82f6',
       progress: totalSaving > 0 ? Math.min(100, Math.log10(totalSaving + 1) * 20) : 0,
@@ -332,26 +349,21 @@ export const QuotationMap: React.FC = () => {
         throw new Error('Cotação não localizada');
       }
 
+      if (quot.status === 'closed') {
+        throw new Error('Este mapa já foi encerrado.');
+      }
       const rawSuppliers = quot.suppliers || quot.dados_fornecedores || [];
-      const updatedSuppliers = rawSuppliers.map((s: any) => {
-        const isMatch =
-          (s.supplier_id && s.supplier_id === chosenSupplier.supplier_id) ||
-          (s.name && s.name === chosenSupplier.name) ||
-          (s.parceiro_nome && s.parceiro_nome === chosenSupplier.parceiro_nome) ||
-          (Number(s.price || s.preco) === Number(chosenSupplier.price || chosenSupplier.preco) &&
-            Number(s.delivery_days || s.deliveryDays || s.prazo_entrega) ===
-              Number(
-                chosenSupplier.delivery_days ||
-                  chosenSupplier.deliveryDays ||
-                  chosenSupplier.prazo_entrega
-              ));
-
-        return {
-          ...s,
-          isWinner: isMatch,
-          vencedor: isMatch,
-        };
-      });
+      // A proposta vencedora é identificada pela posição na lista (a mesma da tela): comparar por
+      // nome ou por preço+prazo marcava duas propostas parecidas como vencedoras.
+      const indiceEscolhido = Number(chosenSupplier.indice);
+      if (!Number.isInteger(indiceEscolhido) || !rawSuppliers[indiceEscolhido]) {
+        throw new Error('Proposta não encontrada neste mapa.');
+      }
+      const updatedSuppliers = rawSuppliers.map((s: any, i: number) => ({
+        ...s,
+        isWinner: i === indiceEscolhido,
+        vencedor: i === indiceEscolhido,
+      }));
 
       const { error } = await supabase
         .from('mapas_cotacao')
@@ -379,54 +391,53 @@ export const QuotationMap: React.FC = () => {
   });
 
   const handleApproveSupplier = async (quotationId: string, chosenSupplier: any) => {
-    approveSupplierMutation.mutate({ quotationId, chosenSupplier });
+    const motivo = motivoNaoAprovar(chosenSupplier);
+    if (motivo) {
+      toast.error(motivo);
+      return;
+    }
+    const ok = await confirm({
+      title: 'Contratar este fornecedor?',
+      description: `${chosenSupplier.nome} — custo total ${brl(chosenSupplier.custoTotal)}, prazo de ${chosenSupplier.prazo} dia(s). O mapa será encerrado e não poderá ser reaberto.`,
+      confirmText: 'Contratar',
+      cancelText: 'Voltar',
+      variant: 'warning',
+    });
+    if (!ok) {
+      return;
+    }
+    await approveSupplierMutation.mutateAsync({ quotationId, chosenSupplier });
+  };
+
+  // Filtro único (lista e exportação): antes era copiado nos dois lugares e divergia.
+  const passaFiltro = (q: any) => {
+    const matchesSearch = (q.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesTab = activeTab === 'OPEN' ? q.status !== 'closed' : q.status === 'closed';
+    const matchesBids = (q.resumo?.propostas.length || 0) >= filterValues.minBids;
+    const matchesSaving = (q.resumo?.economiaPercentual || 0) >= filterValues.minSaving;
+    const matchesStatus = filterValues.status === 'all' || q.status === filterValues.status;
+    const matchesDate =
+      (!filterValues.dateStart || new Date(q.created_at) >= new Date(filterValues.dateStart)) &&
+      (!filterValues.dateEnd ||
+        new Date(q.created_at) <= new Date(`${filterValues.dateEnd}T23:59:59`));
+    return (
+      matchesSearch && matchesTab && matchesBids && matchesSaving && matchesStatus && matchesDate
+    );
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = quotations.filter((q) => {
-      const matchesSearch = (q.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'OPEN' ? q.status !== 'closed' : q.status === 'closed';
-      const suppliers = q.suppliers || q.dados_fornecedores || [];
-      const matchesBids = suppliers.length >= filterValues.minBids;
+    const filteredData = quotations.filter(passaFiltro);
 
-      let savingPercent = 0;
-      const prices = suppliers
-        .map((s: any) => Number(s.price || s.preco || 0))
-        .filter((p: number) => p > 0);
-      if (prices.length >= 2) {
-        const minPrice = Math.min(...prices);
-        const maxPrice = Math.max(...prices);
-        savingPercent = ((maxPrice - minPrice) / (maxPrice || 1)) * 100;
-      }
-      const matchesSaving = savingPercent >= filterValues.minSaving;
-      const matchesStatus = filterValues.status === 'all' || q.status === filterValues.status;
-      const matchesDate =
-        (!filterValues.dateStart || new Date(q.created_at) >= new Date(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || new Date(q.created_at) <= new Date(filterValues.dateEnd));
-
-      return (
-        matchesSearch && matchesTab && matchesBids && matchesSaving && matchesStatus && matchesDate
-      );
-    });
-
-    const exportData = filteredData.map((item) => {
-      const suppliers = item.suppliers || item.dados_fornecedores || [];
-      const winner = suppliers.find((s: any) => s.isWinner || s.vencedor);
-      const prices = suppliers
-        .map((s: any) => Number(s.price || s.preco || 0))
-        .filter((p: number) => p > 0);
-      const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
-      const maxPrice = prices.length > 0 ? Math.max(...prices) : 0;
-      const saving =
-        maxPrice > 0 ? `${(((maxPrice - minPrice) / maxPrice) * 100).toFixed(1)}%` : '0%';
-
+    const exportData = filteredData.map((item: any) => {
+      const r = item.resumo;
       return {
-        Item: item.produto_id || 'N/A',
+        Item: item.titulo,
         Quantidade: `${item.quantidade} ${item.unidade}`,
-        Propostas: suppliers.length,
-        Melhor_Preco: `R$ ${minPrice.toLocaleString()}`,
-        Saving: saving,
-        Parceiro_Vencedor: winner ? winner.name || winner.parceiro_nome : '---',
+        Propostas: r.propostas.length,
+        Menor_Custo_Total: r.menor ? r.menor.custoTotal : 0,
+        Economia_Percentual: `${r.economiaPercentual.toFixed(1)}%`,
+        Fornecedor_Vencedor: r.vencedor ? r.vencedor.nome : '---',
+        Prazo_Vencedor_Dias: r.vencedor ? r.vencedor.prazo : '---',
         Status: item.status === 'closed' ? 'Contratado' : 'Em Análise',
       };
     });
@@ -446,7 +457,7 @@ export const QuotationMap: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
-            {item.produto_id || 'N/A'}
+            {item.titulo}
           </span>
           <span
             className="sub-meta"
@@ -480,30 +491,24 @@ export const QuotationMap: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Participantes',
-      accessor: (item: any) => {
-        const bids = item.suppliers || item.dados_fornecedores || [];
-        return (
-          <div
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+      header: 'Propostas',
+      accessor: (item: any) => (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+          <span
+            className="status-pill info"
+            style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 800 }}
           >
-            <span
-              className="status-pill info"
-              style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 800 }}
-            >
-              {bids.length} Propostas
-            </span>
-          </div>
-        );
-      },
+            {item.resumo.propostas.length} {item.resumo.propostas.length === 1 ? 'proposta' : 'propostas'}
+          </span>
+        </div>
+      ),
       align: 'center' as const,
     },
     {
-      header: 'Sugestão Vencedora',
+      header: 'Fornecedor contratado',
       accessor: (item: any) => {
-        const suppliers = item.suppliers || item.dados_fornecedores || [];
-        const winner = suppliers.find((s: any) => s.isWinner || s.vencedor);
-        return winner ? (
+        const vencedor = item.resumo.vencedor;
+        return vencedor ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span
               style={{
@@ -515,18 +520,13 @@ export const QuotationMap: React.FC = () => {
                 gap: '4px',
               }}
             >
-              <CheckCircle2 size={12} color="#059669" /> {winner.name || winner.parceiro_nome}
+              <CheckCircle2 size={12} color="#059669" /> {vencedor.nome}
             </span>
             <span
               className="sub-meta"
-              style={{
-                color: '#94a3b8',
-                fontSize: '9px',
-                fontWeight: 700,
-                textTransform: 'uppercase',
-              }}
+              style={{ color: '#94a3b8', fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
             >
-              Prazo: {winner.deliveryDays || winner.prazo_entrega || 0} dias
+              Prazo: {vencedor.prazo} {vencedor.prazo === 1 ? 'dia' : 'dias'}
             </span>
           </div>
         ) : (
@@ -536,24 +536,18 @@ export const QuotationMap: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Saving Real (%)',
+      header: 'Economia (custo total)',
       accessor: (item: any) => {
-        const suppliers = item.suppliers || item.dados_fornecedores || [];
-        const prices = suppliers
-          .map((s: any) => Number(s.price || s.preco || 0))
-          .filter((p: number) => p > 0);
-        if (prices.length < 2) {
+        const r = item.resumo;
+        if (r.validas.length < 2) {
           return (
             <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 700 }}>
-              Sem Histórico
+              Precisa de 2 propostas
             </span>
           );
         }
-        const minPrice = Math.min(...prices);
-        const maxPrice = Math.max(...prices);
-        const savingPercent = ((maxPrice - minPrice) / (maxPrice || 1)) * 100;
         return (
-          <div style={{ display: 'flex', justifyContent: 'center' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
             <span
               className="status-pill active"
               style={{
@@ -565,7 +559,7 @@ export const QuotationMap: React.FC = () => {
                 border: '1px solid #a7f3d0',
               }}
             >
-              SAVING: {savingPercent.toFixed(1)}%
+              {r.economiaPercentual.toFixed(1)}% · {brl(r.economiaValor)}
             </span>
           </div>
         );
@@ -573,13 +567,9 @@ export const QuotationMap: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Melhor Preço / Status',
+      header: 'Menor custo total / Status',
       accessor: (item: any) => {
-        const suppliers = item.suppliers || item.dados_fornecedores || [];
-        const prices = suppliers
-          .map((s: any) => Number(s.price || s.preco || 0))
-          .filter((p: number) => p > 0);
-        const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
+        const menor = item.resumo.menor;
         return (
           <div
             style={{
@@ -591,9 +581,7 @@ export const QuotationMap: React.FC = () => {
             }}
           >
             <span style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a' }}>
-              {minPrice > 0
-                ? minPrice.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-                : '--'}
+              {menor ? brl(menor.custoTotal) : '--'}
             </span>
             <span
               className={`status-pill ${item.status === 'closed' ? 'active' : 'warning'}`}
@@ -625,10 +613,6 @@ export const QuotationMap: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary" onClick={() => navigate('/compras/mapa')}>
-            <TrendingUp size={18} />
-            ANÁLISE DE PREÇO
-          </button>
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             NOVA COTAÇÃO
@@ -781,39 +765,7 @@ export const QuotationMap: React.FC = () => {
               />
             )
           }
-          data={quotations.filter((q) => {
-            const matchesSearch = (q.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesTab = activeTab === 'OPEN' ? q.status !== 'closed' : q.status === 'closed';
-
-            const suppliers = q.suppliers || q.dados_fornecedores || [];
-            const matchesBids = suppliers.length >= filterValues.minBids;
-
-            let savingPercent = 0;
-            const prices = suppliers
-              .map((s: any) => Number(s.price || s.preco || 0))
-              .filter((p: number) => p > 0);
-            if (prices.length >= 2) {
-              const minPrice = Math.min(...prices);
-              const maxPrice = Math.max(...prices);
-              savingPercent = ((maxPrice - minPrice) / (maxPrice || 1)) * 100;
-            }
-            const matchesSaving = savingPercent >= filterValues.minSaving;
-
-            const matchesStatus = filterValues.status === 'all' || q.status === filterValues.status;
-            const matchesDate =
-              (!filterValues.dateStart ||
-                new Date(q.created_at) >= new Date(filterValues.dateStart)) &&
-              (!filterValues.dateEnd || new Date(q.created_at) <= new Date(filterValues.dateEnd));
-
-            return (
-              matchesSearch &&
-              matchesTab &&
-              matchesBids &&
-              matchesSaving &&
-              matchesStatus &&
-              matchesDate
-            );
-          })}
+          data={quotations.filter(passaFiltro)}
           columns={tableColumns}
           loading={loading}
           hideHeader={true}
