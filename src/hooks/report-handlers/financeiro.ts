@@ -40,7 +40,7 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
     const to = from + pageSize - 1;
     const today = new Date().toISOString().split('T')[0];
 
-    const [bankRes, payRes, recRes, flowStatsRes] = await Promise.all([
+    const [bankRes, payRes, recRes, flowStatsRes, cpvRes] = await Promise.all([
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {
           p_tenant_id: tenantId,
@@ -72,6 +72,16 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
           p_fazenda_id: fazendaId,
         }) as unknown as Promise<any>
       ),
+      // CPV (competência) dos animais vendidos/abatidos: maquinário + frete + despesa de venda.
+      // Falha silenciosa: a visão só existe depois da migration dos fretes da Frota.
+      withTimeout(
+        supabase
+          .from('vw_frota_cpv_vendidos')
+          .select('mes, animais_baixados, cpv_total')
+          .eq('tenant_id', tenantId)
+          .order('mes', { ascending: false })
+          .limit(1) as unknown as Promise<any>
+      ).catch(() => ({ data: null })),
     ]);
 
     if (payRes.error) {
@@ -118,6 +128,7 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
       (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
     ).length;
 
+    const cpvMes = cpvRes?.data?.[0] || null;
     const spPagar = buildSparkline(payRes.data || [], 'data_vencimento', 'valor_total');
     const spReceber = buildSparkline(recRes.data || [], 'data_vencimento', 'valor_total');
 
@@ -165,6 +176,21 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
           trend: runway !== '---' && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
           progress: runway !== '---' ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,
+        },
+        {
+          id: 'cpv',
+          label: 'CPV dos animais vendidos',
+          subtitle: cpvMes
+            ? `Competência ${String(cpvMes.mes).slice(5, 7)}/${String(cpvMes.mes).slice(0, 4)}`
+            : 'Maquinário, frete e despesa de venda',
+          sparkline: [],
+          value: cpvMes ? fmt(Number(cpvMes.cpv_total || 0)) : '---',
+          change: cpvMes
+            ? `${cpvMes.animais_baixados} animal(is) baixado(s)`
+            : 'Sem animais vendidos',
+          trend: 'neutral' as const,
+          color: '#f59e0b',
+          progress: cpvMes ? 100 : 0,
         },
         {
           id: 'entradas',
