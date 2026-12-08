@@ -1761,7 +1761,7 @@ export const AnimalManagement: React.FC = () => {
                                   Abate:{' '}
                                   {daysToSlaughter <= 0
                                     ? 'Pronto'
-                                    : new Date(estimatedSlaughter).toLocaleDateString('pt-BR')}
+                                    : formatDateBR(estimatedSlaughter)}
                                 </span>
                               </div>
                             )}
