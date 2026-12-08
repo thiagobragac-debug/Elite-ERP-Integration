@@ -893,7 +893,7 @@ export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page 
         id: `${l.resp}-${l.maq}-${i}`,
         resp: l.resp,
         maq: l.maq,
-        n: l.n,
+        n: String(l.n),
         consumo: `${numN(l.consumo, 2)} ${l.km ? 'km/L' : 'L/h'}`,
         meta: l.meta > 0 ? `${numN(l.meta, 2)} ${l.km ? 'km/L' : 'L/h'}` : 'Sem meta',
         desvio:
