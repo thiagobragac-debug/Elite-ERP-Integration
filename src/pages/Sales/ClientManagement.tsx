@@ -61,12 +61,13 @@ import {
   List as ListIcon,
   AlertTriangle,
   History,
+  ShieldCheck,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { ClientForm } from '../../components/Forms/ClientForm';
 import { supabase } from '../../lib/supabase';
-import { useTenant } from '../../contexts/TenantContext';
+import { useTenant, useTenantProfile } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -84,6 +85,8 @@ import { useServerPagination } from '../../hooks/useServerPagination';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { LgpdTitularModal } from './components/LgpdTitularModal';
+import { isAdminRole } from '../../types/tenant';
 
 export const ClientManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -91,6 +94,9 @@ export const ClientManagement: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('comercial_clientes', 'write');
   const podeExcluir = can('comercial_clientes', 'delete');
+  const { userProfile } = useTenantProfile();
+  const ehAdmin = isAdminRole(userProfile?.role);
+  const [titularLgpd, setTitularLgpd] = useState<{ id: string; nome: string } | null>(null);
   const { activeFarm, isGlobalMode, activeTenantId } = useTenant();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -1071,6 +1077,15 @@ export const ClientManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
+                {ehAdmin && (
+                  <button
+                    className="action-dot info"
+                    onClick={() => setTitularLgpd({ id: item.id, nome: item.nome })}
+                    title="Privacidade (LGPD)"
+                  >
+                    <ShieldCheck size={18} />
+                  </button>
+                )}
                 {podeEscrever && (
                   <button
                     className="action-dot edit"
@@ -1215,6 +1230,15 @@ export const ClientManagement: React.FC = () => {
                           >
                             <History size={14} />
                           </button>
+                          {ehAdmin && (
+                            <button
+                              className="action-icon-btn info"
+                              onClick={() => setTitularLgpd({ id: client.id, nome: client.nome })}
+                              title="Privacidade (LGPD)"
+                            >
+                              <ShieldCheck size={14} />
+                            </button>
+                          )}
                           {podeEscrever && (
                             <button
                               className="action-icon-btn edit"
@@ -1677,6 +1701,15 @@ export const ClientManagement: React.FC = () => {
           color: hsl(var(--text-main)) !important;
         }
       `}</style>
+
+      <LgpdTitularModal
+        titular={titularLgpd}
+        onClose={() => setTitularLgpd(null)}
+        onAnonimizado={() => {
+          queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+        }}
+      />
 
       <ClientForm
         isOpen={isModalOpen}
