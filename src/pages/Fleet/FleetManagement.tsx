@@ -56,7 +56,8 @@ function formatPlural(count: number, singular: string, plural: string) {
   return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
 }
 
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { UsageLog } from './components/UsageLog';
 import {
   Truck,
   Tractor,
@@ -131,6 +132,18 @@ export const FleetManagement: React.FC = () => {
     insertPayload,
   } = useFarmFilter();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const aba: 'maquinas' | 'uso' = searchParams.get('aba') === 'uso' ? 'uso' : 'maquinas';
+  const setAba = (a: 'maquinas' | 'uso') =>
+    setSearchParams(
+      (prev) => {
+        const n = new URLSearchParams(prev);
+        if (a === 'uso') n.set('aba', 'uso');
+        else n.delete('aba');
+        return n;
+      },
+      { replace: true }
+    );
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
   const queryClient = useQueryClient();
@@ -235,6 +248,43 @@ export const FleetManagement: React.FC = () => {
   });
 
   const machines = machinesData || [];
+
+  // Custo por hora/km de cada máquina (12 meses; visão calculada no servidor)
+  const { data: custosData = [] } = useQuery({
+    queryKey: ['machine_costs', activeFarmId, activeTenantId, isGlobalMode],
+    queryFn: async () => {
+      let q = supabase.from('vw_frota_custo_maquina').select('*').eq('tenant_id', activeTenantId);
+      q = applyFarmFilter(q);
+      const { data, error } = await q;
+      if (error) {
+        throw error;
+      }
+      return data || [];
+    },
+    enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
+  });
+  const custoPorMaquina = useMemo(
+    () => new Map<string, any>(custosData.map((c: any) => [c.maquina_id, c])),
+    [custosData]
+  );
+  const textoCusto = (m: any) => {
+    const c = custoPorMaquina.get(m.id);
+    const un = unidadeMedidor(m);
+    if (!c || c.custo_por_unidade === null || c.custo_por_unidade === undefined) {
+      return 'Sem dados de uso';
+    }
+    return `${Number(c.custo_por_unidade).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/${un}`;
+  };
+  const dicaCusto = (m: any) => {
+    const c = custoPorMaquina.get(m.id);
+    if (!c) {
+      return '';
+    }
+    const brl = (n: number) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    return c.custo_por_unidade === null || c.custo_por_unidade === undefined
+      ? 'Para calcular o custo por hora/km, registre ao menos 2 abastecimentos com a leitura do medidor.'
+      : `Últimos ${c.dias_janela} dias: combustível ${brl(c.combustivel)} + manutenção ${brl(c.manutencao)} + depreciação ${brl(c.depreciacao)} = ${brl(c.custo_total)}, sobre ${Number(c.uso).toLocaleString('pt-BR')} ${unidadeMedidor(m)} de uso (medido pelos abastecimentos). Sem operador nem seguro.`;
+  };
 
   const { data: fuelData = [], isLoading: loadingFuel } = useQuery({
     queryKey: ['fuelStats', activeFarmId, activeTenantId, isGlobalMode],
@@ -707,6 +757,15 @@ export const FleetManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
+      header: 'Custo por hora/km',
+      accessor: (item: any) => (
+        <span style={{ fontSize: '12px', fontWeight: 700 }} title={dicaCusto(item)}>
+          {textoCusto(item)}
+        </span>
+      ),
+      align: 'center' as const,
+    },
+    {
       header: 'Meta de Consumo',
       accessor: (item: any) => (
         <div
@@ -834,6 +893,18 @@ export const FleetManagement: React.FC = () => {
         </div>
       </header>
 
+      <div className="tauze-tab-group" style={{ marginBottom: '16px' }}>
+        <button className={`tauze-tab-item ${aba === 'maquinas' ? 'active' : ''}`} onClick={() => setAba('maquinas')}>
+          Máquinas
+        </button>
+        <button className={`tauze-tab-item ${aba === 'uso' ? 'active' : ''}`} onClick={() => setAba('uso')}>
+          Apontamento de uso
+        </button>
+      </div>
+
+      {aba === 'uso' && <UsageLog />}
+
+      <div style={{ display: aba === 'uso' ? 'none' : undefined }}>
       <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
@@ -1198,6 +1269,10 @@ export const FleetManagement: React.FC = () => {
                             : 'N/D'}
                         </span>
                       </div>
+                      <div className="meta-item" title={dicaCusto(m)}>
+                        <DollarSign size={14} className="meta-icon" style={{ color: '#059669' }} />
+                        <span>{textoCusto(m)}</span>
+                      </div>
                       <div className="maintenance-countdown-tauze">
                         <div className="countdown-header">
                           <Clock size={12} />
@@ -1239,6 +1314,8 @@ export const FleetManagement: React.FC = () => {
             })()}
           </div>
         )}
+      </div>
+
       </div>
 
       <style>{`

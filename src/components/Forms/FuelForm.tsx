@@ -27,6 +27,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { medidorAtual, unidadeMedidor } from '../../utils/manutencaoFrota';
+import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
 
 interface FuelFormProps {
   isOpen: boolean;
@@ -59,6 +60,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     fornecedor_id: '',
     numero_recibo: '',
     tanque_cheio: false,
+    // posto: pago na hora (padrão) ou a prazo, que gera conta a pagar no Financeiro
+    a_prazo: false,
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -69,6 +72,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   });
 
   const [activeEtapa, setActiveEtapa] = useState('contexto');
+  const [contaPagar, setContaPagar] = useState<DadosContaPagar>(contaPagarInicial());
 
   const [items, setItems] = useState<any[]>([]);
   const [machines, setMachines] = useState<any[]>([]);
@@ -93,6 +97,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
         fornecedor_id: initialData.fornecedor_id || '',
         numero_recibo: initialData.numero_recibo || '',
         tanque_cheio: initialData.tanque_cheio ?? false,
+        a_prazo: !!initialData.conta_pagar_id,
       });
     });
   }, [initialData, isOpen, actionId]);
@@ -207,7 +212,15 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     e.preventDefault();
     setLoading(true);
     try {
-      await onSubmit({ ...formData, items });
+      await onSubmit({
+        ...formData,
+        items,
+        // só abastecimento novo, em posto e a prazo gera conta a pagar
+        conta_pagar:
+          !initialData && !formData.is_interno && formData.a_prazo
+            ? { vencimento: contaPagar.vencimento, metodo: contaPagar.metodo }
+            : null,
+      });
       clearDraft();
     } finally {
       setLoading(false);
@@ -573,6 +586,46 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                         }
                       />
                     </div>
+                    {!initialData && (
+                      <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                        <label
+                          style={{
+                            display: 'flex',
+                            alignItems: 'flex-start',
+                            gap: '10px',
+                            cursor: 'pointer',
+                            padding: '12px',
+                            borderRadius: '8px',
+                            border: '1px solid hsl(var(--border))',
+                            marginBottom: formData.a_prazo ? '12px' : 0,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={!!formData.a_prazo}
+                            onChange={(e) => setFormData({ ...formData, a_prazo: e.target.checked })}
+                            style={{
+                              width: '18px',
+                              height: '18px',
+                              marginTop: '2px',
+                              accentColor: 'hsl(var(--brand))',
+                            }}
+                          />
+                          <span style={{ display: 'flex', flexDirection: 'column' }}>
+                            <span style={{ fontWeight: 600, fontSize: '14px' }}>
+                              A prazo (gera conta a pagar para o posto)
+                            </span>
+                            <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                              Deixe desmarcado se foi pago na hora. Marcado, o valor entra no
+                              Financeiro como &quot;Combustível&quot;, no centro de custo desta máquina.
+                            </span>
+                          </span>
+                        </label>
+                        {formData.a_prazo && (
+                          <ContaPagarCampos valor={contaPagar} onChange={setContaPagar} semFornecedor />
+                        )}
+                      </div>
+                    )}
                   </>
                 )}
               </div>

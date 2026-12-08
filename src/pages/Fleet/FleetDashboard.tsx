@@ -31,9 +31,12 @@ import {
   STATUS_OS_MAQUINA_PARADA,
   formatarMedidor,
   infoStatusMaquina,
+  SITUACAO_PLANO,
+  descreveProxima,
   proximaRevisao,
   rotuloStatusOS,
   statusOS,
+  type ItemPlano,
 } from '../../utils/manutencaoFrota';
 
 // Data sem hora ("2026-12-07") é dia local: lida como UTC ela aparece um dia antes no Brasil.
@@ -128,9 +131,19 @@ export const FleetDashboard: React.FC = () => {
           p_tenant_id: activeTenantId || '',
           p_fazenda_id: isGlobalMode ? null : activeFarmId,
         }),
+        // plano preventivo: só o que está vencido ou a vencer
+        applyFarmFilter(
+          supabase
+            .from('vw_frota_plano_preventivo')
+            .select('*')
+            .eq('tenant_id', activeTenantId)
+            .eq('ativo', true)
+            .neq('maquina_status', 'inactive')
+            .in('situacao', ['VENCIDA', 'PROXIMA'])
+        ),
       ];
 
-      const [machRes, fuelRes, maintRes, consumptionRes, maintStatsRes, fuelKpiRes] =
+      const [machRes, fuelRes, maintRes, consumptionRes, maintStatsRes, fuelKpiRes, planoRes] =
         await Promise.all(queries);
 
       if (machRes.error) {
@@ -163,6 +176,12 @@ export const FleetDashboard: React.FC = () => {
         consumption: (consumptionRes.data || {}) as Record<string, number>,
         fuelKpi: (fuelKpiRes.data?.[0] || {}) as Record<string, number>,
         maintStats: maintStatsRes.data || [],
+        // vencidas primeiro; a visão pode faltar em banco sem a migration do plano (lista vazia)
+        preventivas: ((planoRes.data || []) as ItemPlano[]).sort(
+          (a, b) =>
+            Number(b.situacao === 'VENCIDA') - Number(a.situacao === 'VENCIDA') ||
+            a.maquina_nome.localeCompare(b.maquina_nome)
+        ),
       };
     },
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
@@ -469,6 +488,65 @@ export const FleetDashboard: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Plano preventivo: serviços vencidos ou a vencer, de todas as máquinas */}
+          {(dashboardData?.preventivas?.length || 0) > 0 && (
+            <div style={{ marginTop: '24px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '10px',
+                }}
+              >
+                <h4 style={{ margin: 0, fontSize: '14px', fontWeight: 800 }}>
+                  Preventivas vencidas ou a vencer ({dashboardData!.preventivas.length})
+                </h4>
+                <button
+                  className="asset-btn"
+                  onClick={() => navigate('/frota/manutencao?tab=PLANS')}
+                >
+                  VER PLANO
+                </button>
+              </div>
+              <div style={{ display: 'grid', gap: '6px' }}>
+                {dashboardData!.preventivas.slice(0, 6).map((p: ItemPlano) => (
+                  <div
+                    key={p.id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '12px',
+                      padding: '8px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid hsl(var(--border))',
+                      fontSize: '12px',
+                    }}
+                  >
+                    <span style={{ minWidth: 0 }}>
+                      <strong>{p.maquina_nome}</strong> · {p.descricao}
+                      <span style={{ color: 'hsl(var(--text-muted))' }}> — {descreveProxima(p)}</span>
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        whiteSpace: 'nowrap',
+                        padding: '2px 8px',
+                        borderRadius: '12px',
+                        color: SITUACAO_PLANO[p.situacao].cor,
+                        background: SITUACAO_PLANO[p.situacao].fundo,
+                      }}
+                    >
+                      {p.os_aberta_id ? 'OS em andamento' : SITUACAO_PLANO[p.situacao].rotulo}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Right: Operational Activity */}

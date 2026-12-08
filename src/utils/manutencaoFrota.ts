@@ -187,3 +187,109 @@ export function formatarMedidor(valor: number | string | null | undefined, unida
   const n = Number(valor || 0);
   return `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${unidade}`;
 }
+
+// ── Plano de manutenção preventiva ───────────────────────────────────────────
+export type SituacaoPlano = 'VENCIDA' | 'PROXIMA' | 'EM_DIA';
+
+export const SITUACAO_PLANO: Record<SituacaoPlano, { rotulo: string; cor: string; fundo: string }> = {
+  VENCIDA: { rotulo: 'Vencida', cor: '#dc2626', fundo: 'rgba(239, 68, 68, 0.12)' },
+  PROXIMA: { rotulo: 'Vence em breve', cor: '#b45309', fundo: 'rgba(245, 158, 11, 0.14)' },
+  EM_DIA: { rotulo: 'Em dia', cor: '#059669', fundo: 'rgba(16, 185, 129, 0.12)' },
+};
+
+/** Linha da visão vw_frota_plano_preventivo. */
+export interface ItemPlano {
+  id: string;
+  maquina_id: string;
+  maquina_nome: string;
+  maquina_status: string;
+  descricao: string;
+  intervalo_medidor: number | null;
+  intervalo_dias: number | null;
+  ultimo_medidor: number;
+  ultima_data: string | null;
+  revisao_base: boolean;
+  ativo: boolean;
+  usa_km: boolean;
+  medidor_atual: number;
+  restante_medidor: number | null;
+  proxima_data: string | null;
+  dias_restantes: number | null;
+  situacao: SituacaoPlano;
+  os_aberta_id: string | null;
+}
+
+const fmtN = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+const dataBR = (iso?: string | null) => {
+  const [a, m, d] = String(iso || '').slice(0, 10).split('-');
+  return d ? `${d}/${m}/${a}` : '';
+};
+
+/** "30 dias" / "6 meses" / "2 anos" (meses de 30 dias, como o formulário grava). */
+export function descreveDias(dias: number): string {
+  if (dias % 365 === 0 || dias % 360 === 0) {
+    const anos = Math.round(dias / 365);
+    return `${anos} ${anos === 1 ? 'ano' : 'anos'}`;
+  }
+  if (dias % 30 === 0) {
+    const meses = dias / 30;
+    return `${meses} ${meses === 1 ? 'mês' : 'meses'}`;
+  }
+  return `${dias} dias`;
+}
+
+/** "a cada 250 h" · "a cada 10.000 km ou 6 meses" */
+export function descreveIntervalo(i: Pick<ItemPlano, 'intervalo_medidor' | 'intervalo_dias' | 'usa_km'>) {
+  const partes: string[] = [];
+  if (i.intervalo_medidor) {
+    partes.push(`${fmtN(Number(i.intervalo_medidor))} ${i.usa_km ? 'km' : 'h'}`);
+  }
+  if (i.intervalo_dias) {
+    partes.push(descreveDias(Number(i.intervalo_dias)));
+  }
+  return partes.length ? `a cada ${partes.join(' ou ')}` : '';
+}
+
+/** O que falta (ou quanto passou) para o serviço, pelo medidor e pelo tempo. */
+export function descreveProxima(i: ItemPlano): string {
+  const un = i.usa_km ? 'km' : 'h';
+  const partes: string[] = [];
+  if (i.intervalo_medidor !== null && i.restante_medidor !== null) {
+    const r = Number(i.restante_medidor);
+    partes.push(r <= 0 ? `passou ${fmtN(-r)} ${un}` : `faltam ${fmtN(r)} ${un}`);
+  }
+  if (i.intervalo_dias !== null && i.dias_restantes !== null) {
+    const d = Number(i.dias_restantes);
+    partes.push(
+      d < 0
+        ? `venceu há ${-d} ${-d === 1 ? 'dia' : 'dias'} (${dataBR(i.proxima_data)})`
+        : d === 0
+          ? 'vence hoje'
+          : `vence em ${d} ${d === 1 ? 'dia' : 'dias'} (${dataBR(i.proxima_data)})`
+    );
+  }
+  return partes.join(' · ');
+}
+
+/**
+ * Planos de partida por tipo de medidor. São intervalos usuais de mercado para começar; o que
+ * vale é o manual do fabricante de cada máquina — por isso cada item é editável depois.
+ */
+export const PLANO_PADRAO: Record<'h' | 'km', { descricao: string; intervalo_medidor?: number; intervalo_dias?: number }[]> = {
+  h: [
+    { descricao: 'Engraxar pinos e articulações', intervalo_medidor: 50 },
+    { descricao: 'Óleo do motor e filtro', intervalo_medidor: 250 },
+    { descricao: 'Filtros de combustível', intervalo_medidor: 500 },
+    { descricao: 'Filtro de ar', intervalo_medidor: 500 },
+    { descricao: 'Óleo e filtros da transmissão e do hidráulico', intervalo_medidor: 1000 },
+    { descricao: 'Líquido de arrefecimento', intervalo_medidor: 2000, intervalo_dias: 720 },
+  ],
+  km: [
+    { descricao: 'Óleo do motor e filtro', intervalo_medidor: 10000, intervalo_dias: 180 },
+    { descricao: 'Alinhamento, balanceamento e rodízio de pneus', intervalo_medidor: 10000 },
+    { descricao: 'Filtro de combustível', intervalo_medidor: 20000 },
+    { descricao: 'Filtro de ar', intervalo_medidor: 20000, intervalo_dias: 360 },
+    { descricao: 'Fluido de freio', intervalo_dias: 720 },
+    { descricao: 'Líquido de arrefecimento', intervalo_dias: 720 },
+  ],
+};

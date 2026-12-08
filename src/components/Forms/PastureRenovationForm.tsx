@@ -138,12 +138,17 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
   }, [initialData, isOpen, actionId, pastoId]);
 
   const fetchMachines = async () => {
+    // O custo por hora vem da visão de custo da Frota (combustível + manutenção + depreciação
+    // ÷ horas medidas); `maquinas.custo_hora` nunca existiu. Sem dados de uso fica em branco e
+    // o usuário informa o valor na etapa.
     const { data } = await supabase
-      .from('maquinas')
-      .select('id, nome, custo_hora')
-      .eq('fazenda_id', activeFarm?.id);
+      .from('vw_frota_custo_maquina')
+      .select('maquina_id, maquina_nome, custo_hora, maquina_status')
+      .eq('fazenda_id', activeFarm?.id)
+      .eq('usa_km', false)
+      .neq('maquina_status', 'inactive');
     if (data) {
-      setMachines(data);
+      setMachines(data.map((m: any) => ({ id: m.maquina_id, nome: m.maquina_nome, custo_hora: m.custo_hora })));
     }
   };
 
@@ -630,6 +635,24 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                     }
                     disabled={!etapaData.maquina_id}
                   />
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Custo por hora (R$)</label>
+                  <input
+                    className="tauze-input"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="Ex: 122,00"
+                    value={etapaData.custo_hora === '0' ? '' : etapaData.custo_hora}
+                    onChange={(e) => setEtapaData({ ...etapaData, custo_hora: e.target.value })}
+                    disabled={!etapaData.maquina_id}
+                  />
+                  <div className="tauze-field-hint" style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}>
+                    {etapaData.maquina_id
+                      ? 'Vem do custo da máquina na Frota (12 meses); sem horas medidas, informe o valor.'
+                      : ''}
+                  </div>
                 </div>
               </div>
               {custoMaquinaCurrentEtapa > 0 && (

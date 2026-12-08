@@ -88,6 +88,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
 
 const newActionId = () => Date.now();
 
@@ -149,7 +150,9 @@ export const FuelManagement: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('abastecimentos')
-        .select('*, maquinas:maquina_id(nome, consumo_estimado)')
+        .select(
+          '*, maquinas:maquina_id(nome, consumo_estimado), contas_pagar:conta_pagar_id(status, valor_total, data_vencimento)'
+        )
         .eq('tenant_id', activeTenantId)
         .order('data', { ascending: false })
         .limit(1000);
@@ -378,9 +381,21 @@ export const FuelManagement: React.FC = () => {
         throw new Error('Informe o preço do litro no posto (valor do abastecimento externo).');
       }
 
-      // Abastecimento e baixa do tanque são uma operação só no servidor (tudo ou nada).
-      const { data, error } = await supabase.rpc('registrar_abastecimento', {
+      // Posto a prazo: precisa do posto e do vencimento; o título nasce junto com o abastecimento.
+      const aPrazo = !interno && !!formData.conta_pagar;
+      if (aPrazo && !formData.fornecedor_id) {
+        throw new Error('Informe o posto (fornecedor) para lançar o abastecimento a prazo.');
+      }
+      if (aPrazo && !formData.conta_pagar.vencimento) {
+        throw new Error('Informe a data de vencimento da conta a pagar.');
+      }
+
+      // Abastecimento, baixa do tanque e conta a pagar são uma operação só no servidor (tudo ou nada).
+      const { data, error } = await supabase.rpc(
+        aPrazo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento',
+        {
         payload: {
+          ...(aPrazo ? { conta_pagar: formData.conta_pagar } : {}),
           tenant_id: activeTenantId,
           fazenda_id: activeFarm?.id,
           maquina_id: formData.machine_id,
@@ -393,7 +408,8 @@ export const FuelManagement: React.FC = () => {
           tanque_cheio: !!formData.tanque_cheio,
           itens,
         },
-      });
+        }
+      );
       if (error) {
         throw error;
       }
@@ -401,18 +417,23 @@ export const FuelManagement: React.FC = () => {
         throw new Error(data.error || 'Erro ao registrar abastecimento');
       }
     },
-    onSuccess: () => {
+    onSuccess: (_res: unknown, formData: any) => {
       queryClient.invalidateQueries({
         queryKey: ['fuel_logs', activeFarmId, activeTenantId, isGlobalMode],
       });
       queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
       queryClient.invalidateQueries({ queryKey: ['movements'] });
+      queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
       setIsModalOpen(false);
       toast.success(
         selectedLog
           ? 'Dados do abastecimento atualizados. Para corrigir litros ou combustível, exclua e lance de novo.'
-          : 'Abastecimento registrado e combustível baixado do tanque!'
+          : formData?.is_interno !== false
+            ? 'Abastecimento registrado e combustível baixado do tanque!'
+            : formData?.conta_pagar
+              ? 'Abastecimento registrado e conta a pagar do posto gerada no Financeiro.'
+              : 'Abastecimento em posto registrado.'
       );
     },
     onError: (err: any) => {
@@ -588,13 +609,16 @@ export const FuelManagement: React.FC = () => {
     {
       header: 'Custo Total BRL',
       accessor: (item: any) => (
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <div
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}
+        >
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
             {Number(item.valor_total).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })}
           </span>
+          <ResumoTitulo titulo={item.contas_pagar} />
         </div>
       ),
       align: 'center' as const,

@@ -428,7 +428,7 @@ export const LivestockDashboard: React.FC = () => {
                 color="#6366f1"
                 isEmpty={custoArroba === null}
                 subtitle={custeioErro ? 'Cálculo indisponível no momento' : baseCusteio}
-                change={custoArroba !== null ? 'Compra + nutrição + sanidade' : 'Sem custo registrado'}
+                change={custoArroba !== null ? 'Compra + nutrição + sanidade + maquinário do lote' : 'Sem custo registrado'}
                 periodLabel="Custo registrado"
               />
               )}

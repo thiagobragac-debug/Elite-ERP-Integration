@@ -15,6 +15,7 @@ import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { type MaintenanceStatus } from '../hooks/useMaintenanceData';
 import { formatDateBR } from '../../../utils/date';
 import { rotuloTipoOS, statusOS, tipoOS, type StatusOS } from '../../../utils/manutencaoFrota';
+import { ResumoTitulo } from '../../../components/Forms/ContaPagarCampos';
 
 interface MaintenanceKanbanProps {
   orders: any[];
@@ -22,6 +23,8 @@ interface MaintenanceKanbanProps {
   onUpdateStatus: (data: { orderId: string; status: MaintenanceStatus }) => void;
   onOpenClosingPanel: (order: any) => void;
   onViewDetails: (order: any) => void;
+  /** abre o painel para gerar a conta a pagar de uma OS que ainda não tem título */
+  onGeneratePayable?: (order: any) => void;
   onEdit: (order: any) => void;
   onDelete: (id: string) => void;
   isUpdatingStatus: boolean;
@@ -86,6 +89,7 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
   orders,
   onUpdateStatus,
   onOpenClosingPanel,
+  onGeneratePayable,
   onEdit,
   onDelete,
   isUpdatingStatus,
@@ -173,6 +177,36 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                             })}
                           </span>
                         </div>
+
+                        {(o.contas_pagar ||
+                          (st === 'completed' &&
+                            onGeneratePayable &&
+                            Number(o.custo_pecas_externas || 0) + Number(o.custo_mao_obra || 0) >
+                              0)) && (
+                          <div style={{ margin: '6px 0 2px' }}>
+                            {o.contas_pagar ? (
+                              <ResumoTitulo titulo={o.contas_pagar} />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onGeneratePayable?.(o)}
+                                style={{
+                                  border: '1px dashed hsl(var(--border))',
+                                  background: 'transparent',
+                                  color: 'hsl(var(--text-muted))',
+                                  borderRadius: '12px',
+                                  padding: '2px 10px',
+                                  fontSize: '10px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                                title="Gerar a conta a pagar das peças de fora e da mão de obra"
+                              >
+                                Gerar conta a pagar
+                              </button>
+                            )}
+                          </div>
+                        )}
 
                         <div className="kanban-footer">
                           <div className="kanban-actions">
