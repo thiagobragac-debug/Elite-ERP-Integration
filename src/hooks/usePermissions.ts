@@ -87,6 +87,22 @@ export const usePermissions = () => {
       );
 
       // 'pecuaria' é o nome antigo de 'bovinocultura' em perfis gravados antes da correção dos modelos.
+      // Módulo-pai em leitura (menu e contêiner de rotas): vale se QUALQUER tela dele tem leitura,
+      // senão um perfil só com chaves de tela (ex.: só bovinocultura_sanidade) nem veria o módulo.
+      if (
+        actionLower === 'read' &&
+        !moduleLower.includes('_') &&
+        !normalizedPermissions[moduleLower] &&
+        Object.entries(normalizedPermissions).some(
+          ([k, v]) =>
+            k.startsWith(`${moduleLower}_`) &&
+            Array.isArray(v) &&
+            v.some((a: any) => typeof a === 'string' && a.toLowerCase() === 'read')
+        )
+      ) {
+        return true;
+      }
+
       const modulePerms =
         normalizedPermissions[moduleLower] ||
         normalizedPermissions[parentModule] ||

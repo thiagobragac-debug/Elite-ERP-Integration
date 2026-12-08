@@ -45,6 +45,20 @@ const MODULES = [
   { id: 'admin', label: 'Administração do Sistema', actions: ['read', 'write', 'delete'] },
 ];
 
+const BOV_TELAS = [
+  { id: 'dashboard', label: 'Dashboard (indicadores)' },
+  { id: 'animais', label: 'Animais' },
+  { id: 'lotes', label: 'Lotes' },
+  { id: 'pastos', label: 'Pastos' },
+  { id: 'pesagem', label: 'Pesagem & GMD' },
+  { id: 'nutricao', label: 'Nutrição' },
+  { id: 'sanidade', label: 'Sanidade' },
+  { id: 'reproducao', label: 'Reprodução' },
+  { id: 'confinamento', label: 'Confinamento' },
+  { id: 'romaneios', label: 'Embarques & Romaneios' },
+  { id: 'compras', label: 'Compra de animais' },
+];
+
 const TEMPLATES = [
   { value: 'none', label: 'Começar do Zero' },
   { value: 'admin', label: 'Administrador Total' },
@@ -263,6 +277,43 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       });
     }
   };
+
+  // Permissão por tela da Bovinocultura: sem chaves específicas o perfil vale para todas as telas;
+  // com chaves específicas (bovinocultura_<tela>) elas SOBREPÕEM a geral (lista vazia = sem acesso).
+  const personalizarBov = Object.keys(formData.permissoes).some((k) => k.startsWith('bovinocultura_'));
+
+  const alternarPersonalizacaoBov = () => {
+    const novas: Record<string, string[]> = { ...formData.permissoes };
+    if (personalizarBov) {
+      Object.keys(novas).forEach((k) => {
+        if (k.startsWith('bovinocultura_')) {
+          delete novas[k];
+        }
+      });
+    } else {
+      // começa igual ao acesso geral atual, para a pessoa só ajustar o que quer restringir
+      const geral = novas.bovinocultura || [];
+      BOV_TELAS.forEach((t) => {
+        novas[`bovinocultura_${t.id}`] = geral.filter((a) => a !== 'approve');
+      });
+    }
+    setFormData({ ...formData, permissoes: novas });
+  };
+
+  const linhasMatriz: { id: string; label: string; actions: string[]; sub?: boolean }[] = [];
+  MODULES.forEach((m) => {
+    linhasMatriz.push(m);
+    if (m.id === 'bovinocultura' && personalizarBov) {
+      BOV_TELAS.forEach((t) =>
+        linhasMatriz.push({
+          id: `bovinocultura_${t.id}`,
+          label: t.label,
+          actions: ['read', 'write', 'delete'],
+          sub: true,
+        })
+      );
+    }
+  });
 
   const [loading, setLoading] = useState(false);
 
@@ -532,7 +583,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {MODULES.map((mod) => {
+                {linhasMatriz.map((mod) => {
                   const perms = formData.permissoes[mod.id] || [];
                   const isAll = perms.length === mod.actions.length && mod.actions.length > 0;
 
@@ -542,11 +593,31 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                         style={{
                           padding: '16px',
                           textAlign: 'left',
-                          fontSize: '13px',
-                          fontWeight: 700,
+                          fontSize: mod.sub ? '12px' : '13px',
+                          fontWeight: mod.sub ? 500 : 700,
+                          paddingLeft: mod.sub ? '36px' : undefined,
                         }}
                       >
                         {mod.label}
+                        {mod.id === 'bovinocultura' && (
+                          <button
+                            type="button"
+                            onClick={alternarPersonalizacaoBov}
+                            style={{
+                              display: 'block',
+                              marginTop: 4,
+                              background: 'transparent',
+                              border: 'none',
+                              padding: 0,
+                              cursor: 'pointer',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: 'hsl(var(--brand))',
+                            }}
+                          >
+                            {personalizarBov ? '− Usar o mesmo acesso em todas as telas' : '+ Personalizar por tela'}
+                          </button>
+                        )}
                       </td>
 
                       {['read', 'write', 'approve', 'delete'].map((action) => {

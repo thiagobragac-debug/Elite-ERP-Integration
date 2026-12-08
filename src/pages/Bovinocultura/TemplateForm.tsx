@@ -162,7 +162,7 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
   });
 
   const canSave =
-    can('bovinocultura', 'write') &&
+    can('bovinocultura_reproducao', 'write') &&
     form.nome.trim().length > 0 &&
     !!form.tipo &&
     etapas.every((e) => e.nome_etapa.trim().length > 0);

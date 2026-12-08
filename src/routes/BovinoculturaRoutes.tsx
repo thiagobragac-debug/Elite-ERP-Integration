@@ -85,7 +85,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="compras"
       element={
-        <PermissionGuard permission="bovinocultura_animais">
+        <PermissionGuard permission="bovinocultura_compras">
           <React.Suspense fallback={S('Carregando compras...')}>
             <PurchaseManagement />
           </React.Suspense>
@@ -95,7 +95,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="romaneios"
       element={
-        <PermissionGuard permission="bovinocultura_animais">
+        <PermissionGuard permission="bovinocultura_romaneios">
           <React.Suspense fallback={S('Carregando romaneios...')}>
             <RomaneioManagement />
           </React.Suspense>
@@ -115,7 +115,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="lote"
       element={
-        <PermissionGuard permission="bovinocultura_animais">
+        <PermissionGuard permission="bovinocultura_lotes">
           <React.Suspense fallback={S('Carregando lotes...')}>
             <LotManagement />
           </React.Suspense>
@@ -125,7 +125,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="pasto"
       element={
-        <PermissionGuard permission="bovinocultura_animais">
+        <PermissionGuard permission="bovinocultura_pastos">
           <React.Suspense fallback={S('Carregando pastos...')}>
             <PastureManagement />
           </React.Suspense>
@@ -135,7 +135,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="pesagem"
       element={
-        <PermissionGuard permission="bovinocultura_animais">
+        <PermissionGuard permission="bovinocultura_pesagem">
           <React.Suspense fallback={S('Carregando pesagens...')}>
             <WeightManagement />
           </React.Suspense>
@@ -145,7 +145,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="reproducao/protocolos/:id"
       element={
-        <PermissionGuard permission="bovinocultura_saude">
+        <PermissionGuard permission="bovinocultura_reproducao">
           <React.Suspense fallback={S('Carregando protocolo...')}>
             <ProtocolDetail />
           </React.Suspense>
@@ -155,7 +155,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="reproducao"
       element={
-        <PermissionGuard permission="bovinocultura_saude">
+        <PermissionGuard permission="bovinocultura_reproducao">
           <React.Suspense fallback={S('Carregando reprodução...')}>
             <ReproductionManagement />
           </React.Suspense>
@@ -165,7 +165,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="nutricao"
       element={
-        <PermissionGuard permission="bovinocultura_saude">
+        <PermissionGuard permission="bovinocultura_nutricao">
           <React.Suspense fallback={S('Carregando nutrição...')}>
             <NutritionManagement />
           </React.Suspense>
@@ -175,7 +175,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="sanidade"
       element={
-        <PermissionGuard permission="bovinocultura_saude">
+        <PermissionGuard permission="bovinocultura_sanidade">
           <React.Suspense fallback={S('Carregando sanidade...')}>
             <HealthManagement />
           </React.Suspense>
@@ -185,7 +185,7 @@ export const bovinoculturaRoutes = (
     <Route
       path="confinamento"
       element={
-        <PermissionGuard permission="bovinocultura_animais">
+        <PermissionGuard permission="bovinocultura_confinamento">
           <React.Suspense fallback={S('Carregando confinamento...')}>
             <ConfinementManagement />
           </React.Suspense>

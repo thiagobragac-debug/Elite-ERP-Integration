@@ -781,7 +781,7 @@ export const ProtocolManagement: React.FC<{
                   </button>
                 ) : (
                   <>
-                    {can('bovinocultura', 'write') && (
+                    {can('bovinocultura_reproducao', 'write') && (
                       <button
                         className="action-dot edit"
                         title={
@@ -797,7 +797,7 @@ export const ProtocolManagement: React.FC<{
                         <Edit2 size={14} />
                       </button>
                     )}
-                    {can('bovinocultura', 'delete') && (
+                    {can('bovinocultura_reproducao', 'delete') && (
                       <button
                         className="action-dot delete"
                         title="Excluir Template"
@@ -844,7 +844,7 @@ export const ProtocolManagement: React.FC<{
                 >
                   <Eye size={16} />
                 </button>
-                {can('bovinocultura', 'write') && p.status === 'ativo' && (
+                {can('bovinocultura_reproducao', 'write') && p.status === 'ativo' && (
                   <button
                     className="action-dot edit"
                     title="Executar Próxima Etapa"
@@ -855,7 +855,7 @@ export const ProtocolManagement: React.FC<{
                     <Play size={16} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') &&
+                {can('bovinocultura_reproducao', 'delete') &&
                   (p.status === 'ativo' || p.status === 'rascunho') && (
                     <button
                       className="action-dot delete"

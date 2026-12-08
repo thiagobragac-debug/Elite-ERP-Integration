@@ -98,7 +98,7 @@ export const AnimalDetail: React.FC = () => {
   const { activeFarmId, activeTenantId, insertPayload } = useFarmFilter();
   // Escrita no módulo: sem ela, esconde Editar / Novo manejo (o servidor também bloqueia).
   const { can } = usePermissions();
-  const podeEscrever = can('bovinocultura', 'write');
+  const podeEscrever = can('bovinocultura_animais', 'write');
   const { farms } = useTenant();
   const parametrosPecuaria = useParametrosPecuaria();
   const [showRastreabilidade, setShowRastreabilidade] = usePersistentState(

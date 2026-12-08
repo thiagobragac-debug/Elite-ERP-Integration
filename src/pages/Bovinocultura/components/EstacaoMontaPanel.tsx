@@ -38,8 +38,8 @@ export const EstacaoMontaPanel: React.FC = () => {
   const queryClient = useQueryClient();
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter, canCreate, insertPayload } =
     useFarmFilter();
-  const podeEscrever = can('bovinocultura', 'write') && canCreate;
-  const podeExcluir = can('bovinocultura', 'delete') && canCreate;
+  const podeEscrever = can('bovinocultura_reproducao', 'write') && canCreate;
+  const podeExcluir = can('bovinocultura_reproducao', 'delete') && canCreate;
 
   const [escolhidaId, setEscolhidaId] = usePersistentState<string>('EstacaoMonta_escolhida', '');
   const [painelAberto, setPainelAberto] = useState(false);

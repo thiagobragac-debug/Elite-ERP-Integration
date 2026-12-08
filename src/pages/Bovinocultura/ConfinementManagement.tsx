@@ -803,7 +803,7 @@ export const ConfinementManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_confinamento', 'write') && (
             <>
               <button
                 className="glass-btn secondary"
@@ -960,8 +960,8 @@ export const ConfinementManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhum ciclo de confinamento"
                   description="Não há currais ativos para esta unidade. Inicie a terminação intensiva realizando o primeiro check-in."
-                  actionLabel={can('bovinocultura', 'write') ? 'Novo Check-in' : undefined}
-                  onAction={can('bovinocultura', 'write') ? handleOpenNew : undefined}
+                  actionLabel={can('bovinocultura_confinamento', 'write') ? 'Novo Check-in' : undefined}
+                  onAction={can('bovinocultura_confinamento', 'write') ? handleOpenNew : undefined}
                   icon={Building2}
                 />
               ) : (
@@ -995,7 +995,7 @@ export const ConfinementManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura', 'write') && (
+                {can('bovinocultura_confinamento', 'write') && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -1004,7 +1004,7 @@ export const ConfinementManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'write') && item.status !== 'archived' && (
+                {can('bovinocultura_confinamento', 'write') && item.status !== 'archived' && (
                   <button
                     className="action-dot warning"
                     onClick={() => setCheckOutPens([item])}
@@ -1014,7 +1014,7 @@ export const ConfinementManagement: React.FC = () => {
                     <LogOut size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && item.status !== 'archived' && (
+                {can('bovinocultura_confinamento', 'delete') && item.status !== 'archived' && (
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
@@ -1084,7 +1084,7 @@ export const ConfinementManagement: React.FC = () => {
                     ? 'Não há currais ativos para esta unidade.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {confinements.length === 0 && can('bovinocultura', 'write') && (
+                {confinements.length === 0 && can('bovinocultura_confinamento', 'write') && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenNew}
@@ -1122,7 +1122,7 @@ export const ConfinementManagement: React.FC = () => {
                         >
                           <History size={14} />
                         </button>
-                        {can('bovinocultura', 'write') && (
+                        {can('bovinocultura_confinamento', 'write') && (
                           <button
                             className="action-icon-btn edit"
                             onClick={() => handleOpenEdit(p)}
@@ -1131,7 +1131,7 @@ export const ConfinementManagement: React.FC = () => {
                             <Edit3 size={14} />
                           </button>
                         )}
-                        {can('bovinocultura', 'write') && p.status !== 'archived' && (
+                        {can('bovinocultura_confinamento', 'write') && p.status !== 'archived' && (
                           <button
                             className="action-icon-btn warning"
                             onClick={() => setCheckOutPens([p])}
@@ -1141,7 +1141,7 @@ export const ConfinementManagement: React.FC = () => {
                             <LogOut size={14} />
                           </button>
                         )}
-                        {can('bovinocultura', 'delete') && p.status !== 'archived' && (
+                        {can('bovinocultura_confinamento', 'delete') && p.status !== 'archived' && (
                           <button
                             className="action-icon-btn delete"
                             onClick={() => handleDelete(p.id)}
@@ -1295,7 +1295,7 @@ export const ConfinementManagement: React.FC = () => {
                 );
               })
             )}
-            {can('bovinocultura', 'write') && (
+            {can('bovinocultura_confinamento', 'write') && (
               <button className="add-confinement-card-premium" onClick={handleOpenNew}>
                 <Plus size={32} />
                 <span>NOVO CHECK-IN</span>
