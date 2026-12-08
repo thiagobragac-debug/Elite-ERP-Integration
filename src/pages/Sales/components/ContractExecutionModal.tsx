@@ -46,6 +46,18 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [notas, setNotas] = useState<any[]>([]);
   const [fixacoes, setFixacoes] = useState<any[]>([]);
+  const [barter, setBarter] = useState<any[]>([]);
+  const [produtos, setProdutos] = useState<any[]>([]);
+  const [depositos, setDepositos] = useState<any[]>([]);
+  const [depositoRecebe, setDepositoRecebe] = useState('');
+  const [novoBarter, setNovoBarter] = useState({
+    produto_id: '',
+    descricao: '',
+    quantidade: '',
+    unidade: '',
+    valor_unitario: '',
+    data: '',
+  });
   const [cron, setCron] = useState<any[]>([]);
   const [novaParc, setNovaParc] = useState({ data: getTodayStr(), valor: '', obs: '' });
   const [nParcelas, setNParcelas] = useState('');
@@ -57,7 +69,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       return;
     }
     setLoading(true);
-    const [n, f, cr] = await Promise.all([
+    const [n, f, cr, bt, pr, dp] = await Promise.all([
       supabase
         .from('notas_saida')
         .select(
@@ -78,8 +90,32 @@ export const ContractExecutionModal: React.FC<Props> = ({
         .eq('tenant_id', activeTenantId)
         .eq('contrato_id', contratoId)
         .order('data_prevista', { ascending: true }),
+      supabase
+        .from('contratos_barter')
+        .select(
+          'id, produto_id, descricao, quantidade, unidade, valor_unitario, data_prevista, status'
+        )
+        .eq('tenant_id', activeTenantId)
+        .eq('contrato_id', contratoId)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('produtos')
+        .select('id, nome, unidade')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .order('nome')
+        .limit(500),
+      supabase
+        .from('depositos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .order('nome')
+        .limit(100),
     ]);
     setCron(cr.data || []);
+    setBarter(bt.data || []);
+    setProdutos(pr.data || []);
+    setDepositos(dp.data || []);
     setNotas(n.data || []);
     setFixacoes(f.data || []);
     setLoading(false);
@@ -202,6 +238,78 @@ export const ContractExecutionModal: React.FC<Props> = ({
     }
     void carregar();
   };
+  const valorBarterAtivo = barter
+    .filter((b) => b.status !== 'CANCELADO')
+    .reduce((a, b) => a + Number(b.quantidade || 0) * Number(b.valor_unitario || 0), 0);
+  const valorBarterRecebido = barter
+    .filter((b) => b.status === 'RECEBIDO')
+    .reduce((a, b) => a + Number(b.quantidade || 0) * Number(b.valor_unitario || 0), 0);
+
+  const adicionarBarter = async () => {
+    const q = parseFloat(novoBarter.quantidade);
+    const v = parseFloat(novoBarter.valor_unitario);
+    const produto = produtos.find((p) => p.id === novoBarter.produto_id);
+    const descricao = (novoBarter.descricao || produto?.nome || '').trim();
+    const un = (novoBarter.unidade || produto?.unidade || '').trim();
+    if (!descricao || !un || !(q > 0) || !(v >= 0) || Number.isNaN(v)) {
+      toast.error('Informe o produto ou descrição, unidade, quantidade e valor de referência.');
+      return;
+    }
+    const { error } = await supabase.from('contratos_barter').insert({
+      tenant_id: activeTenantId,
+      contrato_id: contratoId,
+      produto_id: novoBarter.produto_id || null,
+      descricao,
+      quantidade: q,
+      unidade: un,
+      valor_unitario: v,
+      data_prevista: novoBarter.data || null,
+    });
+    if (error) {
+      toast.error(`❌ ${error.message}`);
+      return;
+    }
+    setNovoBarter({
+      produto_id: '',
+      descricao: '',
+      quantidade: '',
+      unidade: '',
+      valor_unitario: '',
+      data: '',
+    });
+    void carregar();
+  };
+
+  const receberBarter = async (b: any) => {
+    if (b.produto_id && !depositoRecebe) {
+      toast.error('Escolha o depósito onde a contrapartida será recebida.');
+      return;
+    }
+    const { error } = await supabase.rpc('receber_barter', {
+      p_id: b.id,
+      p_deposito: depositoRecebe || null,
+    });
+    if (error) {
+      toast.error(`❌ ${error.message}`);
+      return;
+    }
+    toast.success(b.produto_id ? 'Recebido e lançado no estoque.' : 'Recebimento registrado.');
+    void carregar();
+  };
+
+  const removerBarter = async (b: any) => {
+    const { data, error } = await supabase
+      .from('contratos_barter')
+      .delete()
+      .eq('id', b.id)
+      .select('id');
+    if (error || !data || data.length === 0) {
+      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      return;
+    }
+    void carregar();
+  };
+
   const adicionarFixacao = async () => {
     const q = parseFloat(nova.quantidade);
     const p = parseFloat(nova.preco);
@@ -561,7 +669,175 @@ export const ContractExecutionModal: React.FC<Props> = ({
             )}
           </>
         )}
-      </section>{' '}
+      </section>
+
+      <section className="tauze-form-section">
+        <div className="tauze-section-header">
+          <h4 className="tauze-section-title">Barter: contrapartida em espécie</h4>
+        </div>
+        <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+          Quando o cliente paga com produtos (milho, ração, bezerro). Ao receber, o item entra no
+          estoque pelo valor de referência combinado.
+        </p>
+        {valorContrato > 0 && (
+          <div
+            style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontWeight: 700, fontSize: 13 }}
+          >
+            <span>Contrato: R$ {num(valorContrato)}</span>
+            <span>Contrapartida combinada: R$ {num(valorBarterAtivo)}</span>
+            <span>Recebida: R$ {num(valorBarterRecebido)}</span>
+            <span
+              style={{
+                color:
+                  Math.abs(valorContrato - valorBarterAtivo) < 0.01
+                    ? 'hsl(var(--success))'
+                    : 'hsl(var(--text-muted))',
+              }}
+            >
+              {valorBarterAtivo > valorContrato
+                ? `Excede o contrato em R$ ${num(valorBarterAtivo - valorContrato)}`
+                : `A pagar em dinheiro: R$ ${num(valorContrato - valorBarterAtivo)}`}
+            </span>
+          </div>
+        )}
+        {barter.map((b) => (
+          <div
+            key={b.id}
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              fontSize: 12,
+              padding: '4px 0',
+              gap: 8,
+            }}
+          >
+            <span>
+              {b.descricao} • {num(b.quantidade, 2)} {b.unidade} a R$ {num(b.valor_unitario)} = R${' '}
+              {num(Number(b.quantidade) * Number(b.valor_unitario))}
+              {b.data_prevista ? ` • previsto ${formatDateBR(b.data_prevista)}` : ''} •{' '}
+              {b.status === 'RECEBIDO'
+                ? 'recebida'
+                : b.status === 'CANCELADO'
+                  ? 'cancelada'
+                  : 'pendente'}
+            </span>
+            <span style={{ display: 'flex', gap: 8 }}>
+              {podeEscrever && b.status === 'PENDENTE' && (
+                <button
+                  type="button"
+                  className="glass-btn secondary"
+                  onClick={() => receberBarter(b)}
+                >
+                  Receber
+                </button>
+              )}
+              {podeExcluir && b.status !== 'RECEBIDO' && (
+                <button
+                  type="button"
+                  title="Remover"
+                  onClick={() => removerBarter(b)}
+                  style={{
+                    border: 'none',
+                    background: 'transparent',
+                    cursor: 'pointer',
+                    color: 'hsl(var(--danger))',
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </span>
+          </div>
+        ))}
+        {podeEscrever && barter.some((b) => b.status === 'PENDENTE' && b.produto_id) && (
+          <select
+            className="tauze-input"
+            style={{ maxWidth: 260, marginTop: 8 }}
+            value={depositoRecebe}
+            onChange={(e) => setDepositoRecebe(e.target.value)}
+          >
+            <option value="">Depósito de recebimento…</option>
+            {depositos.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.nome}
+              </option>
+            ))}
+          </select>
+        )}
+        {podeEscrever && aprovado && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '2fr 2fr 1fr 1fr 1fr 1fr auto',
+              gap: 8,
+              marginTop: 12,
+              alignItems: 'end',
+            }}
+          >
+            <select
+              className="tauze-input"
+              value={novoBarter.produto_id}
+              onChange={(e) => {
+                const p = produtos.find((x) => x.id === e.target.value);
+                setNovoBarter({
+                  ...novoBarter,
+                  produto_id: e.target.value,
+                  unidade: p?.unidade || novoBarter.unidade,
+                });
+              }}
+            >
+              <option value="">Produto do estoque (opcional)</option>
+              {produtos.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.nome}
+                </option>
+              ))}
+            </select>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Descrição (se não for do estoque)"
+              value={novoBarter.descricao}
+              onChange={(e) => setNovoBarter({ ...novoBarter, descricao: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.001"
+              placeholder="Qtd"
+              value={novoBarter.quantidade}
+              onChange={(e) => setNovoBarter({ ...novoBarter, quantidade: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Un."
+              value={novoBarter.unidade}
+              onChange={(e) => setNovoBarter({ ...novoBarter, unidade: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="R$ ref./un."
+              value={novoBarter.valor_unitario}
+              onChange={(e) => setNovoBarter({ ...novoBarter, valor_unitario: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="date"
+              value={novoBarter.data}
+              onChange={(e) => setNovoBarter({ ...novoBarter, data: e.target.value })}
+            />
+            <button type="button" className="glass-btn secondary" onClick={adicionarBarter}>
+              <Plus size={14} /> Combinar
+            </button>
+          </div>
+        )}
+      </section>
     </SidePanel>
   );
 };
