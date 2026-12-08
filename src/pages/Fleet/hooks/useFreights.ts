@@ -112,7 +112,8 @@ export const useFreights = () => {
         .order('data', { ascending: false })
         .order('created_at', { ascending: false })
         .limit(500);
-      q = applyFarmFilter(q);
+      // Frete de compra/venda sem lote nem caminhão não tem fazenda: aparece em todas.
+      q = isGlobalMode ? q : q.or(`fazenda_id.eq.${activeFarmId},fazenda_id.is.null`);
       const { data, error } = await q;
       if (error) {
         throw error;
