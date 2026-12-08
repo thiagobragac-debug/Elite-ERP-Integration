@@ -755,8 +755,8 @@ export const Contracts: React.FC = () => {
                     ? 'Você não possui contratos de venda ou hedge ativos no momento.'
                     : 'Não há histórico de contratos encerrados.'
                 }
-                actionLabel={activeTab === 'ACTIVE' ? 'Novo Contrato' : undefined}
-                onAction={activeTab === 'ACTIVE' ? handleOpenCreate : undefined}
+                actionLabel={activeTab === 'ACTIVE' && podeEscrever ? 'Novo Contrato' : undefined}
+                onAction={activeTab === 'ACTIVE' && podeEscrever ? handleOpenCreate : undefined}
                 icon={ShieldCheck}
               />
             ) : (
@@ -791,20 +791,24 @@ export const Contracts: React.FC = () => {
           hideHeader={true}
           actions={(item) => (
             <div className="modern-actions">
-              <button
-                className="action-dot edit"
-                onClick={() => handleOpenEdit(item)}
-                title="Editar"
-              >
-                <Edit3 size={18} />
-              </button>
-              <button
-                className="action-dot delete"
-                onClick={() => handleDelete(item.id)}
-                title="Excluir"
-              >
-                <Trash2 size={18} />
-              </button>
+              {podeEscrever && (
+                <button
+                  className="action-dot edit"
+                  onClick={() => handleOpenEdit(item)}
+                  title="Editar"
+                >
+                  <Edit3 size={18} />
+                </button>
+              )}
+              {podeExcluir && (
+                <button
+                  className="action-dot delete"
+                  onClick={() => handleDelete(item.id)}
+                  title="Excluir"
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
             </div>
           )}
         />

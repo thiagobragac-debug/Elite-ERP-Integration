@@ -320,6 +320,8 @@ export const SalesOrders: React.FC = () => {
             onEdit={handleOpenEdit}
             onDelete={handleDelete}
             onCreateNew={handleOpenCreate}
+            podeEscrever={podeEscrever}
+            podeExcluir={podeExcluir}
           />
         ) : (
           <OrdersKanban
@@ -329,6 +331,8 @@ export const SalesOrders: React.FC = () => {
             onEdit={handleOpenEdit}
             onDelete={handleDelete}
             onUpdateStatus={handleUpdateOrderStatus}
+            podeEscrever={podeEscrever}
+            podeExcluir={podeExcluir}
           />
         )}
       </div>

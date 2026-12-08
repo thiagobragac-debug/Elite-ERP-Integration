@@ -16,6 +16,8 @@ interface OrdersTableProps {
   onEdit: (order: SalesOrder) => void;
   onDelete: (id: string) => void;
   onCreateNew: () => void;
+  podeEscrever?: boolean;
+  podeExcluir?: boolean;
 }
 
 export const OrdersTable: React.FC<OrdersTableProps> = ({
@@ -25,6 +27,8 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
   onEdit,
   onDelete,
   onCreateNew,
+  podeEscrever = true,
+  podeExcluir = true,
 }) => {
   const columns = [
     {
@@ -143,12 +147,16 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
           <button className="action-dot info" onClick={() => onViewHistory(item)} title="Histórico">
             <History size={18} />
           </button>
-          <button className="action-dot edit" onClick={() => onEdit(item)} title="Editar">
-            <Edit3 size={18} />
-          </button>
-          <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
-            <Trash2 size={18} />
-          </button>
+          {podeEscrever && (
+            <button className="action-dot edit" onClick={() => onEdit(item)} title="Editar">
+              <Edit3 size={18} />
+            </button>
+          )}
+          {podeExcluir && (
+            <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
+              <Trash2 size={18} />
+            </button>
+          )}
         </div>
       )}
     />

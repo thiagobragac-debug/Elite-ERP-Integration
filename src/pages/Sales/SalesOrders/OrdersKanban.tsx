@@ -24,6 +24,8 @@ interface OrdersKanbanProps {
   onEdit: (order: SalesOrder) => void;
   onDelete: (id: string) => void;
   onUpdateStatus: (id: string, newStatus: SalesOrderStatus) => void;
+  podeEscrever?: boolean;
+  podeExcluir?: boolean;
 }
 
 export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
@@ -33,6 +35,8 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
   onEdit,
   onDelete,
   onUpdateStatus,
+  podeEscrever = true,
+  podeExcluir = true,
 }) => {
   const renderKanbanCard = (order: SalesOrder, index: number) => {
     const isUpdating = updatingStatus === order.id;
@@ -165,6 +169,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
             >
               <History size={14} />
             </button>
+            {podeEscrever && (
             <button
               className="action-dot edit"
               onClick={() => onEdit(order)}
@@ -173,6 +178,8 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
             >
               <Edit3 size={14} />
             </button>
+            )}
+            {podeExcluir && (
             <button
               className="action-dot delete"
               onClick={() => onDelete(order.id)}
@@ -181,10 +188,11 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
             >
               <Trash2 size={14} />
             </button>
+            )}
           </div>
 
           <div style={{ display: 'flex', gap: '4px' }}>
-            {order.status === 'pending' && (
+            {podeEscrever && order.status === 'pending' && (
               <>
                 <button
                   type="button"
@@ -239,7 +247,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
               </span>
             )}
 
-            {order.status === 'canceled' && (
+            {podeEscrever && order.status === 'canceled' && (
               <button
                 type="button"
                 className="glass-btn secondary"

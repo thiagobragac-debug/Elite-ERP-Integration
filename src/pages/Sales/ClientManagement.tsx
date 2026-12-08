@@ -1020,8 +1020,8 @@ export const ClientManagement: React.FC = () => {
                       ? 'Você não possui clientes ativos cadastrados nesta unidade.'
                       : 'Nenhum cliente inativo ou bloqueado nesta unidade.'
                   }
-                  actionLabel="Novo Cliente"
-                  onAction={handleOpenCreate}
+                  actionLabel={podeEscrever ? "Novo Cliente" : undefined}
+                  onAction={podeEscrever ? handleOpenCreate : undefined}
                   icon={Users}
                 />
               ) : (
@@ -1045,20 +1045,24 @@ export const ClientManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
+                {podeEscrever && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
+                  <button
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                    title="Excluir"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />
@@ -1138,7 +1142,7 @@ export const ClientManagement: React.FC = () => {
                           : 'Nenhum cliente inativo ou bloqueado nesta unidade.'
                         : 'Sua busca não retornou resultados.'}
                     </p>
-                    {!searchTerm && (
+                    {!searchTerm && podeEscrever && (
                       <button
                         className="primary-btn"
                         onClick={handleOpenCreate}
@@ -1185,20 +1189,24 @@ export const ClientManagement: React.FC = () => {
                           >
                             <History size={14} />
                           </button>
-                          <button
-                            className="action-icon-btn edit"
-                            onClick={() => handleOpenEdit(client)}
-                            title="Editar"
-                          >
-                            <Edit3 size={14} />
-                          </button>
-                          <button
-                            className="action-icon-btn delete"
-                            onClick={() => handleDelete(client.id)}
-                            title="Excluir"
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {podeEscrever && (
+                            <button
+                              className="action-icon-btn edit"
+                              onClick={() => handleOpenEdit(client)}
+                              title="Editar"
+                            >
+                              <Edit3 size={14} />
+                            </button>
+                          )}
+                          {podeExcluir && (
+                            <button
+                              className="action-icon-btn delete"
+                              onClick={() => handleDelete(client.id)}
+                              title="Excluir"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -1399,10 +1407,12 @@ export const ClientManagement: React.FC = () => {
                     </motion.div>
                   ))
                 )}
-                <button className="add-client-card-premium" onClick={handleOpenCreate}>
-                  <Plus size={32} />
-                  <span>NOVO CLIENTE</span>
-                </button>
+                {podeEscrever && (
+                  <button className="add-client-card-premium" onClick={handleOpenCreate}>
+                    <Plus size={32} />
+                    <span>NOVO CLIENTE</span>
+                  </button>
+                )}
               </motion.div>
             );
           })()
