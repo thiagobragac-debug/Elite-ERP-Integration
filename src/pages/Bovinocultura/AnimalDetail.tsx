@@ -51,6 +51,7 @@ import {
   getCarcassYield,
   metaAbateKg,
   parseLocalDate,
+  pesoAjustado205,
 } from '../../utils/zootecnia';
 
 // Data da pesagem 'YYYY-MM-DD' -> 'DD/MM' sem o deslocamento de fuso (new Date('2026-12-06')
@@ -353,6 +354,29 @@ export const AnimalDetail: React.FC = () => {
       date: w.data_pesagem,
     }));
   }, [weights]);
+
+  // Peso ajustado aos 205 dias: só com nascimento REAL (a data estimada de animal comprado não
+  // serve de idade) e uma pesagem na janela de desmama; usa a pesagem mais próxima dos 205 dias.
+  const desmama205 = React.useMemo(() => {
+    const nasc = parseLocalDate(animal?.data_nascimento);
+    if (!nasc || !weights.length) {
+      return null;
+    }
+    let melhor: { peso: number; idade: number; ajustado: number } | null = null;
+    for (const w of weights as any[]) {
+      const dia = parseLocalDate(w.data_pesagem);
+      if (!dia) {
+        continue;
+      }
+      const idade = Math.round((dia.getTime() - nasc.getTime()) / 86400000);
+      const nascer = Number(animal?.peso_inicial) > 0 && Number(animal?.peso_inicial) < 60 ? Number(animal?.peso_inicial) : null;
+      const ajustado = pesoAjustado205(Number(w.peso), idade, nascer);
+      if (ajustado != null && (!melhor || Math.abs(idade - 205) < Math.abs(melhor.idade - 205))) {
+        melhor = { peso: Number(w.peso), idade, ajustado };
+      }
+    }
+    return melhor;
+  }, [weights, animal?.data_nascimento, animal?.peso_inicial]);
 
   const gmdHistory = React.useMemo(() => {
     const gmdHistoryData: any[] = [];
@@ -1218,6 +1242,23 @@ export const AnimalDetail: React.FC = () => {
           interpolate={false}
         />
       </div>
+
+      {desmama205 && (
+        <div
+          style={{
+            margin: '-4px 0 16px',
+            fontSize: 13,
+            color: 'hsl(var(--text-muted))',
+          }}
+          title="((peso − peso ao nascer) ÷ idade) × 205 + peso ao nascer. Permite comparar bezerros pesados em idades diferentes."
+        >
+          Peso ajustado aos 205 dias:{' '}
+          <strong style={{ color: 'hsl(var(--text-primary))' }}>
+            {formatNumber(desmama205.ajustado)} kg
+          </strong>{' '}
+          (pesagem de {formatNumber(desmama205.peso)} kg aos {desmama205.idade} dias)
+        </div>
+      )}
 
       <div
         className="detail-grid"

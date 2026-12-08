@@ -148,4 +148,23 @@ describe('arrobas produzidas no confinamento', () => {
     const { arrobasProduzidasPorAnimal } = await import('./zootecnia');
     expect(arrobasProduzidasPorAnimal(500, 450, 52)).toBeLessThan(0);
   });
+
+  it('peso ajustado aos 205 dias: fórmula do melhoramento', async () => {
+    const { pesoAjustado205 } = await import('./zootecnia');
+    // (200 − 30) ÷ 180 × 205 + 30
+    expect(pesoAjustado205(200, 180, 30)).toBeCloseTo(223.61, 2);
+    // na idade de referência o ajuste devolve o próprio peso
+    expect(pesoAjustado205(210, 205, 30)).toBeCloseTo(210, 6);
+    // sem peso ao nascer usa o padrão de 30 kg
+    expect(pesoAjustado205(200, 180)).toBeCloseTo(223.61, 2);
+  });
+
+  it('peso ajustado aos 205 dias: fora da janela ou dado inválido devolve null', async () => {
+    const { pesoAjustado205 } = await import('./zootecnia');
+    expect(pesoAjustado205(150, 90, 30)).toBeNull();
+    expect(pesoAjustado205(400, 400, 30)).toBeNull();
+    expect(pesoAjustado205(0, 200, 30)).toBeNull();
+    // nascer maior que o peso do dia é dado ruim: cai no padrão; padrão ≥ peso → null
+    expect(pesoAjustado205(25, 200, 40)).toBeNull();
+  });
 });
