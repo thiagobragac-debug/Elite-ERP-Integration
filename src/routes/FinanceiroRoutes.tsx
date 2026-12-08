@@ -24,6 +24,9 @@ const AccountsReceivable = React.lazy(() =>
 const BankReconciliation = React.lazy(() =>
   import('../pages/Finance/BankReconciliation').then((m) => ({ default: m.BankReconciliation }))
 );
+const Adiantamentos = React.lazy(() =>
+  import('../pages/Finance/Adiantamentos').then((m) => ({ default: m.Adiantamentos }))
+);
 const CreditoRural = React.lazy(() =>
   import('../pages/Finance/CreditoRural').then((m) => ({ default: m.CreditoRural }))
 );
@@ -90,6 +93,16 @@ export const financeiroRoutes = (
         <PermissionGuard permission="financeiro_operacoes">
           <React.Suspense fallback={S('Carregando contas a receber...')}>
             <AccountsReceivable />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="adiantamentos"
+      element={
+        <PermissionGuard permission="financeiro_operacoes">
+          <React.Suspense fallback={S('Carregando adiantamentos...')}>
+            <Adiantamentos />
           </React.Suspense>
         </PermissionGuard>
       }

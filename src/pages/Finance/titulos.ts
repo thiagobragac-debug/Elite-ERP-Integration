@@ -123,6 +123,9 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('TITULO_BAIXADO')) {
     return 'Este título já foi baixado. Estorne a baixa antes de alterar ou excluir.';
   }
+  if (msg.includes('TITULO_QUITADO_POR_ADIANTAMENTO')) {
+    return 'Este título foi quitado por compensação de adiantamento. Estorne a compensação em Financeiro > Adiantamentos.';
+  }
   if (msg.includes('BAIXA_SO_PELA_FUNCAO')) {
     return 'A baixa precisa de conta bancária e data: use o botão Liquidar.';
   }

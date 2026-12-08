@@ -177,6 +177,14 @@ export const ClientManagement: React.FC = () => {
         throw salesError;
       }
 
+      // Adiantamentos em aberto (crédito do cliente). Erro aqui não derruba a tela.
+      const { data: adiant } = await supabase
+        .from('adiantamentos')
+        .select('parceiro_id, valor, valor_utilizado')
+        .eq('tenant_id', tenantId)
+        .eq('tipo', 'CLIENTE')
+        .eq('status', 'ABERTO');
+
       const hoje = new Date();
       const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000)
         .toISOString()
@@ -190,11 +198,14 @@ export const ClientManagement: React.FC = () => {
         const ltv = meus.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
         const abertos = meus.filter((t) => String(t.status || '').toUpperCase() === 'PENDENTE');
         const emAberto = abertos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
+        const adiantamento = (adiant || [])
+          .filter((a) => a.parceiro_id === client.id)
+          .reduce((acc, a) => acc + Number(a.valor || 0) - Number(a.valor_utilizado || 0), 0);
         const vencidos = abertos.filter((t) => t.data_vencimento && t.data_vencimento < hojeIso);
         const maiorAtrasoDias = vencidos.reduce((acc, t) => {
           const d = Math.floor(
-            (new Date(hojeIso + 'T12:00:00').getTime() -
-              new Date(String(t.data_vencimento) + 'T12:00:00').getTime()) /
+            (new Date(`${hojeIso}T12:00:00`).getTime() -
+              new Date(`${String(t.data_vencimento)}T12:00:00`).getTime()) /
               86400000
           );
           return Math.max(acc, d);
@@ -207,6 +218,7 @@ export const ClientManagement: React.FC = () => {
           ...client,
           ltv,
           emAberto,
+          adiantamento,
           titulos: meus.length,
           daysSinceLastSale,
           churnRisk,
@@ -687,7 +699,9 @@ export const ClientManagement: React.FC = () => {
           id: 'resumo',
           date: new Date().toISOString(),
           title: 'Situação financeira',
-          subtitle: `Faturado ${brl(client.ltv)} • em aberto ${brl(client.emAberto)} • ${client.rating}${
+          subtitle: `Faturado ${brl(client.ltv)} • em aberto ${brl(client.emAberto)}${
+            client.adiantamento > 0 ? ` • adiantamento disponível ${brl(client.adiantamento)}` : ''
+          } • ${client.rating}${
             client.limite_credito != null
               ? ` • limite ${brl(client.limite_credito)} (${Math.round((Number(client.emAberto || 0) / Math.max(Number(client.limite_credito), 0.01)) * 100)}% usado)`
               : ' • sem limite de crédito'

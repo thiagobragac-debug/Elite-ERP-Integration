@@ -399,7 +399,11 @@ export const ContractExecutionModal: React.FC<Props> = ({
       toast.error(`❌ ${error.message}`);
       return;
     }
-    toast.success(b.produto_id ? 'Recebido e lançado no estoque.' : 'Recebimento registrado.');
+    toast.success(
+      `${
+        b.produto_id ? 'Recebido e lançado no estoque.' : 'Recebimento registrado.'
+      } O valor virou adiantamento do cliente: compense em Financeiro > Adiantamentos.`
+    );
     void carregar();
   };
 

@@ -189,6 +189,11 @@ const menuItems: NavItem[] = [
         permission: 'financeiro_operacoes',
       },
       {
+        title: 'Adiantamentos',
+        href: '/financeiro/adiantamentos',
+        permission: 'financeiro_operacoes',
+      },
+      {
         title: 'Conciliações Bancária',
         href: '/financeiro/conciliacao',
         permission: 'financeiro_bancos',
@@ -282,7 +287,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       const raw =
         (userProfile?.settings?.sidebar_alerts as Partial<AlertPrefs> | undefined) ??
         (tenantSidebarAlerts as Partial<AlertPrefs> | undefined);
-      if (!raw) return DEFAULT_ALERT_PREFS;
+      if (!raw) {
+        return DEFAULT_ALERT_PREFS;
+      }
       return { ...DEFAULT_ALERT_PREFS, ...raw };
     }, [userProfile?.settings, tenantSidebarAlerts]);
 
@@ -333,7 +340,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     const { can } = usePermissions();
     const checkPermission = useCallback(
       (modulePermission?: string): boolean => {
-        if (!modulePermission) return true;
+        if (!modulePermission) {
+          return true;
+        }
         return can(modulePermission, 'read'); // Para o menu lateral, apenas 'read' é exigido
       },
       [can]
@@ -347,7 +356,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         tenant && tenant.plano !== 'BETA_FREE' && Array.isArray(planModules);
 
       const checkPlanModule = (moduleName: string, subModuleName?: string) => {
-        if (!hasPlanRestriction) return true;
+        if (!hasPlanRestriction) {
+          return true;
+        }
         if (subModuleName) {
           return planModules.includes(`${moduleName}:${subModuleName}`);
         }
@@ -357,13 +368,21 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       return menuItems
         .filter((item) => checkPermission(item.permission) && checkPlanModule(item.title))
         .map((item) => {
-          if (!item.subItems) return item;
+          if (!item.subItems) {
+            return item;
+          }
           return {
             ...item,
             subItems: item.subItems.filter((sub) => {
-              if (!checkPermission(sub.permission)) return false;
-              if (!checkPlanModule(item.title, sub.title)) return false;
-              if (sub.title === 'Logs de Auditoria' && !auditEnabled) return false;
+              if (!checkPermission(sub.permission)) {
+                return false;
+              }
+              if (!checkPlanModule(item.title, sub.title)) {
+                return false;
+              }
+              if (sub.title === 'Logs de Auditoria' && !auditEnabled) {
+                return false;
+              }
               return true;
             }),
           };
@@ -383,22 +402,30 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     // Derive module name and icon from current route
     const { moduleName, ModuleIcon, moduleBg } = React.useMemo(() => {
       const path = location.pathname;
-      if (path.startsWith('/frota'))
+      if (path.startsWith('/frota')) {
         return { moduleName: 'Frota', ModuleIcon: Truck, moduleBg: '#0f172a' };
-      if (path.startsWith('/compras'))
+      }
+      if (path.startsWith('/compras')) {
         return { moduleName: 'Compras', ModuleIcon: ShoppingCart, moduleBg: '#4f46e5' };
-      if (path.startsWith('/vendas'))
+      }
+      if (path.startsWith('/vendas')) {
         return { moduleName: 'Vendas', ModuleIcon: TrendingUp, moduleBg: '#0891b2' };
-      if (path.startsWith('/financeiro'))
+      }
+      if (path.startsWith('/financeiro')) {
         return { moduleName: 'Financeiro', ModuleIcon: Wallet, moduleBg: '#059669' };
-      if (path.startsWith('/estoque'))
+      }
+      if (path.startsWith('/estoque')) {
         return { moduleName: 'Estoque', ModuleIcon: Package, moduleBg: '#7c3aed' };
-      if (path.startsWith('/mercado'))
+      }
+      if (path.startsWith('/mercado')) {
         return { moduleName: 'Mercado', ModuleIcon: BarChart3, moduleBg: '#b45309' };
-      if (path.startsWith('/admin'))
+      }
+      if (path.startsWith('/admin')) {
         return { moduleName: 'Admin', ModuleIcon: Settings, moduleBg: '#475569' };
-      if (path.startsWith('/relatorios'))
+      }
+      if (path.startsWith('/relatorios')) {
         return { moduleName: 'Relatórios', ModuleIcon: FileText, moduleBg: '#374151' };
+      }
       return { moduleName: 'Bovinocultura', ModuleIcon: Activity, moduleBg: 'hsl(var(--brand))' };
     }, [location.pathname]);
 
@@ -452,7 +479,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           className="sidebar-nav"
           onClick={(e) => {
             // Tocar num link da gaveta fecha-a (inclusive quando o destino é a mesma rota).
-            if (onCloseMobile && (e.target as HTMLElement).closest('a')) onCloseMobile();
+            if (onCloseMobile && (e.target as HTMLElement).closest('a')) {
+              onCloseMobile();
+            }
           }}
         >
           {filteredMenuItems.map((item) => (
