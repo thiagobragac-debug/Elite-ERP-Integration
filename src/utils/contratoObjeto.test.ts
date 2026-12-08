@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { embutirObjeto, extrairObjeto, type ObjetoContrato } from './contratoObjeto';
+import {
+  embutirObjeto,
+  extrairObjeto,
+  objetoDoContrato,
+  colunasDoObjeto,
+  type ObjetoContrato,
+} from './contratoObjeto';
 
 const objeto: ObjetoContrato = {
   produto: 'Boi gordo',
@@ -45,8 +51,6 @@ describe('contratoObjeto', () => {
     expect(r.objeto).toBeNull();
   });
 });
-
-import { objetoDoContrato, colunasDoObjeto } from './contratoObjeto';
 
 describe('contratoObjeto - colunas', () => {
   const o: ObjetoContrato = { produto: 'Boi gordo', quantidade: 330, unidade: '@', preco: 315, moeda: 'BRL', mecanismo: 'fixed' };

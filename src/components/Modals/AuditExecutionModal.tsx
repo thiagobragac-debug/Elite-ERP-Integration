@@ -180,6 +180,8 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     if (recarregou === audit.id) {
       return;
     }
+    // Carrega UMA vez a contagem salva no servidor (marca por auditoria acima evita laço).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecarregou(audit.id);
     if (contagemSalva.length === 0) {
       return;
