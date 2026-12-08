@@ -28,6 +28,7 @@ import { MaintenanceKPIs } from './components/MaintenanceKPIs';
 import { OSClosingPanel, type OSClosingData } from './components/OSClosingPanel';
 import { OSPayablePanel } from './components/OSPayablePanel';
 import { PreventivePlan } from './components/PreventivePlan';
+import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { infoStatusOS, rotuloStatusOS, rotuloTipoOS } from '../../utils/manutencaoFrota';
 import { useMaintenanceData, type MaintenanceStatus } from './hooks/useMaintenanceData';
@@ -90,6 +91,10 @@ export const MaintenanceManagement: React.FC = () => {
 
   const { canCreate } = useFarmFilter();
   const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('frota_manutencao', 'write');
+  const podeExcluir = can('frota_manutencao', 'delete');
+  const podeGerarTitulo = podeEscrever && can('financeiro', 'read');
   const [formActionId, setFormActionId] = useState(0);
 
   const handleOpenCreate = () => {
@@ -215,9 +220,11 @@ export const MaintenanceManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} /> NOVA ORDEM
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} /> NOVA ORDEM
+            </button>
+          )}
         </div>
       </header>
 
@@ -241,7 +248,7 @@ export const MaintenanceManagement: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'PLANS' ? 'active' : ''}`}
             onClick={() => setActiveTab('PLANS')}
           >
-            Plano preventivo
+            Preventivas
           </button>
         </div>
 
@@ -328,7 +335,11 @@ export const MaintenanceManagement: React.FC = () => {
 
       <div className="management-content">
         {activeTab === 'PLANS' ? (
-          <PreventivePlan onVerOrdens={() => setActiveTab('ACTIVE')} />
+          <PreventivePlan
+            onVerOrdens={() => setActiveTab('ACTIVE')}
+            podeEscrever={podeEscrever}
+            podeExcluir={podeExcluir}
+          />
         ) : viewMode === 'kanban' ? (
           <MaintenanceKanban
             orders={orders}
@@ -339,9 +350,11 @@ export const MaintenanceManagement: React.FC = () => {
               setIsClosingPanelOpen(true);
             }}
             onViewDetails={handleViewDetails}
-            onGeneratePayable={setPayableOrder}
+            onGeneratePayable={podeGerarTitulo ? setPayableOrder : undefined}
             onEdit={handleOpenEdit}
             onDelete={handleDelete}
+            podeEscrever={podeEscrever}
+            podeExcluir={podeExcluir}
             isUpdatingStatus={isUpdatingStatus}
           />
         ) : (
@@ -411,12 +424,16 @@ export const MaintenanceManagement: React.FC = () => {
             itemsPerPage={pageSize}
             actions={(item) => (
               <div className="modern-actions">
-                <button className="action-dot edit" onClick={() => handleOpenEdit(item)}>
-                  <Edit3 size={18} />
-                </button>
-                <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
-                  <Trash2 size={18} />
-                </button>
+                {podeEscrever && (
+                  <button className="action-dot edit" onClick={() => handleOpenEdit(item)}>
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
+                  <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />

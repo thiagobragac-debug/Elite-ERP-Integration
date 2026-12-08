@@ -10,6 +10,14 @@ import {
   withTimeout,
   buildSparkline,
 } from '../../utils/report-utils';
+import { formatDateBR } from '../../utils/date';
+import {
+  formatarMedidor,
+  rotuloStatusOS,
+  rotuloTipoOS,
+  statusOS,
+  unidadeMedidor,
+} from '../../utils/manutencaoFrota';
 
 
 /**
@@ -23,8 +31,8 @@ export const consumoFrotas: ReportHandler = async (
 ) => {
   const columns = [
     { header: 'Equipamento', accessor: 'maquina' },
-    { header: 'Operador/Motorista', accessor: 'operador' },
-    { header: 'Odômetro/Horímetro', accessor: 'odometro' },
+    { header: 'Responsável', accessor: 'operador' },
+    { header: 'Leitura do medidor', accessor: 'odometro' },
     { header: 'Volume', accessor: 'litros' },
     { header: 'Custo Total', accessor: 'valor' },
     { header: 'Data', accessor: 'data' },
@@ -39,7 +47,7 @@ export const consumoFrotas: ReportHandler = async (
       withTimeout(
         supabase
           .from('abastecimentos')
-          .select('*, maquinas(nome)', { count: 'exact' })
+          .select('*, maquinas(nome, tipo_medidor)', { count: 'exact' })
           .match(scope)
           .order('data', { ascending: false })
           .range(from, to) as unknown as Promise<any>
@@ -54,7 +62,8 @@ export const consumoFrotas: ReportHandler = async (
         supabase
           .from('maquinas')
           .select('id', { count: 'exact', head: true })
-          .match(scope) as unknown as Promise<any>
+          .match(scope)
+          .neq('status', 'inactive') as unknown as Promise<any>
       ),
     ]);
 
@@ -72,13 +81,15 @@ export const consumoFrotas: ReportHandler = async (
       data: (frotaRes.data || []).map((f: any) => ({
         id: f.id,
         maquina: (f.maquinas as any)?.nome || 'Equipamento N/A',
-        operador: f.operador || f.motorista || '---',
-        odometro: f.odometro
-          ? `${Number(f.odometro).toLocaleString()} ${f.tipo_odometro || 'km'}`
-          : '---',
+        // quem abasteceu e a leitura do medidor (horímetro ou hodômetro, conforme a máquina)
+        operador: f.responsavel || '---',
+        odometro:
+          f.valor_medidor !== null && f.valor_medidor !== undefined
+            ? formatarMedidor(f.valor_medidor, unidadeMedidor(f.maquinas))
+            : '---',
         litros: f.litros ? `${f.litros} L` : '---',
         valor: f.valor_total ? `R$ ${Number(f.valor_total).toLocaleString()}` : '---',
-        data: f.data ? new Date(f.data).toLocaleDateString('pt-BR') : '---',
+        data: formatDateBR(f.data, '---'),
       })),
       columns,
       stats: [
@@ -109,8 +120,8 @@ export const consumoFrotas: ReportHandler = async (
           trend: 'neutral' as const,
         },
         {
-          label: 'Frota Ativa',
-          subtitle: `Status em ${todayBR()}`,
+          label: 'Frota em uso',
+          subtitle: `Máquinas não baixadas em ${todayBR()}`,
           sparkline: buildSparkline(frotaRes.data || [], 'data', null),
           value: frotaCount > 0 ? `${frotaCount} veíc.` : '---',
           change: frotaCount > 0 ? 'Equipamentos' : 'Sem dados',
@@ -157,24 +168,30 @@ export const manutencoesFrota: ReportHandler = async (
           .order('data_inicio', { ascending: false })
           .range(from, to) as unknown as Promise<any>
       ),
+      // totais: soma das OS que não foram canceladas (get_manutencao_stats contava canceladas)
       withTimeout(
-        supabase.rpc('get_manutencao_stats', {
-          p_tenant_id: tenantId,
-          p_fazenda_id: fazendaId,
-        }) as unknown as Promise<any>
+        supabase
+          .from('manutencao_frota')
+          .select('custo, status')
+          .match(scope)
+          .neq('status', 'cancelled')
+          .limit(10000) as unknown as Promise<any>
       ),
+      // frota em uso: máquinas não baixadas
       withTimeout(
         supabase
           .from('maquinas')
           .select('id', { count: 'exact', head: true })
-          .match(scope) as unknown as Promise<any>
+          .match(scope)
+          .neq('status', 'inactive') as unknown as Promise<any>
       ),
+      // paradas: em manutenção, quebradas ou em reforma
       withTimeout(
         supabase
-          .from('manutencao_frota')
+          .from('maquinas')
           .select('id', { count: 'exact', head: true })
           .match(scope)
-          .eq('status', 'em_andamento') as unknown as Promise<any>
+          .in('status', ['maintenance', 'broken', 'reforming']) as unknown as Promise<any>
       ),
     ]);
 
@@ -185,8 +202,9 @@ export const manutencoesFrota: ReportHandler = async (
     const manut = manutRes.data || [];
     const _lastMaintDate =
       manutRes.data?.length > 0 ? fmtDateBR(manutRes.data[0].data_inicio) : null;
-    const totalManut = Number(statsRes.data?.total_custo || 0);
-    const totalIntervencoes = Number(statsRes.data?.total_intervencoes || manut.length || 0);
+    const totais = (statsRes.data || []) as { custo: number | null; status: string }[];
+    const totalManut = totais.reduce((a, o) => a + Number(o.custo || 0), 0);
+    const totalIntervencoes = totais.length;
     const custoMedio = totalIntervencoes > 0 ? totalManut / totalIntervencoes : 0;
 
     // Disponibilidade real: (total - em manutenção) / total * 100
@@ -201,16 +219,16 @@ export const manutencoesFrota: ReportHandler = async (
       data: manut.map((m: any) => ({
         id: m.id,
         maq: (m.maquinas as any)?.nome || '---',
-        tipo: m.tipo || '---',
-        descricao: m.descricao || m.servico || '---',
+        tipo: rotuloTipoOS(m.tipo),
+        descricao: m.descricao || '---',
         status:
-          m.status === 'concluido' || m.status === 'Concluído'
-            ? 'Concluído ✅'
-            : m.status === 'em_andamento' || m.status === 'Em Andamento'
-              ? 'Em Andamento ⚙️'
-              : `${m.status || 'Agendado'} 🗓️`,
+          statusOS(m.status) === 'completed'
+            ? 'Concluída ✅'
+            : statusOS(m.status) === 'cancelled'
+              ? 'Cancelada'
+              : `${rotuloStatusOS(m.status)} ⚙️`,
         valor: m.custo ? `R$ ${Number(m.custo).toLocaleString()}` : '---',
-        data: m.data_inicio ? new Date(m.data_inicio).toLocaleDateString('pt-BR') : '---',
+        data: formatDateBR(m.data_inicio, '---'),
       })),
       columns,
       stats: [
@@ -233,7 +251,7 @@ export const manutencoesFrota: ReportHandler = async (
           trend: 'neutral' as const,
         },
         {
-          label: 'Custo Médio / Máq',
+          label: 'Custo Médio / OS',
           subtitle: _lastMaintDate
             ? `Base: manutenção de ${_lastMaintDate}`
             : `Média em ${monthYearBR()}`,

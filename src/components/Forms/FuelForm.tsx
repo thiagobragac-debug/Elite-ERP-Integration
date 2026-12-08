@@ -28,6 +28,8 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { medidorAtual, unidadeMedidor } from '../../utils/manutencaoFrota';
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
+import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
+import toast from 'react-hot-toast';
 
 interface FuelFormProps {
   isOpen: boolean;
@@ -78,6 +80,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const [machines, setMachines] = useState<any[]>([]);
   const [locations, setLocations] = useState<any[]>([]);
   const [profiles, setProfiles] = useState<any[]>([]);
+  const [operadores, setOperadores] = useState<any[]>([]);
   const [fornecedores, setFornecedores] = useState<any[]>([]);
   const [lastMeterValueRaw, setLastMeterValue] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -130,6 +133,17 @@ export const FuelForm: React.FC<FuelFormProps> = ({
       .eq('tipo', 'Tanque');
     if (lData) {
       setLocations(lData);
+    }
+
+    // Operadores cadastrados na Frota (tratoristas e motoristas, com a validade da CNH)
+    const { data: opData } = await supabase
+      .from('vw_frota_operadores')
+      .select('id, nome, situacao_cnh, dias_cnh')
+      .eq('tenant_id', activeTenantId)
+      .eq('ativo', true)
+      .order('nome');
+    if (opData) {
+      setOperadores(opData);
     }
 
     // Fetch Profiles
@@ -551,12 +565,22 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                   </label>
                   <SearchableSelect
                     value={formData.responsible}
-                    onChange={(val: any) => setFormData({ ...formData, responsible: val })}
+                    onChange={(val: any) => {
+                      setFormData({ ...formData, responsible: val });
+                      const aviso = avisoCNH(operadores.find((o) => o.nome === val));
+                      if (aviso) {
+                        toast(aviso, { icon: '⚠️' });
+                      }
+                    }}
                     placeholder="Selecione o operador..."
-                    options={profiles.map((p) => ({
-                      value: p.full_name || p.id,
-                      label: p.full_name || p.id,
-                    }))}
+                    // sem operador cadastrado, mantém a lista de usuários do sistema como antes
+                    options={(operadores.length > 0
+                      ? operadores.map((o) => ({ value: o.nome, label: o.nome }))
+                      : profiles.map((p) => ({
+                          value: p.full_name || p.id,
+                          label: p.full_name || p.id,
+                        }))
+                    )}
                   />
                 </div>
 

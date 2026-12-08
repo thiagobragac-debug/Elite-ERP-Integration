@@ -89,11 +89,15 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
+import { usePermissions } from '../../hooks/usePermissions';
 
 const newActionId = () => Date.now();
 
 export const FuelManagement: React.FC = () => {
   const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('frota_abastecimento', 'write');
+  const podeExcluir = can('frota_abastecimento', 'delete');
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter } =
     useFarmFilter();
   const [searchTerm, setSearchTerm] = useState('');
@@ -742,10 +746,12 @@ export const FuelManagement: React.FC = () => {
             <Zap size={18} />
             KPI AUTONOMIA
           </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO REGISTRO
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO REGISTRO
+            </button>
+          )}
         </div>
       </header>
 
@@ -902,8 +908,8 @@ export const FuelManagement: React.FC = () => {
               <EmptyState
                 title="Nenhum abastecimento encontrado"
                 description="Não há registros de abastecimento que correspondam à sua busca."
-                actionLabel="Novo Registro"
-                onAction={handleOpenCreate}
+                actionLabel={podeEscrever ? 'Novo Registro' : undefined}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Fuel}
               />
             }
@@ -941,20 +947,24 @@ export const FuelManagement: React.FC = () => {
             searchPlaceholder="Filtrar telemetria..."
             actions={(item) => (
               <div className="modern-actions">
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
+                {podeEscrever && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
+                  <button
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                    title="Excluir"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />
@@ -989,8 +999,8 @@ export const FuelManagement: React.FC = () => {
               title="Histórico de consumo insuficiente"
               description="Para calcular o consumo real (L/h), registre ao menos dois abastecimentos de tanque cheio consecutivos com o horímetro atualizado."
               icon={Fuel}
-              actionLabel="Registrar Abastecimento"
-              onAction={handleOpenCreate}
+              actionLabel={podeEscrever ? 'Registrar Abastecimento' : undefined}
+              onAction={podeEscrever ? handleOpenCreate : undefined}
             />
           ) : (
             <>

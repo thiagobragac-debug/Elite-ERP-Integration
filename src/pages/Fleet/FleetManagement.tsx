@@ -58,6 +58,8 @@ function formatPlural(count: number, singular: string, plural: string) {
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UsageLog } from './components/UsageLog';
+import { Operators } from './components/Operators';
+import { usePermissions } from '../../hooks/usePermissions';
 import {
   Truck,
   Tractor,
@@ -132,13 +134,19 @@ export const FleetManagement: React.FC = () => {
     insertPayload,
   } = useFarmFilter();
   const navigate = useNavigate();
+  // a barreira real é o servidor; aqui só se esconde o que o perfil não pode fazer
+  const { can } = usePermissions();
+  const podeEscrever = can('frota', 'write');
+  const podeExcluir = can('frota', 'delete');
   const [searchParams, setSearchParams] = useSearchParams();
-  const aba: 'maquinas' | 'uso' = searchParams.get('aba') === 'uso' ? 'uso' : 'maquinas';
-  const setAba = (a: 'maquinas' | 'uso') =>
+  const abaParam = searchParams.get('aba');
+  const aba: 'maquinas' | 'uso' | 'operadores' =
+    abaParam === 'uso' ? 'uso' : abaParam === 'operadores' ? 'operadores' : 'maquinas';
+  const setAba = (a: 'maquinas' | 'uso' | 'operadores') =>
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
-        if (a === 'uso') n.set('aba', 'uso');
+        if (a !== 'maquinas') n.set('aba', a);
         else n.delete('aba');
         return n;
       },
@@ -886,10 +894,12 @@ export const FleetManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO ATIVO
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO ATIVO
+            </button>
+          )}
         </div>
       </header>
 
@@ -900,11 +910,15 @@ export const FleetManagement: React.FC = () => {
         <button className={`tauze-tab-item ${aba === 'uso' ? 'active' : ''}`} onClick={() => setAba('uso')}>
           Apontamento de uso
         </button>
+        <button className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`} onClick={() => setAba('operadores')}>
+          Operadores
+        </button>
       </div>
 
       {aba === 'uso' && <UsageLog />}
+      {aba === 'operadores' && <Operators />}
 
-      <div style={{ display: aba === 'uso' ? 'none' : undefined }}>
+      <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
       <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
@@ -1045,15 +1059,15 @@ export const FleetManagement: React.FC = () => {
 
       <div className="management-content">
         {viewMode === 'kanban' ? (
-          <MaintenanceBoard />
+          <MaintenanceBoard podeEscrever={can('frota_manutencao', 'write')} />
         ) : viewMode === 'list' ? (
           <ModernTable
             emptyState={
               <EmptyState
                 title="Nenhum ativo cadastrado"
                 description="A frota desta unidade ainda não possui ativos registrados. Cadastre o primeiro maquinário para iniciar o monitoramento telemetria."
-                actionLabel="Novo Ativo"
-                onAction={handleOpenCreate}
+                actionLabel={podeEscrever ? 'Novo Ativo' : undefined}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Truck}
               />
             }
@@ -1075,20 +1089,24 @@ export const FleetManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
+                {podeEscrever && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
+                  <button
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                    title="Excluir"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />
@@ -1152,20 +1170,22 @@ export const FleetManagement: React.FC = () => {
                     >
                       Não há maquinários que correspondam aos filtros atuais.
                     </p>
-                    <button
-                      className="primary-btn"
-                      onClick={handleOpenCreate}
-                      style={{
-                        fontSize: '10.5px',
-                        padding: '6px 12px',
-                        height: '30px',
-                        marginTop: '4px',
-                        minHeight: 'auto',
-                      }}
-                    >
-                      <Plus size={12} />
-                      <span>NOVO ATIVO</span>
-                    </button>
+                    {podeEscrever && (
+                      <button
+                        className="primary-btn"
+                        onClick={handleOpenCreate}
+                        style={{
+                          fontSize: '10.5px',
+                          padding: '6px 12px',
+                          height: '30px',
+                          marginTop: '4px',
+                          minHeight: 'auto',
+                        }}
+                      >
+                        <Plus size={12} />
+                        <span>NOVO ATIVO</span>
+                      </button>
+                    )}
                   </div>
                 );
               }
@@ -1197,20 +1217,24 @@ export const FleetManagement: React.FC = () => {
                       >
                         <History size={14} />
                       </button>
-                      <button
-                        className="action-icon-btn edit"
-                        onClick={() => handleOpenEdit(m)}
-                        title="Editar"
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      <button
-                        className="action-icon-btn delete"
-                        onClick={() => handleDelete(m.id)}
-                        title="Excluir"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {podeEscrever && (
+                        <button
+                          className="action-icon-btn edit"
+                          onClick={() => handleOpenEdit(m)}
+                          title="Editar"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                      )}
+                      {podeExcluir && (
+                        <button
+                          className="action-icon-btn delete"
+                          onClick={() => handleDelete(m.id)}
+                          title="Excluir"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
 

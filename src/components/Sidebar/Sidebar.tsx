@@ -22,6 +22,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useTenantFarm, useTenantProfile, useTenantCore } from '../../contexts/TenantContext';
 import { supabase } from '../../lib/supabase';
 import { useSidebarAlerts } from '../../hooks/useSidebarAlerts';
+import { useFrotaAlerts } from '../../hooks/useFrotaAlerts';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import './Sidebar.css';
@@ -272,6 +273,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
   const [pendingApprovals, setPendingApprovals] = useState(0);
 
   const { alerts } = useSidebarAlerts();
+  const { preventivasVencidas } = useFrotaAlerts();
   const alertPrefs = useMemo<AlertPrefs>(() => {
     const raw =
       (userProfile?.settings?.sidebar_alerts as Partial<AlertPrefs> | undefined) ??
@@ -456,6 +458,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                       alerts.financeiro > 0 && (
                         <AlertBadge count={alerts.financeiro} />
                       )}
+                    {item.title === 'Máquina & Frota' && alertPrefs.enabled && preventivasVencidas > 0 && (
+                      <AlertBadge count={preventivasVencidas} />
+                    )}
                     {item.title === 'Bovinocultura' &&
                       alertPrefs.enabled &&
                       ((alertPrefs.lotes && alerts.lotes > 0) ||
@@ -502,6 +507,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(({
                           <span>{sub.title}</span>
                           {sub.title === 'Aprovações' && pendingApprovals > 0 && (
                             <AlertBadge count={pendingApprovals} />
+                          )}
+                          {sub.title === 'Manutenções' && alertPrefs.enabled && preventivasVencidas > 0 && (
+                            <AlertBadge count={preventivasVencidas} />
                           )}
                           {sub.title === 'Lotes' &&
                             alertPrefs.enabled &&

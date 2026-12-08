@@ -9,6 +9,8 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { usaKm } from '../../../utils/manutencaoFrota';
 import { useUsageLog, type Apontamento } from '../hooks/useUsageLog';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { avisoCNH, useOperators } from '../hooks/useOperators';
 
 const ATIVIDADES = [
   'Preparo de solo',
@@ -40,6 +42,9 @@ const mesBR = (iso: string) => {
 export const UsageLog: React.FC = () => {
   const { apontamentos, rateio, opcoes, loading, saveEntry, isSaving, deleteEntry } = useUsageLog();
   const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('frota', 'write');
+  const podeExcluir = can('frota', 'delete');
 
   const [aberto, setAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<Apontamento | null>(null);
@@ -84,17 +89,19 @@ export const UsageLog: React.FC = () => {
             Este mês: {num(horasMes)} h · {brl(custoMes)}
           </strong>
         </div>
-        <button
-          type="button"
-          className="primary-btn"
-          onClick={() => {
-            setEmEdicao(null);
-            setChave((n) => n + 1);
-            setAberto(true);
-          }}
-        >
-          <Plus size={16} /> Novo apontamento
-        </button>
+        {podeEscrever && (
+          <button
+            type="button"
+            className="primary-btn"
+            onClick={() => {
+              setEmEdicao(null);
+              setChave((n) => n + 1);
+              setAberto(true);
+            }}
+          >
+            <Plus size={16} /> Novo apontamento
+          </button>
+        )}
       </div>
 
       {rateioOrdenado.length > 0 && (
@@ -157,12 +164,16 @@ export const UsageLog: React.FC = () => {
           <EmptyState
             title="Nenhum apontamento"
             description="Registre o uso das máquinas para saber quanto cada pasto e cada lote custou em maquinário."
-            actionLabel="Novo apontamento"
-            onAction={() => {
-              setEmEdicao(null);
-              setChave((n) => n + 1);
-              setAberto(true);
-            }}
+            actionLabel={podeEscrever ? 'Novo apontamento' : undefined}
+            onAction={
+              podeEscrever
+                ? () => {
+                    setEmEdicao(null);
+                    setChave((n) => n + 1);
+                    setAberto(true);
+                  }
+                : undefined
+            }
             icon={ClipboardList}
           />
         }
@@ -223,20 +234,24 @@ export const UsageLog: React.FC = () => {
         ]}
         actions={(a: Apontamento) => (
           <div className="modern-actions">
-            <button
-              className="action-dot edit"
-              title="Editar"
-              onClick={() => {
-                setEmEdicao(a);
-                setChave((n) => n + 1);
-                setAberto(true);
-              }}
-            >
-              <Edit3 size={18} />
-            </button>
-            <button className="action-dot delete" title="Excluir" onClick={() => excluir(a)}>
-              <Trash2 size={18} />
-            </button>
+            {podeEscrever && (
+              <button
+                className="action-dot edit"
+                title="Editar"
+                onClick={() => {
+                  setEmEdicao(a);
+                  setChave((n) => n + 1);
+                  setAberto(true);
+                }}
+              >
+                <Edit3 size={18} />
+              </button>
+            )}
+            {podeExcluir && (
+              <button className="action-dot delete" title="Excluir" onClick={() => excluir(a)}>
+                <Trash2 size={18} />
+              </button>
+            )}
           </div>
         )}
       />
@@ -264,6 +279,7 @@ interface UsageFormProps {
 }
 
 const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, onClose, onSubmit }) => {
+  const { ativos: operadoresAtivos } = useOperators();
   const [maquinaId, setMaquinaId] = useState(item?.maquina_id || '');
   const [data, setData] = useState(item?.data || getTodayStr());
   const [uso, setUso] = useState(item ? String(item.uso) : '');
@@ -397,7 +413,19 @@ const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, o
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Operador (opcional)</label>
-            <input className="tauze-input" value={operador} onChange={(e) => setOperador(e.target.value)} placeholder="Quem operou" />
+            <SearchableSelect
+              value={operador}
+              onChange={(v: any) => {
+                setOperador(v);
+                const aviso = avisoCNH(operadoresAtivos.find((o) => o.nome === v));
+                if (aviso) {
+                  toast(aviso, { icon: '⚠️' });
+                }
+              }}
+              options={[{ value: '', label: 'Nenhum' }, ...operadoresAtivos.map((o) => ({ value: o.nome, label: o.nome }))]}
+              creatable={true}
+              placeholder="Selecione ou digite..."
+            />
           </div>
           {!item && (
             <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>

@@ -37,6 +37,8 @@ type Filtro = 'TODAS' | SituacaoPlano;
 interface PreventivePlanProps {
   /** leva o usuário ao quadro de OS (usado depois de abrir a OS de um item) */
   onVerOrdens: () => void;
+  podeEscrever?: boolean;
+  podeExcluir?: boolean;
 }
 
 /**
@@ -44,7 +46,11 @@ interface PreventivePlanProps {
  * cada um e a ação seguinte (abrir a OS). A situação é calculada no servidor a partir do
  * medidor atual da máquina e da data.
  */
-export const PreventivePlan: React.FC<PreventivePlanProps> = ({ onVerOrdens }) => {
+export const PreventivePlan: React.FC<PreventivePlanProps> = ({
+  onVerOrdens,
+  podeEscrever = true,
+  podeExcluir = true,
+}) => {
   const {
     itens,
     maquinas,
@@ -185,19 +191,23 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({ onVerOrdens }) =
           />
         </div>
 
-        <button
-          type="button"
-          className="glass-btn secondary"
-          onClick={() => {
-            setMaquinaPadrao('');
-            setPadraoAberto(true);
-          }}
-        >
-          <ClipboardList size={16} /> Plano padrão
-        </button>
-        <button type="button" className="primary-btn" onClick={abrirNovo}>
-          <Plus size={16} /> Novo serviço
-        </button>
+        {podeEscrever && (
+          <>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              onClick={() => {
+                setMaquinaPadrao('');
+                setPadraoAberto(true);
+              }}
+            >
+              <ClipboardList size={16} /> Plano padrão
+            </button>
+            <button type="button" className="primary-btn" onClick={abrirNovo}>
+              <Plus size={16} /> Novo serviço
+            </button>
+          </>
+        )}
       </div>
 
       <ModernTable
@@ -309,7 +319,7 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({ onVerOrdens }) =
         ]}
         actions={(i: ItemPlano) => (
           <div className="modern-actions">
-            {i.ativo && !i.os_aberta_id && (
+            {podeEscrever && i.ativo && !i.os_aberta_id && (
               <button
                 className="action-dot info"
                 title="Abrir ordem de serviço preventiva"
@@ -319,17 +329,21 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({ onVerOrdens }) =
                 <Wrench size={18} />
               </button>
             )}
-            <button className="action-dot edit" title="Editar" onClick={() => abrirEdicao(i)}>
-              <Edit3 size={18} />
-            </button>
-            <button
-              className="action-dot"
-              title={i.ativo ? 'Pausar (sai dos avisos)' : 'Reativar'}
-              onClick={() => togglePause({ id: i.id, ativo: !i.ativo })}
-            >
-              {i.ativo ? <Pause size={18} /> : <Play size={18} />}
-            </button>
-            {!i.revisao_base && (
+            {podeEscrever && (
+              <button className="action-dot edit" title="Editar" onClick={() => abrirEdicao(i)}>
+                <Edit3 size={18} />
+              </button>
+            )}
+            {podeEscrever && (
+              <button
+                className="action-dot"
+                title={i.ativo ? 'Pausar (sai dos avisos)' : 'Reativar'}
+                onClick={() => togglePause({ id: i.id, ativo: !i.ativo })}
+              >
+                {i.ativo ? <Pause size={18} /> : <Play size={18} />}
+              </button>
+            )}
+            {podeExcluir && !i.revisao_base && (
               <button className="action-dot delete" title="Retirar do plano" onClick={() => excluir(i)}>
                 <Trash2 size={18} />
               </button>

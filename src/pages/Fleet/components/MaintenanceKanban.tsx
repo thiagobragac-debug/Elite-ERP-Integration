@@ -28,6 +28,9 @@ interface MaintenanceKanbanProps {
   onEdit: (order: any) => void;
   onDelete: (id: string) => void;
   isUpdatingStatus: boolean;
+  /** perfil sem escrita só consulta: sem editar, mover de coluna nem parar a OS */
+  podeEscrever?: boolean;
+  podeExcluir?: boolean;
 }
 
 type Coluna = {
@@ -93,6 +96,8 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
   onEdit,
   onDelete,
   isUpdatingStatus,
+  podeEscrever = true,
+  podeExcluir = true,
 }) => {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -213,18 +218,20 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                             <button
                               className="action-icon-btn edit"
                               onClick={() => onEdit(o)}
-                              title="Abrir / editar"
+                              title={podeEscrever ? 'Abrir / editar' : 'Abrir'}
                             >
                               <Edit3 size={12} />
                             </button>
-                            <button
-                              className="action-icon-btn delete"
-                              onClick={() => onDelete(o.id)}
-                              title="Excluir"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                            {st === 'in_progress' && (
+                            {podeExcluir && (
+                              <button
+                                className="action-icon-btn delete"
+                                onClick={() => onDelete(o.id)}
+                                title="Excluir"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
+                            {podeEscrever && st === 'in_progress' && (
                               <button
                                 className="action-icon-btn"
                                 onClick={() => mudarStatus(o, 'waiting_parts')}
@@ -236,7 +243,7 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                             )}
                           </div>
 
-                          {col.proximo && (
+                          {podeEscrever && col.proximo && (
                             <button
                               className="kanban-btn-next"
                               style={{ backgroundColor: col.cor }}
