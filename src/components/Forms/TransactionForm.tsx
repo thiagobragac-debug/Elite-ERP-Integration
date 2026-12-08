@@ -82,7 +82,9 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   const formData = { ...INITIAL_TRANSACTION_FORM, ...rascunho };
 
   const [entities, setEntities] = useState<{ id: string; nome: string }[]>([]);
-  const [categories, setCategories] = useState<{ id: string; nome: string }[]>([]);
+  const [categories, setCategories] = useState<
+    { id: string; nome: string; tipo_financeiro?: 'RECEITA' | 'DESPESA' | null }[]
+  >([]);
   const [contas, setContas] = useState<
     { id: string; banco: string; descricao: string | null; saldo_atual: number }[]
   >([]);
@@ -125,7 +127,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
     }
     const { data } = await supabase
       .from('categorias_sistema')
-      .select('id, nome')
+      .select('id, nome, tipo_financeiro')
       .eq('tenant_id', activeTenantId)
       .eq('modulo', 'financeiro')
       .eq('is_active', true)
@@ -134,6 +136,23 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       setCategories(data as any);
     }
   };
+
+  /** Cria as categorias do plano de contas rural padrão (e classifica as que já existem). */
+  const carregarPlanoPadrao = async () => {
+    const { data, error } = await supabase.rpc('financeiro_plano_contas_padrao');
+    if (error) {
+      toast.error(traduzirErroFinanceiro(error));
+      return;
+    }
+    const r = data as { criadas: number };
+    toast.success(`Plano de contas padrão carregado (${r.criadas} categoria(s) nova(s)).`);
+    fetchCategories();
+  };
+
+  // despesa só vê categorias de despesa; receita, as de receita; as sem classificação aparecem nas duas
+  const categoriasDoTipo = categories.filter(
+    (c) => !c.tipo_financeiro || c.tipo_financeiro === (isPayable ? 'DESPESA' : 'RECEITA')
+  );
 
   const fetchContas = async () => {
     if (!activeTenantId) {
@@ -377,10 +396,23 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               onChange={handleCategoriaChange}
               options={[
                 { value: '', label: 'Selecionar...' },
-                ...categories.map((cat) => ({ value: String(cat.id), label: String(cat.nome) })),
+                ...categoriasDoTipo.map((cat) => ({
+                  value: String(cat.id),
+                  label: String(cat.nome),
+                })),
               ]}
               creatable={true}
             />
+            {categories.filter((c) => c.tipo_financeiro).length < 10 && (
+              <button
+                type="button"
+                className="glass-btn secondary"
+                style={{ marginTop: 6, fontSize: 11 }}
+                onClick={carregarPlanoPadrao}
+              >
+                CARREGAR PLANO DE CONTAS RURAL PADRÃO
+              </button>
+            )}
           </div>
 
           <div className="tauze-field-group">

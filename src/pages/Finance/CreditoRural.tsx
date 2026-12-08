@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usePermissions } from '../../hooks/usePermissions';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -66,6 +67,7 @@ export const CreditoRural: React.FC = () => {
   const { activeTenantId } = useTenant();
   const { activeFarmId } = useFarmFilter();
   const navigate = useNavigate();
+  const { can } = usePermissions();
   const [contratos, setContratos] = useState<Financiamento[]>([]);
   const [parcelas, setParcelas] = useState<ParcelaResumo[]>([]);
   const [contas, setContas] = useState<{ id: string; banco: string; descricao: string | null }[]>(
@@ -270,9 +272,11 @@ export const CreditoRural: React.FC = () => {
           <button className="glass-btn secondary" onClick={() => navigate('/financeiro/pagar')}>
             <CalendarClock size={18} /> VER CONTAS A PAGAR
           </button>
-          <button className="primary-btn" onClick={abrirNovo}>
-            <Plus size={18} /> NOVO FINANCIAMENTO
-          </button>
+          {can('financeiro', 'write') && (
+            <button className="primary-btn" onClick={abrirNovo}>
+              <Plus size={18} /> NOVO FINANCIAMENTO
+            </button>
+          )}
         </div>
       </header>
 

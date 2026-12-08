@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SidePanel } from '../Layout/SidePanel';
+import { usePermissions } from '../../hooks/usePermissions';
 import { formatDateBR } from '../../utils/date';
 import type { TipoTitulo } from '../../pages/Finance/titulos';
 
@@ -42,6 +43,8 @@ export const AnexosTituloPanel: React.FC<{
   onClose: () => void;
 }> = ({ tipo, titulo, onClose }) => {
   const { activeTenantId } = useTenant();
+  const { can } = usePermissions();
+  const podeEscrever = can('financeiro', 'write');
   const [anexos, setAnexos] = useState<Anexo[]>([]);
   const [enviando, setEnviando] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -144,14 +147,16 @@ export const AnexosTituloPanel: React.FC<{
       cancelLabel="FECHAR"
     >
       <section className="tauze-form-section">
-        <button
-          type="button"
-          className="glass-btn secondary"
-          disabled={enviando}
-          onClick={() => input.current?.click()}
-        >
-          <Upload size={16} /> {enviando ? 'ENVIANDO...' : 'ANEXAR ARQUIVO'}
-        </button>
+        {podeEscrever && (
+          <button
+            type="button"
+            className="glass-btn secondary"
+            disabled={enviando}
+            onClick={() => input.current?.click()}
+          >
+            <Upload size={16} /> {enviando ? 'ENVIANDO...' : 'ANEXAR ARQUIVO'}
+          </button>
+        )}
         <input
           ref={input}
           type="file"
@@ -196,14 +201,16 @@ export const AnexosTituloPanel: React.FC<{
                 >
                   <Download size={16} />
                 </button>
-                <button
-                  type="button"
-                  className="action-dot delete"
-                  title="Excluir"
-                  onClick={() => excluir(a)}
-                >
-                  <Trash2 size={16} />
-                </button>
+                {podeEscrever && (
+                  <button
+                    type="button"
+                    className="action-dot delete"
+                    title="Excluir"
+                    onClick={() => excluir(a)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                )}
               </div>
             ))}
           </div>

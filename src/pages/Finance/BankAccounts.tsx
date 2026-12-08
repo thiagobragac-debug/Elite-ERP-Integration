@@ -3,6 +3,8 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { traduzirErroFinanceiro } from './titulos';
+import { usePermissions } from '../../hooks/usePermissions';
+import { TransferenciaPanel } from './components/TransferenciaPanel';
 
 function buildSparkline(
   records: any[],
@@ -65,6 +67,7 @@ import {
   ShieldCheck,
   Building,
   Landmark,
+  ArrowRightLeft,
   LayoutGrid,
   List as ListIcon,
   Clock,
@@ -96,6 +99,9 @@ import { montarCamposOpcionais } from '../../utils/lcdprCadastro';
 export const BankAccounts: React.FC = () => {
   const { confirm } = useConfirm();
   const navigate = useNavigate();
+  const { can } = usePermissions();
+  const canWrite = can('financeiro', 'write');
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
   const {
     activeFarm,
     isGlobalMode,
@@ -509,6 +515,7 @@ export const BankAccounts: React.FC = () => {
               ESTORNO: 'Estorno',
               AJUSTE: 'Ajuste de saldo',
               SALDO_INICIAL: 'Saldo inicial',
+              TRANSFERENCIA: 'Transferência entre contas',
             } as Record<string, string>
           )[t.origem] || t.origem,
         value: `${t.tipo === 'CREDITO' ? '+' : '−'} ${brl(Number(t.valor))}`,
@@ -756,10 +763,18 @@ export const BankAccounts: React.FC = () => {
             <Layout size={18} />
             CONCILIAÇÃO
           </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVA CONTA
-          </button>
+          {canWrite && (
+            <button className="glass-btn secondary" onClick={() => setIsTransferOpen(true)}>
+              <ArrowRightLeft size={18} />
+              TRANSFERIR
+            </button>
+          )}
+          {canWrite && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVA CONTA
+            </button>
+          )}
         </div>
       </header>
 
@@ -950,20 +965,24 @@ export const BankAccounts: React.FC = () => {
                 >
                   <FileText size={18} />
                 </button>
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
+                {canWrite && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {canWrite && (
+                  <button
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                    title="Excluir"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />
@@ -1083,20 +1102,24 @@ export const BankAccounts: React.FC = () => {
                       >
                         <FileText size={14} />
                       </button>
-                      <button
-                        className="action-icon-btn edit"
-                        onClick={() => handleOpenEdit(acc)}
-                        title="Editar"
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      <button
-                        className="action-icon-btn delete"
-                        onClick={() => handleDelete(acc.id)}
-                        title="Excluir"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {canWrite && (
+                        <button
+                          className="action-icon-btn edit"
+                          onClick={() => handleOpenEdit(acc)}
+                          title="Editar"
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                      )}
+                      {canWrite && (
+                        <button
+                          className="action-icon-btn delete"
+                          onClick={() => handleDelete(acc.id)}
+                          title="Excluir"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
 
@@ -1487,6 +1510,14 @@ export const BankAccounts: React.FC = () => {
         initialData={selectedAccount}
       />
 
+      <TransferenciaPanel
+        isOpen={isTransferOpen}
+        onClose={() => setIsTransferOpen(false)}
+        onDone={() => {
+          queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+        }}
+      />
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}

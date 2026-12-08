@@ -481,9 +481,20 @@ export const LCDPRPage: React.FC = () => {
       }
 
       const { codPorFazenda } = mapearImoveis(fazendas, []);
+      // natureza do LCDPR de cada categoria (plano de contas): o lançamento importado já nasce classificado
+      const { data: cats } = await supabase
+        .from('categorias_sistema')
+        .select('id, natureza_lcdpr')
+        .eq('tenant_id', tenantId)
+        .eq('modulo', 'financeiro')
+        .not('natureza_lcdpr', 'is', null);
+      const naturezaPorCategoria = new Map<string, string>(
+        (cats || []).map((c: any) => [String(c.id), String(c.natureza_lcdpr)])
+      );
       const resultado = montarLancamentosImportados({
         tenantId,
         ano: anoCalendario,
+        naturezaPorCategoria,
         receber: recRes.data || [],
         pagar: pagRes.data || [],
         parceiros,

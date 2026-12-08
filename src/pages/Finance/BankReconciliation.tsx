@@ -16,6 +16,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usePermissions } from '../../hooks/usePermissions';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -58,6 +59,8 @@ const SUGESTAO_MINIMA = 60;
 export const BankReconciliation: React.FC = () => {
   const { activeTenantId } = useTenant();
   const { activeFarmId } = useFarmFilter();
+  const { can } = usePermissions();
+  const canWrite = can('financeiro', 'write');
 
   const [contas, setContas] = useState<Conta[]>([]);
   const [contaId, setContaId] = useState('');
@@ -368,45 +371,46 @@ export const BankReconciliation: React.FC = () => {
     },
   ];
 
-  const acoes = (l: Linha) => (
-    <div className="modern-actions">
-      {l.status === 'PENDENTE' && sugestoes.has(l.id) && (
-        <button
-          className="action-dot success"
-          title="Confirmar a sugestão"
-          onClick={() => confirmarSugestao(l)}
-        >
-          <CheckCircle2 size={18} />
-        </button>
-      )}
-      {l.status === 'PENDENTE' && (
-        <>
+  const acoes = (l: Linha) =>
+    !canWrite ? null : (
+      <div className="modern-actions">
+        {l.status === 'PENDENTE' && sugestoes.has(l.id) && (
           <button
-            className="action-dot info"
-            title="Escolher o título"
-            onClick={() => setConciliar(l)}
+            className="action-dot success"
+            title="Confirmar a sugestão"
+            onClick={() => confirmarSugestao(l)}
           >
-            <Link2 size={18} />
+            <CheckCircle2 size={18} />
           </button>
-          <button
-            className="action-dot edit"
-            title="Lançar direto (tarifa, rendimento...)"
-            onClick={() => setLancar(l)}
-          >
-            <Zap size={18} />
+        )}
+        {l.status === 'PENDENTE' && (
+          <>
+            <button
+              className="action-dot info"
+              title="Escolher o título"
+              onClick={() => setConciliar(l)}
+            >
+              <Link2 size={18} />
+            </button>
+            <button
+              className="action-dot edit"
+              title="Lançar direto (tarifa, rendimento...)"
+              onClick={() => setLancar(l)}
+            >
+              <Zap size={18} />
+            </button>
+            <button className="action-dot delete" title="Ignorar" onClick={() => setIgnorar(l)}>
+              <Ban size={18} />
+            </button>
+          </>
+        )}
+        {l.status !== 'PENDENTE' && (
+          <button className="action-dot edit" title="Desfazer" onClick={() => desfazer(l)}>
+            <Undo2 size={18} />
           </button>
-          <button className="action-dot delete" title="Ignorar" onClick={() => setIgnorar(l)}>
-            <Ban size={18} />
-          </button>
-        </>
-      )}
-      {l.status !== 'PENDENTE' && (
-        <button className="action-dot edit" title="Desfazer" onClick={() => desfazer(l)}>
-          <Undo2 size={18} />
-        </button>
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
 
   const abas: { id: Aba; rotulo: string; qtd: number }[] = [
     { id: 'PENDENTE', rotulo: 'Pendentes', qtd: pendentes.length },
@@ -438,20 +442,22 @@ export const BankReconciliation: React.FC = () => {
             <RefreshCw size={18} />
             ATUALIZAR
           </button>
-          <label
-            className={`primary-btn ${importando || !contaId ? 'disabled' : ''}`}
-            style={{ cursor: 'pointer' }}
-          >
-            <Upload size={18} />
-            {importando ? 'IMPORTANDO...' : 'IMPORTAR EXTRATO (OFX/CSV)'}
-            <input
-              type="file"
-              style={{ display: 'none' }}
-              accept=".ofx,.csv,.txt"
-              onChange={importar}
-              disabled={importando}
-            />
-          </label>
+          {canWrite && (
+            <label
+              className={`primary-btn ${importando || !contaId ? 'disabled' : ''}`}
+              style={{ cursor: 'pointer' }}
+            >
+              <Upload size={18} />
+              {importando ? 'IMPORTANDO...' : 'IMPORTAR EXTRATO (OFX/CSV)'}
+              <input
+                type="file"
+                style={{ display: 'none' }}
+                accept=".ofx,.csv,.txt"
+                onChange={importar}
+                disabled={importando}
+              />
+            </label>
+          )}
         </div>
       </header>
 

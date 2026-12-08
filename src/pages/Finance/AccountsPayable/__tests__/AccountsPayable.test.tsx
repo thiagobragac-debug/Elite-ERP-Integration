@@ -13,6 +13,12 @@ import { http, HttpResponse } from 'msw';
 
 const mockReportBills = vi.hoisted(() => ({ rows: [] as any[] }));
 
+// perfil com escrita no Financeiro (sem isso a tela esconde "Nova conta" e as ações de baixa)
+const permissao = vi.hoisted(() => ({ escrita: true }));
+vi.mock('../../../../hooks/usePermissions', () => ({
+  usePermissions: () => ({ can: () => permissao.escrita }),
+}));
+
 vi.mock('../../../../hooks/useReportData', () => ({
   useReportData: () => ({
     data: mockReportBills.rows,
@@ -86,6 +92,40 @@ describe('AccountsPayable - Refactored Module Integration', () => {
     // Check action buttons
     expect(screen.getByRole('button', { name: /calendário/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /nova conta/i })).toBeInTheDocument();
+  });
+
+  it('perfil só de leitura: vê os títulos mas não tem Nova conta, Liquidar, Editar, Excluir nem Estornar', async () => {
+    permissao.escrita = false;
+    try {
+      renderWithProviders(<AccountsPayable />);
+      await waitFor(() => {
+        expect(screen.getAllByText('Fornecedor X').length).toBeGreaterThan(0);
+      });
+      expect(screen.queryByRole('button', { name: /nova conta/i })).not.toBeInTheDocument();
+      for (const titulo of [
+        'Liquidar',
+        'Editar',
+        'Excluir',
+        'Estornar pagamento',
+        'Ratear entre lotes',
+      ]) {
+        expect(screen.queryByTitle(titulo)).not.toBeInTheDocument();
+      }
+      // consulta continua disponível
+      expect(screen.getAllByTitle('Dossiê').length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: /por idade/i })).toBeInTheDocument();
+    } finally {
+      permissao.escrita = true;
+    }
+  });
+
+  it('perfil com escrita: tem Liquidar no título em aberto e Estornar no pago', async () => {
+    renderWithProviders(<AccountsPayable />);
+    await waitFor(() => {
+      expect(screen.getAllByText('Fornecedor X').length).toBeGreaterThan(0);
+    });
+    expect(screen.getAllByTitle('Liquidar').length).toBe(1);
+    expect(screen.getAllByTitle('Estornar pagamento').length).toBe(1);
   });
 
   it('should display accounts in table after loading', async () => {

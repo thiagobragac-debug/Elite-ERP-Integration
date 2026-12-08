@@ -6,8 +6,19 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { CreditCard, Plus, Calendar, CheckCircle2, FileText, Zap as ZapIcon } from 'lucide-react';
+import {
+  CreditCard,
+  Plus,
+  Calendar,
+  CheckCircle2,
+  FileText,
+  Hourglass,
+  Zap as ZapIcon,
+} from 'lucide-react';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { usePermissions } from '../../../hooks/usePermissions';
+import { RatearLotesPanel } from '../components/RatearLotesPanel';
+import { CarteiraIdadePanel } from '../components/CarteiraIdadePanel';
 import { AnexosTituloPanel } from '../../../components/Modals/AnexosTituloPanel';
 import { EstornoBaixaModal } from '../../../components/Modals/EstornoBaixaModal';
 import { carregarDossieTitulo } from '../titulos';
@@ -54,6 +65,10 @@ export const AccountsPayable: React.FC = () => {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [billToReverse, setBillToReverse] = useState<Account | null>(null);
   const [billToAttach, setBillToAttach] = useState<Account | null>(null);
+  const [billToSplit, setBillToSplit] = useState<Account | null>(null);
+  const [isAgingOpen, setIsAgingOpen] = useState(false);
+  const { can } = usePermissions();
+  const canWrite = can('financeiro', 'write');
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -241,10 +256,16 @@ export const AccountsPayable: React.FC = () => {
             <Calendar size={18} />
             CALENDÁRIO
           </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVA CONTA
+          <button className="glass-btn secondary" onClick={() => setIsAgingOpen(true)}>
+            <Hourglass size={18} />
+            POR IDADE
           </button>
+          {canWrite && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVA CONTA
+            </button>
+          )}
         </div>
       </header>
 
@@ -306,6 +327,8 @@ export const AccountsPayable: React.FC = () => {
           onMarkAsPaid={handleMarkAsPaid}
           onReverse={setBillToReverse}
           onAttach={setBillToAttach}
+          onSplit={setBillToSplit}
+          readOnly={!canWrite}
           onViewDetails={handleViewDetails}
           onEdit={handleOpenEdit}
           onDelete={handleDelete}
@@ -342,6 +365,17 @@ export const AccountsPayable: React.FC = () => {
         onSubmit={handleSubmit}
       />
 
+      <RatearLotesPanel
+        tipo="payable"
+        titulo={billToSplit}
+        onClose={() => setBillToSplit(null)}
+        onDone={() => queryClient.invalidateQueries({ queryKey: ['report'] })}
+      />
+      <CarteiraIdadePanel
+        tipo="payable"
+        isOpen={isAgingOpen}
+        onClose={() => setIsAgingOpen(false)}
+      />
       <AnexosTituloPanel
         tipo="payable"
         titulo={billToAttach}

@@ -48,6 +48,8 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import toast from 'react-hot-toast';
 import { salvarTitulo, carregarDossieTitulo, type TituloFormData } from './titulos';
 import { formatDateBR } from '../../utils/date';
+import { usePermissions } from '../../hooks/usePermissions';
+import { LivroCaixaPanel } from './components/LivroCaixaPanel';
 
 interface Transaction {
   id: string;
@@ -93,6 +95,9 @@ export const CashFlow: React.FC = () => {
   });
   // Venda prevista dos lotes de corte: ESTIMATIVA (aparece como "a realizar" e marcada como estimada)
   const [incluirVendas, setIncluirVendas] = useState(false);
+  const [isLivroOpen, setIsLivroOpen] = useState(false);
+  const { can: canFin } = usePermissions();
+  const canWriteFin = canFin('financeiro', 'write');
   const [vendasPrevistas, setVendasPrevistas] = useState<any[]>([]);
   const { activeFarmId } = useFarmFilter();
   useEffect(() => {
@@ -639,42 +644,49 @@ export const CashFlow: React.FC = () => {
           </p>
         </div>
         <div className="page-actions" style={{ display: 'flex', gap: '12px' }}>
-          <button
-            className="primary-btn"
-            onClick={() => handleOpenCreate('receivable')}
-            style={{
-              background: '#059669',
-              color: '#fff',
-              border: 'none',
-              padding: '10px 16px',
-              borderRadius: '8px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontWeight: 700,
-              fontSize: '13px',
-            }}
-          >
-            <ArrowUpRight size={18} /> NOVA RECEITA
+          <button className="glass-btn secondary" onClick={() => setIsLivroOpen(true)}>
+            <FileText size={18} /> EXPORTAR PARA O CONTADOR
           </button>
-          <button
-            className="primary-btn"
-            onClick={() => handleOpenCreate('payable')}
-            style={{
-              background: '#e11d48',
-              color: '#fff',
-              border: 'none',
-              padding: '10px 16px',
-              borderRadius: '8px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              fontWeight: 700,
-              fontSize: '13px',
-            }}
-          >
-            <ArrowDownLeft size={18} /> NOVA DESPESA
-          </button>
+          {canWriteFin && (
+            <button
+              className="primary-btn"
+              onClick={() => handleOpenCreate('receivable')}
+              style={{
+                background: '#059669',
+                color: '#fff',
+                border: 'none',
+                padding: '10px 16px',
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontWeight: 700,
+                fontSize: '13px',
+              }}
+            >
+              <ArrowUpRight size={18} /> NOVA RECEITA
+            </button>
+          )}
+          {canWriteFin && (
+            <button
+              className="primary-btn"
+              onClick={() => handleOpenCreate('payable')}
+              style={{
+                background: '#e11d48',
+                color: '#fff',
+                border: 'none',
+                padding: '10px 16px',
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontWeight: 700,
+                fontSize: '13px',
+              }}
+            >
+              <ArrowDownLeft size={18} /> NOVA DESPESA
+            </button>
+          )}
           <button
             className="glass-btn secondary"
             onClick={() => setIncluirVendas(!incluirVendas)}
@@ -899,6 +911,7 @@ export const CashFlow: React.FC = () => {
         initialData={selectedTransaction}
         actionId={formActionId}
       />
+      <LivroCaixaPanel isOpen={isLivroOpen} onClose={() => setIsLivroOpen(false)} />
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}

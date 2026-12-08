@@ -115,7 +115,7 @@ export function traduzirErroFinanceiro(err: unknown): string {
   const msg = String((err as any)?.message ?? err ?? '');
   const code = String((err as any)?.code ?? '');
   if (msg.includes('PERIOD_CLOSED')) {
-    return 'O período contábil desse vencimento está fechado. Reabra o período em Administração para alterar.';
+    return 'O período contábil dessa data está fechado. Reabra o período em Administração para alterar.';
   }
   if (msg.includes('AUTO_LOCKED')) {
     return 'O período desse vencimento foi bloqueado automaticamente. Reabra o período em Administração.';

@@ -66,6 +66,8 @@ export interface ImportacaoParams {
   parceiros: Map<string, Row>;
   /** fazenda_id -> código do imóvel (001...) */
   codImovelPorFazenda: Map<string, number>;
+  /** categoria_id -> natureza (2 dígitos) do plano de contas; sem ela vale 01 (receita) / 29 (despesa) */
+  naturezaPorCategoria?: Map<string, string>;
   /** origem_id já presentes em lcdpr_lancamentos (qualquer ano) */
   jaImportados: Set<string>;
   /** fazenda_id -> unidade_id */
@@ -98,6 +100,21 @@ export interface ImportacaoResultado {
   foraDoAno: number;
   semParticipante: number;
 }
+
+/** Natureza da categoria do título, se for do mesmo tipo (receitas 01–09, despesas 11–29); senão o padrão. */
+export const naturezaDaCategoria = (
+  mapa: Map<string, string> | undefined,
+  categoriaId: unknown,
+  tipo: 'R' | 'D'
+): string => {
+  const padrao = tipo === 'R' ? '01' : '29';
+  const nat = categoriaId && mapa ? mapa.get(String(categoriaId)) : undefined;
+  if (!nat || !/^\d{2}$/.test(nat)) {
+    return padrao;
+  }
+  const ehReceita = Number(nat) < 10;
+  return ehReceita === (tipo === 'R') ? nat : padrao;
+};
 
 export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResultado => {
   const r: ImportacaoResultado = {
@@ -167,7 +184,7 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
         // Conta onde houve a baixa (vira o registro 0050); sem conta: 999 (fora das contas declaradas).
         cod_conta_bancaria: x.conta_bancaria_id || '999',
         tipo,
-        cod_natureza: tipo === 'R' ? '01' : '29',
+        cod_natureza: naturezaDaCategoria(p.naturezaPorCategoria, x.categoria_id, tipo),
         descricao: x.descricao || (tipo === 'R' ? 'Receita importada' : 'Despesa importada'),
         cpf_cnpj_participante: doc || null,
         nome_participante: parceiro?.nome || null,

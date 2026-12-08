@@ -13,6 +13,7 @@ import {
   CreditCard,
   Undo2,
   Paperclip,
+  Layers,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -32,6 +33,9 @@ interface AccountsTableProps {
   onMarkAsPaid: (id: string) => void;
   onReverse: (bill: Account) => void;
   onAttach: (bill: Account) => void;
+  onSplit: (bill: Account) => void;
+  /** perfil sem permissão de escrita no Financeiro: só consulta, dossiê e anexos (leitura) */
+  readOnly?: boolean;
   onViewDetails: (bill: Account) => void;
   onEdit: (bill: Account) => void;
   onDelete: (id: string) => void;
@@ -50,6 +54,8 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   onMarkAsPaid,
   onReverse,
   onAttach,
+  onSplit,
+  readOnly = false,
   onViewDetails,
   onEdit,
   onDelete,
@@ -238,7 +244,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
       currentPage={currentPage}
       onPageChange={onPageChange}
       itemsPerPage={itemsPerPage}
-      selectable={true}
+      selectable={!readOnly}
       isSelectable={(item) => estaEmAberto(item.status)}
       selectedItems={selectedItems}
       onSelectionChange={(ids) => {
@@ -248,7 +254,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
       }}
       actions={(item) => (
         <div className="modern-actions">
-          {estaEmAberto(item.status) && (
+          {!readOnly && estaEmAberto(item.status) && (
             <button
               className="action-dot success"
               onClick={() => onMarkAsPaid(item.id)}
@@ -257,7 +263,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               <Check size={18} />
             </button>
           )}
-          {estaBaixado(item.status) && (
+          {!readOnly && estaBaixado(item.status) && (
             <button
               className="action-dot edit"
               onClick={() => onReverse(item)}
@@ -272,12 +278,21 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
           <button className="action-dot info" onClick={() => onAttach(item)} title="Anexos">
             <Paperclip size={18} />
           </button>
-          {estaEmAberto(item.status) && (
+          {!readOnly && item.status !== 'CANCELADO' && (
+            <button
+              className="action-dot info"
+              onClick={() => onSplit(item)}
+              title="Ratear entre lotes"
+            >
+              <Layers size={18} />
+            </button>
+          )}
+          {!readOnly && estaEmAberto(item.status) && (
             <button className="action-dot edit" onClick={() => onEdit(item)} title="Editar">
               <Edit3 size={18} />
             </button>
           )}
-          {!estaBaixado(item.status) && (
+          {!readOnly && !estaBaixado(item.status) && (
             <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
               <Trash2 size={18} />
             </button>

@@ -20,6 +20,8 @@ import {
   Edit3,
   Undo2,
   Paperclip,
+  Hourglass,
+  Layers,
   Filter,
   AlertTriangle,
   TrendingDown,
@@ -48,6 +50,9 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { parseLocalDate, formatDateBR } from '../../utils/date';
+import { usePermissions } from '../../hooks/usePermissions';
+import { RatearLotesPanel } from './components/RatearLotesPanel';
+import { CarteiraIdadePanel } from './components/CarteiraIdadePanel';
 import { AnexosTituloPanel } from '../../components/Modals/AnexosTituloPanel';
 import { EstornoBaixaModal } from '../../components/Modals/EstornoBaixaModal';
 import {
@@ -83,6 +88,10 @@ export const AccountsReceivable: React.FC = () => {
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [invoiceToReverse, setInvoiceToReverse] = useState<any>(null);
   const [invoiceToAttach, setInvoiceToAttach] = useState<any>(null);
+  const [invoiceToSplit, setInvoiceToSplit] = useState<any>(null);
+  const [isAgingOpen, setIsAgingOpen] = useState(false);
+  const { can } = usePermissions();
+  const canWrite = can('financeiro', 'write');
   /** ids que a janela de baixa está liquidando (um título ou a seleção em lote) */
   const [baixaIds, setBaixaIds] = useState<string[]>([]);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
@@ -498,10 +507,16 @@ export const AccountsReceivable: React.FC = () => {
             <Calendar size={18} />
             PREVISÃO
           </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVA RECEITA
+          <button className="glass-btn secondary" onClick={() => setIsAgingOpen(true)}>
+            <Hourglass size={18} />
+            INADIMPLÊNCIA
           </button>
+          {canWrite && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVA RECEITA
+            </button>
+          )}
         </div>
       </header>
 
@@ -645,7 +660,7 @@ export const AccountsReceivable: React.FC = () => {
           currentPage={page}
           onPageChange={setPage}
           itemsPerPage={pageSize}
-          selectable={true}
+          selectable={canWrite}
           isSelectable={(item) => estaEmAberto(item.status)}
           selectedItems={selectedItems}
           onSelectionChange={(ids) => {
@@ -655,7 +670,7 @@ export const AccountsReceivable: React.FC = () => {
           }}
           actions={(item) => (
             <div className="modern-actions">
-              {estaEmAberto(item.status) && (
+              {canWrite && estaEmAberto(item.status) && (
                 <button
                   className="action-dot success"
                   onClick={() => handleMarkAsReceived(item.id)}
@@ -664,7 +679,7 @@ export const AccountsReceivable: React.FC = () => {
                   <Check size={18} />
                 </button>
               )}
-              {estaBaixado(item.status) && (
+              {canWrite && estaBaixado(item.status) && (
                 <button
                   className="action-dot edit"
                   onClick={() => setInvoiceToReverse(item)}
@@ -687,7 +702,16 @@ export const AccountsReceivable: React.FC = () => {
               >
                 <Paperclip size={18} />
               </button>
-              {estaEmAberto(item.status) && (
+              {canWrite && item.status !== 'CANCELADO' && (
+                <button
+                  className="action-dot info"
+                  onClick={() => setInvoiceToSplit(item)}
+                  title="Ratear entre lotes"
+                >
+                  <Layers size={18} />
+                </button>
+              )}
+              {canWrite && estaEmAberto(item.status) && (
                 <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}
@@ -696,7 +720,7 @@ export const AccountsReceivable: React.FC = () => {
                   <Edit3 size={18} />
                 </button>
               )}
-              {!estaBaixado(item.status) && (
+              {canWrite && !estaBaixado(item.status) && (
                 <button
                   className="action-dot delete"
                   onClick={() => handleDelete(item.id)}
@@ -779,6 +803,17 @@ export const AccountsReceivable: React.FC = () => {
         }
       />
 
+      <RatearLotesPanel
+        tipo="receivable"
+        titulo={invoiceToSplit}
+        onClose={() => setInvoiceToSplit(null)}
+        onDone={refrescar}
+      />
+      <CarteiraIdadePanel
+        tipo="receivable"
+        isOpen={isAgingOpen}
+        onClose={() => setIsAgingOpen(false)}
+      />
       <AnexosTituloPanel
         tipo="receivable"
         titulo={invoiceToAttach}
