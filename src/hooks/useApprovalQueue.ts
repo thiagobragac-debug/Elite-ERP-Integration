@@ -42,12 +42,16 @@ export const useApprovalQueue = (): UseApprovalQueueReturn => {
       }
 
       // 2. If no active rule applies, return false (no approval needed)
-      if (!rules || rules.length === 0) {
+      // Respeita o teto da faixa (max_amount NULL = sem teto).
+      const aplicaveis = (rules || []).filter(
+        (r: any) => r.max_amount == null || Number(r.max_amount) >= amount
+      );
+      if (aplicaveis.length === 0) {
         return false;
       }
 
       // Pick the rule with highest stages if multiple match
-      const maxStagesRule = rules.reduce((prev, current) =>
+      const maxStagesRule = aplicaveis.reduce((prev, current) =>
         prev.stages > current.stages ? prev : current
       );
 

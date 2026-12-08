@@ -48,6 +48,9 @@ interface ApprovalRule {
   condition: string;
   stages: number;
   active: boolean;
+  min_amount?: number;
+  max_amount?: number | null;
+  approvers?: { level: number; profile: string; slaHours: number }[];
 }
 
 interface PendingItem {
@@ -139,6 +142,9 @@ export const ApprovalCenter: React.FC = () => {
         condition: r.condition_label,
         stages: r.stages,
         active: r.active,
+        min_amount: r.min_amount != null ? Number(r.min_amount) : 0,
+        max_amount: r.max_amount != null ? Number(r.max_amount) : null,
+        approvers: Array.isArray(r.approvers) ? r.approvers : [],
       }));
 
       const pendencies = (queueRes.data || []).map((q: any) => ({
@@ -233,7 +239,13 @@ export const ApprovalCenter: React.FC = () => {
         tenant_id: activeTenantId,
         module: data.module,
         condition_label: data.condition,
-        min_amount: data.min_amount || 0,
+        // Faixa de valor e aprovadores vêm do formulário (antes só o rótulo era gravado e o mínimo ficava 0).
+        min_amount: Number(data.conditions?.[0]?.min) || 0,
+        max_amount:
+          data.conditions?.[0]?.max !== '' && data.conditions?.[0]?.max != null
+            ? Number(data.conditions[0].max)
+            : null,
+        approvers: data.approvers || [],
         stages: data.stages || 1,
         active: data.active ?? true,
       };
