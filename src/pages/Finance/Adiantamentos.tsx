@@ -10,6 +10,8 @@ import { SidePanel } from '../../components/Layout/SidePanel';
 import { formatCurrency } from '../../utils/format';
 import { getTodayStr } from '../../utils/date';
 import { traduzirErroFinanceiro } from './titulos';
+import { montarPosicaoAdiantamentos } from './posicaoAdiantamentos';
+import { exportToCSV } from '../../utils/export';
 import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 
 type TipoAdiant = 'CLIENTE' | 'FORNECEDOR';
@@ -97,6 +99,46 @@ export const Adiantamentos: React.FC = () => {
     [lista]
   );
 
+  const [posicaoEm, setPosicaoEm] = useState(getTodayStr());
+  const exportarPosicao = async () => {
+    if (!activeTenantId) {
+      return;
+    }
+    const [adi, comp] = await Promise.all([
+      supabase
+        .from('adiantamentos')
+        .select(
+          'id, tipo, origem, valor, data, status, descricao, parceiro:parceiros(nome, cnpj_cpf)'
+        )
+        .eq('tenant_id', activeTenantId),
+      supabase
+        .from('adiantamentos_compensacoes')
+        .select('adiantamento_id, valor, data, estornada')
+        .eq('tenant_id', activeTenantId),
+    ]);
+    if (adi.error || comp.error) {
+      toast.error('Não foi possível montar a posição. Tente novamente.');
+      return;
+    }
+    const pos = montarPosicaoAdiantamentos({
+      adiantamentos: (adi.data || []) as any,
+      compensacoes: (comp.data || []) as any,
+      ate: posicaoEm,
+      contaClientes: cfgFiscal?.conta_contabil_adiant_clientes,
+      contaFornecedores: cfgFiscal?.conta_contabil_adiant_fornecedores,
+    });
+    if (pos.linhas.length === 0) {
+      toast('Não há saldo de adiantamento nessa data.');
+      return;
+    }
+    exportToCSV(pos.linhas, `posicao-adiantamentos-${posicaoEm}`);
+    toast.success(
+      `Clientes: ${formatCurrency(pos.totalClientes)} • Fornecedores: ${formatCurrency(
+        pos.totalFornecedores
+      )}`
+    );
+  };
+
   const recarregar = () => {
     queryClient.invalidateQueries({ queryKey: ['adiantamentos'] });
     queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
@@ -125,6 +167,18 @@ export const Adiantamentos: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          <input
+            type="date"
+            className="tauze-input"
+            title="Posição em"
+            max={getTodayStr()}
+            value={posicaoEm}
+            onChange={(e) => setPosicaoEm(e.target.value)}
+            style={{ width: 150 }}
+          />
+          <button className="glass-btn secondary" onClick={exportarPosicao}>
+            EXPORTAR POSIÇÃO (CSV)
+          </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={() => setNovoAberto(true)}>
               <Plus size={18} />
