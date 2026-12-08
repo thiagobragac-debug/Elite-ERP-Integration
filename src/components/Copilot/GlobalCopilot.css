@@ -189,3 +189,25 @@ body:has(.tauze-sidepanel-overlay, .tauze-modal-overlay) .copilot-floating-btn,
 body:has(.tauze-sidepanel-overlay, .tauze-modal-overlay) .tauze-copilot-overlay {
   display: none !important;
 }
+
+/* Celular: botão menor, no canto, e painel que cabe na tela (não cobre dados dos cards) */
+@media (max-width: 640px) {
+  .copilot-floating-btn {
+    bottom: 14px;
+    right: 12px;
+    padding: 12px 14px 12px 18px;
+    opacity: 0.88;
+  }
+  .copilot-floating-btn.minimized {
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+  }
+  .tauze-copilot-overlay {
+    right: 8px;
+    left: 8px;
+    bottom: 68px;
+    width: auto;
+    max-height: calc(100vh - 90px);
+  }
+}

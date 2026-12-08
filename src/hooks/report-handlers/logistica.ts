@@ -352,11 +352,16 @@ export const suprimentosInventario: ReportHandler = async (
       ? capitalGiro
       : Number(summaryRes.data?.total_patrimonio || patrimonioCalculado || 0);
 
-    const itensFalta = produtos.filter(
-      (p: any) =>
-        Number(p.estoque_minimo || 0) > 0 &&
-        Number(p.estoque_atual || 0) <= Number(p.estoque_minimo || 0)
-    ).length;
+    // Com o painel disponível, a contagem cobre TODOS os produtos (não só a página carregada).
+    const rupturaPainel = (dash as any)?.itens_ruptura;
+    const itensFalta =
+      rupturaPainel !== undefined && rupturaPainel !== null
+        ? Number(rupturaPainel)
+        : produtos.filter(
+            (p: any) =>
+              Number(p.estoque_minimo || 0) > 0 &&
+              Number(p.estoque_atual || 0) <= Number(p.estoque_minimo || 0)
+          ).length;
     const acuracidade = summaryRes.data?.acuracidade;
     const acuracidadeText = acuracidade ? `${acuracidade}%` : '---';
 
