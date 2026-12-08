@@ -1673,15 +1673,22 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             {(() => {
               // LC 214/2025: PIS/COFINS deixam de existir em 2027 (viram CBS); ISS/ICMS caem de 2029 a 2032 e
               // acabam em 2033 (viram IBS). O aviso acompanha o ano da emissão da nota.
-              const ano = Number(String(formData.issue_date || '').slice(0, 4)) || new Date().getFullYear();
+              const ano =
+                Number(String(formData.issue_date || '').slice(0, 4)) || new Date().getFullYear();
               const alertas: string[] = [];
               if (ano >= 2027) {
-                alertas.push('PIS e COFINS foram extintos em 2027 (substituídos pela CBS): só preencha retenção de PIS/COFINS em nota de competência anterior.');
+                alertas.push(
+                  'PIS e COFINS foram extintos em 2027 (substituídos pela CBS): só preencha retenção de PIS/COFINS em nota de competência anterior.'
+                );
               }
               if (ano >= 2033) {
-                alertas.push('ISS e ICMS foram extintos em 2033 (substituídos pelo IBS): só preencha retenção de ISS em nota de competência anterior.');
+                alertas.push(
+                  'ISS e ICMS foram extintos em 2033 (substituídos pelo IBS): só preencha retenção de ISS em nota de competência anterior.'
+                );
               } else if (ano >= 2029) {
-                alertas.push('ISS e ICMS estão em redução gradual (2029 a 2032) e convivem com o IBS: confirme com o contador a retenção do ISS.');
+                alertas.push(
+                  'ISS e ICMS estão em redução gradual (2029 a 2032) e convivem com o IBS: confirme com o contador a retenção do ISS.'
+                );
               }
               const legado = alertas.length > 0;
               return (

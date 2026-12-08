@@ -99,7 +99,8 @@ export const ClientManagement: React.FC = () => {
   const [titularLgpd, setTitularLgpd] = useState<{ id: string; nome: string } | null>(null);
   const { activeFarm, isGlobalMode, activeTenantId } = useTenant();
   // As funções de LGPD agem no tenant do PERFIL; com a visualização trocada isso seria outro tenant que o da tela.
-  const tenantDivergente = !!userProfile?.tenant_id && !!activeTenantId && userProfile.tenant_id !== activeTenantId;
+  const tenantDivergente =
+    !!userProfile?.tenant_id && !!activeTenantId && userProfile.tenant_id !== activeTenantId;
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);

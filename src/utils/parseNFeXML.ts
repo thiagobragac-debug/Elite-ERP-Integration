@@ -442,7 +442,9 @@ function parseNfeDoc(doc: Document): NFeParsed {
           pCBS: cbs ? num(cbs, 'pCBS') : undefined,
           vCBS: cbs ? num(cbs, 'vCBS') : undefined,
         };
-        ibsCbs = Object.fromEntries(Object.entries(ibsCbs).filter(([, v]) => v !== undefined)) as NFeIbsCbsItem;
+        ibsCbs = Object.fromEntries(
+          Object.entries(ibsCbs).filter(([, v]) => v !== undefined)
+        ) as NFeIbsCbsItem;
         if (Object.keys(ibsCbs).length === 0) {
           ibsCbs = undefined;
         }
@@ -459,7 +461,19 @@ function parseNfeDoc(doc: Document): NFeParsed {
       }
     }
 
-    itens.push({ nItem, cProd, xProd, NCM, CFOP, uCom, qCom, vUnCom, vProd, cEAN, impostos: impostosItem });
+    itens.push({
+      nItem,
+      cProd,
+      xProd,
+      NCM,
+      CFOP,
+      uCom,
+      qCom,
+      vUnCom,
+      vProd,
+      cEAN,
+      impostos: impostosItem,
+    });
   }
 
   const infAdic = getTagTextSafe(doc, 'infCpl') || getTagTextSafe(doc, 'infAdFisco') || undefined;

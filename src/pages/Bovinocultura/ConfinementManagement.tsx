@@ -960,7 +960,9 @@ export const ConfinementManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhum ciclo de confinamento"
                   description="Não há currais ativos para esta unidade. Inicie a terminação intensiva realizando o primeiro check-in."
-                  actionLabel={can('bovinocultura_confinamento', 'write') ? 'Novo Check-in' : undefined}
+                  actionLabel={
+                    can('bovinocultura_confinamento', 'write') ? 'Novo Check-in' : undefined
+                  }
                   onAction={can('bovinocultura_confinamento', 'write') ? handleOpenNew : undefined}
                   icon={Building2}
                 />

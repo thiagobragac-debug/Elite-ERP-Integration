@@ -280,7 +280,9 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 
   // Permissão por tela da Bovinocultura: sem chaves específicas o perfil vale para todas as telas;
   // com chaves específicas (bovinocultura_<tela>) elas SOBREPÕEM a geral (lista vazia = sem acesso).
-  const personalizarBov = Object.keys(formData.permissoes).some((k) => k.startsWith('bovinocultura_'));
+  const personalizarBov = Object.keys(formData.permissoes).some((k) =>
+    k.startsWith('bovinocultura_')
+  );
 
   const alternarPersonalizacaoBov = () => {
     const novas: Record<string, string[]> = { ...formData.permissoes };
@@ -615,7 +617,9 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                               color: 'hsl(var(--brand))',
                             }}
                           >
-                            {personalizarBov ? '− Usar o mesmo acesso em todas as telas' : '+ Personalizar por tela'}
+                            {personalizarBov
+                              ? '− Usar o mesmo acesso em todas as telas'
+                              : '+ Personalizar por tela'}
                           </button>
                         )}
                       </td>

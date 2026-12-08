@@ -101,7 +101,11 @@ const menuItems: NavItem[] = [
       },
       { title: 'Nutrição', href: '/bovinocultura/nutricao', permission: 'bovinocultura_nutricao' },
       { title: 'Sanidade', href: '/bovinocultura/sanidade', permission: 'bovinocultura_sanidade' },
-      { title: 'Reprodução', href: '/bovinocultura/reproducao', permission: 'bovinocultura_reproducao' },
+      {
+        title: 'Reprodução',
+        href: '/bovinocultura/reproducao',
+        permission: 'bovinocultura_reproducao',
+      },
       {
         title: 'Confinamento',
         href: '/bovinocultura/confinamento',

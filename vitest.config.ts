@@ -7,6 +7,11 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    // Valores fictícios só para os testes (que usam mocks): sem isso, o CI sem secrets quebra ao importar o cliente do Supabase.
+    env: {
+      VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || 'http://localhost:54321',
+      VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY || 'chave-anonima-ficticia-para-testes',
+    },
     environment: 'jsdom',
     setupFiles: ['./src/__tests__/setup.ts'],
     include: ['**/*.test.{ts,tsx}'],

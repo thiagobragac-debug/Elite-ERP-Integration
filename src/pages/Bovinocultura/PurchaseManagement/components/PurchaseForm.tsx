@@ -1196,64 +1196,65 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             gap: '8px',
           }}
         >
-          {!modoRapido && ETAPAS.map((et) => {
-            const isActive = activeEtapa === et.id;
-            const isCompleted =
-              et.id === 'negociacao'
-                ? isNegociacaoDone
-                : et.id === 'financeiro'
-                  ? isFinanceiroDone
-                  : et.id === 'destino'
-                    ? isDestinoDone
-                    : false;
-            const Icon = et.icon;
+          {!modoRapido &&
+            ETAPAS.map((et) => {
+              const isActive = activeEtapa === et.id;
+              const isCompleted =
+                et.id === 'negociacao'
+                  ? isNegociacaoDone
+                  : et.id === 'financeiro'
+                    ? isFinanceiroDone
+                    : et.id === 'destino'
+                      ? isDestinoDone
+                      : false;
+              const Icon = et.icon;
 
-            return (
-              <button
-                key={et.id}
-                type="button"
-                onClick={() => setActiveEtapa(et.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: 'none',
-                  background: isActive ? `${et.color}15` : 'transparent',
-                  color: isActive ? et.color : 'hsl(var(--text-muted))',
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                  fontWeight: isActive ? 700 : 500,
-                  transition: 'all 0.2s',
-                  boxShadow: isActive ? `inset 3px 0 0 ${et.color}` : 'none',
-                  width: estreito ? 'calc(50% - 4px)' : '100%',
-                }}
-              >
-                <div
+              return (
+                <button
+                  key={et.id}
+                  type="button"
+                  onClick={() => setActiveEtapa(et.id)}
                   style={{
-                    width: '32px',
-                    height: '32px',
-                    borderRadius: '8px',
-                    flexShrink: 0,
-                    background: isCompleted
-                      ? et.color
-                      : isActive
-                        ? `${et.color}30`
-                        : 'hsl(var(--bg-main))',
-                    color: isCompleted ? '#fff' : isActive ? et.color : 'hsl(var(--text-muted))',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
+                    gap: '12px',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: 'none',
+                    background: isActive ? `${et.color}15` : 'transparent',
+                    color: isActive ? et.color : 'hsl(var(--text-muted))',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    fontWeight: isActive ? 700 : 500,
+                    transition: 'all 0.2s',
+                    boxShadow: isActive ? `inset 3px 0 0 ${et.color}` : 'none',
+                    width: estreito ? 'calc(50% - 4px)' : '100%',
                   }}
                 >
-                  {isCompleted ? <CheckCircle2 size={16} /> : <Icon size={16} />}
-                </div>
-                <span style={{ fontSize: '13px', flex: 1, lineHeight: 1.3 }}>{et.label}</span>
-                {isActive && <ChevronRight size={14} opacity={0.5} />}
-              </button>
-            );
-          })}
+                  <div
+                    style={{
+                      width: '32px',
+                      height: '32px',
+                      borderRadius: '8px',
+                      flexShrink: 0,
+                      background: isCompleted
+                        ? et.color
+                        : isActive
+                          ? `${et.color}30`
+                          : 'hsl(var(--bg-main))',
+                      color: isCompleted ? '#fff' : isActive ? et.color : 'hsl(var(--text-muted))',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {isCompleted ? <CheckCircle2 size={16} /> : <Icon size={16} />}
+                  </div>
+                  <span style={{ fontSize: '13px', flex: 1, lineHeight: 1.3 }}>{et.label}</span>
+                  {isActive && <ChevronRight size={14} opacity={0.5} />}
+                </button>
+              );
+            })}
 
           {!initialData && (
             <button

@@ -650,7 +650,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               <select
                 className="tauze-input"
                 value={formData.reforma_enquadramento}
-                onChange={(e) => setFormData({ ...formData, reforma_enquadramento: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, reforma_enquadramento: e.target.value })
+                }
               >
                 <option value="">Não definido (confirmar com o contador)</option>
                 <option value="padrao">Alíquota padrão</option>
@@ -889,7 +891,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               </div>
 
               {!['kg', 'ton', 'g'].includes(String(formData.unidade).toLowerCase()) &&
-                formData.tipo !== 'servico' && (
+                (formData.tipo as string) !== 'servico' && (
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <Layers size={14} /> Peso por {formData.unidade} (kg)

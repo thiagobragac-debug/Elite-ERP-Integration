@@ -184,7 +184,9 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
           boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
         }}
       >
-        <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>Reforma tributária — crédito nas compras</h3>
+        <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>
+          Reforma tributária — crédito nas compras
+        </h3>
         <p style={{ margin: '0 0 14px', fontSize: 12, opacity: 0.75 }}>
           Estimativa para conferência, sem valor fiscal. O sistema não traz percentuais prontos:
           informe os do seu contador. Sem parâmetro para o ano, a apuração fica em branco. O crédito
@@ -193,61 +195,61 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
         <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>Parâmetros por ano</h4>
         {podeEscrever && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <label style={{ fontSize: 11 }}>
-            Ano
-            <input
-              className="tauze-input"
-              type="number"
-              min={2026}
-              max={2040}
-              value={ano}
-              onChange={(e) => setAno(e.target.value)}
-              style={{ width: 90, display: 'block' }}
-            />
-          </label>
-          <label style={{ fontSize: 11 }}>
-            Regime
-            <select
-              className="tauze-input"
-              value={regime}
-              onChange={(e) => setRegime(e.target.value as 'simples' | 'presumido' | 'real')}
-              style={{ display: 'block' }}
-            >
-              {Object.entries(REGIMES).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label style={{ fontSize: 11 }}>
-            % crédito presumido (produtor PF)
-            <input
-              className="tauze-input"
-              type="text"
-              inputMode="decimal"
-              placeholder="vazio = não calcular"
-              value={pct}
-              onChange={(e) => setPct(e.target.value)}
-              style={{ width: 170, display: 'block' }}
-            />
-          </label>
-          <label style={{ fontSize: 11, flex: 1, minWidth: 160 }}>
-            Observação
-            <input
-              className="tauze-input"
-              type="text"
-              placeholder="Ex: conforme ato do ano"
-              value={obs}
-              onChange={(e) => setObs(e.target.value)}
-              style={{ width: '100%', display: 'block' }}
-            />
-          </label>
-          <button type="button" className="btn-primary" onClick={salvar}>
-            Salvar parâmetro
-          </button>
-        </div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <label style={{ fontSize: 11 }}>
+              Ano
+              <input
+                className="tauze-input"
+                type="number"
+                min={2026}
+                max={2040}
+                value={ano}
+                onChange={(e) => setAno(e.target.value)}
+                style={{ width: 90, display: 'block' }}
+              />
+            </label>
+            <label style={{ fontSize: 11 }}>
+              Regime
+              <select
+                className="tauze-input"
+                value={regime}
+                onChange={(e) => setRegime(e.target.value as 'simples' | 'presumido' | 'real')}
+                style={{ display: 'block' }}
+              >
+                {Object.entries(REGIMES).map(([k, v]) => (
+                  <option key={k} value={k}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label style={{ fontSize: 11 }}>
+              % crédito presumido (produtor PF)
+              <input
+                className="tauze-input"
+                type="text"
+                inputMode="decimal"
+                placeholder="vazio = não calcular"
+                value={pct}
+                onChange={(e) => setPct(e.target.value)}
+                style={{ width: 170, display: 'block' }}
+              />
+            </label>
+            <label style={{ fontSize: 11, flex: 1, minWidth: 160 }}>
+              Observação
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="Ex: conforme ato do ano"
+                value={obs}
+                onChange={(e) => setObs(e.target.value)}
+                style={{ width: '100%', display: 'block' }}
+              />
+            </label>
+            <button type="button" className="btn-primary" onClick={salvar}>
+              Salvar parâmetro
+            </button>
+          </div>
         )}
 
         <table style={{ width: '100%', marginTop: 10, borderCollapse: 'collapse' }}>
@@ -279,8 +281,8 @@ export const ReformaCreditoModal: React.FC<Props> = ({ isOpen, onClose }) => {
                 <td style={celula}>
                   {podeExcluir && (
                     <button type="button" className="btn-secondary" onClick={() => remover(p.id)}>
-                    Remover
-                  </button>
+                      Remover
+                    </button>
                   )}
                 </td>
               </tr>

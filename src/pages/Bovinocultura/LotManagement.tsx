@@ -1215,21 +1215,23 @@ export const LotManagement: React.FC = () => {
                     Limpar filtros
                   </button>
                 )}
-                {!hasActiveFilters && activeTab === 'ATIVO' && can('bovinocultura_lotes', 'write') && (
-                  <button
-                    className="primary-btn"
-                    onClick={handleOpenCreate}
-                    style={{
-                      fontSize: '10.5px',
-                      padding: '6px 12px',
-                      height: '30px',
-                      marginTop: '4px',
-                      minHeight: 'auto',
-                    }}
-                  >
-                    <Plus size={14} /> NOVO LOTE
-                  </button>
-                )}
+                {!hasActiveFilters &&
+                  activeTab === 'ATIVO' &&
+                  can('bovinocultura_lotes', 'write') && (
+                    <button
+                      className="primary-btn"
+                      onClick={handleOpenCreate}
+                      style={{
+                        fontSize: '10.5px',
+                        padding: '6px 12px',
+                        height: '30px',
+                        marginTop: '4px',
+                        minHeight: 'auto',
+                      }}
+                    >
+                      <Plus size={14} /> NOVO LOTE
+                    </button>
+                  )}
               </div>
             ) : (
               filteredLots.map((l) => {

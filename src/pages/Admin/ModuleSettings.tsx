@@ -325,7 +325,9 @@ export const ModuleSettings: React.FC = () => {
               triggerCreate={triggerCreate}
             />
           )}
-          {activeModule === 'bovinocultura' && activeSetting === 'fechamento' && <RebanhoPeriodTab />}
+          {activeModule === 'bovinocultura' && activeSetting === 'fechamento' && (
+            <RebanhoPeriodTab />
+          )}
           {activeSetting === 'periodos' && (
             <PeriodManagementTab searchTerm={searchTerm} triggerCreate={triggerCreate} />
           )}
