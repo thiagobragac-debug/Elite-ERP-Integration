@@ -58,6 +58,7 @@ function formatPlural(count: number, singular: string, plural: string) {
 
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { UsageLog } from './components/UsageLog';
+import { Freights } from './components/Freights';
 import { Operators } from './components/Operators';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -114,7 +115,8 @@ import {
   MEDIDOR_KM,
   formatarMedidor,
   infoStatusMaquina,
-  intervaloRevisaoPadrao, camposEdicaoMaquina,
+  intervaloRevisaoPadrao,
+  camposEdicaoMaquina,
   medidorAtual,
   proximaRevisao,
   statusOS,
@@ -140,9 +142,15 @@ export const FleetManagement: React.FC = () => {
   const podeExcluir = can('frota', 'delete');
   const [searchParams, setSearchParams] = useSearchParams();
   const abaParam = searchParams.get('aba');
-  const aba: 'maquinas' | 'uso' | 'operadores' =
-    abaParam === 'uso' ? 'uso' : abaParam === 'operadores' ? 'operadores' : 'maquinas';
-  const setAba = (a: 'maquinas' | 'uso' | 'operadores') =>
+  const aba: 'maquinas' | 'uso' | 'fretes' | 'operadores' =
+    abaParam === 'uso'
+      ? 'uso'
+      : abaParam === 'fretes'
+        ? 'fretes'
+        : abaParam === 'operadores'
+          ? 'operadores'
+          : 'maquinas';
+  const setAba = (a: 'maquinas' | 'uso' | 'fretes' | 'operadores') =>
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
@@ -906,6 +914,12 @@ export const FleetManagement: React.FC = () => {
           Apontamento de uso
         </button>
         <button
+          className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
+          onClick={() => setAba('fretes')}
+        >
+          Fretes
+        </button>
+        <button
           className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`}
           onClick={() => setAba('operadores')}
         >
@@ -914,6 +928,7 @@ export const FleetManagement: React.FC = () => {
       </div>
 
       {aba === 'uso' && <UsageLog />}
+      {aba === 'fretes' && <Freights />}
       {aba === 'operadores' && <Operators />}
 
       <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
