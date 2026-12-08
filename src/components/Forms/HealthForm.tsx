@@ -1677,7 +1677,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
                 <div className="tauze-field-group">
                   <label className="tauze-label">
-                    <FileText size={14} /> Lote do frasco
+                    <FileText size={14} /> Lote do frasco (padrão)
                   </label>
                   <input
                     className="tauze-input"
@@ -1691,7 +1691,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
                 <div className="tauze-field-group">
                   <label className="tauze-label">
-                    <Calendar size={14} /> Validade do frasco
+                    <Calendar size={14} /> Validade do frasco (todos os itens)
                   </label>
                   <input
                     className="tauze-input"

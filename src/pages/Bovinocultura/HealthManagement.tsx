@@ -708,7 +708,8 @@ export const HealthManagement: React.FC = () => {
           aplicador: data.aplicador || null,
           data_revisao: data.data_revisao || null,
           receituario: data.receituario || null,
-          lote_produto: data.lote_produto?.trim() || undefined,
+          // Lote da própria linha do insumo (coluna "Lote Fab." da tabela); sem ele, vale o lote padrão do passo 3.
+          lote_produto: String(p.lote || '').trim() || data.lote_produto?.trim() || undefined,
           validade_produto: data.validade_produto || undefined,
           veterinario: data.veterinario || null,
           custo: custoTotal,
