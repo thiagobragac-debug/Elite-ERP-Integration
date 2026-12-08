@@ -298,6 +298,7 @@ const NovoAdiantamentoPanel: React.FC<{
   const { data: parceiros = [] } = useQuery({
     queryKey: ['adiant-parceiros', tenantId, tipo],
     enabled: !!tenantId && isOpen,
+    staleTime: 0,
     queryFn: async () => {
       const { data: rows } = await supabase
         .from('parceiros')
@@ -311,6 +312,7 @@ const NovoAdiantamentoPanel: React.FC<{
   const { data: contas = [] } = useQuery({
     queryKey: ['adiant-contas', tenantId],
     enabled: !!tenantId && isOpen,
+    staleTime: 0,
     queryFn: async () => {
       const { data: rows } = await supabase
         .from('contas_bancarias')
@@ -468,6 +470,7 @@ const CompensarPanel: React.FC<{
   const { data: titulos = [] } = useQuery({
     queryKey: ['adiant-titulos', tenantId, a?.id],
     enabled: !!tenantId && !!a,
+    staleTime: 0,
     queryFn: async () => {
       const tabela = cliente ? 'contas_receber' : 'contas_pagar';
       const col = cliente ? 'cliente_id' : 'fornecedor_id';
