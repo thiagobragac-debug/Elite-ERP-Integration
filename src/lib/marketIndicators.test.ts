@@ -61,3 +61,42 @@ describe('lerNumeroBR', () => {
     expect(lerNumeroBR('abc')).toBeNaN();
   });
 });
+
+import { resumoRelacao, serieRelacao } from './marketIndicators';
+
+describe('relação de troca', () => {
+  const bezerro = [
+    { date: '2026-12-01', value: 3600 },
+    { date: '2026-12-02', value: 3700 },
+    { date: '2026-12-03', value: 3800 },
+  ];
+  const boi = [
+    { date: '2026-12-02', value: 370 },
+    { date: '2026-12-03', value: 380 },
+    { date: '2026-12-04', value: 390 },
+  ];
+  it('só usa datas em que as duas séries existem', () => {
+    const s = serieRelacao(bezerro, boi);
+    expect(s.map((p) => p.date)).toEqual(['2026-12-02', '2026-12-03']);
+    expect(s[0].value).toBeCloseTo(10, 6);
+    expect(s[1].value).toBeCloseTo(10, 6);
+  });
+  it('ignora denominador zero', () => {
+    expect(serieRelacao([{ date: '2026-12-01', value: 10 }], [{ date: '2026-12-01', value: 0 }])).toEqual([]);
+  });
+  it('resume média, desvio e posição', () => {
+    const r = resumoRelacao([
+      { date: '2026-01-01', value: 8 },
+      { date: '2026-02-01', value: 10 },
+      { date: '2026-03-01', value: 12 },
+    ]);
+    expect(r).not.toBeNull();
+    expect(r!.media).toBe(10);
+    expect(r!.atual).toBe(12);
+    expect(r!.desvioMediaPct).toBeCloseTo(20, 6);
+    expect(r!.posicaoPct).toBe(100);
+  });
+  it('série vazia -> null', () => {
+    expect(resumoRelacao([])).toBeNull();
+  });
+});

@@ -16,6 +16,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { PriceAlertModal } from './components/PriceAlertModal';
 import { MarketDataNotice } from './components/MarketDataNotice';
+import { RelacaoTrocaPanel } from './components/RelacaoTrocaPanel';
 import './MarketIntelligenceDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { LoadingSkeleton } from '../../components/Feedback/LoadingSkeleton';
@@ -411,6 +412,8 @@ export const MarketIntelligenceDashboard: React.FC = () => {
           </div>
         </section>
       </div>
+
+      <RelacaoTrocaPanel />
 
       <PriceAlertModal
         isOpen={isAlertModalOpen}

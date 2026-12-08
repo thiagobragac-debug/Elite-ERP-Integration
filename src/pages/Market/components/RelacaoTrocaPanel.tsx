@@ -1,0 +1,148 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Repeat } from 'lucide-react';
+import { fetchHistoricalQuotes } from '../../../lib/marketQueries';
+import {
+  dataBR,
+  formatarCotacao,
+  lerNumeroBR,
+  resumoRelacao,
+  serieRelacao,
+} from '../../../lib/marketIndicators';
+import './RelacaoTrocaPanel.css';
+
+interface Cotacao {
+  date: string;
+  value: number;
+}
+
+const PESO_BOI_PADRAO_ARROBAS = 18;
+const num = (n: number, casas = 2) =>
+  n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+const leituraDoDesvio = (pct: number): string => {
+  if (Math.abs(pct) < 3) {
+    return 'em linha com a média';
+  }
+  return pct > 0
+    ? `${num(Math.abs(pct), 1)}% acima da média: bezerro caro frente ao boi gordo`
+    : `${num(Math.abs(pct), 1)}% abaixo da média: bezerro barato frente ao boi gordo`;
+};
+
+/**
+ * Relação de troca do ciclo de cria/recria: quantas arrobas de boi gordo pagam um bezerro
+ * (preço do bezerro ÷ preço da @) e quantos bezerros um boi gordo compra. Compara com a
+ * média dos últimos 12 meses, em datas em que as duas cotações existem.
+ */
+export const RelacaoTrocaPanel: React.FC = () => {
+  const [boi, setBoi] = useState<Cotacao[]>([]);
+  const [ms, setMs] = useState<Cotacao[]>([]);
+  const [sp, setSp] = useState<Cotacao[]>([]);
+  const [pesoTxt, setPesoTxt] = useState(String(PESO_BOI_PADRAO_ARROBAS));
+  const [erro, setErro] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    const d = new Date();
+    d.setFullYear(d.getFullYear() - 1);
+    const ini = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    Promise.all([
+      fetchHistoricalQuotes('boi_gordo_cepea', ini, undefined, true),
+      fetchHistoricalQuotes('bezerro_ms_cepea', ini, undefined, true),
+      fetchHistoricalQuotes('bezerro_sp_cepea', ini, undefined, true),
+    ])
+      .then(([b, m, s]) => {
+        if (vivo) {
+          setBoi(b);
+          setMs(m);
+          setSp(s);
+        }
+      })
+      .catch((e) => {
+        console.error('Falha ao carregar relação de troca:', e);
+        if (vivo) {
+          setErro(true);
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  const peso = lerNumeroBR(pesoTxt);
+  const pesoOk = Number.isFinite(peso) && peso > 0 && peso < 60;
+
+  const linhas = useMemo(
+    () =>
+      [
+        { nome: 'Bezerro MS', resumo: resumoRelacao(serieRelacao(ms, boi)), preco: ms },
+        { nome: 'Bezerro SP', resumo: resumoRelacao(serieRelacao(sp, boi)), preco: sp },
+      ].filter((l) => l.resumo !== null),
+    [boi, ms, sp]
+  );
+
+  if (erro || linhas.length === 0) {
+    return null;
+  }
+
+  const precoArroba = boi.length ? boi[boi.length - 1].value : null;
+
+  return (
+    <section className="intelligence-panel premium-card rtp">
+      <div className="rtp-head">
+        <div className="title-info">
+          <Repeat size={20} className="text-brand" />
+          <div>
+            <h3>Relação de troca</h3>
+            <p>Quantas arrobas de boi gordo pagam um bezerro, comparado aos últimos 12 meses</p>
+          </div>
+        </div>
+        <label className="rtp-peso">
+          Boi gordo de
+          <input
+            inputMode="decimal"
+            value={pesoTxt}
+            onChange={(e) => setPesoTxt(e.target.value)}
+            aria-label="Arrobas do boi gordo"
+          />
+          @
+        </label>
+      </div>
+
+      <div className="rtp-grid">
+        {linhas.map(({ nome, resumo, preco }) => {
+          const r = resumo!;
+          const ultimoPreco = preco[preco.length - 1]?.value ?? null;
+          const bezerrosPorBoi =
+            pesoOk && ultimoPreco && precoArroba ? (peso * precoArroba) / ultimoPreco : null;
+          return (
+            <div className="rtp-card" key={nome}>
+              <div className="rtp-nome">{nome}</div>
+              <div className="rtp-valor">
+                {num(r.atual)} <span>@ por bezerro</span>
+              </div>
+              {bezerrosPorBoi !== null && (
+                <div className="rtp-linha">
+                  1 boi de {num(peso, peso % 1 ? 1 : 0)} @ compra <strong>{num(bezerrosPorBoi)}</strong>{' '}
+                  bezerros
+                </div>
+              )}
+              <div className="rtp-barra" title={`Mín. ${num(r.minimo)} · máx. ${num(r.maximo)}`}>
+                <span style={{ left: `${Math.min(100, Math.max(0, r.posicaoPct))}%` }} />
+              </div>
+              <div className="rtp-escala">
+                <span>{num(r.minimo)}</span>
+                <span>média {num(r.media)}</span>
+                <span>{num(r.maximo)}</span>
+              </div>
+              <div className="rtp-leitura">{leituraDoDesvio(r.desvioMediaPct)}</div>
+              <div className="rtp-fonte">
+                {formatarCotacao(ultimoPreco)} ÷ {formatarCotacao(precoArroba)} · {dataBR(r.data)} ·{' '}
+                {r.pontos} dias
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+};

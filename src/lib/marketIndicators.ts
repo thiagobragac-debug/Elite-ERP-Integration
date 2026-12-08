@@ -144,3 +144,60 @@ export const sufixoCotacaoVelha = (iso: string | null | undefined): string => {
   const d = diasDesde(iso);
   return d !== null && d > LIMITE_COTACAO_VELHA_DIAS ? ` · de ${dataBR(iso)} (há ${d} d)` : '';
 };
+
+export interface PontoRelacao {
+  date: string;
+  /** numerador ÷ denominador na mesma data */
+  value: number;
+}
+
+/** Divide duas séries de cotação nas datas em que as duas existem (e o denominador > 0). */
+export function serieRelacao(
+  numerador: { date: string; value: number | string }[],
+  denominador: { date: string; value: number | string }[]
+): PontoRelacao[] {
+  const den = new Map(denominador.map((d) => [d.date.split('T')[0], Number(d.value)]));
+  const out: PontoRelacao[] = [];
+  for (const n of numerador) {
+    const data = n.date.split('T')[0];
+    const d = den.get(data);
+    if (d && d > 0) {
+      out.push({ date: data, value: Number(n.value) / d });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export interface ResumoRelacao {
+  atual: number;
+  data: string;
+  media: number;
+  minimo: number;
+  maximo: number;
+  /** variação do valor atual sobre a média do período, em % */
+  desvioMediaPct: number;
+  /** posição do valor atual entre mínimo (0) e máximo (100) do período */
+  posicaoPct: number;
+  pontos: number;
+}
+
+export function resumoRelacao(serie: PontoRelacao[]): ResumoRelacao | null {
+  if (serie.length === 0) {
+    return null;
+  }
+  const valores = serie.map((p) => p.value);
+  const media = valores.reduce((a, b) => a + b, 0) / valores.length;
+  const minimo = Math.min(...valores);
+  const maximo = Math.max(...valores);
+  const ultimo = serie[serie.length - 1];
+  return {
+    atual: ultimo.value,
+    data: ultimo.date,
+    media,
+    minimo,
+    maximo,
+    desvioMediaPct: media > 0 ? (ultimo.value / media - 1) * 100 : 0,
+    posicaoPct: maximo > minimo ? ((ultimo.value - minimo) / (maximo - minimo)) * 100 : 50,
+    pontos: serie.length,
+  };
+}
