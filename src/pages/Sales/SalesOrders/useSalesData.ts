@@ -119,14 +119,23 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
 
       const clienteIds = [...new Set(data.map((d: SalesOrder) => d.cliente_id).filter(Boolean))];
       const produtoIds = [...new Set(data.map((d: SalesOrder) => d.produto_id).filter(Boolean))];
-      const [parceirosRes, produtosRes] = await Promise.all([
+      const pedidoIds = data.map((d: SalesOrder) => d.id);
+      const [parceirosRes, produtosRes, itensRes] = await Promise.all([
         clienteIds.length > 0
           ? supabase.from('parceiros').select('id, nome').in('id', clienteIds)
           : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
         produtoIds.length > 0
           ? supabase.from('produtos').select('id, nome').in('id', produtoIds as string[])
           : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
+        supabase
+          .from('pedidos_venda_itens')
+          .select('pedido_id, descricao')
+          .in('pedido_id', pedidoIds),
       ]);
+      const itensPorPedido: Record<string, string[]> = {};
+      (itensRes.data || []).forEach((i: { pedido_id: string; descricao: string | null }) => {
+        (itensPorPedido[i.pedido_id] ||= []).push(i.descricao || '');
+      });
       const parceirosMap: Record<string, string> = {};
       (parceirosRes.data || []).forEach((p: { id: string; nome: string }) => {
         parceirosMap[p.id] = p.nome;
@@ -136,11 +145,18 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         produtosMap[p.id] = p.nome;
       });
 
-      return data.map((order: SalesOrder) => ({
-        ...order,
-        parceiros: { nome: parceirosMap[order.cliente_id] || 'Cliente não informado' },
-        produto_nome: order.produto_id ? produtosMap[order.produto_id] : undefined,
-      }));
+      return data.map((order: SalesOrder) => {
+        const itens = itensPorPedido[order.id] || [];
+        return {
+          ...order,
+          parceiros: { nome: parceirosMap[order.cliente_id] || 'Cliente não informado' },
+          itens_count: itens.length,
+          produto_nome:
+            itens.length > 1
+              ? `${itens.length} itens`
+              : itens[0] || (order.produto_id ? produtosMap[order.produto_id] : undefined),
+        };
+      });
     },
     enabled: isReady && !!activeTenantId,
   });

@@ -5,17 +5,22 @@ import {
   User,
   Hash,
   Calendar,
-  DollarSign,
   Activity,
   ShoppingCart,
   Package,
-  Scale,
+  Truck,
+  FileText,
+  Banknote,
+  Percent,
+  Plus,
+  Trash2,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
+import type { SalesOrderItemInput } from '../../pages/Sales/SalesOrders/types';
 
 interface SalesOrderFormProps {
   isOpen: boolean;
@@ -30,7 +35,19 @@ interface SalesOrderFormProps {
 const getLocalDateISO = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
-const arredonda = (n: number) => Math.round(n * 100) / 100;
+const itemVazio = (): SalesOrderItemInput => ({
+  produto_id: '',
+  nome: '',
+  unidade: '',
+  quantidade: 0,
+  preco_unitario: 0,
+  desconto: 0,
+});
+
+const totalItem = (i: SalesOrderItemInput) =>
+  Math.max(0, Number(i.quantidade) * Number(i.preco_unitario || 0) - Number(i.desconto || 0));
+
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
   isOpen,
@@ -51,11 +68,14 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       orderNumber: '',
       date: getLocalDateISO(),
       status: 'pending',
-      productId: '',
-      quantity: 0,
-      unit: '',
-      unitPrice: 0,
-      totalValue: 0,
+      items: [itemVazio()] as SalesOrderItemInput[],
+      transportadora: '',
+      placa_veiculo: '',
+      numero_gta: '',
+      forma_pagamento: '',
+      comissao: 0,
+      data_entrega_prevista: '',
+      observacoes: '',
     },
     isOpen,
     isEditMode: !!initialData,
@@ -100,44 +120,82 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activeTenantId]);
 
-  // Edição: abre com o que está gravado (antes o painel abria vazio e sobrescrevia o pedido).
+  // Edição: abre com o que está gravado (cabeçalho + itens).
   useEffect(() => {
-    if (!actionId || !initialData) {
+    if (!actionId || !initialData?.id) {
       return;
     }
-    const qtd = Number(initialData.quantidade) || 0;
-    const total = Number(initialData.valor_total) || 0;
-    setFormData({
-      clientId: initialData.cliente_id || '',
-      orderNumber: initialData.numero_pedido || '',
-      date: initialData.data_pedido || getLocalDateISO(),
-      status: initialData.status || 'pending',
-      productId: initialData.produto_id || '',
-      quantity: qtd,
-      unit: initialData.unidade || '',
-      unitPrice: qtd > 0 ? arredonda(total / qtd) : 0,
-      totalValue: total,
-    });
+    let cancelado = false;
+    (async () => {
+      const { data: itens } = await supabase
+        .from('pedidos_venda_itens')
+        .select('produto_id, descricao, quantidade, unidade, preco_unitario, desconto')
+        .eq('pedido_id', initialData.id)
+        .order('created_at');
+      if (cancelado) {
+        return;
+      }
+      let items: SalesOrderItemInput[] = (itens || []).map((i: any) => ({
+        produto_id: i.produto_id || '',
+        nome: i.descricao || '',
+        unidade: i.unidade || '',
+        quantidade: Number(i.quantidade) || 0,
+        preco_unitario: Number(i.preco_unitario) || 0,
+        desconto: Number(i.desconto) || 0,
+      }));
+      // Pedido antigo (gravado só com 1 produto no cabeçalho, sem linhas de item).
+      if (items.length === 0 && initialData.produto_id) {
+        const qtd = Number(initialData.quantidade) || 0;
+        items = [
+          {
+            produto_id: initialData.produto_id,
+            nome: initialData.produto_nome || '',
+            unidade: initialData.unidade || '',
+            quantidade: qtd,
+            preco_unitario: qtd > 0 ? Math.round((Number(initialData.valor_total) / qtd) * 100) / 100 : 0,
+            desconto: 0,
+          },
+        ];
+      }
+      setFormData({
+        clientId: initialData.cliente_id || '',
+        orderNumber: initialData.numero_pedido || '',
+        date: initialData.data_pedido || getLocalDateISO(),
+        status: initialData.status || 'pending',
+        items: items.length > 0 ? items : [itemVazio()],
+        transportadora: initialData.transportadora || '',
+        placa_veiculo: initialData.placa_veiculo || '',
+        numero_gta: initialData.numero_gta || '',
+        forma_pagamento: initialData.forma_pagamento || '',
+        comissao: Number(initialData.comissao_percentual) || 0,
+        data_entrega_prevista: initialData.data_entrega_prevista || '',
+        observacoes: initialData.observacoes || '',
+      });
+    })();
+    return () => {
+      cancelado = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData, actionId]);
 
-  // Valor = quantidade × preço unitário quando os dois estão preenchidos; senão vale o digitado.
-  const totalCalculado = formData.quantity > 0 && formData.unitPrice > 0;
-  useEffect(() => {
-    if (totalCalculado) {
-      const total = arredonda(formData.quantity * formData.unitPrice);
-      if (total !== formData.totalValue) {
-        setFormData((prev) => ({ ...prev, totalValue: total }));
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formData.quantity, formData.unitPrice]);
+  const setItem = (idx: number, patch: Partial<SalesOrderItemInput>) =>
+    setFormData((prev) => ({
+      ...prev,
+      items: prev.items.map((it, n) => (n === idx ? { ...it, ...patch } : it)),
+    }));
+
+  const total = formData.items.reduce((a, i) => a + totalItem(i), 0);
+  const comissaoValor = total * ((Number(formData.comissao) || 0) / 100);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      const ok = await onSubmit(formData);
+      const ok = await onSubmit({
+        ...formData,
+        // linhas totalmente vazias (a tela abre com uma) não contam como item
+        items: formData.items.filter((i) => i.produto_id || Number(i.quantidade) > 0),
+      });
       if (ok === false) {
         return; // gravação falhou: mantém o painel aberto com o que foi digitado
       }
@@ -158,7 +216,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       }}
       onSubmit={handleSubmit}
       title={initialData?.id ? 'Editar Pedido de Venda' : 'Novo Pedido de Venda'}
-      subtitle="Registre o cliente, o produto vendido, a quantidade e o valor combinado."
+      subtitle="Cliente, itens vendidos, entrega e condições do pedido."
       icon={ShoppingCart}
       loading={loading}
       submitLabel={initialData?.id ? 'Salvar Alterações' : 'Salvar Pedido'}
@@ -186,7 +244,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Hash size={14} /> Número do Pedido (deixe vazio para gerar PV-0001...)
+              <Hash size={14} /> Número do Pedido (vazio = gera PV-0001...)
             </label>
             <input
               className="tauze-input"
@@ -198,7 +256,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
           </div>
         </div>
 
-        <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
+        <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Calendar size={14} /> Data do Pedido
@@ -209,6 +267,18 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               value={formData.date}
               onChange={(e) => setFormData({ ...formData, date: e.target.value })}
               required
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Calendar size={14} /> Entrega Prevista
+            </label>
+            <DateInput
+              className="tauze-input"
+              type="date"
+              value={formData.data_entrega_prevista}
+              onChange={(e) => setFormData({ ...formData, data_entrega_prevista: e.target.value })}
             />
           </div>
 
@@ -232,103 +302,239 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       <section className="tauze-form-section">
         <div className="tauze-section-header">
           <div className="tauze-section-badge">PASSO 02</div>
-          <h4 className="tauze-section-title">Produto e Valores</h4>
+          <h4 className="tauze-section-title">Itens do Pedido</h4>
+        </div>
+
+        {formData.items.map((item, idx) => (
+          <div
+            key={idx}
+            className="tauze-input-grid"
+            style={{
+              gridTemplateColumns: '3fr 1fr 1fr 1fr 1.2fr auto',
+              gap: '12px',
+              alignItems: 'end',
+              marginBottom: '12px',
+            }}
+          >
+            <div className="tauze-field-group">
+              {idx === 0 && (
+                <label className="tauze-label">
+                  <Package size={14} /> Produto
+                </label>
+              )}
+              <SearchableSelect
+                value={item.produto_id}
+                onChange={(val: any) => {
+                  const p = products.find((x) => String(x.id) === String(val));
+                  setItem(idx, {
+                    produto_id: val,
+                    nome: p?.nome || '',
+                    unidade: p?.unidade_medida || item.unidade,
+                  });
+                }}
+                options={[
+                  { value: '', label: 'Selecione o produto...' },
+                  ...(products || []).map((p) => ({
+                    value: String(p.id),
+                    label: `${p.nome}${p.unidade_medida ? ` (${p.unidade_medida})` : ''}`,
+                  })),
+                ]}
+              />
+            </div>
+            <div className="tauze-field-group">
+              {idx === 0 && <label className="tauze-label">Qtd {item.unidade && `(${item.unidade})`}</label>}
+              <input
+                className="tauze-input"
+                type="number"
+                step="0.001"
+                min="0"
+                value={item.quantidade}
+                onChange={(e) => setItem(idx, { quantidade: parseFloat(e.target.value) || 0 })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              {idx === 0 && <label className="tauze-label">Preço unit. (R$)</label>}
+              <input
+                className="tauze-input"
+                type="number"
+                step="0.01"
+                min="0"
+                value={item.preco_unitario}
+                onChange={(e) => setItem(idx, { preco_unitario: parseFloat(e.target.value) || 0 })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              {idx === 0 && <label className="tauze-label">Desconto (R$)</label>}
+              <input
+                className="tauze-input"
+                type="number"
+                step="0.01"
+                min="0"
+                value={item.desconto}
+                onChange={(e) => setItem(idx, { desconto: parseFloat(e.target.value) || 0 })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              {idx === 0 && <label className="tauze-label">Total</label>}
+              <input
+                className="tauze-input"
+                type="text"
+                readOnly
+                value={brl(totalItem(item))}
+                style={{ fontWeight: 800 }}
+              />
+            </div>
+            <button
+              type="button"
+              title="Remover item"
+              disabled={formData.items.length === 1}
+              onClick={() =>
+                setFormData((prev) => ({ ...prev, items: prev.items.filter((_, n) => n !== idx) }))
+              }
+              style={{
+                height: '42px',
+                border: 'none',
+                background: 'transparent',
+                cursor: formData.items.length === 1 ? 'not-allowed' : 'pointer',
+                opacity: formData.items.length === 1 ? 0.3 : 1,
+                color: 'hsl(var(--danger))',
+              }}
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+        ))}
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginTop: '8px',
+          }}
+        >
+          <button
+            type="button"
+            className="glass-btn secondary"
+            onClick={() => setFormData((prev) => ({ ...prev, items: [...prev.items, itemVazio()] }))}
+          >
+            <Plus size={16} /> ADICIONAR ITEM
+          </button>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+              VALOR TOTAL DO PEDIDO
+            </div>
+            <div style={{ fontSize: '20px', fontWeight: 900, color: 'hsl(var(--success))' }}>
+              {brl(total)}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="tauze-form-section">
+        <div className="tauze-section-header">
+          <div className="tauze-section-badge">PASSO 03</div>
+          <h4 className="tauze-section-title">Entrega, Pagamento e Comissão</h4>
         </div>
         <div className="tauze-input-grid grid-col-3">
-          <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+          <div className="tauze-field-group">
             <label className="tauze-label">
-              <Package size={14} /> Produto vendido
+              <Truck size={14} /> Transportadora
+            </label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Vazio = retirada / frota própria"
+              value={formData.transportadora}
+              onChange={(e) => setFormData({ ...formData, transportadora: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Hash size={14} /> Placa do Veículo
+            </label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Ex: ABC1D23"
+              value={formData.placa_veiculo}
+              onChange={(e) =>
+                setFormData({ ...formData, placa_veiculo: e.target.value.toUpperCase() })
+              }
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <FileText size={14} /> GTA (Guia de Trânsito Animal)
+            </label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Número da GTA (venda de animais)"
+              value={formData.numero_gta}
+              onChange={(e) => setFormData({ ...formData, numero_gta: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Banknote size={14} /> Forma de Pagamento
             </label>
             <SearchableSelect
-              value={formData.productId}
-              onChange={(val: any) => {
-                const p = products.find((x) => String(x.id) === String(val));
-                setFormData({
-                  ...formData,
-                  productId: val,
-                  unit: p?.unidade_medida || formData.unit,
-                });
-              }}
+              value={formData.forma_pagamento}
+              onChange={(val: any) => setFormData({ ...formData, forma_pagamento: val })}
               options={[
-                { value: '', label: 'Selecione o produto...' },
-                ...(products || []).map((p) => ({
-                  value: String(p.id),
-                  label: `${p.nome}${p.unidade_medida ? ` (${p.unidade_medida})` : ''}`,
-                })),
+                { value: '', label: 'A combinar' },
+                { value: 'Pix', label: 'Pix' },
+                { value: 'Boleto', label: 'Boleto' },
+                { value: 'Transferência', label: 'Transferência / TED' },
+                { value: 'À vista', label: 'À vista' },
+                { value: 'A prazo', label: 'A prazo' },
               ]}
             />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Scale size={14} /> Quantidade {formData.unit ? `(${formData.unit})` : ''}
+              <Percent size={14} /> Comissão (%)
             </label>
             <input
               className="tauze-input"
               type="number"
-              step="0.01"
+              step="0.1"
               min="0"
-              value={formData.quantity}
-              onChange={(e) =>
-                setFormData({ ...formData, quantity: parseFloat(e.target.value) || 0 })
-              }
+              max="100"
+              value={formData.comissao}
+              onChange={(e) => setFormData({ ...formData, comissao: parseFloat(e.target.value) || 0 })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Valor da Comissão (R$)</label>
+            <input
+              className="tauze-input"
+              type="text"
+              readOnly
+              value={brl(comissaoValor)}
+              style={{ fontWeight: 800 }}
             />
           </div>
         </div>
 
-        <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
+        <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <DollarSign size={14} /> Preço por {formData.unit || 'unidade'} (R$)
+              <FileText size={14} /> Observações
             </label>
-            <input
+            <textarea
               className="tauze-input"
-              type="number"
-              step="0.01"
-              min="0"
-              value={formData.unitPrice}
-              onChange={(e) =>
-                setFormData({ ...formData, unitPrice: parseFloat(e.target.value) || 0 })
-              }
-            />
-          </div>
-          <div className="tauze-field-group">
-            <label className="tauze-label" style={{ color: 'hsl(var(--brand))' }}>
-              <DollarSign size={14} /> Valor Total (R$)
-            </label>
-            <input
-              className="tauze-input"
-              type="number"
-              step="0.01"
-              min="0"
-              value={formData.totalValue}
-              readOnly={totalCalculado}
-              title={
-                totalCalculado
-                  ? 'Calculado: quantidade × preço'
-                  : 'Informe o valor total (ou preencha quantidade e preço para calcular)'
-              }
-              onChange={(e) =>
-                setFormData({ ...formData, totalValue: parseFloat(e.target.value) || 0 })
-              }
-              style={{
-                fontWeight: '800',
-                border: '1px dashed hsl(var(--brand)/0.5)',
-                color: 'hsl(var(--brand))',
-              }}
+              placeholder="Local de embarque, condições especiais..."
+              value={formData.observacoes}
+              onChange={(e) => setFormData({ ...formData, observacoes: e.target.value })}
+              style={{ minHeight: '60px' }}
             />
           </div>
         </div>
-        <p
-          style={{
-            marginTop: '12px',
-            fontSize: '11px',
-            color: 'hsl(var(--text-muted))',
-            fontWeight: 600,
-          }}
-        >
-          Cada pedido registra um produto. Para vender mais de um produto ao mesmo cliente, registre
-          um pedido por produto.
-        </p>
       </section>
     </SidePanel>
   );

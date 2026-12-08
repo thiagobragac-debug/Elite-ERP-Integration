@@ -83,7 +83,10 @@ export const OrdersTable: React.FC<OrdersTableProps> = ({
           <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 700 }}>
             {item.quantidade
               ? `${Number(item.quantidade).toLocaleString('pt-BR')} ${item.unidade || ''}`.trim()
-              : 'Quantidade não informada'}
+              : (item.itens_count ?? 0) > 1
+                ? 'Vários itens'
+                : 'Quantidade não informada'}
+            {item.numero_gta ? ` • GTA ${item.numero_gta}` : ''}
           </span>
         </div>
       ),

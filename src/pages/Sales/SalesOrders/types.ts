@@ -1,9 +1,8 @@
 /**
  * Shared types for SalesOrders module
  *
- * `pedidos_venda` guarda hoje: número, cliente, UM produto (id, quantidade, unidade), valor total,
- * data e status. Itens múltiplos, logística (GTA, transportadora) e comissão ainda não têm
- * colunas/tabelas: não são coletados nem exibidos aqui para não prometer o que não é gravado.
+ * pedidos_venda guarda o cabeçalho (número, cliente, data, status, valor, logística, pagamento,
+ * comissão) e pedidos_venda_itens guarda os itens (produto, quantidade, preço, desconto).
  */
 
 export type SalesOrderStatus = 'pending' | 'delivered' | 'canceled';
@@ -21,23 +20,43 @@ export interface SalesOrder {
   data_pedido: string;
   status: SalesOrderStatus;
   created_at?: string;
+  transportadora?: string | null;
+  placa_veiculo?: string | null;
+  numero_gta?: string | null;
+  forma_pagamento?: string | null;
+  comissao_percentual?: number | null;
+  observacoes?: string | null;
+  data_entrega_prevista?: string | null;
   // Calculados na consulta
   parceiros?: {
     nome: string;
   };
   produto_nome?: string;
+  itens_count?: number;
+}
+
+export interface SalesOrderItemInput {
+  produto_id: string;
+  nome: string;
+  unidade: string;
+  quantidade: number;
+  preco_unitario: number;
+  desconto: number;
 }
 
 export interface SalesOrderFormData {
   orderNumber: string;
   clientId: string;
-  productId: string;
-  quantity: number;
-  unit: string;
-  unitPrice: number;
-  totalValue: number;
   date: string;
   status: SalesOrderStatus;
+  items: SalesOrderItemInput[];
+  transportadora: string;
+  placa_veiculo: string;
+  numero_gta: string;
+  forma_pagamento: string;
+  comissao: number;
+  data_entrega_prevista: string;
+  observacoes: string;
 }
 
 export interface SalesFilterValues {

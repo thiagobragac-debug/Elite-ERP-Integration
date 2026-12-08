@@ -53,6 +53,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     key: `output_invoice_form_${activeTenantId}`,
     initialState: {
       company_id: activeCompany?.id || '',
+      sales_order_id: '',
       invoice_number: 'Automático',
       series: '1',
       modelo_fiscal: '55',
@@ -87,6 +88,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   const [items, setItems] = useState<InsumoItem[]>(initialData?.itens || []);
 
   const [clients, setClients] = useState<any[]>([]);
+  const [pedidosCliente, setPedidosCliente] = useState<any[]>([]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showFinancialConfirm, setShowFinancialConfirm] = useState(false);
@@ -111,6 +113,74 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       });
     }
   }, [isOpen, activeFarm]);
+
+  useEffect(() => {
+    if (!isOpen || !activeTenantId || !formData.client_id) {
+      queueMicrotask(() => setPedidosCliente([]));
+      return;
+    }
+    let cancelado = false;
+    supabase
+      .from('pedidos_venda')
+      .select('id, numero_pedido, valor_total, status, data_pedido')
+      .eq('tenant_id', activeTenantId)
+      .eq('cliente_id', formData.client_id)
+      .neq('status', 'canceled')
+      .order('data_pedido', { ascending: false })
+      .limit(50)
+      .then(({ data }) => {
+        if (!cancelado) {
+          setPedidosCliente(data || []);
+        }
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, activeTenantId, formData.client_id]);
+
+  // Escolher um pedido traz os itens dele (o depósito de saída o usuário informa).
+  const escolherPedido = async (pedidoId: string) => {
+    setFormData((prev) => ({ ...prev, sales_order_id: pedidoId }));
+    if (!pedidoId) {
+      return;
+    }
+    const { data: itens } = await supabase
+      .from('pedidos_venda_itens')
+      .select('produto_id, descricao, quantidade, unidade, preco_unitario, desconto')
+      .eq('pedido_id', pedidoId)
+      .order('created_at');
+    if (!itens || itens.length === 0) {
+      toast('Este pedido não tem itens gravados; adicione os itens manualmente.');
+      return;
+    }
+    const ids = itens.map((i: any) => i.produto_id).filter(Boolean);
+    const { data: prods } = await supabase
+      .from('produtos')
+      .select('id, tipo, is_storable, ncm')
+      .in('id', ids);
+    const info: Record<string, any> = {};
+    (prods || []).forEach((p: any) => {
+      info[p.id] = p;
+    });
+    setItems(
+      itens.map((i: any, n: number) => ({
+        id: `ped-${pedidoId}-${n}`,
+        produto_id: i.produto_id || '',
+        nome: i.descricao || '',
+        quantidade: Number(i.quantidade) || 0,
+        unidade: i.unidade || '',
+        preco_unitario: Number(i.preco_unitario) || 0,
+        despesa_adicional: 0,
+        desconto: Number(i.desconto) || 0,
+        deposito_id: '',
+        total: Math.max(0, Number(i.quantidade) * Number(i.preco_unitario) - Number(i.desconto || 0)),
+        match_status: 'manual',
+        tipo: info[i.produto_id]?.tipo,
+        is_storable: info[i.produto_id]?.is_storable,
+        xml_ncm: info[i.produto_id]?.ncm || undefined,
+      })) as InsumoItem[]
+    );
+  };
 
   // Reseta estados secundários ao fechar o painel
   useEffect(() => {
@@ -479,6 +549,26 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 options={[
                   { value: '', label: 'Selecione o parceiro...' },
                   ...(clients || []).map((c) => ({ value: String(c.id), label: String(c.nome) })),
+                ]}
+              />
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <FileText size={14} /> Pedido de Venda (opcional)
+              </label>
+              <SearchableSelect
+                value={formData.sales_order_id || ''}
+                onChange={(val: any) => escolherPedido(val)}
+                options={[
+                  {
+                    value: '',
+                    label: formData.client_id ? 'Sem vínculo (emissão avulsa)' : 'Escolha o parceiro primeiro',
+                  },
+                  ...pedidosCliente.map((p) => ({
+                    value: String(p.id),
+                    label: `${p.numero_pedido} • ${Number(p.valor_total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} • ${p.status === 'delivered' ? 'entregue' : 'pendente'}`,
+                  })),
                 ]}
               />
             </div>

@@ -171,12 +171,15 @@ export const Invoices: React.FC = () => {
       // (o elo é a descrição "NF Saída <número> - Parcela ..." + cliente, como na exclusão).
       const { data: titulos } = await supabase
         .from('contas_receber')
-        .select('cliente_id, descricao')
+        .select('cliente_id, descricao, nota_saida_id')
         .eq('tenant_id', activeTenantId)
-        .ilike('descricao', 'NF Saída %')
+        .or('nota_saida_id.not.is.null,descricao.ilike.NF Saída %')
         .limit(5000);
       const comFinanceiro = new Set(
         (titulos || []).map((t) => {
+          if (t.nota_saida_id) {
+            return `id|${t.nota_saida_id}`;
+          }
           const m = /^NF Saída (.+?) - Parcela/.exec(t.descricao || '');
           return m ? `${t.cliente_id}|${m[1]}` : '';
         })
@@ -192,7 +195,9 @@ export const Invoices: React.FC = () => {
           Number(inv.pis_retido || 0) +
           Number(inv.cofins_retido || 0) +
           Number(inv.inss_retido || 0),
-        hasFinancialLink: comFinanceiro.has(`${inv.cliente_id}|${inv.numero_nota}`),
+        hasFinancialLink:
+          comFinanceiro.has(`id|${inv.id}`) ||
+          comFinanceiro.has(`${inv.cliente_id}|${inv.numero_nota}`),
       }));
     },
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
@@ -375,6 +380,7 @@ export const Invoices: React.FC = () => {
         inss_retido: data.inss_retido,
         valor_liquido: data.valor_liquido,
         modelo_fiscal: data.modelo_fiscal,
+        pedido_id: data.sales_order_id || null,
       };
 
       // Validate for duplicate invoice
@@ -425,6 +431,33 @@ export const Invoices: React.FC = () => {
         .single();
       if (error) {
         throw error;
+      }
+
+      // Itens da nota (antes só viravam baixa de estoque e se perdiam).
+      const itensNota = (data.itens || [])
+        .filter((item: any) => item.produto_id && item.quantidade > 0)
+        .map((item: any) => ({
+          tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
+          nota_id: notaCriada.id,
+          produto_id: item.produto_id,
+          deposito_id: item.deposito_id || null,
+          descricao: item.nome || null,
+          ncm: item.xml_ncm || null,
+          quantidade: Number(item.quantidade),
+          unidade: item.unidade || null,
+          preco_unitario: Number(item.preco_unitario || 0),
+          desconto: Number(item.desconto || 0),
+          despesa_adicional: Number(item.despesa_adicional || 0),
+          total: Number(item.total || 0),
+        }));
+      if (itensNota.length > 0) {
+        const { error: itensError } = await supabase.from('notas_saida_itens').insert(itensNota);
+        if (itensError) {
+          await supabase.from('notas_saida').delete().eq('id', notaCriada.id);
+          throw new Error(
+            `Não foi possível gravar os itens da nota (${itensError.message}). A nota não foi registrada.`
+          );
+        }
       }
 
       // Gerar Movimentações de Estoque (Saída)
@@ -485,6 +518,7 @@ export const Invoices: React.FC = () => {
             fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
             cliente_id: payload.cliente_id,
             descricao: `NF Saída ${payload.numero_nota} - Parcela Única (À Vista)`,
+            nota_saida_id: notaCriada.id,
             valor_total: data.valor_liquido || payload.valor_total,
             data_vencimento: payload.data_emissao,
             status: 'PENDENTE',
@@ -495,6 +529,7 @@ export const Invoices: React.FC = () => {
             tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
             fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
             cliente_id: payload.cliente_id,
+            nota_saida_id: notaCriada.id,
             descricao: `NF Saída ${payload.numero_nota} - Parcela ${inst.id}`,
             valor_total: inst.value,
             data_vencimento: inst.dueDate,
@@ -596,12 +631,22 @@ export const Invoices: React.FC = () => {
 
       if (invoice.numero_nota) {
         // 1.5. Check if any associated contas a receber is already paid
-        const { data: financeRecords, error: fetchFinError } = await supabase
-          .from('contas_receber')
-          .select('status')
-          .eq('tenant_id', activeTenantId)
-          .eq('cliente_id', invoice.cliente_id)
-          .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`);
+        const [porId, porTexto] = await Promise.all([
+          supabase
+            .from('contas_receber')
+            .select('status')
+            .eq('tenant_id', activeTenantId)
+            .eq('nota_saida_id', id),
+          supabase
+            .from('contas_receber')
+            .select('status')
+            .eq('tenant_id', activeTenantId)
+            .eq('cliente_id', invoice.cliente_id)
+            .is('nota_saida_id', null)
+            .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`),
+        ]);
+        const fetchFinError = porId.error || porTexto.error;
+        const financeRecords = [...(porId.data || []), ...(porTexto.data || [])];
 
         if (fetchFinError) {
           throw fetchFinError;
@@ -653,11 +698,19 @@ export const Invoices: React.FC = () => {
         }
 
         // 3. Delete associated contas a receber
-        const { error: finError } = await supabase
+        const delId = await supabase
           .from('contas_receber')
           .delete()
+          .eq('tenant_id', activeTenantId)
+          .eq('nota_saida_id', id);
+        const delTexto = await supabase
+          .from('contas_receber')
+          .delete()
+          .eq('tenant_id', activeTenantId)
           .eq('cliente_id', invoice.cliente_id)
+          .is('nota_saida_id', null)
           .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`);
+        const finError = delId.error || delTexto.error;
 
         if (finError) {
           throw new Error(
@@ -717,7 +770,7 @@ export const Invoices: React.FC = () => {
     const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     try {
       const origem = `Nota Fiscal Saída ${inv.numero_nota} #${String(inv.id).slice(0, 8)}`;
-      const [movRes, titRes] = await Promise.all([
+      const [movRes, titRes, titLegado] = await Promise.all([
         supabase
           .from('movimentacoes_estoque')
           .select('quantidade')
@@ -728,12 +781,19 @@ export const Invoices: React.FC = () => {
           .from('contas_receber')
           .select('descricao, valor_total, data_vencimento, status')
           .eq('tenant_id', activeTenantId)
+          .eq('nota_saida_id', inv.id)
+          .order('data_vencimento'),
+        supabase
+          .from('contas_receber')
+          .select('descricao, valor_total, data_vencimento, status')
+          .eq('tenant_id', activeTenantId)
           .eq('cliente_id', inv.cliente_id)
+          .is('nota_saida_id', null)
           .ilike('descricao', `NF Saída ${inv.numero_nota} - Parcela%`)
           .order('data_vencimento'),
       ]);
       const movs = movRes.data || [];
-      const titulos = titRes.data || [];
+      const titulos = [...(titRes.data || []), ...(titLegado.data || [])];
       const itens: any[] = [
         {
           id: 'nota',
