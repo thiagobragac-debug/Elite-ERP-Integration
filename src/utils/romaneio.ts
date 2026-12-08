@@ -193,3 +193,62 @@ export function quebraPesoPct(pesoEmbarqueKg: number, pesoChegadaKg: number): nu
   }
   return ((pesoEmbarqueKg - pesoChegadaKg) / pesoEmbarqueKg) * 100;
 }
+
+// ── Preço por categoria ──────────────────────────────────────────────────────
+
+export const CATEGORIA_SEM_INFORMACAO = 'Sem categoria';
+
+export const categoriaDoAnimal = (categoria?: string | null): string =>
+  (categoria ?? '').trim() || CATEGORIA_SEM_INFORMACAO;
+
+export interface LinhaPrecoCategoria {
+  categoria: string;
+  qtd: number;
+  arrobas: number;
+  preco: number;
+  valor: number;
+}
+
+/**
+ * Valor da carga quando cada categoria tem o seu preço por @ (boi, vaca e novilha não valem o mesmo).
+ * `precos` é indexado pelo nome da categoria. `completo` só é verdadeiro quando TODA categoria
+ * presente tem preço maior que zero. `precoMedio` é o preço ponderado pelas arrobas: é o que vai
+ * no campo único de preço do romaneio, de modo que arrobas × preço médio = valor total.
+ */
+export function valorPorCategoria(
+  animais: { categoria?: string | null; arrobas: number }[],
+  precos: Record<string, string | number | undefined>
+) {
+  const grupos = new Map<string, { qtd: number; arrobas: number }>();
+  for (const a of animais) {
+    const k = categoriaDoAnimal(a.categoria);
+    const g = grupos.get(k) ?? { qtd: 0, arrobas: 0 };
+    g.qtd += 1;
+    g.arrobas += num(a.arrobas);
+    grupos.set(k, g);
+  }
+  const linhas: LinhaPrecoCategoria[] = [...grupos.entries()]
+    .map(([categoria, g]) => {
+      const preco = parseFloat(String(precos[categoria] ?? '').replace(',', '.')) || 0;
+      return { categoria, qtd: g.qtd, arrobas: g.arrobas, preco, valor: g.arrobas * preco };
+    })
+    .sort((a, b) => b.qtd - a.qtd || a.categoria.localeCompare(b.categoria, 'pt-BR'));
+  const valor = linhas.reduce((s, l) => s + l.valor, 0);
+  const arrobas = linhas.reduce((s, l) => s + l.arrobas, 0);
+  return {
+    linhas,
+    valor,
+    arrobas,
+    precoMedio: arrobas > 0 ? valor / arrobas : 0,
+    completo: linhas.length > 0 && linhas.every((l) => l.preco > 0),
+  };
+}
+
+/** Texto para as observações do romaneio (o servidor só guarda um preço médio). */
+export const descricaoPrecosCategoria = (linhas: LinhaPrecoCategoria[]): string =>
+  `Preço por categoria: ${linhas
+    .map(
+      (l) =>
+        `${l.categoria} R$ ${l.preco.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/@ (${l.qtd} cab.)`
+    )
+    .join('; ')}.`;
