@@ -11,7 +11,10 @@ import {
   Beef,
   Clock,
   TrendingUp,
+  Wrench,
+  UserX,
 } from 'lucide-react';
+import { descreveProxima, type ItemPlano } from '../../utils/manutencaoFrota';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -137,6 +140,56 @@ export const NotificationCenter: React.FC = () => {
           icon: TrendingUp,
         })
       );
+
+      // Frota: serviços do plano preventivo vencidos e CNH de operadores vencida ou a vencer.
+      // Falha silenciosa (banco sem as migrations da Frota): só deixa de avisar.
+      try {
+        let planoQuery = supabase
+          .from('vw_frota_plano_preventivo')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .eq('ativo', true)
+          .neq('maquina_status', 'inactive')
+          .eq('situacao', 'VENCIDA')
+          .limit(10);
+        planoQuery = applyFarmFilter(planoQuery);
+        const cnhQuery = supabase
+          .from('vw_frota_operadores')
+          .select('id, nome, situacao_cnh, dias_cnh')
+          .eq('tenant_id', activeTenantId)
+          .eq('ativo', true)
+          .in('situacao_cnh', ['VENCIDA', 'VENCE_EM_BREVE'])
+          .order('cnh_validade', { ascending: true })
+          .limit(10);
+        const [planoRes, cnhRes] = await Promise.all([planoQuery, cnhQuery]);
+        ((planoRes.data || []) as ItemPlano[]).forEach((i) =>
+          notes.push({
+            id: `frota-plano-${i.id}`,
+            type: 'alert',
+            title: 'Manutenção preventiva vencida',
+            description: `${i.maquina_nome} · ${i.descricao} — ${descreveProxima(i)}`,
+            time: 'Plano preventivo',
+            read: false,
+            icon: Wrench,
+          })
+        );
+        (cnhRes.data || []).forEach((o: any) =>
+          notes.push({
+            id: `frota-cnh-${o.id}`,
+            type: o.situacao_cnh === 'VENCIDA' ? 'alert' : 'warning',
+            title: o.situacao_cnh === 'VENCIDA' ? 'CNH vencida' : 'CNH vence em breve',
+            description:
+              o.situacao_cnh === 'VENCIDA'
+                ? `${o.nome}: CNH vencida há ${-o.dias_cnh} ${-o.dias_cnh === 1 ? 'dia' : 'dias'}.`
+                : `${o.nome}: CNH vence em ${o.dias_cnh} ${o.dias_cnh === 1 ? 'dia' : 'dias'}.`,
+            time: 'Operadores',
+            read: false,
+            icon: UserX,
+          })
+        );
+      } catch (e) {
+        console.warn('[Notificações] Frota indisponível', e);
+      }
 
       const bills = billsResult.data || [];
       bills.forEach((b) =>
