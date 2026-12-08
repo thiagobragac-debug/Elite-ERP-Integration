@@ -491,16 +491,23 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     // nova traz só o que ainda falta.
     const { data: jaRecebido } = await supabase
       .from('notas_entrada_itens')
-      .select('produto_id, quantidade, notas_entrada!inner(pedido_id)')
+      .select('produto_id, quantidade, quantidade_estoque, embalagem_fator, notas_entrada!inner(pedido_id)')
       .eq('tenant_id', activeTenantId)
       .eq('notas_entrada.pedido_id', pedido.id);
     const recebido: Record<string, number> = {};
     (jaRecebido || []).forEach((r: any) => {
-      recebido[r.produto_id] = (recebido[r.produto_id] || 0) + Number(r.quantidade || 0);
+      // Em unidade-base (kg, un...): a nota pode vir em embalagem diferente da do pedido.
+      const base = Number(r.quantidade_estoque ?? Number(r.quantidade || 0) * Number(r.embalagem_fator || 1));
+      recebido[r.produto_id] = (recebido[r.produto_id] || 0) + base;
     });
     itensPedido = itensPedido
       .map((it: any) => {
-        const falta = Math.max(0, Number(it.quantidade || 0) - (recebido[it.produto_id] || 0));
+        // falta na embalagem do pedido: (pedido em base - recebido em base) / fator
+        const fator = Number(it.embalagem_fator || 1) || 1;
+        const falta = Math.max(
+          0,
+          Math.round((Number(it.quantidade || 0) - (recebido[it.produto_id] || 0) / fator) * 1e4) / 1e4
+        );
         return { ...it, quantidade: falta, total: falta * Number(it.preco_unitario || 0) };
       })
       .filter((it: any) => it.quantidade > 0);
@@ -610,7 +617,21 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           id: loadingToast,
           duration: 3000,
         });
-        await checkOrCreateSupplier(nfe.emit);
+        // Nota emitida pelo próprio comprador em nome do produtor rural: o emitente
+        // é a empresa do tenant e o fornecedor real é o destinatário (CPF/CNPJ do produtor).
+        const onlyDigits = (v?: string) => (v || '').replace(/\D/g, '');
+        const emitDoc = onlyDigits(nfe.emit?.CNPJ || nfe.emit?.CPF);
+        const emitidaPeloComprador =
+          !!emitDoc && (companies || []).some((c) => onlyDigits(c.document) === emitDoc);
+        const destDoc = onlyDigits(nfe.dest?.CNPJ || nfe.dest?.CPF);
+        if (emitidaPeloComprador && destDoc && destDoc !== emitDoc) {
+          toast('Nota emitida pela sua empresa: o destinatário foi usado como fornecedor.', {
+            duration: 5000,
+          });
+          await checkOrCreateSupplier(nfe.dest);
+        } else {
+          await checkOrCreateSupplier(nfe.emit);
+        }
       } catch (err: any) {
         toast.error(`Erro ao ler o XML: ${err.message || 'Arquivo inválido ou não é uma NF-e.'}`, {
           id: loadingToast,

@@ -258,6 +258,15 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // O botão do painel é type=button: o `required` do campo não vale, então valida aqui.
+    if (!String(formData.nome || '').trim()) {
+      toast.error('Informe o nome ou a razão social do fornecedor.');
+      return;
+    }
+    if (formData.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(formData.email).trim())) {
+      toast.error('O e-mail informado é inválido.');
+      return;
+    }
     if (formData.cnpj && !isValidDocument(formData.cnpj)) {
       toast.error('❌ O CPF ou CNPJ informado é inválido. Verifique os números e tente novamente.');
       return;

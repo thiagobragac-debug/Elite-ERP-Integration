@@ -157,6 +157,11 @@ export const ApprovalCenter: React.FC = () => {
       return { rules, pendencies };
     },
     enabled: isReady,
+    // Pendências nascem em outras telas (pedido, conta a pagar...): sempre rebusca ao abrir,
+    // senão um pedido recém-enviado só aparece depois de recarregar a página.
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const { rules } = approvalData;
