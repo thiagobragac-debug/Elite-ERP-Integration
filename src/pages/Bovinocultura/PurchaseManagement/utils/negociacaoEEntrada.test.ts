@@ -104,3 +104,28 @@ describe('frete e comissão: quem recebe', () => {
     expect(gerarContaComissao('abcdef1234', null, { comissao_corretor: 0, data_compra: '2026-10-08' })).toBeNull();
   });
 });
+
+describe('validação: forma de pagamento e preço por cabeça', () => {
+  const base = {
+    fornecedor_id: 'f', data_compra: '2026-01-10', gta_emissao: '', gta_validade: '', data_chegada: '',
+    quantidade_cabecas: '10', peso_total_kg: '', preco_arroba: '2650', valor_total: '26500',
+    valor_desconto: '', integracao_financeira: 'new', forma_pagamento: 'avista', valor_entrada: '',
+    num_parcelas: '1', data_primeiro_vencimento: '', fazenda_destino_id: 'faz-1', placa_veiculo: '',
+  };
+
+  it('preço por cabeça não exige peso de balança', async () => {
+    const { validarCompra } = await import('./purchaseRules');
+    expect(validarCompra({ ...base, forma_negociacao: 'CABECA' })).toBeNull();
+  });
+
+  it('preço por @ continua exigindo o peso', async () => {
+    const { validarCompra } = await import('./purchaseRules');
+    expect(validarCompra({ ...base, forma_negociacao: 'ARROBA' })?.mensagem).toContain('peso total');
+  });
+
+  it('forma de pagamento vazia com fatura nova é recusada (antes gerava compra sem título)', async () => {
+    const { validarCompra } = await import('./purchaseRules');
+    expect(validarCompra({ ...base, forma_negociacao: 'CABECA', forma_pagamento: '' })?.mensagem).toContain('forma de pagamento');
+    expect(validarCompra({ ...base, forma_negociacao: 'CABECA', forma_pagamento: '', integracao_financeira: 'existing' })).toBeNull();
+  });
+});

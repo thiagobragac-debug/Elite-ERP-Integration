@@ -223,6 +223,8 @@ export const validarCompra = (f: {
   fazenda_destino_id: string;
   placa_veiculo: string;
   data_pesagem?: string;
+  /** Forma de negociação: só @ e kg dependem do peso de balança. */
+  forma_negociacao?: string;
 }): ValidacaoCompra | null => {
   if (!f.fornecedor_id) {
     return { etapa: 'negociacao', mensagem: 'Selecione um fornecedor (Etapa 1).' };
@@ -268,7 +270,8 @@ export const validarCompra = (f: {
       mensagem: 'O desconto não pode ser maior que o valor total do lote.',
     };
   }
-  if (num(f.preco_arroba) > 0 && num(f.peso_total_kg) <= 0) {
+  const precoDependeDoPeso = f.forma_negociacao === undefined || f.forma_negociacao === 'ARROBA' || f.forma_negociacao === 'KG';
+  if (precoDependeDoPeso && num(f.preco_arroba) > 0 && num(f.peso_total_kg) <= 0) {
     return {
       etapa: 'financeiro',
       mensagem: 'Para usar o preço por @ informe também o peso total da balança.',
@@ -276,6 +279,10 @@ export const validarCompra = (f: {
   }
 
   if (f.integracao_financeira === 'new') {
+    // Forma vazia gerava a compra SEM nenhuma conta a pagar (e o comprador achava que tinha gerado).
+    if (!['avista', 'prazo', 'entrada_parcelas', 'troca'].includes(f.forma_pagamento)) {
+      return { etapa: 'financeiro', mensagem: 'Escolha a forma de pagamento (Etapa 2).' };
+    }
     if (
       (f.forma_pagamento === 'prazo' || f.forma_pagamento === 'entrada_parcelas') &&
       !f.data_primeiro_vencimento
