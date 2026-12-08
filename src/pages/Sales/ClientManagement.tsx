@@ -98,6 +98,8 @@ export const ClientManagement: React.FC = () => {
   const ehAdmin = isAdminRole(userProfile?.role);
   const [titularLgpd, setTitularLgpd] = useState<{ id: string; nome: string } | null>(null);
   const { activeFarm, isGlobalMode, activeTenantId } = useTenant();
+  // As funções de LGPD agem no tenant do PERFIL; com a visualização trocada isso seria outro tenant que o da tela.
+  const tenantDivergente = !!userProfile?.tenant_id && !!activeTenantId && userProfile.tenant_id !== activeTenantId;
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
@@ -1718,6 +1720,11 @@ export const ClientManagement: React.FC = () => {
 
       <LgpdTitularModal
         titular={titularLgpd}
+        bloqueio={
+          tenantDivergente
+            ? 'Você está visualizando outro tenant. Por segurança, o tratamento de dados pessoais só funciona no tenant do seu próprio perfil. Volte para o seu tenant para continuar.'
+            : null
+        }
         onClose={() => setTitularLgpd(null)}
         onAnonimizado={() => {
           queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });

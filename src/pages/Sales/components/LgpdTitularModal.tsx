@@ -31,7 +31,9 @@ export const LgpdTitularModal: React.FC<{
   titular: Titular | null;
   onClose: () => void;
   onAnonimizado?: () => void;
-}> = ({ titular, onClose, onAnonimizado }) => {
+  /** Quando preenchido, o painel só mostra o aviso e não chama o servidor (ex.: tenant visualizado ≠ tenant do perfil). */
+  bloqueio?: string | null;
+}> = ({ titular, onClose, onAnonimizado, bloqueio }) => {
   const { confirm } = useConfirm();
   const [registros, setRegistros] = useState<Registro[]>([]);
   const [finalidade, setFinalidade] = useState('');
@@ -41,7 +43,9 @@ export const LgpdTitularModal: React.FC<{
   const [ocupado, setOcupado] = useState(false);
 
   const carregar = useCallback(async (id: string) => {
-    const { data, error } = await (supabase as any).rpc('lgpd_exportar_parceiro', { p_parceiro_id: id });
+    const { data, error } = await (supabase as any).rpc('lgpd_exportar_parceiro', {
+      p_parceiro_id: id,
+    });
     if (error) {
       toast.error(error.message || 'Não foi possível carregar os dados do titular.');
       return;
@@ -50,11 +54,11 @@ export const LgpdTitularModal: React.FC<{
   }, []);
 
   useEffect(() => {
-    if (titular) {
+    if (titular && !bloqueio) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- carrega os registros ao abrir o painel
       void carregar(titular.id);
     }
-  }, [titular, carregar]);
+  }, [titular, bloqueio, carregar]);
 
   if (!titular) {
     return null;
@@ -86,7 +90,9 @@ export const LgpdTitularModal: React.FC<{
 
   const exportar = async () => {
     setOcupado(true);
-    const { data, error } = await (supabase as any).rpc('lgpd_exportar_parceiro', { p_parceiro_id: titular.id });
+    const { data, error } = await (supabase as any).rpc('lgpd_exportar_parceiro', {
+      p_parceiro_id: titular.id,
+    });
     setOcupado(false);
     if (error) {
       toast.error(error.message || 'Não foi possível exportar.');
@@ -140,60 +146,118 @@ export const LgpdTitularModal: React.FC<{
       size="620px"
     >
       <div style={{ gridColumn: 'span 4', display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <section>
-          <h4 style={{ margin: '0 0 8px' }}>Base legal e consentimento</h4>
-          {registros.length === 0 ? (
-            <p style={{ fontSize: 13, color: 'hsl(var(--muted-foreground))' }}>Nenhum registro ainda.</p>
-          ) : (
-            <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
-              {registros.map((r) => (
-                <div key={`${r.registrado_em}-${r.finalidade}`}>
-                  <strong>{r.finalidade}</strong> · {BASES.find((b) => b.value === r.base_legal)?.label ?? r.base_legal} ·{' '}
-                  {r.concedido ? 'concedido' : 'não concedido / revogado'}
-                  {r.observacao ? ` · ${r.observacao}` : ''}
+        {bloqueio ? (
+          <p role="alert" style={{ fontSize: 14 }}>
+            {bloqueio}
+          </p>
+        ) : null}
+        {!bloqueio && (
+          <>
+            <section>
+              <h4 style={{ margin: '0 0 8px' }}>Base legal e consentimento</h4>
+              {registros.length === 0 ? (
+                <p style={{ fontSize: 13, color: 'hsl(var(--muted-foreground))' }}>
+                  Nenhum registro ainda.
+                </p>
+              ) : (
+                <div style={{ display: 'grid', gap: 6, fontSize: 13 }}>
+                  {registros.map((r) => (
+                    <div key={`${r.registrado_em}-${r.finalidade}`}>
+                      <strong>{r.finalidade}</strong> ·{' '}
+                      {BASES.find((b) => b.value === r.base_legal)?.label ?? r.base_legal} ·{' '}
+                      {r.concedido ? 'concedido' : 'não concedido / revogado'}
+                      {r.observacao ? ` · ${r.observacao}` : ''}
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-          <div className="tauze-input-grid grid-col-2" style={{ marginTop: 12 }}>
-            <div className="tauze-field-group">
-              <label className="tauze-label" htmlFor="lgpd-fin">Finalidade</label>
-              <input id="lgpd-fin" className="tauze-input" value={finalidade} onChange={(e) => setFinalidade(e.target.value)} />
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label" htmlFor="lgpd-base">Base legal</label>
-              <select id="lgpd-base" className="tauze-input" value={base} onChange={(e) => setBase(e.target.value)}>
-                {BASES.map((b) => (
-                  <option key={b.value} value={b.value}>{b.label}</option>
-                ))}
-              </select>
-            </div>
-            <div className="tauze-field-group">
-              <label className="tauze-label" htmlFor="lgpd-obs">Observação (opcional)</label>
-              <input id="lgpd-obs" className="tauze-input" value={obs} onChange={(e) => setObs(e.target.value)} />
-            </div>
-            <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
-              <label className="tauze-label" htmlFor="lgpd-conc">
-                <input id="lgpd-conc" type="checkbox" checked={concedido} onChange={(e) => setConcedido(e.target.checked)} /> Concedido
-              </label>
-            </div>
-          </div>
-          <button type="button" className="primary-btn" disabled={ocupado} onClick={registrar} style={{ marginTop: 10 }}>
-            Registrar
-          </button>
-        </section>
+              )}
+              <div className="tauze-input-grid grid-col-2" style={{ marginTop: 12 }}>
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="lgpd-fin">
+                    Finalidade
+                  </label>
+                  <input
+                    id="lgpd-fin"
+                    className="tauze-input"
+                    value={finalidade}
+                    onChange={(e) => setFinalidade(e.target.value)}
+                  />
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="lgpd-base">
+                    Base legal
+                  </label>
+                  <select
+                    id="lgpd-base"
+                    className="tauze-input"
+                    value={base}
+                    onChange={(e) => setBase(e.target.value)}
+                  >
+                    {BASES.map((b) => (
+                      <option key={b.value} value={b.value}>
+                        {b.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="lgpd-obs">
+                    Observação (opcional)
+                  </label>
+                  <input
+                    id="lgpd-obs"
+                    className="tauze-input"
+                    value={obs}
+                    onChange={(e) => setObs(e.target.value)}
+                  />
+                </div>
+                <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
+                  <label className="tauze-label" htmlFor="lgpd-conc">
+                    <input
+                      id="lgpd-conc"
+                      type="checkbox"
+                      checked={concedido}
+                      onChange={(e) => setConcedido(e.target.checked)}
+                    />{' '}
+                    Concedido
+                  </label>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="primary-btn"
+                disabled={ocupado}
+                onClick={registrar}
+                style={{ marginTop: 10 }}
+              >
+                Registrar
+              </button>
+            </section>
 
-        <section style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-          <button type="button" className="glass-btn secondary" disabled={ocupado} onClick={exportar}>
-            <Download size={16} /> Exportar dados do titular (JSON)
-          </button>
-          <button type="button" className="glass-btn secondary" disabled={ocupado} onClick={anonimizar}>
-            <UserX size={16} /> Anonimizar cadastro
-          </button>
-        </section>
-        <p style={{ fontSize: 12, color: 'hsl(var(--muted-foreground))' }}>
-          A anonimização é recusada se houver conta a pagar ou a receber em aberto com este titular.
-        </p>
+            <section style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                disabled={ocupado}
+                onClick={exportar}
+              >
+                <Download size={16} /> Exportar dados do titular (JSON)
+              </button>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                disabled={ocupado}
+                onClick={anonimizar}
+              >
+                <UserX size={16} /> Anonimizar cadastro
+              </button>
+            </section>
+            <p style={{ fontSize: 12, color: 'hsl(var(--muted-foreground))' }}>
+              A anonimização é recusada se houver conta a pagar ou a receber em aberto com este
+              titular.
+            </p>
+          </>
+        )}
       </div>
     </SidePanel>
   );
