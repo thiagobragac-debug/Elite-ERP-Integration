@@ -17,6 +17,7 @@ import {
   CheckCircle,
   Clock,
   ShoppingCart,
+  Eye,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -24,6 +25,7 @@ import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../../components/Feedback/Skeleton';
 import { PurchaseForm } from './components/PurchaseForm';
 import { ChegadaModal, type DadosChegadaCompra } from './components/ChegadaModal';
+import { CompraDetalheModal } from './components/CompraDetalheModal';
 import { PurchaseFilterModal } from './components/PurchaseFilterModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
 import toast from 'react-hot-toast';
@@ -53,6 +55,7 @@ export const PurchaseManagement: React.FC = () => {
   const queryClient = useQueryClient();
   const { confirm } = useConfirm();
   const [chegadaItem, setChegadaItem] = useState<any>(null);
+  const [detalheItem, setDetalheItem] = useState<any>(null);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -816,6 +819,13 @@ export const PurchaseManagement: React.FC = () => {
             const bloqueado = busyId === item.id;
             return (
               <div className="modern-actions">
+                <button
+                  className="action-dot info"
+                  onClick={() => setDetalheItem(item)}
+                  title="Ver detalhes / imprimir"
+                >
+                  <Eye size={18} />
+                </button>
                 {podeEditar && st === 'PENDENTE' && (
                   <button
                     className="action-dot info"
@@ -885,6 +895,11 @@ export const PurchaseManagement: React.FC = () => {
         loading={!!busyId && busyId === chegadaItem?.id}
         onClose={() => setChegadaItem(null)}
         onConfirm={confirmarChegada}
+      />
+      <CompraDetalheModal
+        isOpen={!!detalheItem}
+        compra={detalheItem}
+        onClose={() => setDetalheItem(null)}
       />
       <PurchaseForm
         isOpen={isModalOpen}
