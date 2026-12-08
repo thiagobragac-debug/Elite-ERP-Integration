@@ -22,6 +22,7 @@ import {
   ChevronRight,
   History,
   FileText,
+  CalendarCheck,
 } from 'lucide-react';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -36,6 +37,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { HealthProtocolsModal } from './components/HealthProtocolsModal';
+import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
@@ -112,6 +114,7 @@ export const HealthManagement: React.FC = () => {
     dateEnd: '',
   });
   const [isProtocolsModalOpen, setIsProtocolsModalOpen] = useState(false);
+  const [isCalendarioOpen, setIsCalendarioOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 12;
 
@@ -851,6 +854,10 @@ export const HealthManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          <button className="glass-btn secondary" onClick={() => setIsCalendarioOpen(true)}>
+            <CalendarCheck size={18} />
+            CALENDÁRIO
+          </button>
           {can('bovinocultura', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
               <ShieldCheck size={18} />
@@ -1029,6 +1036,8 @@ export const HealthManagement: React.FC = () => {
         items={historyItems}
         loading={false}
       />
+
+      <CalendarioSanitarioModal isOpen={isCalendarioOpen} onClose={() => setIsCalendarioOpen(false)} />
 
       <HealthProtocolsModal
         isOpen={isProtocolsModalOpen}
