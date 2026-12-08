@@ -346,7 +346,7 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
       supabase.from('tenants').select('plano').eq('id', tenantId).maybeSingle(),
       supabase
         .from('audit_logs')
-        .select('id, action, entity, description, created_at', { count: 'exact' })
+        .select('id, action, entity, description, created_at, user_email', { count: 'exact' })
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
         .limit(20),

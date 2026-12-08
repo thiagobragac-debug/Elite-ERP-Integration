@@ -63,7 +63,12 @@ export const AdminIntelligenceHub: React.FC = () => {
   ];
 
   if (auditLogs && auditLogs.length > 0) {
+    const limite24h = Date.now() - 24 * 60 * 60 * 1000;
     auditLogs.forEach((log: any) => {
+      // O título diz "últimas 24 horas": eventos mais antigos não entram no gráfico.
+      if (new Date(log.created_at).getTime() < limite24h) {
+        return;
+      }
       const h = new Date(log.created_at).getHours();
       let bucket: number;
       if (h >= 0 && h < 4) {
@@ -127,7 +132,11 @@ export const AdminIntelligenceHub: React.FC = () => {
 
   const criticalEventsList =
     auditLogs && auditLogs.length > 0
-      ? auditLogs.slice(0, 4).map((l: any) => {
+      ? auditLogs
+          // Só eventos de alta severidade (antes: os 4 últimos de qualquer tipo, rotulados "críticos").
+          .filter((l: any) => ['DELETE', 'SECURITY_ALERT', 'BAIXA'].includes(l.action))
+          .slice(0, 4)
+          .map((l: any) => {
           const isDelete = l.action === 'DELETE';
           const isSecurity = l.action === 'SECURITY_ALERT';
           const level = isSecurity ? 'high' : isDelete ? 'medium' : 'low';
@@ -138,7 +147,7 @@ export const AdminIntelligenceHub: React.FC = () => {
 
           return {
             event: l.description || `${l.action} em ${l.entity}`,
-            user: 'Sistema',
+            user: l.user_email || 'Sistema',
             time,
             level,
           };
@@ -186,7 +195,7 @@ export const AdminIntelligenceHub: React.FC = () => {
               <Monitor size={20} className="text-brand" />
               <div>
                 <h3>Engajamento & Acessos</h3>
-                <p>Distribuição de sessões ativas nas últimas 24 horas</p>
+                <p>Atividade registrada nas últimas 24 horas, por faixa de horário</p>
               </div>
             </div>
             <div className="header-action">
