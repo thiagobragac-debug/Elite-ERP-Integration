@@ -86,7 +86,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 
 // Ciclo do pedido: aguardando alçada → liberado → recebido (nota lançada) · ou cancelado.
-const STATUS_ABERTOS = ['pending_approval', 'ordered'];
+const STATUS_ABERTOS = ['pending_approval', 'ordered', 'partial'];
 const STATUS_ENCERRADOS = ['received', 'cancelled'];
 
 export const PurchaseOrder: React.FC = () => {
@@ -319,6 +319,10 @@ export const PurchaseOrder: React.FC = () => {
   };
 
   const handleOpenEdit = (order: any) => {
+    if (order.status === 'partial') {
+      toast.error('Pedido com nota já lançada (recebimento parcial): não pode mais ser editado.');
+      return;
+    }
     if (STATUS_ENCERRADOS.includes(order.status)) {
       toast.error(
         order.status === 'received'
@@ -506,7 +510,7 @@ export const PurchaseOrder: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     const alvo = orders.find((o: any) => o.id === id);
-    if (alvo?.status === 'received') {
+    if (alvo?.status === 'received' || alvo?.status === 'partial') {
       toast.error('Pedido já recebido: exclua a nota fiscal vinculada antes de excluir o pedido.');
       return;
     }
@@ -611,7 +615,12 @@ export const PurchaseOrder: React.FC = () => {
       date: order.previsao_entrega || order.created_at,
       title: 'Previsão de entrega',
       subtitle: order.previsao_entrega ? formatDateBR(order.previsao_entrega) : 'Não informada',
-      value: order.status === 'received' ? 'RECEBIDO' : 'AGUARDANDO',
+      value:
+        order.status === 'received'
+          ? 'RECEBIDO'
+          : order.status === 'partial'
+            ? 'RECEBIDO PARCIAL'
+            : 'AGUARDANDO',
       status: order.status === 'received' ? 'success' : 'info',
     });
 
@@ -730,6 +739,13 @@ export const PurchaseOrder: React.FC = () => {
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
               >
                 AGUARDANDO APROVAÇÃO
+              </span>
+            ) : item.status === 'partial' ? (
+              <span
+                className="status-pill info"
+                style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
+              >
+                RECEBIDO PARCIAL
               </span>
             ) : item.status === 'cancelled' ? (
               <span

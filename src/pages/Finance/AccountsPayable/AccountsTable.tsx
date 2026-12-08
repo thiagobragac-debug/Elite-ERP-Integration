@@ -98,6 +98,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
             }}
           >
             DOC: {item.id?.slice(0, 8).toUpperCase() || 'N/A'}
+            {item.centro_custo ? ` · ${item.centro_custo}` : ''}
           </span>
         </div>
       ),

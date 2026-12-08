@@ -48,6 +48,9 @@ export interface NFeParsed {
   vFrete?: number;
   vOutro?: number;
 
+  // Cobrança: parcelas e vencimentos que o emitente informou (<cobr><dup>)
+  duplicatas?: { nDup: string; dVenc: string; vDup: number }[];
+
   // Itens
   itens: NFeItem[];
 
@@ -365,6 +368,15 @@ function parseNfeDoc(doc: Document): NFeParsed {
 
   const infAdic = getTagTextSafe(doc, 'infCpl') || getTagTextSafe(doc, 'infAdFisco') || undefined;
 
+  // Duplicatas (parcelas) — só valem as que têm vencimento e valor.
+  const duplicatas = getElementsByTagSafe(doc, 'dup')
+    .map((d) => ({
+      nDup: getTagTextSafe(d, 'nDup'),
+      dVenc: getTagTextSafe(d, 'dVenc'),
+      vDup: getTagFloatSafe(d, 'vDup'),
+    }))
+    .filter((d) => d.dVenc && d.vDup > 0);
+
   return {
     chNFe,
     nNF,
@@ -378,6 +390,7 @@ function parseNfeDoc(doc: Document): NFeParsed {
     vDesc: vDesc || undefined,
     vFrete: vFrete || undefined,
     vOutro: vOutro || undefined,
+    duplicatas: duplicatas.length > 0 ? duplicatas : undefined,
     itens,
     infAdic,
     warnings: warnings.length > 0 ? warnings : undefined,

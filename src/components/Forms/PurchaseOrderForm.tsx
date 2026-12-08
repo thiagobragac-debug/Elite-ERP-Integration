@@ -113,7 +113,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     setCotacoes((mapas || []).filter((m: any) => !jaGerados.has(m.id)));
   };
 
-  const aplicarCotacao = (id: string, lista: any[] = cotacoes) => {
+  const aplicarCotacao = async (id: string, lista: any[] = cotacoes) => {
     const mapa = lista.find((m) => m.id === id);
     if (!mapa) {
       return;
@@ -136,13 +136,24 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       freight_value: vencedor.frete > 0 ? String(vencedor.frete) : '',
       delivery_date: prev.delivery_date || entrega,
     }));
+    // Cotação feita por embalagem (ex.: "Saco 25 kg"): o item do pedido mantém a embalagem e o
+    // fator, para o estoque entrar na unidade base na hora do recebimento.
+    const { data: embs } = await supabase
+      .from('produto_embalagens')
+      .select('id, descricao, fator')
+      .eq('tenant_id', activeTenantId)
+      .eq('produto_id', mapa.produto_id);
+    const emb = (embs || []).find((e: any) => String(e.descricao) === String(mapa.unidade));
     setItems([
       {
         id: Math.random().toString(36).slice(2, 11),
+        embalagem_id: emb?.id,
+        embalagem_fator: emb ? Number(emb.fator) : undefined,
+        embalagem_nome: emb?.descricao,
         produto_id: mapa.produto_id,
         nome: mapa.produtos?.nome || '',
         quantidade,
-        unidade: mapa.produtos?.unidade_medida || 'UN',
+        unidade: emb ? mapa.produtos?.unidade_medida || 'UN' : mapa.unidade || mapa.produtos?.unidade_medida || 'UN',
         preco_unitario: vencedor.preco,
         despesa_adicional: 0,
         desconto: 0,

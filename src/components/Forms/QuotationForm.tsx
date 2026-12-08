@@ -63,6 +63,8 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
   const [products, setProducts] = useState<any[]>([]);
   const [suppliersList, setSuppliersList] = useState<any[]>([]);
   const [requests, setRequests] = useState<any[]>([]);
+  // Embalagens do produto escolhido (saco, caixa...): a cotação pode ser por embalagem.
+  const [embalagens, setEmbalagens] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -138,6 +140,34 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
       queueMicrotask(fetchData);
     }
   }, [isOpen, activeFarm]);
+
+  // Ao escolher o produto, a unidade passa a ser a do cadastro (e as embalagens viram opções).
+  useEffect(() => {
+    if (!formData.item_id || !activeFarm) {
+      queueMicrotask(() => setEmbalagens([]));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('produto_embalagens')
+      .select('id, descricao, fator')
+      .eq('tenant_id', activeFarm.tenantId)
+      .eq('produto_id', formData.item_id)
+      .then(({ data }) => ativo && setEmbalagens(data || []));
+    return () => {
+      ativo = false;
+    };
+  }, [formData.item_id, activeFarm]);
+
+  const produtoEscolhido = products.find((pr) => String(pr.id) === String(formData.item_id));
+  const unidadeBase = produtoEscolhido?.unidade_medida || 'UN';
+  const opcoesUnidade = [
+    { value: unidadeBase, label: `${unidadeBase} (unidade do cadastro)` },
+    ...embalagens.map((e) => ({
+      value: String(e.descricao),
+      label: `${e.descricao} (${Number(e.fator)} ${unidadeBase})`,
+    })),
+  ];
 
   const addSupplier = () => {
     setFormData({
@@ -313,7 +343,10 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
             </label>
             <SearchableSelect
               value={formData.item_id}
-              onChange={(val: any) => setFormData({ ...formData, item_id: val })}
+              onChange={(val: any) => {
+                const pr = products.find((x) => String(x.id) === String(val));
+                setFormData({ ...formData, item_id: val, unit: pr?.unidade_medida || formData.unit });
+              }}
               options={[
                 { value: '', label: 'Selecione o produto...' },
                 ...(products || []).map((p) => ({ value: String(p.id), label: String(p.nome) })),
@@ -339,13 +372,7 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                 <SearchableSelect
                   value={formData.unit}
                   onChange={(val: any) => setFormData({ ...formData, unit: val })}
-                  options={[
-                    { value: 'Unidades', label: 'Unidades' },
-                    { value: 'Toneladas', label: 'Toneladas' },
-                    { value: 'Sacos', label: 'Sacos' },
-                    { value: 'Litros', label: 'Litros' },
-                    { value: 'Frascos', label: 'Frascos' },
-                  ]}
+                  options={opcoesUnidade}
                 />
               </div>
             </div>

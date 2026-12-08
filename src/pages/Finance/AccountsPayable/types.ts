@@ -13,6 +13,8 @@ export interface Account {
   fornecedor_id?: string | null;
   parceiro?: string;
   metodo_pagamento?: string;
+  /** destino do gasto (bovinocultura, lavoura, frota...), herdado da nota de compra */
+  centro_custo?: string | null;
   status: 'PENDENTE' | 'PAGO' | 'ATRASADO';
   parceiros?: {
     nome: string;

@@ -424,8 +424,10 @@ export const EntryInvoice: React.FC = () => {
             valor_total: payload.valor_total,
             valor_liquido: payload.valor_liquido,
             pedido_id: data.purchase_order_id || null,
+            centro_custo: data.cost_center || null,
             frete: data.frete || 0,
             outras_despesas: data.outras_despesas || 0,
+            desconto: data.desconto || 0,
             chave_xml: payload.chave_xml,
             observacoes: payload.observacoes,
             iss_retido: payload.iss_retido,
@@ -441,13 +443,19 @@ export const EntryInvoice: React.FC = () => {
         if (error) {
           throw error;
         }
-        return resultado as { divergencia?: number } | null;
+        return resultado as { divergencia?: number; pedido_status?: string } | null;
       }
     },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_invoices'] });
       setIsModalOpen(false);
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
+      if (res?.pedido_status === 'partial') {
+        toast('Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.', {
+          icon: 'ℹ️',
+          duration: 7000,
+        });
+      }
       const divergencia = Number(res?.divergencia ?? 0);
       if (Math.abs(divergencia) > 0.05) {
         toast(

@@ -31,7 +31,6 @@ import { InsumoEntryTable, type InsumoItem } from './InsumoEntryTable';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
-import { LoteRecebimentoModal } from '../Modals/LoteRecebimentoModal';
 import { readNFeFile, nfeDateToInputDate, parseNFeXML } from '../../utils/parseNFeXML';
 import { fetchCNPJData } from '../../utils/cnpj';
 import { DateInput } from '../../components/Form/DateInput';
@@ -80,6 +79,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       // Frete e outras despesas da nota: rateados no custo dos itens (proporcional ao valor).
       freight: '',
       other_expenses: '',
+      cost_center: '',
+      discount: '',
       payment_condition: initialData?.payment_condition || 'vista',
       payment_method: initialData?.payment_method || 'Boleto',
       installments: initialData?.installments || 1,
@@ -98,8 +99,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
+  // Parcelas e vencimentos que o emitente informou no XML (<cobr><dup>).
+  const [duplicatasXml, setDuplicatasXml] = useState<{ dVenc: string; vDup: number }[]>([]);
   const [showFinancialConfirm, setShowFinancialConfirm] = useState(false);
-  const [showLoteModal, setShowLoteModal] = useState(false);
   const [loteModalDismissed, setLoteModalDismissed] = useState(false);
   const [pendingMatches, setPendingMatches] = useState(0);
   const [supplierConfirmData, setSupplierConfirmData] = useState<{
@@ -135,8 +137,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       queueMicrotask(() => {
         setItems([]);
         setInstallmentsList([]);
+        setDuplicatasXml([]);
         setShowFinancialConfirm(false);
-        setShowLoteModal(false);
         setLoteModalDismissed(false);
         setPendingMatches(0);
         setSupplierConfirmData(null);
@@ -209,7 +211,18 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
   // Handle installment generation
   useEffect(() => {
-    if (formData.payment_condition === 'prazo' && formData.total_value) {
+    if (
+      formData.payment_condition === 'prazo' &&
+      duplicatasXml.length > 0 &&
+      Number(formData.installments) === duplicatasXml.length
+    ) {
+      // Mesmo número de parcelas do XML: usa os vencimentos e valores do emitente.
+      queueMicrotask(() =>
+        setInstallmentsList(
+          duplicatasXml.map((d, i) => ({ id: i + 1, dueDate: d.dVenc, value: d.vDup }))
+        )
+      );
+    } else if (formData.payment_condition === 'prazo' && formData.total_value) {
       queueMicrotask(() => generateInstallments());
     } else {
       queueMicrotask(() => setInstallmentsList([]));
@@ -217,6 +230,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   }, [
     formData.payment_condition,
     formData.installments,
+    duplicatasXml,
     formData.total_value,
     formData.iss_retido,
     formData.irrf_retido,
@@ -405,10 +419,17 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       const total =
         items.reduce((acc, item) => acc + (Number(item.total) || 0), 0) +
         (parseFloat(formData.freight) || 0) +
-        (parseFloat(formData.other_expenses) || 0);
+        (parseFloat(formData.other_expenses) || 0) -
+        (parseFloat(formData.discount) || 0);
       setFormData((prev) => ({ ...prev, total_value: total.toFixed(2) }));
     }
-  }, [items, formData.is_xml_imported, formData.freight, formData.other_expenses]);
+  }, [
+    items,
+    formData.is_xml_imported,
+    formData.freight,
+    formData.other_expenses,
+    formData.discount,
+  ]);
 
   // O pedido de compra não gera financeiro (ele só formaliza a compra): o contas a pagar nasce
   // sempre da nota. Antes uma tabela falsa (OC-001/OC-002) decidia isso.
@@ -424,13 +445,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       .from('pedidos_compra')
       .select('id, numero_pedido, fornecedor_id, valor_total, itens, frete_valor, parceiros(nome)')
       .eq('tenant_id', activeTenantId)
-      .eq('status', 'ordered')
+      .in('status', ['ordered', 'partial'])
       .order('created_at', { ascending: false })
       .limit(200)
       .then(({ data }) => setPedidosAbertos(data || []));
   }, [isOpen, activeTenantId, initialData]);
 
-  const vincularPedido = (id: string) => {
+  const vincularPedido = async (id: string) => {
     const pedido = pedidosAbertos.find((pd) => String(pd.id) === String(id));
     if (!pedido) {
       setFormData((prev) => ({ ...prev, purchase_order_id: '' }));
@@ -442,7 +463,24 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       supplier_id: pedido.fornecedor_id || prev.supplier_id,
       freight: pedido.frete_valor ? String(pedido.frete_valor) : prev.freight,
     }));
-    const itensPedido: any[] = Array.isArray(pedido.itens) ? pedido.itens : [];
+    let itensPedido: any[] = Array.isArray(pedido.itens) ? pedido.itens : [];
+    // Recebimento parcial: o que já chegou em notas anteriores deste pedido sai da lista, e a nota
+    // nova traz só o que ainda falta.
+    const { data: jaRecebido } = await supabase
+      .from('notas_entrada_itens')
+      .select('produto_id, quantidade, notas_entrada!inner(pedido_id)')
+      .eq('tenant_id', activeTenantId)
+      .eq('notas_entrada.pedido_id', pedido.id);
+    const recebido: Record<string, number> = {};
+    (jaRecebido || []).forEach((r: any) => {
+      recebido[r.produto_id] = (recebido[r.produto_id] || 0) + Number(r.quantidade || 0);
+    });
+    itensPedido = itensPedido
+      .map((it: any) => {
+        const falta = Math.max(0, Number(it.quantidade || 0) - (recebido[it.produto_id] || 0));
+        return { ...it, quantidade: falta, total: falta * Number(it.preco_unitario || 0) };
+      })
+      .filter((it: any) => it.quantidade > 0);
     if (itensPedido.length > 0) {
       // Itens do pedido viram itens da nota: o recebimento é conferir e informar depósito/lote.
       setItems(
@@ -466,7 +504,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         }))
       );
     }
-    toast.success(`Pedido #${pedido.numero_pedido} vinculado. Confira as quantidades e informe o depósito.`);
+    toast.success(
+      `Pedido #${pedido.numero_pedido} vinculado. Confira as quantidades (só o que falta receber) e informe o depósito.`
+    );
   };
 
   // ----------------------------------------------------------------
@@ -511,7 +551,17 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           issue_date: nfeDateToInputDate(nfe.dhEmi),
           total_value: nfe.vNF.toString(),
           description: nfe.infAdic || prev.description,
+          freight: nfe.vFrete ? String(nfe.vFrete) : '',
+          other_expenses: nfe.vOutro ? String(nfe.vOutro) : '',
+          discount: nfe.vDesc ? String(nfe.vDesc) : '',
+          // Cobrança do XML: já vem a prazo, com o número de parcelas do emitente.
+          ...(nfe.duplicatas && nfe.duplicatas.length > 0
+            ? { payment_condition: 'prazo', installments: nfe.duplicatas.length }
+            : {}),
         }));
+        setDuplicatasXml(
+          (nfe.duplicatas || []).map((d) => ({ dVenc: d.dVenc, vDup: d.vDup }))
+        );
 
         // Converte os itens reais da NF-e para o formato do InsumoItem
         const xmlItems: InsumoItem[] = nfe.itens.map((item) => ({
@@ -551,97 +601,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     input.click();
   };
 
-  // ----------------------------------------------------------------
-  // BUSCA SEFAZ (requer backend com certificado digital A1/A3)
-  // Esta função hoje exibe orientação; quando o backend estiver pronto,
-  // chamará uma Edge Function Supabase que consulta a SEFAZ.
-  // ----------------------------------------------------------------
-  const handleSimulateXMLImport = async () => {
-    const chave = formData.xml_key.replace(/\D/g, '');
-    if (chave.length !== 44 && chave.length !== 50) {
-      toast.error('A chave de acesso deve ter 44 dígitos (NF-e) ou 50 dígitos (NFS-e Nacional).');
-      return;
-    }
-
-    if (!formData.company_id) {
-      showValidationAlert(
-        'Selecione uma Empresa Favorecida / Destinatário antes de buscar na SEFAZ.'
-      );
-      return;
-    }
-
-    const loadingToast = toast.loading('Consultando portal da SEFAZ com certificado digital...', {
-      style: {
-        background: 'hsl(var(--bg-card))',
-        color: 'hsl(var(--text-main))',
-        border: '1px solid hsl(var(--border))',
-      },
-    });
-
-    try {
-      const { data, error } = await supabase.functions.invoke('fetch-sefaz-nfe', {
-        body: {
-          chave_acesso: chave,
-          tenant_id: activeTenantId,
-          company_id: formData.company_id,
-        },
-      });
-
-      if (error || !data?.success) {
-        throw new Error(data?.error || error?.message || 'Falha ao buscar Nota na SEFAZ.');
-      }
-
-      toast.success(data.message || 'Nota encontrada e importada com sucesso!', {
-        id: loadingToast,
-      });
-
-      // Recebemos o XML mockado em Base64, parseamos e atualizamos o form!
-      if (data.xmlBase64) {
-        const xmlString = atob(data.xmlBase64);
-        const nfe = parseNFeXML(xmlString);
-
-        if (nfe.warnings?.length) {
-          nfe.warnings.forEach((w) => toast(w, { icon: 'âš ï¸' }));
-        }
-
-        setFormData((prev) => ({
-          ...prev,
-          is_xml_imported: true,
-          xml_key: chave || nfe.chNFe || '',
-          invoice_number: nfe.nNF,
-          series: nfe.serie,
-          modelo_fiscal: nfe.modelo || '55',
-          nature_of_operation: nfe.natOp || prev.nature_of_operation,
-          issue_date: nfeDateToInputDate(nfe.dhEmi),
-          total_value: nfe.vNF.toString(),
-          description: nfe.infAdic || prev.description,
-        }));
-
-        const xmlItems: InsumoItem[] = nfe.itens.map((item) => ({
-          id: `xml-${item.nItem}-${Date.now()}`,
-          produto_id: '',
-          nome: item.xProd,
-          quantidade: item.qCom,
-          unidade: item.uCom,
-          preco_unitario: item.vUnCom,
-          despesa_adicional: 0,
-          desconto: 0,
-          deposito_id: '',
-          total: item.vProd,
-          xml_product_code: item.cProd,
-          xml_product_name: item.xProd,
-          xml_ncm: item.NCM,
-          match_status: 'unmatched' as const,
-        }));
-
-        setItems(xmlItems);
-        await checkOrCreateSupplier(nfe.emit);
-      }
-    } catch (err: any) {
-      console.error(err);
-      toast.error(`Erro SEFAZ: ${err.message}`, { id: loadingToast, duration: 8000 });
-    }
-  };
+  // A consulta direta à SEFAZ exige certificado digital e contrato com um provedor fiscal; até lá
+  // a importação é pelo arquivo XML (duplo clique no campo da chave).
 
   const handleGenerateFinancialChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const isChecking = e.target.checked;
@@ -704,6 +665,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         ...formData,
         frete: parseFloat(formData.freight) || 0,
         outras_despesas: parseFloat(formData.other_expenses) || 0,
+        desconto: parseFloat(formData.discount) || 0,
         itens: items,
         installmentsList,
         iss_retido: isServiceInvoice ? parseFloat(formData.iss_retido) || 0 : 0,
@@ -1082,17 +1044,18 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     color: 'hsl(var(--text-main))',
                   }}
                 >
-                  🐂 Detectamos animais nesta nota!
+                  🐂 Esta nota parece conter animais
                 </p>
                 <p style={{ margin: '2px 0 0', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                  Deseja criar um Lote de Recebimento no Módulo Bovinocultura para rastrear estes
-                  animais individualmente?
+                  Animal precisa de brinco e ficha individual. Registre a compra em Bovinocultura ›
+                  Compras: lá nascem o lote, os animais e o contas a pagar. Aqui a nota só deve
+                  conter insumos e serviços.
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
                 <button
                   type="button"
-                  onClick={() => setShowLoteModal(true)}
+                  onClick={() => window.open('/bovinocultura/compras', '_blank')}
                   style={{
                     padding: '8px 14px',
                     borderRadius: '8px',
@@ -1104,7 +1067,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     cursor: 'pointer',
                   }}
                 >
-                  Criar Lote
+                  Abrir Compras de Animais
                 </button>
                 <button
                   type="button"
@@ -1251,23 +1214,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                         : 'Dê um duplo clique para fazer upload do arquivo XML'
                     }
                   />
-                  {!formData.is_xml_imported && !isEdit && (
-                    <button
-                      type="button"
-                      onClick={handleSimulateXMLImport}
-                      className="primary-btn"
-                      title="Buscar na SEFAZ"
-                      style={{
-                        padding: '0 16px',
-                        height: '36px',
-                        fontSize: '12px',
-                        fontWeight: '800',
-                        flexShrink: 0,
-                      }}
-                    >
-                      Sefaz
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -1437,6 +1383,35 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   onChange={(e) => setFormData({ ...formData, other_expenses: e.target.value })}
                   readOnly={formData.is_xml_imported}
                   title="Seguro, taxas etc. — entram no custo dos itens, proporcional ao valor"
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Desconto da nota (R$)</label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.discount}
+                  onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
+                  readOnly={formData.is_xml_imported}
+                  title="Reduz o custo dos itens, proporcional ao valor de cada um"
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Centro de custo (para onde vai o gasto)</label>
+                <SearchableSelect
+                  value={formData.cost_center}
+                  onChange={(val: any) => setFormData({ ...formData, cost_center: val })}
+                  options={[
+                    { value: '', label: 'Não definido' },
+                    { value: 'bovinocultura', label: 'Bovinocultura (lotes / animais)' },
+                    { value: 'lavoura', label: 'Lavoura (talhões / glebas)' },
+                    { value: 'frota', label: 'Frota (tratores / máquinas)' },
+                    { value: 'infra', label: 'Infraestrutura / manutenção' },
+                    { value: 'administrativo', label: 'Administrativo' },
+                  ]}
                 />
               </div>
             </div>
@@ -2026,25 +2001,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           </div>
         </section>
       </SidePanel>
-      <LoteRecebimentoModal
-        isOpen={showLoteModal}
-        onClose={() => setShowLoteModal(false)}
-        quantidadeCabecas={items.reduce(
-          (acc: number, item: any) => acc + (item.quantidade || 0),
-          0
-        )}
-        valorTotal={parseFloat(formData.total_value) || 0}
-        fornecedor={suppliers.find((s: any) => String(s.id) === String(formData.supplier_id))?.nome}
-        onSuccess={(loteId, tipo) => {
-          setShowLoteModal(false);
-          setLoteModalDismissed(true);
-          toast.success(
-            tipo === 'pendente'
-              ? '✅ Lote pendente criado! Acesse Bovinocultura > Lotes para processar os animais quando chegarem.'
-              : '✅ Lote vinculado com sucesso! Custo por cabeça calculado automaticamente.'
-          );
-        }}
-      />
     </>
   );
 };
