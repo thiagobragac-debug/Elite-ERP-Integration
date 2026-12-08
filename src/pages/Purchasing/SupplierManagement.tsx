@@ -248,7 +248,9 @@ export const SupplierManagement: React.FC = () => {
             .in('parceiro_id', supplierIds);
           (ad || []).forEach((a: any) => {
             adiantMap[a.parceiro_id] =
-              (adiantMap[a.parceiro_id] || 0) + Number(a.valor || 0) - Number(a.valor_utilizado || 0);
+              (adiantMap[a.parceiro_id] || 0) +
+              Number(a.valor || 0) -
+              Number(a.valor_utilizado || 0);
           });
         }
 
@@ -635,44 +637,44 @@ export const SupplierManagement: React.FC = () => {
 
   const botoesStatus = (sup: any, classe: 'action-dot' | 'action-icon-btn', tam: number) =>
     !podeEscrever ? null : (
-    <>
-      {sup.status === 'ATIVO' ? (
-        <>
+      <>
+        {sup.status === 'ATIVO' ? (
+          <>
+            <button
+              className={`${classe} info`}
+              onClick={() => {
+                setMotivoStatus('');
+                setMudancaStatus({ sup, novo: 'INATIVO' });
+              }}
+              title="Inativar (deixa de aparecer nas compras)"
+            >
+              <PauseCircle size={tam} />
+            </button>
+            <button
+              className={`${classe} delete`}
+              onClick={() => {
+                setMotivoStatus('');
+                setMudancaStatus({ sup, novo: 'BLOQUEADO' });
+              }}
+              title="Bloquear (impede contratar)"
+            >
+              <Ban size={tam} />
+            </button>
+          </>
+        ) : (
           <button
             className={`${classe} info`}
             onClick={() => {
               setMotivoStatus('');
-              setMudancaStatus({ sup, novo: 'INATIVO' });
+              setMudancaStatus({ sup, novo: 'ATIVO' });
             }}
-            title="Inativar (deixa de aparecer nas compras)"
+            title="Reativar"
           >
-            <PauseCircle size={tam} />
+            <PlayCircle size={tam} />
           </button>
-          <button
-            className={`${classe} delete`}
-            onClick={() => {
-              setMotivoStatus('');
-              setMudancaStatus({ sup, novo: 'BLOQUEADO' });
-            }}
-            title="Bloquear (impede contratar)"
-          >
-            <Ban size={tam} />
-          </button>
-        </>
-      ) : (
-        <button
-          className={`${classe} info`}
-          onClick={() => {
-            setMotivoStatus('');
-            setMudancaStatus({ sup, novo: 'ATIVO' });
-          }}
-          title="Reativar"
-        >
-          <PlayCircle size={tam} />
-        </button>
-      )}
-    </>
-  );
+        )}
+      </>
+    );
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const filteredData = suppliers.filter((sup) => {
@@ -962,10 +964,10 @@ export const SupplierManagement: React.FC = () => {
             MAPA DE REDE
           </button>
           {podeEscrever && (
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO FORNECEDOR
-          </button>
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO FORNECEDOR
+            </button>
           )}
         </div>
       </header>
@@ -1137,22 +1139,22 @@ export const SupplierManagement: React.FC = () => {
                 </button>
                 {botoesStatus(item, 'action-dot', 18)}
                 {podeEscrever && (
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
                 )}
                 {podeExcluir && (
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
+                  <button
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                    title="Excluir"
+                  >
+                    <Trash2 size={18} />
+                  </button>
                 )}
               </div>
             )}
@@ -1274,22 +1276,22 @@ export const SupplierManagement: React.FC = () => {
                       </button>
                       {botoesStatus(sup, 'action-icon-btn', 14)}
                       {podeEscrever && (
-                      <button
-                        className="action-icon-btn edit"
-                        onClick={() => handleOpenEdit(sup)}
-                        title="Editar"
-                      >
-                        <Edit3 size={14} />
-                      </button>
+                        <button
+                          className="action-icon-btn edit"
+                          onClick={() => handleOpenEdit(sup)}
+                          title="Editar"
+                        >
+                          <Edit3 size={14} />
+                        </button>
                       )}
                       {podeExcluir && (
-                      <button
-                        className="action-icon-btn delete"
-                        onClick={() => handleDelete(sup.id)}
-                        title="Excluir"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                        <button
+                          className="action-icon-btn delete"
+                          onClick={() => handleDelete(sup.id)}
+                          title="Excluir"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       )}
                     </div>
                   </div>
@@ -1381,7 +1383,8 @@ export const SupplierManagement: React.FC = () => {
                       </span>
                       {sup.adiantamento > 0 && (
                         <span style={{ fontSize: '11px', opacity: 0.8 }}>
-                          Adiantamento disponível: R$ {Number(sup.adiantamento).toLocaleString('pt-BR')}
+                          Adiantamento disponível: R${' '}
+                          {Number(sup.adiantamento).toLocaleString('pt-BR')}
                         </span>
                       )}
                     </div>
@@ -1450,10 +1453,10 @@ export const SupplierManagement: React.FC = () => {
               ))
             )}
             {podeEscrever && (
-            <button className="add-supplier-card-premium" onClick={handleOpenCreate}>
-              <Plus size={32} />
-              <span>NOVO FORNECEDOR</span>
-            </button>
+              <button className="add-supplier-card-premium" onClick={handleOpenCreate}>
+                <Plus size={32} />
+                <span>NOVO FORNECEDOR</span>
+              </button>
             )}
           </motion.div>
         )}

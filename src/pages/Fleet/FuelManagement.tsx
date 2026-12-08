@@ -674,7 +674,10 @@ export const FuelManagement: React.FC = () => {
       acc[id].custoTotal += Number(log.valor_total || 0);
       if (log.valor_medidor) {
         acc[id].medidores.push(Number(log.valor_medidor));
-        acc[id].leituras.push({ medidor: Number(log.valor_medidor), litros: Number(log.litros || 0) });
+        acc[id].leituras.push({
+          medidor: Number(log.valor_medidor),
+          litros: Number(log.litros || 0),
+        });
       }
 
       return acc;
