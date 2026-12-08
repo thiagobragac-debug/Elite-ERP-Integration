@@ -227,15 +227,28 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     if (
       formData.payment_condition === 'prazo' &&
       duplicatasXml.length > 0 &&
-      funruralValor === 0 &&
       Number(formData.installments) === duplicatasXml.length
     ) {
-      // Mesmo número de parcelas do XML: usa os vencimentos e valores do emitente.
-      queueMicrotask(() =>
-        setInstallmentsList(
-          duplicatasXml.map((d, i) => ({ id: i + 1, dueDate: d.dVenc, value: d.vDup }))
-        )
+      // Mesmo número de parcelas do XML: usa os vencimentos do emitente. Com Funrural,
+      // a retenção é abatida proporcionalmente (a soma fecha em total − retenção).
+      const somaDup = duplicatasXml.reduce((a, d) => a + d.vDup, 0);
+      const alvo = parseFloat(
+        ((parseFloat(formData.total_value) || somaDup) - funruralValor).toFixed(2)
       );
+      const fator = funruralValor > 0 && somaDup > 0 ? alvo / somaDup : 1;
+      let acumulado = 0;
+      const lista = duplicatasXml.map((d, i) => {
+        const ultimo = i === duplicatasXml.length - 1;
+        const valor =
+          funruralValor > 0
+            ? ultimo
+              ? parseFloat((alvo - acumulado).toFixed(2))
+              : parseFloat((d.vDup * fator).toFixed(2))
+            : d.vDup;
+        acumulado += valor;
+        return { id: i + 1, dueDate: d.dVenc, value: valor };
+      });
+      queueMicrotask(() => setInstallmentsList(lista));
     } else if (formData.payment_condition === 'prazo' && formData.total_value) {
       queueMicrotask(() => generateInstallments());
     } else {
