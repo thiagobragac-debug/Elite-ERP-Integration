@@ -9,3 +9,6 @@ entrypoint = "./functions/saas-webhook-receiver/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/saas-webhook-receiver/*.html" ]
+
+[functions.cepea-widget-scraper]
+verify_jwt = false

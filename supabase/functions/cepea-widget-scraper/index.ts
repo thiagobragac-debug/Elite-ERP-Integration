@@ -96,6 +96,21 @@ Deno.serve(async (req) => {
     return new Response('ok', { headers: corsHeaders });
   }
 
+  // Autenticação própria: a função roda com verify_jwt=false e só aceita o agendador (pg_cron),
+  // que envia o segredo no cabeçalho x-cron-key. Sem CRON_SECRET configurado, recusa tudo.
+  const cronSecret = Deno.env.get('CRON_SECRET') ?? '';
+  const enviado = req.headers.get('x-cron-key') ?? '';
+  let igual = cronSecret.length > 0 && cronSecret.length === enviado.length;
+  if (igual) {
+    let diff = 0;
+    for (let i = 0; i < cronSecret.length; i++) diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    igual = diff === 0;
+  }
+  if (!igual) {
+    return new Response(JSON.stringify({ success: false, error: 'unauthorized' }),
+      { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+  }
+
   // Suporte a modo retry: { "retry_only_missing": true }
   let body: any = {};
   try { body = await req.json(); } catch { /* sem body */ }
@@ -103,7 +118,7 @@ Deno.serve(async (req) => {
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    (Deno.env.get('APP_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))!
   );
 
   const today     = todayISO();
