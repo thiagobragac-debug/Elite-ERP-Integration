@@ -40,9 +40,11 @@ import {
   CAPACIDADE_VEICULO_PADRAO,
   DIAS_PESAGEM_VELHA,
   cpfCnpjValido,
+  descricaoPrecosCategoria,
   diasDesde,
   gtaValida,
   placaValida,
+  valorPorCategoria,
 } from '../../utils/romaneio';
 import { useConfirm } from '../../contexts/ConfirmContext';
 
@@ -61,6 +63,10 @@ interface Animal {
   em_carencia?: boolean;
   /** Data da última pesagem usada como peso atual (YYYY-MM-DD), se houver. */
   data_pesagem?: string | null;
+  /** true quando o peso foi digitado na seleção (balança do embarque), não veio da última pesagem. */
+  peso_balanca?: boolean;
+  /** Peso da última pesagem registrada, guardado ao digitar o peso da balança (para mostrar a diferença). */
+  peso_registrado?: number;
 }
 
 interface Lote {
@@ -103,6 +109,68 @@ const getTodayStr = () => {
 
 // Sem preço padrão: um R$ 330/@ fixo ficava no formulário e virava venda se ninguém conferisse.
 const PRECO_ARROBA_DEFAULT = '';
+
+// ─── Peso da balança (animal já selecionado) ─────────────────────────────────
+
+/** Campo de peso editável: aceita vírgula, só confirma número entre 1 e 1500 kg e reverte se inválido. */
+const PesoBalancaInput: React.FC<{
+  animal: Animal;
+  onCommit: (id: string, kg: number) => void;
+  disabled?: boolean;
+}> = ({ animal, onCommit, disabled }) => {
+  const [texto, setTexto] = useState<string | null>(null);
+  const mostrado = texto ?? String(animal.peso_atual);
+  const confirmar = () => {
+    const n = parseFloat((texto ?? '').replace(',', '.'));
+    if (texto !== null && Number.isFinite(n) && n >= 1 && n <= 1500 && n !== animal.peso_atual) {
+      onCommit(animal.id, Math.round(n * 10) / 10);
+    }
+    setTexto(null);
+  };
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end' }}>
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={`Peso do animal ${animal.brinco} em kg`}
+        title={
+          animal.peso_balanca && animal.peso_registrado
+            ? `Peso da balança. Última pesagem registrada: ${animal.peso_registrado} kg`
+            : 'Digite o peso da balança para corrigir o peso da última pesagem'
+        }
+        value={mostrado}
+        disabled={disabled}
+        onFocus={(e) => {
+          setTexto(String(animal.peso_atual));
+          e.currentTarget.select();
+        }}
+        onChange={(e) => setTexto(e.target.value)}
+        onBlur={confirmar}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            setTexto(null);
+            e.currentTarget.blur();
+          }
+        }}
+        style={{
+          width: 64,
+          textAlign: 'right',
+          fontWeight: 900,
+          fontSize: 12,
+          color: animal.peso_balanca ? '#f59e0b' : '#10b981',
+          background: 'transparent',
+          border: '1px solid hsl(var(--border))',
+          borderRadius: 6,
+          padding: '2px 4px',
+        }}
+      />
+      <span style={{ fontWeight: 900, fontSize: 12, color: 'hsl(var(--text-muted))' }}>kg</span>
+    </div>
+  );
+};
 
 // ─── Animal Card (disponível) ─────────────────────────────────────────────────
 
@@ -471,6 +539,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
 
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [saving, setSaving] = useState(false);
+  // Preço diferente por categoria (boi, vaca, novilha...): o valor é a soma por categoria.
+  const [usarPrecoCategoria, setUsarPrecoCategoria] = useState(false);
+  const [precosCategoria, setPrecosCategoria] = useState<Record<string, string>>({});
 
   // ── Derived ──────────────────────────────────────────────────────────────
   const selectedIds = useMemo(
@@ -494,21 +565,51 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     // Transferência entre fazendas do grupo não é venda: sem preço nem valor.
     const transferencia = formData.tipo_destino === 'TRANSFERENCIA';
     const pesoEntrega = abate ? pesoTotal * (1 - quebraEmbarquePct / 100) : pesoTotal;
-    const arrobas = abate
+    const arrobasUnico = abate
       ? pesoVivoParaArrobas(pesoEntrega, 'carcaca', rendimentoCarcacaPct)
       : pesoVivoParaArrobas(pesoEntrega, 'viva');
+    // Preço por categoria: cada categoria com o seu R$/@; vale o preço médio ponderado nos campos únicos.
+    const usaCategoria = usarPrecoCategoria && !transferencia;
+    const porCategoria = valorPorCategoria(
+      animaisSelecionados.map((a) => ({
+        categoria: a.categoria,
+        arrobas: abate
+          ? pesoVivoParaArrobas(
+              a.peso_atual * (1 - quebraEmbarquePct / 100),
+              'carcaca',
+              rendimentoCarcacaPct
+            )
+          : pesoVivoParaArrobas(a.peso_atual, 'viva'),
+      })),
+      precosCategoria
+    );
+    const arrobas = usaCategoria ? porCategoria.arrobas : arrobasUnico;
+    // Com categoria sem preço o total seria parcial (enganoso): zera até estar completo.
+    const categoriaIncompleta = usaCategoria && !porCategoria.completo;
+    const precoEfetivo = usaCategoria ? (categoriaIncompleta ? 0 : porCategoria.precoMedio) : preco;
     return {
-      preco: transferencia ? 0 : preco,
+      preco: transferencia ? 0 : precoEfetivo,
       abate,
       transferencia,
+      usaCategoria,
+      porCategoria,
       pesoEntrega,
       arrobas,
-      valor: transferencia ? 0 : arrobas * preco,
+      valor: transferencia
+        ? 0
+        : usaCategoria
+          ? categoriaIncompleta
+            ? 0
+            : porCategoria.valor
+          : arrobas * preco,
     };
   }, [
     pesoTotal,
+    animaisSelecionados,
     formData.preco_por_arroba,
     formData.tipo_destino,
+    usarPrecoCategoria,
+    precosCategoria,
     quebraEmbarquePct,
     rendimentoCarcacaPct,
   ]);
@@ -665,6 +766,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       setOcultarCarencia(false);
       setShowFilters(false);
       setCurrentStep(1);
+      setUsarPrecoCategoria(false);
+      setPrecosCategoria({});
       setFormData({
         comprador: '',
         comprador_cnpj: '',
@@ -749,6 +852,23 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       toast.success(`${validos.length} animal(is) do lote pré-selecionado(s).`);
     }
   }, [isOpen, isEdit, preselectLoteId, activeFarmId, loadingAnimais, realAnimais]);
+
+  // Peso da balança do embarque: substitui o da última pesagem só nesta carga (vira peso_embarque).
+  const handlePesoBalanca = (id: string, kg: number) => {
+    setAnimaisSelecionados((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              peso_atual: kg,
+              peso_balanca: true,
+              peso_registrado: a.peso_registrado ?? a.peso_atual,
+              data_pesagem: getTodayStr(),
+            }
+          : a
+      )
+    );
+  };
 
   const handleRemoveAnimal = (id: string) => {
     setAnimaisSelecionados((prev) => prev.filter((a) => a.id !== id));
@@ -848,7 +968,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
         );
         return;
       }
-      if (!(parseFloat(formData.preco_por_arroba) > 0)) {
+      if (carga.usaCategoria) {
+        if (!carga.porCategoria.completo) {
+          toast.error('Informe o preço por arroba de cada categoria (maior que zero).');
+          return;
+        }
+      } else if (!(parseFloat(formData.preco_por_arroba) > 0)) {
         toast.error('Informe o preço por arroba (maior que zero).');
         return;
       }
@@ -923,13 +1048,20 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               gta_numero: formData.gta_numero.trim(),
               gta_serie: formData.gta_serie.trim() || null,
               nfe_numero: formData.nfe_numero.trim() || null,
-              observacoes: formData.observacoes.trim() || null,
+              // O servidor guarda um preço médio; a composição por categoria vai junto nas observações.
+              observacoes:
+                [
+                  formData.observacoes.trim(),
+                  carga.usaCategoria ? descricaoPrecosCategoria(carga.porCategoria.linhas) : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n') || null,
               data_embarque: formData.data_embarque,
             },
             tipo_destino: formData.tipo_destino,
             animaisQtd: animaisSelecionados.length,
             valorTotal: valor_estimado,
-            preco_por_arroba: preco,
+            preco_por_arroba: Math.round(preco * 100) / 100,
             composicaoCarga: animaisSelecionados.map((a) => ({
               animal_id: a.id,
               brinco: a.brinco,
@@ -2046,7 +2178,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                           color: '#10b981',
                                         }}
                                       >
-                                        {animal.peso_atual.toLocaleString('pt-BR')} kg
+                                        <PesoBalancaInput
+                                          animal={animal}
+                                          onCommit={handlePesoBalanca}
+                                          disabled={isEdit}
+                                        />
                                       </div>
                                       <div
                                         style={{
@@ -2054,7 +2190,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                                           color: 'hsl(var(--text-muted))',
                                         }}
                                       >
-                                        {arrobas} @
+                                        {arrobas} @{animal.peso_balanca ? ' · balança' : ''}
                                       </div>
                                     </div>
                                     <button
@@ -2721,9 +2857,30 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           onChange={(e) =>
                             setFormData({ ...formData, preco_por_arroba: e.target.value })
                           }
-                          disabled={isEdit || carga.transferencia}
+                          disabled={isEdit || carga.transferencia || carga.usaCategoria}
                         />
-                        {formData.tipo_destino === 'ABATE' && (
+                        {!isEdit &&
+                          !carga.transferencia &&
+                          (carga.porCategoria.linhas.length > 1 || usarPrecoCategoria) && (
+                            <label
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                fontSize: 11,
+                                marginTop: 6,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={usarPrecoCategoria}
+                                onChange={(e) => setUsarPrecoCategoria(e.target.checked)}
+                              />
+                              Preço diferente por categoria
+                            </label>
+                          )}
+                        {formData.tipo_destino === 'ABATE' && !carga.usaCategoria && (
                           <ComparativoCepea
                             preco={Number(formData.preco_por_arroba)}
                             base="carcaca"
@@ -2777,9 +2934,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           <>
                             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
                               {arrobasTotal} @ × R${' '}
-                              {parseFloat(formData.preco_por_arroba || '0').toLocaleString(
-                                'pt-BR'
-                              )}
+                              {carga.usaCategoria
+                                ? `${carga.preco.toLocaleString('pt-BR', { maximumFractionDigits: 2 })} (médio)`
+                                : parseFloat(formData.preco_por_arroba || '0').toLocaleString(
+                                    'pt-BR'
+                                  )}
                             </span>
                             <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
                               {carga.transferencia
@@ -2793,6 +2952,71 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {carga.usaCategoria && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8,
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        border: '1px solid hsl(var(--border))',
+                        background: 'hsl(var(--bg-card))',
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 10,
+                          fontWeight: 700,
+                          color: 'hsl(var(--text-muted))',
+                          textTransform: 'uppercase',
+                        }}
+                      >
+                        Preço por categoria (R$/@)
+                      </span>
+                      {carga.porCategoria.linhas.map((l) => (
+                        <div
+                          key={l.categoria}
+                          style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+                        >
+                          <span style={{ flex: 1, fontSize: 13, fontWeight: 700 }}>
+                            {l.categoria}
+                            <span
+                              style={{
+                                fontWeight: 400,
+                                color: 'hsl(var(--text-muted))',
+                                marginLeft: 8,
+                              }}
+                            >
+                              {l.qtd} cab. · {l.arrobas.toFixed(1)} @
+                            </span>
+                          </span>
+                          <input
+                            className="tauze-input"
+                            style={{ width: 120 }}
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            aria-label={`Preço por arroba — ${l.categoria}`}
+                            placeholder="R$/@"
+                            value={precosCategoria[l.categoria] ?? ''}
+                            onChange={(e) =>
+                              setPrecosCategoria((prev) => ({
+                                ...prev,
+                                [l.categoria]: e.target.value,
+                              }))
+                            }
+                          />
+                        </div>
+                      ))}
+                      <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                        {carga.porCategoria.completo
+                          ? `Preço médio ponderado: R$ ${carga.porCategoria.precoMedio.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/@ (é o que fica gravado no romaneio; o detalhe por categoria vai nas observações).`
+                          : 'Informe o preço de todas as categorias.'}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Observações */}
                   <div className="tauze-field-group">
