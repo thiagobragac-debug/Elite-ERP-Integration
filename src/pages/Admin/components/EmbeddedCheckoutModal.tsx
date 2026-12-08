@@ -5,6 +5,7 @@ import { X, LayoutGrid, CreditCard, QrCode, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { loadStripe } from '@stripe/stripe-js';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
+import { supabase } from '../../../lib/supabase';
 
 // Inicializa Stripe com chave teste mock (apenas para montagem do provider, pode falhar em produção se a chave for inválida)
 const stripePromise = loadStripe('pk_test_mock123').catch(() => null);
@@ -109,11 +110,18 @@ export const EmbeddedCheckoutModal = ({
       }
 
       // Envia para a Edge Function processar com segredo (Asaas ou Pagarme com Token)
+      // A função agora exige o usuário logado (a chave anon pública não basta mais).
+      const { data: sessao } = await supabase.auth.getSession();
+      const token = sessao.session?.access_token;
+      if (!token) {
+        throw new Error('Sessão expirada. Entre novamente para concluir o pagamento.');
+      }
       const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/saas-process-payment`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
           payment_id: transparentData.paymentId,

@@ -26,6 +26,7 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useTenantCore } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { resumoPermissoes } from '../../utils/permissoesPerfil';
 
 export const UserManagement: React.FC = () => {
   const {
@@ -94,6 +95,9 @@ export const UserManagement: React.FC = () => {
         });
         return;
       }
+      // Novo usuário: limpa o usuário da edição anterior, senão o formulário reabre preenchido e
+      // salvar sobrescreveria aquele usuário em vez de criar um novo.
+      setSelectedUser(null);
       setIsUserModalOpen(true);
     } else {
       setIsProfileModalOpen(true);
@@ -136,7 +140,7 @@ export const UserManagement: React.FC = () => {
             Perfil: item.nome,
             Descricao: item.descricao || '-',
             Usuarios: item.userCount || 0,
-            Permissoes: (item.permissoes || []).join(', '),
+            Permissoes: resumoPermissoes(item.permissoes),
           }));
 
     const filename = activeTab === 'users' ? 'usuarios' : 'perfis_acesso';
@@ -344,7 +348,7 @@ export const UserManagement: React.FC = () => {
             loading={loading}
             usersList={usersList}
             viewMode={viewMode}
-            setIsUserModalOpen={setIsUserModalOpen}
+            setIsUserModalOpen={(open: boolean) => (open ? handleAddClick() : setIsUserModalOpen(false))}
             handleViewUserLogs={handleViewUserLogs}
             handleOpenEditUser={handleOpenEditUser}
             handleDeleteUser={handleDeleteUser}

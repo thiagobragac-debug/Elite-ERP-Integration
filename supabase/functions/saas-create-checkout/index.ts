@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { exigirAdminDoTenant } from '../_shared/exigir-admin-tenant.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -79,6 +80,9 @@ serve(async (req) => {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       });
     }
+
+    const negado = await exigirAdminDoTenant(req, corsHeaders, tenant_id);
+    if (negado) return negado;
 
     // Buscar dados do Tenant e do Plano
     const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenant_id).single();
