@@ -14,6 +14,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { formatDateBR } from '../../utils/date';
+import { useConfirm } from '../../contexts/ConfirmContext';
 import { SearchableSelect } from '../Forms/SearchableSelect';
 import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
 
@@ -29,8 +30,10 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
   audit,
 }) => {
   const { activeTenantId } = useTenant();
+  const { confirm } = useConfirm();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
+  const [salvando, setSalvando] = useState(false);
   const [loading, setLoading] = useState(false);
 
   // State to hold user input
@@ -115,13 +118,97 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         throw error;
       }
 
-      // Escopo por categoria do cadastro (aceita também os rótulos fixos de inventários antigos).
-      return (data || []).filter((row: any) =>
+      const noEscopo = (data || []).filter((row: any) =>
         categoriaEntraNoInventario(audit.categoria, row.produtos?.categorias_sistema?.nome)
       );
+
+      // A contagem é por LOTE: saldos_estoque tem uma linha só por produto e depósito, então lote e
+      // validade não apareciam. Os lotes vêm do razão; o que não tem lote fica na linha "GERAL".
+      const { data: lotes } = await supabase.rpc('get_lotes_estoque', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: null,
+        p_produto_id: null,
+      });
+      const lotesDoDeposito = ((lotes || []) as any[]).filter(
+        (l) => l.deposito_id === audit.deposito_id && Number(l.quantidade) > 0
+      );
+      const linhas: any[] = [];
+      for (const row of noEscopo as any[]) {
+        const doProduto = lotesDoDeposito.filter((l) => l.produto_id === row.produto_id);
+        let somaLotes = 0;
+        for (const l of doProduto) {
+          somaLotes += Number(l.quantidade);
+          linhas.push({
+            ...row,
+            lote: l.lote,
+            data_validade: l.validade,
+            quantidade: Number(l.quantidade),
+          });
+        }
+        const semLote = Number(row.quantidade) - somaLotes;
+        if (doProduto.length === 0 || semLote > 0.0001) {
+          linhas.push({ ...row, lote: 'GERAL', data_validade: null, quantidade: doProduto.length === 0 ? Number(row.quantidade) : semLote });
+        }
+      }
+      return linhas;
     },
     enabled: isOpen && !!audit && !!activeTenantId,
   });
+
+  // Contagem já salva neste inventário (reabrir não perde o que foi contado).
+  const { data: contagemSalva } = useQuery({
+    queryKey: ['audit_contagem_salva', audit?.id, activeTenantId, isOpen],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('auditoria_itens')
+        .select('produto_id, lote, data_validade, quantidade_encontrada, produtos ( nome, unidade )')
+        .eq('tenant_id', activeTenantId)
+        .eq('auditoria_id', audit.id);
+      if (error) {
+        throw error;
+      }
+      return (data || []) as any[];
+    },
+    enabled: isOpen && !!audit && !!activeTenantId,
+    staleTime: 0,
+  });
+  const [recarregou, setRecarregou] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isOpen || !audit || !contagemSalva || isLoadingExpected) {
+      return;
+    }
+    if (recarregou === audit.id) {
+      return;
+    }
+    setRecarregou(audit.id);
+    if (contagemSalva.length === 0) {
+      return;
+    }
+    const salvos: Record<string, { quantidade: string; confirmado_zero: boolean; is_extra: boolean }> = {};
+    const chavesEsperadas = new Set(
+      expectedItems.map((e: any) => `${e.produto_id}|${e.lote || 'GERAL'}`)
+    );
+    const extras: any[] = [];
+    for (const r of contagemSalva) {
+      const lote = r.lote || 'GERAL';
+      const key = `${r.produto_id}|${lote}`;
+      const qtd = Number(r.quantidade_encontrada || 0);
+      salvos[key] = { quantidade: qtd > 0 ? String(qtd) : '', confirmado_zero: qtd === 0, is_extra: !chavesEsperadas.has(key) };
+      if (!chavesEsperadas.has(key)) {
+        extras.push({
+          produto_id: r.produto_id,
+          nome: r.produtos?.nome || 'Produto',
+          unidade: r.produtos?.unidade || 'UN',
+          lote,
+          data_validade: r.data_validade,
+        });
+      }
+    }
+    setCounts(salvos);
+    setExtraItems(extras);
+    toast('Contagem salva anteriormente foi carregada.', { icon: '💾' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, audit, contagemSalva, isLoadingExpected]);
 
   // Reseta o estado local ao abrir/trocar a auditoria (ajuste durante o render)
   const [prevOpenAudit, setPrevOpenAudit] = useState<{ isOpen: boolean; audit: any }>({
@@ -135,6 +222,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       setExtraItems([]);
       setSearchTerm('');
       setBuscandoExtra(false);
+      setRecarregou(null);
     }
   }
 
@@ -249,7 +337,46 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     },
   });
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const montarItens = (somenteContados: boolean) =>
+    allItems
+      .filter((item) => {
+        const st = counts[item.key];
+        return !somenteContados || (st && (st.confirmado_zero || st.quantidade !== ''));
+      })
+      .map((item) => {
+        const state = counts[item.key] || { quantidade: '0', confirmado_zero: true };
+        const qty =
+          state.confirmado_zero || state.quantidade === '' ? 0 : parseFloat(state.quantidade);
+        return {
+          produto_id: item.produto_id,
+          lote: item.lote === 'GERAL' ? null : item.lote,
+          data_validade: item.data_validade,
+          quantidade_encontrada: qty,
+        };
+      });
+
+  const handleSalvarParcial = async () => {
+    const itens = montarItens(true);
+    if (itens.some((i) => !(i.quantidade_encontrada >= 0))) {
+      toast.error('Há quantidade inválida na contagem.');
+      return;
+    }
+    setSalvando(true);
+    const { data, error } = await supabase.rpc('salvar_contagem_parcial', {
+      p_auditoria_id: audit.id,
+      p_tenant_id: activeTenantId,
+      p_itens: itens,
+    });
+    setSalvando(false);
+    if (error) {
+      toast.error(`Não foi possível salvar a contagem: ${error.message}`);
+      return;
+    }
+    queryClient.invalidateQueries({ queryKey: ['audit_contagem_salva'] });
+    toast.success(`Contagem salva (${data ?? itens.length} itens). Você pode continuar depois.`);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (isLoadingExpected) {
@@ -264,17 +391,45 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       return;
     }
 
-    const payload = allItems.map((item) => {
-      const state = counts[item.key] || { quantidade: '0', confirmado_zero: true };
-      const qty =
-        state.confirmado_zero || state.quantidade === '' ? 0 : parseFloat(state.quantidade);
-      return {
-        produto_id: item.produto_id,
-        lote: item.lote === 'GERAL' ? null : item.lote,
-        data_validade: item.data_validade,
-        quantidade_encontrada: qty,
-      };
-    });
+    const payload = montarItens(false);
+
+    // Revisão antes de aplicar: o que divergiu do saldo do sistema. É a chance de recontar os
+    // itens divergentes (a contagem cega só revela a diferença aqui).
+    const saldoDe = (key: string) =>
+      Number(
+        (expectedItems as any[]).find((x) => `${x.produto_id}|${x.lote || 'GERAL'}` === key)
+          ?.quantidade || 0
+      );
+    const divergentes = allItems
+      .map((item) => {
+        const st = counts[item.key];
+        const contado = !st || st.confirmado_zero || st.quantidade === '' ? 0 : parseFloat(st.quantidade);
+        return { item, sistema: saldoDe(item.key), contado };
+      })
+      .filter((d) => Math.abs(d.contado - d.sistema) > 0.0001);
+    if (divergentes.length > 0) {
+      const lista = divergentes
+        .slice(0, 8)
+        .map(
+          (d) =>
+            `${d.item.nome}${d.item.lote !== 'GERAL' ? ` (lote ${d.item.lote})` : ''}: sistema ${d.sistema}, contado ${d.contado} ${d.item.unidade}`
+        )
+        .join(' • ');
+      const ok = await confirm({
+        title: `${divergentes.length} item(ns) divergem do sistema`,
+        description: `${lista}${divergentes.length > 8 ? ' • ...' : ''}. ${
+          audit?.ajuste_automatico === false
+            ? 'Este inventário é só conferência: o estoque não será alterado.'
+            : 'Ao confirmar, o estoque será ajustado para a quantidade contada.'
+        } Quer recontar antes?`,
+        confirmText: 'Confirmar contagem',
+        cancelText: 'Recontar',
+        variant: 'warning',
+      });
+      if (!ok) {
+        return;
+      }
+    }
 
     setLoading(true);
     executeAuditMutation.mutate(payload, {
@@ -318,6 +473,16 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
           title="Adicionar Item Extra"
         >
           <Plus size={20} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn-secondary"
+          onClick={handleSalvarParcial}
+          disabled={salvando}
+          title="Salvar a contagem até aqui e continuar depois"
+          style={{ width: 'auto', padding: '0 14px', fontWeight: 700 }}
+        >
+          {salvando ? 'Salvando...' : 'Salvar contagem'}
         </button>
       </div>
 
