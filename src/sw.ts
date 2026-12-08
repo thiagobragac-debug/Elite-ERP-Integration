@@ -336,6 +336,48 @@ async function handleQueuePhoto(payload: any): Promise<void> {
   }
 }
 
+// ===========================
+// Web Push (alertas de preço do Mercado)
+// ===========================
+
+self.addEventListener('push', (event) => {
+  type Carga = { title?: string; body?: string; url?: string; tag?: string };
+  const dados: Carga = (() => {
+    try {
+      return (event.data?.json() ?? {}) as Carga;
+    } catch {
+      return { body: event.data?.text() };
+    }
+  })();
+  event.waitUntil(
+    self.registration.showNotification(dados.title || 'Tauze ERP', {
+      body: dados.body,
+      tag: dados.tag,
+      icon: '/pwa-192x192.png',
+      data: { url: dados.url || '/' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const destino = new URL(event.notification.data?.url || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (abas) => {
+      for (const aba of abas) {
+        if (aba.url.startsWith(self.location.origin) && 'focus' in aba) {
+          await aba.focus();
+          if ('navigate' in aba) {
+            await aba.navigate(destino);
+          }
+          return;
+        }
+      }
+      await self.clients.openWindow(destino);
+    })
+  );
+});
+
 // Log service worker lifecycle events
 self.addEventListener('install', () => {
   console.log('[SW] Service worker installed');

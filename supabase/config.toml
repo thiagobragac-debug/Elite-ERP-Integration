@@ -12,3 +12,6 @@ entrypoint = "./functions/saas-webhook-receiver/index.ts"
 
 [functions.cepea-widget-scraper]
 verify_jwt = false
+
+[functions.market-push-alerta]
+verify_jwt = false

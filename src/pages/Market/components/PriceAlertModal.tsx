@@ -14,6 +14,7 @@ import {
   indicadorPorId,
   lerNumeroBR,
 } from '../../../lib/marketIndicators';
+import { ativarPush, desativarPush, estadoPush } from '../../../lib/pushNotifications';
 import './PriceAlertModal.css';
 
 interface PriceAlertModalProps {
@@ -72,7 +73,9 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
     queryFn: async (): Promise<AlertaRow[]> => {
       const { data, error } = await supabase
         .from('market_alerts')
-        .select('id, indicator, target_price, direction, is_active, triggered_at, triggered_value, created_at')
+        .select(
+          'id, indicator, target_price, direction, is_active, triggered_at, triggered_value, created_at'
+        )
         .eq('tenant_id', activeTenantId!)
         .order('created_at', { ascending: false })
         .limit(60);
@@ -81,6 +84,31 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
       }
       return (data ?? []) as AlertaRow[];
     },
+  });
+
+  const { data: estadoPushAtual, refetch: recarregarPush } = useQuery({
+    queryKey: ['push_estado'],
+    queryFn: estadoPush,
+    staleTime: 0,
+  });
+  const alternarPush = useMutation({
+    mutationFn: async () => {
+      if (estadoPushAtual === 'ativo') {
+        await desativarPush();
+      } else {
+        await ativarPush(activeTenantId!);
+      }
+    },
+    onSuccess: async () => {
+      await recarregarPush();
+      toast.success(
+        estadoPushAtual === 'ativo'
+          ? 'Avisos no navegador desativados.'
+          : 'Avisos no navegador ativados.'
+      );
+    },
+    onError: (err: any) =>
+      toast.error(err?.message || 'Não foi possível alterar os avisos no navegador.'),
   });
 
   const ativos = alertas.filter((a) => a.is_active);
@@ -141,7 +169,11 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
 
   const excluir = useMutation({
     mutationFn: async (id: string) => {
-      const { data, error } = await supabase.from('market_alerts').delete().eq('id', id).select('id');
+      const { data, error } = await supabase
+        .from('market_alerts')
+        .delete()
+        .eq('id', id)
+        .select('id');
       if (error) {
         throw error;
       }
@@ -205,9 +237,7 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
               </div>
 
               <div className="pam-field">
-                <label htmlFor="pam-valor">
-                  Valor alvo ({meta?.unidade ?? 'R$'})
-                </label>
+                <label htmlFor="pam-valor">Valor alvo ({meta?.unidade ?? 'R$'})</label>
                 <input
                   id="pam-valor"
                   inputMode="decimal"
@@ -230,10 +260,34 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                   ))}
               </p>
 
-              <button type="submit" className="pam-submit" disabled={!diagnostico.ok || criar.isPending}>
+              <button
+                type="submit"
+                className="pam-submit"
+                disabled={!diagnostico.ok || criar.isPending}
+              >
                 {criar.isPending ? 'Criando...' : 'Criar alerta'}
               </button>
             </form>
+          )}
+
+          {estadoPushAtual && estadoPushAtual !== 'indisponivel' && (
+            <div className="pam-push">
+              <span>
+                {estadoPushAtual === 'bloqueado'
+                  ? 'Avisos no navegador bloqueados. Libere nas configurações do site.'
+                  : 'Receber aviso no navegador quando um alerta for atingido.'}
+              </span>
+              {estadoPushAtual !== 'bloqueado' && (
+                <button
+                  type="button"
+                  className="pam-push-btn"
+                  disabled={alternarPush.isPending}
+                  onClick={() => alternarPush.mutate()}
+                >
+                  {estadoPushAtual === 'ativo' ? 'Desativar' : 'Ativar'}
+                </button>
+              )}
+            </div>
           )}
 
           <div className="pam-list">
