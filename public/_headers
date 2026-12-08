@@ -1,0 +1,35 @@
+# Cloudflare Pages: cabeçalhos HTTP. As regras se SOMAM quando mais de uma casa com a URL.
+
+# Segurança básica (sem CSP rígida de propósito: o app carrega Stripe, Supabase, mapas e Sentry;
+# uma CSP errada derruba o login. Endurecer depois, começando em modo Report-Only.)
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Strict-Transport-Security: max-age=31536000
+
+# Arquivos com hash no nome (gerados pelo Vite): cache longo, nunca mudam.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Service worker e a casca do app: SEMPRE revalidar, senão o usuário fica preso em versão antiga.
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
+
+/index.html
+  Cache-Control: no-cache
+
+/
+  Cache-Control: no-cache
+
+/manifest.webmanifest
+  Cache-Control: public, max-age=3600
+
+# Ícones e imagens estáticas de public/ (sem hash): 1 dia.
+/*.png
+  Cache-Control: public, max-age=86400
+/*.webp
+  Cache-Control: public, max-age=86400
+/*.svg
+  Cache-Control: public, max-age=86400

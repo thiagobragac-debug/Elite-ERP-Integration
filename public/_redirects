@@ -1,0 +1,3 @@
+# Cloudflare Pages: SPA (React Router). Arquivos que existem (JS, CSS, imagens, sw.js) são
+# servidos normalmente; qualquer outra rota cai no index.html e o React Router resolve.
+/*  /index.html  200
