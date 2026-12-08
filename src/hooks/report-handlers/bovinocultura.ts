@@ -1,6 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { fetchParametrosPecuaria } from '../useParametrosPecuaria';
+import { estacaoDoAno, fatorSeca } from '../../utils/pastagem';
 import {
   diasGestacaoPorRaca,
   normalizePastureStatus,
@@ -533,7 +534,11 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
     const pastosReforma = hasNewSummary
       ? Number(summary.pastos_reforma || 0)
       : countStatus(PASTURE_STATUS.RENOVATION);
-    const pctCapacidade = capacidadeTotal > 0 ? (uaTotal / capacidadeTotal) * 100 : 0;
+    // Na seca configurada, a capacidade que vale é a reduzida (mesma regra dos cards de pasto).
+    const parametrosSeca = await fetchParametrosPecuaria(tenantId);
+    const naSeca = estacaoDoAno(new Date(), parametrosSeca) === 'seca';
+    const capacidadeEfetiva = naSeca ? capacidadeTotal * fatorSeca(parametrosSeca) : capacidadeTotal;
+    const pctCapacidade = capacidadeEfetiva > 0 ? (uaTotal / capacidadeEfetiva) * 100 : 0;
 
     const _lastPastoDate = pastos.length > 0 ? latestDate(pastos, 'created_at') : null;
 
@@ -567,7 +572,7 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
             pastosTotal === 0
               ? 'Sem pastos'
               : uaTotal > 0
-                ? `${Math.round(pctCapacidade)}% da capacidade · ${uaTotal.toFixed(1)} UA`
+                ? `${Math.round(pctCapacidade)}% da capacidade${naSeca ? ' na seca' : ''} · ${uaTotal.toFixed(1)} UA`
                 : 'Sem animais alocados',
           trend: 'neutral' as const,
           icon: Activity,
@@ -596,8 +601,13 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
             ? `Base: dados de ${_lastPastoDate}`
             : `Calculado em ${todayBR()}`,
           sparkline: buildSparkline(pastos, 'created_at', 'capacidade_ua'),
-          value: capacidadeTotal > 0 ? `${capacidadeTotal.toFixed(0)} UA` : '---',
-          change: capacidadeTotal > 0 ? 'Soma área × cap. UA' : 'Sem capacidade definida',
+          value: capacidadeTotal > 0 ? `${capacidadeEfetiva.toFixed(0)} UA` : '---',
+          change:
+            capacidadeTotal <= 0
+              ? 'Sem capacidade definida'
+              : naSeca
+                ? `Seca (${capacidadeTotal.toFixed(0)} UA nas águas)`
+                : 'Soma área × cap. UA',
           trend: 'neutral' as const,
           icon: Activity,
           color: 'hsl(var(--brand))',
