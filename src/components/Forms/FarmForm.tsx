@@ -142,7 +142,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
       municipio: initialData.municipio || '',
       uf: initialData.uf || '',
       companyId: initialData.unidade_id || initialData.companyId || '',
-      description: initialData.description || '',
+      description: initialData.observacoes || initialData.description || '',
       configuracoes: {
         peso_minimo_abate_kg: initialData.configuracoes?.peso_minimo_abate_kg || '',
         capacidade_max_truck: initialData.configuracoes?.capacidade_max_truck || '',

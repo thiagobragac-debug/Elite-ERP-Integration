@@ -837,15 +837,24 @@ export function useUserManagementState() {
       return;
     }
 
-    const { error } = await supabase
-      .from('profiles')
-      .delete()
-      .eq('id', user.id)
-      .eq('tenant_id', activeTenantId);
-    if (error) {
-      toast.error(`Não foi possível remover o usuário: ${error.message}`);
+    // A função remove o cadastro E o login (antes só o cadastro era apagado e o login seguia valendo).
+    const { data: resp, error } = await supabase.functions.invoke('admin-remove-user', {
+      body: { user_id: user.id },
+    });
+    let mensagem = (resp as any)?.error as string | undefined;
+    if (error && !mensagem) {
+      try {
+        mensagem = (await (error as any).context?.json?.())?.error;
+      } catch {
+        mensagem = undefined;
+      }
+      mensagem = mensagem || error.message;
+    }
+    if (mensagem) {
+      toast.error(`Não foi possível remover o usuário: ${mensagem}`);
       return;
     }
+    toast.success('Usuário removido.');
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2000);
     fetchData();
