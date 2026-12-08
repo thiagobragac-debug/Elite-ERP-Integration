@@ -240,6 +240,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       .select('id, nome')
       .eq('tenant_id', activeTenantId)
       .eq('is_supplier', true)
+      .eq('status', 'ATIVO')
       .order('nome');
     if (data) {
       setSuppliers(data);

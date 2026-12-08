@@ -88,6 +88,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       .select('id, nome')
       .eq('tenant_id', activeTenantId)
       .eq('is_supplier', true)
+      .eq('status', 'ATIVO')
       .order('nome');
     if (data) {
       setSuppliers(data);
@@ -179,7 +180,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   useEffect(() => {
     if (isOpen && prefillCotacaoId && !initialData && cotacoes.length > 0) {
       if (formData.quotation_id !== prefillCotacaoId) {
-        aplicarCotacao(prefillCotacaoId);
+        queueMicrotask(() => aplicarCotacao(prefillCotacaoId));
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

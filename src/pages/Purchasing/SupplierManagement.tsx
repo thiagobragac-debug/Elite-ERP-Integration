@@ -56,6 +56,9 @@ import {
   Star,
   TrendingUp,
   History,
+  PauseCircle,
+  PlayCircle,
+  Ban,
   Briefcase,
   Trash2,
   Edit3,
@@ -177,7 +180,9 @@ export const SupplierManagement: React.FC = () => {
 
         let query = supabase
           .from('parceiros')
-          .select('*', { count: 'exact' })
+          .select('*, categoria_rel:categorias_sistema!parceiros_categoria_id_fkey(nome)', {
+            count: 'exact',
+          })
           .eq('tenant_id', activeTenantId)
           .eq('is_supplier', true)
           .order('nome', { ascending: true })
@@ -236,6 +241,8 @@ export const SupplierManagement: React.FC = () => {
 
         const processedSuppliers = supplierData.map((s: any) => ({
           ...s,
+          categoria: s.categoria_rel?.nome || '',
+          categoria_nome: s.categoria_rel?.nome || '',
           totalSpend: spendMap[s.id] || 0,
           rating: spendMap[s.id] ? Math.min(5, 3 + spendMap[s.id] / 100000) : 0,
         }));
@@ -389,6 +396,23 @@ export const SupplierManagement: React.FC = () => {
         // longitude NÃO existem na tabela e faziam todo salvamento falhar.
         telefone: formData.telefone || null,
         inscricao_estadual: formData.inscricao_estadual || null,
+        categoria_id: formData.categoria_id || null,
+        // PF ou PJ pelo tamanho do documento (11 dígitos = CPF)
+        tipo_pessoa:
+          String(formData.cnpj || '').replace(/\D/g, '').length === 11
+            ? 'PF'
+            : String(formData.cnpj || '').replace(/\D/g, '').length === 14
+              ? 'PJ'
+              : null,
+        produtor_rural: !!formData.produtor_rural,
+        car: formData.produtor_rural ? formData.car || null : null,
+        tipos_fornecimento: formData.tipos_fornecimento || [],
+        condicao_pagamento: formData.condicao_pagamento || null,
+        prazo_entrega_dias: formData.prazo_entrega_dias ?? null,
+        banco: formData.banco || null,
+        agencia: formData.agencia || null,
+        conta: formData.conta || null,
+        chave_pix: formData.chave_pix || null,
       };
 
       if (selectedSupplier) {
@@ -480,13 +504,14 @@ export const SupplierManagement: React.FC = () => {
 
   const deleteSupplierMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('parceiros')
-        .delete()
-        .eq('id', id)
-        .eq('tenant_id', activeTenantId);
+      // Servidor recusa cadastro com histórico (pedidos, notas, títulos, cotações) e orienta a
+      // inativar; antes o banco devolvia uma mensagem técnica ou apagava sem avisar.
+      const { error } = await supabase.rpc('rpc_excluir_parceiro', {
+        p_tenant_id: activeTenantId,
+        p_parceiro_id: id,
+      });
       if (error) {
-        throw error;
+        throw new Error(error.message.replace(/^PARCEIRO_COM_HISTORICO:\s*/, ''));
       }
     },
     onSuccess: () => {
@@ -494,15 +519,16 @@ export const SupplierManagement: React.FC = () => {
       toast.success('Fornecedor excluído!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir parceiro: ${err.message}`);
+      toast.error(err.message, { duration: 8000 });
     },
   });
 
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: 'Deseja excluir este parceiro?',
-      confirmText: 'Confirmar',
+      title: 'Excluir cadastro?',
+      description:
+        'A exclusão só é permitida para cadastro sem nenhum histórico. Para parar de usar um fornecedor que já comprou, inative-o.',
+      confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
@@ -511,6 +537,103 @@ export const SupplierManagement: React.FC = () => {
     }
     deleteSupplierMutation.mutate(id);
   };
+
+  // Inativar / bloquear / reativar (com motivo). Inativo e bloqueado saem das listas de seleção
+  // de cotação, pedido e nota.
+  const [mudancaStatus, setMudancaStatus] = useState<{
+    sup: any;
+    novo: 'ATIVO' | 'INATIVO' | 'BLOQUEADO';
+  } | null>(null);
+  const [motivoStatus, setMotivoStatus] = useState('');
+
+  const statusMutation = useMutation({
+    mutationFn: async ({
+      id,
+      novo,
+      motivo,
+    }: {
+      id: string;
+      novo: 'ATIVO' | 'INATIVO' | 'BLOQUEADO';
+      motivo: string;
+    }) => {
+      const { error } = await supabase
+        .from('parceiros')
+        .update({ status: novo, motivo_status: novo === 'ATIVO' ? null : motivo })
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: (_r, v) => {
+      queryClient.invalidateQueries({ queryKey: ['purchasing_suppliers'] });
+      setMudancaStatus(null);
+      setMotivoStatus('');
+      toast.success(
+        v.novo === 'ATIVO'
+          ? 'Fornecedor reativado.'
+          : v.novo === 'BLOQUEADO'
+            ? 'Fornecedor bloqueado.'
+            : 'Fornecedor inativado.'
+      );
+    },
+    onError: (err: any) => toast.error(`Não foi possível alterar o status: ${err.message}`),
+  });
+
+  const confirmarStatus = () => {
+    if (!mudancaStatus) {
+      return;
+    }
+    if (mudancaStatus.novo !== 'ATIVO' && motivoStatus.trim().length < 3) {
+      toast.error('Informe o motivo.');
+      return;
+    }
+    statusMutation.mutate({
+      id: mudancaStatus.sup.id,
+      novo: mudancaStatus.novo,
+      motivo: motivoStatus.trim(),
+    });
+  };
+
+  const botoesStatus = (sup: any, classe: 'action-dot' | 'action-icon-btn', tam: number) => (
+    <>
+      {sup.status === 'ATIVO' ? (
+        <>
+          <button
+            className={`${classe} info`}
+            onClick={() => {
+              setMotivoStatus('');
+              setMudancaStatus({ sup, novo: 'INATIVO' });
+            }}
+            title="Inativar (deixa de aparecer nas compras)"
+          >
+            <PauseCircle size={tam} />
+          </button>
+          <button
+            className={`${classe} delete`}
+            onClick={() => {
+              setMotivoStatus('');
+              setMudancaStatus({ sup, novo: 'BLOQUEADO' });
+            }}
+            title="Bloquear (impede contratar)"
+          >
+            <Ban size={tam} />
+          </button>
+        </>
+      ) : (
+        <button
+          className={`${classe} info`}
+          onClick={() => {
+            setMotivoStatus('');
+            setMudancaStatus({ sup, novo: 'ATIVO' });
+          }}
+          title="Reativar"
+        >
+          <PlayCircle size={tam} />
+        </button>
+      )}
+    </>
+  );
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const filteredData = suppliers.filter((sup) => {
@@ -824,13 +947,13 @@ export const SupplierManagement: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'HOMOLOGADO' ? 'active' : ''}`}
             onClick={() => setActiveTab('HOMOLOGADO')}
           >
-            Rede Homologada
+            Ativos
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'PENDENTE' ? 'active' : ''}`}
             onClick={() => setActiveTab('PENDENTE')}
           >
-            Pendentes
+            Inativos e bloqueados
           </button>
         </div>
 
@@ -965,6 +1088,7 @@ export const SupplierManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
+                {botoesStatus(item, 'action-dot', 18)}
                 <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}
@@ -1097,6 +1221,7 @@ export const SupplierManagement: React.FC = () => {
                       >
                         <History size={14} />
                       </button>
+                      {botoesStatus(sup, 'action-icon-btn', 14)}
                       <button
                         className="action-icon-btn edit"
                         onClick={() => handleOpenEdit(sup)}
@@ -1527,6 +1652,78 @@ export const SupplierManagement: React.FC = () => {
           suppliers={suppliers}
         />
       </Suspense>
+
+      {mudancaStatus && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.45)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+          onClick={() => setMudancaStatus(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'hsl(var(--bg-card))',
+              borderRadius: '20px',
+              padding: '24px',
+              width: 'min(460px, 100%)',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>
+              {mudancaStatus.novo === 'ATIVO'
+                ? 'Reativar fornecedor'
+                : mudancaStatus.novo === 'BLOQUEADO'
+                  ? 'Bloquear fornecedor'
+                  : 'Inativar fornecedor'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
+              {mudancaStatus.sup.nome}
+              {mudancaStatus.novo === 'ATIVO'
+                ? ' voltará a aparecer nas cotações, pedidos e notas.'
+                : mudancaStatus.novo === 'BLOQUEADO'
+                  ? ' não poderá ser contratado nem receber novos pedidos.'
+                  : ' deixará de aparecer nas novas cotações, pedidos e notas. O histórico é mantido.'}
+            </p>
+            {mudancaStatus.novo !== 'ATIVO' && (
+              <textarea
+                className="tauze-input"
+                rows={3}
+                placeholder="Motivo (obrigatório)"
+                value={motivoStatus}
+                onChange={(e) => setMotivoStatus(e.target.value)}
+                style={{ height: 'auto', padding: '10px 14px' }}
+              />
+            )}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="button" className="glass-btn secondary" onClick={() => setMudancaStatus(null)}>
+                Voltar
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                disabled={statusMutation.isPending}
+                onClick={confirmarStatus}
+                style={mudancaStatus.novo === 'BLOQUEADO' ? { background: '#ef4444' } : undefined}
+              >
+                Confirmar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

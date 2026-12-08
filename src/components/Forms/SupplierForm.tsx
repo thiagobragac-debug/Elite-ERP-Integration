@@ -67,6 +67,11 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
     agencia: '',
     conta: '',
     chave_pix: '',
+    produtor_rural: false,
+    car: '',
+    tipos_fornecimento: [] as string[],
+    condicao_pagamento: '',
+    prazo_entrega_dias: '',
     is_global: true,
     fazendas_vinculadas: [] as string[],
     latitude: null as number | null,
@@ -114,30 +119,14 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
   };
 
   React.useEffect(() => {
-    if (!actionId) {
-      return;
-    } // Ignore on initial mount / refresh
-
     if (isOpen && activeTenantId) {
       queueMicrotask(fetchCategories);
     }
   }, [isOpen, activeTenantId]);
 
   const handleCategoriaChange = async (val: string) => {
+    // Só guarda o texto: a categoria nova é criada ao salvar o fornecedor (uma vez, sem duplicar).
     setFormData({ ...formData, categoria: val });
-    if (val && val.trim().length > 0 && !categories.find((c) => String(c.nome) === val)) {
-      try {
-        await supabase.from('categorias_sistema').insert({
-          tenant_id: activeTenantId,
-          modulo: 'compras',
-          nome: val.trim(),
-          is_active: true,
-        });
-        fetchCategories();
-      } catch (err) {
-        console.error('[SupplierForm] Erro ao criar categoria:', err);
-      }
-    }
   };
 
   React.useEffect(() => {
@@ -150,7 +139,7 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
       contato: initialData.contato || '',
       telefone: initialData.telefone || '',
       email: initialData.email || '',
-      categoria: initialData.categoria || '',
+      categoria: initialData.categoria_nome || initialData.categoria || '',
       cep: initialData.cep || '',
       tipo_logradouro: initialData.tipo_logradouro || '',
       logradouro: initialData.logradouro || '',
@@ -166,6 +155,12 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
       agencia: initialData.agencia || '',
       conta: initialData.conta || '',
       chave_pix: initialData.chave_pix || '',
+      produtor_rural: !!initialData.produtor_rural,
+      car: initialData.car || '',
+      tipos_fornecimento: initialData.tipos_fornecimento || [],
+      condicao_pagamento: initialData.condicao_pagamento || '',
+      prazo_entrega_dias:
+        initialData.prazo_entrega_dias != null ? String(initialData.prazo_entrega_dias) : '',
       is_global: initialData.is_global !== undefined ? initialData.is_global : true,
       fazendas_vinculadas: initialData.fazendas_vinculadas || [],
       latitude: initialData.latitude || null,
@@ -267,9 +262,36 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
       toast.error('❌ O CPF ou CNPJ informado é inválido. Verifique os números e tente novamente.');
       return;
     }
+    const prazo = formData.prazo_entrega_dias === '' ? null : Number(formData.prazo_entrega_dias);
+    if (prazo !== null && (!Number.isFinite(prazo) || prazo < 0)) {
+      toast.error('O prazo de entrega padrão deve ser zero ou mais dias.');
+      return;
+    }
     setLoading(true);
     try {
-      await onSubmit(formData);
+      // Categoria: usa a existente ou cria na hora (e guarda o id no cadastro).
+      let categoriaId: string | null = null;
+      const nomeCategoria = (formData.categoria || '').trim();
+      if (nomeCategoria) {
+        const existente = categories.find(
+          (c) => String(c.nome).toLowerCase() === nomeCategoria.toLowerCase()
+        );
+        if (existente) {
+          categoriaId = existente.id;
+        } else if (activeTenantId) {
+          const { data: nova } = await supabase
+            .from('categorias_sistema')
+            .insert({ tenant_id: activeTenantId, modulo: 'compras', nome: nomeCategoria, is_active: true })
+            .select('id')
+            .single();
+          categoriaId = nova?.id || null;
+        }
+      }
+      await onSubmit({
+        ...formData,
+        categoria_id: categoriaId,
+        prazo_entrega_dias: prazo,
+      });
       clearDraft();
     } finally {
       setLoading(false);
@@ -457,6 +479,104 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
             ]}
             creatable={true}
           />
+        </div>
+      </div>
+
+      <FormSection title="Perfil de Fornecimento" icon={Tag} />
+
+      <div
+        className="form-group full-width"
+        style={{ display: 'flex', flexDirection: 'column', gap: '16px', border: 'none', padding: 0, background: 'transparent' }}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+          <label style={{ fontWeight: 700, fontSize: '12px' }}>O que este fornecedor entrega</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {['Insumos', 'Animais', 'Serviços', 'Transporte', 'Corretor', 'Máquinas e peças', 'Outros'].map(
+              (tipo) => {
+                const ativo = formData.tipos_fornecimento.includes(tipo);
+                return (
+                  <button
+                    type="button"
+                    key={tipo}
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        tipos_fornecimento: prev.tipos_fornecimento.includes(tipo)
+                          ? prev.tipos_fornecimento.filter((t) => t !== tipo)
+                          : [...prev.tipos_fornecimento, tipo],
+                      }))
+                    }
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: '999px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      border: ativo ? '1px solid hsl(var(--brand))' : '1px solid hsl(var(--border))',
+                      background: ativo ? 'hsl(var(--brand) / 0.1)' : 'transparent',
+                      color: ativo ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
+                    }}
+                  >
+                    {tipo}
+                  </button>
+                );
+              }
+            )}
+          </div>
+        </div>
+
+        {formData.cnpj.replace(/\D/g, '').length === 11 && (
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+            <label
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700 }}
+            >
+              <input
+                type="checkbox"
+                checked={formData.produtor_rural}
+                onChange={(e) => setFormData({ ...formData, produtor_rural: e.target.checked })}
+              />
+              Produtor rural pessoa física
+            </label>
+            {formData.produtor_rural && (
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="CAR (Cadastro Ambiental Rural), opcional"
+                value={formData.car}
+                onChange={(e) => setFormData({ ...formData, car: e.target.value })}
+              />
+            )}
+          </div>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
+          <div>
+            <label style={{ fontWeight: 700, fontSize: '12px' }}>Condição de pagamento padrão</label>
+            <SearchableSelect
+              value={formData.condicao_pagamento}
+              onChange={(val: any) => setFormData({ ...formData, condicao_pagamento: val })}
+              options={[
+                { value: '', label: 'Não definida' },
+                { value: 'À vista', label: 'À vista' },
+                { value: '15 dias', label: '15 dias' },
+                { value: '30 dias', label: '30 dias' },
+                { value: '30/60 dias', label: '30/60 dias' },
+                { value: '30/60/90 dias', label: '30/60/90 dias' },
+                { value: 'Safra (após a venda)', label: 'Safra (após a venda)' },
+              ]}
+            />
+          </div>
+          <div>
+            <label style={{ fontWeight: 700, fontSize: '12px' }}>Prazo de entrega padrão (dias)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              placeholder="Ex: 7"
+              value={formData.prazo_entrega_dias}
+              onChange={(e) => setFormData({ ...formData, prazo_entrega_dias: e.target.value })}
+            />
+          </div>
         </div>
       </div>
 
