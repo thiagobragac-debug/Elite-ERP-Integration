@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 function buildSparkline(
   records: any[],
@@ -71,6 +72,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { formatDateBR } from '../../utils/date';
 
 export const InventoryDashboard: React.FC = () => {
+  const navigate = useNavigate();
   const {
     activeFarm,
     isGlobalMode,
@@ -86,7 +88,12 @@ export const InventoryDashboard: React.FC = () => {
   const { data: warehouses = [] } = useQuery({
     queryKey: ['depositos', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let query = supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId);
+      // depósitos excluídos não entram no seletor (apareciam dezenas de "excluídos")
+      let query = supabase
+        .from('depositos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null);
       query = applyFarmFilter(query);
       const { data, error } = await query;
       if (error) throw error;
@@ -171,13 +178,26 @@ export const InventoryDashboard: React.FC = () => {
       query = applyFarmFilter(query);
       const { data, error } = await query.limit(4);
       if (error) throw error;
+      // A view não traz o estoque mínimo: o painel mostrava "mínimo: 0" para todo item crítico.
+      const ids = (data || []).map((p: any) => p.produto_id).filter(Boolean);
+      const minimos: Record<string, number> = {};
+      if (ids.length > 0) {
+        const { data: prods } = await supabase
+          .from('produtos')
+          .select('id, estoque_minimo')
+          .eq('tenant_id', activeTenantId)
+          .in('id', ids);
+        (prods || []).forEach((p: any) => {
+          minimos[p.id] = Number(p.estoque_minimo || 0);
+        });
+      }
       
       return (data || []).map((p: any) => ({
         ...p,
         nome: p.produto_nome,
         categoria: p.categoria_nome,
         quantidade_total: p.estoque_total,
-        estoque_minimo: p.estoque_minimo || 0
+        estoque_minimo: minimos[p.produto_id] ?? Number(p.estoque_minimo || 0),
       }));
     },
     enabled: isReady,
@@ -215,7 +235,7 @@ export const InventoryDashboard: React.FC = () => {
         value: totalValue > 0 ? `R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'R$ 0,00',
         icon: DollarSign,
         color: '#10b981',
-        progress: totalValue > 0 ? 85 : 0,
+        progress: totalValue > 0 ? 100 : 0,
         trend: 'none' as const,
         change: 'Capital Imobilizado',
         sparkline: [],
@@ -402,7 +422,13 @@ export const InventoryDashboard: React.FC = () => {
                   </div>
 
                   <div className="asset-card-actions">
-                    <button className="asset-btn">GERAR COTAÇÃO</button>
+                    <button
+                      className="asset-btn"
+                      onClick={() => navigate('/compras/solicitacao')}
+                      title="Abre as solicitações de compra para pedir a reposição deste item"
+                    >
+                      SOLICITAR COMPRA
+                    </button>
                   </div>
                 </div>
               ))
@@ -458,7 +484,7 @@ export const InventoryDashboard: React.FC = () => {
             ))}
           </div>
 
-          <button className="view-all-btn">
+          <button className="view-all-btn" onClick={() => navigate('/estoque/movimentacao')}>
             VER LOG DE MOVIMENTOS
             <ChevronRight size={16} />
           </button>

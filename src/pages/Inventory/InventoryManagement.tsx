@@ -1674,6 +1674,41 @@ export const InventoryManagement: React.FC = () => {
             )}
           </motion.div>
         )}
+
+        {/* A visão em cards (padrão) não tinha paginação: só os 12 primeiros itens eram alcançáveis. */}
+        {viewMode !== 'list' && totalCount > pageSize && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '16px 0',
+            }}
+          >
+            <button
+              className="icon-btn-secondary"
+              disabled={page <= 1}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              title="Página anterior"
+              style={{ width: 'auto', padding: '0 14px' }}
+            >
+              Anterior
+            </button>
+            <span style={{ fontSize: '12px', fontWeight: 700 }}>
+              Página {page} de {Math.max(1, Math.ceil(totalCount / pageSize))} · {totalCount} itens
+            </span>
+            <button
+              className="icon-btn-secondary"
+              disabled={page >= Math.ceil(totalCount / pageSize)}
+              onClick={() => setPage((p) => p + 1)}
+              title="Próxima página"
+              style={{ width: 'auto', padding: '0 14px' }}
+            >
+              Próxima
+            </button>
+          </div>
+        )}
       </div>
 
       <style>{`
