@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, Edit3, Plus, Trash2, Truck } from 'lucide-react';
+import { BarChart3, Check, Edit3, Plus, Trash2, Truck } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -10,6 +10,7 @@ import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { usaKm } from '../../../utils/manutencaoFrota';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useOperators } from '../hooks/useOperators';
+import { FreightReport } from './FreightReport';
 import {
   TIPOS_FRETE,
   useFreights,
@@ -56,6 +57,7 @@ export const Freights: React.FC = () => {
     venc: Awaited<ReturnType<typeof vencimentos>>;
   } | null>(null);
   const [chave, setChave] = useState(0);
+  const [relatorio, setRelatorio] = useState(false);
 
   const mesAtual = getTodayStr().slice(0, 7);
   const resumo = useMemo(() => {
@@ -96,6 +98,10 @@ export const Freights: React.FC = () => {
     }
   };
 
+  if (relatorio) {
+    return <FreightReport fretes={fretes} onVoltar={() => setRelatorio(false)} />;
+  }
+
   return (
     <div className="freights">
       <div
@@ -119,6 +125,9 @@ export const Freights: React.FC = () => {
               : ''}
           </strong>
         </div>
+        <button type="button" className="secondary-btn" onClick={() => setRelatorio(true)}>
+          <BarChart3 size={16} /> Relatório
+        </button>
         {podeEscrever && (
           <button type="button" className="primary-btn" onClick={novo}>
             <Plus size={16} /> Novo frete
