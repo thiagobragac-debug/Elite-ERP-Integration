@@ -159,9 +159,11 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           style={{
             display: 'flex',
             alignItems: 'center',
+            flexWrap: 'nowrap',
             gap: '8px',
             overflow: 'hidden',
             flex: 1,
+            minWidth: 0,
             height: '100%',
           }}
         >

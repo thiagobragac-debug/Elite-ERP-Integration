@@ -538,7 +538,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   }}
                 >
                   {/* COLUNA PRODUTO */}
-                  <td style={{ position: 'relative' }}>
+                  <td data-label="Produto" style={{ position: 'relative' }}>
                     {isLoading ? (
                       <div
                         style={{
@@ -726,7 +726,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
 
                   {/* COLUNA NOME ORIGINAL XML */}
                   {xmlItemCount > 0 && (
-                    <td>
+                    <td data-label="Nome no XML">
                       {item.xml_product_name ? (
                         <div
                           style={{
@@ -779,7 +779,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   )}
 
                   {/* DEPÓSITO */}
-                  <td>
+                  <td data-label="Depósito">
                     <SearchableSelect
                       value={item.deposito_id}
                       onChange={(val: any) => handleUpdateItem(item.id, { deposito_id: val })}
@@ -797,7 +797,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* QUANTIDADE */}
-                  <td>
+                  <td data-label="Qtd">
                     <input
                       type="number"
                       className="tauze-table-input centered"
@@ -811,7 +811,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* EMBALAGEM */}
-                  <td>
+                  <td data-label="Embalagem">
                     <select
                       className="tauze-table-input"
                       value={item.embalagem_id || ''}
@@ -854,7 +854,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* UNIDADE */}
-                  <td>
+                  <td data-label="Unid">
                     <input
                       type="text"
                       className="tauze-table-input centered uppercase"
@@ -866,7 +866,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* PREÇO UNITÁRIO */}
-                  <td>
+                  <td data-label="Preço unit.">
                     <div className="price-input-wrapper">
                       <span className="currency-prefix">R$</span>
                       <input
@@ -886,7 +886,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* DESP ADICIONAL */}
-                  <td>
+                  <td data-label="Desp. adic.">
                     <div className="price-input-wrapper">
                       <span className="currency-prefix" style={{ color: 'hsl(var(--brand))' }}>
                         +R$
@@ -909,7 +909,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* DESCONTO */}
-                  <td>
+                  <td data-label="Desconto">
                     <div className="price-input-wrapper">
                       <span className="currency-prefix" style={{ color: '#ef4444' }}>
                         -R$
@@ -937,7 +937,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                       const exigeLote = !!cadastro?.controla_lote && armazenavel;
                       return (
                         <>
-                          <td>
+                          <td data-label="Lote">
                             <input
                               type="text"
                               className="tauze-table-input"
@@ -957,7 +957,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                               }
                             />
                           </td>
-                          <td>
+                          <td data-label="Validade">
                             <input
                               type="date"
                               className="tauze-table-input"
@@ -975,7 +975,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                     })()}
 
                   {/* TOTAL */}
-                  <td className="total-cell">
+                  <td data-label="Total" className="total-cell">
                     {item.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                   </td>
 
@@ -1087,6 +1087,41 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           padding: 10px 8px;
           border-bottom: 1px solid hsl(var(--border)/0.5);
           vertical-align: middle;
+        }
+        /* Celular: cada item vira um cartão (a tabela de 11 colunas escondia Qtd e Preço). */
+        @media (max-width: 640px) {
+          .insumo-table-wrapper { overflow-x: visible; }
+          .insumo-batch-table { min-width: 0; display: block; }
+          .insumo-batch-table thead { display: none; }
+          .insumo-batch-table tbody { display: block; }
+          .insumo-batch-table tr {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px 12px;
+            padding: 12px;
+            margin: 10px;
+            border: 1px solid hsl(var(--border));
+            border-radius: 12px;
+          }
+          .insumo-batch-table td { display: block; padding: 0; border: 0; min-width: 0; }
+          .insumo-batch-table td[data-label]::before {
+            content: attr(data-label);
+            display: block;
+            margin-bottom: 4px;
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: hsl(var(--text-muted));
+          }
+          .insumo-batch-table td[data-label="Produto"],
+          .insumo-batch-table td[data-label="Nome no XML"],
+          .insumo-batch-table td[data-label="Depósito"],
+          .insumo-batch-table td[data-label="Embalagem"],
+          .insumo-batch-table td[data-label="Total"],
+          .insumo-batch-table td:not([data-label]) { grid-column: 1 / -1; }
+          .insumo-batch-table td:not([data-label]) { text-align: right; }
+          .insumo-batch-table td.total-cell { text-align: right; font-weight: 900; }
         }
         .insumo-search-input-wrapper {
           position: relative;
