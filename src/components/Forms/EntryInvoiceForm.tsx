@@ -321,13 +321,15 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     funruralValor,
   ]);
 
-  // Trocou o fornecedor: a retenção volta ao padrão (ligada, 1,5%) para produtor rural PF.
+  // Trocou o fornecedor: a retenção volta ao padrão da empresa (Configuração fiscal; sem ela: ligada, 1,5%).
+  const cfgRetem = cfgFiscalInformada ? cfgFiscal?.funrural_retem_compra : undefined;
+  const cfgAliq = cfgFiscalInformada ? cfgFiscal?.funrural_aliquota_compra : undefined;
   useEffect(() => {
     queueMicrotask(() => {
-      setFunruralAtivo(true);
-      setFunruralAliquota('1.5');
+      setFunruralAtivo(cfgRetem ?? true);
+      setFunruralAliquota(cfgAliq != null ? String(cfgAliq) : '1.5');
     });
-  }, [formData.supplier_id]);
+  }, [formData.supplier_id, cfgRetem, cfgAliq]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
     setInstallmentsList((prev) =>
