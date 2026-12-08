@@ -66,6 +66,10 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
   const [dataRealizada, setDataRealizada] = useState(hojeLocal());
   const [notas, setNotas] = useState('');
   const [reagendar, setReagendar] = useState(true);
+  // Inseminação: touro, partida do sêmen e inseminador (gravados em cada matriz inseminada).
+  const [iaTouro, setIaTouro] = useState('');
+  const [iaPartida, setIaPartida] = useState('');
+  const [iaTecnico, setIaTecnico] = useState('');
   // Estado individual de cada animal: 'aplicado' | 'pulado'
   const [animalStatus, setAnimalStatus] = useState<
     Record<string, { status: 'aplicado' | 'pulado'; motivo?: string }>
@@ -76,6 +80,7 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
 
   const isFarmaco = etapa?.tipo_acao === 'farmaco';
   const isDiag = etapa?.tipo_acao === 'diagnostico';
+  const isIA = etapa?.tipo_acao === 'ia';
 
   // Só animais que continuam no protocolo (pulado em etapa obrigatória sai das seguintes).
   const animaisAtivos = useMemo(
@@ -132,6 +137,9 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
         setResultados({});
         setNotas('');
         setReagendar(true);
+        setIaTouro('');
+        setIaPartida('');
+        setIaTecnico('');
         setDataRealizada(hojeLocal());
         const planejados: any[] = Array.isArray(etapa?.farmacos) ? etapa.farmacos : [];
         setFarmacos(
@@ -266,6 +274,13 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
             }))
           : null,
         p_reagendar: podeReagendar && reagendar,
+        p_ia: isIA
+          ? {
+              touro: iaTouro.trim() || null,
+              partida: iaPartida.trim() || null,
+              tecnico: iaTecnico.trim() || null,
+            }
+          : null,
       });
       if (error) {
         throw error;
@@ -382,6 +397,57 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                 </label>
               )}
             </div>
+
+            {/* Inseminação: touro, partida e inseminador */}
+            {isIA && (
+              <div className="form-section" style={{ marginTop: '12px' }}>
+                <div className="tauze-input-grid grid-col-2" style={{ gap: '12px' }}>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label" htmlFor="ia-touro">
+                      Touro / sêmen
+                    </label>
+                    <input
+                      id="ia-touro"
+                      className="tauze-input"
+                      maxLength={80}
+                      placeholder="Nome ou registro do touro"
+                      value={iaTouro}
+                      onChange={(e) => setIaTouro(e.target.value)}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label" htmlFor="ia-partida">
+                      Partida do sêmen
+                    </label>
+                    <input
+                      id="ia-partida"
+                      className="tauze-input"
+                      maxLength={60}
+                      placeholder="Ex.: P-998"
+                      value={iaPartida}
+                      onChange={(e) => setIaPartida(e.target.value)}
+                    />
+                  </div>
+                  <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                    <label className="tauze-label" htmlFor="ia-tecnico">
+                      Inseminador
+                    </label>
+                    <input
+                      id="ia-tecnico"
+                      className="tauze-input"
+                      maxLength={80}
+                      placeholder={protocolo?.tecnico_resp || 'Quem inseminou'}
+                      value={iaTecnico}
+                      onChange={(e) => setIaTecnico(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                  Vale para todas as matrizes inseminadas nesta etapa. O touro informado vira o pai
+                  do bezerro no parto.
+                </span>
+              </div>
+            )}
 
             {/* Fármacos aplicados (baixa de estoque, custo e carência) */}
             {isFarmaco && (
