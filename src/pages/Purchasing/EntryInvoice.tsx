@@ -230,7 +230,21 @@ export const EntryInvoice: React.FC = () => {
   );
   // Aderência ao pedido: notas lançadas contra um pedido de compra (vínculo real).
   const matchedWithOC = invoices.filter((n: any) => !!n.pedido_id).length;
-  const fiscalCredits = totalValor * 0.12;
+  // Impostos destacados no XML (ICMS, IPI, PIS, COFINS e, quando houver, CBS/IBS): crédito
+  // potencial, a confirmar conforme o regime da empresa. Nota lançada à mão não tem o dado.
+  const notasComImpostos = invoices.filter((n: any) => n.impostos_xml);
+  const fiscalCredits = notasComImpostos.reduce((acc: number, n: any) => {
+    const i = n.impostos_xml || {};
+    return (
+      acc +
+      Number(i.vICMS || 0) +
+      Number(i.vIPI || 0) +
+      Number(i.vPIS || 0) +
+      Number(i.vCOFINS || 0) +
+      Number(i.vCBS || 0) +
+      Number(i.vIBS || 0)
+    );
+  }, 0);
 
   const stats = [
     {
@@ -243,16 +257,22 @@ export const EntryInvoice: React.FC = () => {
       sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
     },
     {
-      label: 'Créditos Fiscais (Est.)',
+      label: 'Impostos Destacados (XML)',
       value:
-        fiscalCredits > 0
+        notasComImpostos.length > 0
           ? fiscalCredits.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
           : '---',
       icon: DollarSign,
       color: '#3b82f6',
-      progress: fiscalCredits > 0 ? Math.min(100, (fiscalCredits / totalValor) * 100) : 0,
+      progress:
+        notasComImpostos.length > 0 && totalValor > 0
+          ? Math.min(100, (fiscalCredits / totalValor) * 100)
+          : 0,
       trend: fiscalCredits > 0 ? ('up' as const) : ('neutral' as const),
-      change: fiscalCredits > 0 ? 'Estimativa 12% s/Valor' : 'Sem notas para calcular',
+      change:
+        notasComImpostos.length > 0
+          ? `${notasComImpostos.length} de ${invoices.length} nota(s) com XML`
+          : 'Nenhuma nota com XML importado',
       sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
     },
     {
@@ -319,8 +339,7 @@ export const EntryInvoice: React.FC = () => {
       // gravar a nota, para não ficar nota sem entrada de estoque.
       if (!selectedInvoice) {
         const semDeposito = (data.itens || []).filter(
-          (item: any) =>
-            item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
+          (item: any) => item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
         );
         if (semDeposito.length > 0) {
           throw new Error(
@@ -394,8 +413,7 @@ export const EntryInvoice: React.FC = () => {
             contas = [
               {
                 descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
-                valor_total:
-                  (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
+                valor_total: (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
                 data_vencimento: payload.data_entrada || payload.data_emissao,
                 metodo_pagamento: data.payment_method || 'Boleto',
               },
@@ -431,6 +449,7 @@ export const EntryInvoice: React.FC = () => {
             outras_despesas: data.outras_despesas || 0,
             desconto: data.desconto || 0,
             funrural_aliquota: data.funrural_aliquota || 0,
+            impostos_xml: data.impostos_xml || null,
             chave_xml: payload.chave_xml,
             observacoes: payload.observacoes,
             iss_retido: payload.iss_retido,
@@ -454,13 +473,10 @@ export const EntryInvoice: React.FC = () => {
       setIsModalOpen(false);
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
       if (res?.pedido_status === 'partial') {
-        toast(
-          'Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.',
-          {
-            icon: 'ℹ️',
-            duration: 7000,
-          }
-        );
+        toast('Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.', {
+          icon: 'ℹ️',
+          duration: 7000,
+        });
       }
       const divergencia = Number(res?.divergencia ?? 0);
       if (Math.abs(divergencia) > 0.05) {
@@ -537,7 +553,9 @@ export const EntryInvoice: React.FC = () => {
     const exportData = invoices.map((item) => ({
       Numero_Nota: item.numero_nota,
       Fornecedor: item.parceiros?.nome || '-',
-      Data_Emissao: item.data_emissao ? formatDateBR(item.data_emissao) : '-',
+      Data_Emissao: item.data_emissao
+        ? formatDateBR(item.data_emissao)
+        : '-',
       Valor_Total: item.valor_total || 0,
       Status: item.status || '-',
     }));
@@ -649,7 +667,9 @@ export const EntryInvoice: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>{item.data_emissao ? formatDateBR(item.data_emissao) : 'N/A'}</span>
+          <span>
+            {item.data_emissao ? formatDateBR(item.data_emissao) : 'N/A'}
+          </span>
         </div>
       ),
       align: 'center' as const,

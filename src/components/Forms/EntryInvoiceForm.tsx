@@ -31,7 +31,12 @@ import { InsumoEntryTable, type InsumoItem } from './InsumoEntryTable';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
-import { readNFeFile, nfeDateToInputDate, parseNFeXML } from '../../utils/parseNFeXML';
+import {
+  readNFeFile,
+  nfeDateToInputDate,
+  parseNFeXML,
+  type NFeImpostos,
+} from '../../utils/parseNFeXML';
 import { fetchCNPJData } from '../../utils/cnpj';
 import { DateInput } from '../../components/Form/DateInput';
 
@@ -103,6 +108,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   // Parcelas e vencimentos que o emitente informou no XML (<cobr><dup>).
   const [duplicatasXml, setDuplicatasXml] = useState<{ dVenc: string; vDup: number }[]>([]);
+  // Impostos destacados no XML (ICMS, IPI, PIS, COFINS, ST e, se houver, CBS/IBS).
+  const [impostosXml, setImpostosXml] = useState<NFeImpostos | null>(null);
   const [showFinancialConfirm, setShowFinancialConfirm] = useState(false);
   const [loteModalDismissed, setLoteModalDismissed] = useState(false);
   const [pendingMatches, setPendingMatches] = useState(0);
@@ -608,6 +615,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             : {}),
         }));
         setDuplicatasXml((nfe.duplicatas || []).map((d) => ({ dVenc: d.dVenc, vDup: d.vDup })));
+        setImpostosXml(nfe.impostos || null);
 
         // Converte os itens reais da NF-e para o formato do InsumoItem
         const xmlItems: InsumoItem[] = nfe.itens.map((item) => ({
@@ -733,6 +741,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         desconto: parseFloat(formData.discount) || 0,
         itens: items,
         installmentsList,
+        impostos_xml: impostosXml,
         iss_retido: isServiceInvoice ? parseFloat(formData.iss_retido) || 0 : 0,
         irrf_retido: isServiceInvoice ? parseFloat(formData.irrf_retido) || 0 : 0,
         csll_retido: isServiceInvoice ? parseFloat(formData.csll_retido) || 0 : 0,
