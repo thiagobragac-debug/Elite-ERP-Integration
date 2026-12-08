@@ -1,3 +1,4 @@
+import { dreCompetencia } from './financeiroDre';
 import type { ReportHandler } from '../../types/reports';
 import * as bovinocultura from './bovinocultura';
 import * as financeiro from './financeiro';
@@ -82,4 +83,5 @@ export const handlers: Record<string, ReportHandler> = {
   // listagens da Frota que os relatórios 10-12 deixaram de ser
   '29': logistica.manutencoesFrota,
   '30': logistica.consumoFrotas,
+  '31': dreCompetencia,
 };
