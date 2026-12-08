@@ -37,12 +37,8 @@ const AvisoFalhaColeta: React.FC = () => {
     queryKey: ['market_import_ultima_execucao'],
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('market_import_logs')
-        .select('executed_at, status, indicators_ok, indicators_failed')
-        .eq('job_name', 'cepea-widget-scraper')
-        .order('executed_at', { ascending: false })
-        .limit(1);
+      // A tabela de logs não é legível pelo app (RLS sem policy); a função devolve só o resumo.
+      const { data, error } = await supabase.rpc('market_ultima_coleta');
       if (error || !data || data.length === 0) {
         return null;
       }
