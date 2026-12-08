@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { arrobasProduzidasPorAnimal } from '../../../utils/zootecnia';
 import {
   X,
   Scale,
@@ -114,7 +115,12 @@ function calcSimulation(params: {
   // 30 kg de peso vivo. Uma única função (constants/livestock) para todo o app.
   const ganhoPesoCabPeriodo = gmd * diasTrato;           // kg ganho total (vivo)
   const toArrobas = (kgVivo: number) => pesoVivoParaArrobas(kgVivo, arrobaBase, rendCarcaca);
-  const arrobasProduzidasCab = toArrobas(ganhoPesoCabPeriodo);
+  // Base carcaça: carcaça de saída − carcaça de entrada (rendimento de entrada menor), igual ao
+  // fechamento do confinamento. Base "@ viva": 30 kg de peso vivo, sem rendimento.
+  const arrobasProduzidasCab =
+    arrobaBase === 'carcaca'
+      ? arrobasProduzidasPorAnimal(pesoEntrada, pesoFinal, rendCarcaca)
+      : toArrobas(ganhoPesoCabPeriodo);
   const arrobasProduzidasLote = arrobasProduzidasCab * cabecas;
 
   // ─── Conversão Alimentar (base MS — padrão técnico) ───────────────────

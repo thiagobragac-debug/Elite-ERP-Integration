@@ -363,3 +363,35 @@ export const limitesDePesagem = (
     max: Math.max(base.max, Math.ceil(prev * 1.3)),
   };
 };
+
+// ── Arrobas produzidas (ganho em @ de carcaça) ──────────────────────────────
+
+/**
+ * Diferença (pontos percentuais) entre o rendimento de carcaça do animal que ENTRA e o do que
+ * SAI terminado. O boi magro que entra no cocho rende menos que o gordo que sai (menos gordura e
+ * músculo). Valor de referência de mercado; sem dado de carcaça de entrada, é a premissa usada.
+ */
+export const DIFERENCA_RENDIMENTO_ENTRADA_PP = 4;
+
+/**
+ * Arrobas de carcaça produzidas por animal: (PF × RC_saída − PI × RC_entrada) ÷ 15.
+ * Aplicar o rendimento médio sobre o ganho de peso vivo (ΔP × RC) subestimava a produção em cerca
+ * de um quarto (o ganho no cocho rende bem mais que a média do animal) e inflava o custo da @.
+ */
+export const arrobasProduzidasPorAnimal = (
+  pesoEntradaKg: number,
+  pesoSaidaKg: number,
+  rendimentoSaidaPct: number,
+  rendimentoEntradaPct?: number
+): number => {
+  if (!(pesoEntradaKg > 0) || !(pesoSaidaKg > 0) || !(rendimentoSaidaPct > 0)) {
+    return 0;
+  }
+  const rendEntrada =
+    rendimentoEntradaPct && rendimentoEntradaPct > 0
+      ? rendimentoEntradaPct
+      : Math.max(rendimentoSaidaPct - DIFERENCA_RENDIMENTO_ENTRADA_PP, 30);
+  const carcacaSaida = pesoSaidaKg * (rendimentoSaidaPct / 100);
+  const carcacaEntrada = pesoEntradaKg * (rendEntrada / 100);
+  return (carcacaSaida - carcacaEntrada) / ARROBA_CARCACA_KG;
+};

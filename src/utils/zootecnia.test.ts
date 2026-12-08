@@ -122,3 +122,30 @@ describe('faixa de peso da pesagem', () => {
     expect(4900).toBeGreaterThan(l.max);
   });
 });
+
+describe('arrobas produzidas no confinamento', () => {
+  it('300 kg → 540 kg a 52%: usa o rendimento de entrada (48%), não o médio sobre o ganho', async () => {
+    const { arrobasProduzidasPorAnimal } = await import('./zootecnia');
+    // saída 280,8 kg de carcaça; entrada 144 kg → 136,8 kg ÷ 15 = 9,12 @
+    expect(arrobasProduzidasPorAnimal(300, 540, 52)).toBeCloseTo(9.12, 2);
+    // fórmula antiga: (540-300) × 52% ÷ 15 = 8,32 @ (subestimava)
+    expect(arrobasProduzidasPorAnimal(300, 540, 52)).toBeGreaterThan((240 * 0.52) / 15);
+  });
+
+  it('rendimento de entrada informado vence a premissa', async () => {
+    const { arrobasProduzidasPorAnimal } = await import('./zootecnia');
+    expect(arrobasProduzidasPorAnimal(300, 540, 52, 50)).toBeCloseTo((540 * 0.52 - 300 * 0.5) / 15, 6);
+  });
+
+  it('dados faltando ou inválidos dão zero', async () => {
+    const { arrobasProduzidasPorAnimal } = await import('./zootecnia');
+    expect(arrobasProduzidasPorAnimal(0, 540, 52)).toBe(0);
+    expect(arrobasProduzidasPorAnimal(300, 0, 52)).toBe(0);
+    expect(arrobasProduzidasPorAnimal(300, 540, 0)).toBe(0);
+  });
+
+  it('perda de peso aparece negativa (não some)', async () => {
+    const { arrobasProduzidasPorAnimal } = await import('./zootecnia');
+    expect(arrobasProduzidasPorAnimal(500, 450, 52)).toBeLessThan(0);
+  });
+});

@@ -18,7 +18,7 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
-import { daysBetween, parseLocalDate } from '../../../utils/zootecnia';
+import { arrobasProduzidasPorAnimal, daysBetween, parseLocalDate } from '../../../utils/zootecnia';
 import { getTodayStr } from '../../../utils/date';
 import toast from 'react-hot-toast';
 
@@ -171,14 +171,16 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
     const gmdRealizado = pesoSaida > 0 && !semPesoEntrada ? (pesoSaida - pesoEntrada) / dofReal : 0;
 
     const cabecas = cabecasDe(selectedPen);
-    const pesoGanhoTotal = (pesoSaida - pesoEntrada) * cabecas;
 
     // Parâmetro configurável (antes lia activeFarm.rendimento_carcaca, campo
     // que nunca é preenchido, e caía sempre em 52).
     const rendimentoCarcaca = rendimentoCarcacaPct;
-    // Arrobas Produzidas (Ganho em @ Carcaça)
+    // Arrobas Produzidas (ganho em @ de carcaça): carcaça de saída − carcaça de entrada, cada uma
+    // com o seu rendimento. Antes: ganho de peso vivo × rendimento médio (subestimava ~25%).
     const arrobasProduzidas =
-      pesoSaida > 0 && !semPesoEntrada ? (pesoGanhoTotal * (rendimentoCarcaca / 100)) / 15 : 0;
+      pesoSaida > 0 && !semPesoEntrada
+        ? arrobasProduzidasPorAnimal(pesoEntrada, pesoSaida, rendimentoCarcaca) * cabecas
+        : 0;
 
     const isDateValid = checkOutDate >= selectedPen.data_inicio;
     // Saída futura não é check-out: é planejamento (e distorce DOF/GMD gravados).

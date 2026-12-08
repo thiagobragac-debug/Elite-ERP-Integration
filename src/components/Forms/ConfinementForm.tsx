@@ -34,6 +34,7 @@ import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { DateInput } from '../../components/Form/DateInput';
+import { arrobasProduzidasPorAnimal } from '../../utils/zootecnia';
 
 interface ConfinementFormProps {
   isOpen: boolean;
@@ -247,7 +248,12 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
     const rendimentoCarcaca = rendimentoCarcacaPct / 100;
 
     const arrobas = (pesoFinal * rendimentoCarcaca) / 15;
-    const ganhoArrobasPorAnimal = ((pesoFinal - pesoEntrada) * rendimentoCarcaca) / 15;
+    // Carcaça de saída − carcaça de entrada (rendimento de entrada menor): ver zootecnia.ts
+    const ganhoArrobasPorAnimal = arrobasProduzidasPorAnimal(
+      pesoEntrada,
+      pesoFinal,
+      rendimentoCarcaca * 100
+    );
     const arrobasGanhosLote = ganhoArrobasPorAnimal * capacidade;
     const receitaBruta = arrobasGanhosLote * cotacaoArroba;
 
