@@ -18,6 +18,10 @@ export interface ConfigFiscal {
   conta_contabil_adiant_clientes: string | null;
   conta_contabil_adiant_fornecedores: string | null;
   adiantamento_alerta_dias: number | null;
+  lcdpr_natureza_adiant_receita: string;
+  lcdpr_natureza_adiant_despesa: string;
+  lcdpr_valor_base: 'PAGO' | 'TITULO';
+  barter_lcdpr: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
   contador_nome: string | null;
   contador_email: string | null;
   observacoes: string | null;
@@ -37,6 +41,10 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   conta_contabil_adiant_clientes: null,
   conta_contabil_adiant_fornecedores: null,
   adiantamento_alerta_dias: null,
+  lcdpr_natureza_adiant_receita: '01',
+  lcdpr_natureza_adiant_despesa: '29',
+  lcdpr_valor_base: 'PAGO',
+  barter_lcdpr: 'NAO_LANCAR',
   contador_nome: null,
   contador_email: null,
   observacoes: null,

@@ -75,6 +75,10 @@ export const FiscalSettings: React.FC = () => {
         String(form.conta_contabil_adiant_clientes || '').trim() || null,
       conta_contabil_adiant_fornecedores:
         String(form.conta_contabil_adiant_fornecedores || '').trim() || null,
+      lcdpr_natureza_adiant_receita: String(form.lcdpr_natureza_adiant_receita || '').trim(),
+      lcdpr_natureza_adiant_despesa: String(form.lcdpr_natureza_adiant_despesa || '').trim(),
+      lcdpr_valor_base: form.lcdpr_valor_base,
+      barter_lcdpr: form.barter_lcdpr,
       contador_nome: String(form.contador_nome || '').trim() || null,
       contador_email: String(form.contador_email || '').trim() || null,
       observacoes: String(form.observacoes || '').trim() || null,
@@ -93,6 +97,13 @@ export const FiscalSettings: React.FC = () => {
         return;
       }
       payload[k] = n;
+    }
+    if (
+      !/^[0-9]{2}$/.test(payload.lcdpr_natureza_adiant_receita) ||
+      !/^[0-9]{2}$/.test(payload.lcdpr_natureza_adiant_despesa)
+    ) {
+      toast.error('A natureza do LCDPR tem 2 dígitos (ex.: 01).');
+      return;
     }
     const dias = String(form.adiantamento_alerta_dias ?? '').trim();
     if (dias === '') {
@@ -329,6 +340,58 @@ export const FiscalSettings: React.FC = () => {
                 disabled={dis}
                 value={form.adiantamento_alerta_dias ?? ''}
                 onChange={(e) => set('adiantamento_alerta_dias', e.target.value)}
+              />
+            </Campo>
+          </div>
+        </section>
+
+        <section className="glass-card" style={{ padding: 20 }}>
+          <h3 style={{ marginTop: 0 }}>LCDPR: decisões do contador</h3>
+          <div className="tauze-input-grid grid-col-2">
+            <Campo
+              rotulo="Valor lançado"
+              ajuda="Pelo caixa, vale o que de fato entrou ou saiu (com juros e desconto)."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.lcdpr_valor_base}
+                onChange={(e) => set('lcdpr_valor_base', e.target.value)}
+              >
+                <option value="PAGO">O valor realmente pago/recebido (padrão)</option>
+                <option value="TITULO">O valor do título</option>
+              </select>
+            </Campo>
+            <Campo
+              rotulo="Barter recebido"
+              ajuda="Não houve dinheiro: por padrão não é lançado. Se o contador mandar lançar, entra como receita na data do recebimento."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.barter_lcdpr}
+                onChange={(e) => set('barter_lcdpr', e.target.value)}
+              >
+                <option value="NAO_LANCAR">Não lançar (padrão)</option>
+                <option value="NA_RECEBIMENTO">Receita na data do recebimento</option>
+              </select>
+            </Campo>
+            <Campo rotulo="Natureza: adiantamento recebido" ajuda="2 dígitos da tabela do LCDPR.">
+              <input
+                className="tauze-input"
+                disabled={dis}
+                maxLength={2}
+                value={form.lcdpr_natureza_adiant_receita || ''}
+                onChange={(e) => set('lcdpr_natureza_adiant_receita', e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="Natureza: adiantamento pago" ajuda="2 dígitos da tabela do LCDPR.">
+              <input
+                className="tauze-input"
+                disabled={dis}
+                maxLength={2}
+                value={form.lcdpr_natureza_adiant_despesa || ''}
+                onChange={(e) => set('lcdpr_natureza_adiant_despesa', e.target.value)}
               />
             </Campo>
           </div>

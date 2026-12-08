@@ -442,7 +442,10 @@ export const LCDPRPage: React.FC = () => {
               .from('adiantamentos')
               .select('*')
               .eq('tenant_id', tenantId)
-              .eq('origem', 'DINHEIRO')
+              .in(
+                'origem',
+                cfgFiscal?.barter_lcdpr === 'NA_RECEBIMENTO' ? ['DINHEIRO', 'BARTER'] : ['DINHEIRO']
+              )
               .neq('status', 'CANCELADO')
               .gte('data', `${anoCalendario}-01-01`)
               .lte('data', `${anoCalendario}-12-31`)
@@ -487,6 +490,12 @@ export const LCDPRPage: React.FC = () => {
         codImovelPorFazenda: codPorFazenda,
         jaImportados: new Set((impRes.data || []).map((x) => String(x.origem_id))),
         adiantamentos: adiRes.data || [],
+        opcoes: {
+          naturezaAdiantReceita: cfgFiscal?.lcdpr_natureza_adiant_receita,
+          naturezaAdiantDespesa: cfgFiscal?.lcdpr_natureza_adiant_despesa,
+          valorBase: cfgFiscal?.lcdpr_valor_base,
+          barter: cfgFiscal?.barter_lcdpr,
+        },
         unidadePorFazenda: new Map(fazendas.map((f) => [String(f.id), f.unidade_id || null])),
       });
 

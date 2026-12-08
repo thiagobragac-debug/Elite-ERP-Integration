@@ -64,7 +64,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [funruralAtivo, setFunruralAtivo] = useState(true);
-  const [funruralAliquota, setFunruralAliquota] = useState('1.5');
+  const [funruralAliquota, setFunruralAliquota] = useState('');
   // Configuração fiscal da empresa (Administração > Configuração fiscal) define a sugestão de retenção.
   const { config: cfgFiscal, informada: cfgFiscalInformada } = useConfigFiscal();
   useEffect(() => {
@@ -327,7 +327,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   useEffect(() => {
     queueMicrotask(() => {
       setFunruralAtivo(cfgRetem ?? true);
-      setFunruralAliquota(cfgAliq != null ? String(cfgAliq) : '1.5');
+      setFunruralAliquota(cfgAliq != null ? String(cfgAliq) : '');
     });
   }, [formData.supplier_id, cfgRetem, cfgAliq]);
 
@@ -739,6 +739,17 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       }
       if (!formData.supplier_id) {
         toast.error('Selecione o fornecedor emissor da nota.');
+        return;
+      }
+      if (
+        funruralAtivo &&
+        isProdutorPF &&
+        !isServiceInvoice &&
+        !(parseFloat(funruralAliquota) > 0)
+      ) {
+        toast.error(
+          'Informe a alíquota do Funrural/SENAR (ou desligue a retenção). A empresa pode deixar um padrão em Administração > Configuração fiscal.'
+        );
         return;
       }
       if (!formData.issue_date) {
@@ -1602,7 +1613,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                           value={funruralAliquota}
                           onChange={(e) => setFunruralAliquota(e.target.value)}
                           style={{ width: '80px', height: '32px' }}
-                          title="Padrão 1,5% = INSS 1,2% + RAT 0,1% + SENAR 0,2%"
+                          title="Informe a alíquota total (Funrural + RAT + SENAR). A empresa pode deixar um padrão em Administração > Configuração fiscal."
                         />
                       </div>
                       <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>

@@ -76,6 +76,19 @@ export interface ImportacaoParams {
    * valor_baixado = 0 e é ignorado acima). Omitir = empresa escolheu não lançar adiantamentos.
    */
   adiantamentos?: Row[];
+  /** Decisões do contador (Configuração fiscal). Sem isto valem os padrões abaixo. */
+  opcoes?: OpcoesImportacao;
+}
+
+export interface OpcoesImportacao {
+  /** natureza (2 dígitos) dos adiantamentos em dinheiro recebidos de clientes */
+  naturezaAdiantReceita?: string;
+  /** natureza (2 dígitos) dos adiantamentos em dinheiro pagos a fornecedores */
+  naturezaAdiantDespesa?: string;
+  /** PAGO = o que de fato entrou/saiu (padrão); TITULO = valor do título */
+  valorBase?: 'PAGO' | 'TITULO';
+  /** barter recebido: NAO_LANCAR (padrão) ou NA_RECEBIMENTO (receita na data do recebimento, valor do barter) */
+  barter?: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
 }
 
 export interface ImportacaoResultado {
@@ -97,6 +110,8 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
   const inicio = `${p.ano}-01-01`;
   const fim = `${p.ano}-12-31`;
   const vistos = new Set(p.jaImportados);
+  const op = p.opcoes || {};
+  const usaPago = op.valorBase !== 'TITULO';
 
   const processa = (
     rows: Row[],
@@ -130,7 +145,8 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
       }
       // Regime de caixa: vale o que de fato entrou/saiu (valor_baixado = total + juros/multa - desconto).
       const pago = Number(x.valor_baixado);
-      const valor = Number.isFinite(pago) && pago > 0 ? pago : Number(x.valor_total) || 0;
+      const valor =
+        usaPago && Number.isFinite(pago) && pago > 0 ? pago : Number(x.valor_total) || 0;
       if (valor <= 0) {
         return;
       }
@@ -170,7 +186,11 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
 
   // Adiantamentos em dinheiro: entram como receita (cliente) ou despesa (fornecedor) na data do dinheiro.
   (p.adiantamentos || []).forEach((a) => {
-    if (a.origem !== 'DINHEIRO' || a.status === 'CANCELADO') {
+    const ehBarter = a.origem === 'BARTER';
+    if (a.status === 'CANCELADO') {
+      return;
+    }
+    if (ehBarter ? op.barter !== 'NA_RECEBIMENTO' : a.origem !== 'DINHEIRO') {
       return;
     }
     const chave = String(a.id);
@@ -204,10 +224,14 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
       cod_imovel: cod ? String(cod).padStart(3, '0') : '001',
       cod_conta_bancaria: a.conta_bancaria_id || '999',
       tipo,
-      cod_natureza: tipo === 'R' ? '01' : '29',
+      cod_natureza:
+        tipo === 'R' ? op.naturezaAdiantReceita || '01' : op.naturezaAdiantDespesa || '29',
       descricao:
-        (tipo === 'R' ? 'Adiantamento recebido' : 'Adiantamento pago') +
-        (a.descricao ? `: ${a.descricao}` : ''),
+        (ehBarter
+          ? 'Barter recebido'
+          : tipo === 'R'
+            ? 'Adiantamento recebido'
+            : 'Adiantamento pago') + (a.descricao ? `: ${a.descricao}` : ''),
       cpf_cnpj_participante: doc || null,
       nome_participante: parceiro?.nome || null,
       num_documento: null,

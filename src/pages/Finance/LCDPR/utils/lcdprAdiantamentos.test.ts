@@ -148,3 +148,55 @@ describe('LCDPR x valor pago e conta bancária', () => {
     ]);
   });
 });
+
+describe('LCDPR x opções da empresa', () => {
+  const ad = (extra: object) => ({
+    id: 'z',
+    tipo: 'CLIENTE',
+    origem: 'DINHEIRO',
+    status: 'ABERTO',
+    valor: 10,
+    data: '2026-04-01',
+    parceiro_id: 'p1',
+    ...extra,
+  });
+
+  it('natureza vem da configuração', () => {
+    const r = montarLancamentosImportados({
+      ...base,
+      adiantamentos: [ad({ id: 'a' }), ad({ id: 'b', tipo: 'FORNECEDOR' })],
+      opcoes: { naturezaAdiantReceita: '05', naturezaAdiantDespesa: '31' },
+    });
+    expect(r.linhas.map((l) => l.cod_natureza)).toEqual(['05', '31']);
+  });
+
+  it('valor base TITULO ignora o valor pago', () => {
+    const rec = [
+      {
+        id: 'j',
+        cliente_id: 'p1',
+        valor_total: 100,
+        valor_baixado: 108,
+        data_recebimento: '2026-05-10T15:00:00Z',
+      },
+    ];
+    expect(montarLancamentosImportados({ ...base, receber: rec }).linhas[0].valor).toBe(108);
+    expect(
+      montarLancamentosImportados({ ...base, receber: rec, opcoes: { valorBase: 'TITULO' } })
+        .linhas[0].valor
+    ).toBe(100);
+  });
+
+  it('barter só entra quando o contador manda (receita na data do recebimento)', () => {
+    const b = ad({ id: 'bt', origem: 'BARTER', valor: 7000 });
+    expect(montarLancamentosImportados({ ...base, adiantamentos: [b] }).linhas).toHaveLength(0);
+    const r = montarLancamentosImportados({
+      ...base,
+      adiantamentos: [b],
+      opcoes: { barter: 'NA_RECEBIMENTO' },
+    });
+    expect(r.linhas.map((l) => [l.tipo, l.valor, l.descricao])).toEqual([
+      ['R', 7000, 'Barter recebido'],
+    ]);
+  });
+});
