@@ -77,6 +77,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       nature_of_operation: initialData?.nature_of_operation || 'Compra para Industrialização',
       xml_key: initialData?.xml_key || '',
       description: initialData?.description || '',
+      // Frete e outras despesas da nota: rateados no custo dos itens (proporcional ao valor).
+      freight: '',
+      other_expenses: '',
       payment_condition: initialData?.payment_condition || 'vista',
       payment_method: initialData?.payment_method || 'Boleto',
       installments: initialData?.installments || 1,
@@ -398,10 +401,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
   useEffect(() => {
     if (items.length > 0 && !formData.is_xml_imported) {
-      const total = items.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
-      setFormData((prev) => ({ ...prev, total_value: total.toString() }));
+      const total =
+        items.reduce((acc, item) => acc + (Number(item.total) || 0), 0) +
+        (parseFloat(formData.freight) || 0) +
+        (parseFloat(formData.other_expenses) || 0);
+      setFormData((prev) => ({ ...prev, total_value: total.toFixed(2) }));
     }
-  }, [items, formData.is_xml_imported]);
+  }, [items, formData.is_xml_imported, formData.freight, formData.other_expenses]);
 
   const isFinancialDisabledByOrder = useMemo(() => {
     if (!formData.purchase_order_id) {
@@ -639,6 +645,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         toast.error('Há linhas sem produto. Preencha ou remova antes de lançar a nota.');
         return;
       }
+      if ((parseFloat(formData.freight) || 0) < 0 || (parseFloat(formData.other_expenses) || 0) < 0) {
+        toast.error('Frete e outras despesas não podem ser negativos.');
+        return;
+      }
       if (items.some((item) => !(Number(item.quantidade) > 0) || Number(item.preco_unitario) < 0)) {
         toast.error('Confira os itens: quantidade deve ser maior que zero e preço não pode ser negativo.');
         return;
@@ -655,6 +665,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     try {
       await onSubmit({
         ...formData,
+        frete: parseFloat(formData.freight) || 0,
+        outras_despesas: parseFloat(formData.other_expenses) || 0,
         itens: items,
         installmentsList,
         iss_retido: isServiceInvoice ? parseFloat(formData.iss_retido) || 0 : 0,
@@ -1350,7 +1362,45 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
               supplierId={formData.supplier_id || undefined}
               onPendingMatchesChange={setPendingMatches}
               operationType="entry"
+              captureLote
             />
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+                gap: '16px',
+                marginTop: '16px',
+              }}
+            >
+              <div className="tauze-field-group">
+                <label className="tauze-label">Frete da nota (R$)</label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.freight}
+                  onChange={(e) => setFormData({ ...formData, freight: e.target.value })}
+                  readOnly={formData.is_xml_imported}
+                  title="Entra no custo dos itens, proporcional ao valor de cada um"
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Outras despesas (R$)</label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="0.00"
+                  value={formData.other_expenses}
+                  onChange={(e) => setFormData({ ...formData, other_expenses: e.target.value })}
+                  readOnly={formData.is_xml_imported}
+                  title="Seguro, taxas etc. — entram no custo dos itens, proporcional ao valor"
+                />
+              </div>
+            </div>
             {pendingMatches > 0 && (
               <div
                 style={{

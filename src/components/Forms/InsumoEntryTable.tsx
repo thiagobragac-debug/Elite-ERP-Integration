@@ -49,6 +49,9 @@ export interface InsumoItem {
   match_source?: 'de_para' | 'fuzzy';
   tipo?: 'produto' | 'servico';
   is_storable?: boolean;
+  // Rastreabilidade (nota de entrada): lote e validade do que está chegando.
+  lote?: string;
+  data_validade?: string;
 }
 
 interface InsumoEntryTableProps {
@@ -59,6 +62,8 @@ interface InsumoEntryTableProps {
   supplierId?: string;
   onPendingMatchesChange?: (count: number) => void;
   operationType?: 'entry' | 'output';
+  /** Mostra as colunas de lote e validade (usado na nota fiscal de entrada). */
+  captureLote?: boolean;
 }
 
 export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
@@ -69,6 +74,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
   supplierId,
   onPendingMatchesChange,
   operationType = 'entry',
+  captureLote = false,
 }) => {
   const { activeTenantId } = useTenant();
   const [availableProducts, setAvailableProducts] = useState<any[]>([]);
@@ -94,7 +100,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
   const fetchProducts = async () => {
     let query = supabase
       .from('produtos')
-      .select('id, nome, unidade_medida, preco_custo, ean, ncm, tipo, is_storable')
+      .select('id, nome, unidade_medida, preco_custo, ean, ncm, tipo, is_storable, controla_lote')
       .eq('tenant_id', activeTenantId)
       .eq('is_active', true)
       .is('deleted_at', null);
@@ -505,6 +511,8 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
               <th style={{ width: '120px' }}>Preço Unit.</th>
               <th style={{ width: '120px' }}>Desp. Adic.</th>
               <th style={{ width: '120px' }}>Desconto</th>
+              {captureLote && <th style={{ width: '130px' }}>Lote</th>}
+              {captureLote && <th style={{ width: '140px' }}>Validade</th>}
               <th style={{ width: '120px' }}>Total</th>
               {!isReadOnly && <th style={{ width: '40px' }} />}
             </tr>
@@ -920,6 +928,51 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                       />
                     </div>
                   </td>
+
+                  {/* LOTE E VALIDADE (rastreabilidade de medicamento, vacina, ração) */}
+                  {captureLote &&
+                    (() => {
+                      const cadastro = availableProducts.find((p) => p.id === item.produto_id);
+                      const armazenavel = item.is_storable !== false && item.tipo !== 'servico';
+                      const exigeLote = !!cadastro?.controla_lote && armazenavel;
+                      return (
+                        <>
+                          <td>
+                            <input
+                              type="text"
+                              className="tauze-table-input"
+                              style={
+                                exigeLote && !item.lote
+                                  ? { borderColor: '#ef4444', textAlign: 'left' }
+                                  : { textAlign: 'left' }
+                              }
+                              value={item.lote || ''}
+                              onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
+                              disabled={isReadOnly || !armazenavel}
+                              placeholder={exigeLote ? 'Obrigatório' : 'Opcional'}
+                              title={
+                                exigeLote
+                                  ? 'Este produto controla lote: informe o lote da embalagem.'
+                                  : 'Lote do fabricante (opcional)'
+                              }
+                            />
+                          </td>
+                          <td>
+                            <input
+                              type="date"
+                              className="tauze-table-input"
+                              style={{ textAlign: 'left' }}
+                              value={item.data_validade || ''}
+                              onChange={(e) =>
+                                handleUpdateItem(item.id, { data_validade: e.target.value })
+                              }
+                              disabled={isReadOnly || !armazenavel}
+                              title="Data de validade impressa na embalagem"
+                            />
+                          </td>
+                        </>
+                      );
+                    })()}
 
                   {/* TOTAL */}
                   <td className="total-cell">

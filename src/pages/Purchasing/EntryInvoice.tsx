@@ -367,112 +367,104 @@ export const EntryInvoice: React.FC = () => {
         if (error) {
           throw error;
         }
+        return null;
       } else {
-        // id gerado aqui para a origem do razão ser única por nota (fornecedores diferentes
-        // repetem o número da NF, e o estorno é por origem).
-        const notaId = crypto.randomUUID();
-        const { error } = await supabase.from('notas_entrada').insert([
-          {
-            ...payload,
-            id: notaId,
-            fazenda_id: activeFarm?.id || activeFarmId,
-            tenant_id: activeFarm?.tenantId || activeTenantId,
-          },
-        ]);
-        if (error) {
-          throw error;
-        }
+        // Lançamento atômico no servidor: nota, itens (com lote e validade), entrada no estoque
+        // com custo rateado (frete e despesas), custo do produto e parcelas — numa transação.
+        // Se qualquer passo falha, nada fica gravado.
+        const itens = (data.itens || []).map((item: any) => ({
+          produto_id: item.produto_id || null,
+          descricao: item.nome,
+          quantidade: Number(item.quantidade) || 0,
+          unidade: item.unidade || null,
+          embalagem_fator: Number(item.embalagem_fator) || 1,
+          preco_unitario: Number(item.preco_unitario) || 0,
+          despesa_adicional: Number(item.despesa_adicional) || 0,
+          desconto: Number(item.desconto) || 0,
+          deposito_id: item.deposito_id || null,
+          lote: item.lote || null,
+          data_validade: item.data_validade || null,
+        }));
 
-        // Gerar Movimentações de Estoque
-        if (data.itens && data.itens.length > 0) {
-          const movimentacoes = data.itens
-            .filter((item: any) => item.produto_id && item.quantidade > 0 && item.is_storable)
-            .map((item: any) => ({
-              tenant_id: activeFarm?.tenantId || activeTenantId,
-              fazenda_id: activeFarm?.id || activeFarmId,
-              produto_id: item.produto_id,
-              tipo: 'ENTRADA',
-              quantidade: item.embalagem_fator
-                ? item.quantidade * item.embalagem_fator
-                : item.quantidade,
-              data_movimentacao: payload.data_entrada || payload.data_emissao,
-              origem_destino: `Nota Fiscal ${payload.numero_nota} #${notaId.slice(0, 8)}`,
-              responsavel: 'Sistema',
-              deposito_id: item.deposito_id || null,
-              custo_unitario: item.embalagem_fator
-                ? item.preco_unitario / item.embalagem_fator
-                : item.preco_unitario || 0,
-              origem: 'COMPRA',
-            }));
-
-          if (movimentacoes.length > 0) {
-            const { error: movError } = await supabase
-              .from('movimentacoes_estoque')
-              .insert(movimentacoes);
-            if (movError) {
-              throw movError;
-            }
-          }
-
-          // Atualizar custo_padrao e custo_ultima_compra em cada produto da NF
-          for (const item of data.itens.filter((i: any) => i.produto_id && i.preco_unitario > 0)) {
-            const unitPrice = item.embalagem_fator
-              ? item.preco_unitario / item.embalagem_fator
-              : item.preco_unitario;
-            await supabase
-              .from('produtos')
-              .update({
-                custo_ultima_compra: unitPrice,
-                custo_padrao: unitPrice,
-              })
-              .eq('id', item.produto_id);
-          }
-        }
-
-        // Gerar Contas a Pagar
+        let contas: any[] = [];
         if (data.generate_financial) {
-          let contasPagar: any[] = [];
-
           if (data.payment_condition === 'vista') {
-            contasPagar.push({
-              tenant_id: activeFarm?.tenantId || activeTenantId,
-              fazenda_id: activeFarm?.id || activeFarmId,
-              fornecedor_id: payload.fornecedor_id,
-              descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
-              valor_total: data.valor_liquido || payload.valor_total,
-              data_vencimento: payload.data_entrada || payload.data_emissao,
-              status: 'PENDENTE',
-              metodo_pagamento: data.payment_method || 'Boleto',
-            });
+            contas = [
+              {
+                descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
+                valor_total: data.valor_liquido || payload.valor_total,
+                data_vencimento: payload.data_entrada || payload.data_emissao,
+                metodo_pagamento: data.payment_method || 'Boleto',
+              },
+            ];
           } else if (data.installmentsList && data.installmentsList.length > 0) {
-            contasPagar = data.installmentsList.map((inst: any) => ({
-              tenant_id: activeFarm?.tenantId || activeTenantId,
-              fazenda_id: activeFarm?.id || activeFarmId,
-              fornecedor_id: payload.fornecedor_id,
+            contas = data.installmentsList.map((inst: any) => ({
               descricao: `NF ${payload.numero_nota} - Parcela ${inst.id}`,
               valor_total: inst.value,
               data_vencimento: inst.dueDate,
-              status: 'PENDENTE',
               metodo_pagamento: data.payment_method || 'Boleto',
             }));
           }
-
-          if (contasPagar.length > 0) {
-            const { error: finError } = await supabase.from('contas_pagar').insert(contasPagar);
-            if (finError) {
-              throw finError;
-            }
-          }
         }
+
+        const { data: resultado, error } = await supabase.rpc('rpc_registrar_nota_entrada', {
+          p_tenant_id: activeFarm?.tenantId || activeTenantId,
+          p_nota: {
+            // id gerado aqui: a origem do razão e o estorno usam o id da nota (fornecedores
+            // diferentes repetem o número da NF).
+            id: crypto.randomUUID(),
+            fazenda_id: activeFarm?.id || activeFarmId,
+            numero_nota: payload.numero_nota,
+            serie: payload.serie,
+            modelo_fiscal: payload.modelo_fiscal,
+            fornecedor_id: payload.fornecedor_id,
+            data_emissao: payload.data_emissao,
+            data_entrada: payload.data_entrada,
+            valor_total: payload.valor_total,
+            valor_liquido: payload.valor_liquido,
+            frete: data.frete || 0,
+            outras_despesas: data.outras_despesas || 0,
+            chave_xml: payload.chave_xml,
+            observacoes: payload.observacoes,
+            iss_retido: payload.iss_retido,
+            irrf_retido: payload.irrf_retido,
+            csll_retido: payload.csll_retido,
+            pis_retido: payload.pis_retido,
+            cofins_retido: payload.cofins_retido,
+            inss_retido: payload.inss_retido,
+          },
+          p_itens: itens,
+          p_contas: contas,
+        });
+        if (error) {
+          throw error;
+        }
+        return resultado as { divergencia?: number } | null;
       }
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_invoices'] });
       setIsModalOpen(false);
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
+      const divergencia = Number(res?.divergencia ?? 0);
+      if (Math.abs(divergencia) > 0.05) {
+        toast(
+          `O total da nota difere da soma dos itens + frete e despesas em ${Math.abs(divergencia).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}. Confira se há impostos (IPI, ST) fora dos itens.`,
+          { icon: '⚠️', duration: 8000 }
+        );
+      }
     },
     onError: (err: any) => {
-      toast.error(`Erro ao salvar nota fiscal: ${traduzErroEstoque(err.message)}`);
+      const mensagem = traduzErroEstoque(err.message || '')
+        // códigos técnicos do servidor (LOTE_OBRIGATORIO:, NOTA_DUPLICADA: ...)
+        .replace(/^[A-Z_]{5,}:\s*/, '');
+      if (/row-level security|violates row-level/i.test(mensagem)) {
+        toast.error(
+          'Seu perfil não tem permissão para lançar o contas a pagar desta nota. Nada foi gravado: peça ao financeiro ou desmarque "Gerar financeiro".'
+        );
+        return;
+      }
+      toast.error(`Erro ao salvar nota fiscal: ${mensagem}`);
     },
   });
 
@@ -488,89 +480,19 @@ export const EntryInvoice: React.FC = () => {
 
   const deleteInvoiceMutation = useMutation({
     mutationFn: async (id: string) => {
-      // 1. Fetch invoice details to find associated records
-      const { data: invoice } = await supabase
-        .from('notas_entrada')
-        .select('numero_nota, fornecedor_id')
-        .eq('tenant_id', activeTenantId)
-        .eq('id', id)
-        .single();
-
-      if (!invoice) {
-        throw new Error('Nota fiscal não encontrada');
-      }
-
-      if (invoice.numero_nota) {
-        // 1.5. Check if any associated contas a pagar is already paid
-        const { data: financeRecords, error: fetchFinError } = await supabase
-          .from('contas_pagar')
-          .select('status')
-          .eq('tenant_id', activeTenantId)
-          .eq('fornecedor_id', invoice.fornecedor_id)
-          .ilike('descricao', `NF ${invoice.numero_nota} - Parcela%`);
-
-        if (fetchFinError) {
-          throw fetchFinError;
-        }
-
-        if (
-          financeRecords &&
-          financeRecords.some((r) => r.status && r.status.toUpperCase() === 'PAGO')
-        ) {
-          throw new Error(
-            'Não é possível excluir a nota fiscal pois existem parcelas já pagas. Cancele o pagamento no financeiro primeiro.'
-          );
-        }
-
-        // 2. Estorna o estoque da nota ANTES de apagar qualquer coisa. O razão é imutável
-        // (DELETE é bloqueado): o estorno é uma contra-movimentação, atômica no servidor.
-        // Se o estoque já foi consumido, o servidor recusa e a nota NÃO é excluída.
-        // Origem com o id da nota; notas antigas (sem sufixo) só são buscadas pelo formato legado
-        // quando o número não se repete em outra nota, para não estornar a nota de outro fornecedor.
-        const origens = [`Nota Fiscal ${invoice.numero_nota} #${id.slice(0, 8)}`];
-        const { count: mesmoNumero } = await supabase
-          .from('notas_entrada')
-          .select('id', { count: 'exact', head: true })
-          .eq('tenant_id', activeTenantId)
-          .eq('numero_nota', invoice.numero_nota);
-        if ((mesmoNumero ?? 0) <= 1) {
-          origens.push(`Nota Fiscal ${invoice.numero_nota}`);
-        }
-        let estornoError: { message: string } | null = null;
-        for (const origem of origens) {
-          const { error: e } = await supabase.rpc('estornar_movimentacoes_por_origem', {
-            p_tenant_id: activeTenantId,
-            p_origem_destino: origem,
-            p_tipo: 'ENTRADA',
-          });
-          if (e) {
-            estornoError = e;
-            break;
-          }
-        }
-        if (estornoError) {
-          throw new Error(
-            `Não foi possível excluir a nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
-          );
-        }
-
-        // 3. Delete associated contas a pagar
-        const { error: finError } = await supabase
-          .from('contas_pagar')
-          .delete()
-          .eq('fornecedor_id', invoice.fornecedor_id)
-          .ilike('descricao', `NF ${invoice.numero_nota} - Parcela%`);
-
-        if (finError) {
-          console.error('Erro ao excluir contas a pagar', finError);
-        }
-      }
-
-      // 4. Delete the invoice
-      const { error } = await supabase.from('notas_entrada').delete().eq('id', id);
+      // Exclusão atômica no servidor: recusa se houver parcela paga, estorna o estoque (recusa se
+      // já foi consumido), remove as parcelas em aberto e a nota, e devolve o custo da última
+      // compra do produto ao valor da compra anterior. Qualquer falha desfaz tudo.
+      const { data, error } = await supabase.rpc('rpc_excluir_nota_entrada', {
+        p_tenant_id: activeTenantId,
+        p_nota_id: id,
+      });
       if (error) {
-        throw error;
+        throw new Error(
+          `Não foi possível excluir a nota: ${error.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
+        );
       }
+      return data;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_invoices'] });
