@@ -89,6 +89,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
         placa_veiculo: data.placa_veiculo?.trim() || null,
         numero_gta: data.numero_gta?.trim() || null,
         forma_pagamento: data.forma_pagamento || null,
+        contrato_id: data.contrato_id || null,
         comissao_percentual: comissao > 0 ? comissao : null,
         data_entrega_prevista: data.data_entrega_prevista || null,
         observacoes: data.observacoes?.trim() || null,
@@ -115,14 +116,18 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
           p_pedido: { ...payload, tenant_id: activeTenantId },
           p_itens: itensRpc,
         });
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
       } else {
         // Cabeçalho + itens numa transação só; o servidor confere número e limite de crédito.
         const { error } = await supabase.rpc('criar_pedido_venda', {
           p_pedido: { ...payload, ...insertPayload },
           p_itens: itensRpc,
         });
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
       }
     },
     onSuccess: () => {
@@ -146,7 +151,9 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
         .eq('id', id)
         .eq('tenant_id', activeTenantId)
         .select('id');
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       if (!apagados || apagados.length === 0) {
         throw new Error(
           'O pedido não foi excluído: seu perfil não tem permissão de exclusão em Vendas.'
@@ -171,7 +178,9 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
         .eq('id', id)
         .eq('tenant_id', activeTenantId)
         .select('id');
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       if (!atualizados || atualizados.length === 0) {
         throw new Error(
           'O status não foi alterado: seu perfil não tem permissão de edição em Vendas.'

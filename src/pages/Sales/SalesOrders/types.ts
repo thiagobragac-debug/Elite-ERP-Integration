@@ -24,6 +24,7 @@ export interface SalesOrder {
   placa_veiculo?: string | null;
   numero_gta?: string | null;
   forma_pagamento?: string | null;
+  contrato_id?: string | null;
   comissao_percentual?: number | null;
   observacoes?: string | null;
   data_entrega_prevista?: string | null;
@@ -54,6 +55,7 @@ export interface SalesOrderFormData {
   placa_veiculo: string;
   numero_gta: string;
   forma_pagamento: string;
+  contrato_id: string;
   comissao: number;
   data_entrega_prevista: string;
   observacoes: string;

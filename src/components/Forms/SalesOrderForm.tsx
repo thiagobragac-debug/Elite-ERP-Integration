@@ -60,6 +60,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [clients, setClients] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
+  const [contratosCliente, setContratosCliente] = useState<any[]>([]);
 
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `sales_order_form_${activeTenantId}`,
@@ -73,6 +74,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       placa_veiculo: '',
       numero_gta: '',
       forma_pagamento: '',
+      contrato_id: '',
       comissao: 0,
       data_entrega_prevista: '',
       observacoes: '',
@@ -80,6 +82,32 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
     isOpen,
     isEditMode: !!initialData,
   });
+
+  // Contratos vigentes e aprovados do cliente escolhido (o pedido pode ser entrega de um contrato).
+  useEffect(() => {
+    if (!isOpen || !activeTenantId || !formData.clientId) {
+      queueMicrotask(() => setContratosCliente([]));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('contratos')
+      .select('id, numero_contrato, produto_nome, quantidade, unidade')
+      .eq('tenant_id', activeTenantId)
+      .eq('cliente_id', formData.clientId)
+      .eq('status', 'active')
+      .eq('aprovacao', 'APROVADO')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(({ data }) => {
+        if (ativo) {
+          setContratosCliente(data || []);
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, activeTenantId, formData.clientId]);
 
   // Clientes ativos e produtos vendáveis (quando o painel abre).
   useEffect(() => {
@@ -167,6 +195,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
         placa_veiculo: initialData.placa_veiculo || '',
         numero_gta: initialData.numero_gta || '',
         forma_pagamento: initialData.forma_pagamento || '',
+        contrato_id: initialData.contrato_id || '',
         comissao: Number(initialData.comissao_percentual) || 0,
         data_entrega_prevista: initialData.data_entrega_prevista || '',
         observacoes: initialData.observacoes || '',
@@ -257,7 +286,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
             </label>
             <SearchableSelect
               value={formData.clientId}
-              onChange={(val: any) => setFormData({ ...formData, clientId: val })}
+              onChange={(val: any) => setFormData({ ...formData, clientId: val, contrato_id: '' })}
               options={[
                 { value: '', label: 'Selecione o cliente...' },
                 ...(clients || []).map((c) => ({ value: String(c.id), label: String(c.nome) })),
@@ -519,6 +548,25 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
         </div>
 
         <div className="tauze-input-grid grid-col-3" style={{ marginTop: '16px' }}>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <FileText size={14} /> Contrato (opcional)
+            </label>
+            <SearchableSelect
+              value={formData.contrato_id}
+              onChange={(val: any) => setFormData({ ...formData, contrato_id: val })}
+              options={[
+                {
+                  value: '',
+                  label: formData.clientId ? 'Sem contrato' : 'Escolha o cliente primeiro',
+                },
+                ...contratosCliente.map((c) => ({
+                  value: String(c.id),
+                  label: `${c.numero_contrato || String(c.id).slice(0, 8).toUpperCase()} • ${c.produto_nome || 'contrato'}${c.quantidade ? ` • ${Number(c.quantidade).toLocaleString('pt-BR')} ${c.unidade || ''}` : ''}`,
+                })),
+              ]}
+            />
+          </div>
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Banknote size={14} /> Forma de Pagamento

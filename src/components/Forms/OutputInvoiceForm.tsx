@@ -142,7 +142,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       });
     supabase
       .from('contratos')
-      .select('id, numero_contrato, produto_nome, quantidade, unidade, status')
+      .select('id, numero_contrato, produto_nome, quantidade, unidade, status, valor_total')
       .eq('tenant_id', activeTenantId)
       .eq('cliente_id', formData.client_id)
       .eq('status', 'active')
@@ -158,6 +158,44 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       cancelado = true;
     };
   }, [isOpen, activeTenantId, formData.client_id]);
+
+  // Barter: parte do contrato é paga em produtos, então o dinheiro a receber é menor que o valor do contrato.
+  const [barterContrato, setBarterContrato] = useState<{ total: number; recebido: number } | null>(
+    null
+  );
+  useEffect(() => {
+    if (!isOpen || !activeTenantId || !formData.contrato_id) {
+      queueMicrotask(() => setBarterContrato(null));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('contratos_barter')
+      .select('quantidade, valor_unitario, status')
+      .eq('tenant_id', activeTenantId)
+      .eq('contrato_id', formData.contrato_id)
+      .neq('status', 'CANCELADO')
+      .then(({ data }) => {
+        if (!ativo) {
+          return;
+        }
+        const linhas = data || [];
+        const valor = (b: any) => Number(b.quantidade || 0) * Number(b.valor_unitario || 0);
+        setBarterContrato(
+          linhas.length === 0
+            ? null
+            : {
+                total: linhas.reduce((a, b) => a + valor(b), 0),
+                recebido: linhas
+                  .filter((b) => b.status === 'RECEBIDO')
+                  .reduce((a, b) => a + valor(b), 0),
+              }
+        );
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, activeTenantId, formData.contrato_id]);
 
   useEffect(() => {
     if (!isOpen || !activeTenantId) {
@@ -202,7 +240,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       romaneio_id: id,
       sales_order_id: id ? '' : prev.sales_order_id,
       nature_of_operation: id ? 'Venda de Animais (Romaneio)' : 'Venda de Produção Própria',
-      generate_financial: id ? false : true,
+      generate_financial: !id,
       description: id && r ? `Romaneio ${r.codigo} - ${r.animais_qtd} cab.` : prev.description,
     }));
     if (id) {
@@ -654,6 +692,21 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   })),
                 ]}
               />
+              {barterContrato && (
+                <small style={{ color: 'hsl(var(--text-muted))', display: 'block', marginTop: 6 }}>
+                  Este contrato tem{' '}
+                  {barterContrato.total.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  })}{' '}
+                  em barter (já recebido:{' '}
+                  {barterContrato.recebido.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  })}
+                  ). Ajuste as parcelas para refletir só o que será pago em dinheiro.
+                </small>
+              )}
             </div>
 
             <div className="tauze-field-group">

@@ -46,6 +46,16 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const [loading, setLoading] = useState(false);
   const [notas, setNotas] = useState<any[]>([]);
   const [fixacoes, setFixacoes] = useState<any[]>([]);
+  const [hedges, setHedges] = useState<any[]>([]);
+  const [cepea, setCepea] = useState<number | null>(null);
+  const [novoHedge, setNovoHedge] = useState({
+    instrumento: 'FUTURO_B3',
+    vencimento: '',
+    quantidade: '',
+    preco: '',
+    corretora: '',
+  });
+  const [precoEncerra, setPrecoEncerra] = useState<Record<string, string>>({});
   const [barter, setBarter] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<any[]>([]);
   const [depositos, setDepositos] = useState<any[]>([]);
@@ -69,7 +79,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       return;
     }
     setLoading(true);
-    const [n, f, cr, bt, pr, dp] = await Promise.all([
+    const [n, f, cr, bt, pr, dp, hd, cq] = await Promise.all([
       supabase
         .from('notas_saida')
         .select(
@@ -111,7 +121,23 @@ export const ContractExecutionModal: React.FC<Props> = ({
         .eq('tenant_id', activeTenantId)
         .order('nome')
         .limit(100),
+      supabase
+        .from('contratos_hedge')
+        .select(
+          'id, instrumento, vencimento, quantidade_arroba, preco_travado, corretora, status, preco_encerramento'
+        )
+        .eq('tenant_id', activeTenantId)
+        .eq('contrato_id', contratoId)
+        .order('vencimento', { ascending: true }),
+      supabase
+        .from('market_quotes')
+        .select('value')
+        .eq('indicator', 'boi_gordo_cepea')
+        .order('date', { ascending: false })
+        .limit(1),
     ]);
+    setHedges(hd.data || []);
+    setCepea(cq.data?.[0] ? Number(cq.data[0].value) : null);
     setCron(cr.data || []);
     setBarter(bt.data || []);
     setProdutos(pr.data || []);
@@ -238,6 +264,86 @@ export const ContractExecutionModal: React.FC<Props> = ({
     }
     void carregar();
   };
+  const NOME_INSTRUMENTO: Record<string, string> = {
+    FUTURO_B3: 'Futuro B3',
+    NDF: 'NDF',
+    OPCAO_PUT: 'Opção de venda (put)',
+    TERMO: 'Termo',
+    OUTRO: 'Outro',
+  };
+  const arrobasContrato = contratado > 0 && unidade ? paraUnidade(contratado, unidade, '@') : null;
+  const hedgeAberto = hedges
+    .filter((h) => h.status === 'ABERTA')
+    .reduce((a, h) => a + Number(h.quantidade_arroba || 0), 0);
+  // Venda protegida: ganha quando o mercado cai abaixo do preço travado.
+  const resultadoHedge = (h: any) => {
+    const ref = h.status === 'ENCERRADA' ? Number(h.preco_encerramento) : cepea;
+    return ref === null || Number.isNaN(ref)
+      ? null
+      : (Number(h.preco_travado) - ref) * Number(h.quantidade_arroba);
+  };
+
+  const adicionarHedge = async () => {
+    const q = parseFloat(novoHedge.quantidade);
+    const p = parseFloat(novoHedge.preco);
+    if (!novoHedge.vencimento || !(q > 0) || !(p > 0)) {
+      toast.error('Informe vencimento, quantidade em @ e preço travado maiores que zero.');
+      return;
+    }
+    const { error } = await supabase.from('contratos_hedge').insert({
+      tenant_id: activeTenantId,
+      contrato_id: contratoId,
+      instrumento: novoHedge.instrumento,
+      vencimento: novoHedge.vencimento,
+      quantidade_arroba: q,
+      preco_travado: p,
+      corretora: novoHedge.corretora.trim() || null,
+    });
+    if (error) {
+      toast.error(`❌ ${error.message}`);
+      return;
+    }
+    setNovoHedge({
+      instrumento: 'FUTURO_B3',
+      vencimento: '',
+      quantidade: '',
+      preco: '',
+      corretora: '',
+    });
+    void carregar();
+  };
+
+  const encerrarHedge = async (h: any) => {
+    const p = parseFloat(precoEncerra[h.id] || '');
+    if (!(p > 0)) {
+      toast.error('Informe o preço de encerramento (R$/@).');
+      return;
+    }
+    const { data, error } = await supabase
+      .from('contratos_hedge')
+      .update({ status: 'ENCERRADA', preco_encerramento: p, encerrada_em: getTodayStr() })
+      .eq('id', h.id)
+      .select('id');
+    if (error || !data || data.length === 0) {
+      toast.error(error?.message || 'Não foi possível encerrar (sem permissão).');
+      return;
+    }
+    void carregar();
+  };
+
+  const removerHedge = async (id: string) => {
+    const { data, error } = await supabase
+      .from('contratos_hedge')
+      .delete()
+      .eq('id', id)
+      .select('id');
+    if (error || !data || data.length === 0) {
+      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      return;
+    }
+    void carregar();
+  };
+
   const valorBarterAtivo = barter
     .filter((b) => b.status !== 'CANCELADO')
     .reduce((a, b) => a + Number(b.quantidade || 0) * Number(b.valor_unitario || 0), 0);
@@ -834,6 +940,157 @@ export const ContractExecutionModal: React.FC<Props> = ({
             />
             <button type="button" className="glass-btn secondary" onClick={adicionarBarter}>
               <Plus size={14} /> Combinar
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="tauze-form-section">
+        <div className="tauze-section-header">
+          <h4 className="tauze-section-title">Hedge: proteção de preço do contrato</h4>
+        </div>
+        <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+          Controle interno das operações de proteção feitas para este contrato (futuro, NDF, opção,
+          termo). Não envia ordem à bolsa nem à corretora. O resultado em aberto usa o último CEPEA
+          do boi gordo como referência.
+        </p>
+        <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontWeight: 700, fontSize: 13 }}>
+          <span>Protegido: {num(hedgeAberto, 0)} @</span>
+          {arrobasContrato !== null && arrobasContrato > 0 ? (
+            <span>
+              Cobertura: {num(Math.min(100, (hedgeAberto / arrobasContrato) * 100), 0)}% de{' '}
+              {num(arrobasContrato, 0)} @ do contrato
+            </span>
+          ) : (
+            <span>Cobertura: volume do contrato não convertível em @</span>
+          )}
+          <span>CEPEA boi: {cepea !== null ? `R$ ${num(cepea)}` : 'sem cotação'}</span>
+        </div>
+        {hedges.map((h) => {
+          const res = resultadoHedge(h);
+          return (
+            <div
+              key={h.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                fontSize: 12,
+                padding: '4px 0',
+                gap: 8,
+              }}
+            >
+              <span>
+                {NOME_INSTRUMENTO[h.instrumento] || h.instrumento} • {num(h.quantidade_arroba, 0)} @
+                a R$ {num(h.preco_travado)} • vence {formatDateBR(h.vencimento)}
+                {h.corretora ? ` • ${h.corretora}` : ''} •{' '}
+                {h.status === 'ENCERRADA'
+                  ? `encerrada a R$ ${num(h.preco_encerramento)}`
+                  : 'aberta'}
+                {res !== null && (
+                  <strong
+                    style={{ color: res >= 0 ? 'hsl(var(--success))' : 'hsl(var(--danger))' }}
+                  >
+                    {' '}
+                    • {h.status === 'ENCERRADA' ? 'resultado' : 'resultado estimado'} R$ {num(res)}
+                  </strong>
+                )}
+              </span>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {podeEscrever && h.status === 'ABERTA' && (
+                  <>
+                    <input
+                      className="tauze-input"
+                      style={{ width: 90 }}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="R$/@ final"
+                      value={precoEncerra[h.id] || ''}
+                      onChange={(e) => setPrecoEncerra({ ...precoEncerra, [h.id]: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="glass-btn secondary"
+                      onClick={() => encerrarHedge(h)}
+                    >
+                      Encerrar
+                    </button>
+                  </>
+                )}
+                {podeExcluir && (
+                  <button
+                    type="button"
+                    title="Remover"
+                    onClick={() => removerHedge(h.id)}
+                    style={{
+                      border: 'none',
+                      background: 'transparent',
+                      cursor: 'pointer',
+                      color: 'hsl(var(--danger))',
+                    }}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </span>
+            </div>
+          );
+        })}
+        {podeEscrever && aprovado && (
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1.4fr 1fr 1fr 1fr 1.4fr auto',
+              gap: 8,
+              marginTop: 12,
+              alignItems: 'end',
+            }}
+          >
+            <select
+              className="tauze-input"
+              value={novoHedge.instrumento}
+              onChange={(e) => setNovoHedge({ ...novoHedge, instrumento: e.target.value })}
+            >
+              {Object.entries(NOME_INSTRUMENTO).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <input
+              className="tauze-input"
+              type="date"
+              value={novoHedge.vencimento}
+              onChange={(e) => setNovoHedge({ ...novoHedge, vencimento: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Qtd (@)"
+              value={novoHedge.quantidade}
+              onChange={(e) => setNovoHedge({ ...novoHedge, quantidade: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="R$/@ travado"
+              value={novoHedge.preco}
+              onChange={(e) => setNovoHedge({ ...novoHedge, preco: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Corretora (opcional)"
+              value={novoHedge.corretora}
+              onChange={(e) => setNovoHedge({ ...novoHedge, corretora: e.target.value })}
+            />
+            <button type="button" className="glass-btn secondary" onClick={adicionarHedge}>
+              <Plus size={14} /> Registrar
             </button>
           </div>
         )}
