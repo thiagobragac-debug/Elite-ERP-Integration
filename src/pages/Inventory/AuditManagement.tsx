@@ -320,6 +320,7 @@ export const AuditManagement: React.FC = () => {
       motivo: formData.motivo,
       ajuste_automatico: formData.ajuste_automatico,
       contagem_cega: formData.contagem_cega,
+      travar_deposito: !!formData.travar_deposito,
       status: selectedAudit?.status || 'in_progress',
       fazenda_id: activeFarm?.id,
       tenant_id: activeFarm?.tenantId,

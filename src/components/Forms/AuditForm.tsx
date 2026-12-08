@@ -61,6 +61,7 @@ export const AuditForm: React.FC<AuditFormProps> = ({
     motivo: 'Rotina Mensal',
     ajuste_automatico: true,
     contagem_cega: false,
+    travar_deposito: true,
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -130,6 +131,7 @@ export const AuditForm: React.FC<AuditFormProps> = ({
       motivo: initialData.motivo || 'Rotina Mensal',
       ajuste_automatico: initialData.ajuste_automatico !== false,
       contagem_cega: !!initialData.contagem_cega,
+      travar_deposito: !!initialData.travar_deposito,
     });
   }, [isOpen, initialData]);
 
@@ -340,6 +342,36 @@ export const AuditForm: React.FC<AuditFormProps> = ({
                 </span>
               </div>
             </div>
+            <div
+              className="tauze-form-radio-item"
+              style={{
+                marginTop: '8px',
+                background: formData.travar_deposito ? '#f8fafc' : 'white',
+                border: formData.travar_deposito
+                  ? '1px solid #475569'
+                  : '1px solid hsl(var(--border))',
+                cursor: 'pointer',
+              }}
+              onClick={() =>
+                setFormData({ ...formData, travar_deposito: !formData.travar_deposito })
+              }
+            >
+              <input
+                type="checkbox"
+                checked={!!formData.travar_deposito}
+                readOnly
+                style={{ width: '18px', height: '18px', accentColor: '#334155' }}
+              />
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontWeight: 800, color: '#334155', fontSize: '13px' }}>
+                  Travar o depósito durante a contagem
+                </span>
+                <span style={{ fontSize: '11px', color: '#64748b' }}>
+                  Entradas, saídas e transferências ficam bloqueadas até concluir ou excluir o
+                  inventário.
+                </span>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -378,9 +410,10 @@ export const AuditForm: React.FC<AuditFormProps> = ({
           >
             <AlertTriangle size={24} style={{ color: '#ea580c', flexShrink: 0 }} />
             <p style={{ margin: 0, fontSize: '13px', lineHeight: 1.5, color: '#9a3412' }}>
-              <strong>Atenção:</strong> o depósito não é travado durante a contagem. Entradas e
-              saídas lançadas nele antes de finalizar aparecem como divergência: evite movimentar o
-              depósito até concluir.
+              <strong>Atenção:</strong>{' '}
+              {formData.travar_deposito
+                ? 'com a trava ligada, o depósito não aceita movimentações até o inventário ser concluído ou excluído. Não deixe o inventário aberto por muitos dias.'
+                : 'sem a trava, entradas e saídas lançadas no depósito antes de finalizar aparecem como divergência: evite movimentar o depósito até concluir.'}
             </p>
           </div>
         </div>
