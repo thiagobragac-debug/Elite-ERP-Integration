@@ -51,6 +51,8 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
           `Título lançado, mas a baixa não foi registrada: ${resultado.baixaFalhou} Use "Liquidar" na lista.`,
           { icon: '⚠️', duration: 8000 }
         );
+      } else if (resultado.parcelasCriadas) {
+        toast.success(`${resultado.parcelasCriadas} parcelas lançadas com sucesso!`);
       } else {
         toast.success('Título salvo com sucesso!');
       }

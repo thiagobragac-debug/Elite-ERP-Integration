@@ -64,6 +64,7 @@ import {
   Activity,
   ShieldCheck,
   Building,
+  Landmark,
   LayoutGrid,
   List as ListIcon,
   Clock,
@@ -741,6 +742,13 @@ export const BankAccounts: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          <button
+            className="glass-btn secondary"
+            onClick={() => navigate('/financeiro/credito-rural')}
+          >
+            <Landmark size={18} />
+            CRÉDITO RURAL
+          </button>
           <button
             className="glass-btn secondary"
             onClick={() => navigate('/financeiro/conciliacao')}

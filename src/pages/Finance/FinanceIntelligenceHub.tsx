@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { CustoPorLote } from './components/CustoPorLote';
 import toast from 'react-hot-toast';
 import { exportToExcel } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
@@ -613,6 +614,8 @@ export const FinanceIntelligenceHub: React.FC = () => {
           </div>
         </aside>
       </div>
+
+      <CustoPorLote />
 
       <style>{`
         .intelligence-grid {

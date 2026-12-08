@@ -175,6 +175,8 @@ export const AccountsReceivable: React.FC = () => {
           `Receita lançada, mas o recebimento não foi registrado: ${resultado.baixaFalhou} Use "Baixar" na lista.`,
           { icon: '⚠️', duration: 8000 }
         );
+      } else if (resultado.parcelasCriadas) {
+        toast.success(`${resultado.parcelasCriadas} parcelas lançadas com sucesso!`);
       } else {
         toast.success('Receita salva com sucesso!');
       }

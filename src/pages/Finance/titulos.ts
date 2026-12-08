@@ -42,6 +42,11 @@ export interface TituloFormData {
   jaBaixado?: boolean;
   contaBancariaId?: string;
   dataBaixa?: string;
+  /** lote ao qual o gasto/receita pertence (custo e resultado por lote) */
+  loteId?: string;
+  /** 1 = à vista; 2 ou mais = parcelado (DIVIDIR) ou repetido todo mês (REPETIR) */
+  parcelas?: number;
+  modoParcelas?: 'DIVIDIR' | 'REPETIR';
 }
 
 const DATA_ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,6 +70,13 @@ export function validarTitulo(d: TituloFormData, tipo: TipoTitulo, emEdicao = fa
   }
   if (d.issueDate && !DATA_ISO.test(d.issueDate)) {
     erros.push('A data de emissão é inválida.');
+  }
+  const parcelas = Number(d.parcelas || 1);
+  if (!emEdicao && (!Number.isInteger(parcelas) || parcelas < 1 || parcelas > 120)) {
+    erros.push('O número de parcelas deve ser de 1 a 120.');
+  }
+  if (!emEdicao && parcelas > 1 && d.jaBaixado) {
+    erros.push('Lançamento parcelado nasce em aberto: baixe cada parcela quando for paga.');
   }
   if (!emEdicao && d.jaBaixado) {
     if (!d.contaBancariaId) {
@@ -91,6 +103,7 @@ export function montarPayloadTitulo(d: TituloFormData, tipo: TipoTitulo) {
     documento: String(d.documentNumber || '').trim() || null,
     categoria_id: d.category || null,
     centro_custo: String(d.costCenter || '').trim() || null,
+    lote_id: d.loteId || null,
   };
   return tipo === 'payable'
     ? { ...base, fornecedor_id: d.entityId || null, metodo_pagamento: d.paymentMethod || null }
@@ -143,7 +156,7 @@ export async function salvarTitulo(args: {
   tenantId: string;
   id?: string | null;
   insertPayload?: Record<string, unknown>;
-}): Promise<{ id: string; baixaFalhou?: string }> {
+}): Promise<{ id: string; baixaFalhou?: string; parcelasCriadas?: number }> {
   const { tipo, dados, tenantId, id, insertPayload } = args;
   const tabela = tipo === 'payable' ? 'contas_pagar' : 'contas_receber';
   const payload = montarPayloadTitulo(dados, tipo);
@@ -158,6 +171,32 @@ export async function salvarTitulo(args: {
       throw error;
     }
     return { id };
+  }
+
+  if (Number(dados.parcelas || 1) > 1) {
+    const p = payload as Record<string, unknown>;
+    const { data: r, error: eParc } = await supabase.rpc('financeiro_criar_parcelado', {
+      p_tipo: tipo === 'payable' ? 'PAGAR' : 'RECEBER',
+      p_parcelas: Number(dados.parcelas),
+      p_modo: dados.modoParcelas || 'DIVIDIR',
+      p_dados: {
+        descricao: p.descricao,
+        valor_total: p.valor_total,
+        data_vencimento: p.data_vencimento,
+        data_emissao: p.data_emissao,
+        documento: p.documento,
+        categoria_id: p.categoria_id,
+        centro_custo: p.centro_custo,
+        lote_id: p.lote_id,
+        metodo: p.metodo_pagamento ?? p.metodo_recebimento,
+        parceiro_id: p.fornecedor_id ?? p.cliente_id,
+        fazenda_id: (insertPayload as Record<string, unknown> | undefined)?.fazenda_id,
+      },
+    });
+    if (eParc) {
+      throw eParc;
+    }
+    return { id: (r as { ids: string[] }).ids[0], parcelasCriadas: Number(dados.parcelas) };
   }
 
   const { data, error } = await supabase
@@ -229,6 +268,9 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 
 /** De onde o título veio (o Financeiro recebe títulos de Compras, Vendas, Romaneio e Frota). */
 export function origemDoTitulo(t: any): string {
+  if (t?.financiamento_id) {
+    return 'Financiamento (crédito rural)';
+  }
   if (t?.nota_entrada_id) {
     return 'Nota de entrada (Compras)';
   }

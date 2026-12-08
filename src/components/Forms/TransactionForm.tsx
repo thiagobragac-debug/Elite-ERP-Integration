@@ -53,6 +53,9 @@ const INITIAL_TRANSACTION_FORM = {
   jaBaixado: false,
   contaBancariaId: '',
   dataBaixa: '',
+  loteId: '',
+  parcelas: 1,
+  modoParcelas: 'DIVIDIR' as 'DIVIDIR' | 'REPETIR',
 };
 
 export const TransactionForm: React.FC<TransactionFormProps> = ({
@@ -83,9 +86,25 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   const [contas, setContas] = useState<
     { id: string; banco: string; descricao: string | null; saldo_atual: number }[]
   >([]);
+  const [lotes, setLotes] = useState<{ id: string; nome: string }[]>([]);
   const [loading, setLoading] = useState(false);
 
   const isPayable = type === 'payable';
+
+  const fetchLotes = async () => {
+    if (!activeTenantId) {
+      return;
+    }
+    const { data } = await supabase
+      .from('lotes')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .order('nome');
+    if (data) {
+      setLotes(data as any);
+    }
+  };
 
   const fetchEntities = async () => {
     let query = supabase
@@ -139,6 +158,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
         fetchEntities();
         fetchCategories();
         fetchContas();
+        fetchLotes();
       });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -187,6 +207,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
       costCenter: initialData.centro_custo || '',
       entityId: (isPayable ? initialData.fornecedor_id : initialData.cliente_id) || '',
       paymentMethod: initialData.metodo_pagamento || initialData.metodo_recebimento || 'Boleto',
+      loteId: initialData.lote_id || '',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData, isOpen, actionId]);
@@ -383,6 +404,60 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               options={FORMAS_PAGAMENTO_TITULO.map((f) => ({ value: f, label: f }))}
             />
           </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <MapPin size={14} /> Lote (opcional — custo e resultado por lote)
+            </label>
+            <SearchableSelect
+              value={formData.loteId}
+              onChange={(val: any) => setFormData({ ...formData, loteId: val })}
+              options={[
+                { value: '', label: 'Sem lote (despesa geral)' },
+                ...lotes.map((l) => ({ value: l.id, label: l.nome })),
+              ]}
+            />
+          </div>
+
+          {!initialData && (
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Calendar size={14} /> Parcelas
+              </label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min={1}
+                  max={120}
+                  style={{ width: 90 }}
+                  value={formData.parcelas}
+                  onChange={(e) =>
+                    setFormData({ ...formData, parcelas: Math.max(1, Number(e.target.value) || 1) })
+                  }
+                />
+                {Number(formData.parcelas) > 1 && (
+                  <div style={{ flex: 1 }}>
+                    <SearchableSelect
+                      value={formData.modoParcelas}
+                      onChange={(val: any) => setFormData({ ...formData, modoParcelas: val })}
+                      options={[
+                        { value: 'DIVIDIR', label: 'Dividir o valor total' },
+                        { value: 'REPETIR', label: 'Repetir o valor todo mês' },
+                      ]}
+                    />
+                  </div>
+                )}
+              </div>
+              {Number(formData.parcelas) > 1 && (
+                <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                  {formData.modoParcelas === 'DIVIDIR'
+                    ? 'Uma parcela por mês a partir do vencimento informado; os centavos que sobram vão na última.'
+                    : 'Ex.: arrendamento ou salário — o mesmo valor, todo mês, a partir do vencimento informado.'}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </section>
 

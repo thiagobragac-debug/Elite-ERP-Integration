@@ -91,7 +91,57 @@ export const CashFlow: React.FC = () => {
       toast.error(`Erro ao registrar operação: ${err.message || 'Erro desconhecido'}`);
     },
   });
-  const transactions = (rawTransactions || []) as unknown as Transaction[];
+  // Venda prevista dos lotes de corte: ESTIMATIVA (aparece como "a realizar" e marcada como estimada)
+  const [incluirVendas, setIncluirVendas] = useState(false);
+  const [vendasPrevistas, setVendasPrevistas] = useState<any[]>([]);
+  const { activeFarmId } = useFarmFilter();
+  useEffect(() => {
+    if (!incluirVendas || !activeTenantId) {
+      queueMicrotask(() => setVendasPrevistas([]));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .rpc('financeiro_projecao_vendas', { p_fazenda_id: activeFarmId || null })
+      .then(({ data, error }) => {
+        if (!ativo) {
+          return;
+        }
+        if (error) {
+          toast.error('Não foi possível calcular as vendas previstas.');
+          return;
+        }
+        const linhas = (data as any[]) || [];
+        if (linhas.length === 0) {
+          toast('Nenhum lote de corte com animais pesados para projetar.', { icon: 'ℹ️' });
+        } else if (linhas.some((l) => l.valor_previsto === null)) {
+          toast('Cadastre o preço da @ na fazenda para valorizar a venda prevista.', {
+            icon: 'ℹ️',
+          });
+        }
+        setVendasPrevistas(linhas.filter((l) => l.valor_previsto !== null));
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [incluirVendas, activeTenantId, activeFarmId]);
+
+  const transactions = [
+    ...((rawTransactions || []) as unknown as Transaction[]),
+    ...vendasPrevistas.map(
+      (v) =>
+        ({
+          id: `proj-${v.lote_id}`,
+          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}; GMD ${v.gmd_usado}${v.gmd_do_lote ? '' : ' padrão'})`,
+          category: 'Venda prevista (estimativa)',
+          amount: Number(v.valor_previsto),
+          date: v.data_prevista,
+          type: 'inflow',
+          status: 'pending',
+          estimated: true,
+        }) as unknown as Transaction
+    ),
+  ];
 
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as 'ALL' | 'INFLOW' | 'OUTFLOW') || 'ALL';
@@ -575,6 +625,14 @@ export const CashFlow: React.FC = () => {
           >
             <ArrowDownLeft size={18} /> NOVA DESPESA
           </button>
+          <button
+            className="glass-btn secondary"
+            onClick={() => setIncluirVendas(!incluirVendas)}
+            title="Estimativa: peso atual + ganho de peso diário até o peso de abate × rendimento × preço da @ cadastrado na fazenda"
+          >
+            <Sparkles size={18} />{' '}
+            {incluirVendas ? 'OCULTAR VENDAS PREVISTAS' : 'VENDAS PREVISTAS DOS LOTES'}
+          </button>
         </div>
       </header>
 
@@ -743,24 +801,28 @@ export const CashFlow: React.FC = () => {
             columns={columns}
             loading={loading}
             hideHeader={true}
-            actions={(item) => (
-              <div className="modern-actions">
-                <button
-                  className="action-dot info"
-                  onClick={() => handleViewDetails(item)}
-                  title="Detalhes"
-                >
-                  <Eye size={18} />
-                </button>
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar lançamento"
-                >
-                  <Edit3 size={18} />
-                </button>
-              </div>
-            )}
+            actions={(item) =>
+              (item as any).estimated ? (
+                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>ESTIMADO</span>
+              ) : (
+                <div className="modern-actions">
+                  <button
+                    className="action-dot info"
+                    onClick={() => handleViewDetails(item)}
+                    title="Detalhes"
+                  >
+                    <Eye size={18} />
+                  </button>
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar lançamento"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                </div>
+              )
+            }
           />
         </div>
       </div>
