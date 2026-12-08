@@ -60,9 +60,9 @@ export const handlers: Record<string, ReportHandler> = {
   '7': financeiro.extratoBancario,
   '8': financeiro.contasPagar,
   '9': financeiro.contasReceber,
-  '10': logistica.manutencoesFrota,
-  '11': logistica.consumoFrotas,
-  '12': logistica.manutencoesFrota,
+  '10': logistica.tcoFrota,
+  '11': logistica.eficienciaDiesel,
+  '12': logistica.planoPreventivoFrota,
   '13': logistica.suprimentosInventario,
   '14': logistica.pedidosCompra,
   '15': logistica.suprimentosInventario,
@@ -79,4 +79,7 @@ export const handlers: Record<string, ReportHandler> = {
   '26': governanca.perfisUsuario,
   '27': governanca.auditLogs,
   '28': financeiro.fluxoCaixa,
+  // listagens da Frota que os relatórios 10-12 deixaram de ser
+  '29': logistica.manutencoesFrota,
+  '30': logistica.consumoFrotas,
 };
