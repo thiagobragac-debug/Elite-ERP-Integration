@@ -840,7 +840,7 @@ export function useUserManagementState() {
 
     // A função remove o cadastro E o login (antes só o cadastro era apagado e o login seguia valendo).
     const { data: resp, error } = await supabase.functions.invoke('admin-remove-user', {
-      body: { user_id: user.id },
+      body: { user_id: user.id, tenant_id: activeTenantId || null },
     });
     let mensagem = (resp as any)?.error as string | undefined;
     if (error && !mensagem) {
