@@ -891,7 +891,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               </div>
 
               {!['kg', 'ton', 'g'].includes(String(formData.unidade).toLowerCase()) &&
-                formData.tipo !== 'servico' && (
+                (formData.tipo as string) !== 'servico' && (
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <Layers size={14} /> Peso por {formData.unidade} (kg)

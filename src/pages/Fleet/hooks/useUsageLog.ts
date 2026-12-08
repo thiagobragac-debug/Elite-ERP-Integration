@@ -226,7 +226,7 @@ export const useUsageLog = () => {
         return 'enviado' as const;
       } catch (err: any) {
         // Sem sinal: guarda no aparelho e envia quando a conexão voltar.
-        if (ehFalhaDeRede(err)) {
+        if (activeTenantId && ehFalhaDeRede(err)) {
           enfileirar(activeTenantId, registro);
           atualizarPendentes();
           return 'guardado' as const;
