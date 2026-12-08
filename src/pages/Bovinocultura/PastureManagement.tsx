@@ -30,6 +30,8 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { capacidadeDoMomentoUA } from '../../utils/pastagem';
 import { PastureAlerts } from './components/PastureAlerts';
 import { PastureDetalhesManejo } from './components/PastureDetalhesManejo';
 import { PastureFilterModal } from './components/PastureFilterModal';
@@ -126,6 +128,9 @@ const PastureManagement: React.FC = () => {
   const podeEditar = can('bovinocultura', 'write');
   const { activeTenantId, activeFarmId, canCreate, insertPayload, activeFarm, isGlobalMode } =
     useFarmFilter();
+  const { mesSecaInicio, mesSecaFim, capacidadeSecaPct } = useParametrosPecuaria();
+  // Na seca configurada, a lotação (badge de pressão) usa a capacidade reduzida da seca.
+  const parametrosSeca = { mesSecaInicio, mesSecaFim, capacidadeSecaPct };
   const queryClient = useQueryClient();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedPasture, setSelectedPasture] = useState<any | null>(null);
@@ -859,7 +864,7 @@ const PastureManagement: React.FC = () => {
         // capacidade_ua é UA/ha (mesma semântica do form de cadastro e do KPI
         // agregado "Capacidade Suporte") — precisa multiplicar pela área.
         const area = parseFloat((item.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
-        const maxUa = capacidadeTotalUA(area, item.capacidade_ua);
+        const maxUa = capacidadeDoMomentoUA({ area, capacidade_ua: item.capacidade_ua }, parametrosSeca);
         const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
         const { badgeText, statusPill } = getPastureDisplay(item.status || '', occupancyPercent);
 
@@ -1195,7 +1200,7 @@ const PastureManagement: React.FC = () => {
 
                 // capacidade_ua é UA/ha — precisa multiplicar pela área (ver
                 // comentário na coluna "Status Pastejo" acima).
-                const maxUa = capacidadeTotalUA(area, p.capacidade_ua);
+                const maxUa = capacidadeDoMomentoUA({ area, capacidade_ua: p.capacidade_ua }, parametrosSeca);
                 const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
 
                 // P2: carência química

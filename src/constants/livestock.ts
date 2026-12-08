@@ -399,6 +399,21 @@ export interface ParametrosPecuaria {
   pesoBoiGordo: number;
   pesoVaca: number;
   idadeVaca: number;
+  /** Período de seca (meses 1–12, inclusive; pode virar o ano, ex.: 11 a 2). */
+  mesSecaInicio: number;
+  mesSecaFim: number;
+  /** % da capacidade das águas que o pasto sustenta na seca. */
+  capacidadeSecaPct: number;
+}
+
+/** Seca no Brasil Central: abril a setembro; o pasto sustenta ~60% da capacidade das águas. */
+export const MES_SECA_INICIO_PADRAO = 4;
+export const MES_SECA_FIM_PADRAO = 9;
+export const CAPACIDADE_SECA_PCT_PADRAO = 60;
+
+/** O mês (1–12) cai no período de seca? Aceita período que vira o ano (início > fim). */
+export function mesEmSeca(mes: number, inicio: number, fim: number): boolean {
+  return inicio <= fim ? mes >= inicio && mes <= fim : mes >= inicio || mes <= fim;
 }
 
 const numEntre = (v: unknown, min: number, max: number, padrao: number) => {
@@ -423,6 +438,9 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     pesoBoiGordo: numEntre(c.pesoBoiGordo, 200, 1500, 500),
     pesoVaca: numEntre(c.pesoVaca, 200, 1200, 450),
     idadeVaca: numEntre(c.idadeVaca, 6, 120, 36),
+    mesSecaInicio: Math.round(numEntre(c.mesSecaInicio, 1, 12, MES_SECA_INICIO_PADRAO)),
+    mesSecaFim: Math.round(numEntre(c.mesSecaFim, 1, 12, MES_SECA_FIM_PADRAO)),
+    capacidadeSecaPct: numEntre(c.capacidadeSecaPct, 20, 100, CAPACIDADE_SECA_PCT_PADRAO),
   };
 }
 
