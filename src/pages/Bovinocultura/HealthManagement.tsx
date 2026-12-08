@@ -120,8 +120,8 @@ export const HealthManagement: React.FC = () => {
     if (!activeTenantId || isModalOpen) {
       return;
     }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (hasDraftForKey(`health_form_${activeTenantId}`)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsModalOpen(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

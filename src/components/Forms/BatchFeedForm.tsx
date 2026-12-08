@@ -209,8 +209,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           .map(String)
       )
     );
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa saldos quando a dieta não tem insumos
     if (produtoIds.length === 0) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa saldos quando a dieta não tem insumos
       setSaldos({});
       return;
     }

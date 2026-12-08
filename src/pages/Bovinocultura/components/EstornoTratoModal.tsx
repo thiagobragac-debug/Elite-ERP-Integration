@@ -22,8 +22,8 @@ export const EstornoTratoModal: React.FC<EstornoTratoModalProps> = ({
   const [motivo, setMotivo] = useState('');
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa o motivo a cada novo trato alvo
     if (trato) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa o motivo a cada novo trato alvo
       setMotivo('');
     }
   }, [trato]);
