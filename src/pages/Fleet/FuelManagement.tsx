@@ -87,6 +87,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 
 const newActionId = () => Date.now();
 
@@ -334,33 +335,70 @@ export const FuelManagement: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async (formData: any) => {
-      const payload = {
-        maquina_id: formData.machine_id,
-        estoque_id: formData.estoque_id,
-        data: formData.date,
-        litros: parseFloat(formData.liters),
-        valor_total: parseFloat(formData.total_cost),
-        valor_medidor: parseFloat(formData.meter_value),
-        tipo_combustivel: formData.fuel_type,
-        origem_abastecimento: formData.origem_abastecimento || 'externo',
-        responsavel: formData.responsible,
-        fazenda_id: activeFarm?.id,
-        tenant_id: activeTenantId,
-      };
-
+      // Edição: só os dados que não mexem no estoque (responsável, medidor, recibo, tanque cheio).
+      // Litros, combustível e data definem a baixa do tanque; para corrigi-los exclui-se o
+      // lançamento (o combustível volta ao tanque) e lança-se de novo.
       if (selectedLog) {
         const { error } = await supabase
           .from('abastecimentos')
-          .update(payload)
-          .eq('id', selectedLog.id);
+          .update({
+            valor_medidor: formData.meter_value === '' ? null : parseFloat(formData.meter_value),
+            responsavel: formData.responsible || null,
+            numero_recibo: formData.numero_recibo || null,
+            tanque_cheio: !!formData.tanque_cheio,
+            fornecedor_id: formData.fornecedor_id || null,
+          })
+          .eq('id', selectedLog.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
-      } else {
-        const { error } = await supabase.from('abastecimentos').insert([payload]);
-        if (error) {
-          throw error;
-        }
+        return;
+      }
+
+      if (!formData.machine_id) {
+        throw new Error('Selecione a máquina ou veículo abastecido.');
+      }
+      const itens = (formData.items || [])
+        .filter((i: any) => i.produto_id)
+        .map((i: any) => ({
+          produto_id: i.produto_id,
+          deposito_id: i.deposito_id || null,
+          quantidade: Number(i.quantidade) || 0,
+          custo_unitario: Number(i.custo_medio) || 0,
+        }));
+      if (itens.length === 0 || itens.some((i: any) => i.quantidade <= 0)) {
+        throw new Error('Informe o combustível e a quantidade abastecida (maior que zero).');
+      }
+      const interno = formData.is_interno !== false;
+      if (interno && itens.some((i: any) => !i.deposito_id)) {
+        throw new Error('Informe o tanque de onde sai o combustível.');
+      }
+      if (!interno && itens.every((i: any) => !(i.custo_unitario > 0))) {
+        throw new Error('Informe o preço do litro no posto (valor do abastecimento externo).');
+      }
+
+      // Abastecimento e baixa do tanque são uma operação só no servidor (tudo ou nada).
+      const { data, error } = await supabase.rpc('registrar_abastecimento', {
+        payload: {
+          tenant_id: activeTenantId,
+          fazenda_id: activeFarm?.id,
+          maquina_id: formData.machine_id,
+          data: formData.date,
+          valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
+          responsavel: formData.responsible,
+          is_interno: interno,
+          fornecedor_id: formData.fornecedor_id || null,
+          numero_recibo: formData.numero_recibo || null,
+          tanque_cheio: !!formData.tanque_cheio,
+          itens,
+        },
+      });
+      if (error) {
+        throw error;
+      }
+      if (data && data.success === false) {
+        throw new Error(data.error || 'Erro ao registrar abastecimento');
       }
     },
     onSuccess: () => {
@@ -368,15 +406,17 @@ export const FuelManagement: React.FC = () => {
         queryKey: ['fuel_logs', activeFarmId, activeTenantId, isGlobalMode],
       });
       queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+      queryClient.invalidateQueries({ queryKey: ['movements'] });
       setIsModalOpen(false);
       toast.success(
         selectedLog
-          ? 'Abastecimento atualizado com sucesso!'
-          : 'Abastecimento registrado com sucesso!'
+          ? 'Dados do abastecimento atualizados. Para corrigir litros ou combustível, exclua e lance de novo.'
+          : 'Abastecimento registrado e combustível baixado do tanque!'
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar abastecimento: ${err.message}`);
+      toast.error(`Não foi possível salvar o abastecimento: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -433,7 +473,11 @@ export const FuelManagement: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('abastecimentos').delete().eq('id', id);
+      // O servidor devolve ao tanque o combustível que o abastecimento interno baixou.
+      const { error } = await supabase.rpc('excluir_abastecimento', {
+        p_id: id,
+        p_tenant_id: activeTenantId,
+      });
       if (error) {
         throw error;
       }
@@ -443,10 +487,12 @@ export const FuelManagement: React.FC = () => {
         queryKey: ['fuel_logs', activeFarmId, activeTenantId, isGlobalMode],
       });
       queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
-      toast.success('Abastecimento excluído com sucesso!');
+      queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+      queryClient.invalidateQueries({ queryKey: ['movements'] });
+      toast.success('Abastecimento excluído; o combustível voltou ao tanque.');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir abastecimento: ${err.message}`);
+      toast.error(`Não foi possível excluir o abastecimento: ${traduzErroEstoque(err.message)}`);
     },
   });
 

@@ -209,7 +209,24 @@ export const MovementManagement: React.FC = () => {
       query = applyFarmFilter(query);
 
       if (searchTerm) {
-        query = query.or(`responsavel.ilike.%${searchTerm}%,origem_destino.ilike.%${searchTerm}%`);
+        // Busca também pelo nome do produto (o campo diz "item"). Vírgula, parênteses e curingas
+        // quebravam o filtro `or(...)` montado como texto: ficam fora do termo.
+        const termo = searchTerm.replace(/[,()%*\\]/g, ' ').trim();
+        if (termo) {
+          const achados = supabase
+            .from('produtos')
+            .select('id')
+            .eq('tenant_id', activeTenantId)
+            .ilike('nome', `%${termo}%`)
+            .limit(200);
+          const { data: prods } = await achados;
+          const ids = (prods || []).map((p: any) => p.id);
+          const filtros = [`responsavel.ilike.%${termo}%`, `origem_destino.ilike.%${termo}%`];
+          if (ids.length > 0) {
+            filtros.push(`produto_id.in.(${ids.join(',')})`);
+          }
+          query = query.or(filtros.join(','));
+        }
       }
 
       const from = (page - 1) * pageSize;
@@ -767,7 +784,10 @@ export const MovementManagement: React.FC = () => {
             className="tauze-search-input"
             placeholder="Buscar por item, referência ou responsável..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
 

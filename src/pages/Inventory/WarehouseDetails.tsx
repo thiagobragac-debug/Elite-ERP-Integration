@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import toast from 'react-hot-toast';
+import { useTenant } from '../../contexts/TenantContext';
+import { carregarPosicaoDoDeposito, ehEntrada } from '../../lib/estoqueDeposito';
 import {
   Search,
   ArrowLeft,
@@ -29,6 +32,7 @@ export const WarehouseDetails: React.FC = () => {
   const [stockItems, setStockItems] = useState<any[]>([]);
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const { activeTenantId } = useTenant();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as 'stock' | 'history') || 'stock';
   const setActiveTab = (tab: string) => {
@@ -57,71 +61,15 @@ export const WarehouseDetails: React.FC = () => {
       }
 
       // 2. Fetch Movements with Products
-      const { data: mData } = await supabase
-        .from('movimentacoes_estoque')
-        .select(
-          `
-          *,
-          produtos (
-            id,
-            nome,
-            categoria_id,
-            custo_medio,
-            unidade_medida
-          )
-        `
-        )
-        .eq('deposito_id', id)
-        .order('created_at', { ascending: false });
-
-      if (mData) {
-        // Build History
-        setHistory(mData);
-
-        // Calculate Stock per Product
-        const stockMap = new Map<string, any>();
-
-        mData.forEach((mov: any) => {
-          const prodId = mov.produto_id;
-          const prod = mov.produtos;
-          if (!prod) {
-            return;
-          }
-
-          if (!stockMap.has(prodId)) {
-            stockMap.set(prodId, {
-              produto_id: prodId,
-              nome: prod.nome,
-              categoria: prod.categoria_id,
-              unidade: prod.unidade_medida || 'un',
-              custo_medio: Number(prod.custo_medio || 0),
-              saldo: 0,
-            });
-          }
-
-          const item = stockMap.get(prodId);
-          const qty = Number(mov.quantidade || 0);
-
-          if (mov.tipo === 'IN' || mov.tipo === 'in') {
-            item.saldo += qty;
-          } else {
-            item.saldo -= qty;
-          }
-        });
-
-        // Filter out zero balance
-        const currentStock = Array.from(stockMap.values())
-          .filter((item) => item.saldo > 0)
-          .map((item) => ({
-            ...item,
-            valor_total: item.saldo * item.custo_medio,
-          }))
-          .sort((a, b) => b.valor_total - a.valor_total);
-
-        setStockItems(currentStock);
+      if (!activeTenantId || !id) {
+        return;
       }
+      const posicao = await carregarPosicaoDoDeposito(activeTenantId, id);
+      setHistory(posicao.history);
+      setStockItems(posicao.stockItems);
     } catch (error) {
-      console.error('Error fetching warehouse details:', error);
+      console.error('Erro ao carregar a posição do depósito:', error);
+      toast.error('Não foi possível carregar o estoque deste depósito. Tente novamente.');
     } finally {
       setLoading(false);
     }
@@ -251,7 +199,7 @@ export const WarehouseDetails: React.FC = () => {
     {
       header: 'Tipo',
       accessor: (item: any) => {
-        const isEntry = item.tipo === 'IN' || item.tipo === 'in';
+        const isEntry = ehEntrada(item.tipo);
         return (
           <span
             className={`status-pill ${isEntry ? 'active' : 'danger'}`}
@@ -274,7 +222,7 @@ export const WarehouseDetails: React.FC = () => {
     {
       header: 'Quantidade',
       accessor: (item: any) => {
-        const isEntry = item.tipo === 'IN' || item.tipo === 'in';
+        const isEntry = ehEntrada(item.tipo);
         return (
           <span style={{ fontWeight: 800, color: isEntry ? '#10b981' : '#ef4444' }}>
             {isEntry ? '+' : '-'}

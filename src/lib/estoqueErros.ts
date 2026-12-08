@@ -20,6 +20,14 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (vencido) {
     return vencido[1].trim();
   }
+  const retro = /SALDO_RETROATIVO: (.*)$/s.exec(m);
+  if (retro) {
+    return retro[1].trim();
+  }
+  const comSaldo = /DEPOSITO_COM_SALDO: (.*)$/s.exec(m);
+  if (comSaldo) {
+    return comSaldo[1].trim();
+  }
   if (m.includes('INVENTARIO_VAZIO')) {
     return 'nenhum item foi contado: o inventário não pode ser concluído vazio.';
   }
@@ -34,6 +42,11 @@ export function traduzErroEstoque(mensagem?: string): string {
   }
   if (m.includes('PERIOD_CLOSED') || m.includes('AUTO_LOCKED')) {
     return 'o período contábil dessa data está fechado.';
+  }
+  // Demais regras do servidor: "CODIGO_DA_REGRA: mensagem" -> só a mensagem.
+  const regraGenerica = /^(?:[A-Z]+_)+[A-Z]+: (.*)$/s.exec(m);
+  if (regraGenerica) {
+    return regraGenerica[1].trim();
   }
   return m;
 }

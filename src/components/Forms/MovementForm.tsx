@@ -268,7 +268,10 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     return ncm.startsWith('31') || ncm.startsWith('10') || ncm.startsWith('12');
   };
 
-  const requiresReceipt = items.some((item) => isAgroDefensive(item.produto_id));
+  // Receituário só vale para SAÍDA de defensivo (aplicação). Na entrada (compra) e na
+  // transferência ele bloqueava o lançamento sem fazer sentido.
+  const requiresReceipt =
+    formData.tipo === 'out' && items.some((item) => isAgroDefensive(item.produto_id));
 
   const totalItemsValue = items.reduce(
     (sum, item) =>
@@ -297,27 +300,22 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       return;
     }
 
-    // Fill missing deposit ids with the default destination or origin if set
-    if (formData.tipo === 'in' && formData.destino_deposito_id) {
-      items.forEach((item) => {
-        if (!item.deposito_id) {
-          item.deposito_id = formData.destino_deposito_id;
-        }
-      });
-    } else if (
-      (formData.tipo === 'out' || formData.tipo === 'transfer') &&
-      formData.deposito_origem_id
-    ) {
-      items.forEach((item) => {
-        if (!item.deposito_id) {
-          item.deposito_id = formData.deposito_origem_id;
-        }
-      });
-    }
+    // Depósito de cada linha: transferência sai SEMPRE da origem do cabeçalho; nos demais tipos
+    // vale o da linha e, se estiver vazio, o padrão do cabeçalho. Não altera o estado do formulário
+    // (editar os itens no lugar mantinha a origem antiga depois de uma falha no envio).
+    const itensEnvio = items.map((item) => ({
+      ...item,
+      deposito_id:
+        formData.tipo === 'transfer'
+          ? formData.deposito_origem_id
+          : item.deposito_id ||
+            (formData.tipo === 'in' ? formData.destino_deposito_id : formData.deposito_origem_id) ||
+            '',
+    }));
 
     // Validate Depots
     if (formData.tipo !== 'transfer') {
-      const missingDepot = items.some((item) => !item.deposito_id);
+      const missingDepot = itensEnvio.some((item) => !item.deposito_id);
       if (missingDepot) {
         showValidationAlert('Selecione o Depósito para todos os itens.');
         return;
@@ -334,12 +332,16 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
     const finalOrigemDestino =
       formData.tipo === 'in' || formData.tipo === 'out' || formData.tipo === 'transfer'
-        ? `${formData.motivo || ''} ${formData.observacao ? `| ${formData.observacao}` : ''}`.trim()
+        ? `${formData.motivo || ''} ${formData.observacao ? `| ${formData.observacao}` : ''}${
+            formData.tipo === 'out' && formData.receituario_agronomico
+              ? ` | Receituário: ${formData.receituario_agronomico}`
+              : ''
+          }`.trim()
         : formData.origem_destino;
 
     setLoading(true);
     try {
-      await onSubmit({ ...formData, origem_destino: finalOrigemDestino, items });
+      await onSubmit({ ...formData, origem_destino: finalOrigemDestino, items: itensEnvio });
       clearDraft();
     } finally {
       setLoading(false);
@@ -716,6 +718,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             mode="movement"
             isEntry={formData.tipo === 'in'}
             hideDeposit={formData.tipo === 'transfer'}
+            depositoPadraoId={
+              formData.tipo === 'in' ? formData.destino_deposito_id : formData.deposito_origem_id
+            }
             title={
               formData.tipo === 'in'
                 ? 'Insumos de Entrada'

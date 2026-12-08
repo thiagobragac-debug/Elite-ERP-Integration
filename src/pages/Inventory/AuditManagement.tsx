@@ -86,9 +86,14 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export const AuditManagement: React.FC = () => {
   const { confirm } = useConfirm();
+  // Sem isto um perfil só de leitura via Novo/Executar/Editar/Excluir e recebia erro cru do banco.
+  const { can } = usePermissions();
+  const podeEscrever = can('logistica', 'write');
+  const podeExcluir = can('logistica', 'delete');
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter } =
     useFarmFilter();
   const queryClient = useQueryClient();
@@ -165,22 +170,29 @@ export const AuditManagement: React.FC = () => {
 
   const concluidas = recentAudits.filter((a: any) => a.status === 'completed').length;
   const emAndamento = recentAudits.filter((a: any) => a.status === 'in_progress').length;
-  const avgAccuracy =
-    recentAudits.length > 0
-      ? recentAudits.reduce((acc: number, curr: any) => acc + (curr.accuracy || 0), 0) /
-        recentAudits.length
-      : 0;
-  const custoPerdas = recentAudits.reduce(
-    (acc: number, curr: any) => acc + (curr.custo_divergencia || 0),
-    0
+  // Só inventário concluído tem acuracidade: os em andamento (sem valor) entravam como 0% na média.
+  const comAcuracidade = recentAudits.filter(
+    (a: any) => a.status === 'completed' && a.accuracy !== null && a.accuracy !== undefined
   );
-  const tempoMedio =
-    recentAudits.length > 0
-      ? recentAudits.reduce(
-          (acc: number, curr: any) => acc + (curr.tempo_auditoria_horas || 0),
-          0
-        ) / recentAudits.length
+  const avgAccuracy =
+    comAcuracidade.length > 0
+      ? comAcuracidade.reduce((acc: number, curr: any) => acc + Number(curr.accuracy || 0), 0) /
+        comAcuracidade.length
       : 0;
+  // Perda = falta na contagem. `custo_divergencia` é o saldo líquido (faltas - sobras), com sinal
+  // negativo quando falta: somá-lo escondia a perda e mostrava sobra como prejuízo. Inventários
+  // antigos (sem a coluna custo_perdas) usam o líquido quando ele é negativo.
+  const perdaDe = (a: any) =>
+    a.custo_perdas !== null && a.custo_perdas !== undefined
+      ? Number(a.custo_perdas)
+      : Math.max(0, -Number(a.custo_divergencia || 0));
+  const sobraDe = (a: any) =>
+    a.custo_sobras !== null && a.custo_sobras !== undefined
+      ? Number(a.custo_sobras)
+      : Math.max(0, Number(a.custo_divergencia || 0));
+  const custoPerdas = recentAudits.reduce((acc: number, curr: any) => acc + perdaDe(curr), 0);
+  const custoSobras = recentAudits.reduce((acc: number, curr: any) => acc + sobraDe(curr), 0);
+  const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   const stats = [
     {
@@ -190,7 +202,7 @@ export const AuditManagement: React.FC = () => {
       color: '#10b981',
       progress: recentAudits.length > 0 ? (concluidas / recentAudits.length) * 100 : 0,
       change: concluidas > 0 ? 'Concluídas' : 'Nenhuma concluída',
-      sparkline: buildSparkline(recentAudits || [], 'data_inicio', 'divergencias_total'),
+      sparkline: buildSparkline(recentAudits || [], 'data', 'items_count'),
     },
     {
       label: 'Acuracidade Geral',
@@ -200,44 +212,63 @@ export const AuditManagement: React.FC = () => {
       progress: avgAccuracy > 0 ? avgAccuracy : 0,
       trend: (avgAccuracy > 95 ? 'up' : 'down') as any,
       change: 'Média de Inventário',
-      sparkline: buildSparkline(recentAudits || [], 'data_inicio', 'acuracidade_perc'),
+      sparkline: buildSparkline(comAcuracidade || [], 'data', 'accuracy'),
     },
     {
       label: 'Custo de Perdas (Shrinkage)',
-      value:
-        custoPerdas > 0
-          ? custoPerdas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-          : '---',
+      value: custoPerdas > 0 ? moeda(custoPerdas) : '---',
       icon: DollarSign,
       color: '#ef4444',
       progress: custoPerdas > 0 ? Math.min(100, (custoPerdas / 10000) * 100) : 0,
       trend: (custoPerdas > 0 ? 'up' : 'neutral') as any,
-      change: custoPerdas > 0 ? 'Prejuízo Contabilizado' : 'Sem Perdas',
-      sparkline: buildSparkline(recentAudits || [], 'data_inicio', 'custo_divergencia'),
+      change:
+        custoPerdas > 0
+          ? `Faltas na contagem${custoSobras > 0 ? ` · sobras ${moeda(custoSobras)}` : ''}`
+          : custoSobras > 0
+            ? `Sem perdas · sobras ${moeda(custoSobras)}`
+            : 'Sem Perdas',
+      sparkline: buildSparkline(recentAudits || [], 'data', 'custo_perdas'),
     },
     {
-      label: 'Tempo Médio de Auditoria',
-      value: tempoMedio > 0 ? `${tempoMedio.toFixed(1)}h` : '---',
+      // O tempo médio dependia de uma coluna que nunca existiu (sempre "---").
+      label: 'Contagens em Andamento',
+      value: emAndamento > 0 ? emAndamento : '---',
       icon: Clock,
       color: '#8b5cf6',
-      progress: tempoMedio > 0 ? Math.max(0, 100 - tempoMedio * 5) : 0,
-      trend: (tempoMedio > 0 ? 'down' : 'neutral') as any,
-      change: tempoMedio > 0 ? 'Horas por inventário' : 'Sem dados',
-      sparkline: buildSparkline(recentAudits || [], 'data_inicio', 'tempo_auditoria_horas'),
+      progress: recentAudits.length > 0 ? (emAndamento / recentAudits.length) * 100 : 0,
+      trend: 'neutral' as any,
+      change: emAndamento > 0 ? 'Abertas, aguardando contagem' : 'Nenhuma aberta',
+      sparkline: buildSparkline(recentAudits || [], 'data', 'items_count'),
     },
   ];
 
+  const semPermissao = (acao: string) => {
+    toast.error(`Seu perfil não tem permissão para ${acao} inventários.`);
+  };
+
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      semPermissao('abrir');
+      return;
+    }
     setSelectedAudit(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (audit: any) => {
+    if (!podeEscrever) {
+      semPermissao('editar');
+      return;
+    }
     setSelectedAudit(audit);
     setIsModalOpen(true);
   };
 
   const handleOpenExecution = (audit: any) => {
+    if (!podeEscrever) {
+      semPermissao('executar');
+      return;
+    }
     setExecutionAudit(audit);
     setIsExecutionModalOpen(true);
   };
@@ -365,6 +396,10 @@ export const AuditManagement: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      semPermissao('excluir');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Tem certeza que deseja excluir esta auditoria?',
@@ -579,10 +614,12 @@ export const AuditManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO INVENTÁRIO
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO INVENTÁRIO
+            </button>
+          )}
         </div>
       </header>
 
@@ -720,7 +757,7 @@ export const AuditManagement: React.FC = () => {
                     : 'Não há auditorias com acuracidade crítica.'
                 }
                 actionLabel={activeTab === 'HISTORY' ? 'Novo Inventário' : undefined}
-                onAction={activeTab === 'HISTORY' ? handleOpenCreate : undefined}
+                onAction={activeTab === 'HISTORY' && podeEscrever ? handleOpenCreate : undefined}
                 icon={ClipboardCheck}
               />
             ) : (
@@ -770,7 +807,7 @@ export const AuditManagement: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              {item.status !== 'completed' && (
+              {item.status !== 'completed' && podeEscrever && (
                 <>
                   <button
                     className="action-dot edit"
@@ -787,13 +824,15 @@ export const AuditManagement: React.FC = () => {
                   >
                     <Edit3 size={18} />
                   </button>
-                  <button
-                    className="action-dot delete"
-                    onClick={() => handleDelete(item.id)}
-                    title="Excluir"
-                  >
-                    <Trash2 size={18} />
-                  </button>
+                  {podeExcluir && (
+                    <button
+                      className="action-dot delete"
+                      onClick={() => handleDelete(item.id)}
+                      title="Excluir"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  )}
                 </>
               )}
             </div>

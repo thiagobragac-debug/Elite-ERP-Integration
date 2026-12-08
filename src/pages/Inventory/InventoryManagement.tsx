@@ -73,7 +73,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, formatDateBR } from '../../utils/date';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -719,23 +719,48 @@ export const InventoryManagement: React.FC = () => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
 
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('movimentacoes_estoque')
       .select('*').eq('tenant_id', activeTenantId)
       .eq('produto_id', product.id)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false })
-      .limit(10);
+      .limit(30);
 
+    if (error) {
+      console.error('[Inventory] Erro ao carregar o dossiê:', error);
+      toast.error('Não foi possível carregar o histórico deste item.');
+    }
     if (data) {
+      // O razão grava ENTRADA/SAIDA (nunca 'IN'): antes toda entrada aparecia como "Saída para Consumo".
       setHistoryItems(
-        data.map((m) => ({
-          id: m.id,
-          date: m.created_at,
-          title: m.tipo === 'IN' ? 'Entrada de Estoque' : 'Saída para Consumo',
-          subtitle: `Qtd: ${m.quantidade} ${product.unidade}`,
-          value: `R$ ${formatNumber(Number(m.quantidade) * Number(product.custo_medio))}`,
-          status: m.tipo === 'IN' ? 'success' : 'warning',
-        }))
+        data.map((m) => {
+          const entrada = String(m.tipo).toUpperCase() === 'ENTRADA';
+          const obs = String(m.observacao || '');
+          const estorno = obs.startsWith('estorno_de:');
+          const transferencia = obs.startsWith('transfer_id:');
+          const inventario = m.origem === 'INVENTARIO';
+          const titulo = estorno
+            ? entrada ? 'Estorno de saída' : 'Estorno de entrada'
+            : transferencia
+              ? entrada ? 'Transferência recebida' : 'Transferência enviada'
+              : inventario
+                ? entrada ? 'Ajuste de inventário (sobra)' : 'Ajuste de inventário (falta)'
+                : entrada ? 'Entrada de estoque' : 'Saída de estoque';
+          const detalhe = [
+            m.lote ? `Lote ${m.lote}` : null,
+            m.data_validade ? `vence ${formatDateBR(m.data_validade)}` : null,
+            m.origem_destino && !estorno && !transferencia ? String(m.origem_destino).slice(0, 60) : null,
+          ].filter(Boolean).join(' · ');
+          return {
+            id: m.id,
+            date: m.data_movimentacao || m.created_at,
+            title: titulo,
+            subtitle: `Qtd: ${formatNumber(Number(m.quantidade))} ${product.unidade}${detalhe ? ` · ${detalhe}` : ''}`,
+            value: `R$ ${formatNumber(Number(m.quantidade) * Number(m.custo_unitario || 0))}`,
+            status: entrada ? 'success' : 'warning',
+          };
+        })
       );
     }
     setHistoryLoading(false);

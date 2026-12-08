@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { SearchableSelect } from './SearchableSelect';
 import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { SaldoDoItem, SeletorLoteSaida } from './ConsumptionCartSaldo';
 
 export interface ConsumptionItem {
   id: string;
@@ -73,6 +74,12 @@ interface ConsumptionCartProps {
   isEntry?: boolean; // For movement mode: is it an IN operation?
   hideDeposit?: boolean;
   /**
+   * Depósito escolhido no cabeçalho do formulário (origem da saída/transferência, destino da
+   * entrada). As linhas partem dele; antes todas nasciam no primeiro depósito da lista e o
+   * "depósito padrão" do cabeçalho nunca valia, e a transferência de 2+ itens saía do depósito errado.
+   */
+  depositoPadraoId?: string;
+  /**
    * Quando informado (sanidade coletiva), a coluna vira "Dose por animal" e cada linha
    * mostra "× N animais = TOTAL", o custo total e o saldo do depósito antes/depois.
    */
@@ -94,6 +101,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   mode = 'consumption',
   isEntry = false,
   hideDeposit = false,
+  depositoPadraoId = '',
   targetAnimals = null,
   allowWeightDose = false,
 }) => {
@@ -150,15 +158,32 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   // A lista de depósitos chega DEPOIS da linha inicial do carrinho: a linha ficava com o
   // depósito vazio ("Selec...") e a tela não mostrava de onde sairia a baixa. Assim que a
   // lista carrega, preenche as linhas sem depósito com o primeiro da lista.
+  const depositoInicial = depositoPadraoId || (deposits.length > 0 ? deposits[0].id : '');
   useEffect(() => {
-    if (hideDeposit || (mode !== 'consumption' && mode !== 'movement') || deposits.length === 0) {
+    if ((mode !== 'consumption' && mode !== 'movement') || !depositoInicial) {
+      return;
+    }
+    if (hideDeposit) {
+      // transferência: a coluna de depósito é oculta, todas as linhas saem da origem do cabeçalho
+      if (depositoPadraoId && items.some((i) => i.deposito_id !== depositoPadraoId)) {
+        onChange(items.map((i) => ({ ...i, deposito_id: depositoPadraoId })));
+      }
       return;
     }
     if (items.some((i) => !i.deposito_id)) {
-      onChange(items.map((i) => (i.deposito_id ? i : { ...i, deposito_id: deposits[0].id })));
+      onChange(items.map((i) => (i.deposito_id ? i : { ...i, deposito_id: depositoInicial })));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deposits, items]);
+  }, [depositoInicial, items, hideDeposit]);
+
+  // Trocar o depósito padrão no cabeçalho leva as linhas junto (cada linha ainda pode mudar).
+  const [padraoAnterior, setPadraoAnterior] = useState(depositoPadraoId);
+  if (padraoAnterior !== depositoPadraoId) {
+    setPadraoAnterior(depositoPadraoId);
+    if (depositoPadraoId && items.length > 0 && (mode === 'consumption' || mode === 'movement')) {
+      onChange(items.map((i) => ({ ...i, deposito_id: depositoPadraoId })));
+    }
+  }
 
   const fetchData = async () => {
     setLoading(true);
@@ -237,7 +262,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       quantidade: 0,
       unidade: 'UN',
       custo_medio: 0,
-      deposito_id: deposits.length > 0 ? deposits[0].id : '',
+      deposito_id: depositoInicial,
       via_aplicacao: showHealthFields ? 'IM' : undefined,
       local_aplicacao: showHealthFields ? '' : undefined,
       carencia_abate_dias: showHealthFields ? 0 : undefined,
@@ -310,7 +335,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         quantidade: 0,
         unidade: 'UN',
         custo_medio: 0,
-        deposito_id: deposits.length > 0 ? deposits[0].id : '',
+        deposito_id: depositoInicial,
         via_aplicacao: showHealthFields ? 'IM' : undefined,
         local_aplicacao: showHealthFields ? '' : undefined,
         carencia_abate_dias: showHealthFields ? 0 : undefined,
@@ -655,7 +680,12 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         marginTop: '4px',
                       }}
                     >
-                      Saldo: Consultando...
+                      <SaldoDoItem
+                        produtoId={item.produto_id}
+                        depositoId={item.deposito_id}
+                        unidade={item.unidade}
+                        quantidade={Number(item.quantidade) || 0}
+                      />
                     </div>
                   )}
                 </td>
@@ -751,14 +781,25 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         borderBottom: '1px solid hsl(var(--border) / 0.5)',
                       }}
                     >
-                      <input
-                        type="text"
-                        className="tauze-input"
-                        style={{ height: '36px' }}
-                        value={item.lote || ''}
-                        onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
-                        placeholder="Ex: L123"
-                      />
+                      {isEntry ? (
+                        <input
+                          type="text"
+                          className="tauze-input"
+                          style={{ height: '36px' }}
+                          value={item.lote || ''}
+                          onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
+                          placeholder="Ex: L123"
+                        />
+                      ) : (
+                        <SeletorLoteSaida
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
+                          value={item.lote || ''}
+                          onChange={(lote, validade) =>
+                            handleUpdateItem(item.id, { lote, data_validade: validade })
+                          }
+                        />
+                      )}
                     </td>
                     <td
                       style={{
@@ -770,6 +811,8 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         type="date"
                         className="tauze-input"
                         style={{ height: '36px' }}
+                        disabled={!isEntry}
+                        title={!isEntry ? 'A validade vem do lote escolhido.' : undefined}
                         value={item.data_validade || ''}
                         onChange={(e) =>
                           handleUpdateItem(item.id, { data_validade: e.target.value })

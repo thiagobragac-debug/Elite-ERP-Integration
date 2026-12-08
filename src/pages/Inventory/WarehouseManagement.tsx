@@ -41,6 +41,8 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useViewMode } from '../../hooks/useViewMode';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
+import { saldoNaUnidade } from '../../utils/unidades';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -161,7 +163,8 @@ export const WarehouseManagement: React.FC = () => {
           *,
           saldos_estoque (
             quantidade,
-            valor_total
+            valor_total,
+            produtos ( unidade )
           )
         `,
           { count: 'exact' }
@@ -179,17 +182,25 @@ export const WarehouseManagement: React.FC = () => {
       }
 
       return (data || []).map((w: any) => {
-        let saldo = 0;
         let valorTotal = 0;
-
-        w.saldos_estoque?.forEach((s: any) => {
-          saldo += Number(s.quantidade || 0);
+        (w.saldos_estoque || []).forEach((s: any) => {
           valorTotal += Number(s.valor_total || 0);
         });
+        // A ocupação compara com a capacidade, que tem unidade própria: somar mL com doses
+        // com kg dava 432% numa farmácia de 500 L. Converte para a unidade da capacidade
+        // (mesma tabela do servidor); o que não converte fica fora e é contado à parte.
+        const { total, semConversao } = saldoNaUnidade(
+          (w.saldos_estoque || []).map((s: any) => ({
+            quantidade: s.quantidade,
+            unidade: s.produtos?.unidade,
+          })),
+          w.unidade_capacidade
+        );
 
         return {
           ...w,
-          saldo_atual: saldo,
+          saldo_atual: Math.round(total * 1000) / 1000,
+          itens_sem_conversao: semConversao,
           valor_total: valorTotal,
         };
       }) as any[];
@@ -281,7 +292,7 @@ export const WarehouseManagement: React.FC = () => {
       toast.success(selectedWarehouse ? 'Depósito atualizado!' : 'Depósito cadastrado!');
     },
     onError: (err: any) => {
-      toast.error(`Erro ao salvar depósito: ${err.message}`);
+      toast.error(`Não foi possível salvar o depósito: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -301,7 +312,7 @@ export const WarehouseManagement: React.FC = () => {
       toast.success('Depósito excluído!');
     },
     onError: (err: any) => {
-      toast.error(`Erro ao excluir depósito: ${err.message}`);
+      toast.error(`Não foi possível excluir o depósito: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -330,16 +341,63 @@ export const WarehouseManagement: React.FC = () => {
       return;
     }
     const formData = new FormData(formEl);
+    // O botão do painel não aplica o `required` do HTML: sem estas checagens o depósito era
+    // salvo sem nome, com capacidade negativa e com nome repetido.
+    const nome = String(formData.get('nome') || '').trim();
+    if (!nome) {
+      toast.error('Informe o nome do depósito.');
+      return;
+    }
+    const capacidade = Number(formData.get('capacidade_maxima') || 0);
+    if (!Number.isFinite(capacidade) || capacidade < 0) {
+      toast.error('A capacidade máxima não pode ser negativa.');
+      return;
+    }
+    const tipo = String(formData.get('tipo') || 'Galpão');
+    const responsavelTecnico = String(formData.get('responsavel_tecnico') || '').trim();
+    if (tipo === 'Defensivos' && !responsavelTecnico) {
+      toast.error('Depósito de defensivos exige o responsável técnico (nome e CREA).');
+      return;
+    }
+    const custoOperacional = Number(formData.get('custo_operacional') || 0);
+    if (!Number.isFinite(custoOperacional) || custoOperacional < 0) {
+      toast.error('O custo operacional não pode ser negativo.');
+      return;
+    }
+    const fazendaDoDeposito = String(formData.get('fazenda_id') || activeFarmId || '');
+    {
+      let dup = supabase
+        .from('depositos')
+        .select('id')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .ilike('nome', nome.replace(/[%_]/g, (c) => '\\' + c))
+        .limit(1);
+      if (fazendaDoDeposito) {
+        dup = dup.eq('fazenda_id', fazendaDoDeposito);
+      }
+      if (selectedWarehouse) {
+        dup = dup.neq('id', selectedWarehouse.id);
+      }
+      const { data: repetido } = await dup;
+      if (repetido && repetido.length > 0) {
+        toast.error(`Já existe um depósito chamado "${nome}" nesta fazenda.`);
+        return;
+      }
+    }
     const payload = {
-      nome: formData.get('nome'),
-      descricao: formData.get('descricao'),
+      nome,
       status: formData.get('status'),
-      fazenda_id: formData.get('fazenda_id') || activeFarmId,
-      capacidade_maxima: Number(formData.get('capacidade_maxima') || 0),
+      fazenda_id: fazendaDoDeposito,
+      capacidade_maxima: capacidade,
       unidade_capacidade: formData.get('unidade_capacidade') || 'un',
-      tipo: formData.get('tipo'),
+      tipo,
       localizacao_tecnica: formData.get('localizacao_tecnica'),
       categorias_permitidas: selectedCats.length > 0 ? selectedCats : null,
+      responsavel_tecnico: tipo === 'Defensivos' ? responsavelTecnico : null,
+      possui_termometria:
+        tipo === 'Silo' || tipo === 'Câmara Fria' ? formData.get('possui_termometria') === 'on' : false,
+      custo_operacional: tipo === 'Silo' || tipo === 'Câmara Fria' ? custoOperacional : null,
       tenant_id: activeTenantId,
     };
 
@@ -605,7 +663,7 @@ export const WarehouseManagement: React.FC = () => {
       <div className="next-gen-kpi-grid">
         <TauzeStatCard
           label="Depósitos Ativos"
-          value={warehouses.length}
+          value={warehouses.filter((w) => w.status === 'ativo').length}
           icon={Layout}
           color="hsl(var(--brand))"
           progress={100}
@@ -667,7 +725,7 @@ export const WarehouseManagement: React.FC = () => {
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
-          {['Todos', 'Galpão', 'Silo', 'Tanque', 'Outros'].map((type) => (
+          {['Todos', 'Galpão', 'Silo', 'Tanque', 'Câmara Fria', 'Defensivos'].map((type) => (
             <button
               key={type}
               className={`tauze-tab-item ${activeTab === type ? 'active' : ''}`}
@@ -1412,6 +1470,7 @@ export const WarehouseManagement: React.FC = () => {
                   className="tauze-input"
                   placeholder="Nome do Agrônomo / CREA..."
                   style={{ borderColor: '#fca5a5' }}
+                  defaultValue={selectedWarehouse?.responsavel_tecnico || ''}
                   required
                 />
               </div>
@@ -1469,6 +1528,7 @@ export const WarehouseManagement: React.FC = () => {
                     type="checkbox"
                     name="possui_termometria"
                     id="termometria"
+                    defaultChecked={!!selectedWarehouse?.possui_termometria}
                     style={{ width: '20px', height: '20px', accentColor: 'hsl(var(--brand))' }}
                   />
                   <label
@@ -1492,6 +1552,8 @@ export const WarehouseManagement: React.FC = () => {
                     name="custo_operacional"
                     type="number"
                     step="0.01"
+                    min="0"
+                    defaultValue={selectedWarehouse?.custo_operacional ?? ''}
                     className="tauze-input"
                     placeholder="Estimativa de gasto energético/manutenção..."
                   />
@@ -1508,6 +1570,7 @@ export const WarehouseManagement: React.FC = () => {
               <input
                 name="capacidade_maxima"
                 type="number"
+                min="0"
                 className="tauze-input"
                 style={{ flex: 1 }}
                 placeholder="0.00"
