@@ -142,7 +142,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
       municipio: initialData.municipio || '',
       uf: initialData.uf || '',
       companyId: initialData.unidade_id || initialData.companyId || '',
-      description: initialData.description || '',
+      description: initialData.observacoes || initialData.description || '',
       configuracoes: {
         peso_minimo_abate_kg: initialData.configuracoes?.peso_minimo_abate_kg || '',
         capacidade_max_truck: initialData.configuracoes?.capacidade_max_truck || '',
@@ -406,9 +406,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                   placeholder="100"
                   value={formData.participacao_pct ?? ''}
                   data-testid="participacao-pct"
-                  onChange={(e) =>
-                    setFormData({ ...formData, participacao_pct: e.target.value })
-                  }
+                  onChange={(e) => setFormData({ ...formData, participacao_pct: e.target.value })}
                 />
                 {validarParticipacao(formData.participacao_pct) ? (
                   <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#ef4444' }}>

@@ -31,13 +31,13 @@ export interface BrasilApiCnpjResponse {
  */
 export async function fetchCNPJ(cnpj: string): Promise<BrasilApiCnpjResponse> {
   const cleanCnpj = cnpj.replace(/[^\d]+/g, '');
-  
+
   if (cleanCnpj.length !== 14) {
     throw new Error('CNPJ inválido para busca.');
   }
 
   const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cleanCnpj}`);
-  
+
   if (!response.ok) {
     if (response.status === 404) {
       throw new Error('CNPJ não encontrado na Receita Federal.');

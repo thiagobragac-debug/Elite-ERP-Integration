@@ -1,0 +1,312 @@
+import React, { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Save, Scale } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { supabase } from '../../lib/supabase';
+import { useTenant } from '../../contexts/TenantContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { CONFIG_FISCAL_PADRAO, useConfigFiscal } from '../../hooks/useConfigFiscal';
+
+type Form = Record<string, any>;
+
+const NUMERICOS = [
+  'funrural_aliquota_compra',
+  'rat_aliquota_compra',
+  'senar_aliquota_compra',
+  'funrural_aliquota_venda',
+] as const;
+
+const Campo: React.FC<{ rotulo: string; ajuda?: string; children: React.ReactNode }> = ({
+  rotulo,
+  ajuda,
+  children,
+}) => (
+  <div className="tauze-field-group">
+    <div className="tauze-label">{rotulo}</div>
+    {children}
+    {ajuda && <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>{ajuda}</div>}
+  </div>
+);
+
+/** Parâmetros fiscais de cada empresa. O sistema não traz percentuais fixos: quem informa é a empresa/contador. */
+export const FiscalSettings: React.FC = () => {
+  const { activeTenantId } = useTenant();
+  const { can } = usePermissions();
+  const queryClient = useQueryClient();
+  const { config, informada, isLoading } = useConfigFiscal();
+  const podeEditar = can('admin_config', 'write');
+  const [form, setForm] = useState<Form>({ ...CONFIG_FISCAL_PADRAO });
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    if (config) {
+      queueMicrotask(() =>
+        setForm(
+          Object.fromEntries(
+            Object.entries(config).map(([k, v]) => [
+              k,
+              (NUMERICOS as readonly string[]).includes(k) && v != null ? String(v) : v,
+            ])
+          )
+        )
+      );
+    }
+    // só recarrega quando a configuração gravada muda
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [informada, isLoading, activeTenantId]);
+
+  const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
+
+  const salvar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeTenantId) {
+      return;
+    }
+    const payload: Form = {
+      tenant_id: activeTenantId,
+      tipo_pessoa: form.tipo_pessoa || null,
+      regime_tributario: form.regime_tributario || null,
+      usa_lcdpr: !!form.usa_lcdpr,
+      funrural_retem_compra: !!form.funrural_retem_compra,
+      adiantamento_lcdpr: form.adiantamento_lcdpr,
+      adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
+      contador_nome: String(form.contador_nome || '').trim() || null,
+      contador_email: String(form.contador_email || '').trim() || null,
+      observacoes: String(form.observacoes || '').trim() || null,
+    };
+    for (const k of NUMERICOS) {
+      const bruto = String(form[k] ?? '')
+        .replace(',', '.')
+        .trim();
+      if (bruto === '') {
+        payload[k] = null;
+        continue;
+      }
+      const n = Number(bruto);
+      if (!Number.isFinite(n) || n < 0 || n > 100) {
+        toast.error('Alíquotas devem ficar entre 0 e 100.');
+        return;
+      }
+      payload[k] = n;
+    }
+    if (payload.contador_email && !/^\S+@\S+\.\S+$/.test(payload.contador_email)) {
+      toast.error('E-mail do contador inválido.');
+      return;
+    }
+    setSalvando(true);
+    const { error } = await supabase
+      .from('tenant_config_fiscal')
+      .upsert(payload, { onConflict: 'tenant_id' });
+    setSalvando(false);
+    if (error) {
+      toast.error(
+        error.code === '42501'
+          ? 'Seu perfil não pode alterar a configuração fiscal.'
+          : `Não foi possível salvar: ${error.message}`
+      );
+      return;
+    }
+    toast.success('Configuração fiscal salva.');
+    queryClient.invalidateQueries({ queryKey: ['config-fiscal'] });
+  };
+
+  const dis = !podeEditar;
+
+  return (
+    <div className="animate-slide-up">
+      <header className="page-header">
+        <div className="header-brand-group">
+          <Breadcrumb
+            paths={[
+              { label: 'Administração', href: '/admin/intelligence' },
+              { label: 'Configuração fiscal' },
+            ]}
+          />
+          <h1 className="page-title">Configuração fiscal</h1>
+          <p className="page-subtitle">
+            Informe como a sua empresa se enquadra. O sistema não assume percentuais: o que ficar em
+            branco será pedido na hora do lançamento. Confirme os valores com o seu contador.
+          </p>
+        </div>
+      </header>
+
+      <form onSubmit={salvar} style={{ display: 'grid', gap: 16, maxWidth: 860 }}>
+        <section className="glass-card" style={{ padding: 20 }}>
+          <h3 style={{ marginTop: 0 }}>
+            <Scale size={16} /> Perfil da empresa
+          </h3>
+          <div className="tauze-input-grid grid-col-2">
+            <Campo rotulo="Tipo de pessoa">
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.tipo_pessoa || ''}
+                onChange={(e) => set('tipo_pessoa', e.target.value)}
+              >
+                <option value="">Não informado</option>
+                <option value="PF">Produtor pessoa física</option>
+                <option value="PJ">Pessoa jurídica</option>
+              </select>
+            </Campo>
+            <Campo
+              rotulo="Regime tributário"
+              ajuda="Para produtor PF em livro caixa, deixe não informado."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.regime_tributario || ''}
+                onChange={(e) => set('regime_tributario', e.target.value)}
+              >
+                <option value="">Não informado</option>
+                <option value="simples">Simples Nacional</option>
+                <option value="presumido">Lucro presumido</option>
+                <option value="real">Lucro real</option>
+              </select>
+            </Campo>
+          </div>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+            <input
+              type="checkbox"
+              disabled={dis}
+              checked={!!form.usa_lcdpr}
+              onChange={(e) => set('usa_lcdpr', e.target.checked)}
+            />
+            Escritura o LCDPR (Livro Caixa Digital do Produtor Rural)
+          </label>
+          <div className="tauze-input-grid grid-col-2" style={{ marginTop: 12 }}>
+            <Campo rotulo="Contador responsável">
+              <input
+                className="tauze-input"
+                disabled={dis}
+                maxLength={120}
+                value={form.contador_nome || ''}
+                onChange={(e) => set('contador_nome', e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="E-mail do contador">
+              <input
+                className="tauze-input"
+                disabled={dis}
+                maxLength={120}
+                value={form.contador_email || ''}
+                onChange={(e) => set('contador_email', e.target.value)}
+              />
+            </Campo>
+          </div>
+        </section>
+
+        <section className="glass-card" style={{ padding: 20 }}>
+          <h3 style={{ marginTop: 0 }}>Funrural, RAT e SENAR</h3>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+            <input
+              type="checkbox"
+              disabled={dis}
+              checked={!!form.funrural_retem_compra}
+              onChange={(e) => set('funrural_retem_compra', e.target.checked)}
+            />
+            Reter na compra de produtor rural pessoa física
+          </label>
+          <div className="tauze-input-grid grid-col-2">
+            <Campo
+              rotulo="Funrural na compra (%)"
+              ajuda="Vira o valor sugerido na entrada da nota; pode ser ajustado em cada nota."
+            >
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                disabled={dis}
+                value={form.funrural_aliquota_compra ?? ''}
+                onChange={(e) => set('funrural_aliquota_compra', e.target.value)}
+              />
+            </Campo>
+            <Campo
+              rotulo="Funrural na venda (%)"
+              ajuda="Quando a sua empresa retém/recolhe na venda."
+            >
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                disabled={dis}
+                value={form.funrural_aliquota_venda ?? ''}
+                onChange={(e) => set('funrural_aliquota_venda', e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="RAT (%)">
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                disabled={dis}
+                value={form.rat_aliquota_compra ?? ''}
+                onChange={(e) => set('rat_aliquota_compra', e.target.value)}
+              />
+            </Campo>
+            <Campo rotulo="SENAR (%)">
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                disabled={dis}
+                value={form.senar_aliquota_compra ?? ''}
+                onChange={(e) => set('senar_aliquota_compra', e.target.value)}
+              />
+            </Campo>
+          </div>
+        </section>
+
+        <section className="glass-card" style={{ padding: 20 }}>
+          <h3 style={{ marginTop: 0 }}>Adiantamentos de clientes e fornecedores</h3>
+          <Campo
+            rotulo="No LCDPR"
+            ajuda="O adiantamento em dinheiro é receita/despesa no dia em que o dinheiro entra/sai. A compensação contra a nota não é dinheiro e nunca vai ao LCDPR."
+          >
+            <select
+              className="tauze-input"
+              disabled={dis}
+              value={form.adiantamento_lcdpr}
+              onChange={(e) => set('adiantamento_lcdpr', e.target.value)}
+            >
+              <option value="DATA_DO_DINHEIRO">Lançar na data do dinheiro (padrão)</option>
+              <option value="NAO_LANCAR">Não lançar: meu contador faz à parte</option>
+            </select>
+          </Campo>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12 }}>
+            <input
+              type="checkbox"
+              disabled={dis}
+              checked={!!form.adiantamento_desconta_limite}
+              onChange={(e) => set('adiantamento_desconta_limite', e.target.checked)}
+            />
+            Abater os adiantamentos do cliente do limite de crédito usado
+          </label>
+        </section>
+
+        <section className="glass-card" style={{ padding: 20 }}>
+          <Campo rotulo="Observações para o contador">
+            <textarea
+              className="tauze-input"
+              rows={3}
+              maxLength={500}
+              disabled={dis}
+              value={form.observacoes || ''}
+              onChange={(e) => set('observacoes', e.target.value)}
+            />
+          </Campo>
+        </section>
+
+        {podeEditar ? (
+          <div>
+            <button type="submit" className="primary-btn" disabled={salvando}>
+              <Save size={18} />
+              {salvando ? 'SALVANDO...' : 'SALVAR CONFIGURAÇÃO'}
+            </button>
+          </div>
+        ) : (
+          <p style={{ opacity: 0.7 }}>
+            Seu perfil pode consultar, mas não alterar, esta configuração.
+          </p>
+        )}
+      </form>
+    </div>
+  );
+};

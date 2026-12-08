@@ -22,11 +22,15 @@ export const EstornoTratoModal: React.FC<EstornoTratoModalProps> = ({
   const [motivo, setMotivo] = useState('');
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa o motivo a cada novo trato alvo
-    if (trato) {setMotivo('');}
+    if (trato) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa o motivo a cada novo trato alvo
+      setMotivo('');
+    }
   }, [trato]);
 
-  if (!trato) {return null;}
+  if (!trato) {
+    return null;
+  }
 
   const valido = motivo.trim().length >= MIN_MOTIVO;
 
@@ -72,22 +76,44 @@ export const EstornoTratoModal: React.FC<EstornoTratoModalProps> = ({
           >
             <Undo2 size={20} />
           </div>
-          <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'hsl(var(--text-main))' }}>
+          <h3
+            style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'hsl(var(--text-main))' }}
+          >
             Estornar trato
           </h3>
         </div>
 
-        <p style={{ margin: '0 0 6px', fontSize: '13px', color: 'hsl(var(--text-main))', lineHeight: 1.5 }}>
+        <p
+          style={{
+            margin: '0 0 6px',
+            fontSize: '13px',
+            color: 'hsl(var(--text-main))',
+            lineHeight: 1.5,
+          }}
+        >
           <strong>{trato.dieta}</strong> · {trato.destino} · {trato.data} · {trato.kg.toFixed(2)} kg
         </p>
-        <p style={{ margin: '0 0 14px', fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}>
+        <p
+          style={{
+            margin: '0 0 14px',
+            fontSize: '12px',
+            color: 'hsl(var(--text-muted))',
+            lineHeight: 1.5,
+          }}
+        >
           Os insumos voltam ao estoque do depósito de origem, pelo mesmo custo, e o trato sai do
           histórico e dos custos dos animais. O estorno fica registrado para auditoria.
         </p>
 
         <label
           htmlFor="estorno-motivo"
-          style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '6px', color: 'hsl(var(--text-main))' }}
+          style={{
+            display: 'block',
+            fontSize: '12px',
+            fontWeight: 700,
+            marginBottom: '6px',
+            color: 'hsl(var(--text-main))',
+          }}
         >
           Motivo do estorno *
         </label>

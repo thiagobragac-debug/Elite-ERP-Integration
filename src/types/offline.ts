@@ -1,6 +1,6 @@
 /**
  * Offline Queue Operation Types
- * 
+ *
  * Defines TypeScript types for offline queue operations (Requirement 9).
  * These types support queuing create/update/delete operations in IndexedDB
  * when the application is offline, with proper typing for sync mechanisms.
@@ -45,28 +45,28 @@ export type SupportedTableName =
 export interface QueuedOperation {
   /** Unique identifier for the queued operation */
   id: string;
-  
+
   /** Type of database operation */
   type: OperationType;
-  
+
   /** Target table/entity name */
   table: SupportedTableName;
-  
+
   /** Operation payload data (the actual record to create/update/delete) */
   payload: Record<string, any>;
-  
+
   /** Timestamp when the operation was queued (ISO 8601 format) */
   timestamp: number;
-  
+
   /** Number of sync retry attempts */
   retryCount: number;
-  
+
   /** Current status of the operation */
   status: QueueOperationStatus;
-  
+
   /** Error message if the operation failed */
   error?: string;
-  
+
   /** Timestamp of the last sync attempt */
   lastAttemptAt?: number;
 }
@@ -119,22 +119,22 @@ export type AnyQueuedOperation = CreateOperation | UpdateOperation | DeleteOpera
 export interface QueueStats {
   /** Total number of operations in queue */
   total: number;
-  
+
   /** Number of pending operations */
   pending: number;
-  
+
   /** Number of operations currently syncing */
   syncing: number;
-  
+
   /** Number of failed operations */
   failed: number;
-  
+
   /** Number of completed operations */
   completed: number;
-  
+
   /** Oldest operation timestamp */
   oldestTimestamp?: number;
-  
+
   /** Newest operation timestamp */
   newestTimestamp?: number;
 }
@@ -146,19 +146,19 @@ export interface QueueStats {
 export interface SyncResult {
   /** Number of operations successfully synced */
   successCount: number;
-  
+
   /** Number of operations that failed to sync */
   failureCount: number;
-  
+
   /** Number of operations that were skipped */
   skippedCount: number;
-  
+
   /** Array of failed operations with error details */
   failures: Array<{
     operation: QueuedOperation;
     error: string;
   }>;
-  
+
   /** Total sync duration in milliseconds */
   duration: number;
 }
@@ -169,22 +169,22 @@ export interface SyncResult {
 export interface OfflineSyncConfig {
   /** Maximum number of retry attempts for failed operations */
   maxRetries: number;
-  
+
   /** Base delay in milliseconds for exponential backoff */
   retryBaseDelay: number;
-  
+
   /** Maximum delay in milliseconds between retries */
   retryMaxDelay: number;
-  
+
   /** Timeout in milliseconds for individual sync operations */
   operationTimeout: number;
-  
+
   /** Maximum number of operations to process in a single sync batch */
   batchSize: number;
-  
+
   /** Whether to automatically sync when coming back online */
   autoSyncOnline: boolean;
-  
+
   /** Interval in milliseconds for background sync attempts */
   backgroundSyncInterval: number;
 }
@@ -223,10 +223,10 @@ export const isDeleteOperation = (op: QueuedOperation): op is DeleteOperation =>
 export interface BackgroundSyncRegistration {
   /** Unique tag identifier for the sync registration */
   tag: string;
-  
+
   /** Operations to sync when background sync triggers */
   operations: QueuedOperation[];
-  
+
   /** Timestamp when the sync was registered */
   registeredAt: number;
 }
@@ -237,34 +237,34 @@ export interface BackgroundSyncRegistration {
 export interface QueuedPhotoUpload {
   /** Unique identifier for the photo upload */
   id: string;
-  
+
   /** File object or blob to upload */
   file: File | Blob;
-  
+
   /** Target storage bucket */
   bucket: string;
-  
+
   /** Storage path for the uploaded file */
   path: string;
-  
+
   /** Reference to the entity this photo belongs to */
   entityType: 'animal' | 'maquina' | 'pasto' | 'auditoria';
-  
+
   /** ID of the entity this photo belongs to */
   entityId: string;
-  
+
   /** Timestamp when queued */
   timestamp: number;
-  
+
   /** Current status */
   status: QueueOperationStatus;
-  
+
   /** Upload progress (0-100) */
   progress: number;
-  
+
   /** Error message if upload failed */
   error?: string;
-  
+
   /** Number of retry attempts */
   retryCount: number;
 }

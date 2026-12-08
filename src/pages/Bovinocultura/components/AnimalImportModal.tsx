@@ -88,7 +88,8 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   const [resultado, setResultado] = useState<ResultadoImportacao | null>(null);
   const [fazendaEscolhida, setFazendaEscolhida] = useState('');
 
-  const fazendaId = (!isGlobalMode && activeFarmId) || fazendaEscolhida || (farms.length === 1 ? farms[0].id : '');
+  const fazendaId =
+    (!isGlobalMode && activeFarmId) || fazendaEscolhida || (farms.length === 1 ? farms[0].id : '');
   const precisaEscolherFazenda = isGlobalMode || !activeFarmId;
 
   // Reabre limpo a cada abertura (ajuste de estado durante a renderização, sem efeito)
@@ -232,7 +233,11 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       }
       let pendentes = blocos[b];
       const tamanhoInicial = pendentes.length;
-      for (let tentativa = 0; tentativa < MAX_TENTATIVAS_POR_BLOCO && pendentes.length > 0; tentativa++) {
+      for (
+        let tentativa = 0;
+        tentativa < MAX_TENTATIVAS_POR_BLOCO && pendentes.length > 0;
+        tentativa++
+      ) {
         const { data, error } = await supabase.rpc('rpc_importar_animais', {
           p_tenant_id: activeTenantId,
           p_fazenda_id: fazendaId,
@@ -397,7 +402,11 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
   })();
 
   const colunas = [
-    { header: 'Linha', accessor: (i: ImportRowResult & { id: number }) => String(i.linha), align: 'left' as const },
+    {
+      header: 'Linha',
+      accessor: (i: ImportRowResult & { id: number }) => String(i.linha),
+      align: 'left' as const,
+    },
     {
       header: 'Brinco',
       accessor: (i: ImportRowResult & { id: number }) => i.brinco || '—',
@@ -442,23 +451,26 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
       customFooter={rodape}
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-        {precisaEscolherFazenda && farms.length > 1 && etapa !== 'importando' && etapa !== 'concluido' && (
-          <div className="tauze-field-group">
-            <label className="tauze-label">Fazenda de destino *</label>
-            <select
-              className="tauze-input"
-              value={fazendaEscolhida}
-              onChange={(e) => setFazendaEscolhida(e.target.value)}
-            >
-              <option value="">Selecione a fazenda…</option>
-              {farms.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+        {precisaEscolherFazenda &&
+          farms.length > 1 &&
+          etapa !== 'importando' &&
+          etapa !== 'concluido' && (
+            <div className="tauze-field-group">
+              <label className="tauze-label">Fazenda de destino *</label>
+              <select
+                className="tauze-input"
+                value={fazendaEscolhida}
+                onChange={(e) => setFazendaEscolhida(e.target.value)}
+              >
+                <option value="">Selecione a fazenda…</option>
+                {farms.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
         {etapa === 'upload' && (
           <>
@@ -527,9 +539,7 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
               }}
             >
               <div style={{ fontWeight: 700, marginBottom: '4px' }}>Colunas do modelo</div>
-              <div style={{ color: 'hsl(var(--text-muted))' }}>
-                {IMPORT_COLUMNS.join(' · ')}
-              </div>
+              <div style={{ color: 'hsl(var(--text-muted))' }}>{IMPORT_COLUMNS.join(' · ')}</div>
               <ul style={{ margin: '8px 0 10px 16px', padding: 0 }}>
                 <li>Obrigatórias: brinco, sexo (M ou F) e raça.</li>
                 <li>Datas no formato DD/MM/AAAA. Peso em kg (5 a 1500).</li>
@@ -556,7 +566,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
             {!validacao && (
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '13px' }}>
                 <Loader2 size={16} className="animate-spin" />
-                {fazendaId ? 'Carregando lotes e pastos da fazenda…' : 'Selecione a fazenda de destino.'}
+                {fazendaId
+                  ? 'Carregando lotes e pastos da fazenda…'
+                  : 'Selecione a fazenda de destino.'}
               </div>
             )}
 
@@ -573,7 +585,11 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                   style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px' }}
                 >
                   {[
-                    { rotulo: 'Linhas lidas', valor: validacao.total, cor: 'hsl(var(--text-main))' },
+                    {
+                      rotulo: 'Linhas lidas',
+                      valor: validacao.total,
+                      cor: 'hsl(var(--text-main))',
+                    },
                     { rotulo: 'Prontas', valor: validacao.validas, cor: '#10b981' },
                     { rotulo: 'Com erro', valor: validacao.comErro, cor: '#ef4444' },
                     { rotulo: 'Com aviso', valor: validacao.comAviso, cor: '#b45309' },
@@ -631,7 +647,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                   </div>
                 )}
 
-                <label style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}>
+                <label
+                  style={{ display: 'flex', gap: '8px', alignItems: 'center', fontSize: '12px' }}
+                >
                   <input
                     type="checkbox"
                     checked={soComProblema}
@@ -646,7 +664,9 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                   hideHeader
                   itemsPerPage={10}
                   emptyState={
-                    <div style={{ padding: '16px', fontSize: '13px' }}>Nenhuma linha para mostrar.</div>
+                    <div style={{ padding: '16px', fontSize: '13px' }}>
+                      Nenhuma linha para mostrar.
+                    </div>
                   }
                 />
               </>
@@ -708,8 +728,8 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
               )}
               {(validacao?.comErro ?? 0) > 0 && (
                 <div style={{ fontSize: '12px', marginTop: '4px' }}>
-                  {validacao?.comErro.toLocaleString('pt-BR')} linha(s) já tinham erro na validação e
-                  ficaram de fora.
+                  {validacao?.comErro.toLocaleString('pt-BR')} linha(s) já tinham erro na validação
+                  e ficaram de fora.
                 </div>
               )}
             </div>

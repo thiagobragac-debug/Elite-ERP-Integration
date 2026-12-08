@@ -270,7 +270,10 @@ export const validarCompra = (f: {
       mensagem: 'O desconto não pode ser maior que o valor total do lote.',
     };
   }
-  const precoDependeDoPeso = f.forma_negociacao === undefined || f.forma_negociacao === 'ARROBA' || f.forma_negociacao === 'KG';
+  const precoDependeDoPeso =
+    f.forma_negociacao === undefined ||
+    f.forma_negociacao === 'ARROBA' ||
+    f.forma_negociacao === 'KG';
   if (precoDependeDoPeso && num(f.preco_arroba) > 0 && num(f.peso_total_kg) <= 0) {
     return {
       etapa: 'financeiro',

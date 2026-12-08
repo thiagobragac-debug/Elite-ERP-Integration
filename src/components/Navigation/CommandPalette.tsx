@@ -555,6 +555,13 @@ const COMMANDS: CommandItem[] = [
     category: 'Financeiro',
   },
   {
+    id: 'fin-adiantamentos',
+    title: 'Adiantamentos (clientes e fornecedores)',
+    icon: Wallet,
+    path: '/financeiro/adiantamentos',
+    category: 'Financeiro',
+  },
+  {
     id: 'fin-conciliacao',
     title: 'Conciliações Bancária',
     icon: FileText,

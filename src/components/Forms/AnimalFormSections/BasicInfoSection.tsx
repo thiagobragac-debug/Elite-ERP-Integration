@@ -50,9 +50,7 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
             required
           />
           {duplicateBrinco && (
-            <span className="tauze-field-error">
-              ⚠ Brinco já cadastrado — verifique o número
-            </span>
+            <span className="tauze-field-error">⚠ Brinco já cadastrado — verifique o número</span>
           )}
         </div>
 
@@ -68,9 +66,7 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
             type="text"
             placeholder="Ex: Maverick, Estrela..."
             value={formData.nome}
-            onChange={(e) =>
-              setFormData({ ...formData, nome: e.target.value })
-            }
+            onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
           />
         </div>
 
@@ -80,15 +76,18 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
           </label>
           <div
             className="tauze-input"
-            style={{ display: 'flex', alignItems: 'center', padding: '0 14px', position: 'relative' }}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              padding: '0 14px',
+              position: 'relative',
+            }}
           >
             {formData.brinco_eletronico.length <= 3 && (
               <span
                 style={{
                   color:
-                    formData.brinco_eletronico.length > 0
-                      ? 'inherit'
-                      : 'hsl(var(--text-muted))',
+                    formData.brinco_eletronico.length > 0 ? 'inherit' : 'hsl(var(--text-muted))',
                   opacity: formData.brinco_eletronico.length > 0 ? 1 : 0.6,
                   marginRight: '4px',
                   transition: 'all 0.2s',
@@ -239,7 +238,13 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
         >
           <label className="tauze-label">
             <Activity size={14} /> Status de Entrada
-            {isEdit && <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginLeft: '4px' }}>(Apenas via Manejo)</span>}
+            {isEdit && (
+              <span
+                style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginLeft: '4px' }}
+              >
+                (Apenas via Manejo)
+              </span>
+            )}
           </label>
           <div className="tauze-form-radio-group" style={{ height: '48px', marginTop: 0 }}>
             {(
@@ -304,7 +309,13 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
         <div className="tauze-field-group">
           <label className="tauze-label">
             <Scale size={14} /> Peso de Entrada (kg)
-            {isEdit && <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginLeft: '4px' }}>(Use Pesagem)</span>}
+            {isEdit && (
+              <span
+                style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginLeft: '4px' }}
+              >
+                (Use Pesagem)
+              </span>
+            )}
           </label>
           <input
             className="tauze-input"

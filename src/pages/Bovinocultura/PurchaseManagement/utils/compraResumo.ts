@@ -26,9 +26,7 @@ const brl = (v: unknown): string | null => {
 
 const kg = (v: unknown): string | null => {
   const n = num(v);
-  return n === null
-    ? null
-    : `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`;
+  return n === null ? null : `${n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg`;
 };
 
 const data = (v: unknown): string | null => {
@@ -39,7 +37,12 @@ const data = (v: unknown): string | null => {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleDateString('pt-BR');
 };
 
-const FRETE: Record<string, string> = { COMPRADOR: 'Comprador', VENDEDOR: 'Vendedor', CIF: 'Vendedor (CIF)', FOB: 'Comprador (FOB)' };
+const FRETE: Record<string, string> = {
+  COMPRADOR: 'Comprador',
+  VENDEDOR: 'Vendedor',
+  CIF: 'Vendedor (CIF)',
+  FOB: 'Comprador (FOB)',
+};
 const STATUS: Record<string, string> = {
   PENDENTE: 'Pendente',
   EM_TRANSITO: 'Em trânsito',
@@ -47,7 +50,8 @@ const STATUS: Record<string, string> = {
   CANCELADO: 'Cancelado',
 };
 
-const um = <T>(v: T | T[] | null | undefined): T | undefined => (Array.isArray(v) ? v[0] : (v ?? undefined));
+const um = <T>(v: T | T[] | null | undefined): T | undefined =>
+  Array.isArray(v) ? v[0] : (v ?? undefined);
 
 /** Monta as seções do resumo; linhas sem valor são omitidas e seções vazias somem. */
 export const montarResumoCompra = (c: any): CompraSecao[] => {
@@ -94,10 +98,16 @@ export const montarResumoCompra = (c: any): CompraSecao[] => {
     ]),
     sec('Valores', [
       ['Preço da arroba', brl(c.preco_arroba)],
-      ['Total em arrobas', arrobas === null ? null : arrobas.toLocaleString('pt-BR', { maximumFractionDigits: 2 })],
+      [
+        'Total em arrobas',
+        arrobas === null ? null : arrobas.toLocaleString('pt-BR', { maximumFractionDigits: 2 }),
+      ],
       ['Desconto', brl(c.valor_desconto)],
       ['Frete', brl(c.valor_frete)],
-      ['Frete por conta de', FRETE[String(c.frete_por_conta || '').toUpperCase()] || c.frete_por_conta],
+      [
+        'Frete por conta de',
+        FRETE[String(c.frete_por_conta || '').toUpperCase()] || c.frete_por_conta,
+      ],
       ['Valor total', brl(total)],
       ['Valor por cabeça', total !== null && cab ? brl(total / cab) : null],
     ]),
@@ -105,7 +115,10 @@ export const montarResumoCompra = (c: any): CompraSecao[] => {
       ['Forma', c.forma_pagamento],
       ['Entrada', brl(c.valor_entrada)],
       ['Parcelas', parcelas === null ? null : String(parcelas)],
-      ['Intervalo entre parcelas', num(c.intervalo_parcelas_dias) === null ? null : `${num(c.intervalo_parcelas_dias)} dias`],
+      [
+        'Intervalo entre parcelas',
+        num(c.intervalo_parcelas_dias) === null ? null : `${num(c.intervalo_parcelas_dias)} dias`,
+      ],
       ['Primeiro vencimento', data(c.data_primeiro_vencimento)],
     ]),
     sec('Transporte e chegada', [
@@ -114,7 +127,10 @@ export const montarResumoCompra = (c: any): CompraSecao[] => {
       ['Placa', c.placa_veiculo],
       ['Data da chegada', data(c.data_chegada)],
       ['Peso na chegada', kg(c.peso_chegada_kg)],
-      ['Quebra no transporte', quebra === null ? null : `${quebra.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`],
+      [
+        'Quebra no transporte',
+        quebra === null ? null : `${quebra.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`,
+      ],
       ['Mortos no transporte', mortos === null || mortos === 0 ? null : String(mortos)],
       ['Quarentena', c.exige_quarentena ? `${num(c.dias_quarentena) ?? '—'} dias` : null],
     ]),

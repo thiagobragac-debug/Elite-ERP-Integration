@@ -25,7 +25,12 @@ import {
 /** Faixa aceita pelo banco (chk_pesagens_peso_faixa). */
 const PESO_MIN_KG = 5;
 const PESO_MAX_KG = 1500;
-const parsePesoKg = (raw: unknown): number => parseFloat(String(raw ?? '').trim().replace(',', '.'));
+const parsePesoKg = (raw: unknown): number =>
+  parseFloat(
+    String(raw ?? '')
+      .trim()
+      .replace(',', '.')
+  );
 
 interface QuickManejoModalProps {
   isOpen: boolean;
@@ -49,7 +54,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   // Animal baixado (vendido, morto, abatido, descartado…) não recebe pesagem nem manejo.
   // O servidor também não barra, então o filtro fica aqui (inclui o manejo em massa).
   const animals = React.useMemo(
-    () => (animaisRecebidos || []).filter((a) => !STATUS_SEM_PESAGEM.includes(String(a?.status ?? ''))),
+    () =>
+      (animaisRecebidos || []).filter((a) => !STATUS_SEM_PESAGEM.includes(String(a?.status ?? ''))),
     [animaisRecebidos]
   );
   // Chave estável: o pai (ex.: dossiê) recria o array a cada render e isso zerava o peso digitado.
@@ -85,6 +91,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     via_aplicacao: 'IM',
     local_aplicacao: '',
     carencia_dias: '0',
+    lote_produto: '',
+    validade_produto: '',
     observacao: '',
     status: 'REALIZADO',
   }));
@@ -101,7 +109,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPesosPorAnimal({});
       setLinhaErro({});
-      const defaultPeso = animals.length === 1 && animals[0].peso_atual ? animals[0].peso_atual.toString() : '';
+      const defaultPeso =
+        animals.length === 1 && animals[0].peso_atual ? animals[0].peso_atual.toString() : '';
       setWeightData({
         peso: defaultPeso,
         data_pesagem: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
@@ -122,6 +131,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         via_aplicacao: 'IM',
         local_aplicacao: '',
         carencia_dias: '0',
+        lote_produto: '',
+        validade_produto: '',
         observacao: '',
         status: 'REALIZADO',
       });
@@ -206,11 +217,13 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     setErrorMsg(null);
 
     try {
-      const payloads = aGravar.map(anim => ({
+      const payloads = aGravar.map((anim) => ({
         animal_id: anim.id,
         peso: pesoDe(anim),
         data_pesagem: weightData.data_pesagem,
-        observacao: weightData.observacao || (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
+        observacao:
+          weightData.observacao ||
+          (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
         ...insertPayload,
         // Em modo Multi-Fazenda/global, insertPayload.fazenda_id vem null —
         // cai pro fazenda_id do próprio animal em vez de gravar sem fazenda.
@@ -254,6 +267,14 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       setErrorMsg('Por favor, selecione o produto do estoque.');
       return;
     }
+    if (
+      healthData.status !== 'PENDENTE' &&
+      healthData.validade_produto &&
+      healthData.validade_produto < healthData.data_manejo
+    ) {
+      setErrorMsg('Frasco vencido: a validade é anterior à data do manejo.');
+      return;
+    }
     // Sem dose o estoque baixava 1 unidade POR ANIMAL (300 cabeças = 300 frascos).
     if (healthData.status !== 'PENDENTE' && !/\d/.test(healthData.dose || '')) {
       setErrorMsg('Informe a dose por animal (ex.: 5 ml, 1 ml/50 kg).');
@@ -271,7 +292,9 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       // só dava console.error (manejo gravado sem custo).
       const porFazenda = new Map<string, any[]>();
       for (const anim of animals) {
-        const fazendaId = (insertPayload.fazenda_id || (anim as any).fazenda_id || activeFarmId) as string;
+        const fazendaId = (insertPayload.fazenda_id ||
+          (anim as any).fazenda_id ||
+          activeFarmId) as string;
         const itemPayload = {
           animal_id: anim.id,
           tipo: healthData.tipo,
@@ -283,6 +306,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
           via_aplicacao: healthData.via_aplicacao || null,
           local_aplicacao: healthData.local_aplicacao || null,
           carencia_abate_dias: parseInt(healthData.carencia_dias) || 0,
+          lote_produto: healthData.lote_produto.trim() || undefined,
+          validade_produto: healthData.validade_produto || undefined,
           observacao:
             healthData.observacao ||
             (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
@@ -325,7 +350,11 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       onClose={onClose}
       onSubmit={handleSubmit}
       title="Manejo Rápido"
-      subtitle={animals.length === 1 ? `Registrar evento zootécnico para o animal #${animals[0].brinco}` : `Registrar evento em lote para ${animals.length} animais selecionados`}
+      subtitle={
+        animals.length === 1
+          ? `Registrar evento zootécnico para o animal #${animals[0].brinco}`
+          : `Registrar evento em lote para ${animals.length} animais selecionados`
+      }
       icon={Activity}
       loading={isSubmitting}
       submitLabel={activeTab === 'PESO' ? 'Registrar Pesagem' : 'Registrar Manejo Sanitário'}
@@ -444,14 +473,18 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                           if (e.key === 'Enter' || e.key === 'ArrowDown') {
                             // Enter avança para o próximo animal (não envia o painel).
                             e.preventDefault();
-                            const prox = document.getElementById(`qm-peso-${i + 1}`) as HTMLInputElement | null;
+                            const prox = document.getElementById(
+                              `qm-peso-${i + 1}`
+                            ) as HTMLInputElement | null;
                             if (prox) {
                               prox.focus();
                               prox.select();
                             }
                           } else if (e.key === 'ArrowUp') {
                             e.preventDefault();
-                            (document.getElementById(`qm-peso-${i - 1}`) as HTMLInputElement | null)?.focus();
+                            (
+                              document.getElementById(`qm-peso-${i - 1}`) as HTMLInputElement | null
+                            )?.focus();
                           }
                         }}
                         style={{
@@ -461,7 +494,15 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                         }}
                       />
                       {linhaErro[anim.id] && (
-                        <div role="alert" style={{ fontSize: '10px', fontWeight: 800, color: '#ef4444', marginTop: '2px' }}>
+                        <div
+                          role="alert"
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 800,
+                            color: '#ef4444',
+                            marginTop: '2px',
+                          }}
+                        >
                           {linhaErro[anim.id]}
                         </div>
                       )}
@@ -469,47 +510,54 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                   </div>
                 ))}
               </div>
-              <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px', display: 'block' }}>
+              <span
+                style={{
+                  fontSize: '11px',
+                  color: 'hsl(var(--text-muted))',
+                  marginTop: '4px',
+                  display: 'block',
+                }}
+              >
                 Enter avança para o próximo animal. Animais deixados em branco não recebem pesagem.
               </span>
             </div>
           )}
 
           {animals.length === 1 && (
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Scale size={14} /> Peso Atual (kg)
-            </label>
-            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-              <input
-                className="tauze-input"
-                type="number"
-                step="0.01"
-                placeholder="0.00"
-                value={weightData.peso}
-                onChange={(e) => setWeightData({ ...weightData, peso: e.target.value })}
-                required={animals.length === 1}
-                disabled={isSubmitting}
-                style={{ paddingRight: '48px', fontSize: '16px', fontWeight: 800 }}
-                autoFocus
-              />
-              <span
-                style={{
-                  position: 'absolute',
-                  right: '16px',
-                  fontSize: '12px',
-                  fontWeight: 800,
-                  color: 'hsl(var(--text-muted))',
-                  background: 'rgba(0, 0, 0, 0.05)',
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                  pointerEvents: 'none',
-                }}
-              >
-                kg
-              </span>
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Scale size={14} /> Peso Atual (kg)
+              </label>
+              <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={weightData.peso}
+                  onChange={(e) => setWeightData({ ...weightData, peso: e.target.value })}
+                  required={animals.length === 1}
+                  disabled={isSubmitting}
+                  style={{ paddingRight: '48px', fontSize: '16px', fontWeight: 800 }}
+                  autoFocus
+                />
+                <span
+                  style={{
+                    position: 'absolute',
+                    right: '16px',
+                    fontSize: '12px',
+                    fontWeight: 800,
+                    color: 'hsl(var(--text-muted))',
+                    background: 'rgba(0, 0, 0, 0.05)',
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  kg
+                </span>
+              </div>
             </div>
-          </div>
           )}
 
           <div className="tauze-field-group">
@@ -634,13 +682,49 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               disabled={isSubmitting}
             />
             {animals.length > 1 && healthData.dose && /\d/.test(healthData.dose) && (
-              <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 700, marginTop: '4px' }}>
+              <div
+                style={{
+                  fontSize: '10px',
+                  color: 'hsl(var(--text-muted))',
+                  fontWeight: 700,
+                  marginTop: '4px',
+                }}
+              >
                 {`× ${animals.length} animais: o estoque baixa a dose de cada animal (total ≈ ${(
-                  (parseFloat(healthData.dose.replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0] || '0') || 0) *
-                  animals.length
+                  (parseFloat(
+                    healthData.dose.replace(',', '.').match(/\d+(?:\.\d+)?/)?.[0] || '0'
+                  ) || 0) * animals.length
                 ).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} na unidade da dose).`}
               </div>
             )}
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Hash size={14} /> Lote do frasco
+            </label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Ex: L2406-A"
+              maxLength={60}
+              value={healthData.lote_produto}
+              onChange={(e) => setHealthData({ ...healthData, lote_produto: e.target.value })}
+              disabled={isSubmitting}
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Hash size={14} /> Validade do frasco
+            </label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={healthData.validade_produto}
+              onChange={(e) => setHealthData({ ...healthData, validade_produto: e.target.value })}
+              disabled={isSubmitting}
+            />
           </div>
 
           <div className="tauze-field-group">

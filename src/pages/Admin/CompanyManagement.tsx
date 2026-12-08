@@ -477,6 +477,22 @@ export const CompanyManagement: React.FC = () => {
 
   const handleAddFarm = async (formData: any) => {
     try {
+      // O formulário só conhece 5 chaves de `configuracoes`; as demais (ex.: `pecuaria`, os parâmetros
+      // zootécnicos do tenant) precisam sobreviver à edição. Lê o valor atual do banco e mescla por cima.
+      let configuracoes = formData.configuracoes || {};
+      if (editingItem) {
+        const { data: atual, error: erroLeitura } = await supabase
+          .from('fazendas')
+          .select('configuracoes')
+          .eq('id', editingItem.id)
+          .eq('tenant_id', activeTenantId)
+          .maybeSingle();
+        if (erroLeitura) {
+          throw erroLeitura;
+        }
+        configuracoes = { ...(atual?.configuracoes || {}), ...configuracoes };
+      }
+
       const payload = {
         nome: formData.name,
         ie_produtor: formData.registrationNumber,
@@ -485,8 +501,16 @@ export const CompanyManagement: React.FC = () => {
         localizacao: formData.location,
         municipio: formData.municipio || null,
         uf: formData.uf || null,
-        unidade_id: formData.companyId,
-        configuracoes: formData.configuracoes || {},
+        unidade_id: formData.companyId || null,
+        // Colunas da migration 20261213500000 (antes o formulário mostrava e não gravava).
+        car: String(formData.car ?? '').trim() || null,
+        situacao_ambiental: formData.situacao_ambiental || null,
+        area_util:
+          formData.area_util === '' || formData.area_util == null
+            ? null
+            : Number(formData.area_util),
+        observacoes: String(formData.description ?? '').trim() || null,
+        configuracoes,
         // LCDPR (registro 0040): colunas da migration 20261209110000. Em fazenda nova só vai o que
         // foi preenchido e difere do padrão do banco (exploração 1, participação 100).
         ...montarCamposOpcionais(

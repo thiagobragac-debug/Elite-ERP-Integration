@@ -21,7 +21,7 @@ import {
   Shield,
   Activity,
   ShieldCheck,
-  UserX
+  UserX,
 } from 'lucide-react';
 import { ToggleSwitch } from '../../../../components/UI/ToggleSwitch';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
@@ -294,7 +294,9 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
     return count;
   }, [filterValues]);
 
-  const [localStatusFilter, setLocalStatusFilter] = React.useState<'all' | 'active' | 'inactive' | 'demo'>('all');
+  const [localStatusFilter, setLocalStatusFilter] = React.useState<
+    'all' | 'active' | 'inactive' | 'demo'
+  >('all');
 
   const filteredTenantsBase = filterTenants(tenantsList, searchQuery, filterValues);
   const filteredTenants = React.useMemo(() => {
@@ -302,8 +304,10 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
     if (localStatusFilter !== 'all') {
       list = list.filter((t: any) => {
         if (localStatusFilter === 'demo') return t.is_demo === true;
-        if (localStatusFilter === 'active') return t.status?.toLowerCase() === 'ativo' && !t.is_demo;
-        if (localStatusFilter === 'inactive') return t.status?.toLowerCase() !== 'ativo' && !t.is_demo;
+        if (localStatusFilter === 'active')
+          return t.status?.toLowerCase() === 'ativo' && !t.is_demo;
+        if (localStatusFilter === 'inactive')
+          return t.status?.toLowerCase() !== 'ativo' && !t.is_demo;
         return true;
       });
     }
@@ -325,7 +329,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
           gap: '24px',
-          marginBottom: '32px'
+          marginBottom: '32px',
         }}
       >
         <TauzeStatCard
@@ -362,7 +366,13 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
               onClick={() => setLocalStatusFilter(status)}
               className={`tauze-tab-item ${localStatusFilter === status ? 'active' : ''}`}
             >
-              {status === 'all' ? 'Todos' : status === 'active' ? 'Ativos' : status === 'inactive' ? 'Inativos' : 'Demos'}
+              {status === 'all'
+                ? 'Todos'
+                : status === 'active'
+                  ? 'Ativos'
+                  : status === 'inactive'
+                    ? 'Inativos'
+                    : 'Demos'}
             </button>
           ))}
         </div>
@@ -405,24 +415,26 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
           >
             <Filter size={20} />
             {activeFilterCount > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '-6px',
-                right: '-6px',
-                minWidth: '18px',
-                height: '18px',
-                borderRadius: '9px',
-                background: 'hsl(var(--brand))',
-                color: 'white',
-                fontSize: '10px',
-                fontWeight: '800',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '0 4px',
-                lineHeight: '1',
-                pointerEvents: 'none',
-              }}>
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '-6px',
+                  right: '-6px',
+                  minWidth: '18px',
+                  height: '18px',
+                  borderRadius: '9px',
+                  background: 'hsl(var(--brand))',
+                  color: 'white',
+                  fontSize: '10px',
+                  fontWeight: '800',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 4px',
+                  lineHeight: '1',
+                  pointerEvents: 'none',
+                }}
+              >
                 {activeFilterCount}
               </span>
             )}
@@ -478,9 +490,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                     <div
                       className="tenant-card-avatar"
                       style={{
-                        background: isDemo
-                          ? 'rgba(59, 130, 246, 0.1)'
-                          : 'rgba(16, 185, 129, 0.1)',
+                        background: isDemo ? 'rgba(59, 130, 246, 0.1)' : 'rgba(16, 185, 129, 0.1)',
                         color: isDemo ? '#3b82f6' : '#10b981',
                       }}
                     >
@@ -543,96 +553,96 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                     </div>
                   </div>
 
-                <div className="tenant-card-main-content">
-                  <div className="tenant-card-header-info">
-                    <h3 title={t.name}>{t.name}</h3>
-                    {isDemo ? (
-                      <span
-                        className="tenant-plan-badge demo"
-                        style={{
-                          background: 'rgba(59, 130, 246, 0.1)',
-                          color: '#3b82f6',
-                          border: '1px solid #bfdbfe',
-                        }}
-                      >
-                        DEMONSTRAÇÃO
-                      </span>
-                    ) : (
-                      <span
-                        className={`tenant-plan-badge ${(t.plan || 'Starter').toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        {t.plan}
-                      </span>
-                    )}
-                  </div>
+                  <div className="tenant-card-main-content">
+                    <div className="tenant-card-header-info">
+                      <h3 title={t.name}>{t.name}</h3>
+                      {isDemo ? (
+                        <span
+                          className="tenant-plan-badge demo"
+                          style={{
+                            background: 'rgba(59, 130, 246, 0.1)',
+                            color: '#3b82f6',
+                            border: '1px solid #bfdbfe',
+                          }}
+                        >
+                          DEMONSTRAÇÃO
+                        </span>
+                      ) : (
+                        <span
+                          className={`tenant-plan-badge ${(t.plan || 'Starter').toLowerCase().replace(/\s+/g, '-')}`}
+                        >
+                          {t.plan}
+                        </span>
+                      )}
+                    </div>
 
-                  <div className="tenant-card-meta-grid">
-                    <div className="tenant-meta-item">
-                      <Users
-                        size={14}
-                        className="tenant-meta-icon"
-                        style={{ marginRight: '8px' }}
-                      />
-                      <span>{t.users} Assentos Ativos</span>
-                    </div>
-                    <div className="tenant-meta-item">
-                      <HardDrive
-                        size={14}
-                        className="tenant-meta-icon"
-                        style={{ marginRight: '8px' }}
-                      />
-                      <span>{t.storage} Alocados</span>
-                    </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        marginTop: 8,
-                        paddingTop: 8,
-                        borderTop: '1px solid hsl(var(--border) / 0.5)',
-                      }}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <span
+                    <div className="tenant-card-meta-grid">
+                      <div className="tenant-meta-item">
+                        <Users
+                          size={14}
+                          className="tenant-meta-icon"
+                          style={{ marginRight: '8px' }}
+                        />
+                        <span>{t.users} Assentos Ativos</span>
+                      </div>
+                      <div className="tenant-meta-item">
+                        <HardDrive
+                          size={14}
+                          className="tenant-meta-icon"
+                          style={{ marginRight: '8px' }}
+                        />
+                        <span>{t.storage} Alocados</span>
+                      </div>
+                      <div
                         style={{
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: 'hsl(var(--text-muted))',
-                          textTransform: 'uppercase',
-                          letterSpacing: '0.05em',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          marginTop: 8,
+                          paddingTop: 8,
+                          borderTop: '1px solid hsl(var(--border) / 0.5)',
                         }}
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        Status
-                      </span>
-                      <ToggleSwitch
-                        checked={(t.status || 'Ativo').toLowerCase() === 'ativo'}
-                        onChange={async (val: boolean) => {
-                          if (!val) {
-                            const isConfirmed = await confirm({
-                              title: 'Suspender Parceiro',
-                              description: `Tem certeza que deseja suspender a instância "${t.name}"? Os usuários perderão o acesso.`,
-                              confirmText: 'Suspender',
-                              variant: 'danger',
-                            });
-                            if (isConfirmed) handleToggleTenant(t, val);
-                          } else {
-                            handleToggleTenant(t, val);
-                          }
-                        }}
-                        size="sm"
-                        labelOn="Ativo"
-                        labelOff="Suspenso"
-                        showStatus
-                      />
+                        <span
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            color: 'hsl(var(--text-muted))',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.05em',
+                          }}
+                        >
+                          Status
+                        </span>
+                        <ToggleSwitch
+                          checked={(t.status || 'Ativo').toLowerCase() === 'ativo'}
+                          onChange={async (val: boolean) => {
+                            if (!val) {
+                              const isConfirmed = await confirm({
+                                title: 'Suspender Parceiro',
+                                description: `Tem certeza que deseja suspender a instância "${t.name}"? Os usuários perderão o acesso.`,
+                                confirmText: 'Suspender',
+                                variant: 'danger',
+                              });
+                              if (isConfirmed) handleToggleTenant(t, val);
+                            } else {
+                              handleToggleTenant(t, val);
+                            }
+                          }}
+                          size="sm"
+                          labelOn="Ativo"
+                          labelOff="Suspenso"
+                          showStatus
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      )}
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </motion.div>
   );

@@ -154,8 +154,6 @@ export const Login: React.FC = () => {
   const [tick, setTick] = useState(0);
   const { login, loginWithGoogle } = useAuth();
   const { settings } = useSystemSettings();
-  
-
 
   // Animate KPI values slightly over time
   useEffect(() => {
@@ -393,7 +391,11 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               }}
             >
               {settings.logo_base64 ? (
-                <img src={settings.logo_base64} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                <img
+                  src={settings.logo_base64}
+                  alt="Logo"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
               ) : (
                 <TauzeLogo size={24} color="var(--brand)" />
               )}
@@ -474,7 +476,8 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 marginBottom: 36,
               }}
             >
-              {settings.login_hero_subtitle || 'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.'}
+              {settings.login_hero_subtitle ||
+                'Acompanhe rebanho, frota, finanças e colheita em tempo real — tudo em um único painel unificado.'}
             </p>
           </motion.div>
 
@@ -570,7 +573,11 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               }}
             >
               {settings.logo_base64 ? (
-                <img src={settings.logo_base64} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                <img
+                  src={settings.logo_base64}
+                  alt="Logo"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
               ) : (
                 <TauzeLogo size={28} color="var(--brand)" />
               )}

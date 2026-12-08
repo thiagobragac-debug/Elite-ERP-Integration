@@ -7,7 +7,8 @@ import { usePersistentState } from '../../../hooks/usePersistentState';
 import type { FilterValues, TabType } from './types';
 
 export function useFilters() {
-  const [activeTab, setActiveTab] = useState<TabType>('TODAS');
+  // abre no que importa no dia a dia: o que ainda está em aberto
+  const [activeTab, setActiveTab] = useState<TabType>('PENDENTE');
   const [searchTerm, setSearchTerm] = useState('');
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'AccountsPayable_showAdvancedFilters',

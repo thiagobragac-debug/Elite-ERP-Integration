@@ -193,7 +193,12 @@ export const SalesOrders: React.FC = () => {
             style: 'currency',
             currency: 'BRL',
           }),
-          status: order.status === 'delivered' ? 'success' : order.status === 'canceled' ? 'warning' : 'info',
+          status:
+            order.status === 'delivered'
+              ? 'success'
+              : order.status === 'canceled'
+                ? 'warning'
+                : 'info',
         },
         ...(logs || []).map((l: any) => ({
           id: l.id,

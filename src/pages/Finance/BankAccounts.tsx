@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { traduzirErroFinanceiro } from './titulos';
 
 function buildSparkline(
   records: any[],
@@ -63,6 +64,7 @@ import {
   Activity,
   ShieldCheck,
   Building,
+  Landmark,
   LayoutGrid,
   List as ListIcon,
   Clock,
@@ -93,6 +95,7 @@ import { montarCamposOpcionais } from '../../utils/lcdprCadastro';
 
 export const BankAccounts: React.FC = () => {
   const { confirm } = useConfirm();
+  const navigate = useNavigate();
   const {
     activeFarm,
     isGlobalMode,
@@ -191,7 +194,7 @@ export const BankAccounts: React.FC = () => {
     if (!accounts || accounts.length === 0) {
       return [
         {
-          label: 'Liquidez Disponível',
+          label: 'Disponível (saldo + limite)',
           value: '---',
           icon: Wallet,
           color: '#10b981',
@@ -201,7 +204,7 @@ export const BankAccounts: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Utilização de Limites',
+          label: 'Uso do limite de crédito',
           value: '---',
           icon: CreditCard,
           color: '#ef4444',
@@ -211,7 +214,7 @@ export const BankAccounts: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Custódia Bancária',
+          label: 'Contas cadastradas',
           value: '---',
           icon: Building,
           color: '#3b82f6',
@@ -221,7 +224,7 @@ export const BankAccounts: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Yield Estratégico',
+          label: 'Rendimento médio',
           value: '---',
           icon: TrendingUp,
           color: '#f59e0b',
@@ -247,7 +250,7 @@ export const BankAccounts: React.FC = () => {
 
     return [
       {
-        label: 'Liquidez Disponível',
+        label: 'Disponível (saldo + limite)',
         value: liquidezTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
         icon: Wallet,
         color: '#10b981',
@@ -257,7 +260,7 @@ export const BankAccounts: React.FC = () => {
         sparkline: buildSparkline(accounts, 'created_at', 'saldo_atual'),
       },
       {
-        label: 'Utilização de Limites',
+        label: 'Uso do limite de crédito',
         value:
           totalLimites > 0
             ? `${((Math.abs(Math.min(0, totalSaldos)) / totalLimites) * 100).toFixed(1)}%`
@@ -273,7 +276,7 @@ export const BankAccounts: React.FC = () => {
         sparkline: buildSparkline(accounts, 'created_at', 'saldo_atual'),
       },
       {
-        label: 'Custódia Bancária',
+        label: 'Contas cadastradas',
         value: accounts.length > 0 ? accounts.length : '---',
         icon: Building,
         color: '#3b82f6',
@@ -283,7 +286,7 @@ export const BankAccounts: React.FC = () => {
         sparkline: buildSparkline(accounts, 'created_at', 'saldo_atual'),
       },
       {
-        label: 'Benchmark Médio',
+        label: 'Rendimento médio',
         value: avgBenchmark > 0 ? `${avgBenchmark.toFixed(2)}%` : '---',
         icon: TrendingUp,
         color: '#f59e0b',
@@ -320,14 +323,31 @@ export const BankAccounts: React.FC = () => {
         selectedAccount
       );
 
+      const num = (v: unknown) => Number(String(v ?? '').replace(',', '.'));
+      if (!String(formData.banco || '').trim()) {
+        throw new Error('Informe o banco ou a instituição da conta.');
+      }
+      const saldoDigitado = num(formData.saldo_inicial === '' ? 0 : formData.saldo_inicial);
+      if (!Number.isFinite(saldoDigitado)) {
+        throw new Error('Informe um saldo válido.');
+      }
+      const limite = num(formData.limite_credito === '' ? 0 : formData.limite_credito);
+      if (!Number.isFinite(limite) || limite < 0) {
+        throw new Error('O limite de crédito não pode ser negativo.');
+      }
+      const benchmark =
+        formData.benchmark_rendimento === '' || formData.benchmark_rendimento == null
+          ? null
+          : num(formData.benchmark_rendimento);
+
+      // O saldo NÃO vai no UPDATE: só muda por baixa, estorno ou ajuste (que entra no extrato).
       const payload = {
-        banco: formData.banco,
+        banco: String(formData.banco).trim(),
         agencia: formData.agencia,
         conta: formData.conta,
         tipo: formData.tipo,
-        saldo_atual: parseFloat(formData.saldo_inicial),
-        limite_credito: parseFloat(formData.limite_credito || '0'),
-        benchmark_rendimento: formData.benchmark_rendimento,
+        limite_credito: limite,
+        benchmark_rendimento: Number.isFinite(benchmark as number) ? benchmark : null,
         descricao: formData.descricao,
         tenant_id: activeTenantId,
         unidade_id: formData.is_global ? null : formData.unidade_id || activeCompany?.id || null,
@@ -335,44 +355,35 @@ export const BankAccounts: React.FC = () => {
         ...camposLcdpr,
       };
 
-      const saveToSupabase = async (payloadToSave: any) => {
-        if (selectedAccount) {
-          return await supabase
-            .from('contas_bancarias')
-            .update(payloadToSave)
-            .eq('id', selectedAccount.id)
-            .eq('tenant_id', activeTenantId);
+      if (selectedAccount) {
+        const { error } = await supabase
+          .from('contas_bancarias')
+          .update(payload)
+          .eq('id', selectedAccount.id)
+          .eq('tenant_id', activeTenantId);
+        if (error) {
+          throw error;
         }
-        return await supabase.from('contas_bancarias').insert([payloadToSave]);
-      };
-
-      let result = await saveToSupabase(payload);
-
-      if (
-        result.error &&
-        (result.error.message.includes('column') || result.error.code === '42703')
-      ) {
-        console.warn('Advanced columns not found, falling back to basic payload');
-        const basicPayload = {
-          banco: formData.banco,
-          agencia: formData.agencia,
-          conta: formData.conta,
-          tipo: formData.tipo,
-          saldo_atual: parseFloat(formData.saldo_inicial),
-          descricao: formData.descricao,
-          tenant_id: activeTenantId,
-          // sem estes dois a conta nova some da lista (a consulta filtra por unidade/global)
-          unidade_id: payload.unidade_id,
-          is_global: payload.is_global,
-          ...camposLcdpr,
-        };
-        result = await saveToSupabase(basicPayload);
+        if (Math.abs(saldoDigitado - Number(selectedAccount.saldo_atual || 0)) >= 0.005) {
+          const { error: eAjuste } = await supabase.rpc('financeiro_ajustar_saldo_conta', {
+            p_conta_id: selectedAccount.id,
+            p_novo_saldo: saldoDigitado,
+            p_motivo: 'Ajuste de saldo informado no cadastro da conta',
+          });
+          if (eAjuste) {
+            throw eAjuste;
+          }
+        }
+        return null;
       }
 
-      if (result.error) {
-        throw result.error;
+      const { error } = await supabase
+        .from('contas_bancarias')
+        .insert([{ ...payload, saldo_atual: saldoDigitado }]);
+      if (error) {
+        throw error;
       }
-      return result.data;
+      return null;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
@@ -380,10 +391,6 @@ export const BankAccounts: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
       toast.success('Conta bancária salva com sucesso!');
-    },
-    onError: (err: any) => {
-      console.error('[BankAccounts] Erro ao salvar conta:', err);
-      toast.error(`❌ Erro ao salvar conta bancária: ${err.message || 'Erro desconhecido'}`);
     },
   });
 
@@ -405,12 +412,19 @@ export const BankAccounts: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[BankAccounts] Erro ao excluir conta:', err);
-      toast.error(`❌ Erro ao excluir conta bancária: ${err.message}`);
+      toast.error(traduzirErroFinanceiro(err));
     },
   });
 
+  /** O formulário só limpa o rascunho se o salvamento der certo; o erro aparece como aviso. */
   const handleSubmit = async (formData: any) => {
-    saveMutation.mutate(formData);
+    try {
+      await saveMutation.mutateAsync(formData);
+    } catch (err) {
+      console.error('[BankAccounts] Erro ao salvar conta:', err);
+      toast.error(traduzirErroFinanceiro(err));
+      throw err;
+    }
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
@@ -466,60 +480,58 @@ export const BankAccounts: React.FC = () => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
 
+    setHistoryItems([]);
+    const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     try {
+      // Extrato real: cada baixa, estorno e ajuste de saldo da conta (mais recente primeiro).
       const { data, error } = await supabase
-        .from('extrato_transacoes')
-        .select('*')
+        .from('movimentos_bancarios')
+        .select('id, data, tipo, valor, descricao, origem, created_at')
         .eq('tenant_id', activeTenantId)
-        .eq('conta_id', acc.id)
+        .eq('conta_bancaria_id', acc.id)
         .order('data', { ascending: false })
-        .limit(10);
+        .order('created_at', { ascending: false })
+        .limit(100);
 
       if (error) {
         throw error;
       }
 
-      if (data && data.length > 0) {
-        setHistoryItems(
-          data.map((t) => ({
-            id: t.id,
-            date: t.data,
-            title: t.descricao,
-            subtitle: t.tipo === 'CREDITO' ? 'Fluxo Entrante' : 'Fluxo Outgoing',
-            value: Number(t.valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
-            status: t.tipo === 'CREDITO' ? 'success' : 'warning',
-          }))
-        );
-      } else {
-        setHistoryItems([
-          {
-            id: '11111111-1111-1111-1111-111111111111',
-            date: new Date().toISOString(),
-            title: 'Saldo Inicial Consolidação',
-            subtitle: 'Ponto de equilíbrio',
-            value: Number(acc.saldo_atual).toLocaleString('pt-BR', {
-              style: 'currency',
-              currency: 'BRL',
-            }),
-            status: 'success',
-          },
-        ]);
-      }
+      const itens = (data || []).map((t: any) => ({
+        id: t.id,
+        date: t.data,
+        title: t.descricao,
+        subtitle:
+          (
+            {
+              PAGAR: 'Pagamento de conta',
+              RECEBER: 'Recebimento de conta',
+              ESTORNO: 'Estorno',
+              AJUSTE: 'Ajuste de saldo',
+              SALDO_INICIAL: 'Saldo inicial',
+            } as Record<string, string>
+          )[t.origem] || t.origem,
+        value: `${t.tipo === 'CREDITO' ? '+' : '−'} ${brl(Number(t.valor))}`,
+        status: t.tipo === 'CREDITO' ? ('success' as const) : ('warning' as const),
+      }));
+      setHistoryItems(
+        itens.length > 0
+          ? itens
+          : [
+              {
+                id: 'vazio',
+                date: new Date().toISOString().slice(0, 10),
+                title: 'Sem movimentações',
+                subtitle: 'Pagamentos e recebimentos baixados nesta conta aparecem aqui.',
+                value: brl(Number(acc.saldo_atual || 0)),
+                status: 'info' as const,
+              },
+            ]
+      );
     } catch (err) {
-      console.warn('Could not fetch real statement, using initial balance fallback:', err);
-      setHistoryItems([
-        {
-          id: '1',
-          date: new Date().toISOString(),
-          title: 'Saldo Inicial Consolidação',
-          subtitle: 'Ponto de equilíbrio',
-          value: Number(acc.saldo_atual).toLocaleString('pt-BR', {
-            style: 'currency',
-            currency: 'BRL',
-          }),
-          status: 'success',
-        },
-      ]);
+      console.error('[BankAccounts] Erro ao carregar o extrato:', err);
+      toast.error('Não foi possível carregar o extrato da conta.');
+      setIsHistoryModalOpen(false);
     } finally {
       setHistoryLoading(false);
     }
@@ -732,7 +744,14 @@ export const BankAccounts: React.FC = () => {
         <div className="page-actions">
           <button
             className="glass-btn secondary"
-            onClick={() => toast('Em breve: módulo de conciliação bancária.', { icon: '📊' })}
+            onClick={() => navigate('/financeiro/credito-rural')}
+          >
+            <Landmark size={18} />
+            CRÉDITO RURAL
+          </button>
+          <button
+            className="glass-btn secondary"
+            onClick={() => navigate('/financeiro/conciliacao')}
           >
             <Layout size={18} />
             CONCILIAÇÃO
@@ -787,7 +806,7 @@ export const BankAccounts: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'CASHFLOW' ? 'active' : ''}`}
             onClick={() => setActiveTab('CASHFLOW')}
           >
-            Fluxo de Caixa
+            Com saldo positivo
           </button>
         </div>
 

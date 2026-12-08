@@ -55,6 +55,9 @@ export const usePermissions = () => {
 
       // Se a matriz for legado (Array simples de strings), tratamos:
       if (Array.isArray(permissions)) {
+        // Leitura: o `startsWith` é proposital (mostra o módulo pai no menu quando o perfil só
+        // tem um submódulo, ex.: 'frota_manutencao_write'). O servidor (fn_pode_modulo) é mais
+        // estrito só nesse caso de leitura legada; gravar/excluir são idênticos nos dois lados.
         if (actionLower === 'read') {
           return permissions.some((p) => {
             const pLower = typeof p === 'string' ? p.toLowerCase() : '';
@@ -83,7 +86,11 @@ export const usePermissions = () => {
         Object.entries(permissions as Record<string, any>).map(([k, v]) => [k.toLowerCase(), v])
       );
 
-      const modulePerms = normalizedPermissions[moduleLower] || normalizedPermissions[parentModule];
+      // 'pecuaria' é o nome antigo de 'bovinocultura' em perfis gravados antes da correção dos modelos.
+      const modulePerms =
+        normalizedPermissions[moduleLower] ||
+        normalizedPermissions[parentModule] ||
+        (parentModule === 'bovinocultura' ? normalizedPermissions['pecuaria'] : undefined);
 
       if (!modulePerms || !Array.isArray(modulePerms)) {
         return false;

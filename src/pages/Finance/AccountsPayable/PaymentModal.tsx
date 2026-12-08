@@ -45,11 +45,9 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         onSuccess={onBatchSuccess}
         selectedIds={selectedBill ? [selectedBill.id] : selectedItems}
         type="payable"
-        title={selectedBill ? 'Baixa Individual' : 'Baixa em Lote'}
+        title={selectedBill ? 'Pagar título' : 'Pagar em lote'}
         subtitle={
-          selectedBill
-            ? `Liquidando título: ${selectedBill.descricao}`
-            : `Liquidando ${selectedItems.length} títulos selecionados.`
+          selectedBill ? selectedBill.descricao : `${selectedItems.length} títulos selecionados.`
         }
       />
 

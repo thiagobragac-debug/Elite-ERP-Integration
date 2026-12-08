@@ -4,9 +4,11 @@
  */
 
 import React from 'react';
-import { Check, FileText, Edit3, Trash2, Building2, CreditCard } from 'lucide-react';
+import { Check, FileText, Edit3, Trash2, Building2, CreditCard, Undo2 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
+import { formatDateBR } from '../../../utils/date';
+import { estaBaixado, estaEmAberto, diasParaVencer } from '../titulos';
 import type { Account } from './types';
 
 interface AccountsTableProps {
@@ -19,6 +21,7 @@ interface AccountsTableProps {
   selectedItems: (string | number)[];
   onSelectionChange: (ids: (string | number)[]) => void;
   onMarkAsPaid: (id: string) => void;
+  onReverse: (bill: Account) => void;
   onViewDetails: (bill: Account) => void;
   onEdit: (bill: Account) => void;
   onDelete: (id: string) => void;
@@ -35,6 +38,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   selectedItems,
   onSelectionChange,
   onMarkAsPaid,
+  onReverse,
   onViewDetails,
   onEdit,
   onDelete,
@@ -51,7 +55,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
         today.setHours(0, 0, 0, 0);
         const diffTime = dueDate.getTime() - today.getTime();
         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        const isOverdue = diffDays < 0 && item.status === 'PENDENTE';
+        const isOverdue = diffDays < 0 && estaEmAberto(item.status);
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
@@ -64,7 +68,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
             >
               {dueDate.toLocaleDateString('pt-BR')}
             </span>
-            {item.status === 'PENDENTE' && (
+            {estaEmAberto(item.status) && (
               <span
                 className={`status-pill ${diffDays <= 0 ? 'danger' : 'info'}`}
                 style={{ fontSize: '9px', padding: '2px 4px', width: 'fit-content' }}
@@ -176,15 +180,30 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
     },
     {
       header: 'Situação',
-      accessor: (item: Account) => (
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span
-            className={`status-pill ${item.status === 'PAGO' ? 'active' : item.status === 'ATRASADO' ? 'danger' : 'warning'}`}
-          >
-            {item.status}
-          </span>
-        </div>
-      ),
+      accessor: (item: Account) => {
+        const baixado = estaBaixado(item.status);
+        const dias = diasParaVencer(item.data_vencimento);
+        const atrasado = !baixado && item.status !== 'CANCELADO' && dias !== null && dias < 0;
+        const rotulo = baixado
+          ? 'PAGO'
+          : item.status === 'CANCELADO'
+            ? 'CANCELADO'
+            : atrasado
+              ? 'ATRASADO'
+              : 'EM ABERTO';
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+            <span className={`status-pill ${baixado ? 'active' : atrasado ? 'danger' : 'warning'}`}>
+              {rotulo}
+            </span>
+            {baixado && item.data_pagamento && (
+              <span style={{ fontSize: 9, color: '#94a3b8', fontWeight: 700 }}>
+                em {formatDateBR(item.data_pagamento)}
+              </span>
+            )}
+          </div>
+        );
+      },
       align: 'center' as const,
     },
   ];
@@ -209,16 +228,16 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
       onPageChange={onPageChange}
       itemsPerPage={itemsPerPage}
       selectable={true}
-      isSelectable={(item) => item.status !== 'PAGO'}
+      isSelectable={(item) => estaEmAberto(item.status)}
       selectedItems={selectedItems}
       onSelectionChange={(ids) => {
-        const selectableIds = bills.filter((b) => b.status !== 'PAGO').map((b) => b.id);
+        const selectableIds = bills.filter((b) => estaEmAberto(b.status)).map((b) => b.id);
         const onlySelectableSelected = ids.filter((id) => selectableIds.includes(id as string));
         onSelectionChange(onlySelectableSelected);
       }}
       actions={(item) => (
         <div className="modern-actions">
-          {item.status === 'PENDENTE' && (
+          {estaEmAberto(item.status) && (
             <button
               className="action-dot success"
               onClick={() => onMarkAsPaid(item.id)}
@@ -227,15 +246,28 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               <Check size={18} />
             </button>
           )}
+          {estaBaixado(item.status) && (
+            <button
+              className="action-dot edit"
+              onClick={() => onReverse(item)}
+              title="Estornar pagamento"
+            >
+              <Undo2 size={18} />
+            </button>
+          )}
           <button className="action-dot info" onClick={() => onViewDetails(item)} title="Dossiê">
             <FileText size={18} />
           </button>
-          <button className="action-dot edit" onClick={() => onEdit(item)} title="Editar">
-            <Edit3 size={18} />
-          </button>
-          <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
-            <Trash2 size={18} />
-          </button>
+          {estaEmAberto(item.status) && (
+            <button className="action-dot edit" onClick={() => onEdit(item)} title="Editar">
+              <Edit3 size={18} />
+            </button>
+          )}
+          {!estaBaixado(item.status) && (
+            <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
+              <Trash2 size={18} />
+            </button>
+          )}
         </div>
       )}
     />

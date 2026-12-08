@@ -90,8 +90,9 @@ interface RomaneioKpiRow {
 }
 
 /** Valor do romaneio: o líquido do acerto quando existe, senão a estimativa do embarque. */
-export const valorDoRomaneio = (r: Pick<RomaneioKpiRow, 'valor_estimado' | 'acerto_data' | 'valor_liquido'>) =>
-  r.acerto_data ? num(r.valor_liquido) : num(r.valor_estimado);
+export const valorDoRomaneio = (
+  r: Pick<RomaneioKpiRow, 'valor_estimado' | 'acerto_data' | 'valor_liquido'>
+) => (r.acerto_data ? num(r.valor_liquido) : num(r.valor_estimado));
 
 /**
  * KPIs da listagem. Romaneio cancelado não conta em nada; "despachados" são os

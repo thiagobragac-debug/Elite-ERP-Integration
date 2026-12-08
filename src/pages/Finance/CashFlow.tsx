@@ -22,6 +22,7 @@ import {
   Activity,
   Target,
   Sparkles,
+  Edit3,
   Layers,
   BarChart3,
   Clock,
@@ -45,6 +46,8 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import toast from 'react-hot-toast';
+import { salvarTitulo, carregarDossieTitulo, type TituloFormData } from './titulos';
+import { formatDateBR } from '../../utils/date';
 
 interface Transaction {
   id: string;
@@ -63,6 +66,7 @@ export const CashFlow: React.FC = () => {
   const {
     data: rawTransactions,
     stats: reportStats,
+    meta,
     loading,
     error,
     refresh,
@@ -87,7 +91,107 @@ export const CashFlow: React.FC = () => {
       toast.error(`Erro ao registrar operação: ${err.message || 'Erro desconhecido'}`);
     },
   });
-  const transactions = (rawTransactions || []) as unknown as Transaction[];
+  // Venda prevista dos lotes de corte: ESTIMATIVA (aparece como "a realizar" e marcada como estimada)
+  const [incluirVendas, setIncluirVendas] = useState(false);
+  const [vendasPrevistas, setVendasPrevistas] = useState<any[]>([]);
+  const { activeFarmId } = useFarmFilter();
+  useEffect(() => {
+    if (!incluirVendas || !activeTenantId) {
+      queueMicrotask(() => setVendasPrevistas([]));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .rpc('financeiro_projecao_vendas', { p_fazenda_id: activeFarmId || null })
+      .then(({ data, error }) => {
+        if (!ativo) {
+          return;
+        }
+        if (error) {
+          toast.error('Não foi possível calcular as vendas previstas.');
+          return;
+        }
+        const linhas = (data as any[]) || [];
+        if (linhas.length === 0) {
+          toast('Nenhum lote de corte com animais pesados para projetar.', { icon: 'ℹ️' });
+        } else if (linhas.some((l) => l.valor_previsto === null)) {
+          toast('Cadastre o preço da @ na fazenda para valorizar a venda prevista.', {
+            icon: 'ℹ️',
+          });
+        }
+        setVendasPrevistas(linhas.filter((l) => l.valor_previsto !== null));
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [incluirVendas, activeTenantId, activeFarmId]);
+
+  // Parcelas programadas nos contratos de venda (cronograma): previsão, não título a receber.
+  const [incluirContratos, setIncluirContratos] = useState(false);
+  const [parcelasContratos, setParcelasContratos] = useState<any[]>([]);
+  useEffect(() => {
+    if (!incluirContratos || !activeTenantId) {
+      queueMicrotask(() => setParcelasContratos([]));
+      return;
+    }
+    let ativo = true;
+    let consulta = supabase
+      .from('contratos_cronograma')
+      .select('id, data_prevista, valor, observacao, contratos(numero_contrato, fazenda_id)')
+      .eq('tenant_id', activeTenantId)
+      .eq('status', 'PREVISTA')
+      .order('data_prevista');
+    consulta = consulta.limit(500);
+    consulta.then(({ data, error }) => {
+      if (!ativo) {
+        return;
+      }
+      if (error) {
+        toast.error('Não foi possível carregar as parcelas dos contratos.');
+        return;
+      }
+      const linhas = ((data as any[]) || []).filter(
+        (p) => !activeFarmId || !p.contratos?.fazenda_id || p.contratos.fazenda_id === activeFarmId
+      );
+      if (linhas.length === 0) {
+        toast('Nenhuma parcela programada nos contratos.', { icon: 'ℹ️' });
+      }
+      setParcelasContratos(linhas);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [incluirContratos, activeTenantId, activeFarmId]);
+
+  const transactions = [
+    ...((rawTransactions || []) as unknown as Transaction[]),
+    ...parcelasContratos.map(
+      (p) =>
+        ({
+          id: `contrato-${p.id}`,
+          description: `Parcela prevista — contrato ${p.contratos?.numero_contrato || ''}${p.observacao ? ` (${p.observacao})` : ''}`,
+          category: 'Contrato de venda (previsão)',
+          amount: Number(p.valor),
+          date: p.data_prevista,
+          type: 'inflow',
+          status: 'pending',
+          estimated: true,
+        }) as unknown as Transaction
+    ),
+    ...vendasPrevistas.map(
+      (v) =>
+        ({
+          id: `proj-${v.lote_id}`,
+          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}; GMD ${v.gmd_usado}${v.gmd_do_lote ? '' : ' padrão'})`,
+          category: 'Venda prevista (estimativa)',
+          amount: Number(v.valor_previsto),
+          date: v.data_prevista,
+          type: 'inflow',
+          status: 'pending',
+          estimated: true,
+        }) as unknown as Transaction
+    ),
+  ];
 
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = (searchParams.get('tab') as 'ALL' | 'INFLOW' | 'OUTFLOW') || 'ALL';
@@ -125,9 +229,13 @@ export const CashFlow: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) return;
-    if (hasDraftForKey(`transaction_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`transaction_form_${activeTenantId}`)) {
+      setIsModalOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const getStatIcon = (id: string) => {
@@ -147,39 +255,58 @@ export const CashFlow: React.FC = () => {
     console.error('[CashFlow] Load Error:', error);
   }
 
+  const [formActionId, setFormActionId] = useState(0);
+
   const handleOpenCreate = (type: 'payable' | 'receivable') => {
     setSelectedTransaction(null);
     setTransactionType(type);
+    setFormActionId(Date.now());
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (tx: any) => {
-    setSelectedTransaction(tx);
-    setIsModalOpen(true);
-  };
-
-  const handleSubmit = async (data: any) => {
-    if (!canCreate) {
-      toast.error(
-        '⚠️ Selecione uma unidade específica para lançar uma nova operação. No modo Visão Global, o caixa deve ser vinculado a uma fazenda.'
+    if (tx.status === 'paid') {
+      toast(
+        `Este lançamento já foi ${tx.type === 'inflow' ? 'recebido' : 'pago'}. Para corrigir, estorne a baixa em Contas a ${tx.type === 'inflow' ? 'Receber' : 'Pagar'}.`,
+        { icon: 'ℹ️' }
       );
       return;
     }
+    setSelectedTransaction(tx);
+    setFormActionId(Date.now());
+    setIsModalOpen(true);
+  };
 
-    const table = data.type === 'inflow' ? 'contas_receber' : 'contas_pagar';
-    const dbPayload = {
-      descricao: data.description,
-      valor_total: parseFloat(data.amount),
-      data_vencimento: data.date,
-      categoria: data.category,
-      status: data.status === 'paid' ? 'PAGO' : 'PENDENTE',
-      ...insertPayload,
-    };
-
-    const { error } = await supabase.from(table).insert([dbPayload]);
-    if (!error) {
-      setIsModalOpen(false);
-      refresh();
+  /** O formulário captura o erro, mostra a mensagem e mantém o rascunho. */
+  const handleSubmit = async (data: TituloFormData) => {
+    if (!canCreate && !selectedTransaction) {
+      throw new Error(
+        'Selecione uma unidade específica para lançar uma nova operação. No modo Visão Global, o caixa deve ser vinculado a uma fazenda.'
+      );
+    }
+    const tipo = selectedTransaction
+      ? selectedTransaction.type === 'inflow'
+        ? 'receivable'
+        : 'payable'
+      : transactionType;
+    const resultado = await salvarTitulo({
+      tipo,
+      dados: data,
+      tenantId: activeTenantId as string,
+      id: selectedTransaction?.id ?? null,
+      insertPayload: insertPayload as Record<string, unknown>,
+    });
+    setIsModalOpen(false);
+    queryClient.invalidateQueries({ queryKey: ['report'] });
+    queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+    refresh();
+    if (resultado.baixaFalhou) {
+      toast(`Lançado, mas a baixa não foi registrada: ${resultado.baixaFalhou}`, {
+        icon: '⚠️',
+        duration: 8000,
+      });
+    } else {
+      toast.success('Lançamento salvo com sucesso!');
     }
   };
 
@@ -200,10 +327,9 @@ export const CashFlow: React.FC = () => {
         filterValues.status === 'all' ||
         t.status === (filterValues.status === 'PAID' ? 'paid' : 'pending');
 
-      const txDate = new Date(t.date);
-      const matchesDateStart =
-        !filterValues.dateStart || txDate >= new Date(filterValues.dateStart);
-      const matchesDateEnd = !filterValues.dateEnd || txDate <= new Date(filterValues.dateEnd);
+      // datas ISO (AAAA-MM-DD) comparam como texto, sem o erro de fuso do new Date()
+      const matchesDateStart = !filterValues.dateStart || String(t.date) >= filterValues.dateStart;
+      const matchesDateEnd = !filterValues.dateEnd || String(t.date) <= filterValues.dateEnd;
 
       return (
         matchesSearch &&
@@ -218,12 +344,12 @@ export const CashFlow: React.FC = () => {
     });
 
     const exportData = filteredData.map((item) => ({
-      Data: new Date(item.date).toLocaleDateString(),
+      Vencimento: formatDateBR(item.date),
       Descricao: item.description,
       Categoria: item.category,
       Tipo: item.type === 'inflow' ? 'Entrada' : 'Saída',
       Valor: Math.abs(item.amount),
-      Status: item.status === 'paid' ? 'Liquidado' : 'Provisionado',
+      Situacao: item.status === 'paid' ? 'Realizado' : 'A realizar',
     }));
 
     if (format === 'csv') {
@@ -235,31 +361,22 @@ export const CashFlow: React.FC = () => {
     }
   };
 
-  const handleViewDetails = (tx: Transaction) => {
+  const handleViewDetails = async (tx: Transaction) => {
+    setHistoryItems([]);
     setIsHistoryModalOpen(true);
-    setHistoryItems([
-      {
-        id: '1',
-        date: tx.date,
-        title: `Transação: ${tx.description}`,
-        subtitle: `Categoria: ${tx.category}`,
-        value: tx.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
-        status: tx.type === 'inflow' ? 'success' : 'warning',
-      },
-      {
-        id: '2',
-        date: tx.date,
-        title: 'Status Financeiro',
-        subtitle: tx.status === 'paid' ? 'Liquidado' : 'Provisionado',
-        value: tx.status.toUpperCase(),
-        status: tx.status === 'paid' ? 'success' : 'pending',
-      },
-    ]);
+    try {
+      setHistoryItems(
+        await carregarDossieTitulo(tx.type === 'inflow' ? 'receivable' : 'payable', tx)
+      );
+    } catch (err) {
+      console.error('[CashFlow] Erro ao carregar o dossiê:', err);
+      toast.error('Não foi possível carregar o dossiê.');
+    }
   };
 
   const columns = [
     {
-      header: 'Data Conciliação',
+      header: 'Vencimento',
       accessor: (item: any) => (
         <div
           style={{
@@ -274,7 +391,7 @@ export const CashFlow: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>{item.date ? new Date(item.date).toLocaleDateString() : 'N/A'}</span>
+          <span>{item.date ? formatDateBR(item.date) : 'N/A'}</span>
         </div>
       ),
       align: 'center' as const,
@@ -306,7 +423,7 @@ export const CashFlow: React.FC = () => {
                   fontStyle: 'normal',
                 }}
               >
-                PROJETADO
+                A REALIZAR
               </span>
             )}
           </span>
@@ -326,7 +443,7 @@ export const CashFlow: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Categoria DRE',
+      header: 'Categoria',
       accessor: (item: any) => (
         <div
           style={{
@@ -381,7 +498,7 @@ export const CashFlow: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Valor Líquido BRL',
+      header: 'Valor',
       accessor: (item: any) => (
         <div
           style={{
@@ -403,9 +520,12 @@ export const CashFlow: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Saldo Acumulado',
+      header: 'Saldo projetado',
       accessor: (item: any) => {
-        const balance = item.runningBalance || 0;
+        if (item.runningBalance === null || item.runningBalance === undefined) {
+          return <span style={{ color: '#94a3b8', fontSize: 12 }}>—</span>;
+        }
+        const balance = item.runningBalance;
         const isNegative = balance < 0;
         return (
           <div
@@ -442,7 +562,7 @@ export const CashFlow: React.FC = () => {
             className={`status-pill ${item.status === 'paid' ? 'active' : 'warning'}`}
             style={{ opacity: item.status === 'pending' ? 0.6 : 1 }}
           >
-            {item.status === 'paid' ? 'Efetivado' : 'Projetado'}
+            {item.status === 'paid' ? 'Realizado' : 'A realizar'}
           </span>
         </div>
       ),
@@ -468,10 +588,9 @@ export const CashFlow: React.FC = () => {
         filterValues.status === 'all' ||
         t.status === (filterValues.status === 'PAID' ? 'paid' : 'pending');
 
-      const txDate = new Date(t.date);
-      const matchesDateStart =
-        !filterValues.dateStart || txDate >= new Date(filterValues.dateStart);
-      const matchesDateEnd = !filterValues.dateEnd || txDate <= new Date(filterValues.dateEnd);
+      // datas ISO (AAAA-MM-DD) comparam como texto, sem o erro de fuso do new Date()
+      const matchesDateStart = !filterValues.dateStart || String(t.date) >= filterValues.dateStart;
+      const matchesDateEnd = !filterValues.dateEnd || String(t.date) <= filterValues.dateEnd;
 
       return (
         matchesSearch &&
@@ -486,15 +605,17 @@ export const CashFlow: React.FC = () => {
     });
 
     // Ordenação cronológica
-    list.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+    list.sort((a, b) => String(a.date).localeCompare(String(b.date)));
 
-    // Calcula Running Balance (Saldo inicial assumido como o total reportStats id 'caixa' ou 0)
-    // Para simplificar, assumiremos saldo inicial 0 na lista filtrada para ver a projeção exata do período
-    let currentBalance = 0;
+    // Saldo projetado: parte do saldo REAL das contas e soma só o que ainda vai acontecer
+    // (a realizar), em ordem de vencimento. O que já foi realizado já está no saldo da conta.
+    let currentBalance = Number((meta as any)?.saldoContas || 0);
 
     return list.map((t) => {
-      const val = t.type === 'inflow' ? t.amount : -t.amount;
-      currentBalance += val;
+      if (t.status === 'paid') {
+        return { ...t, runningBalance: null };
+      }
+      currentBalance += t.type === 'inflow' ? t.amount : -t.amount;
       return { ...t, runningBalance: currentBalance };
     });
   };
@@ -553,6 +674,22 @@ export const CashFlow: React.FC = () => {
             }}
           >
             <ArrowDownLeft size={18} /> NOVA DESPESA
+          </button>
+          <button
+            className="glass-btn secondary"
+            onClick={() => setIncluirVendas(!incluirVendas)}
+            title="Estimativa: peso atual + ganho de peso diário até o peso de abate × rendimento × preço da @ cadastrado na fazenda"
+          >
+            <Sparkles size={18} />{' '}
+            {incluirVendas ? 'OCULTAR VENDAS PREVISTAS' : 'VENDAS PREVISTAS DOS LOTES'}
+          </button>
+          <button
+            className="glass-btn secondary"
+            onClick={() => setIncluirContratos(!incluirContratos)}
+            title="Parcelas programadas no cronograma dos contratos de venda. Previsão: o título a receber nasce na nota de saída."
+          >
+            <Sparkles size={18} />{' '}
+            {incluirContratos ? 'OCULTAR PARCELAS DE CONTRATOS' : 'PARCELAS DOS CONTRATOS'}
           </button>
         </div>
       </header>
@@ -702,7 +839,11 @@ export const CashFlow: React.FC = () => {
           isOpen={showAdvancedFilters}
           onClose={() => setShowAdvancedFilters(false)}
           filters={filterValues}
-          setFilters={setFilterValues as unknown as (f: import('../../types/pages').GenericFilterValues) => void}
+          setFilters={
+            setFilterValues as unknown as (
+              f: import('../../types/pages').GenericFilterValues
+            ) => void
+          }
         />
 
         <div className="management-content">
@@ -718,24 +859,28 @@ export const CashFlow: React.FC = () => {
             columns={columns}
             loading={loading}
             hideHeader={true}
-            actions={(item) => (
-              <div className="modern-actions">
-                <button
-                  className="action-dot info"
-                  onClick={() => handleViewDetails(item)}
-                  title="Detalhes"
-                >
-                  <Eye size={18} />
-                </button>
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Conciliar"
-                >
-                  <Zap size={18} />
-                </button>
-              </div>
-            )}
+            actions={(item) =>
+              (item as any).estimated ? (
+                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>ESTIMADO</span>
+              ) : (
+                <div className="modern-actions">
+                  <button
+                    className="action-dot info"
+                    onClick={() => handleViewDetails(item)}
+                    title="Detalhes"
+                  >
+                    <Eye size={18} />
+                  </button>
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar lançamento"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                </div>
+              )
+            }
           />
         </div>
       </div>
@@ -752,6 +897,7 @@ export const CashFlow: React.FC = () => {
         }
         onSubmit={handleSubmit}
         initialData={selectedTransaction}
+        actionId={formActionId}
       />
       <HistoryModal
         isOpen={isHistoryModalOpen}

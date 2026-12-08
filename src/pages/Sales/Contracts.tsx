@@ -1,3 +1,4 @@
+import { traduzErroVendas } from '../../lib/vendasErros';
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -61,6 +62,10 @@ import {
   Trash2,
   Edit3,
   Target,
+  Layers,
+  Check,
+  X,
+  Scale,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -71,6 +76,7 @@ import { ContractForm } from '../../components/Forms/ContractForm';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { ContractExecutionModal } from './components/ContractExecutionModal';
 import { HedgeSimulationModal } from './components/HedgeSimulationModal';
 import { ContractFilterModal } from './components/ContractFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -82,6 +88,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { colunasDoObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useAuth } from '../../contexts/AuthContext';
 
 const newActionId = () => Date.now();
 
@@ -89,6 +96,8 @@ export const Contracts: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('comercial_pedidos', 'write');
   const podeExcluir = can('comercial_pedidos', 'delete');
+  const podeAprovar = can('comercial_pedidos', 'approve');
+  const { user } = useAuth();
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -105,6 +114,7 @@ export const Contracts: React.FC = () => {
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
+  const [executionContract, setExecutionContract] = useState<any | null>(null);
   const [isHedgeModalOpen, setIsHedgeModalOpen] = usePersistentState(
     'Contracts_isHedgeModalOpen',
     false
@@ -169,14 +179,19 @@ export const Contracts: React.FC = () => {
       // Data already includes parceiros via JOIN - no need for separate query
       return data.map((c: any) => {
         const objeto = objetoDoContrato(c);
-        const isFixed = Number(c.valor_total) > 0;
+        // Preço fixo vem do mecanismo gravado; contrato antigo (sem objeto) cai no valor > 0.
+        const isFixed = objeto ? objeto.mecanismo === 'fixed' : Number(c.valor_total) > 0;
         const parceiroNome = c.parceiros?.nome || 'N/A';
         return {
           ...c,
           parceiros: { nome: parceiroNome },
           objeto,
           isFixed,
-          priceType: isFixed ? 'PREÇO FIXO' : 'A FIXAR',
+          priceType: isFixed
+            ? 'PREÇO FIXO'
+            : objeto?.mecanismo === 'exchange'
+              ? 'REF. BOLSA'
+              : 'A FIXAR',
         };
       });
     },
@@ -186,21 +201,62 @@ export const Contracts: React.FC = () => {
   const stats = useMemo(() => {
     if (!contracts || contracts.length === 0) {
       return [
-        { label: 'Contratos Vigentes', value: '0', icon: TrendingUp, color: '#10b981', progress: 0, change: 'Sem contratos', sparkline: [] },
-        { label: 'Valor Contratado', value: 'R$ 0,00', icon: DollarSign, color: '#3b82f6', progress: 0, change: 'Sem contratos', sparkline: [] },
-        { label: 'Fixação de Preço', value: '0/0', icon: ShieldCheck, color: '#f59e0b', progress: 0, change: 'Sem contratos', sparkline: [] },
-        { label: 'A Vencer em 30 dias', value: '0', icon: BarChart2, color: '#ef4444', progress: 0, change: 'Sem contratos', sparkline: [] },
+        {
+          label: 'Contratos Vigentes',
+          value: '0',
+          icon: TrendingUp,
+          color: '#10b981',
+          progress: 0,
+          change: 'Sem contratos',
+          sparkline: [],
+        },
+        {
+          label: 'Valor Contratado',
+          value: 'R$ 0,00',
+          icon: DollarSign,
+          color: '#3b82f6',
+          progress: 0,
+          change: 'Sem contratos',
+          sparkline: [],
+        },
+        {
+          label: 'Fixação de Preço',
+          value: '0/0',
+          icon: ShieldCheck,
+          color: '#f59e0b',
+          progress: 0,
+          change: 'Sem contratos',
+          sparkline: [],
+        },
+        {
+          label: 'A Vencer em 30 dias',
+          value: '0',
+          icon: BarChart2,
+          color: '#ef4444',
+          progress: 0,
+          change: 'Sem contratos',
+          sparkline: [],
+        },
       ];
     }
     const vigentes = contracts.filter((c: any) => c.status === 'active');
-    const valorVigente = vigentes.reduce((acc: number, c: any) => acc + Number(c.valor_total || 0), 0);
+    const valorVigente = vigentes.reduce(
+      (acc: number, c: any) => acc + Number(c.valor_total || 0),
+      0
+    );
     const fixados = vigentes.filter((c: any) => c.isFixed).length;
     const hoje = new Date();
     const limite = new Date(hoje);
     limite.setDate(hoje.getDate() + 30);
-    const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000).toISOString().split('T')[0];
-    const limiteIso = new Date(limite.getTime() - limite.getTimezoneOffset() * 60000).toISOString().split('T')[0];
-    const aVencer = vigentes.filter((c: any) => c.data_fim && c.data_fim >= hojeIso && c.data_fim <= limiteIso).length;
+    const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000)
+      .toISOString()
+      .split('T')[0];
+    const limiteIso = new Date(limite.getTime() - limite.getTimezoneOffset() * 60000)
+      .toISOString()
+      .split('T')[0];
+    const aVencer = vigentes.filter(
+      (c: any) => c.data_fim && c.data_fim >= hojeIso && c.data_fim <= limiteIso
+    ).length;
     const vencidos = vigentes.filter((c: any) => c.data_fim && c.data_fim < hojeIso).length;
     const serie = buildSparkline(contracts || [], 'created_at', 'valor_total');
 
@@ -230,7 +286,10 @@ export const Contracts: React.FC = () => {
         icon: ShieldCheck,
         color: '#f59e0b',
         progress: vigentes.length > 0 ? (fixados / vigentes.length) * 100 : 0,
-        change: vigentes.length - fixados > 0 ? `${vigentes.length - fixados} a fixar` : 'Todos com preço fixado',
+        change:
+          vigentes.length - fixados > 0
+            ? `${vigentes.length - fixados} a fixar`
+            : 'Todos com preço fixado',
         sparkline: serie,
       },
       {
@@ -313,7 +372,9 @@ export const Contracts: React.FC = () => {
       }
       const valorTotal = data.price_mechanism === 'fixed' ? Number(data.total_value) || 0 : 0;
       if (data.price_mechanism === 'fixed' && !(valorTotal > 0)) {
-        throw new Error('Contrato de preço fixo precisa de valor: informe volume e preço (ou o valor total).');
+        throw new Error(
+          'Contrato de preço fixo precisa de valor: informe volume e preço (ou o valor total).'
+        );
       }
       const payload: any = {
         numero_contrato: String(data.contract_number || '').trim(),
@@ -350,7 +411,9 @@ export const Contracts: React.FC = () => {
           throw error;
         }
         if (!atualizados || atualizados.length === 0) {
-          throw new Error('O contrato não foi alterado: seu perfil não tem permissão de edição em Vendas.');
+          throw new Error(
+            'O contrato não foi alterado: seu perfil não tem permissão de edição em Vendas.'
+          );
         }
         return { isUpdate: true, enviadoAprovacao: false };
       }
@@ -390,7 +453,7 @@ export const Contracts: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar contrato: ${err.message}`);
+      toast.error(`❌ Erro ao salvar contrato: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -422,7 +485,9 @@ export const Contracts: React.FC = () => {
         throw error;
       }
       if (!apagados || apagados.length === 0) {
-        throw new Error('O contrato não foi excluído: seu perfil não tem permissão de exclusão em Vendas.');
+        throw new Error(
+          'O contrato não foi excluído: seu perfil não tem permissão de exclusão em Vendas.'
+        );
       }
     },
     onSuccess: () => {
@@ -432,7 +497,7 @@ export const Contracts: React.FC = () => {
       toast.success('Contrato excluído com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir contrato: ${err.message}`);
+      toast.error(`❌ Erro ao excluir contrato: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -493,6 +558,75 @@ export const Contracts: React.FC = () => {
     }
   };
 
+  // Aprovação por alçada: o servidor decide quem precisa aprovar; aqui só se mostra e se age.
+  const [rejeitando, setRejeitando] = useState<any | null>(null);
+  const [motivoRejeicao, setMotivoRejeicao] = useState('');
+  const [alcadaAberta, setAlcadaAberta] = useState(false);
+  const [alcadaTexto, setAlcadaTexto] = useState('');
+
+  const { data: alcadaAtual } = useQuery({
+    queryKey: ['vendas_config_alcada', activeTenantId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('vendas_config')
+        .select('contrato_alcada_valor')
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
+      return data?.contrato_alcada_valor != null ? Number(data.contrato_alcada_valor) : null;
+    },
+    enabled: !!activeTenantId,
+  });
+
+  const decidirMutation = useMutation({
+    mutationFn: async ({
+      id,
+      aprovar,
+      motivo,
+    }: {
+      id: string;
+      aprovar: boolean;
+      motivo?: string;
+    }) => {
+      const { error } = await supabase.rpc('decidir_contrato', {
+        p_id: id,
+        p_aprovar: aprovar,
+        p_motivo: motivo || null,
+      });
+      if (error) {
+        throw error;
+      }
+      return aprovar;
+    },
+    onSuccess: (aprovou) => {
+      queryClient.invalidateQueries({ queryKey: ['contracts'] });
+      setRejeitando(null);
+      setMotivoRejeicao('');
+      toast.success(aprovou ? 'Contrato aprovado.' : 'Contrato rejeitado.');
+    },
+    onError: (err: any) =>
+      toast.error(
+        `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível registrar a decisão.'}`
+      ),
+  });
+
+  const alcadaMutation = useMutation({
+    mutationFn: async (valor: number | null) => {
+      const { error } = await supabase.rpc('definir_alcada_contrato', { p_valor: valor });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vendas_config_alcada'] });
+      setAlcadaAberta(false);
+      toast.success('Alçada de aprovação atualizada.');
+    },
+    onError: (err: any) =>
+      toast.error(
+        `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível salvar a alçada.'}`
+      ),
+  });
+
   const columns = [
     {
       header: 'Contrato / Contraparte',
@@ -518,8 +652,7 @@ export const Contracts: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px' }}>
             <Calendar size={12} />
             <span>
-              {formatDateBR(item.data_inicio)} -{' '}
-              {formatDateBR(item.data_fim)}
+              {formatDateBR(item.data_inicio)} - {formatDateBR(item.data_fim)}
             </span>
           </div>
           <span className="sub-meta" style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 700 }}>
@@ -586,9 +719,20 @@ export const Contracts: React.FC = () => {
       header: 'Status',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
-            {item.status === 'active' ? 'Vigente' : 'Concluído'}
-          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
+              {item.status === 'active' ? 'Vigente' : 'Concluído'}
+            </span>
+            {item.aprovacao && item.aprovacao !== 'APROVADO' && (
+              <span
+                className="status-pill danger"
+                title={item.aprovacao_motivo || ''}
+                style={{ fontSize: 9 }}
+              >
+                {item.aprovacao === 'PENDENTE' ? 'AGUARDA APROVAÇÃO' : 'REJEITADO'}
+              </span>
+            )}
+          </div>
         </div>
       ),
       align: 'center' as const,
@@ -609,6 +753,19 @@ export const Contracts: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          {podeAprovar && (
+            <button
+              className="glass-btn secondary"
+              onClick={() => {
+                setAlcadaTexto(alcadaAtual != null ? String(alcadaAtual) : '');
+                setAlcadaAberta(true);
+              }}
+              title="Valor a partir do qual o contrato precisa de aprovação"
+            >
+              <Scale size={18} />
+              ALÇADA
+            </button>
+          )}
           <button className="glass-btn secondary" onClick={() => setIsHedgeModalOpen(true)}>
             <BarChart2 size={18} />
             SIMULAÇÃO HEDGE
@@ -791,6 +948,36 @@ export const Contracts: React.FC = () => {
           hideHeader={true}
           actions={(item) => (
             <div className="modern-actions">
+              <button
+                className="action-dot info"
+                onClick={() => setExecutionContract(item)}
+                title="Execução: entregas e fixações"
+              >
+                <Layers size={18} />
+              </button>
+              {podeAprovar &&
+                item.aprovacao === 'PENDENTE' &&
+                item.aprovacao_solicitada_por !== user?.id && (
+                  <>
+                    <button
+                      className="action-dot success"
+                      onClick={() => decidirMutation.mutate({ id: item.id, aprovar: true })}
+                      title="Aprovar contrato"
+                    >
+                      <Check size={18} />
+                    </button>
+                    <button
+                      className="action-dot delete"
+                      onClick={() => {
+                        setMotivoRejeicao('');
+                        setRejeitando(item);
+                      }}
+                      title="Rejeitar contrato"
+                    >
+                      <X size={18} />
+                    </button>
+                  </>
+                )}
               {podeEscrever && (
                 <button
                   className="action-dot edit"
@@ -823,6 +1010,135 @@ export const Contracts: React.FC = () => {
       />
 
       <HedgeSimulationModal isOpen={isHedgeModalOpen} onClose={() => setIsHedgeModalOpen(false)} />
+
+      {rejeitando && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15,23,42,0.5)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onClick={() => setRejeitando(null)}
+        >
+          <div
+            style={{
+              background: 'hsl(var(--bg-card, 0 0% 100%))',
+              borderRadius: 12,
+              padding: 24,
+              width: 440,
+              maxWidth: '92vw',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Rejeitar contrato</h3>
+            <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+              O contrato fica como rejeitado, com o motivo registrado. Editar valor, volume ou preço
+              o reenvia para aprovação.
+            </p>
+            <textarea
+              autoFocus
+              rows={3}
+              placeholder="Motivo da rejeição (mínimo 5 caracteres)"
+              value={motivoRejeicao}
+              onChange={(e) => setMotivoRejeicao(e.target.value)}
+              style={{
+                width: '100%',
+                padding: 8,
+                borderRadius: 8,
+                border: '1px solid hsl(var(--border))',
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+              <button className="secondary-btn" onClick={() => setRejeitando(null)}>
+                Voltar
+              </button>
+              <button
+                className="primary-btn"
+                disabled={decidirMutation.isPending || motivoRejeicao.trim().length < 5}
+                onClick={() =>
+                  decidirMutation.mutate({
+                    id: rejeitando.id,
+                    aprovar: false,
+                    motivo: motivoRejeicao.trim(),
+                  })
+                }
+              >
+                Rejeitar contrato
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {alcadaAberta && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15,23,42,0.5)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onClick={() => setAlcadaAberta(false)}
+        >
+          <div
+            style={{
+              background: 'hsl(var(--bg-card, 0 0% 100%))',
+              borderRadius: 12,
+              padding: 24,
+              width: 440,
+              maxWidth: '92vw',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
+              Alçada de aprovação de contratos
+            </h3>
+            <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+              Contratos de venda com valor igual ou acima deste valor ficam pendentes até outra
+              pessoa com permissão de aprovar liberá-los. Vazio ou zero desliga a aprovação.
+            </p>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Valor de corte (R$) — vazio = sem aprovação"
+              value={alcadaTexto}
+              onChange={(e) => setAlcadaTexto(e.target.value)}
+              style={{ width: '100%' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+              <button className="secondary-btn" onClick={() => setAlcadaAberta(false)}>
+                Voltar
+              </button>
+              <button
+                className="primary-btn"
+                disabled={alcadaMutation.isPending}
+                onClick={() =>
+                  alcadaMutation.mutate(alcadaTexto.trim() === '' ? null : Number(alcadaTexto))
+                }
+              >
+                Salvar alçada
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ContractExecutionModal
+        isOpen={!!executionContract}
+        onClose={() => setExecutionContract(null)}
+        contrato={executionContract}
+        podeEscrever={podeEscrever}
+        podeExcluir={podeExcluir}
+      />
     </div>
   );
 };

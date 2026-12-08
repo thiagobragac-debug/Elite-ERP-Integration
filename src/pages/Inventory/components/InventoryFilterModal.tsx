@@ -176,7 +176,9 @@ export const InventoryFilterModal: React.FC<InventoryFilterModalProps> = ({
             </label>
             <div className="tauze-tag-cloud">
               {categorias.length === 0 ? (
-                <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>Nenhuma categoria encontrada</span>
+                <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                  Nenhuma categoria encontrada
+                </span>
               ) : (
                 categorias.map((cat: string) => (
                   <button

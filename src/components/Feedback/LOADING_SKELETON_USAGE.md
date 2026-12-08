@@ -5,6 +5,7 @@
 O componente `LoadingSkeleton` é um componente reutilizável de loading skeleton que substitui indicadores de carregamento baseados em texto por skeletons visuais que refletem a estrutura final da UI. Isso melhora significativamente a experiência do usuário durante carregamentos.
 
 **Requirements Validados:**
+
 - ✅ 15.1: Substitui todos os indicadores de loading baseados em texto
 - ✅ 15.2: Componente `LoadingSkeleton` reutilizável
 - ✅ 15.3: Skeletons refletem a estrutura final da UI
@@ -19,14 +20,15 @@ Skeleton para listagens e tabelas com header, filtros, linhas e paginação.
 ```tsx
 import { LoadingSkeleton } from '@/components/Feedback/LoadingSkeleton';
 
-<LoadingSkeleton 
-  variant="table" 
-  rows={5}      // Número de linhas (padrão: 5)
-  columns={4}   // Número de colunas (padrão: 4)
-/>
+<LoadingSkeleton
+  variant="table"
+  rows={5} // Número de linhas (padrão: 5)
+  columns={4} // Número de colunas (padrão: 4)
+/>;
 ```
 
 **Estrutura:**
+
 - Header com título e botão de ação
 - Barra de pesquisa e filtros
 - Table header
@@ -34,6 +36,7 @@ import { LoadingSkeleton } from '@/components/Feedback/LoadingSkeleton';
 - Paginação
 
 **Casos de Uso:**
+
 - `AnimalManagement`
 - `AccountsPayable`
 - `InventoryManagement`
@@ -49,6 +52,7 @@ Skeleton para layouts em grid de cards (dashboards, galerias).
 ```
 
 **Estrutura:**
+
 - Grid responsivo (6 cards por padrão)
 - Cada card contém:
   - Ícone circular
@@ -58,6 +62,7 @@ Skeleton para layouts em grid de cards (dashboards, galerias).
   - Footer com métricas
 
 **Casos de Uso:**
+
 - Dashboard executivo
 - Lista de fazendas
 - Galeria de animais
@@ -72,6 +77,7 @@ Skeleton para formulários com campos de entrada.
 ```
 
 **Estrutura:**
+
 - Título do formulário
 - 4 campos de texto individuais
 - 2 campos em layout de 2 colunas
@@ -79,6 +85,7 @@ Skeleton para formulários com campos de entrada.
 - Botões de ação (Cancelar/Salvar)
 
 **Casos de Uso:**
+
 - Modal de cadastro de animal
 - Formulário de conta a pagar
 - Edição de fornecedor
@@ -93,14 +100,16 @@ Skeleton para gráficos e visualizações de dados.
 ```
 
 **Estrutura:**
+
 - 4 KPI cards no topo
 - Chart principal:
   - Header com título e filtros
   - Área do gráfico com barras/linhas
   - Eixos X e Y com labels
   - Legenda
-  
+
 **Casos de Uso:**
+
 - Relatórios com gráficos
 - Dashboard de vendas
 - Análise de performance
@@ -108,13 +117,13 @@ Skeleton para gráficos e visualizações de dados.
 
 ## Props
 
-| Prop | Type | Default | Description |
-|------|------|---------|-------------|
-| `variant` | `'table' \| 'card' \| 'form' \| 'chart'` | `'table'` | Tipo de skeleton a renderizar |
-| `rows` | `number` | `5` | Número de linhas (apenas para `table`) |
-| `columns` | `number` | `4` | Número de colunas (apenas para `table`) |
-| `message` | `string` | `undefined` | Mensagem customizada para acessibilidade (aria-label) |
-| `fullScreen` | `boolean` | `true` | Se `true`, usa `minHeight: 100vh` |
+| Prop         | Type                                     | Default     | Description                                           |
+| ------------ | ---------------------------------------- | ----------- | ----------------------------------------------------- |
+| `variant`    | `'table' \| 'card' \| 'form' \| 'chart'` | `'table'`   | Tipo de skeleton a renderizar                         |
+| `rows`       | `number`                                 | `5`         | Número de linhas (apenas para `table`)                |
+| `columns`    | `number`                                 | `4`         | Número de colunas (apenas para `table`)               |
+| `message`    | `string`                                 | `undefined` | Mensagem customizada para acessibilidade (aria-label) |
+| `fullScreen` | `boolean`                                | `true`      | Se `true`, usa `minHeight: 100vh`                     |
 
 ## Integração com Lazy Loading (Requirement 15.4)
 
@@ -128,14 +137,14 @@ import { LoadingSkeleton } from '@/components/Feedback/LoadingSkeleton';
 const AnimalManagement = lazy(() => import('@/pages/Pecuaria/AnimalManagement'));
 
 // No Router
-<Route 
-  path="/pecuaria/animais" 
+<Route
+  path="/pecuaria/animais"
   element={
     <Suspense fallback={<LoadingSkeleton variant="table" />}>
       <AnimalManagement />
     </Suspense>
-  } 
-/>
+  }
+/>;
 ```
 
 ### React Query com isLoading
@@ -166,7 +175,7 @@ const HeavyChart = lazy(() => import('./HeavyChart'));
 
 <Suspense fallback={<LoadingSkeleton variant="chart" />}>
   <HeavyChart data={chartData} />
-</Suspense>
+</Suspense>;
 ```
 
 ## Accessibility Features
@@ -196,12 +205,17 @@ O componente utiliza a classe `.skeleton-base` definida em `src/index.css`:
 }
 
 @keyframes shimmer {
-  0% { background-position: -1000px 0; }
-  100% { background-position: 1000px 0; }
+  0% {
+    background-position: -1000px 0;
+  }
+  100% {
+    background-position: 1000px 0;
+  }
 }
 ```
 
 **Efeitos:**
+
 - ✅ Shimmer effect (gradiente animado)
 - ✅ Suporta dark mode (usa CSS variables)
 - ✅ Performance otimizada (GPU-accelerated)
@@ -211,13 +225,17 @@ O componente utiliza a classe `.skeleton-base` definida em `src/index.css`:
 ### Antes (❌ Old Pattern)
 
 ```tsx
-{isLoading && <p>Carregando módulo...</p>}
+{
+  isLoading && <p>Carregando módulo...</p>;
+}
 ```
 
 ### Depois (✅ New Pattern)
 
 ```tsx
-{isLoading && <LoadingSkeleton variant="table" />}
+{
+  isLoading && <LoadingSkeleton variant="table" />;
+}
 ```
 
 ### Suspense Boundaries

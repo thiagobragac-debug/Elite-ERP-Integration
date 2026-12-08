@@ -65,7 +65,9 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
   const sugestaoBanco = sugerirCodigoBanco(formData.banco);
 
   React.useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       banco: initialData.banco || '',
       codigo_banco: initialData.codigo_banco || '',
@@ -91,10 +93,16 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
       showValidationAlert(erroBanco);
       return;
     }
+    if (!String(formData.banco || '').trim()) {
+      showValidationAlert('Informe o banco ou a instituição da conta.');
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit(formData);
       clearDraft();
+    } catch {
+      // a tela já mostrou o aviso do erro; o rascunho fica para o usuário corrigir e salvar de novo
     } finally {
       setLoading(false);
     }
@@ -104,7 +112,10 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Conta' : 'Nova Conta Bancária'}
       subtitle="Cadastre suas contas para conciliação e fluxo de caixa."
@@ -173,7 +184,10 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
                   data-testid="codigo-banco"
                   value={formData.codigo_banco ?? ''}
                   onChange={(e) =>
-                    setFormData({ ...formData, codigo_banco: soDigitos(e.target.value).slice(0, 3) })
+                    setFormData({
+                      ...formData,
+                      codigo_banco: soDigitos(e.target.value).slice(0, 3),
+                    })
                   }
                 />
                 <datalist id="bancos-comuns-lista">
@@ -333,7 +347,7 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <CreditCard size={14} /> Saldo Inicial (R$)
+              <CreditCard size={14} /> {initialData ? 'Saldo atual (R$)' : 'Saldo inicial (R$)'}
             </label>
             <input
               type="number"
@@ -344,6 +358,12 @@ export const BankAccountForm: React.FC<BankAccountFormProps> = ({
               onChange={(e) => setFormData({ ...formData, saldo_inicial: e.target.value })}
               required
             />
+            {initialData && (
+              <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                O saldo se move sozinho com pagamentos e recebimentos. Se você alterar este valor, o
+                ajuste fica registrado no extrato.
+              </span>
+            )}
           </div>
 
           {formData.tipo !== 'CAIXA' && formData.tipo !== 'CUSTEIO' && (

@@ -7,6 +7,7 @@ import { Users, FileText, Edit3, Trash2, Check, HandCoins } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import type { Receivable } from './types';
+import { parseLocalDate } from '../../../utils/date';
 
 interface ReceivablesTableProps {
   invoices: Receivable[];
@@ -43,7 +44,7 @@ export function ReceivablesTable({
     {
       header: 'Vencimento',
       accessor: (item: Receivable) => {
-        const dueDate = new Date(item.data_vencimento);
+        const dueDate = parseLocalDate(item.data_vencimento);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const diffTime = dueDate.getTime() - today.getTime();
@@ -59,7 +60,7 @@ export function ReceivablesTable({
                 fontSize: '12px',
               }}
             >
-              {dueDate.toLocaleDateString()}
+              {dueDate.toLocaleDateString('pt-BR')}
             </span>
             {item.status === 'PENDENTE' && (
               <span

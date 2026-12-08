@@ -25,6 +25,8 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { logAudit } from '../../utils/audit';
+import { guardarRemanejamento } from '../../lib/offlineJobHandlers';
+import { classifyError } from '../../lib/offlineJobs';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
@@ -793,11 +795,16 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
     setShowConfirm(true);
   };
 
+  const tentativaRef = useRef<string>(crypto.randomUUID());
+
   // P1 — Transação atômica via RPC
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.rpc('relocate_animals', {
+      // Mesma chave em todas as tentativas desta confirmação: reenviar (rede caiu depois de gravar)
+      // não repete a movimentação. Nova confirmação = nova chave.
+      const chave = `remanejar:${tentativaRef.current}`;
+      const params = {
         p_animal_ids: selectedAnimals,
         p_source_lot_id: formData.sourceLotId,
         p_target_lot_id: formData.targetLotId,
@@ -806,9 +813,53 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
         p_tenant_id: activeTenantId,
         p_user_id: user?.id,
         p_gta_confirmada: gtaConfirmada,
-      });
+      };
+
+      const guardar = async (sentOnce: boolean, motivo: string) => {
+        await guardarRemanejamento(
+          {
+            animalIds: selectedAnimals,
+            sourceLotId: formData.sourceLotId,
+            targetLotId: formData.targetLotId,
+            date: formData.date,
+            motivo: motivoEfetivo,
+            tenantId: activeTenantId as string,
+            gtaConfirmada,
+            chave,
+          },
+          {
+            label: `Remanejamento · ${selectedAnimals.length} animal(is) → ${formData.targetLotName}`,
+            sentOnce,
+            motivo,
+          }
+        );
+        toast.success(
+          'Sem conexão: remanejamento guardado no aparelho. Será enviado quando a rede voltar.'
+        );
+        tentativaRef.current = crypto.randomUUID();
+        clearDraft();
+        onClose();
+      };
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        await guardar(false, 'Sem conexão');
+        return;
+      }
+
+      const { data, error, status } = (await supabase.rpc('relocate_animals_idem', {
+        p_chave: chave,
+        ...params,
+      } as never)) as unknown as {
+        data: { success?: boolean; error?: string; transferred?: number } | null;
+        error: { message?: string; code?: string } | null;
+        status?: number;
+      };
 
       if (error) {
+        if (classifyError(error, status) !== 'rejected') {
+          await guardar(true, 'Sem conexão com o servidor');
+          return;
+        }
         throw error;
       }
 
@@ -832,6 +883,9 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
         });
       }
 
+      // Novo identificador de idempotência só depois do sucesso: o ref pertence a este envio.
+      // eslint-disable-next-line require-atomic-updates
+      tentativaRef.current = crypto.randomUUID();
       toast.success(
         `${data.transferred} ${data.transferred === 1 ? 'animal transferido' : 'animais transferidos'} com sucesso!`
       );

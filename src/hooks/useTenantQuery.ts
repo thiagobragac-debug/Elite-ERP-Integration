@@ -35,14 +35,13 @@ function getTenantIdSync(): string | null {
     // Tenta ler o tenant_id do cache local do Supabase (storage)
     // O Supabase armazena a sessão no localStorage com a chave 'sb-*-auth-token'
     const keys = Object.keys(localStorage);
-    const authKey = keys.find(k => k.includes('-auth-token') && k.startsWith('sb-'));
+    const authKey = keys.find((k) => k.includes('-auth-token') && k.startsWith('sb-'));
     if (authKey) {
       const raw = localStorage.getItem(authKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         const tenantId =
-          parsed?.user?.app_metadata?.tenant_id ||
-          parsed?.user?.user_metadata?.tenant_id;
+          parsed?.user?.app_metadata?.tenant_id || parsed?.user?.user_metadata?.tenant_id;
         if (tenantId) return tenantId;
       }
     }
@@ -57,20 +56,18 @@ export function useTenantQuery() {
 
   useEffect(() => {
     // Subscreve mudanças de sessão para atualizar o tenantId
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
       const id =
-        session?.user?.app_metadata?.tenant_id ||
-        session?.user?.user_metadata?.tenant_id ||
-        null;
+        session?.user?.app_metadata?.tenant_id || session?.user?.user_metadata?.tenant_id || null;
       setTenantId(id);
     });
 
     // Também lê a sessão atual na montagem
     supabase.auth.getSession().then(({ data: { session } }) => {
       const id =
-        session?.user?.app_metadata?.tenant_id ||
-        session?.user?.user_metadata?.tenant_id ||
-        null;
+        session?.user?.app_metadata?.tenant_id || session?.user?.user_metadata?.tenant_id || null;
       setTenantId(id);
     });
 

@@ -70,12 +70,19 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
         stages: initialData.stages || 1,
         active: initialData.active ?? true,
       });
-      // Parse conditions and approvers if they existed, for now mock:
-      setConditions([{ id: '1', min: '0', max: '10000' }]);
+      // Carrega a faixa e os aprovadores gravados (antes vinha uma faixa fictícia 0–10000).
+      setConditions([
+        {
+          id: '1',
+          min: initialData.min_amount ? String(initialData.min_amount) : '',
+          max: initialData.max_amount != null ? String(initialData.max_amount) : '',
+        },
+      ]);
+      const gravados: any[] = Array.isArray(initialData.approvers) ? initialData.approvers : [];
       const initApprovers = Array.from({ length: initialData.stages || 1 }).map((_, i) => ({
         level: i + 1,
-        profile: '',
-        slaHours: 48,
+        profile: gravados.find((a) => a.level === i + 1)?.profile || '',
+        slaHours: gravados.find((a) => a.level === i + 1)?.slaHours || 48,
       }));
       setApprovers(initApprovers);
     } else {

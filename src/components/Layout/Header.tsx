@@ -94,7 +94,10 @@ export const Header: React.FC<HeaderProps> = ({
               : 'Pesquisar animais, lotes, notas...'
           }
           readOnly
-          onFocus={(e) => { e.target.blur(); onOpenCommandPalette?.(); }}
+          onFocus={(e) => {
+            e.target.blur();
+            onOpenCommandPalette?.();
+          }}
           style={{ cursor: 'pointer' }}
         />
       </div>
@@ -125,11 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         <NotificationCenter />
 
-        <button
-          className="action-btn"
-          onClick={handleOpenSupport}
-          title="Ajuda & Suporte"
-        >
+        <button className="action-btn" onClick={handleOpenSupport} title="Ajuda & Suporte">
           <HelpCircle size={20} />
         </button>
 

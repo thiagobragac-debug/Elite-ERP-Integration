@@ -1,14 +1,8 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { Shield, Activity, AlertCircle, CheckCircle2 } from 'lucide-react';
-import {
-  todayBR,
-  fmtDateBR,
-  withTimeout,
-  buildSparkline,
-} from '../../utils/report-utils';
+import { todayBR, fmtDateBR, withTimeout, buildSparkline } from '../../utils/report-utils';
 import { parseLocalDate } from '../../utils/zootecnia';
-
 
 /**
  * Governança: Logs de Auditoria
@@ -60,7 +54,9 @@ export const auditLogs: ReportHandler = async (
     }
     if (filters.search) {
       // Vírgula/parênteses quebrariam a sintaxe do .or() do PostgREST.
-      const termo = String(filters.search).replace(/[,()%*\\]/g, ' ').trim();
+      const termo = String(filters.search)
+        .replace(/[,()%*\\]/g, ' ')
+        .trim();
       if (termo) {
         const clausulas = [`description.ilike.%${termo}%`, `entity.ilike.%${termo}%`];
         // A descrição gravada de `pesagens` é só um UUID (o brinco é resolvido na exibição),
@@ -119,7 +115,11 @@ export const auditLogs: ReportHandler = async (
       const reg = registroDe(l);
       const brinco = brincoPorAnimal.get(reg.animal_id);
       const verbo =
-        l.action === 'INSERT' ? 'Nova pesagem' : l.action === 'DELETE' ? 'Pesagem excluída' : 'Pesagem atualizada';
+        l.action === 'INSERT'
+          ? 'Nova pesagem'
+          : l.action === 'DELETE'
+            ? 'Pesagem excluída'
+            : 'Pesagem atualizada';
       const peso = reg.peso != null ? `${Number(reg.peso)} kg` : null;
       const dia = parseLocalDate(reg.data_pesagem)?.toLocaleDateString('pt-BR');
       const partes = [brinco ? `#${brinco}` : null, peso, dia ? `em ${dia}` : null].filter(Boolean);
@@ -340,8 +340,10 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
   };
 
   try {
-    const [userRes, logsRes] = await Promise.all([
-      supabase.from('profiles').select('id', { count: 'exact', head: true }),
+    const [userRes, tenantRes, logsRes] = await Promise.all([
+      // Só os usuários DESTE tenant (a contagem anterior somava todos os usuários visíveis).
+      supabase.from('profiles_view').select('id, mfa_enabled').eq('tenant_id', tenantId),
+      supabase.from('tenants').select('plano').eq('id', tenantId).maybeSingle(),
       supabase
         .from('audit_logs')
         .select('id, action, entity, description, created_at', { count: 'exact' })
@@ -350,7 +352,22 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
         .limit(20),
     ]);
 
-    const userCount = userRes.count || 0;
+    const usuarios = userRes.data || [];
+    const userCount = usuarios.length;
+    const comMfa = usuarios.filter((u: any) => u.mfa_enabled).length;
+    const coberturaMfa = userCount > 0 ? Math.round((comMfa / userCount) * 100) : 0;
+
+    // Limite e nome do plano reais (antes: "/25" e "Plano Enterprise" fixos no texto).
+    const planoNome: string = (tenantRes.data as any)?.plano || '';
+    let limiteUsuarios = 0;
+    if (planoNome) {
+      const { data: plano } = await supabase
+        .from('saas_plans')
+        .select('users_limit')
+        .eq('name', planoNome)
+        .maybeSingle();
+      limiteUsuarios = Number((plano as any)?.users_limit) || 0;
+    }
     const _lastAdminLogDate =
       logsRes.data && logsRes.data.length > 0 ? fmtDateBR(logsRes.data[0].created_at) : null;
     const criticalEvents = (logsRes.data || []).filter(
@@ -358,7 +375,6 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
     ).length;
 
     const scoreGovernanca = Math.max(0, 100 - criticalEvents * 5);
-    const saudeOperacional = 100;
 
     return {
       data: logsRes.data || [],
@@ -381,11 +397,11 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
           label: 'Licenças Ativas',
           subtitle: `Plano ativo em ${todayBR()}`,
           sparkline: buildSparkline(logsRes.data || [], 'created_at', null),
-          value: `${userCount}/25`,
-          change: 'Plano Enterprise',
+          value: limiteUsuarios > 0 ? `${userCount}/${limiteUsuarios}` : `${userCount}`,
+          change: planoNome || 'Plano não identificado',
           trend: 'neutral' as const,
           color: '#3b82f6',
-          progress: (userCount / 25) * 100,
+          progress: limiteUsuarios > 0 ? Math.min(100, (userCount / limiteUsuarios) * 100) : 0,
         },
         {
           id: 'alertas',
@@ -408,15 +424,16 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
           progress: criticalEvents > 5 ? 30 : 100,
         },
         {
+          // Substitui "Saúde Operacional 100%" (valor fixo, sem medição por trás) por um número real.
           id: 'saude',
-          label: 'Saúde Operacional',
-          subtitle: 'SLA monitorado em tempo real',
+          label: 'Usuários com 2FA',
+          subtitle: `${comMfa} de ${userCount} usuário(s) com verificação em duas etapas`,
           sparkline: buildSparkline(logsRes.data || [], 'created_at', null),
-          value: `${saudeOperacional}%`,
-          change: 'SLA de Instância',
-          trend: 'neutral' as const,
-          color: '#f59e0b',
-          progress: saudeOperacional,
+          value: `${coberturaMfa}%`,
+          change: coberturaMfa >= 80 ? 'Boa cobertura' : 'Ative o 2FA da equipe',
+          trend: coberturaMfa >= 80 ? ('up' as const) : ('down' as const),
+          color: coberturaMfa >= 80 ? '#10b981' : '#f59e0b',
+          progress: coberturaMfa,
         },
       ],
       columns: mockData.columns,

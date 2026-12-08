@@ -111,9 +111,15 @@ export const useSaaSAdminTenants = (
         const existingIds = currentTenant?.gateway_ids || {};
         tenantData.gateway_ids = {
           ...existingIds,
-          ...(data.stripeCustomerId ? { stripe: { ...existingIds.stripe, customerId: data.stripeCustomerId } } : {}),
-          ...(data.asaasCustomerId ? { asaas: { ...existingIds.asaas, customerId: data.asaasCustomerId } } : {}),
-          ...(data.pagarmeCustomerId ? { pagarme: { ...existingIds.pagarme, customerId: data.pagarmeCustomerId } } : {}),
+          ...(data.stripeCustomerId
+            ? { stripe: { ...existingIds.stripe, customerId: data.stripeCustomerId } }
+            : {}),
+          ...(data.asaasCustomerId
+            ? { asaas: { ...existingIds.asaas, customerId: data.asaasCustomerId } }
+            : {}),
+          ...(data.pagarmeCustomerId
+            ? { pagarme: { ...existingIds.pagarme, customerId: data.pagarmeCustomerId } }
+            : {}),
         };
       }
 
@@ -144,14 +150,24 @@ export const useSaaSAdminTenants = (
               tenant_id: newTenant.id,
               nome: 'Gerente de Bovinocultura',
               descricao: 'Gestão completa do rebanho, nutrição, sanidade e pesagens.',
-              permissoes: ['bovinocultura', 'bovinocultura_dashboard', 'bovinocultura_animais', 'bovinocultura_saude'],
+              permissoes: [
+                'bovinocultura',
+                'bovinocultura_dashboard',
+                'bovinocultura_animais',
+                'bovinocultura_saude',
+              ],
               ativo: true,
             },
             {
               tenant_id: newTenant.id,
               nome: 'Analista Financeiro',
               descricao: 'Acesso às operações de contas a pagar, receber e fluxo de caixa.',
-              permissoes: ['financeiro', 'financeiro_dashboard', 'financeiro_operacoes', 'financeiro_bancos'],
+              permissoes: [
+                'financeiro',
+                'financeiro_dashboard',
+                'financeiro_operacoes',
+                'financeiro_bancos',
+              ],
               ativo: true,
             },
             {
@@ -177,7 +193,9 @@ export const useSaaSAdminTenants = (
             },
           ];
 
-          const { error: profileError } = await supabase.from('perfis_usuario').insert(defaultProfiles);
+          const { error: profileError } = await supabase
+            .from('perfis_usuario')
+            .insert(defaultProfiles);
           if (profileError) console.error('Erro ao criar perfis padrão:', profileError);
 
           await supabase.from('categorias_sistema').delete().eq('tenant_id', newTenant.id);
@@ -201,14 +219,19 @@ export const useSaaSAdminTenants = (
       }
 
       await fetchTenants();
-      toast.success(`Parceiro "${data.name}" ${selectedTenant ? 'atualizado' : 'cadastrado'} com sucesso!`);
+      toast.success(
+        `Parceiro "${data.name}" ${selectedTenant ? 'atualizado' : 'cadastrado'} com sucesso!`
+      );
       setIsTenantModalOpen(false);
       logAudit({
         tenant_id: '00000000-0000-0000-0000-000000000000',
         user_id: user?.id,
         action: selectedTenant ? 'Update Tenant' : 'Create Tenant',
         entity: 'Tenants',
-        new_data: { details: `Tenant ${data.name} ${selectedTenant ? 'updated' : 'created'}`, status: 'success' },
+        new_data: {
+          details: `Tenant ${data.name} ${selectedTenant ? 'updated' : 'created'}`,
+          status: 'success',
+        },
       });
 
       const newAuditLog = {
@@ -326,7 +349,9 @@ export const useSaaSAdminTenants = (
       await fetchTenants();
       setIsCreateDemoModalOpen(false);
       setDemoTenantName('');
-      toast.success('Base de demonstração criada com sucesso! Cargos e permissões foram herdados do Template Master.');
+      toast.success(
+        'Base de demonstração criada com sucesso! Cargos e permissões foram herdados do Template Master.'
+      );
     } catch (err: any) {
       console.error('Erro ao criar Demo Tenant:', err);
       toast.error(`Falha ao criar base demo: ${err.message || err}`);
@@ -375,25 +400,37 @@ export const useSaaSAdminTenants = (
   };
 
   return {
-    tenantsList, setTenantsList,
+    tenantsList,
+    setTenantsList,
     tenantsLoading,
     fetchTenants,
-    isTenantModalOpen, setIsTenantModalOpen,
-    selectedTenant, setSelectedTenant,
+    isTenantModalOpen,
+    setIsTenantModalOpen,
+    selectedTenant,
+    setSelectedTenant,
     handleSaveTenant,
     handleToggleTenant,
-    isCreateDemoModalOpen, setIsCreateDemoModalOpen,
-    isDeleteDemoModalOpen, setIsDeleteDemoModalOpen,
-    demoTenantName, setDemoTenantName,
-    tenantToDelete, setTenantToDelete,
-    deleteConfirmationInput, setDeleteConfirmationInput,
-    isDeleting, setIsDeleting,
+    isCreateDemoModalOpen,
+    setIsCreateDemoModalOpen,
+    isDeleteDemoModalOpen,
+    setIsDeleteDemoModalOpen,
+    demoTenantName,
+    setDemoTenantName,
+    tenantToDelete,
+    setTenantToDelete,
+    deleteConfirmationInput,
+    setDeleteConfirmationInput,
+    isDeleting,
+    setIsDeleting,
     handleCreateDemoTenant,
     handleDeleteDemoTenant,
     fetchAuditLogs,
-    isAuditLogModalOpen, setIsAuditLogModalOpen,
-    selectedAuditTenant, setSelectedAuditTenant,
-    auditLogs, setAuditLogs,
+    isAuditLogModalOpen,
+    setIsAuditLogModalOpen,
+    selectedAuditTenant,
+    setSelectedAuditTenant,
+    auditLogs,
+    setAuditLogs,
     logsLoading,
     openAuditLogs,
   };

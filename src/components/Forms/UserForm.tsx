@@ -4,7 +4,6 @@ import { useFormDraft } from '../../hooks/useFormDraft';
 import {
   UserPlus,
   Mail,
-  Phone,
   Building2,
   Shield,
   Camera,
@@ -195,19 +194,7 @@ export const UserForm: React.FC<UserFormProps> = ({
             />
           </div>
 
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Phone size={14} /> Telefone / WhatsApp
-            </label>
-            <input
-              type="text"
-              className="tauze-input"
-              placeholder="(00) 00000-0000"
-              value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              required
-            />
-          </div>
+          {/* Telefone removido: não existe coluna em profiles e o valor nunca era gravado. */}
         </div>
       </section>
 
@@ -245,20 +232,6 @@ export const UserForm: React.FC<UserFormProps> = ({
               ]}
             />
           </div>
-        </div>
-
-        <div className="tauze-field-group full-width">
-          <label className="tauze-label">
-            <Building2 size={14} /> Empresa / Unidade
-          </label>
-          <input
-            type="text"
-            className="tauze-input"
-            placeholder="Agrobovinocultura Matriz..."
-            value={formData.company_id}
-            onChange={(e) => setFormData({ ...formData, company_id: e.target.value })}
-            required
-          />
         </div>
 
         <div className="tauze-field-group full-width">

@@ -246,11 +246,16 @@ export const ProfilePage: React.FC = () => {
                   </div>
                   <div className={`toggle ${preferences.dailySummary ? 'active' : ''}`} />
                 </div>
-                <div className="pref-switch" onClick={toggleShareUsage} style={{ cursor: 'pointer' }}>
+                <div
+                  className="pref-switch"
+                  onClick={toggleShareUsage}
+                  style={{ cursor: 'pointer' }}
+                >
                   <div className="info">
                     <span className="t">Compartilhar dados de uso</span>
                     <span className="d">
-                      Ajuda a melhorar o produto (sem e-mail e sem gravação de tela). Vale para este navegador.
+                      Ajuda a melhorar o produto (sem e-mail e sem gravação de tela). Vale para este
+                      navegador.
                     </span>
                   </div>
                   <div className={`toggle ${shareUsage ? 'active' : ''}`} />

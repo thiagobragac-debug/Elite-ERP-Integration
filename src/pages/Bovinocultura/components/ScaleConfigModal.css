@@ -159,8 +159,15 @@
   animation: scale-pulse 1.5s ease-in-out infinite;
 }
 @keyframes scale-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(0.75); }
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.5;
+    transform: scale(0.75);
+  }
 }
 
 /* ── Spin ─────────────────────────────────────────────────────── */
@@ -168,7 +175,9 @@
   animation: scale-spin 1s linear infinite;
 }
 @keyframes scale-spin {
-  to { transform: rotate(360deg); }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* ── Input fields ─────────────────────────────────────────────── */

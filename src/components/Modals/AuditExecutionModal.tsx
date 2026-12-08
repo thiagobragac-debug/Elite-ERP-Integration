@@ -147,7 +147,12 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         }
         const semLote = Number(row.quantidade) - somaLotes;
         if (doProduto.length === 0 || semLote > 0.0001) {
-          linhas.push({ ...row, lote: 'GERAL', data_validade: null, quantidade: doProduto.length === 0 ? Number(row.quantidade) : semLote });
+          linhas.push({
+            ...row,
+            lote: 'GERAL',
+            data_validade: null,
+            quantidade: doProduto.length === 0 ? Number(row.quantidade) : semLote,
+          });
         }
       }
       return linhas;
@@ -161,7 +166,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     queryFn: async () => {
       const { data, error } = await supabase
         .from('auditoria_itens')
-        .select('produto_id, lote, data_validade, quantidade_encontrada, produtos ( nome, unidade )')
+        .select(
+          'produto_id, lote, data_validade, quantidade_encontrada, produtos ( nome, unidade )'
+        )
         .eq('tenant_id', activeTenantId)
         .eq('auditoria_id', audit.id);
       if (error) {
@@ -180,11 +187,16 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     if (recarregou === audit.id) {
       return;
     }
+    // Carrega UMA vez a contagem salva no servidor (marca por auditoria acima evita laço).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecarregou(audit.id);
     if (contagemSalva.length === 0) {
       return;
     }
-    const salvos: Record<string, { quantidade: string; confirmado_zero: boolean; is_extra: boolean }> = {};
+    const salvos: Record<
+      string,
+      { quantidade: string; confirmado_zero: boolean; is_extra: boolean }
+    > = {};
     const chavesEsperadas = new Set(
       expectedItems.map((e: any) => `${e.produto_id}|${e.lote || 'GERAL'}`)
     );
@@ -193,7 +205,11 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       const lote = r.lote || 'GERAL';
       const key = `${r.produto_id}|${lote}`;
       const qtd = Number(r.quantidade_encontrada || 0);
-      salvos[key] = { quantidade: qtd > 0 ? String(qtd) : '', confirmado_zero: qtd === 0, is_extra: !chavesEsperadas.has(key) };
+      salvos[key] = {
+        quantidade: qtd > 0 ? String(qtd) : '',
+        confirmado_zero: qtd === 0,
+        is_extra: !chavesEsperadas.has(key),
+      };
       if (!chavesEsperadas.has(key)) {
         extras.push({
           produto_id: r.produto_id,
@@ -403,7 +419,8 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     const divergentes = allItems
       .map((item) => {
         const st = counts[item.key];
-        const contado = !st || st.confirmado_zero || st.quantidade === '' ? 0 : parseFloat(st.quantidade);
+        const contado =
+          !st || st.confirmado_zero || st.quantidade === '' ? 0 : parseFloat(st.quantidade);
         return { item, sistema: saldoDe(item.key), contado };
       })
       .filter((d) => Math.abs(d.contado - d.sistema) > 0.0001);

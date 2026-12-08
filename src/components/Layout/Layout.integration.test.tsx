@@ -1,6 +1,6 @@
 /**
  * Integration test for Layout with OfflineSyncBanner
- * 
+ *
  * **Validates: Requirement 9.3**
  * - THE PWA SHALL display a banner showing "Você está offline" with the number of pending operations
  */
@@ -67,7 +67,7 @@ const renderLayout = () => {
 describe('Layout with OfflineSyncBanner Integration', () => {
   it('should render the OfflineSyncBanner component in the layout', async () => {
     const { useOfflineSync } = await import('../../contexts/OfflineSyncContext');
-    
+
     // Mock offline state with pending operations
     (useOfflineSync as any).mockReturnValue({
       isOnline: false,
@@ -89,7 +89,7 @@ describe('Layout with OfflineSyncBanner Integration', () => {
 
   it('should not render banner when online with no pending operations', async () => {
     const { useOfflineSync } = await import('../../contexts/OfflineSyncContext');
-    
+
     // Mock online state with no pending operations
     (useOfflineSync as any).mockReturnValue({
       isOnline: true,
@@ -110,7 +110,7 @@ describe('Layout with OfflineSyncBanner Integration', () => {
 
   it('should render banner when online with pending operations', async () => {
     const { useOfflineSync } = await import('../../contexts/OfflineSyncContext');
-    
+
     // Mock online state with pending operations
     (useOfflineSync as any).mockReturnValue({
       isOnline: true,

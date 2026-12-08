@@ -15,6 +15,7 @@ import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { type MaintenanceStatus } from '../hooks/useMaintenanceData';
 import { formatDateBR } from '../../../utils/date';
 import { rotuloTipoOS, statusOS, tipoOS, type StatusOS } from '../../../utils/manutencaoFrota';
+import { ResumoTitulo } from '../../../components/Forms/ContaPagarCampos';
 
 interface MaintenanceKanbanProps {
   orders: any[];
@@ -22,9 +23,14 @@ interface MaintenanceKanbanProps {
   onUpdateStatus: (data: { orderId: string; status: MaintenanceStatus }) => void;
   onOpenClosingPanel: (order: any) => void;
   onViewDetails: (order: any) => void;
+  /** abre o painel para gerar a conta a pagar de uma OS que ainda não tem título */
+  onGeneratePayable?: (order: any) => void;
   onEdit: (order: any) => void;
   onDelete: (id: string) => void;
   isUpdatingStatus: boolean;
+  /** perfil sem escrita só consulta: sem editar, mover de coluna nem parar a OS */
+  podeEscrever?: boolean;
+  podeExcluir?: boolean;
 }
 
 type Coluna = {
@@ -86,9 +92,12 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
   orders,
   onUpdateStatus,
   onOpenClosingPanel,
+  onGeneratePayable,
   onEdit,
   onDelete,
   isUpdatingStatus,
+  podeEscrever = true,
+  podeExcluir = true,
 }) => {
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -174,23 +183,55 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                           </span>
                         </div>
 
+                        {(o.contas_pagar ||
+                          (st === 'completed' &&
+                            onGeneratePayable &&
+                            Number(o.custo_pecas_externas || 0) + Number(o.custo_mao_obra || 0) >
+                              0)) && (
+                          <div style={{ margin: '6px 0 2px' }}>
+                            {o.contas_pagar ? (
+                              <ResumoTitulo titulo={o.contas_pagar} />
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onGeneratePayable?.(o)}
+                                style={{
+                                  border: '1px dashed hsl(var(--border))',
+                                  background: 'transparent',
+                                  color: 'hsl(var(--text-muted))',
+                                  borderRadius: '12px',
+                                  padding: '2px 10px',
+                                  fontSize: '10px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                }}
+                                title="Gerar a conta a pagar das peças de fora e da mão de obra"
+                              >
+                                Gerar conta a pagar
+                              </button>
+                            )}
+                          </div>
+                        )}
+
                         <div className="kanban-footer">
                           <div className="kanban-actions">
                             <button
                               className="action-icon-btn edit"
                               onClick={() => onEdit(o)}
-                              title="Abrir / editar"
+                              title={podeEscrever ? 'Abrir / editar' : 'Abrir'}
                             >
                               <Edit3 size={12} />
                             </button>
-                            <button
-                              className="action-icon-btn delete"
-                              onClick={() => onDelete(o.id)}
-                              title="Excluir"
-                            >
-                              <Trash2 size={12} />
-                            </button>
-                            {st === 'in_progress' && (
+                            {podeExcluir && (
+                              <button
+                                className="action-icon-btn delete"
+                                onClick={() => onDelete(o.id)}
+                                title="Excluir"
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            )}
+                            {podeEscrever && st === 'in_progress' && (
                               <button
                                 className="action-icon-btn"
                                 onClick={() => mudarStatus(o, 'waiting_parts')}
@@ -202,7 +243,7 @@ export const MaintenanceKanban: React.FC<MaintenanceKanbanProps> = ({
                             )}
                           </div>
 
-                          {col.proximo && (
+                          {podeEscrever && col.proximo && (
                             <button
                               className="kanban-btn-next"
                               style={{ backgroundColor: col.cor }}

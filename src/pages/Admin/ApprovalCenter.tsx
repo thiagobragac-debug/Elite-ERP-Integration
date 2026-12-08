@@ -48,6 +48,9 @@ interface ApprovalRule {
   condition: string;
   stages: number;
   active: boolean;
+  min_amount?: number;
+  max_amount?: number | null;
+  approvers?: { level: number; profile: string; slaHours: number }[];
 }
 
 interface PendingItem {
@@ -68,7 +71,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 
 export const ApprovalCenter: React.FC = () => {
-  const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
+  const { page, pageSize, setPage } = useServerPagination(20);
   const { confirm } = useConfirm();
   const { activeTenantId } = useTenant();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -139,6 +142,9 @@ export const ApprovalCenter: React.FC = () => {
         condition: r.condition_label,
         stages: r.stages,
         active: r.active,
+        min_amount: r.min_amount != null ? Number(r.min_amount) : 0,
+        max_amount: r.max_amount != null ? Number(r.max_amount) : null,
+        approvers: Array.isArray(r.approvers) ? r.approvers : [],
       }));
 
       const pendencies = (queueRes.data || []).map((q: any) => ({
@@ -157,6 +163,11 @@ export const ApprovalCenter: React.FC = () => {
       return { rules, pendencies };
     },
     enabled: isReady,
+    // Pendências nascem em outras telas (pedido, conta a pagar...): sempre rebusca ao abrir,
+    // senão um pedido recém-enviado só aparece depois de recarregar a página.
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   const { rules } = approvalData;
@@ -171,7 +182,8 @@ export const ApprovalCenter: React.FC = () => {
       const { error } = await supabase
         .from('approval_rules')
         .update({ active: !rule.active })
-        .eq('id', rule.id).eq('tenant_id', activeTenantId);
+        .eq('id', rule.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -195,7 +207,11 @@ export const ApprovalCenter: React.FC = () => {
 
   const deleteRuleMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('approval_rules').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('approval_rules')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -228,7 +244,13 @@ export const ApprovalCenter: React.FC = () => {
         tenant_id: activeTenantId,
         module: data.module,
         condition_label: data.condition,
-        min_amount: data.min_amount || 0,
+        // Faixa de valor e aprovadores vêm do formulário (antes só o rótulo era gravado e o mínimo ficava 0).
+        min_amount: Number(data.conditions?.[0]?.min) || 0,
+        max_amount:
+          data.conditions?.[0]?.max !== '' && data.conditions?.[0]?.max != null
+            ? Number(data.conditions[0].max)
+            : null,
+        approvers: data.approvers || [],
         stages: data.stages || 1,
         active: data.active ?? true,
       };
@@ -237,7 +259,8 @@ export const ApprovalCenter: React.FC = () => {
         const { error } = await supabase
           .from('approval_rules')
           .update(payload)
-          .eq('id', selectedRule.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedRule.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -304,11 +327,12 @@ export const ApprovalCenter: React.FC = () => {
   };
 
   const rejectMutation = useMutation({
-    mutationFn: async (item: PendingItem) => {
+    mutationFn: async ({ item, reason }: { item: PendingItem; reason: string }) => {
       const { error } = await supabase
         .from('approval_queue')
-        .update({ status: 'rejected' })
-        .eq('id', item.db_id).eq('tenant_id', activeTenantId);
+        .update({ status: 'rejected', rejected_reason: reason })
+        .eq('id', item.db_id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -322,8 +346,17 @@ export const ApprovalCenter: React.FC = () => {
     },
   });
 
-  const handleReject = async (item: PendingItem) => {
-    rejectMutation.mutate(item);
+  const [rejectTarget, setRejectTarget] = useState<PendingItem | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  const confirmReject = () => {
+    const reason = rejectReason.trim();
+    if (!rejectTarget || reason.length < 3) {
+      toast.error('Informe o motivo da rejeição.');
+      return;
+    }
+    rejectMutation.mutate({ item: rejectTarget, reason });
+    setRejectTarget(null);
   };
 
   const revertMutation = useMutation({
@@ -336,7 +369,8 @@ export const ApprovalCenter: React.FC = () => {
           approved_by: null,
           approved_at: null,
         })
-        .eq('id', item.db_id).eq('tenant_id', activeTenantId);
+        .eq('id', item.db_id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -895,7 +929,6 @@ export const ApprovalCenter: React.FC = () => {
             >
               <ModernTable
                 data={filteredPendencies}
-                totalCount={totalCount}
                 currentPage={page}
                 onPageChange={setPage}
                 itemsPerPage={pageSize}
@@ -955,7 +988,10 @@ export const ApprovalCenter: React.FC = () => {
                             textTransform: 'uppercase',
                           }}
                           title="Rejeitar"
-                          onClick={() => handleReject(item)}
+                          onClick={() => {
+                            setRejectReason('');
+                            setRejectTarget(item);
+                          }}
                         >
                           Rejeitar
                         </button>
@@ -1009,7 +1045,6 @@ export const ApprovalCenter: React.FC = () => {
               {viewMode === 'list' ? (
                 <ModernTable
                   data={filteredRules}
-                  totalCount={totalCount}
                   currentPage={page}
                   onPageChange={setPage}
                   itemsPerPage={pageSize}
@@ -1565,6 +1600,58 @@ export const ApprovalCenter: React.FC = () => {
           background: #ef4444 !important;
         }
       `}</style>
+      {rejectTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.45)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+          }}
+        >
+          <div
+            style={{
+              background: 'hsl(var(--bg-card, 0 0% 100%))',
+              color: 'inherit',
+              borderRadius: 12,
+              padding: 24,
+              width: 'min(440px, 92vw)',
+              boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
+            }}
+          >
+            <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Rejeitar solicitação</h3>
+            <p style={{ margin: '0 0 12px', fontSize: 13, opacity: 0.75 }}>
+              {rejectTarget.type} — {rejectTarget.requester}
+            </p>
+            <textarea
+              autoFocus
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Motivo da rejeição (obrigatório)"
+              rows={3}
+              style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+              <button type="button" className="btn-secondary" onClick={() => setRejectTarget(null)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                style={{ background: '#ef4444' }}
+                onClick={confirmReject}
+              >
+                Rejeitar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

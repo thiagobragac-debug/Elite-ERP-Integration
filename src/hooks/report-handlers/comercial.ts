@@ -61,10 +61,14 @@ export const pedidosVenda: ReportHandler = async (tenantId, fazendaId, page = 1,
     const _lastSaleDate = vendas.length > 0 ? fmtDateBR(vendas[0].created_at) : null;
 
     // Calcular conversão: faturados / total
-    const faturados = vendas.filter(
-      (v: any) => v.status === 'faturado' || v.status === 'Faturado'
-    ).length;
-    const conversao = totalVendas > 0 ? `${((faturados / totalVendas) * 100).toFixed(1)}%` : '---';
+    // Status reais de pedidos_venda: pending | delivered | canceled. Conversão = entregues sobre
+    // os pedidos não cancelados da página carregada.
+    const ehCancelado = (st: any) =>
+      ['canceled', 'cancelled', 'cancelado'].includes(String(st || '').toLowerCase());
+    const validos = vendas.filter((v: any) => !ehCancelado(v.status));
+    const faturados = validos.filter((v: any) => v.status === 'delivered').length;
+    const conversao =
+      validos.length > 0 ? `${((faturados / validos.length) * 100).toFixed(1)}%` : '---';
 
     return {
       data: vendas.map((v: any) => ({
@@ -80,13 +84,11 @@ export const pedidosVenda: ReportHandler = async (tenantId, fazendaId, page = 1,
           : '---',
         total: `R$ ${Number(v.valor_total || 0).toLocaleString()}`,
         status:
-          v.status === 'faturado' || v.status === 'Faturado'
-            ? 'Faturado ✅'
-            : v.status === 'em_transito' || v.status === 'Em Trânsito'
-              ? 'Em Trânsito 🚚'
-              : v.status === 'cancelado'
-                ? 'Cancelado ❌'
-                : `${v.status || 'Pendente'} ⏱️`,
+          v.status === 'delivered'
+            ? 'Entregue ✅'
+            : ehCancelado(v.status)
+              ? 'Cancelado ❌'
+              : 'Pendente ⏱️',
         data: new Date(v.created_at).toLocaleDateString('pt-BR'),
       })),
       columns,
@@ -166,9 +168,10 @@ export const clientes: ReportHandler = async (tenantId, fazendaId, page = 1, pag
       ),
       withTimeout(
         supabase
-          .from('pedidos_venda')
-          .select('valor_total, parceiro_id')
-          .match(scope) as unknown as Promise<any>
+          .from('contas_receber')
+          .select('valor_total, cliente_id, status')
+          .match(scope)
+          .neq('status', 'CANCELADO') as unknown as Promise<any>
       ),
     ]);
 
@@ -179,6 +182,16 @@ export const clientes: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     const cls = clientesRes.data || [];
     const count = clientesRes.count || 0;
     const vendas = vendasRes.data || [];
+    // LTV por cliente = títulos a receber não cancelados (o que foi faturado de fato).
+    const ltvPorCliente = new Map<string, number>();
+    vendas.forEach((v: any) => {
+      if (v.cliente_id) {
+        ltvPorCliente.set(
+          v.cliente_id,
+          (ltvPorCliente.get(v.cliente_id) || 0) + Number(v.valor_total || 0)
+        );
+      }
+    });
 
     // Calcular LTV médio real: soma total de vendas / número de clientes
     const totalFaturamento = vendas.reduce(
@@ -203,7 +216,7 @@ export const clientes: ReportHandler = async (tenantId, fazendaId, page = 1, pag
         email: c.email || '---',
         cidade: c.cidade ? `${c.cidade}${c.estado ? ` - ${c.estado}` : ''}` : '---',
         status: c.status === 'INATIVO' ? 'Inativo 🔴' : 'Ativo 🟢',
-        ltv: `R$ ${Number(c.ltv || 0).toLocaleString()}`,
+        ltv: `R$ ${Number(ltvPorCliente.get(c.id) || 0).toLocaleString('pt-BR')}`,
       })),
       columns,
       totalCount: count,

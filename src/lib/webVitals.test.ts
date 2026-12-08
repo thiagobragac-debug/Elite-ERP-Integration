@@ -1,7 +1,7 @@
 /**
  * Web Vitals tracking tests
  * Validates Web Vitals are sent to analytics with route/page context
- * 
+ *
  * Requirements: 17.1, 17.2
  */
 
@@ -22,7 +22,9 @@ describe('Web Vitals Route Context', () => {
 
     const route = window.location.pathname;
     const parts = route.replace(/^\/|\/$/g, '').split('/');
-    const pageName = parts[0].charAt(0).toUpperCase() + parts[0].slice(1) +
+    const pageName =
+      parts[0].charAt(0).toUpperCase() +
+      parts[0].slice(1) +
       (parts[1] ? ` - ${parts[1].charAt(0).toUpperCase() + parts[1].slice(1)}` : '');
 
     expect(route).toBe('/bovinocultura/animais');
@@ -38,8 +40,10 @@ describe('Web Vitals Route Context', () => {
 
     const route = window.location.pathname;
     const parts = route.replace(/^\/|\/$/g, '').split('/');
-    const pageName = (parts.length === 0 || parts[0] === '') ? 'Dashboard' : 
-      parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
+    const pageName =
+      parts.length === 0 || parts[0] === ''
+        ? 'Dashboard'
+        : parts[0].charAt(0).toUpperCase() + parts[0].slice(1);
 
     expect(route).toBe('/');
     expect(pageName).toBe('Dashboard');
@@ -69,7 +73,9 @@ describe('Web Vitals Route Context', () => {
 
     const route = window.location.pathname;
     const parts = route.replace(/^\/|\/$/g, '').split('/');
-    const pageName = parts[0].charAt(0).toUpperCase() + parts[0].slice(1) +
+    const pageName =
+      parts[0].charAt(0).toUpperCase() +
+      parts[0].slice(1) +
       (parts[1] ? ` - ${parts[1].charAt(0).toUpperCase() + parts[1].slice(1)}` : '');
 
     expect(route).toBe('/admin/usuarios/edit/123');
@@ -85,7 +91,7 @@ describe('Web Vitals Integration Requirements', () => {
     // 3. CLS (Cumulative Layout Shift)
     // 4. FCP (First Contentful Paint)
     // 5. TTFB (Time to First Byte)
-    
+
     const expectedMetrics = ['LCP', 'INP', 'CLS', 'FCP', 'TTFB'];
     expect(expectedMetrics).toHaveLength(5);
     expect(expectedMetrics).toContain('LCP');
@@ -100,7 +106,7 @@ describe('Web Vitals Integration Requirements', () => {
     // - metric_name: The name of the metric (LCP, INP, CLS, FCP, TTFB)
     // - route: The current route path (e.g., /bovinocultura/animais)
     // - page: The page name (e.g., Bovinocultura - Animais)
-    
+
     const mockEvent = {
       metric_name: 'LCP',
       value: 2000,

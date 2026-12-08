@@ -19,7 +19,7 @@
   border: 1px solid hsl(var(--border));
 }
 
-.type-switcher-btn input[type="radio"] {
+.type-switcher-btn input[type='radio'] {
   width: 14px;
   height: 14px;
   margin: 0;

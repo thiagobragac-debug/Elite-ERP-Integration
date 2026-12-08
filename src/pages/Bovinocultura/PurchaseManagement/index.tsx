@@ -384,7 +384,9 @@ export const PurchaseManagement: React.FC = () => {
               {item.exige_quarentena &&
                 (() => {
                   const concluida = String(item.status || '').toUpperCase() === 'CONCLUIDO';
-                  const ate = concluida ? quarentenaAte(item.data_chegada, item.dias_quarentena) : null;
+                  const ate = concluida
+                    ? quarentenaAte(item.data_chegada, item.dias_quarentena)
+                    : null;
                   const encerrada = !!ate && ate <= todayISO();
                   return (
                     <span
@@ -392,7 +394,9 @@ export const PurchaseManagement: React.FC = () => {
                         fontSize: '10px',
                         fontWeight: 700,
                         color: encerrada ? '#10b981' : '#f59e0b',
-                        background: encerrada ? 'hsl(152 60% 40% / 0.12)' : 'hsl(38 92% 50% / 0.12)',
+                        background: encerrada
+                          ? 'hsl(152 60% 40% / 0.12)'
+                          : 'hsl(38 92% 50% / 0.12)',
                         padding: '2px 6px',
                         borderRadius: '4px',
                         display: 'inline-flex',

@@ -56,7 +56,10 @@ function formatPlural(count: number, singular: string, plural: string) {
   return count === 1 ? `1 ${singular}` : `${count} ${plural}`;
 }
 
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { UsageLog } from './components/UsageLog';
+import { Operators } from './components/Operators';
+import { usePermissions } from '../../hooks/usePermissions';
 import {
   Truck,
   Tractor,
@@ -111,7 +114,7 @@ import {
   MEDIDOR_KM,
   formatarMedidor,
   infoStatusMaquina,
-  intervaloRevisaoPadrao,
+  intervaloRevisaoPadrao, camposEdicaoMaquina,
   medidorAtual,
   proximaRevisao,
   statusOS,
@@ -131,6 +134,24 @@ export const FleetManagement: React.FC = () => {
     insertPayload,
   } = useFarmFilter();
   const navigate = useNavigate();
+  // a barreira real é o servidor; aqui só se esconde o que o perfil não pode fazer
+  const { can } = usePermissions();
+  const podeEscrever = can('frota', 'write');
+  const podeExcluir = can('frota', 'delete');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const abaParam = searchParams.get('aba');
+  const aba: 'maquinas' | 'uso' | 'operadores' =
+    abaParam === 'uso' ? 'uso' : abaParam === 'operadores' ? 'operadores' : 'maquinas';
+  const setAba = (a: 'maquinas' | 'uso' | 'operadores') =>
+    setSearchParams(
+      (prev) => {
+        const n = new URLSearchParams(prev);
+        if (a !== 'maquinas') n.set('aba', a);
+        else n.delete('aba');
+        return n;
+      },
+      { replace: true }
+    );
   const [searchTerm, setSearchTerm] = useState('');
   const [activeCategory, setActiveCategory] = useState('All');
   const queryClient = useQueryClient();
@@ -236,6 +257,44 @@ export const FleetManagement: React.FC = () => {
 
   const machines = machinesData || [];
 
+  // Custo por hora/km de cada máquina (12 meses; visão calculada no servidor)
+  const { data: custosData = [] } = useQuery({
+    queryKey: ['machine_costs', activeFarmId, activeTenantId, isGlobalMode],
+    queryFn: async () => {
+      let q = supabase.from('vw_frota_custo_maquina').select('*').eq('tenant_id', activeTenantId);
+      q = applyFarmFilter(q);
+      const { data, error } = await q;
+      if (error) {
+        throw error;
+      }
+      return data || [];
+    },
+    enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
+  });
+  const custoPorMaquina = useMemo(
+    () => new Map<string, any>(custosData.map((c: any) => [c.maquina_id, c])),
+    [custosData]
+  );
+  const textoCusto = (m: any) => {
+    const c = custoPorMaquina.get(m.id);
+    const un = unidadeMedidor(m);
+    if (!c || c.custo_por_unidade === null || c.custo_por_unidade === undefined) {
+      return 'Sem dados de uso';
+    }
+    return `${Number(c.custo_por_unidade).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/${un}`;
+  };
+  const dicaCusto = (m: any) => {
+    const c = custoPorMaquina.get(m.id);
+    if (!c) {
+      return '';
+    }
+    const brl = (n: number) =>
+      Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    return c.custo_por_unidade === null || c.custo_por_unidade === undefined
+      ? 'Para calcular o custo por hora/km, registre ao menos 2 abastecimentos com a leitura do medidor.'
+      : `Últimos ${c.dias_janela} dias: combustível ${brl(c.combustivel)} + manutenção ${brl(c.manutencao)} + depreciação ${brl(c.depreciacao)} = ${brl(c.custo_total)}, sobre ${Number(c.uso).toLocaleString('pt-BR')} ${unidadeMedidor(m)} de uso (medido pelos abastecimentos). Sem operador nem seguro.`;
+  };
+
   const { data: fuelData = [], isLoading: loadingFuel } = useQuery({
     queryKey: ['fuelStats', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
@@ -338,9 +397,7 @@ export const FleetManagement: React.FC = () => {
         progress: total > 0 ? (emManutencao / total) * 100 : 0,
         trend: 'none' as const,
         change:
-          emManutencao > 0
-            ? formatPlural(emManutencao, 'parada', 'paradas')
-            : 'Nenhum parado',
+          emManutencao > 0 ? formatPlural(emManutencao, 'parada', 'paradas') : 'Nenhum parado',
         periodLabel: 'Parada Técnica',
         sparkline: [],
       },
@@ -388,26 +445,9 @@ export const FleetManagement: React.FC = () => {
       const emKm = formData.unidade_medida === 'km';
       const tipoMedidor = emKm ? MEDIDOR_KM : MEDIDOR_HORAS;
       const payload: Record<string, unknown> = {
-        nome: formData.nome,
-        patrimonio: formData.patrimonio,
-        tipo: formData.categoria,
-        marca: formData.marca,
-        modelo: formData.modelo,
-        ano: parseInt(formData.ano_fabricacao) || null,
-        ano_modelo: parseInt(formData.ano_modelo) || null,
-        placa: formData.placa,
-        chassi: formData.chassi,
-        combustivel: formData.combustivel,
-        capacidade_tanque: parseFloat(formData.capacidade_tanque) || null,
-        valor_compra: parseFloat(formData.valor_compra) || null,
-        potencia: parseInt(formData.potencia) || null,
-        peso_operacional: parseFloat(formData.peso_operacional) || null,
+        ...camposEdicaoMaquina(formData),
         intervalo_revisao:
           parseInt(formData.intervalo_revisao) || intervaloRevisaoPadrao(tipoMedidor),
-        consumo_estimado: parseFloat(formData.consumo_estimado) || null,
-        data_proxima_revisao: formData.data_proxima_revisao || null,
-        status: formData.status || 'active',
-        observacoes: formData.observacoes,
         // centro de custo = fazenda dona do ativo, escolhida no formulário
         fazenda_id: formData.unidade_id || insertPayload.fazenda_id,
       };
@@ -451,7 +491,14 @@ export const FleetManagement: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`Erro ao salvar máquina: ${err.message}`);
+      const msg = String(err?.message || '');
+      if (err?.code === '23505' && msg.includes('ux_maquinas_placa')) {
+        toast.error('Já existe uma máquina ativa com esta placa. Confira o cadastro.');
+      } else if (err?.code === '23505' && msg.includes('ux_maquinas_patrimonio')) {
+        toast.error('Já existe uma máquina ativa com este patrimônio. Confira o cadastro.');
+      } else {
+        toast.error(`Erro ao salvar máquina: ${msg}`);
+      }
     },
   });
 
@@ -707,6 +754,15 @@ export const FleetManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
+      header: 'Custo por hora/km',
+      accessor: (item: any) => (
+        <span style={{ fontSize: '12px', fontWeight: 700 }} title={dicaCusto(item)}>
+          {textoCusto(item)}
+        </span>
+      ),
+      align: 'center' as const,
+    },
+    {
       header: 'Meta de Consumo',
       accessor: (item: any) => (
         <div
@@ -827,418 +883,466 @@ export const FleetManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO ATIVO
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO ATIVO
+            </button>
+          )}
         </div>
       </header>
 
-      <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : stats.map((stat, idx) => (
-              <TauzeStatCard
-                key={idx}
-                label={stat.label}
-                value={stat.value}
-                icon={stat.icon}
-                color={stat.color}
-                progress={stat.progress}
-                change={stat.change}
-                periodLabel={stat.periodLabel}
-                sparkline={stat.sparkline}
-                trend={stat.trend === 'up' || stat.trend === 'down' ? stat.trend : undefined}
-              />
-            ))}
+      <div className="tauze-tab-group" style={{ marginBottom: '16px' }}>
+        <button
+          className={`tauze-tab-item ${aba === 'maquinas' ? 'active' : ''}`}
+          onClick={() => setAba('maquinas')}
+        >
+          Máquinas
+        </button>
+        <button
+          className={`tauze-tab-item ${aba === 'uso' ? 'active' : ''}`}
+          onClick={() => setAba('uso')}
+        >
+          Apontamento de uso
+        </button>
+        <button
+          className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`}
+          onClick={() => setAba('operadores')}
+        >
+          Operadores
+        </button>
       </div>
 
-      <div className="tauze-controls-row">
-        <div className="tauze-search-wrapper" style={{ flex: 1 }}>
-          <Search size={18} className="s-icon" />
-          <input
-            type="text"
+      {aba === 'uso' && <UsageLog />}
+      {aba === 'operadores' && <Operators />}
+
+      <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
+        <div className="next-gen-kpi-grid">
+          {loading
+            ? Array(4)
+                .fill(0)
+                .map((_, i) => <KPISkeleton key={i} />)
+            : stats.map((stat, idx) => (
+                <TauzeStatCard
+                  key={idx}
+                  label={stat.label}
+                  value={stat.value}
+                  icon={stat.icon}
+                  color={stat.color}
+                  progress={stat.progress}
+                  change={stat.change}
+                  periodLabel={stat.periodLabel}
+                  sparkline={stat.sparkline}
+                  trend={stat.trend === 'up' || stat.trend === 'down' ? stat.trend : undefined}
+                />
+              ))}
+        </div>
+
+        <div className="tauze-controls-row">
+          <div className="tauze-search-wrapper" style={{ flex: 1 }}>
+            <Search size={18} className="s-icon" />
+            <input
+              type="text"
+              className="tauze-search-input"
+              style={{ width: '100%' }}
+              placeholder="Pesquisar por nome, placa ou modelo..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+            />
+          </div>
+
+          <select
             className="tauze-search-input"
-            style={{ width: '100%' }}
-            placeholder="Pesquisar por nome, placa ou modelo..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
+            style={{
+              width: '200px',
+              cursor: 'pointer',
+              height: '40px',
+              borderRadius: '8px',
+              border: '1px solid hsl(var(--border))',
+              background: 'hsl(var(--bg-main))',
+              color: 'hsl(var(--text-main))',
+              padding: '0 12px',
+            }}
+            value={activeCategory}
+            onChange={(e) => setActiveCategory(e.target.value)}
+          >
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat === 'All' ? 'Todos os Tipos' : cat}
+              </option>
+            ))}
+          </select>
 
-        <select
-          className="tauze-search-input"
-          style={{
-            width: '200px',
-            cursor: 'pointer',
-            height: '40px',
-            borderRadius: '8px',
-            border: '1px solid hsl(var(--border))',
-            background: 'hsl(var(--bg-main))',
-            color: 'hsl(var(--text-main))',
-            padding: '0 12px',
-          }}
-          value={activeCategory}
-          onChange={(e) => setActiveCategory(e.target.value)}
-        >
-          {categories.map((cat) => (
-            <option key={cat} value={cat}>
-              {cat === 'All' ? 'Todos os Tipos' : cat}
-            </option>
-          ))}
-        </select>
-
-        <div className="view-mode-toggle">
-          <button
-            className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
-            onClick={() => setViewMode('list')}
-            title="Visualização em Lista"
-          >
-            <ListIcon size={18} />
-          </button>
-          <button
-            className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
-            onClick={() => setViewMode('grid')}
-            title="Visualização em Cards"
-          >
-            <LayoutGrid size={18} />
-          </button>
-          <button
-            className={`view-btn ${viewMode === 'kanban' ? 'active' : ''}`}
-            onClick={() => setViewMode('kanban')}
-            title="Kanban de Manutenção"
-          >
-            <KanbanSquare size={18} />
-          </button>
-        </div>
-
-        <div className="tauze-filter-group">
-          <button
-            className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
-            title="Filtros Avançados"
-            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-          >
-            <Filter size={20} />
-          </button>
-          <div className="export-dropdown-container">
+          <div className="view-mode-toggle">
             <button
-              className="icon-btn-secondary"
-              title="Exportar"
-              onClick={() => {
-                const menu = document.getElementById('export-menu-fleet');
-                if (menu) {
-                  menu.classList.toggle('active');
-                }
-              }}
+              className={`view-btn ${viewMode === 'list' ? 'active' : ''}`}
+              onClick={() => setViewMode('list')}
+              title="Visualização em Lista"
             >
-              <FileText size={20} />
+              <ListIcon size={18} />
             </button>
-            <div id="export-menu-fleet" className="export-menu">
+            <button
+              className={`view-btn ${viewMode === 'grid' ? 'active' : ''}`}
+              onClick={() => setViewMode('grid')}
+              title="Visualização em Cards"
+            >
+              <LayoutGrid size={18} />
+            </button>
+            <button
+              className={`view-btn ${viewMode === 'kanban' ? 'active' : ''}`}
+              onClick={() => setViewMode('kanban')}
+              title="Kanban de Manutenção"
+            >
+              <KanbanSquare size={18} />
+            </button>
+          </div>
+
+          <div className="tauze-filter-group">
+            <button
+              className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
+              title="Filtros Avançados"
+              onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            >
+              <Filter size={20} />
+            </button>
+            <div className="export-dropdown-container">
               <button
+                className="icon-btn-secondary"
+                title="Exportar"
                 onClick={() => {
-                  handleExport('csv');
-                  document.getElementById('export-menu-fleet')?.classList.remove('active');
+                  const menu = document.getElementById('export-menu-fleet');
+                  if (menu) {
+                    menu.classList.toggle('active');
+                  }
                 }}
               >
-                Excel (.CSV)
+                <FileText size={20} />
               </button>
-              <button
-                onClick={() => {
-                  handleExport('excel');
-                  document.getElementById('export-menu-fleet')?.classList.remove('active');
-                }}
-              >
-                Excel (.xlsx)
-              </button>
-              <button
-                onClick={() => {
-                  handleExport('pdf');
-                  document.getElementById('export-menu-fleet')?.classList.remove('active');
-                }}
-              >
-                PDF
-              </button>
+              <div id="export-menu-fleet" className="export-menu">
+                <button
+                  onClick={() => {
+                    handleExport('csv');
+                    document.getElementById('export-menu-fleet')?.classList.remove('active');
+                  }}
+                >
+                  Excel (.CSV)
+                </button>
+                <button
+                  onClick={() => {
+                    handleExport('excel');
+                    document.getElementById('export-menu-fleet')?.classList.remove('active');
+                  }}
+                >
+                  Excel (.xlsx)
+                </button>
+                <button
+                  onClick={() => {
+                    handleExport('pdf');
+                    document.getElementById('export-menu-fleet')?.classList.remove('active');
+                  }}
+                >
+                  PDF
+                </button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <FleetFilterModal
-        isOpen={showAdvancedFilters}
-        onClose={() => setShowAdvancedFilters(false)}
-        filters={filterValues}
-        setFilters={setFilterValues}
-      />
+        <FleetFilterModal
+          isOpen={showAdvancedFilters}
+          onClose={() => setShowAdvancedFilters(false)}
+          filters={filterValues}
+          setFilters={setFilterValues}
+        />
 
-      <div className="management-content">
-        {viewMode === 'kanban' ? (
-          <MaintenanceBoard />
-        ) : viewMode === 'list' ? (
-          <ModernTable
-            emptyState={
-              <EmptyState
-                title="Nenhum ativo cadastrado"
-                description="A frota desta unidade ainda não possui ativos registrados. Cadastre o primeiro maquinário para iniciar o monitoramento telemetria."
-                actionLabel="Novo Ativo"
-                onAction={handleOpenCreate}
-                icon={Truck}
-              />
-            }
-            data={machines}
-            columns={columns}
-            loading={loading}
-            hideHeader={true}
-            totalCount={totalCount}
-            currentPage={page}
-            onPageChange={setPage}
-            itemsPerPage={pageSize}
-            searchPlaceholder="Filtrar base de ativos..."
-            actions={(item) => (
-              <div className="modern-actions">
-                <button
-                  className="action-dot info"
-                  onClick={() => handleViewHistory(item)}
-                  title="Logs"
-                >
-                  <History size={18} />
-                </button>
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            )}
-          />
-        ) : (
-          <div className="user-cards-grid">
-            {(() => {
-              const filteredMachines = machines;
-
-              if (filteredMachines.length === 0) {
-                return (
-                  <div
-                    className="user-card-premium"
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      textAlign: 'center',
-                      padding: '20px',
-                      background: 'hsl(var(--bg-card))',
-                      border: '1px solid hsl(var(--border))',
-                      borderRadius: '24px',
-                      gap: '6px',
-                      minHeight: '180px',
-                      height: '100%',
-                      boxShadow: 'none',
-                    }}
+        <div className="management-content">
+          {viewMode === 'kanban' ? (
+            <MaintenanceBoard podeEscrever={can('frota_manutencao', 'write')} />
+          ) : viewMode === 'list' ? (
+            <ModernTable
+              emptyState={
+                <EmptyState
+                  title="Nenhum ativo cadastrado"
+                  description="A frota desta unidade ainda não possui ativos registrados. Cadastre o primeiro maquinário para iniciar o monitoramento telemetria."
+                  actionLabel={podeEscrever ? 'Novo Ativo' : undefined}
+                  onAction={podeEscrever ? handleOpenCreate : undefined}
+                  icon={Truck}
+                />
+              }
+              data={machines}
+              columns={columns}
+              loading={loading}
+              hideHeader={true}
+              totalCount={totalCount}
+              currentPage={page}
+              onPageChange={setPage}
+              itemsPerPage={pageSize}
+              searchPlaceholder="Filtrar base de ativos..."
+              actions={(item) => (
+                <div className="modern-actions">
+                  <button
+                    className="action-dot info"
+                    onClick={() => handleViewHistory(item)}
+                    title="Logs"
                   >
+                    <History size={18} />
+                  </button>
+                  {podeEscrever && (
+                    <button
+                      className="action-dot edit"
+                      onClick={() => handleOpenEdit(item)}
+                      title="Editar"
+                    >
+                      <Edit3 size={18} />
+                    </button>
+                  )}
+                  {podeExcluir && (
+                    <button
+                      className="action-dot delete"
+                      onClick={() => handleDelete(item.id)}
+                      title="Excluir"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  )}
+                </div>
+              )}
+            />
+          ) : (
+            <div className="user-cards-grid">
+              {(() => {
+                const filteredMachines = machines;
+
+                if (filteredMachines.length === 0) {
+                  return (
                     <div
+                      className="user-card-premium"
                       style={{
-                        width: '40px',
-                        height: '40px',
-                        background: 'rgba(16, 185, 129, 0.1)',
-                        color: '#10b981',
-                        borderRadius: '12px',
                         display: 'flex',
+                        flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'center',
+                        textAlign: 'center',
+                        padding: '20px',
+                        background: 'hsl(var(--bg-card))',
+                        border: '1px solid hsl(var(--border))',
+                        borderRadius: '24px',
+                        gap: '6px',
+                        minHeight: '180px',
+                        height: '100%',
+                        boxShadow: 'none',
                       }}
                     >
-                      <Truck size={22} />
-                    </div>
-                    <h3
-                      style={{
-                        fontSize: '14px',
-                        fontWeight: 800,
-                        color: 'hsl(var(--text-main))',
-                        margin: 0,
-                      }}
-                    >
-                      Nenhum ativo encontrado
-                    </h3>
-                    <p
-                      style={{
-                        fontSize: '10.5px',
-                        color: '#64748b',
-                        margin: 0,
-                        lineHeight: '1.3',
-                        maxWidth: '260px',
-                      }}
-                    >
-                      Não há maquinários que correspondam aos filtros atuais.
-                    </p>
-                    <button
-                      className="primary-btn"
-                      onClick={handleOpenCreate}
-                      style={{
-                        fontSize: '10.5px',
-                        padding: '6px 12px',
-                        height: '30px',
-                        marginTop: '4px',
-                        minHeight: 'auto',
-                      }}
-                    >
-                      <Plus size={12} />
-                      <span>NOVO ATIVO</span>
-                    </button>
-                  </div>
-                );
-              }
-
-              return filteredMachines.map((m) => (
-                <div
-                  key={m.id}
-                  className={`user-card-premium ${m.status === 'active' ? 'active' : m.status === 'maintenance' || m.status === 'reforming' ? 'warning-badge' : m.status === 'broken' ? 'danger-badge' : 'inactive-badge'}`}
-                >
-                  <div className="card-left-section">
-                    <div className="card-avatar">
-                      {m.categoria === 'Trator' ? (
-                        <Tractor size={32} />
-                      ) : m.categoria === 'Caminhão' ? (
-                        <Truck size={32} />
-                      ) : m.categoria === 'Picape' ? (
-                        <Car size={32} />
-                      ) : m.categoria === 'Implemento' ? (
-                        <Settings size={32} />
-                      ) : (
-                        <Truck size={32} />
-                      )}
-                    </div>
-                    <div className="card-bottom-actions">
-                      <button
-                        className="action-icon-btn info"
-                        onClick={() => handleViewHistory(m)}
-                        title="Dossiê"
-                      >
-                        <History size={14} />
-                      </button>
-                      <button
-                        className="action-icon-btn edit"
-                        onClick={() => handleOpenEdit(m)}
-                        title="Editar"
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      <button
-                        className="action-icon-btn delete"
-                        onClick={() => handleDelete(m.id)}
-                        title="Excluir"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="card-main-content">
-                    <div className="card-header-info">
                       <div
                         style={{
+                          width: '40px',
+                          height: '40px',
+                          background: 'rgba(16, 185, 129, 0.1)',
+                          color: '#10b981',
+                          borderRadius: '12px',
                           display: 'flex',
                           alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '8px',
+                          justifyContent: 'center',
                         }}
                       >
-                        <h3 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span
-                            style={{
-                              width: '8px',
-                              height: '8px',
-                              borderRadius: '50%',
-                              backgroundColor: m.status === 'active' ? '#10b981' : '#94a3b8',
-                              boxShadow:
-                                m.status === 'active' ? '0 0 8px rgba(16, 185, 137, 0.6)' : 'none',
-                            }}
-                            title={infoStatusMaquina(m.status).rotulo}
-                          />
-                          {m.nome}
-                        </h3>
+                        <Truck size={22} />
                       </div>
-                      <span className="card-role-badge">{m.categoria || 'Geral'}</span>
+                      <h3
+                        style={{
+                          fontSize: '14px',
+                          fontWeight: 800,
+                          color: 'hsl(var(--text-main))',
+                          margin: 0,
+                        }}
+                      >
+                        Nenhum ativo encontrado
+                      </h3>
+                      <p
+                        style={{
+                          fontSize: '10.5px',
+                          color: '#64748b',
+                          margin: 0,
+                          lineHeight: '1.3',
+                          maxWidth: '260px',
+                        }}
+                      >
+                        Não há maquinários que correspondam aos filtros atuais.
+                      </p>
+                      {podeEscrever && (
+                        <button
+                          className="primary-btn"
+                          onClick={handleOpenCreate}
+                          style={{
+                            fontSize: '10.5px',
+                            padding: '6px 12px',
+                            height: '30px',
+                            marginTop: '4px',
+                            minHeight: 'auto',
+                          }}
+                        >
+                          <Plus size={12} />
+                          <span>NOVO ATIVO</span>
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
+
+                return filteredMachines.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`user-card-premium ${m.status === 'active' ? 'active' : m.status === 'maintenance' || m.status === 'reforming' ? 'warning-badge' : m.status === 'broken' ? 'danger-badge' : 'inactive-badge'}`}
+                  >
+                    <div className="card-left-section">
+                      <div className="card-avatar">
+                        {m.categoria === 'Trator' ? (
+                          <Tractor size={32} />
+                        ) : m.categoria === 'Caminhão' ? (
+                          <Truck size={32} />
+                        ) : m.categoria === 'Picape' ? (
+                          <Car size={32} />
+                        ) : m.categoria === 'Implemento' ? (
+                          <Settings size={32} />
+                        ) : (
+                          <Truck size={32} />
+                        )}
+                      </div>
+                      <div className="card-bottom-actions">
+                        <button
+                          className="action-icon-btn info"
+                          onClick={() => handleViewHistory(m)}
+                          title="Dossiê"
+                        >
+                          <History size={14} />
+                        </button>
+                        {podeEscrever && (
+                          <button
+                            className="action-icon-btn edit"
+                            onClick={() => handleOpenEdit(m)}
+                            title="Editar"
+                          >
+                            <Edit3 size={14} />
+                          </button>
+                        )}
+                        {podeExcluir && (
+                          <button
+                            className="action-icon-btn delete"
+                            onClick={() => handleDelete(m.id)}
+                            title="Excluir"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="card-meta-grid">
-                      <div
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          gap: '8px',
-                          width: '100%',
-                        }}
-                      >
-                        <div className="meta-item">
-                          <FileText size={14} className="meta-icon" />
-                          <span>{m.placa || m.modelo || 'Sem placa'}</span>
+                    <div className="card-main-content">
+                      <div className="card-header-info">
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                          }}
+                        >
+                          <h3 style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            <span
+                              style={{
+                                width: '8px',
+                                height: '8px',
+                                borderRadius: '50%',
+                                backgroundColor: m.status === 'active' ? '#10b981' : '#94a3b8',
+                                boxShadow:
+                                  m.status === 'active'
+                                    ? '0 0 8px rgba(16, 185, 137, 0.6)'
+                                    : 'none',
+                              }}
+                              title={infoStatusMaquina(m.status).rotulo}
+                            />
+                            {m.nome}
+                          </h3>
                         </div>
-                        <div className="meta-item">
-                          <Gauge size={14} className="meta-icon" />
-                          <span>{formatarMedidor(medidorAtual(m), unidadeMedidor(m))}</span>
-                        </div>
+                        <span className="card-role-badge">{m.categoria || 'Geral'}</span>
                       </div>
-                      <div className="meta-item">
-                        <Zap size={14} className="meta-icon" style={{ color: '#8b5cf6' }} />
-                        <span>
-                          {m.potencia ? `${m.potencia}cv` : 'Potência N/D'} •{' '}
-                          {m.peso_operacional
-                            ? `${(m.peso_operacional / 1000).toFixed(1)}t`
-                            : 'N/D'}
-                        </span>
-                      </div>
-                      <div className="maintenance-countdown-tauze">
-                        <div className="countdown-header">
-                          <Clock size={12} />
-                          <span>Próxima Revisão</span>
+
+                      <div className="card-meta-grid">
+                        <div
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            width: '100%',
+                          }}
+                        >
+                          <div className="meta-item">
+                            <FileText size={14} className="meta-icon" />
+                            <span>{m.placa || m.modelo || 'Sem placa'}</span>
+                          </div>
+                          <div className="meta-item">
+                            <Gauge size={14} className="meta-icon" />
+                            <span>{formatarMedidor(medidorAtual(m), unidadeMedidor(m))}</span>
+                          </div>
                         </div>
-                        {(() => {
-                          const rev = proximaRevisao(m);
-                          const progress = rev.progresso;
-                          return (
-                            <div className="countdown-progress-wrapper">
-                              <div className="progress-bar-bg">
-                                <motion.div
-                                  className="progress-bar-fill"
-                                  initial={{ width: 0 }}
-                                  animate={{ width: `${progress}%` }}
-                                  style={{
-                                    backgroundColor:
-                                      progress > 85
-                                        ? '#ef4444'
-                                        : progress > 60
-                                          ? '#f59e0b'
-                                          : '#10b981',
-                                  }}
-                                />
+                        <div className="meta-item">
+                          <Zap size={14} className="meta-icon" style={{ color: '#8b5cf6' }} />
+                          <span>
+                            {m.potencia ? `${m.potencia}cv` : 'Potência N/D'} •{' '}
+                            {m.peso_operacional
+                              ? `${(m.peso_operacional / 1000).toFixed(1)}t`
+                              : 'N/D'}
+                          </span>
+                        </div>
+                        <div className="meta-item" title={dicaCusto(m)}>
+                          <DollarSign
+                            size={14}
+                            className="meta-icon"
+                            style={{ color: '#059669' }}
+                          />
+                          <span>{textoCusto(m)}</span>
+                        </div>
+                        <div className="maintenance-countdown-tauze">
+                          <div className="countdown-header">
+                            <Clock size={12} />
+                            <span>Próxima Revisão</span>
+                          </div>
+                          {(() => {
+                            const rev = proximaRevisao(m);
+                            const progress = rev.progresso;
+                            return (
+                              <div className="countdown-progress-wrapper">
+                                <div className="progress-bar-bg">
+                                  <motion.div
+                                    className="progress-bar-fill"
+                                    initial={{ width: 0 }}
+                                    animate={{ width: `${progress}%` }}
+                                    style={{
+                                      backgroundColor:
+                                        progress > 85
+                                          ? '#ef4444'
+                                          : progress > 60
+                                            ? '#f59e0b'
+                                            : '#10b981',
+                                    }}
+                                  />
+                                </div>
+                                <span className="countdown-text">
+                                  {rev.atrasada
+                                    ? `Atrasada ${formatarMedidor(rev.atraso, rev.unidade)}`
+                                    : `${formatarMedidor(rev.restante, rev.unidade)} restantes`}
+                                </span>
                               </div>
-                              <span className="countdown-text">
-                                {rev.atrasada
-                                  ? `Atrasada ${formatarMedidor(rev.atraso, rev.unidade)}`
-                                  : `${formatarMedidor(rev.restante, rev.unidade)} restantes`}
-                              </span>
-                            </div>
-                          );
-                        })()}
+                            );
+                          })()}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ));
-            })()}
-          </div>
-        )}
+                ));
+              })()}
+            </div>
+          )}
+        </div>
       </div>
 
       <style>{`

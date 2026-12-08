@@ -162,7 +162,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   loading: externalLoading,
 }) => {
   const { activeTenantId, tenant } = useTenant();
-  const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
+  const { pesoBoiGordo, pesoVaca, idadeVaca, carenciaAdubacaoDias } = useParametrosPecuaria();
   const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
 
   // FIX #1 — useState simples (sem persistência entre sessões)
@@ -687,7 +687,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     // Pasto em reforma/carência não recebe animais (o servidor bloqueia igual) — só vale se o pasto mudou
     if (formData.pasto_id && String(formData.pasto_id) !== String(initialData?.pasto_id ?? '')) {
       const pastoEscolhido = pastos.find((p) => String(p.id) === String(formData.pasto_id));
-      const motivo = motivoPastoBloqueado(pastoEscolhido);
+      const motivo = motivoPastoBloqueado(pastoEscolhido, carenciaAdubacaoDias);
       if (motivo) {
         toast.error(`O pasto "${pastoEscolhido.nome}" ${motivo} e não pode receber animais.`);
         return;

@@ -99,7 +99,7 @@ export const InventoryDashboard: React.FC = () => {
       if (error) throw error;
       return data || [];
     },
-    enabled: isReady
+    enabled: isReady,
   });
 
   // Query 1: Dashboard Stats (Replaces valuation for KPIs)
@@ -108,7 +108,13 @@ export const InventoryDashboard: React.FC = () => {
     isLoading: dashboardStatsLoading,
     refetch: refetchDashboardStats,
   } = useQuery({
-    queryKey: ['inventory_dashboard_stats', activeTenantId, activeFarmId, isGlobalMode, selectedWarehouse],
+    queryKey: [
+      'inventory_dashboard_stats',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      selectedWarehouse,
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_inventory_dashboard_stats', {
         p_tenant_id: activeTenantId,
@@ -140,7 +146,13 @@ export const InventoryDashboard: React.FC = () => {
 
   // Query 3: ABC Curve (Server-side)
   const { data: abcCurve = [], isLoading: abcLoading } = useQuery({
-    queryKey: ['inventory_abc_curve', activeFarmId, activeTenantId, isGlobalMode, selectedWarehouse],
+    queryKey: [
+      'inventory_abc_curve',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      selectedWarehouse,
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_abc_curve', {
         p_tenant_id: activeTenantId,
@@ -154,7 +166,13 @@ export const InventoryDashboard: React.FC = () => {
 
   // Query 4: Stock Coverage (Server-side)
   const { data: stockCoverage = [], isLoading: coverageLoading } = useQuery({
-    queryKey: ['inventory_stock_coverage', activeFarmId, activeTenantId, isGlobalMode, selectedWarehouse],
+    queryKey: [
+      'inventory_stock_coverage',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      selectedWarehouse,
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_stock_coverage', {
         p_tenant_id: activeTenantId,
@@ -168,7 +186,13 @@ export const InventoryDashboard: React.FC = () => {
 
   // Query 5: Critical Items (Server-side)
   const { data: criticalItems = [], isLoading: criticalLoading } = useQuery({
-    queryKey: ['inventory_critical_items', activeFarmId, activeTenantId, isGlobalMode, selectedWarehouse],
+    queryKey: [
+      'inventory_critical_items',
+      activeFarmId,
+      activeTenantId,
+      isGlobalMode,
+      selectedWarehouse,
+    ],
     queryFn: async () => {
       let query = supabase
         .from('vw_inventory_valuation_summary')
@@ -191,7 +215,7 @@ export const InventoryDashboard: React.FC = () => {
           minimos[p.id] = Number(p.estoque_minimo || 0);
         });
       }
-      
+
       return (data || []).map((p: any) => ({
         ...p,
         nome: p.produto_nome,
@@ -218,11 +242,12 @@ export const InventoryDashboard: React.FC = () => {
     );
   };
 
-  const loading = dashboardStatsLoading || movementsLoading || abcLoading || coverageLoading || criticalLoading;
+  const loading =
+    dashboardStatsLoading || movementsLoading || abcLoading || coverageLoading || criticalLoading;
 
   const stats = useMemo(() => {
     // get_inventory_dashboard_stats returns array or object
-    const data = Array.isArray(dashboardData) ? dashboardData[0] : (dashboardData || {});
+    const data = Array.isArray(dashboardData) ? dashboardData[0] : dashboardData || {};
     const totalValue = data.capital_imobilizado || 0;
     const criticalCount = data.itens_ruptura || 0;
     const maturityCount = data.itens_maturidade || 0;
@@ -232,7 +257,10 @@ export const InventoryDashboard: React.FC = () => {
     return [
       {
         label: 'Patrimônio em Insumos',
-        value: totalValue > 0 ? `R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : 'R$ 0,00',
+        value:
+          totalValue > 0
+            ? `R$ ${totalValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : 'R$ 0,00',
         icon: DollarSign,
         color: '#10b981',
         progress: totalValue > 0 ? 100 : 0,
@@ -257,7 +285,8 @@ export const InventoryDashboard: React.FC = () => {
         color: '#f59e0b',
         progress: maturityCount > 0 ? 100 : 0,
         trend: maturityCount > 0 ? ('up' as const) : ('none' as const),
-        change: expiredCount > 0 ? `${expiredCount} com lote vencido` : 'Lotes que vencem em 30 dias',
+        change:
+          expiredCount > 0 ? `${expiredCount} com lote vencido` : 'Lotes que vencem em 30 dias',
         sparkline: [],
       },
       {
@@ -299,7 +328,10 @@ export const InventoryDashboard: React.FC = () => {
             Visão executiva de patrimônio, ruptura de estoque e rastreabilidade de insumos.
           </p>
         </div>
-        <div className="page-actions" style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+        <div
+          className="page-actions"
+          style={{ display: 'flex', gap: '16px', alignItems: 'center' }}
+        >
           {warehouses.length > 0 && (
             <select
               className="tauze-input"
@@ -309,7 +341,9 @@ export const InventoryDashboard: React.FC = () => {
             >
               <option value="ALL">Todos os Armazéns</option>
               {warehouses.map((w: any) => (
-                <option key={w.id} value={w.id}>{w.nome}</option>
+                <option key={w.id} value={w.id}>
+                  {w.nome}
+                </option>
               ))}
             </select>
           )}
@@ -498,9 +532,11 @@ export const InventoryDashboard: React.FC = () => {
               <BarChart3 size={20} className="section-icon" />
               <h3>Curva ABC (Top 5 - Classe A)</h3>
             </div>
-            <span className="header-meta" style={{ background: '#3b82f615', color: '#3b82f6' }}>Mais Valiosos</span>
+            <span className="header-meta" style={{ background: '#3b82f615', color: '#3b82f6' }}>
+              Mais Valiosos
+            </span>
           </div>
-          
+
           <div className="activity-list">
             {abcCurve.length === 0 && (
               <div className="text-center py-8 text-sm font-bold text-slate-400">
@@ -509,23 +545,37 @@ export const InventoryDashboard: React.FC = () => {
             )}
             {abcCurve.map((item: any, i: number) => (
               <div key={i} className="activity-item-tauze" style={{ alignItems: 'center' }}>
-                <div className="act-icon-wrapper" style={{ background: '#3b82f615', color: '#3b82f6', fontSize: '16px' }}>
+                <div
+                  className="act-icon-wrapper"
+                  style={{ background: '#3b82f615', color: '#3b82f6', fontSize: '16px' }}
+                >
                   <strong>{item.classification}</strong>
                 </div>
                 <div className="act-content">
                   <div className="act-main-row">
-                    <span className="act-title" style={{ fontSize: '14px' }}>{item.nome}</span>
+                    <span className="act-title" style={{ fontSize: '14px' }}>
+                      {item.nome}
+                    </span>
                     <span className="act-value" style={{ color: '#10b981', fontSize: '13px' }}>
-                      R$ {item.valor_total.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      R${' '}
+                      {item.valor_total.toLocaleString('pt-BR', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })}
                     </span>
                   </div>
                   <div className="act-meta-row">
                     <span>{item.percentage.toFixed(1)}% do valor total imobilizado</span>
                     <span>•</span>
-                    <span>{item.quantidade} {item.unidade} em estoque</span>
+                    <span>
+                      {item.quantidade} {item.unidade} em estoque
+                    </span>
                   </div>
                   <div className="bar-progress-bg" style={{ marginTop: '8px', height: '6px' }}>
-                    <div className="bar-progress-fill" style={{ width: `${item.percentage}%`, backgroundColor: '#3b82f6' }} />
+                    <div
+                      className="bar-progress-fill"
+                      style={{ width: `${item.percentage}%`, backgroundColor: '#3b82f6' }}
+                    />
                   </div>
                 </div>
               </div>
@@ -540,7 +590,7 @@ export const InventoryDashboard: React.FC = () => {
               <h3>Cobertura de Estoque</h3>
             </div>
           </div>
-          
+
           <div className="activity-list">
             {stockCoverage.length === 0 && (
               <div className="text-center py-8 text-sm font-bold text-slate-400">
@@ -549,21 +599,38 @@ export const InventoryDashboard: React.FC = () => {
             )}
             {stockCoverage.map((item: any, i: number) => (
               <div key={i} className="activity-item-tauze">
-                <div className="act-icon-wrapper" style={{ background: item.days <= 5 ? '#ef444415' : '#f59e0b15', color: item.days <= 5 ? '#ef4444' : '#f59e0b' }}>
+                <div
+                  className="act-icon-wrapper"
+                  style={{
+                    background: item.days <= 5 ? '#ef444415' : '#f59e0b15',
+                    color: item.days <= 5 ? '#ef4444' : '#f59e0b',
+                  }}
+                >
                   <Calendar size={16} />
                 </div>
                 <div className="act-content">
                   <div className="act-main-row">
                     <span className="act-title">{item.nome}</span>
-                    <span className="act-value" style={{ color: item.days <= 5 ? '#ef4444' : '#f59e0b' }}>
+                    <span
+                      className="act-value"
+                      style={{ color: item.days <= 5 ? '#ef4444' : '#f59e0b' }}
+                    >
                       {item.days} DIAS
                     </span>
                   </div>
                   <div className="act-meta-row">
-                    <span>Consumo diário: {item.dailyConsumption.toFixed(1)} {item.unidade}</span>
+                    <span>
+                      Consumo diário: {item.dailyConsumption.toFixed(1)} {item.unidade}
+                    </span>
                   </div>
                   <div className="bar-progress-bg" style={{ marginTop: '8px', height: '4px' }}>
-                    <div className="bar-progress-fill" style={{ width: `${Math.max(10, 100 - (item.days * 5))}%`, backgroundColor: item.days <= 5 ? '#ef4444' : '#f59e0b' }} />
+                    <div
+                      className="bar-progress-fill"
+                      style={{
+                        width: `${Math.max(10, 100 - item.days * 5)}%`,
+                        backgroundColor: item.days <= 5 ? '#ef4444' : '#f59e0b',
+                      }}
+                    />
                   </div>
                 </div>
               </div>

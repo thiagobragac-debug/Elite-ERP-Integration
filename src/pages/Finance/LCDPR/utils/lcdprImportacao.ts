@@ -15,6 +15,7 @@ import type { Row } from './lcdprMapeamento';
 
 export const ORIGEM_RECEBER = 'CONTAS_RECEBER';
 export const ORIGEM_PAGAR = 'CONTAS_PAGAR';
+export const ORIGEM_ADIANTAMENTO = 'ADIANTAMENTO';
 
 /** Colunas que só existem depois da migration 20261209110000 (a tela tolera a ausência). */
 export const COLUNAS_OPCIONAIS_LANCAMENTO = ['tipo_documento', 'tipo_lanc'] as const;
@@ -69,6 +70,12 @@ export interface ImportacaoParams {
   jaImportados: Set<string>;
   /** fazenda_id -> unidade_id */
   unidadePorFazenda?: Map<string, string | null>;
+  /**
+   * Adiantamentos em DINHEIRO (cliente = receita, fornecedor = despesa) na data do dinheiro.
+   * A compensação contra a nota nunca entra: não é dinheiro (título quitado por compensação tem
+   * valor_baixado = 0 e é ignorado acima). Omitir = empresa escolheu não lançar adiantamentos.
+   */
+  adiantamentos?: Row[];
 }
 
 export interface ImportacaoResultado {
@@ -113,6 +120,14 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
         r.foraDoAno += 1;
         return;
       }
+      // Título quitado por compensação de adiantamento (valor_baixado = 0): não houve dinheiro.
+      if (
+        x.valor_baixado !== null &&
+        x.valor_baixado !== undefined &&
+        Number(x.valor_baixado) === 0
+      ) {
+        return;
+      }
       const valor = Number(x.valor_total) || 0;
       if (valor <= 0) {
         return;
@@ -149,5 +164,56 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
 
   processa(p.receber, 'R', 'data_recebimento', 'cliente_id', ORIGEM_RECEBER);
   processa(p.pagar, 'D', 'data_pagamento', 'fornecedor_id', ORIGEM_PAGAR);
+
+  // Adiantamentos em dinheiro: entram como receita (cliente) ou despesa (fornecedor) na data do dinheiro.
+  (p.adiantamentos || []).forEach((a) => {
+    if (a.origem !== 'DINHEIRO' || a.status === 'CANCELADO') {
+      return;
+    }
+    const chave = String(a.id);
+    if (vistos.has(chave)) {
+      r.duplicados += 1;
+      return;
+    }
+    const data = dataCaixa(a.data);
+    if (!data || data < inicio || data > fim) {
+      r.foraDoAno += data ? 1 : 0;
+      return;
+    }
+    const valor = Number(a.valor) || 0;
+    if (valor <= 0) {
+      return;
+    }
+    vistos.add(chave);
+    const tipo: 'R' | 'D' = a.tipo === 'CLIENTE' ? 'R' : 'D';
+    const parceiro = a.parceiro_id ? p.parceiros.get(String(a.parceiro_id)) : undefined;
+    const doc = soDigitos(parceiro?.cnpj_cpf);
+    if (!doc) {
+      r.semParticipante += 1;
+    }
+    const cod = a.fazenda_id ? p.codImovelPorFazenda.get(String(a.fazenda_id)) : undefined;
+    r.linhas.push({
+      tenant_id: p.tenantId,
+      fazenda_id: a.fazenda_id || null,
+      unidade_id: (a.fazenda_id && p.unidadePorFazenda?.get(String(a.fazenda_id))) || null,
+      ano_calendario: p.ano,
+      data_lancamento: data,
+      cod_imovel: cod ? String(cod).padStart(3, '0') : '001',
+      cod_conta_bancaria: '999',
+      tipo,
+      cod_natureza: tipo === 'R' ? '01' : '29',
+      descricao:
+        (tipo === 'R' ? 'Adiantamento recebido' : 'Adiantamento pago') +
+        (a.descricao ? `: ${a.descricao}` : ''),
+      cpf_cnpj_participante: doc || null,
+      nome_participante: parceiro?.nome || null,
+      num_documento: null,
+      valor,
+      origem: ORIGEM_ADIANTAMENTO,
+      origem_id: a.id,
+      tipo_documento: 6,
+      tipo_lanc: tipo === 'R' ? 1 : 2,
+    });
+  });
   return r;
 };

@@ -102,9 +102,9 @@ describe('MovementManagement', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <ConfirmProvider>
-        <MemoryRouter>
-          <MovementManagement />
-        </MemoryRouter>
+          <MemoryRouter>
+            <MovementManagement />
+          </MemoryRouter>
         </ConfirmProvider>
       </QueryClientProvider>
     );

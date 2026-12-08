@@ -31,8 +31,12 @@
 }
 
 @keyframes sidebarOverlayIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 body.mobile-nav-open {
@@ -90,8 +94,12 @@ body.mobile-nav-open {
 }
 
 @keyframes slideDown {
-  from { transform: translateY(-100%); }
-  to { transform: translateY(0); }
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(0);
+  }
 }
 
 /* Celular: grades de 2 colunas com largura fixa viram 1 coluna; filhos de flex/grid podem encolher. */

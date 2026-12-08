@@ -369,7 +369,10 @@ export const AnimalDetail: React.FC = () => {
         continue;
       }
       const idade = Math.round((dia.getTime() - nasc.getTime()) / 86400000);
-      const nascer = Number(animal?.peso_inicial) > 0 && Number(animal?.peso_inicial) < 60 ? Number(animal?.peso_inicial) : null;
+      const nascer =
+        Number(animal?.peso_inicial) > 0 && Number(animal?.peso_inicial) < 60
+          ? Number(animal?.peso_inicial)
+          : null;
       const ajustado = pesoAjustado205(Number(w.peso), idade, nascer);
       if (ajustado != null && (!melhor || Math.abs(idade - 205) < Math.abs(melhor.idade - 205))) {
         melhor = { peso: Number(w.peso), idade, ajustado };
@@ -519,7 +522,11 @@ export const AnimalDetail: React.FC = () => {
       payload.peso_inicial = pesoInicial;
     }
     const valorCompra = parseFloat(formData.valor_compra);
-    if (Number.isFinite(valorCompra) && valorCompra >= 0 && String(formData.valor_compra ?? '').trim() !== '') {
+    if (
+      Number.isFinite(valorCompra) &&
+      valorCompra >= 0 &&
+      String(formData.valor_compra ?? '').trim() !== ''
+    ) {
       payload.valor_compra = valorCompra;
     }
 
@@ -713,7 +720,8 @@ export const AnimalDetail: React.FC = () => {
   const remainingWeight = Math.max(0, targetWeight - currentWeight);
   // Sem GMD positivo (menos de 2 pesagens ou perda de peso) não há projeção: antes o sentinela 999
   // virava "999 dias restantes" e uma data daqui a ~2,7 anos.
-  const daysToTarget = realGmd > 0 ? calculateDiasParaAbate(currentWeight, targetWeight, realGmd) : 0;
+  const daysToTarget =
+    realGmd > 0 ? calculateDiasParaAbate(currentWeight, targetWeight, realGmd) : 0;
   const estimatedDate =
     daysToTarget > 0 ? new Date(now + daysToTarget * 24 * 60 * 60 * 1000) : null;
 
@@ -1097,7 +1105,9 @@ export const AnimalDetail: React.FC = () => {
                 {animal.baixa_data
                   ? `Saiu em ${new Date(`${animal.baixa_data}T00:00:00`).toLocaleDateString('pt-BR')}`
                   : 'Fora do rebanho'}
-                {animal.baixa_tipo ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase()}` : ''}
+                {animal.baixa_tipo
+                  ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase()}`
+                  : ''}
                 {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
               </div>
             ) : (

@@ -40,9 +40,7 @@ export const useSaaSAdminLeads = () => {
 
   const handleDeleteLead = async (leadId: string) => {
     try {
-      const { error } = await supabase
-        .from('saas_leads')
-        .delete().eq('id', leadId);
+      const { error } = await supabase.from('saas_leads').delete().eq('id', leadId);
 
       if (error) throw error;
       toast.success('Lead removido com sucesso!');
@@ -57,6 +55,6 @@ export const useSaaSAdminLeads = () => {
     leadsLoading,
     fetchLeads,
     handleUpdateLeadStatus,
-    handleDeleteLead
+    handleDeleteLead,
   };
 };

@@ -1,15 +1,4 @@
 
-[functions.fetch-sefaz-nfe]
-enabled = true
-verify_jwt = false
-import_map = "./functions/fetch-sefaz-nfe/deno.json"
-# Uncomment to specify a custom file path to the entrypoint.
-# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
-entrypoint = "./functions/fetch-sefaz-nfe/index.ts"
-# Specifies static files to be bundled with the function. Supports glob patterns.
-# For example, if you want to serve static HTML pages in your function:
-# static_files = [ "./functions/fetch-sefaz-nfe/*.html" ]
-
 [functions.saas-webhook-receiver]
 enabled = true
 verify_jwt = false
@@ -20,3 +9,9 @@ entrypoint = "./functions/saas-webhook-receiver/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/saas-webhook-receiver/*.html" ]
+
+[functions.cepea-widget-scraper]
+verify_jwt = false
+
+[functions.market-push-alerta]
+verify_jwt = false

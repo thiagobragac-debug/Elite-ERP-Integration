@@ -78,6 +78,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       temperatura_aplicacao: '',
       data_revisao: '',
       receituario: '',
+      lote_produto: '',
+      validade_produto: '',
       observacao: '',
       status: 'REALIZADO',
     },
@@ -138,7 +140,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const { data: animalData } = await applyFarmFilter(
         supabase
           .from('animais')
-          .select('id, brinco, raca, categoria, sexo, peso_atual').eq('tenant_id', activeTenantId)
+          .select('id, brinco, raca, categoria, sexo, peso_atual')
+          .eq('tenant_id', activeTenantId)
           // Animais em QUARENTENA também recebem manejo sanitário (é o caso típico).
           .or('status.ilike.ativo,status.ilike.quarentena')
           .is('deleted_at', null)
@@ -149,7 +152,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const { data: loteData } = await applyFarmFilter(
         supabase
           .from('lotes')
-          .select('id, nome, status').eq('tenant_id', activeTenantId)
+          .select('id, nome, status')
+          .eq('tenant_id', activeTenantId)
           .ilike('status', 'ativo')
       );
       if (loteData) setLots(loteData);
@@ -158,7 +162,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       const { data: prodData } = await applyFarmFilter(
         supabase
           .from('produtos')
-          .select('id, nome, unidade, custo_medio, ean, marca, categoria_id, carencia_abate_dias, carencia_leite_dias').eq('tenant_id', activeTenantId)
+          .select(
+            'id, nome, unidade, custo_medio, ean, marca, categoria_id, carencia_abate_dias, carencia_leite_dias'
+          )
+          .eq('tenant_id', activeTenantId)
           .eq('is_storable', true)
           .is('deleted_at', null)
       );
@@ -216,6 +223,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         temperatura_aplicacao: initialData.temperatura_aplicacao || '',
         data_revisao: initialData.data_revisao || '',
         receituario: initialData.receituario || '',
+        lote_produto: initialData.lote_produto || '',
+        validade_produto: initialData.validade_produto || '',
         observacao: initialData.observacao || '',
         status: initialData.status || 'REALIZADO',
       });
@@ -258,6 +267,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         temperatura_aplicacao: '',
         data_revisao: '',
         receituario: '',
+        lote_produto: '',
+        validade_produto: '',
         observacao: '',
         status: 'REALIZADO',
       });
@@ -368,8 +379,12 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   React.useEffect(() => {
     if (itensValidos.length > 0) {
       tinhaItensValidos.current = true;
-      const maxCarenciaAbate = Math.max(...itensValidos.map((p) => parseInt(p.carencia_abate_dias) || 0));
-      const maxCarenciaLeite = Math.max(...itensValidos.map((p) => parseInt(p.carencia_leite_dias) || 0));
+      const maxCarenciaAbate = Math.max(
+        ...itensValidos.map((p) => parseInt(p.carencia_abate_dias) || 0)
+      );
+      const maxCarenciaLeite = Math.max(
+        ...itensValidos.map((p) => parseInt(p.carencia_leite_dias) || 0)
+      );
       setFormData((prev) => ({
         ...prev,
         carencia_abate_dias: maxCarenciaAbate > 0 ? String(maxCarenciaAbate) : '',
@@ -384,7 +399,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
   const handleAddProduto = () => {
     if (!tempProduct?.id) {
-      showValidationAlert('⚠️ Selecione um produto cadastrado no estoque. Produtos avulsos não são permitidos.');
+      showValidationAlert(
+        '⚠️ Selecione um produto cadastrado no estoque. Produtos avulsos não são permitidos.'
+      );
       return;
     }
     if (!tempDose || !/\d/.test(String(tempDose))) {
@@ -432,21 +449,25 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     e.preventDefault();
 
     const isAplicacaoDone =
-      initialData || formData.tipo === 'cirurgia'
-        ? !!formData.produto
-        : itensValidos.length > 0;
+      initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
 
     if (!isAplicacaoDone) {
-      showValidationAlert('⚠️  Por favor, adicione ao menos um fármaco ou insumo na etapa de Aplicação.');
+      showValidationAlert(
+        '⚠️  Por favor, adicione ao menos um fármaco ou insumo na etapa de Aplicação.'
+      );
       setActiveEtapa('aplicacao');
       return;
     }
 
     // Sem quantidade a dose ficaria vazia e o servidor assumiria 1 unidade do estoque.
     if (!initialData) {
-      const semDose = itensValidos.find((p) => !(Number(p.quantidade) > 0) && !String(p.dose || '').trim());
+      const semDose = itensValidos.find(
+        (p) => !(Number(p.quantidade) > 0) && !String(p.dose || '').trim()
+      );
       if (semDose) {
-        showValidationAlert(`⚠️ Informe a dose/quantidade aplicada de "${semDose.nome || semDose.produto}".`);
+        showValidationAlert(
+          `⚠️ Informe a dose/quantidade aplicada de "${semDose.nome || semDose.produto}".`
+        );
         setActiveEtapa('aplicacao');
         return;
       }
@@ -458,10 +479,21 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       return;
     }
 
-    const todayDate = new Date(); todayDate.setHours(0,0,0,0);
+    const todayDate = new Date();
+    todayDate.setHours(0, 0, 0, 0);
     const manejoDate = new Date(formData.data_manejo + 'T00:00:00');
     if (formData.status === 'REALIZADO' && manejoDate > todayDate) {
       toast.error('⚠️ Data futura não permitida para status REALIZADO.');
+      setActiveEtapa('contexto');
+      return;
+    }
+
+    if (
+      formData.status === 'REALIZADO' &&
+      formData.validade_produto &&
+      formData.validade_produto < formData.data_manejo
+    ) {
+      toast.error('⚠️ Frasco vencido: a validade é anterior à data do manejo.');
       setActiveEtapa('contexto');
       return;
     }
@@ -527,7 +559,13 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       }
     }
     return { bloqueioAbate, bloqueioAbateAte, bloqueioLeite, dataReforco };
-  }, [formData.data_manejo, formData.carencia_abate_dias, formData.carencia_leite_dias, formData.reforco_dias, formData.tipo]);
+  }, [
+    formData.data_manejo,
+    formData.carencia_abate_dias,
+    formData.carencia_leite_dias,
+    formData.reforco_dias,
+    formData.tipo,
+  ]);
 
   const limitingProductInfo = useMemo(() => {
     if (produtosAplicados.length === 0) return null;
@@ -548,8 +586,14 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       }
     }
     return {
-      abate: maxAbate > 0 ? { dias: maxAbate, nome: limitProductAbate?.produto || limitProductAbate?.nome } : null,
-      leite: maxLeite > 0 ? { dias: maxLeite, nome: limitProductLeite?.produto || limitProductLeite?.nome } : null,
+      abate:
+        maxAbate > 0
+          ? { dias: maxAbate, nome: limitProductAbate?.produto || limitProductAbate?.nome }
+          : null,
+      leite:
+        maxLeite > 0
+          ? { dias: maxLeite, nome: limitProductLeite?.produto || limitProductLeite?.nome }
+          : null,
     };
   }, [produtosAplicados]);
 
@@ -603,15 +647,21 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       size="xlarge"
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Registro Sanitário' : 'Novo Registro Sanitário'}
-      subtitle={initialData ? `Editando: ${initialData.titulo || initialData.tipo || 'Registro'} — ${initialData.data_manejo ? new Date(initialData.data_manejo + 'T00:00:00').toLocaleDateString('pt-BR') : ''}` : 'Registre vacinas, medicamentos ou tratamentos.'}
+      subtitle={
+        initialData
+          ? `Editando: ${initialData.titulo || initialData.tipo || 'Registro'} — ${initialData.data_manejo ? new Date(initialData.data_manejo + 'T00:00:00').toLocaleDateString('pt-BR') : ''}`
+          : 'Registre vacinas, medicamentos ou tratamentos.'
+      }
       icon={HeartPulse}
       loading={loading}
       submitLabel={initialData ? 'Salvar Alterações' : 'Salvar Registro'}
     >
-
       <div style={{ display: 'flex', gap: '24px' }}>
         {/* Left Sidebar - Phase Navigation */}
         <div
@@ -723,7 +773,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           </div>
 
           {activeEtapa === 'contexto' && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               <div className="tauze-field-group">
                 <label className="tauze-label">
                   <FileText size={14} /> Título / Descrição
@@ -783,7 +836,6 @@ export const HealthForm: React.FC<HealthFormProps> = ({
               </div>
 
               <div className="tauze-input-grid grid-col-2">
-
                 {/* Animal Selection Autocomplete */}
                 <div className="tauze-field-group" style={{ position: 'relative' }}>
                   <label
@@ -1537,7 +1589,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       type="number"
                       placeholder="Ex: 38.5"
                       value={formData.temperatura_aplicacao}
-                      onChange={(e) => setFormData({ ...formData, temperatura_aplicacao: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({ ...formData, temperatura_aplicacao: e.target.value })
+                      }
                     />
                   </div>
                 </div>
@@ -1587,7 +1641,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         type="number"
                         placeholder="Ex: 30"
                         value={formData.carencia_abate_dias}
-                        onChange={(e) => setFormData({ ...formData, carencia_abate_dias: e.target.value })}
+                        onChange={(e) =>
+                          setFormData({ ...formData, carencia_abate_dias: e.target.value })
+                        }
                       />
                       {limitingProductInfo?.abate && (
                         <span
@@ -1599,7 +1655,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                           }}
                         >
                           Maior carência do lote:{' '}
-                          <strong style={{ color: 'hsl(var(--brand))' }}>{limitingProductInfo.abate.dias} dias</strong>{' '}
+                          <strong style={{ color: 'hsl(var(--brand))' }}>
+                            {limitingProductInfo.abate.dias} dias
+                          </strong>{' '}
                           (<strong>{limitingProductInfo.abate.nome}</strong>)
                         </span>
                       )}
@@ -1614,7 +1672,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         type="number"
                         placeholder="Ex: 5"
                         value={formData.carencia_leite_dias}
-                        onChange={(e) => setFormData({ ...formData, carencia_leite_dias: e.target.value })}
+                        onChange={(e) =>
+                          setFormData({ ...formData, carencia_leite_dias: e.target.value })
+                        }
                       />
                       {limitingProductInfo?.leite && (
                         <span
@@ -1626,7 +1686,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                           }}
                         >
                           Maior carência do lote:{' '}
-                          <strong style={{ color: 'hsl(var(--brand))' }}>{limitingProductInfo.leite.dias} dias</strong>{' '}
+                          <strong style={{ color: 'hsl(var(--brand))' }}>
+                            {limitingProductInfo.leite.dias} dias
+                          </strong>{' '}
                           (<strong>{limitingProductInfo.leite.nome}</strong>)
                         </span>
                       )}
@@ -1659,6 +1721,31 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   />
                 </div>
 
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <FileText size={14} /> Lote do frasco (padrão)
+                  </label>
+                  <input
+                    className="tauze-input"
+                    type="text"
+                    placeholder="Ex: L2406-A"
+                    maxLength={60}
+                    value={formData.lote_produto}
+                    onChange={(e) => setFormData({ ...formData, lote_produto: e.target.value })}
+                  />
+                </div>
+
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <Calendar size={14} /> Validade do frasco (todos os itens)
+                  </label>
+                  <input
+                    className="tauze-input"
+                    type="date"
+                    value={formData.validade_produto}
+                    onChange={(e) => setFormData({ ...formData, validade_produto: e.target.value })}
+                  />
+                </div>
 
                 <div className="tauze-field-group" style={{ gridColumn: 'span 3' }}>
                   <label className="tauze-label">

@@ -28,11 +28,11 @@ export function VirtualGrid<T>({
         setColumns(newCols);
       }
     });
-    
+
     if (containerRef.current) {
       observer.observe(containerRef.current);
     }
-    
+
     return () => observer.disconnect();
   }, [minColumnWidth, gap]);
 

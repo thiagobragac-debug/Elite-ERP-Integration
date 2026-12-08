@@ -20,6 +20,10 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (vencido) {
     return vencido[1].trim();
   }
+  const emContagem = /DEPOSITO_EM_CONTAGEM: (.*)$/s.exec(m);
+  if (emContagem) {
+    return emContagem[1].trim();
+  }
   const retro = /SALDO_RETROATIVO: (.*)$/s.exec(m);
   if (retro) {
     return retro[1].trim();

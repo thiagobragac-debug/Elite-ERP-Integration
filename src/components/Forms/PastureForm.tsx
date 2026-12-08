@@ -3,6 +3,7 @@ import { useFormDraft } from '../../hooks/useFormDraft';
 import { z } from 'zod';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 
 import {
   MapPin,
@@ -50,7 +51,6 @@ import {
   SOMBREAMENTO_OPTIONS,
   PLANTAS_DANINHAS_OPTIONS,
   PASTURE_STATUS,
-  CARENCIA_QUIMICA_DIAS,
   CARENCIA_ATENCAO_DIAS,
   CAPACIDADE_UA_HA_PADRAO,
   pressaoNivel,
@@ -88,6 +88,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { activeFarmId } = useFarmFilter();
+  const { carenciaAdubacaoDias } = useParametrosPecuaria();
 
   const INITIAL_FORM = {
     nome: '',
@@ -265,14 +266,14 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     if (daysSinceFertilization < 0) {
       return null;
     } // data futura
-    if (daysSinceFertilization < CARENCIA_QUIMICA_DIAS) {
+    if (daysSinceFertilization < carenciaAdubacaoDias) {
       return 'blocked';
-    } // < 30 dias
+    } // dentro da carência configurada (padrão 30 dias)
     if (daysSinceFertilization < CARENCIA_ATENCAO_DIAS) {
       return 'caution';
     } // 30–89 dias
     return 'ok'; // >= 90 dias
-  }, [daysSinceFertilization]);
+  }, [daysSinceFertilization, carenciaAdubacaoDias]);
 
   // Período de descanso calculado para sistema rotacionado
   const periodoDescansoCalculado = React.useMemo(() => {
@@ -398,7 +399,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     const hoje = `${agora.getFullYear()}-${String(agora.getMonth() + 1).padStart(2, '0')}-${String(agora.getDate()).padStart(2, '0')}`;
     const futuras: Array<[string, string | undefined]> = [
       ['última adubação', formData.data_ultima_fertilizacao],
-      ['início da rotação', formData.sistema_pastejo === 'Rotacionado' ? formData.data_inicio_rotacao : ''],
+      [
+        'início da rotação',
+        formData.sistema_pastejo === 'Rotacionado' ? formData.data_inicio_rotacao : '',
+      ],
     ];
     const futura = futuras.find(([, d]) => d && d > hoje);
     if (futura) {
@@ -521,7 +525,11 @@ export const PastureForm: React.FC<PastureFormProps> = ({
           </div>
 
           {/* Nome do Pasto */}
-          <div id="pasture-field-nome" className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+          <div
+            id="pasture-field-nome"
+            className="tauze-field-group"
+            style={{ gridColumn: 'span 2' }}
+          >
             <label className="tauze-label">
               <Tag size={14} /> Nome do Pasto{' '}
               <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
@@ -536,7 +544,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               style={fieldErrors.nome ? { borderColor: '#ef4444' } : undefined}
             />
             {fieldErrors.nome && (
-              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+              <p
+                role="alert"
+                style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}
+              >
                 {fieldErrors.nome}
               </p>
             )}
@@ -560,7 +571,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               style={fieldErrors.area ? { borderColor: '#ef4444' } : undefined}
             />
             {fieldErrors.area && (
-              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+              <p
+                role="alert"
+                style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}
+              >
                 {fieldErrors.area}
               </p>
             )}
@@ -602,7 +616,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               style={fieldErrors.capacidade_ua ? { borderColor: '#ef4444' } : undefined}
             />
             {fieldErrors.capacidade_ua && (
-              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+              <p
+                role="alert"
+                style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}
+              >
                 {fieldErrors.capacidade_ua}
               </p>
             )}
@@ -781,7 +798,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               creatable={true}
             />
             {fieldErrors.tipo_capim && (
-              <p role="alert" style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}>
+              <p
+                role="alert"
+                style={{ margin: 0, fontSize: 11, fontWeight: 700, color: '#dc2626' }}
+              >
                 {fieldErrors.tipo_capim}
               </p>
             )}
@@ -834,7 +854,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 <span>
                   <strong>Carência Ativa ({daysSinceFertilization} dias).</strong> Animais{' '}
                   <u>não devem ser inseridos</u> nesta área. Aguardar{' '}
-                  {CARENCIA_QUIMICA_DIAS - daysSinceFertilization!} dia(s).
+                  {carenciaAdubacaoDias - daysSinceFertilization!} dia(s).
                 </span>
               </div>
             )}
@@ -1403,7 +1423,10 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 .{' '}
               </>
             ) : (
-              <>Informe a área e a capacidade (UA/ha) para estimar quantos animais o pasto suporta. </>
+              <>
+                Informe a área e a capacidade (UA/ha) para estimar quantos animais o pasto
+                suporta.{' '}
+              </>
             )}
             Status atual:{' '}
             <strong style={{ textTransform: 'uppercase' }}>

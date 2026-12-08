@@ -26,6 +26,7 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useTenantCore } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { resumoPermissoes } from '../../utils/permissoesPerfil';
 
 export const UserManagement: React.FC = () => {
   const {
@@ -83,17 +84,25 @@ export const UserManagement: React.FC = () => {
 
   const { tenant } = useTenantCore();
   const usersLimit = tenant?.plan_details?.users_limit || 99999;
-  const activeUsersCount = usersList.filter(u => u.status === 'active' || u.status === 'Ativo').length;
+  const activeUsersCount = usersList.filter(
+    (u) => u.status === 'active' || u.status === 'Ativo'
+  ).length;
   const isUserLimitReached = activeTab === 'users' && activeUsersCount >= usersLimit;
 
   const handleAddClick = () => {
     if (activeTab === 'users') {
       if (isUserLimitReached) {
         import('react-hot-toast').then(({ toast }) => {
-          toast.error(`Limite de ${usersLimit} usuários atingido no seu Plano. Faça um Upgrade para adicionar mais membros.`, { duration: 5000 });
+          toast.error(
+            `Limite de ${usersLimit} usuários atingido no seu Plano. Faça um Upgrade para adicionar mais membros.`,
+            { duration: 5000 }
+          );
         });
         return;
       }
+      // Novo usuário: limpa o usuário da edição anterior, senão o formulário reabre preenchido e
+      // salvar sobrescreveria aquele usuário em vez de criar um novo.
+      setSelectedUser(null);
       setIsUserModalOpen(true);
     } else {
       setIsProfileModalOpen(true);
@@ -136,7 +145,7 @@ export const UserManagement: React.FC = () => {
             Perfil: item.nome,
             Descricao: item.descricao || '-',
             Usuarios: item.userCount || 0,
-            Permissoes: (item.permissoes || []).join(', '),
+            Permissoes: resumoPermissoes(item.permissoes),
           }));
 
     const filename = activeTab === 'users' ? 'usuarios' : 'perfis_acesso';
@@ -344,7 +353,9 @@ export const UserManagement: React.FC = () => {
             loading={loading}
             usersList={usersList}
             viewMode={viewMode}
-            setIsUserModalOpen={setIsUserModalOpen}
+            setIsUserModalOpen={(open: boolean) =>
+              open ? handleAddClick() : setIsUserModalOpen(false)
+            }
             handleViewUserLogs={handleViewUserLogs}
             handleOpenEditUser={handleOpenEditUser}
             handleDeleteUser={handleDeleteUser}

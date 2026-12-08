@@ -5,7 +5,29 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
-import { metaAbateKg } from '../../utils/zootecnia';
+import { metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
+
+/**
+ * Projeção de abate da lista: mesma meta do selo "PRONTO" e do dossiê (metaAbateKg), com o GMD
+ * de 90 dias do animal. A view antiga usava fazendas.peso_meta_abate (500 kg fixo) e divergia.
+ */
+const projecaoAbate = (
+  item: any,
+  pesoBoiGordo: number | null | undefined
+): { dias: number; data: string } | null => {
+  const peso = Number(item.computedWeight ?? item.computed_weight ?? 0);
+  if (!(peso > 0)) return null;
+  const dias = projectDaysToTarget(
+    peso,
+    metaAbateKg(item.raca, item.sexo, pesoBoiGordo),
+    Number(item.computed_gmd)
+  );
+  if (dias == null) return null;
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return { dias, data: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` };
+};
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { showValidationAlert } from '../../utils/validationAlert';
 import {
@@ -113,7 +135,9 @@ function statusPillClass(status: unknown): 'active' | 'warning' | 'stopped' | 'n
 }
 
 /** O handler de animais é pesado: só entra no bundle da tela quando a carência/exportação precisam. */
-let handlersBovinoPromise: Promise<typeof import('../../hooks/report-handlers/bovinocultura')> | null = null;
+let handlersBovinoPromise: Promise<
+  typeof import('../../hooks/report-handlers/bovinocultura')
+> | null = null;
 const carregarHandlersBovino = () => {
   handlersBovinoPromise ??= import('../../hooks/report-handlers/bovinocultura');
   return handlersBovinoPromise;
@@ -440,7 +464,9 @@ export const AnimalManagement: React.FC = () => {
     // parcial = erro (antes todo animal ia para o banco com brinco_eletronico "076").
     const rfidDigitos = String(formData.brinco_eletronico || '').replace(/\D/g, '');
     if (rfidDigitos.length > 3 && rfidDigitos.length < 15) {
-      showValidationAlert('Brinco eletrônico incompleto: informe os 15 dígitos ou deixe em branco.');
+      showValidationAlert(
+        'Brinco eletrônico incompleto: informe os 15 dígitos ou deixe em branco.'
+      );
       return;
     }
     const payload = {
@@ -539,7 +565,9 @@ export const AnimalManagement: React.FC = () => {
       }
 
       const exportData = todos.map((item: any) => {
-        const pesoAtual = Number(item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0));
+        const pesoAtual = Number(
+          item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0)
+        );
         const arrobas = pesoAtual > 0 ? (pesoAtual / 30).toFixed(2) : 'Sem pesagem';
         const idadeMeses = Number(
           item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento)
@@ -558,7 +586,8 @@ export const AnimalManagement: React.FC = () => {
           Status: statusRotulo(item.status),
           Lote: item.lote && item.lote !== '---' ? item.lote : 'N/A',
           Data_Nascimento: item.data_nascimento || 'N/I',
-          Data_Entrada: item.data_entrada || (item.created_at ? String(item.created_at).slice(0, 10) : 'N/I'),
+          Data_Entrada:
+            item.data_entrada || (item.created_at ? String(item.created_at).slice(0, 10) : 'N/I'),
           Carencia_Sanitaria: item.isSanitaryBlocked ? 'Em carência' : 'Liberado',
         };
       });
@@ -659,7 +688,9 @@ export const AnimalManagement: React.FC = () => {
       const category = categoriaExibidaDaLinha(item, limitesCategoria);
       const gain = item.computed_gain ?? currentWeight - (item.peso_inicial || 0);
       const daysOnFarm =
-        (item.computed_days_on_farm != null ? Math.floor(Number(item.computed_days_on_farm)) : null) ??
+        (item.computed_days_on_farm != null
+          ? Math.floor(Number(item.computed_days_on_farm))
+          : null) ??
         (item.created_at
           ? Math.floor(
               (new Date().getTime() - new Date(item.created_at).getTime()) / (1000 * 3600 * 24)
@@ -701,9 +732,7 @@ export const AnimalManagement: React.FC = () => {
     setSelectedMap((prev) => {
       const next: Record<string, Animal> = {};
       const selecionouPagina =
-        novos.length > 0 &&
-        novos.length === naPagina.size &&
-        novos.every((id) => naPagina.has(id));
+        novos.length > 0 && novos.length === naPagina.size && novos.every((id) => naPagina.has(id));
       if (selecionouPagina) {
         Object.assign(next, prev);
       }
@@ -794,13 +823,13 @@ export const AnimalManagement: React.FC = () => {
                 </span>
                 {statusDoAnimal(item.status) === 'ATIVO' &&
                   item.computedWeight > metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
-                  <span
-                    className="status-pill warning"
-                    style={{ fontSize: '9px', padding: '2px 6px' }}
-                  >
-                    PRONTO
-                  </span>
-                )}
+                    <span
+                      className="status-pill warning"
+                      style={{ fontSize: '9px', padding: '2px 6px' }}
+                    >
+                      PRONTO
+                    </span>
+                  )}
               </div>
               <span className="sub-meta">
                 {item.raca} • {item.computedCategory}
@@ -895,7 +924,12 @@ export const AnimalManagement: React.FC = () => {
                 {gain >= 0 ? '+' : ''}
                 {gain.toFixed(1)} kg
               </span>
-              <span style={{ fontSize: '9px', color: '#64748b' }}>GMD: {gmd.toFixed(2)}kg/d</span>
+              <span
+                style={{ fontSize: '9px', color: '#64748b' }}
+                title="GMD do animal nos últimos 90 dias. O painel e os lotes usam 30 dias; o dossiê, desde a entrada."
+              >
+                GMD 90d: {gmd.toFixed(2)}kg/d
+              </span>
             </div>
           );
         },
@@ -904,12 +938,13 @@ export const AnimalManagement: React.FC = () => {
       {
         header: 'Projeção Abate',
         accessor: (item: any) => {
-          if (!item.data_estimada_abate) {
+          const projecao = projecaoAbate(item, pesoBoiGordo);
+          if (!projecao) {
             return (
               <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '12px' }}>N/D</span>
             );
           }
-          const isReady = item.computed_dias_abate <= 0;
+          const isReady = projecao.dias <= 0;
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <span
@@ -923,9 +958,7 @@ export const AnimalManagement: React.FC = () => {
                   border: `1px solid ${isReady ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
                 }}
               >
-                {isReady
-                  ? 'Pronto'
-                  : formatDateBR(item.data_estimada_abate)}
+                {isReady ? 'Pronto' : formatDateBR(projecao.data)}
               </span>
             </div>
           );
@@ -946,7 +979,7 @@ export const AnimalManagement: React.FC = () => {
         align: 'center' as const,
       },
     ],
-    []
+    [pesoBoiGordo]
   );
   const isAdvancedFilterActive = useMemo(() => {
     return (
@@ -1422,8 +1455,9 @@ export const AnimalManagement: React.FC = () => {
                         : `${weightGain.toFixed(1)} kg`;
                     const isPositiveGain = weightGain >= 0;
 
-                    const estimatedSlaughter = a.data_estimada_abate;
-                    const daysToSlaughter = a.computed_dias_abate || 0;
+                    const projecaoCard = projecaoAbate(a, pesoBoiGordo);
+                    const estimatedSlaughter = projecaoCard?.data;
+                    const daysToSlaughter = projecaoCard?.dias || 0;
 
                     let progressGradient = 'linear-gradient(90deg, #f59e0b, #ef4444)'; // Bezerro/Leve (<350kg)
                     if (currentWeight >= 350 && currentWeight <= 450) {
@@ -1732,7 +1766,7 @@ export const AnimalManagement: React.FC = () => {
                                   Abate:{' '}
                                   {daysToSlaughter <= 0
                                     ? 'Pronto'
-                                    : new Date(estimatedSlaughter).toLocaleDateString('pt-BR')}
+                                    : formatDateBR(estimatedSlaughter)}
                                 </span>
                               </div>
                             )}
@@ -1775,7 +1809,9 @@ export const AnimalManagement: React.FC = () => {
                 >
                   <span>
                     Mostrando <b>{((page - 1) * pageSize + 1).toLocaleString('pt-BR')}</b>-
-                    <b>{((page - 1) * pageSize + filteredAnimals.length).toLocaleString('pt-BR')}</b>{' '}
+                    <b>
+                      {((page - 1) * pageSize + filteredAnimals.length).toLocaleString('pt-BR')}
+                    </b>{' '}
                     de <b>{totalPaginacao.toLocaleString('pt-BR')}</b>
                   </span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

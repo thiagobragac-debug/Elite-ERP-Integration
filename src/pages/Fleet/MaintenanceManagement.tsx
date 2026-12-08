@@ -26,6 +26,9 @@ import toast from 'react-hot-toast';
 import { MaintenanceKanban } from './components/MaintenanceKanban';
 import { MaintenanceKPIs } from './components/MaintenanceKPIs';
 import { OSClosingPanel, type OSClosingData } from './components/OSClosingPanel';
+import { OSPayablePanel } from './components/OSPayablePanel';
+import { PreventivePlan } from './components/PreventivePlan';
+import { usePermissions } from '../../hooks/usePermissions';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { infoStatusOS, rotuloStatusOS, rotuloTipoOS } from '../../utils/manutencaoFrota';
 import { useMaintenanceData, type MaintenanceStatus } from './hooks/useMaintenanceData';
@@ -72,6 +75,10 @@ export const MaintenanceManagement: React.FC = () => {
     updateStatus,
     isUpdatingStatus,
     deleteOrder,
+    closeOrder,
+    isClosing,
+    generatePayable,
+    isGeneratingPayable,
   } = useMaintenanceData(filterValues, activeTab, searchTerm);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -79,9 +86,15 @@ export const MaintenanceManagement: React.FC = () => {
 
   const [isClosingPanelOpen, setIsClosingPanelOpen] = useState(false);
   const [closingOrder, setClosingOrder] = useState<any>(null);
+  // OS já lançada para a qual se quer gerar a conta a pagar
+  const [payableOrder, setPayableOrder] = useState<any>(null);
 
   const { canCreate } = useFarmFilter();
   const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('frota_manutencao', 'write');
+  const podeExcluir = can('frota_manutencao', 'delete');
+  const podeGerarTitulo = podeEscrever && can('financeiro', 'read');
   const [formActionId, setFormActionId] = useState(0);
 
   const handleOpenCreate = () => {
@@ -153,6 +166,11 @@ export const MaintenanceManagement: React.FC = () => {
       Pecas_Servicos_Fora: item.custo_pecas_externas || 0,
       Mao_de_Obra: item.custo_mao_obra || 0,
       Custo_Total: item.custo || 0,
+      Conta_a_Pagar: item.contas_pagar
+        ? String(item.contas_pagar.status || '').toUpperCase() === 'PAGO'
+          ? 'Paga'
+          : `Em aberto, vence ${formatDateBR(item.contas_pagar.data_vencimento)}`
+        : '',
       Status: rotuloStatusOS(item.status),
       Conclusao: item.data_fim ? formatDateBR(item.data_fim) : '',
     }));
@@ -166,7 +184,7 @@ export const MaintenanceManagement: React.FC = () => {
   };
 
   const handleConfirmCloseOS = async (data: OSClosingData) => {
-    saveOrder(
+    closeOrder(
       {
         id: data.orderId,
         custo_pecas_externas: data.custoPecasExternas,
@@ -174,8 +192,8 @@ export const MaintenanceManagement: React.FC = () => {
         // meio-dia local: a data escolhida não escorrega para o dia anterior ao virar timestamp
         data_fim: `${data.closingDate}T12:00:00`,
         responsavel: data.responsavel,
-        valor_medidor: data.horometroFinal ?? undefined,
-        status: 'completed',
+        valor_medidor: data.horometroFinal,
+        contaPagar: data.contaPagar,
       },
       {
         onSuccess: () => {
@@ -202,13 +220,15 @@ export const MaintenanceManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} /> NOVA ORDEM
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} /> NOVA ORDEM
+            </button>
+          )}
         </div>
       </header>
 
-      <MaintenanceKPIs orders={orders} loading={loading} />
+      {activeTab !== 'PLANS' && <MaintenanceKPIs orders={orders} loading={loading} />}
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
@@ -224,9 +244,19 @@ export const MaintenanceManagement: React.FC = () => {
           >
             Histórico
           </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'PLANS' ? 'active' : ''}`}
+            onClick={() => setActiveTab('PLANS')}
+          >
+            Preventivas
+          </button>
         </div>
 
-        <div className="tauze-search-wrapper">
+        {/* busca, modo de exibição e filtros são do quadro de OS; o plano tem os seus */}
+        <div
+          className="tauze-search-wrapper"
+          style={{ display: activeTab === 'PLANS' ? 'none' : undefined }}
+        >
           <Search size={18} className="s-icon" />
           <input
             type="text"
@@ -240,7 +270,7 @@ export const MaintenanceManagement: React.FC = () => {
         <div
           className="view-mode-toggle"
           style={{
-            display: 'flex',
+            display: activeTab === 'PLANS' ? 'none' : 'flex',
             background: 'hsl(var(--bg-main))',
             padding: '4px',
             borderRadius: '12px',
@@ -280,7 +310,10 @@ export const MaintenanceManagement: React.FC = () => {
           </button>
         </div>
 
-        <div className="tauze-filter-group">
+        <div
+          className="tauze-filter-group"
+          style={{ display: activeTab === 'PLANS' ? 'none' : undefined }}
+        >
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
             onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
@@ -301,7 +334,13 @@ export const MaintenanceManagement: React.FC = () => {
       />
 
       <div className="management-content">
-        {viewMode === 'kanban' ? (
+        {activeTab === 'PLANS' ? (
+          <PreventivePlan
+            onVerOrdens={() => setActiveTab('ACTIVE')}
+            podeEscrever={podeEscrever}
+            podeExcluir={podeExcluir}
+          />
+        ) : viewMode === 'kanban' ? (
           <MaintenanceKanban
             orders={orders}
             searchTerm={searchTerm}
@@ -311,8 +350,11 @@ export const MaintenanceManagement: React.FC = () => {
               setIsClosingPanelOpen(true);
             }}
             onViewDetails={handleViewDetails}
+            onGeneratePayable={podeGerarTitulo ? setPayableOrder : undefined}
             onEdit={handleOpenEdit}
             onDelete={handleDelete}
+            podeEscrever={podeEscrever}
+            podeExcluir={podeExcluir}
             isUpdatingStatus={isUpdatingStatus}
           />
         ) : (
@@ -326,7 +368,9 @@ export const MaintenanceManagement: React.FC = () => {
               },
               {
                 header: 'Tipo',
-                accessor: (item: any) => <span className="sub-meta">{rotuloTipoOS(item.tipo)}</span>,
+                accessor: (item: any) => (
+                  <span className="sub-meta">{rotuloTipoOS(item.tipo)}</span>
+                ),
                 align: 'left',
               },
               {
@@ -382,12 +426,16 @@ export const MaintenanceManagement: React.FC = () => {
             itemsPerPage={pageSize}
             actions={(item) => (
               <div className="modern-actions">
-                <button className="action-dot edit" onClick={() => handleOpenEdit(item)}>
-                  <Edit3 size={18} />
-                </button>
-                <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
-                  <Trash2 size={18} />
-                </button>
+                {podeEscrever && (
+                  <button className="action-dot edit" onClick={() => handleOpenEdit(item)}>
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
+                  <button className="action-dot delete" onClick={() => handleDelete(item.id)}>
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />
@@ -422,7 +470,17 @@ export const MaintenanceManagement: React.FC = () => {
           setClosingOrder(null);
         }}
         onConfirm={handleConfirmCloseOS}
-        isSaving={isSaving}
+        isSaving={isSaving || isClosing}
+      />
+
+      <OSPayablePanel
+        key={payableOrder?.id ?? 'sem-os-titulo'}
+        order={payableOrder}
+        onClose={() => setPayableOrder(null)}
+        isSaving={isGeneratingPayable}
+        onConfirm={(d) =>
+          generatePayable({ id: payableOrder.id, ...d }, { onSuccess: () => setPayableOrder(null) })
+        }
       />
     </div>
   );

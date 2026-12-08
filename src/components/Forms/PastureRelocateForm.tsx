@@ -22,6 +22,7 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -466,6 +467,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
+  const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const { user } = useAuth();
   const { confirm } = useConfirm();
 
@@ -590,7 +592,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       }
 
       // Bloqueio de carência química
-      const carencia = carenciaDoPasto(pasture);
+      const carencia = carenciaDoPasto(pasture, new Date(), carenciaAdubacaoDias);
       if (carencia.ativa) {
         setDestBloqueio('carencia');
         setDestBloqueioMsg(
@@ -835,7 +837,14 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         }
 
         // Destino em descanso que recebeu animais volta a "Em Pastejo".
-        if (targetIsResting && (await atualizarStatusPasto(activeTenantId as string, targetPastureId, PASTURE_STATUS.GRAZING))) {
+        if (
+          targetIsResting &&
+          (await atualizarStatusPasto(
+            activeTenantId as string,
+            targetPastureId,
+            PASTURE_STATUS.GRAZING
+          ))
+        ) {
           toast(`O pasto "${targetName}" passou para "Em Pastejo".`, { icon: '🌱' });
         }
 
@@ -907,7 +916,11 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       } else {
         const msg = (error as { message?: string })?.message;
         // Mostra o motivo do servidor (pasto em carência/reforma barrado pelo gatilho)
-        toast.error(msg ? `Erro ao salvar remanejamento: ${msg}` : 'Erro ao salvar remanejamento. Tente novamente.');
+        toast.error(
+          msg
+            ? `Erro ao salvar remanejamento: ${msg}`
+            : 'Erro ao salvar remanejamento. Tente novamente.'
+        );
       }
     } catch (err) {
       console.error(err);

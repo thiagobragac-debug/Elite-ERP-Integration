@@ -37,9 +37,7 @@ export const ReproductionAlerts: React.FC<{ alertas?: AlertaRepro[] }> = ({ aler
     () =>
       ORDEM.map((tipo) => ({
         tipo,
-        itens: (alertas || [])
-          .filter((a) => a.tipo === tipo)
-          .sort((a, b) => b.dias - a.dias),
+        itens: (alertas || []).filter((a) => a.tipo === tipo).sort((a, b) => b.dias - a.dias),
       })).filter((g) => g.itens.length > 0),
     [alertas]
   );
@@ -82,9 +80,14 @@ export const ReproductionAlerts: React.FC<{ alertas?: AlertaRepro[] }> = ({ aler
           </div>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
             {g.itens.slice(0, 4).map((i) => (
-              <li key={`${g.tipo}-${i.animal_id}`} style={{ fontSize: 12, color: 'hsl(var(--text-main))' }}>
+              <li
+                key={`${g.tipo}-${i.animal_id}`}
+                style={{ fontSize: 12, color: 'hsl(var(--text-main))' }}
+              >
                 <strong>#{i.brinco}</strong>{' '}
-                <span style={{ color: 'hsl(var(--text-muted))' }}>· {ROTULOS[g.tipo].detalhe(i.dias)}</span>
+                <span style={{ color: 'hsl(var(--text-muted))' }}>
+                  · {ROTULOS[g.tipo].detalhe(i.dias)}
+                </span>
               </li>
             ))}
             {g.itens.length > 4 && (

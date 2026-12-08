@@ -1,19 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
 
-import {
-  CheckCircle2,
-  CreditCard,
-  Calendar,
-  Building2,
-  DollarSign,
-  AlertCircle,
-} from 'lucide-react';
+import { CheckCircle2, Calendar, Landmark, DollarSign, AlertCircle, Percent } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../components/Form/DateInput';
+import { SearchableSelect } from '../Forms/SearchableSelect';
+import { getTodayStr, formatDateBR } from '../../utils/date';
+import { baixarTitulos, traduzirErroFinanceiro } from '../../pages/Finance/titulos';
 
 interface BatchLiquidationModalProps {
   isOpen: boolean;
@@ -25,11 +20,32 @@ interface BatchLiquidationModalProps {
   subtitle?: string;
 }
 
-/** Data local de hoje (YYYY-MM-DD); chamada fora do corpo puro do componente. */
-function todayLocalISO(): string {
-  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+interface TituloResumo {
+  id: string;
+  descricao: string | null;
+  valor_total: number;
+  data_vencimento: string;
+  status: string;
 }
 
+interface ContaResumo {
+  id: string;
+  banco: string;
+  descricao: string | null;
+  saldo_atual: number;
+  limite_credito: number | null;
+}
+
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const num = (s: string) => {
+  const n = Number(String(s).replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/**
+ * Baixa (liquidação) de títulos. A baixa é feita no servidor: grava o pagamento/recebimento, o
+ * lançamento no extrato da conta e o novo saldo na mesma operação.
+ */
 export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
   isOpen,
   onClose,
@@ -39,135 +55,116 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
   title,
   subtitle,
 }) => {
-  const { activeFarm } = useTenant();
-  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
+  const { activeTenantId } = useTenant();
+  const isPayable = type === 'payable';
+  const [contas, setContas] = useState<ContaResumo[]>([]);
+  const [titulos, setTitulos] = useState<TituloResumo[]>([]);
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = usePersistentState('BatchLiquidationModal_formData', {
-    bank_account_id: '',
-    payment_date: todayLocalISO(),
-  });
-  const [totalAmount, setTotalAmount] = useState<number>(0);
-  const [fetchingTotal, setFetchingTotal] = useState(false);
+  const [carregando, setCarregando] = useState(false);
+  const [contaId, setContaId] = useState('');
+  const [data, setData] = useState(getTodayStr());
+  const [juros, setJuros] = useState('');
+  const [desconto, setDesconto] = useState('');
 
-  const fetchTotalAmount = async () => {
-    setFetchingTotal(true);
-    try {
-      const table = type === 'payable' ? 'contas_pagar' : 'contas_receber';
-      const { data, error } = await supabase.from(table).select('valor').in('id', selectedIds);
-
-      if (error) {
-        throw error;
-      }
-
-      const sum = data.reduce((acc, curr) => acc + (Number(curr.valor) || 0), 0);
-      setTotalAmount(sum);
-    } catch (err) {
-      console.error('Error fetching total amount:', err);
-    } finally {
-      setFetchingTotal(false);
-    }
-  };
-
-  const fetchBankAccounts = async () => {
-    if (!activeFarm?.tenantId) {
-      return;
-    }
-
-    const { data } = await supabase
-      .from('contas_bancarias')
-      .select('id, descricao, banco')
-      .eq('tenant_id', activeFarm.tenantId);
-
-    if (data) {
-      setBankAccounts(data);
-    }
-  };
+  const chaveUltimaConta = `fin_ultima_conta_${activeTenantId}`;
 
   useEffect(() => {
-    // adiado p/ microtask: evita setState síncrono no effect
-    queueMicrotask(() => {
-      if (isOpen && activeFarm) {
-        fetchBankAccounts();
+    if (!isOpen || !activeTenantId || selectedIds.length === 0) {
+      return;
+    }
+    let ativo = true;
+    queueMicrotask(async () => {
+      setCarregando(true);
+      setData(getTodayStr());
+      setJuros('');
+      setDesconto('');
+      const tabela = isPayable ? 'contas_pagar' : 'contas_receber';
+      const [tit, cts] = await Promise.all([
+        supabase
+          .from(tabela)
+          .select('id, descricao, valor_total, data_vencimento, status')
+          .eq('tenant_id', activeTenantId)
+          .in('id', selectedIds as string[]),
+        supabase
+          .from('contas_bancarias')
+          .select('id, banco, descricao, saldo_atual, limite_credito')
+          .eq('tenant_id', activeTenantId)
+          .order('banco'),
+      ]);
+      if (!ativo) {
+        return;
       }
-      if (isOpen && selectedIds.length > 0) {
-        fetchTotalAmount();
-      } else {
-        setTotalAmount(0);
-      }
+      setTitulos((tit.data as TituloResumo[]) || []);
+      const lista = (cts.data as ContaResumo[]) || [];
+      setContas(lista);
+      const ultima = localStorage.getItem(chaveUltimaConta);
+      setContaId(lista.find((c) => c.id === ultima)?.id || (lista.length === 1 ? lista[0].id : ''));
+      setCarregando(false);
     });
-  }, [isOpen, activeFarm, selectedIds, type]);
+    return () => {
+      ativo = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, activeTenantId, selectedIds.join(','), type]);
 
-  const handleBatchLiquidation = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.bank_account_id) {
-      return toast.error('Selecione uma conta bancária.');
+  const unico = titulos.length === 1;
+  const totalBruto = titulos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
+  const j = unico ? num(juros) : 0;
+  const d = unico ? num(desconto) : 0;
+  const totalFinal = Math.round((totalBruto + j - d) * 100) / 100;
+  const conta = contas.find((c) => c.id === contaId);
+  const saldoApos = conta
+    ? Number(conta.saldo_atual || 0) + (isPayable ? -totalFinal : totalFinal)
+    : null;
+  const limite = Number(conta?.limite_credito || 0);
+  const naoAbertos = titulos.filter((t) => String(t.status).toUpperCase() !== 'PENDENTE');
+
+  const handleBatchLiquidation = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (titulos.length === 0 || naoAbertos.length > 0) {
+      return toast.error('Há título que não está em aberto. Atualize a lista e tente de novo.');
+    }
+    if (!contaId) {
+      return toast.error('Selecione a conta bancária (ou caixa) da baixa.');
+    }
+    if (!data) {
+      return toast.error('Informe a data da baixa.');
+    }
+    if (data > getTodayStr()) {
+      return toast.error('A data da baixa não pode ser futura.');
+    }
+    if (!(totalFinal > 0)) {
+      return toast.error('O valor da baixa deve ser maior que zero.');
     }
 
     setLoading(true);
     try {
-      const table = type === 'payable' ? 'contas_pagar' : 'contas_receber';
-      const statusField = type === 'payable' ? 'PAGO' : 'RECEBIDO';
-      const dateField = type === 'payable' ? 'data_pagamento' : 'data_recebimento';
-
-      // Fetch the records before updating to get payment details for analytics
-      const { data: records, error: fetchError } = await supabase
-        .from(table)
-        .select('valor, metodo_pagamento')
-        .in('id', selectedIds);
-
-      if (fetchError) {
-        throw fetchError;
-      }
-
-      // Perform updates in batch
-      const { error } = await supabase
-        .from(table)
-        .update({
-          status: statusField,
-          [dateField]: formData.payment_date,
-          // We could also store which bank account was used if we had that field in the table
-          // For now, we update the status
-        })
-        .in('id', selectedIds);
-
+      const { error } = await baixarTitulos({
+        tipo: type,
+        ids: titulos.map((t) => t.id),
+        contaId,
+        data,
+        jurosMulta: j,
+        desconto: d,
+      });
       if (error) {
         throw error;
       }
-
-      // Track payment received events (for receivables) or payment made events (for payables)
-      if (type === 'receivable' && records && records.length > 0) {
-        // Track payment received for receivables
-        import('../../lib/analytics').then(({ analytics }) => {
-          records.forEach((record) => {
-            analytics.paymentReceived({
-              valor: Number(record.valor) || 0,
-              metodo: record.metodo_pagamento || 'Não especificado',
-              tipo: 'recebimento',
-            });
-          });
-        });
-      } else if (type === 'payable' && records && records.length > 0) {
-        // Track payment made for payables (using paymentReceived with tipo: 'pagamento')
-        import('../../lib/analytics').then(({ analytics }) => {
-          records.forEach((record) => {
-            analytics.paymentReceived({
-              valor: Number(record.valor) || 0,
-              metodo: record.metodo_pagamento || 'Não especificado',
-              tipo: 'pagamento',
-            });
-          });
-        });
-      }
-
+      localStorage.setItem(chaveUltimaConta, contaId);
+      toast.success(
+        `${titulos.length} título(s) ${isPayable ? 'pago(s)' : 'recebido(s)'} — ${brl(totalFinal)}.`
+      );
       onSuccess();
       onClose();
     } catch (err) {
       console.error('Batch liquidation error:', err);
-      toast.error('Erro ao realizar a baixa em lote.');
+      toast.error(traduzirErroFinanceiro(err));
     } finally {
       setLoading(false);
     }
   };
+
+  const cor = isPayable ? '#ef4444' : '#10b981';
 
   return (
     <SidePanel
@@ -175,122 +172,198 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={handleBatchLiquidation}
-      title={title || 'Baixa em Lote'}
-      subtitle={subtitle || `Liquidando ${selectedIds.length} títulos selecionados.`}
+      title={title || (isPayable ? 'Pagar título' : 'Receber título')}
+      subtitle={subtitle || `Liquidando ${selectedIds.length} título(s) selecionado(s).`}
       icon={CheckCircle2}
-      loading={loading}
-      submitLabel="Confirmar Baixa"
+      loading={loading || carregando}
+      submitLabel={isPayable ? 'Confirmar pagamento' : 'Confirmar recebimento'}
     >
-      <div className="form-group full-width">
-        <label>
-          <Building2 size={14} /> Conta Bancária (Destino/Origem)
-        </label>
-        <select
-          value={formData.bank_account_id}
-          onChange={(e) => setFormData({ ...formData, bank_account_id: e.target.value })}
-          required
-        >
-          <option value="">Selecione a conta para liquidação...</option>
-          {bankAccounts.map((acc) => (
-            <option key={acc.id} value={acc.id}>
-              {acc.descricao} - {acc.banco}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="form-group full-width">
-        <label>
-          <Calendar size={14} /> Data da Liquidação
-        </label>
-        <DateInput
-          type="date"
-          value={formData.payment_date}
-          onChange={(e) => setFormData({ ...formData, payment_date: e.target.value })}
-          required
-        />
-      </div>
-
-      <div
-        style={{
-          gridColumn: 'span 2',
-          padding: '16px',
-          borderRadius: '12px',
-          background: 'hsl(var(--bg-main))',
-          border: '1px solid hsl(var(--border))',
-          marginTop: '8px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <div>
-          <div
-            style={{
-              fontSize: '11px',
-              fontWeight: 800,
-              color: 'hsl(var(--text-muted))',
-              textTransform: 'uppercase',
-            }}
-          >
-            Valor Total a {type === 'payable' ? 'Pagar' : 'Receber'}
+      <section className="tauze-form-section">
+        <div className="tauze-input-grid grid-col-2">
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Landmark size={14} /> {isPayable ? 'Pago com a conta' : 'Recebido na conta'} *
+            </label>
+            <SearchableSelect
+              value={contaId}
+              onChange={(v: string) => setContaId(v)}
+              options={[
+                {
+                  value: '',
+                  label: contas.length
+                    ? 'Selecione a conta...'
+                    : 'Cadastre uma conta em Contas Bancárias',
+                },
+                ...contas.map((c) => ({
+                  value: c.id,
+                  label: `${c.descricao || c.banco} (${c.banco}) — ${brl(Number(c.saldo_atual || 0))}`,
+                })),
+              ]}
+            />
           </div>
-          <div
-            style={{
-              fontSize: '20px',
-              fontWeight: 900,
-              color: type === 'payable' ? '#ef4444' : '#10b981',
-            }}
-          >
-            {fetchingTotal
-              ? 'Calculando...'
-              : new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(
-                  totalAmount
-                )}
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Calendar size={14} /> Data {isPayable ? 'do pagamento' : 'do recebimento'} *
+            </label>
+            <DateInput
+              className="tauze-input"
+              type="date"
+              value={data}
+              onChange={(e) => setData(e.target.value)}
+            />
           </div>
         </div>
-        <DollarSign
-          size={24}
-          style={{ color: type === 'payable' ? '#ef4444' : '#10b981', opacity: 0.2 }}
-        />
-      </div>
 
-      <div
-        style={{
-          gridColumn: 'span 2',
-          padding: '16px',
-          borderRadius: '12px',
-          background: 'hsl(var(--warning)/0.1)',
-          border: '1px solid hsl(var(--warning)/0.2)',
-          marginTop: '8px',
-        }}
-      >
+        {unico && (
+          <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Percent size={14} /> Juros / multa (R$)
+              </label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0,00"
+                value={juros}
+                onChange={(e) => setJuros(e.target.value)}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Percent size={14} /> Desconto (R$)
+              </label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0,00"
+                value={desconto}
+                onChange={(e) => setDesconto(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+      </section>
+
+      {titulos.length > 0 && (
+        <section className="tauze-form-section">
+          <div
+            style={{
+              borderRadius: 12,
+              border: '1px solid hsl(var(--border))',
+              overflow: 'hidden',
+              fontSize: 12,
+            }}
+          >
+            {titulos.slice(0, 6).map((t) => (
+              <div
+                key={t.id}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                  padding: '8px 14px',
+                  borderBottom: '1px solid hsl(var(--border))',
+                }}
+              >
+                <span style={{ fontWeight: 600 }}>
+                  {t.descricao || 'Sem descrição'}{' '}
+                  <span style={{ color: 'hsl(var(--text-muted))', fontWeight: 500 }}>
+                    · vence {formatDateBR(t.data_vencimento)}
+                  </span>
+                </span>
+                <span style={{ fontWeight: 700 }}>{brl(Number(t.valor_total))}</span>
+              </div>
+            ))}
+            {titulos.length > 6 && (
+              <div style={{ padding: '8px 14px', color: 'hsl(var(--text-muted))' }}>
+                e mais {titulos.length - 6} título(s)
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="tauze-form-section">
         <div
           style={{
+            padding: 16,
+            borderRadius: 12,
+            background: 'hsl(var(--bg-main))',
+            border: '1px solid hsl(var(--border))',
             display: 'flex',
+            justifyContent: 'space-between',
             alignItems: 'center',
-            gap: '8px',
-            color: 'hsl(var(--warning))',
-            fontSize: '12px',
-            fontWeight: 800,
-            marginBottom: '4px',
           }}
         >
-          <AlertCircle size={14} />
-          ATENÇÃO
+          <div>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 800,
+                color: 'hsl(var(--text-muted))',
+                textTransform: 'uppercase',
+              }}
+            >
+              Valor total a {isPayable ? 'pagar' : 'receber'}
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 900, color: cor }}>
+              {carregando ? 'Calculando...' : brl(totalFinal)}
+            </div>
+            {unico && (j > 0 || d > 0) && (
+              <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                {brl(totalBruto)} {j > 0 ? `+ ${brl(j)} juros/multa ` : ''}
+                {d > 0 ? `− ${brl(d)} desconto` : ''}
+              </div>
+            )}
+          </div>
+          <DollarSign size={26} style={{ color: cor, opacity: 0.25 }} />
         </div>
-        <p
-          style={{
-            margin: 0,
-            fontSize: '11px',
-            lineHeight: '1.4',
-            color: 'hsl(var(--text-muted))',
-          }}
-        >
-          Esta ação irá marcar todos os títulos selecionados como pagos/recebidos e não pode ser
-          desfeita em lote.
+
+        {conta && saldoApos !== null && (
+          <div style={{ marginTop: 10, fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+            Saldo da conta: <strong>{brl(Number(conta.saldo_atual || 0))}</strong> → depois da
+            baixa:{' '}
+            <strong style={{ color: saldoApos < 0 ? '#ef4444' : undefined }}>
+              {brl(saldoApos)}
+            </strong>
+          </div>
+        )}
+        {isPayable && saldoApos !== null && saldoApos < 0 && (
+          <div
+            style={{
+              marginTop: 10,
+              padding: '10px 14px',
+              borderRadius: 10,
+              background: 'hsl(var(--warning)/0.1)',
+              border: '1px solid hsl(var(--warning)/0.25)',
+              fontSize: 12,
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+            }}
+          >
+            <AlertCircle size={14} />
+            <span>
+              A conta ficará negativa
+              {limite > 0 ? ` (limite de crédito cadastrado: ${brl(limite)})` : ''}. A baixa será
+              registrada mesmo assim.
+            </span>
+          </div>
+        )}
+        {naoAbertos.length > 0 && (
+          <div style={{ marginTop: 10, fontSize: 12, color: '#ef4444', fontWeight: 600 }}>
+            {naoAbertos.length} título(s) selecionado(s) não estão em aberto — feche e selecione de
+            novo.
+          </div>
+        )}
+        <p style={{ margin: '12px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+          A baixa entra no extrato da conta. Se foi lançada por engano, use “Estornar” no título.
         </p>
-      </div>
+      </section>
     </SidePanel>
   );
 };

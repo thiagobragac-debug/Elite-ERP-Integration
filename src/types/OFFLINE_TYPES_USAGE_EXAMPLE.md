@@ -26,6 +26,7 @@ import {
 ### Creating Queued Operations
 
 #### CREATE Operation
+
 ```typescript
 const createAnimalOp: QueuedOperation = {
   id: crypto.randomUUID(),
@@ -45,6 +46,7 @@ const createAnimalOp: QueuedOperation = {
 ```
 
 #### UPDATE Operation
+
 ```typescript
 const updatePesagemOp: UpdateOperation = {
   id: crypto.randomUUID(),
@@ -62,6 +64,7 @@ const updatePesagemOp: UpdateOperation = {
 ```
 
 #### DELETE Operation
+
 ```typescript
 const deleteAbastecimentoOp: DeleteOperation = {
   id: crypto.randomUUID(),
@@ -101,13 +104,13 @@ Track metrics about your offline queue:
 
 ```typescript
 function calculateQueueStats(operations: QueuedOperation[]): QueueStats {
-  const pending = operations.filter(op => op.status === 'pending').length;
-  const syncing = operations.filter(op => op.status === 'syncing').length;
-  const failed = operations.filter(op => op.status === 'failed').length;
-  const completed = operations.filter(op => op.status === 'completed').length;
+  const pending = operations.filter((op) => op.status === 'pending').length;
+  const syncing = operations.filter((op) => op.status === 'syncing').length;
+  const failed = operations.filter((op) => op.status === 'failed').length;
+  const completed = operations.filter((op) => op.status === 'completed').length;
 
-  const timestamps = operations.map(op => op.timestamp);
-  
+  const timestamps = operations.map((op) => op.timestamp);
+
   return {
     total: operations.length,
     pending,
@@ -201,13 +204,11 @@ function getOperationsByTable(
   operations: QueuedOperation[],
   table: SupportedTableName
 ): QueuedOperation[] {
-  return operations.filter(op => op.table === table);
+  return operations.filter((op) => op.table === table);
 }
 
 // Example: Get all pending animal operations
-const animalOps = getOperationsByTable(queue, 'animais').filter(
-  op => op.status === 'pending'
-);
+const animalOps = getOperationsByTable(queue, 'animais').filter((op) => op.status === 'pending');
 ```
 
 ## Retry Logic with Exponential Backoff
@@ -217,10 +218,10 @@ import { DEFAULT_SYNC_CONFIG } from '@/types/offline';
 
 function calculateRetryDelay(retryCount: number): number {
   const { retryBaseDelay, retryMaxDelay } = DEFAULT_SYNC_CONFIG;
-  
+
   // Exponential backoff: baseDelay * 2^retryCount
   const delay = retryBaseDelay * Math.pow(2, retryCount);
-  
+
   // Cap at maxDelay
   return Math.min(delay, retryMaxDelay);
 }
@@ -268,6 +269,7 @@ const photoUpload: QueuedPhotoUpload = {
 ## TypeScript Benefits
 
 These types provide:
+
 - **Compile-time type safety** for all offline operations
 - **IntelliSense support** in VS Code and other editors
 - **Refactoring safety** when changing operation structures

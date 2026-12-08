@@ -10,7 +10,7 @@ The `monitoredQuery()` function in `src/lib/supabase.ts` provides automatic quer
 ✅ **Slow Query Warnings** - Logs warnings for queries taking >1s  
 ✅ **Analytics Integration** - Sends slow query metrics to PostHog/custom analytics  
 ✅ **Development Logging** - Shows query times >500ms in dev mode  
-✅ **Error Tracking** - Logs failed queries with duration context  
+✅ **Error Tracking** - Logs failed queries with duration context
 
 ## Usage
 
@@ -22,14 +22,10 @@ import { supabase, monitoredQuery } from '@/lib/supabase';
 // Wrap your Supabase queries with monitoredQuery()
 const fetchAnimals = async (tenantId: string) => {
   const result = await monitoredQuery(
-    () => supabase
-      .from('animais')
-      .select('*')
-      .eq('tenant_id', tenantId)
-      .order('brinco'),
+    () => supabase.from('animais').select('*').eq('tenant_id', tenantId).order('brinco'),
     'fetch-animals' // Descriptive query name
   );
-  
+
   return result;
 };
 ```
@@ -39,19 +35,22 @@ const fetchAnimals = async (tenantId: string) => {
 ```typescript
 const fetchAnimalWithDetails = async (animalId: string) => {
   const result = await monitoredQuery(
-    () => supabase
-      .from('animais')
-      .select(`
+    () =>
+      supabase
+        .from('animais')
+        .select(
+          `
         *,
         lote:lotes(*),
         fazenda:fazendas(*),
         pesagens(*)
-      `)
-      .eq('id', animalId)
-      .single(),
+      `
+        )
+        .eq('id', animalId)
+        .single(),
     'fetch-animal-details'
   );
-  
+
   return result;
 };
 ```
@@ -61,15 +60,10 @@ const fetchAnimalWithDetails = async (animalId: string) => {
 ```typescript
 const updateAnimal = async (animalId: string, data: Partial<Animal>) => {
   const result = await monitoredQuery(
-    () => supabase
-      .from('animais')
-      .update(data)
-      .eq('id', animalId)
-      .select()
-      .single(),
+    () => supabase.from('animais').update(data).eq('id', animalId).select().single(),
     'update-animal'
   );
-  
+
   return result;
 };
 ```
@@ -85,13 +79,10 @@ export function useAnimals(tenantId: string) {
     queryKey: ['animals', tenantId],
     queryFn: async () => {
       const { data, error } = await monitoredQuery(
-        () => supabase
-          .from('animais')
-          .select('*')
-          .eq('tenant_id', tenantId),
+        () => supabase.from('animais').select('*').eq('tenant_id', tenantId),
         'fetch-animals-list'
       );
-      
+
       if (error) throw error;
       return data;
     },
@@ -104,6 +95,7 @@ export function useAnimals(tenantId: string) {
 Use descriptive, kebab-case names that identify the operation:
 
 ✅ **Good:**
+
 - `fetch-animals-list`
 - `fetch-animal-by-id`
 - `update-payment-status`
@@ -111,16 +103,17 @@ Use descriptive, kebab-case names that identify the operation:
 - `delete-inventory-item`
 
 ❌ **Avoid:**
+
 - `query1`
 - `getStuff`
 - `doSomething`
 
 ## Performance Thresholds
 
-| Threshold | Action | Environment |
-|-----------|--------|-------------|
-| >500ms | Console log | Development only |
-| >1000ms | Console warning + Analytics | All environments |
+| Threshold | Action                      | Environment      |
+| --------- | --------------------------- | ---------------- |
+| >500ms    | Console log                 | Development only |
+| >1000ms   | Console warning + Analytics | All environments |
 
 ## Analytics Events
 
@@ -144,7 +137,7 @@ If PostHog is configured, slow queries are automatically tracked:
 window.posthog.capture('api_slow_response', {
   endpoint: 'fetch-animals-list',
   duration: 1250,
-  type: 'database_query'
+  type: 'database_query',
 });
 ```
 
@@ -189,10 +182,7 @@ Error: Failed to update payment: permission denied
 
 ```typescript
 // ✅ Good
-const data = await monitoredQuery(
-  () => supabase.from('table').select('*'),
-  'operation-name'
-);
+const data = await monitoredQuery(() => supabase.from('table').select('*'), 'operation-name');
 
 // ❌ Avoid direct queries (missing performance monitoring)
 const { data } = await supabase.from('table').select('*');
@@ -252,11 +242,13 @@ const animals = await monitoredQuery<Animal[]>(
 If a query consistently takes >1s:
 
 1. **Check Database Indexes:**
+
    ```sql
    SELECT * FROM pg_indexes WHERE tablename = 'your_table';
    ```
 
 2. **Analyze Query Performance:**
+
    ```sql
    EXPLAIN ANALYZE
    SELECT * FROM animais WHERE tenant_id = 'xxx';
@@ -271,11 +263,13 @@ If a query consistently takes >1s:
 ### Analytics Not Receiving Events
 
 1. Verify PostHog is initialized:
+
    ```javascript
    console.log(window.posthog); // Should not be undefined
    ```
 
 2. Check custom analytics endpoint:
+
    ```bash
    echo $VITE_ANALYTICS_ENDPOINT
    ```
@@ -285,6 +279,7 @@ If a query consistently takes >1s:
 ### No Console Output in Production
 
 This is expected! Console logs are suppressed in production to:
+
 - Reduce bundle size
 - Prevent information leakage
 - Improve performance
@@ -312,17 +307,11 @@ To add monitoring to existing queries, wrap them with `monitoredQuery`:
 
 ```typescript
 // Before
-const { data, error } = await supabase
-  .from('animais')
-  .select('*')
-  .eq('tenant_id', tenantId);
+const { data, error } = await supabase.from('animais').select('*').eq('tenant_id', tenantId);
 
 // After
 const { data, error } = await monitoredQuery(
-  () => supabase
-    .from('animais')
-    .select('*')
-    .eq('tenant_id', tenantId),
+  () => supabase.from('animais').select('*').eq('tenant_id', tenantId),
   'fetch-animals'
 );
 ```
@@ -333,10 +322,8 @@ For quick migration of multiple queries, use this pattern:
 
 ```typescript
 // Create a wrapper function
-const fetchWithMonitoring = <T>(
-  queryFn: () => Promise<T>,
-  name: string
-) => monitoredQuery(queryFn, name);
+const fetchWithMonitoring = <T>(queryFn: () => Promise<T>, name: string) =>
+  monitoredQuery(queryFn, name);
 
 // Use throughout your codebase
 const animals = await fetchWithMonitoring(
@@ -358,6 +345,7 @@ Track these metrics in your analytics dashboard:
 ## Support
 
 For issues or questions:
+
 1. Check test file for usage examples: `src/lib/supabase.test.ts`
 2. Review requirement 14.5 in spec documentation
 3. Consult database performance documentation

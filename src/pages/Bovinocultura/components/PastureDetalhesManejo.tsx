@@ -9,6 +9,8 @@ import {
   situacaoOperacional,
   statusInconsistente,
 } from '../../../utils/pastagem';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
+import { usePastoMaquinario } from '../hooks/usePastoMaquinario';
 
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -22,13 +24,16 @@ const linha: React.CSSProperties = { fontSize: 11, lineHeight: 1.5, opacity: 0.8
  * capacidade na seca, custo e contorno. Só renderiza o que o pasto tem.
  */
 export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
-  const estacao = estacaoDoAno();
+  const { mesSecaInicio, mesSecaFim, capacidadeSecaPct } = useParametrosPecuaria();
+  const maquinarioPorPasto = usePastoMaquinario();
+  const seca = { mesSecaInicio, mesSecaFim, capacidadeSecaPct };
+  const estacao = estacaoDoAno(new Date(), seca);
   const calendario = calendarioRotacao(pasto);
   const degradacao = degradacaoInfo(pasto.nivel_degradacao);
   const inconsistencia = statusInconsistente(pasto);
   const situacao = situacaoOperacional(pasto);
   const custo = custoDoPasto(pasto);
-  const capacidadeSeca = capacidadeNaEstacaoUA(pasto, 'seca');
+  const capacidadeSeca = capacidadeNaEstacaoUA(pasto, 'seca', seca);
   const capacidadeAguas = capacidadeNaEstacaoUA(pasto, 'aguas');
   const uaAlocada = Number(pasto.ua_alocada) || 0;
   const acimaDaEstacao = estacao === 'seca' && capacidadeSeca > 0 && uaAlocada > capacidadeSeca;
@@ -92,6 +97,25 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
         <>
           Manutenção {brl(custo.manutencaoHaAno)}/ha/ano
           {custo.manutencaoUaAno !== null ? ` · ${brl(custo.manutencaoUaAno)}/UA/ano` : ''}
+        </>
+      ),
+    });
+  }
+
+  const maq = maquinarioPorPasto[pasto.id];
+  if (maq && (maq.custo > 0 || maq.horas > 0 || maq.km > 0)) {
+    const uso = [
+      maq.horas > 0 ? `${maq.horas.toFixed(1).replace('.', ',')} h` : '',
+      maq.km > 0 ? `${maq.km.toFixed(0)} km` : '',
+    ]
+      .filter(Boolean)
+      .join(' + ');
+    linhas.push({
+      chave: 'maquinario',
+      node: (
+        <>
+          Maquinário (12 meses): {brl(maq.custo)} · {uso}
+          {maq.semCusto > 0 ? ` · ${maq.semCusto} apontamento(s) sem custo` : ''}
         </>
       ),
     });

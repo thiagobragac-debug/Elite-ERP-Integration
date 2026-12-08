@@ -1,0 +1,70 @@
+import { describe, it, expect } from 'vitest';
+import {
+  CARENCIA_QUIMICA_DIAS,
+  carenciaDoPasto,
+  mesEmSeca,
+  resolverParametrosPecuaria,
+} from './livestock';
+
+const hoje = new Date(2026, 11, 8); // 08/12/2026
+const dia = (offset: number) => {
+  const d = new Date(2026, 11, 8 + offset);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+describe('carência de adubação configurável', () => {
+  it('sem configuração vale 30 dias (comportamento anterior)', () => {
+    expect(resolverParametrosPecuaria(null).carenciaAdubacaoDias).toBe(CARENCIA_QUIMICA_DIAS);
+    const c = carenciaDoPasto({ data_ultima_fertilizacao: dia(-15) }, hoje);
+    expect(c.ativa).toBe(true);
+    expect(c.diasRestantes).toBe(15);
+  });
+
+  it('usa os dias configurados', () => {
+    const p = { data_ultima_fertilizacao: dia(-15) };
+    expect(carenciaDoPasto(p, hoje, 10).ativa).toBe(false);
+    expect(carenciaDoPasto(p, hoje, 45)).toMatchObject({ ativa: true, diasRestantes: 30 });
+  });
+
+  it('zero desliga a carência de adubação, mas a de produto continua valendo', () => {
+    const p = { data_ultima_fertilizacao: dia(-1), carencia_ate: dia(5) };
+    const c = carenciaDoPasto(p, hoje, 0);
+    expect(c.ativa).toBe(true);
+    expect(c.origem).toBe('produto (herbicida/defensivo)');
+    expect(carenciaDoPasto({ data_ultima_fertilizacao: dia(-1) }, hoje, 0).ativa).toBe(false);
+  });
+
+  it('descarta valor inválido ou fora da faixa 0–180', () => {
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 999 }).carenciaAdubacaoDias).toBe(30);
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 'abc' }).carenciaAdubacaoDias).toBe(
+      30
+    );
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: -3 }).carenciaAdubacaoDias).toBe(30);
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 0 }).carenciaAdubacaoDias).toBe(0);
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 21 }).carenciaAdubacaoDias).toBe(21);
+  });
+});
+
+describe('seca configurável: parâmetros', () => {
+  it('padrão abril a setembro, 60%', () => {
+    const p = resolverParametrosPecuaria(null);
+    expect([p.mesSecaInicio, p.mesSecaFim, p.capacidadeSecaPct]).toEqual([4, 9, 60]);
+  });
+
+  it('descarta meses e percentual inválidos', () => {
+    const p = resolverParametrosPecuaria({
+      mesSecaInicio: 13,
+      mesSecaFim: 0,
+      capacidadeSecaPct: 5,
+    });
+    expect([p.mesSecaInicio, p.mesSecaFim, p.capacidadeSecaPct]).toEqual([4, 9, 60]);
+  });
+
+  it('mesEmSeca trata período que vira o ano', () => {
+    expect(mesEmSeca(12, 11, 2)).toBe(true);
+    expect(mesEmSeca(1, 11, 2)).toBe(true);
+    expect(mesEmSeca(6, 11, 2)).toBe(false);
+    expect(mesEmSeca(4, 4, 9)).toBe(true);
+    expect(mesEmSeca(10, 4, 9)).toBe(false);
+  });
+});

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Info } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
@@ -17,6 +17,11 @@ const LIMITES = {
   diasMinimosPosParto: { min: 0, max: 120, nome: 'Dias mínimos pós-parto' },
   idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
   pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
+  // Seca dos pastos (mesmas faixas de resolverParametrosPecuaria).
+  mesSecaInicio: { min: 1, max: 12, nome: 'Mês de início da seca' },
+  mesSecaFim: { min: 1, max: 12, nome: 'Mês de fim da seca' },
+  capacidadeSecaPct: { min: 20, max: 100, nome: 'Capacidade na seca' },
+  carenciaAdubacaoDias: { min: 0, max: 180, nome: 'Carência após adubação' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -38,6 +43,10 @@ export const BovinoculturaSettingsTab: React.FC<{
     diasMinimosPosParto: 30,
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
+    mesSecaInicio: 4,
+    mesSecaFim: 9,
+    capacidadeSecaPct: 60,
+    carenciaAdubacaoDias: 30,
   });
 
   const fetchSettings = async () => {
@@ -73,6 +82,10 @@ export const BovinoculturaSettingsTab: React.FC<{
           diasMinimosPosParto: configBovinocultura.diasMinimosPosParto ?? 30,
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
+          mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
+          mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
+          capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
+          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
         });
       }
     } catch (error) {
@@ -146,8 +159,12 @@ export const BovinoculturaSettingsTab: React.FC<{
     });
   }, [activeTenantId]);
 
+  // O contador do botão é compartilhado entre as abas: só salva quando ele MUDA depois que a aba
+  // montou (antes, entrar na aba com o contador já > 0 disparava um salvamento sozinho).
+  const triggerInicialRef = useRef(triggerSave);
   useEffect(() => {
-    if (triggerSave > 0) {
+    if (triggerSave !== triggerInicialRef.current) {
+      triggerInicialRef.current = triggerSave;
       handleSave();
     }
   }, [triggerSave]);
@@ -232,7 +249,8 @@ export const BovinoculturaSettingsTab: React.FC<{
                 display: 'block',
               }}
             >
-              Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa aceita: 40 a 65%)
+              Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa
+              aceita: 40 a 65%)
             </span>
           </div>
         </div>
@@ -425,6 +443,110 @@ export const BovinoculturaSettingsTab: React.FC<{
             Fêmea prenha nunca entra em protocolo nem recebe nova cobertura. Além disso, o sistema
             recusa a recém-parida e a novilha abaixo destes mínimos. Use 0 para desligar uma regra
             (o peso mínimo vem desligado: em geral 60 a 65% do peso adulto da raça).
+          </span>
+        </div>
+
+        <div
+          style={{
+            gridColumn: '1 / -1',
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
+            Seca e capacidade dos pastos
+          </h3>
+          <div
+            className="form-grid-2"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: '16px',
+            }}
+          >
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-seca-inicio">
+                Mês de início da seca (1–12)
+              </label>
+              <input
+                id="cfg-seca-inicio"
+                type="number"
+                min={1}
+                max={12}
+                className="tauze-input"
+                value={formData.mesSecaInicio}
+                onChange={(e) =>
+                  setFormData({ ...formData, mesSecaInicio: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-seca-fim">
+                Mês de fim da seca (1–12)
+              </label>
+              <input
+                id="cfg-seca-fim"
+                type="number"
+                min={1}
+                max={12}
+                className="tauze-input"
+                value={formData.mesSecaFim}
+                onChange={(e) => setFormData({ ...formData, mesSecaFim: Number(e.target.value) })}
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-seca-pct">
+                Capacidade na seca (% das águas)
+              </label>
+              <input
+                id="cfg-seca-pct"
+                type="number"
+                min={20}
+                max={100}
+                className="tauze-input"
+                value={formData.capacidadeSecaPct}
+                onChange={(e) =>
+                  setFormData({ ...formData, capacidadeSecaPct: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-carencia-adubo">
+                Carência após adubar (dias)
+              </label>
+              <input
+                id="cfg-carencia-adubo"
+                type="number"
+                min={0}
+                max={180}
+                className="tauze-input"
+                value={formData.carenciaAdubacaoDias}
+                onChange={(e) =>
+                  setFormData({ ...formData, carenciaAdubacaoDias: Number(e.target.value) })
+                }
+              />
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              marginTop: '8px',
+              display: 'block',
+            }}
+          >
+            Nos meses de seca, a lotação dos pastos, o selo de pressão e os alertas usam a
+            capacidade das águas multiplicada por este percentual. Padrão: abril a setembro, 60%. Se
+            a seca atravessar o ano (ex.: novembro a fevereiro), informe início 11 e fim 2.
           </span>
         </div>
       </div>

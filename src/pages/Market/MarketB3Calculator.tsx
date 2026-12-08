@@ -93,7 +93,10 @@ export const MarketB3Calculator: React.FC = () => {
       <header className="page-header" style={{ marginBottom: '24px' }}>
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Mercado', href: '/mercado/indicadores' }, { label: 'Calculadora de Base' }]}
+            paths={[
+              { label: 'Mercado', href: '/mercado/indicadores' },
+              { label: 'Calculadora de Base' },
+            ]}
           />
           <h1 className="page-title">Calculadora de Base</h1>
           <p className="page-subtitle">
@@ -243,7 +246,11 @@ export const MarketB3Calculator: React.FC = () => {
             ) : (
               <ResponsiveContainer width="100%" height={320}>
                 <ComposedChart data={serie} margin={{ top: 10, right: 20, left: 0, bottom: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="hsl(var(--border))"
+                  />
                   <XAxis
                     dataKey="displayDate"
                     axisLine={false}

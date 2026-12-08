@@ -1,0 +1,62 @@
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../lib/supabase';
+import { useTenant } from '../contexts/TenantContext';
+
+/** Configuração fiscal da empresa (tabela tenant_config_fiscal). Campos nulos = não informado. */
+export interface ConfigFiscal {
+  tenant_id: string;
+  tipo_pessoa: 'PF' | 'PJ' | null;
+  regime_tributario: 'simples' | 'presumido' | 'real' | null;
+  usa_lcdpr: boolean;
+  funrural_retem_compra: boolean;
+  funrural_aliquota_compra: number | null;
+  rat_aliquota_compra: number | null;
+  senar_aliquota_compra: number | null;
+  funrural_aliquota_venda: number | null;
+  adiantamento_lcdpr: 'DATA_DO_DINHEIRO' | 'NAO_LANCAR';
+  adiantamento_desconta_limite: boolean;
+  contador_nome: string | null;
+  contador_email: string | null;
+  observacoes: string | null;
+}
+
+export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
+  tipo_pessoa: null,
+  regime_tributario: null,
+  usa_lcdpr: false,
+  funrural_retem_compra: true,
+  funrural_aliquota_compra: null,
+  rat_aliquota_compra: null,
+  senar_aliquota_compra: null,
+  funrural_aliquota_venda: null,
+  adiantamento_lcdpr: 'DATA_DO_DINHEIRO',
+  adiantamento_desconta_limite: true,
+  contador_nome: null,
+  contador_email: null,
+  observacoes: null,
+};
+
+export const useConfigFiscal = () => {
+  const { activeTenantId } = useTenant();
+  const query = useQuery({
+    queryKey: ['config-fiscal', activeTenantId],
+    enabled: !!activeTenantId,
+    staleTime: 0,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('tenant_config_fiscal')
+        .select('*')
+        .eq('tenant_id', activeTenantId!)
+        .maybeSingle();
+      // Tabela ausente (migration pendente) ou sem linha: usa o padrão, sem derrubar a tela.
+      if (error) {
+        return null;
+      }
+      return (data as ConfigFiscal | null) ?? null;
+    },
+  });
+  const config: ConfigFiscal | null = activeTenantId
+    ? { tenant_id: activeTenantId, ...CONFIG_FISCAL_PADRAO, ...(query.data || {}) }
+    : null;
+  return { config, informada: !!query.data, isLoading: query.isLoading };
+};

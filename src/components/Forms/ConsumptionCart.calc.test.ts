@@ -3,7 +3,10 @@ import { calcConsumoTotal } from './ConsumptionCart';
 
 describe('calcConsumoTotal (dose por animal x alvo)', () => {
   it('sem alvo: quantidade e custo do item (comportamento antigo)', () => {
-    expect(calcConsumoTotal({ quantidade: 5, custo_medio: 2 })).toEqual({ totalQty: 5, custoTotal: 10 });
+    expect(calcConsumoTotal({ quantidade: 5, custo_medio: 2 })).toEqual({
+      totalQty: 5,
+      custoTotal: 10,
+    });
   });
 
   it('dose por animal multiplica pelo numero de animais', () => {

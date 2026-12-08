@@ -114,7 +114,23 @@ export const ModuleSettings: React.FC = () => {
     setActiveModule(modId);
   };
 
+  // Parâmetros zootécnicos são um formulário único (não há "nova categoria" ali): o botão do cabeçalho salva.
+  const isSalvarParametros = activeModule === 'bovinocultura' && activeSetting === 'parametros';
+  // Abas sem ação de cabeçalho: o botão não faria nada (períodos têm Fechar/Reabrir na própria linha).
+  const semAcaoPrincipal =
+    activeSetting === 'periodos' ||
+    activeSetting === 'planos' ||
+    activeSetting === 'regras' ||
+    activeSetting === 'manutencao';
+
   const getActionLabel = () => {
+    if (isSalvarParametros) {
+      return systemIsSaving
+        ? 'SALVANDO...'
+        : systemSaveSuccess
+          ? 'PARÂMETROS SALVOS'
+          : 'SALVAR PARÂMETROS';
+    }
     if (activeModule === 'sistema') {
       if (activeSetting === 'certificados') {
         return 'NOVO CERTIFICADO';
@@ -156,28 +172,35 @@ export const ModuleSettings: React.FC = () => {
               <span>IMPORTAR DA RECEITA</span>
             </button>
           )}
-          <button
-            className={`primary-btn ${activeModule === 'sistema' && activeSetting !== 'certificados' && systemSaveSuccess ? 'success' : ''}`}
-            onClick={() => setTriggerCreate((prev) => prev + 1)}
-            disabled={
-              activeModule === 'sistema' && activeSetting !== 'certificados' && systemIsSaving
-            }
-          >
-            {activeModule === 'sistema' ? (
-              activeSetting === 'certificados' ? (
-                <Plus size={18} />
-              ) : systemIsSaving ? (
-                <Settings size={18} className="animate-spin" />
-              ) : systemSaveSuccess ? (
-                <Settings size={18} />
+          {!semAcaoPrincipal && (
+            <button
+              className={`primary-btn ${(isSalvarParametros || (activeModule === 'sistema' && activeSetting !== 'certificados')) && systemSaveSuccess ? 'success' : ''}`}
+              onClick={() => setTriggerCreate((prev) => prev + 1)}
+              disabled={
+                (activeModule === 'sistema' &&
+                  activeSetting !== 'certificados' &&
+                  systemIsSaving) ||
+                (isSalvarParametros && systemIsSaving)
+              }
+            >
+              {isSalvarParametros ? (
+                <Settings size={18} className={systemIsSaving ? 'animate-spin' : undefined} />
+              ) : activeModule === 'sistema' ? (
+                activeSetting === 'certificados' ? (
+                  <Plus size={18} />
+                ) : systemIsSaving ? (
+                  <Settings size={18} className="animate-spin" />
+                ) : systemSaveSuccess ? (
+                  <Settings size={18} />
+                ) : (
+                  <Settings size={18} />
+                )
               ) : (
-                <Settings size={18} />
-              )
-            ) : (
-              <Plus size={18} />
-            )}
-            <span>{getActionLabel()}</span>
-          </button>
+                <Plus size={18} />
+              )}
+              <span>{getActionLabel()}</span>
+            </button>
+          )}
         </div>
       </header>
 

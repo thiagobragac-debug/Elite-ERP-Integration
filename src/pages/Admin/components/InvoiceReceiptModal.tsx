@@ -68,42 +68,55 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
           {/* Body */}
           <div className="p-6 overflow-y-auto custom-scrollbar">
             {/* Status Banner */}
-            <div className={`p-4 rounded-lg flex items-center gap-3 mb-6 ${
-              isPaid ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400' :
-              isOverdue ? 'bg-red-500/10 border border-red-500/20 text-red-400' :
-              'bg-amber-500/10 border border-amber-500/20 text-amber-400'
-            }`}>
+            <div
+              className={`p-4 rounded-lg flex items-center gap-3 mb-6 ${
+                isPaid
+                  ? 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-400'
+                  : isOverdue
+                    ? 'bg-red-500/10 border border-red-500/20 text-red-400'
+                    : 'bg-amber-500/10 border border-amber-500/20 text-amber-400'
+              }`}
+            >
               {isPaid && <CheckCircle size={24} />}
               {isOverdue && <AlertCircle size={24} />}
               {isPending && <Clock size={24} />}
-              
+
               <div>
                 <p className="font-semibold text-base">
                   {isPaid ? 'Fatura Paga' : isOverdue ? 'Fatura Atrasada' : 'Fatura Pendente'}
                 </p>
                 <p className="text-sm opacity-80">
-                  {isPaid ? `O pagamento foi confirmado em ${formatDate(invoice.updated_at || invoice.due_date)}` : 
-                   `O vencimento desta fatura é ${formatDate(invoice.due_date)}`}
+                  {isPaid
+                    ? `O pagamento foi confirmado em ${formatDate(invoice.updated_at || invoice.due_date)}`
+                    : `O vencimento desta fatura é ${formatDate(invoice.due_date)}`}
                 </p>
               </div>
             </div>
 
             {/* Invoice Breakdown */}
             <div className="bg-slate-900 rounded-xl p-5 border border-slate-800 mb-6">
-              <h4 className="text-sm font-semibold text-slate-300 mb-4 uppercase tracking-wider">Discriminação</h4>
-              
+              <h4 className="text-sm font-semibold text-slate-300 mb-4 uppercase tracking-wider">
+                Discriminação
+              </h4>
+
               <div className="space-y-4">
                 <div className="flex justify-between items-center pb-4 border-b border-slate-800">
                   <div>
                     <p className="text-white font-medium">{invoice.plan_name || 'Plano Base'}</p>
-                    <p className="text-sm text-slate-400">Assinatura Mensal (Inclui Adicionais consolidados)</p>
+                    <p className="text-sm text-slate-400">
+                      Assinatura Mensal (Inclui Adicionais consolidados)
+                    </p>
                   </div>
-                  <span className="text-slate-300 font-medium">{formatCurrency(invoice.amount)}</span>
+                  <span className="text-slate-300 font-medium">
+                    {formatCurrency(invoice.amount)}
+                  </span>
                 </div>
-                
+
                 <div className="flex justify-between items-center pt-2">
                   <span className="text-lg font-bold text-white">Total Geral</span>
-                  <span className="text-xl font-bold text-indigo-400">{formatCurrency(invoice.amount)}</span>
+                  <span className="text-xl font-bold text-indigo-400">
+                    {formatCurrency(invoice.amount)}
+                  </span>
                 </div>
               </div>
             </div>
@@ -111,12 +124,20 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
             {/* Additional Info */}
             <div className="grid grid-cols-2 gap-4">
               <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">Método de Pagamento</p>
-                <p className="text-sm text-slate-300 font-medium">{invoice.gateway || 'Automático'}</p>
+                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">
+                  Método de Pagamento
+                </p>
+                <p className="text-sm text-slate-300 font-medium">
+                  {invoice.gateway || 'Automático'}
+                </p>
               </div>
               <div className="p-4 bg-slate-900/50 rounded-lg border border-slate-800/50">
-                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">ID da Transação</p>
-                <p className="text-sm text-slate-300 font-medium font-mono text-ellipsis overflow-hidden">{invoice.id}</p>
+                <p className="text-xs text-slate-500 uppercase tracking-wider mb-1">
+                  ID da Transação
+                </p>
+                <p className="text-sm text-slate-300 font-medium font-mono text-ellipsis overflow-hidden">
+                  {invoice.id}
+                </p>
               </div>
             </div>
           </div>

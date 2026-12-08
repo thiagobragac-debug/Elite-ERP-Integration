@@ -20,6 +20,10 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
+import { CustoPorLote } from './components/CustoPorLote';
+import toast from 'react-hot-toast';
+import { exportToExcel } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -50,6 +54,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
     refresh,
   } = useReportData('finance-overview');
   const { activeTenantId, activeFarmId } = useFarmFilter();
+  const navigate = useNavigate();
 
   const [dbData, setDbData] = useState({
     balance: 0,
@@ -162,8 +167,8 @@ export const FinanceIntelligenceHub: React.FC = () => {
 
   const chartData = [
     { name: 'Saldo em Contas', value: dbData.balance, color: '#10b981' },
-    { name: 'A Receber (30d)', value: dbData.receivable, color: '#3b82f6' },
-    { name: 'A Pagar (30d)', value: dbData.payable, color: '#ef4444' },
+    { name: 'A Receber (em aberto)', value: dbData.receivable, color: '#3b82f6' },
+    { name: 'A Pagar (em aberto)', value: dbData.payable, color: '#ef4444' },
   ];
 
   const formatCurrency = (val: number) => {
@@ -181,7 +186,6 @@ export const FinanceIntelligenceHub: React.FC = () => {
 
   const scoreLiquidez = Math.min(100, Math.max(0, Math.round(currentRatio * 30)));
   const scoreAutonomia = Math.min(100, Math.max(0, Math.round(runway * 8)));
-  const scoreRentabilidade = Math.min(100, Math.max(0, Math.round(22 * 4))); // target rentabilidade/margem ebitda score, e.g. 88
   const scoreGiro = Math.min(
     100,
     Math.max(0, Math.round(dbData.payable > 0 ? (dbData.receivable / dbData.payable) * 50 : 100))
@@ -191,7 +195,6 @@ export const FinanceIntelligenceHub: React.FC = () => {
   const radarData = [
     { subject: 'Liquidez Imediata', A: scoreLiquidez, fullMark: 100 },
     { subject: 'Autonomia (Runway)', A: scoreAutonomia, fullMark: 100 },
-    { subject: 'Rentabilidade', A: scoreRentabilidade, fullMark: 100 },
     { subject: 'Giro de Caixa', A: scoreGiro, fullMark: 100 },
     { subject: 'Saúde Operacional', A: scoreSaude, fullMark: 100 },
   ];
@@ -217,9 +220,23 @@ export const FinanceIntelligenceHub: React.FC = () => {
             <RefreshCw size={18} />
             RECALCULAR
           </button>
-          <button className="primary-btn">
+          <button
+            className="primary-btn"
+            onClick={() => {
+              const linhas = ((stats as any[]) || []).map((s) => ({
+                Indicador: s.label,
+                Valor: s.value,
+                Observacao: s.change || '',
+              }));
+              if (linhas.length === 0) {
+                toast.error('Ainda não há indicadores para exportar.');
+                return;
+              }
+              exportToExcel(linhas, 'resumo_financeiro');
+            }}
+          >
             <PieChart size={18} />
-            EXPORTAR BOARD
+            EXPORTAR RESUMO
           </button>
         </div>
       </header>
@@ -431,17 +448,20 @@ export const FinanceIntelligenceHub: React.FC = () => {
           <div className="quick-actions-hub glass-card">
             <h3>Ações Estratégicas</h3>
             <div className="action-btns">
-              <button className="hub-action-btn">
+              <button
+                className="hub-action-btn"
+                onClick={() => navigate('/financeiro/conciliacao')}
+              >
                 <Layers size={18} />
                 <span>Conciliar Bancos</span>
               </button>
-              <button className="hub-action-btn">
+              <button className="hub-action-btn" onClick={() => navigate('/financeiro/pagar')}>
                 <Calendar size={18} />
-                <span>Simular Cenários</span>
+                <span>Contas a Pagar</span>
               </button>
-              <button className="hub-action-btn">
+              <button className="hub-action-btn" onClick={() => navigate('/relatorios')}>
                 <BarChart3 size={18} />
-                <span>Relatório Gerencial</span>
+                <span>Relatórios</span>
               </button>
             </div>
           </div>
@@ -594,6 +614,8 @@ export const FinanceIntelligenceHub: React.FC = () => {
           </div>
         </aside>
       </div>
+
+      <CustoPorLote />
 
       <style>{`
         .intelligence-grid {

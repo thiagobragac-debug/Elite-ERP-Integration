@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   areaHectares,
   calendarioRotacao,
+  capacidadeDoMomentoUA,
   capacidadeNaEstacaoUA,
   capacidadeSugeridaUaHa,
   centroideTexto,
@@ -43,6 +44,29 @@ describe('estação e capacidade', () => {
     const p = { area: 10, capacidade_ua: 2 };
     expect(capacidadeNaEstacaoUA(p, 'aguas')).toBe(20);
     expect(capacidadeNaEstacaoUA(p, 'seca')).toBeCloseTo(12);
+  });
+
+  it('usa o período e o percentual de seca configurados', () => {
+    const seca = { mesSecaInicio: 5, mesSecaFim: 10, capacidadeSecaPct: 50 };
+    expect(estacaoDoAno(dia(2026, 4, 15), seca)).toBe('aguas'); // abril deixou de ser seca
+    expect(estacaoDoAno(dia(2026, 10, 15), seca)).toBe('seca'); // outubro passou a ser seca
+    const p = { area: 10, capacidade_ua: 2 };
+    expect(capacidadeNaEstacaoUA(p, 'seca', seca)).toBeCloseTo(10);
+    expect(capacidadeDoMomentoUA(p, seca, dia(2026, 7, 1))).toBeCloseTo(10);
+    expect(capacidadeDoMomentoUA(p, seca, dia(2026, 12, 1))).toBe(20);
+  });
+
+  it('aceita seca que atravessa o ano', () => {
+    const seca = { mesSecaInicio: 11, mesSecaFim: 2 };
+    expect(estacaoDoAno(dia(2026, 12, 10), seca)).toBe('seca');
+    expect(estacaoDoAno(dia(2026, 2, 10), seca)).toBe('seca');
+    expect(estacaoDoAno(dia(2026, 6, 10), seca)).toBe('aguas');
+  });
+
+  it('sem configuração mantém o padrão (abril a setembro, 60%)', () => {
+    expect(capacidadeDoMomentoUA({ area: 10, capacidade_ua: 2 }, {}, dia(2026, 8, 1))).toBeCloseTo(
+      12
+    );
   });
 });
 

@@ -26,6 +26,6 @@ export function useAuditLogs(options: UseAuditLogsOptions): UseAuditLogsResult {
     stats: (stats || []) as unknown as AuditStats[],
     totalCount: totalCount || 0,
     loading,
-    error: error ? (typeof error === 'string' ? new Error(error) : error as Error) : null,
+    error: error ? (typeof error === 'string' ? new Error(error) : (error as Error)) : null,
   };
 }

@@ -36,9 +36,12 @@ describe('montarResumoCompra', () => {
   });
 
   it('valores monetários zerados (campo opcional no padrão 0) não viram linha', () => {
-    const l = montarResumoCompra({ ...compra, comissao_corretor: 0, valor_desconto: '0.00', valor_frete: 0 }).flatMap(
-      (x) => x.linhas
-    );
+    const l = montarResumoCompra({
+      ...compra,
+      comissao_corretor: 0,
+      valor_desconto: '0.00',
+      valor_frete: 0,
+    }).flatMap((x) => x.linhas);
     expect(l.find((x) => x.rotulo === 'Comissão do corretor')).toBeUndefined();
     expect(l.find((x) => x.rotulo === 'Desconto')).toBeUndefined();
     expect(l.find((x) => x.rotulo === 'Frete')).toBeUndefined();

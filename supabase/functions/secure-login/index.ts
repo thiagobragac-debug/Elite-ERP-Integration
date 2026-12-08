@@ -26,7 +26,7 @@ serve(async (req) => {
     // Initialize Supabase admin client (Service Role) to bypass RLS for audit table
     const supabaseAdmin = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+      Deno.env.get('APP_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
       { auth: { autoRefreshToken: false, persistSession: false } }
     )
 
@@ -54,7 +54,7 @@ serve(async (req) => {
     // 2. Attempt to login using a standard anon client
     const supabaseAnon = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      Deno.env.get('APP_PUBLISHABLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? '',
       { auth: { autoRefreshToken: false, persistSession: false } }
     )
 

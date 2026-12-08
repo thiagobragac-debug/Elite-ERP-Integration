@@ -80,6 +80,7 @@ import { PurchasingFilterModal } from './components/PurchasingFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useApprovalQueue } from '../../hooks/useApprovalQueue';
 import toast from 'react-hot-toast';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
@@ -90,6 +91,10 @@ const STATUS_ABERTOS = ['pending_approval', 'ordered', 'partial'];
 const STATUS_ENCERRADOS = ['received', 'cancelled'];
 
 export const PurchaseOrder: React.FC = () => {
+  // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
+  const { can } = usePermissions();
+  const podeEscrever = can('compras', 'write');
+  const podeExcluir = can('compras', 'delete');
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -314,11 +319,19 @@ export const PurchaseOrder: React.FC = () => {
   ];
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar em Compras.');
+      return;
+    }
     setSelectedOrder(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (order: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para editar em Compras.');
+      return;
+    }
     if (order.status === 'partial') {
       toast.error('Pedido com nota já lançada (recebimento parcial): não pode mais ser editado.');
       return;
@@ -371,14 +384,20 @@ export const PurchaseOrder: React.FC = () => {
         })),
         ...(selectedOrder
           ? {}
-          : { cotacao_id: data.quotation_id || null, solicitacao_id: data.solicitation_id || null }),
+          : {
+              cotacao_id: data.quotation_id || null,
+              solicitacao_id: data.solicitation_id || null,
+            }),
         frete_tipo: data.freight_type || null,
         frete_valor: Number(data.freight_value) || 0,
         desconto: Number(data.discount) || 0,
       };
       const colunaAusente = (error: { code?: string; message?: string } | null) =>
         !!error &&
-        (error.code === 'PGRST204' || /itens|frete_tipo|frete_valor|desconto|cotacao_id|solicitacao_id/.test(error.message || ''));
+        (error.code === 'PGRST204' ||
+          /itens|frete_tipo|frete_valor|desconto|cotacao_id|solicitacao_id/.test(
+            error.message || ''
+          ));
 
       // Número de pedido repetido no mesmo tenant confunde conferência e recebimento.
       const { data: mesmoNumero, error: dupError } = await supabase
@@ -509,6 +528,10 @@ export const PurchaseOrder: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir em Compras.');
+      return;
+    }
     const alvo = orders.find((o: any) => o.id === id);
     if (alvo?.status === 'received' || alvo?.status === 'partial') {
       toast.error('Pedido já recebido: exclua a nota fiscal vinculada antes de excluir o pedido.');
@@ -712,9 +735,7 @@ export const PurchaseOrder: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>
-            {item.previsao_entrega ? formatDateBR(item.previsao_entrega) : 'N/A'}
-          </span>
+          <span>{item.previsao_entrega ? formatDateBR(item.previsao_entrega) : 'N/A'}</span>
         </div>
       ),
       align: 'center' as const,
@@ -834,10 +855,12 @@ export const PurchaseOrder: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          {podeEscrever && (
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             NOVA ORDEM
           </button>
+          )}
         </div>
       </header>
 
@@ -984,7 +1007,7 @@ export const PurchaseOrder: React.FC = () => {
                     : 'Não há histórico de compras registrado nesta unidade.'
                 }
                 actionLabel="Nova Ordem"
-                onAction={handleOpenCreate}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={ShoppingCart}
               />
             ) : (
@@ -1012,6 +1035,7 @@ export const PurchaseOrder: React.FC = () => {
               >
                 <History size={18} />
               </button>
+              {podeEscrever && (
               <button
                 className="action-dot edit"
                 onClick={() => handleOpenEdit(item)}
@@ -1019,6 +1043,8 @@ export const PurchaseOrder: React.FC = () => {
               >
                 <Edit3 size={18} />
               </button>
+              )}
+              {podeExcluir && (
               <button
                 className="action-dot delete"
                 onClick={() => handleDelete(item.id)}
@@ -1026,6 +1052,7 @@ export const PurchaseOrder: React.FC = () => {
               >
                 <Trash2 size={18} />
               </button>
+              )}
             </div>
           )}
         />

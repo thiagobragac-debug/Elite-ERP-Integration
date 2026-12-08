@@ -97,7 +97,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       product_quantity: objeto?.quantidade ?? (Number(initialData.product_quantity) || 0),
       product_unit: objeto?.unidade || initialData.product_unit || '@',
       product_price: objeto?.preco ?? (Number(initialData.product_price) || 0),
-      price_mechanism: objeto?.mecanismo || (Number(initialData.valor_total) > 0 ? 'fixed' : 'to_fix'),
+      price_mechanism:
+        objeto?.mecanismo || (Number(initialData.valor_total) > 0 ? 'fixed' : 'to_fix'),
       start_date: initialData.data_inicio || todayLocalISO(),
       end_date: initialData.data_fim || '',
       total_value: Number(initialData.valor_total) || 0,
@@ -123,7 +124,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
         if (!cancelado && data) {
           setParties(
             data.filter(
-              (p) => String(p.status || 'ATIVO').toUpperCase() === 'ATIVO' || p.id === formData.party_id
+              (p) =>
+                String(p.status || 'ATIVO').toUpperCase() === 'ATIVO' || p.id === formData.party_id
             )
           );
         }

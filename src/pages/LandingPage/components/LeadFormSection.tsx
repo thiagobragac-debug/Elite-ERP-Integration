@@ -84,7 +84,8 @@ export const LeadFormSection: React.FC = () => {
             Pronto para impulsionar seus resultados?
           </h2>
           <p style={{ fontSize: 14, color: 'var(--landing-glass-50)', lineHeight: 1.6 }}>
-            Preencha os campos abaixo e nosso especialista entrará em contato para agendar uma demonstração exclusiva com base nas necessidades da sua fazenda.
+            Preencha os campos abaixo e nosso especialista entrará em contato para agendar uma
+            demonstração exclusiva com base nas necessidades da sua fazenda.
           </p>
         </div>
 
@@ -116,11 +117,27 @@ export const LeadFormSection: React.FC = () => {
             >
               ✓
             </div>
-            <h3 style={{ fontSize: '20px', fontWeight: 800, color: 'rgb(var(--landing-text-main))', marginBottom: 10 }}>
+            <h3
+              style={{
+                fontSize: '20px',
+                fontWeight: 800,
+                color: 'rgb(var(--landing-text-main))',
+                marginBottom: 10,
+              }}
+            >
               Mensagem Recebida!
             </h3>
-            <p style={{ fontSize: 14, color: 'var(--landing-glass-70)', lineHeight: 1.6, marginBottom: 20 }}>
-              Agradecemos seu contato. Nossa equipe técnica de consultoria agrícola e bovinocultura está analisando suas informações e entrará em contato por telefone ou e-mail muito em breve.
+            <p
+              style={{
+                fontSize: 14,
+                color: 'var(--landing-glass-70)',
+                lineHeight: 1.6,
+                marginBottom: 20,
+              }}
+            >
+              Agradecemos seu contato. Nossa equipe técnica de consultoria agrícola e bovinocultura
+              está analisando suas informações e entrará em contato por telefone ou e-mail muito em
+              breve.
             </p>
             <button
               onClick={() => setSuccess(false)}
@@ -149,7 +166,9 @@ export const LeadFormSection: React.FC = () => {
           >
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}>
+                <label
+                  style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+                >
                   Nome Completo <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
@@ -174,7 +193,9 @@ export const LeadFormSection: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}>
+                <label
+                  style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+                >
                   E-mail <span style={{ color: '#ef4444' }}>*</span>
                 </label>
                 <input
@@ -201,7 +222,9 @@ export const LeadFormSection: React.FC = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}>
+                <label
+                  style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+                >
                   Celular / WhatsApp
                 </label>
                 <input
@@ -225,7 +248,9 @@ export const LeadFormSection: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}>
+                <label
+                  style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+                >
                   Nome da Fazenda ou Empresa
                 </label>
                 <input
@@ -250,7 +275,9 @@ export const LeadFormSection: React.FC = () => {
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <label style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}>
+              <label
+                style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+              >
                 Como podemos ajudar? (Mensagem)
               </label>
               <textarea

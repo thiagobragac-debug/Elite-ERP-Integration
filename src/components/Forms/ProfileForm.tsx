@@ -41,16 +41,60 @@ const MODULES = [
   },
   { id: 'logistica', label: 'Estoque & Armazéns', actions: ['read', 'write', 'delete'] },
   { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
+  { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
   { id: 'admin', label: 'Administração do Sistema', actions: ['read', 'write', 'delete'] },
 ];
 
 const TEMPLATES = [
   { value: 'none', label: 'Começar do Zero' },
   { value: 'admin', label: 'Administrador Total' },
-  { value: 'cfo', label: 'Diretor Financeiro (CFO)' },
+  { value: 'proprietario', label: 'Proprietário / Diretor' },
   { value: 'gerente_fazenda', label: 'Gerente da Fazenda' },
+  { value: 'capataz', label: 'Capataz / Vaqueiro (campo)' },
+  { value: 'veterinario', label: 'Veterinário / Responsável Técnico' },
+  { value: 'comprador', label: 'Comprador (suprimentos)' },
+  { value: 'financeiro', label: 'Financeiro (contas e baixas)' },
+  { value: 'contador', label: 'Contador (somente leitura fiscal)' },
+  { value: 'auditor', label: 'Auditor / Certificadora (somente leitura)' },
+  { value: 'cfo', label: 'Diretor Financeiro (CFO)' },
   { value: 'operador', label: 'Operador / Lançador' },
 ];
+
+// Perfis prontos da rotina de fazenda: nome e descrição sugeridos quando o campo está vazio.
+const TEMPLATE_INFO: Record<string, { nome: string; descricao: string }> = {
+  proprietario: {
+    nome: 'Proprietário',
+    descricao: 'Vê e decide tudo, inclusive aprovações; não exclui dados do sistema.',
+  },
+  gerente_fazenda: {
+    nome: 'Gerente da Fazenda',
+    descricao: 'Opera todos os módulos da fazenda; financeiro só lança, sem aprovar nem excluir.',
+  },
+  capataz: {
+    nome: 'Capataz / Vaqueiro',
+    descricao: 'Lança pesagem, manejo e consumo de insumos; não vê financeiro.',
+  },
+  veterinario: {
+    nome: 'Veterinário',
+    descricao: 'Lança sanidade, reprodução e manejo; consulta o estoque de medicamentos.',
+  },
+  comprador: {
+    nome: 'Comprador',
+    descricao: 'Cotações, pedidos e notas de entrada; consulta estoque.',
+  },
+  financeiro: {
+    nome: 'Financeiro',
+    descricao: 'Lança e baixa contas a pagar e a receber; consulta compras e vendas.',
+  },
+  contador: {
+    nome: 'Contador',
+    descricao: 'Somente leitura de financeiro, compras, vendas e estoque (LCDPR e conciliação).',
+  },
+  auditor: {
+    nome: 'Auditor / Certificadora',
+    descricao: 'Somente leitura de todos os módulos, inclusive o histórico de auditoria.',
+  },
+};
 
 export const ProfileForm: React.FC<ProfileFormProps> = ({
   isOpen,
@@ -83,7 +127,20 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     // Migração reversa básica para o novo formato caso seja legado string[]
     let perms: Record<string, string[]> = {};
     if (typeof initialData.permissoes === 'object' && !Array.isArray(initialData.permissoes)) {
-      perms = initialData.permissoes || {};
+      perms = { ...(initialData.permissoes || {}) };
+      // Perfis gravados antes da correção usam a chave 'pecuaria' (a matriz usa 'bovinocultura').
+      if (perms.pecuaria && !perms.bovinocultura) {
+        perms.bovinocultura = perms.pecuaria;
+      }
+      delete perms.pecuaria;
+    } else if (Array.isArray(initialData.permissoes)) {
+      // Formato legado (array): 'all' vira acesso total; o resto é mapeado módulo a módulo.
+      const legado = initialData.permissoes.map((p: unknown) => String(p).toLowerCase());
+      MODULES.forEach((m) => {
+        if (legado.includes('all') || legado.includes(m.id)) {
+          perms[m.id] = [...m.actions];
+        }
+      });
     }
 
     setFormData({
@@ -109,7 +166,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.financeiro = ['read', 'write', 'approve', 'delete'];
       newPerms.compras = ['read', 'approve'];
       newPerms.comercial = ['read', 'approve'];
-      newPerms.pecuaria = ['read'];
+      newPerms.bovinocultura = ['read'];
       newPerms.logistica = ['read'];
       newPerms.frota = ['read'];
     } else if (templateId === 'gerente_fazenda') {
@@ -120,9 +177,43 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       });
       newPerms.financeiro = ['read', 'write'];
     } else if (templateId === 'operador') {
-      newPerms.pecuaria = ['read', 'write'];
+      newPerms.bovinocultura = ['read', 'write'];
       newPerms.logistica = ['read', 'write'];
       newPerms.frota = ['read', 'write'];
+    } else if (templateId === 'proprietario') {
+      MODULES.forEach((m) => {
+        newPerms[m.id] = m.id === 'admin' ? ['read', 'write'] : [...m.actions];
+      });
+    } else if (templateId === 'capataz') {
+      newPerms.bovinocultura = ['read', 'write'];
+      newPerms.logistica = ['read', 'write'];
+      newPerms.frota = ['read', 'write'];
+    } else if (templateId === 'veterinario') {
+      newPerms.bovinocultura = ['read', 'write'];
+      newPerms.logistica = ['read'];
+    } else if (templateId === 'comprador') {
+      newPerms.compras = ['read', 'write'];
+      newPerms.logistica = ['read'];
+    } else if (templateId === 'financeiro') {
+      newPerms.financeiro = ['read', 'write'];
+      newPerms.compras = ['read'];
+      newPerms.comercial = ['read'];
+    } else if (templateId === 'contador') {
+      ['financeiro', 'compras', 'comercial', 'logistica'].forEach(
+        (id) => (newPerms[id] = ['read'])
+      );
+    } else if (templateId === 'auditor') {
+      MODULES.forEach((m) => (newPerms[m.id] = ['read']));
+    }
+
+    // Sugere nome e descrição quando ainda estão em branco (não sobrescreve o que o usuário digitou).
+    const info = TEMPLATE_INFO[templateId];
+    if (info) {
+      setFormData((prev) => ({
+        ...prev,
+        nome: prev.nome || info.nome,
+        descricao: prev.descricao || info.descricao,
+      }));
     }
 
     setFormData((prev) => ({

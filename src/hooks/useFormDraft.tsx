@@ -167,15 +167,13 @@ export function useFormDraft<T>({
       setFormData(data);
       setHasDraft(true);
 
-      const minutesAgo = Math.round(
-        (Date.now() - new Date(savedAt).getTime()) / 60_000
-      );
+      const minutesAgo = Math.round((Date.now() - new Date(savedAt).getTime()) / 60_000);
       const label =
         minutesAgo < 1
           ? 'agora mesmo'
           : minutesAgo === 1
-          ? 'há 1 minuto'
-          : `há ${minutesAgo} minutos`;
+            ? 'há 1 minuto'
+            : `há ${minutesAgo} minutos`;
 
       toast(
         (t) => (

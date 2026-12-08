@@ -77,8 +77,8 @@ export const Dashboard: React.FC = () => {
           <Breadcrumb paths={[{ label: 'Tauze Bovinocultura' }, { label: 'Panorama Tauze' }]} />
           <h1 className="page-title">Panorama Tauze</h1>
           <p className="page-subtitle">
-            Visão consolidada da operação agrobovinocultura na unidade {(activeFarm as { name?: string })?.name || 'Global'} em
-            tempo real.
+            Visão consolidada da operação agrobovinocultura na unidade{' '}
+            {(activeFarm as { name?: string })?.name || 'Global'} em tempo real.
           </p>
         </div>
         <div className="page-actions">

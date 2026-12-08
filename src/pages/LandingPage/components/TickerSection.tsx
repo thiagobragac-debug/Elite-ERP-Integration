@@ -48,10 +48,10 @@ export const TickerSection: React.FC<TickerSectionProps> = ({ tickerData }) => {
                 }}
               >
                 <span>{label}</span>
-                <span style={{ color: 'rgb(var(--landing-text-main))', fontWeight: 800 }}>{val}</span>
-                <span style={{ color: up ? 'rgb(var(--landing-brand))' : '#ef4444' }}>
-                  {chg}
+                <span style={{ color: 'rgb(var(--landing-text-main))', fontWeight: 800 }}>
+                  {val}
                 </span>
+                <span style={{ color: up ? 'rgb(var(--landing-brand))' : '#ef4444' }}>{chg}</span>
                 <span style={{ color: 'var(--landing-glass-15)', margin: '0 8px' }}>|</span>
               </span>
             ))}

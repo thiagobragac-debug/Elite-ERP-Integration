@@ -38,7 +38,11 @@ export const AnimalListModal: React.FC<AnimalListModalProps> = ({
         .is('deleted_at', null);
       // Em um lote, só os animais que ainda estão nele (não abatidos/mortos/vendidos).
       if (filterField === 'lote_id') {
-        query = query.not('status', 'in', '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO")');
+        query = query.not(
+          'status',
+          'in',
+          '("ABATIDO","MORTO","VENDIDO","DESCARTADO","EXTRAVIADO")'
+        );
       }
       const { data } = await query;
 

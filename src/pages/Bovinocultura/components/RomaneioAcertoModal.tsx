@@ -63,7 +63,8 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
 }) => {
   const jaAcertado = !!romaneio.acerto_data;
   const [base, setBase] = useState<BaseAcerto>(
-    (romaneio.acerto_base as BaseAcerto) || (romaneio.tipo_destino === 'ABATE' ? 'CARCACA' : 'PESO_VIVO')
+    (romaneio.acerto_base as BaseAcerto) ||
+      (romaneio.tipo_destino === 'ABATE' ? 'CARCACA' : 'PESO_VIVO')
   );
   const [data, setData] = useState<string>(romaneio.acerto_data || hojeISO());
   const [vencimento, setVencimento] = useState<string>(romaneio.acerto_vencimento || '');
@@ -73,7 +74,8 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   );
   const [preco, setPreco] = useState(
     paraCampo(
-      romaneio.preco_acerto ?? (romaneio.tipo_destino === 'ABATE' ? romaneio.preco_por_arroba : null)
+      romaneio.preco_acerto ??
+        (romaneio.tipo_destino === 'ABATE' ? romaneio.preco_por_arroba : null)
     )
   );
   const [valorBruto, setValorBruto] = useState(
@@ -278,8 +280,8 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
           {TIPO_DESTINO_LABEL[romaneio.tipo_destino] || romaneio.tipo_destino} ·{' '}
           {isLoading ? 'carregando animais…' : `${animais} cab. vivas`}
           {pesoEmbarqueKg > 0 ? ` · ${num(pesoEmbarqueKg, 0)} kg embarcados` : ''}
-          {estimado > 0 ? ` · estimado ${brl(estimado)}` : ''}. O acerto atualiza a conta a receber e
-          o valor de venda de cada animal.
+          {estimado > 0 ? ` · estimado ${brl(estimado)}` : ''}. O acerto atualiza a conta a receber
+          e o valor de venda de cada animal.
         </p>
 
         <div style={campo}>
@@ -444,7 +446,9 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
               onChange={(e) => setFunrural(e.target.value)}
               placeholder="0,00"
             />
-            <span style={ajuda}>Só quando o comprador desconta na nota. Confira com o contador.</span>
+            <span style={ajuda}>
+              Só quando o comprador desconta na nota. Confira com o contador.
+            </span>
           </div>
         </div>
 
@@ -521,7 +525,9 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
             }}
           >
             <strong>Líquido a receber</strong>
-            <strong style={{ color: 'hsl(142 71% 40%)' }}>{brl(Math.max(resultado.liquido, 0))}</strong>
+            <strong style={{ color: 'hsl(142 71% 40%)' }}>
+              {brl(Math.max(resultado.liquido, 0))}
+            </strong>
           </div>
           {estimado > 0 && resultado.liquido > 0 && (
             <span style={ajuda}>

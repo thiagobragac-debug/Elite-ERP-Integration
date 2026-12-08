@@ -26,9 +26,15 @@ export const useSecurityEnforcer = () => {
           .select('*')
           .eq('tenant_id', activeTenantId)
           .maybeSingle();
-        
+
         // 406 = tabela não existe ainda no banco — ignora silenciosamente
-        if (error && (error.code === 'PGRST116' || error.message?.includes('406') || error.message?.includes('relation') || error.message?.includes('does not exist'))) {
+        if (
+          error &&
+          (error.code === 'PGRST116' ||
+            error.message?.includes('406') ||
+            error.message?.includes('relation') ||
+            error.message?.includes('does not exist'))
+        ) {
           return;
         }
         if (isMounted && data) {
@@ -77,10 +83,13 @@ export const useSecurityEnforcer = () => {
     const resetTimer = () => {
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
       if (settings?.inactivity_30m) {
-        inactivityTimer.current = setTimeout(async () => {
-          toast.error('Sessão expirada por inatividade (30 min).');
-          await logout();
-        }, 30 * 60 * 1000);
+        inactivityTimer.current = setTimeout(
+          async () => {
+            toast.error('Sessão expirada por inatividade (30 min).');
+            await logout();
+          },
+          30 * 60 * 1000
+        );
       }
     };
 
@@ -88,13 +97,13 @@ export const useSecurityEnforcer = () => {
     const events = ['mousedown', 'keydown', 'scroll', 'touchstart'];
     const handleActivity = () => resetTimer();
 
-    events.forEach(event => document.addEventListener(event, handleActivity));
+    events.forEach((event) => document.addEventListener(event, handleActivity));
     resetTimer(); // Inicia o timer
 
     return () => {
       isMounted = false;
       if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
-      events.forEach(event => document.removeEventListener(event, handleActivity));
+      events.forEach((event) => document.removeEventListener(event, handleActivity));
     };
   }, [user, activeTenantId, location.pathname, logout]);
 };

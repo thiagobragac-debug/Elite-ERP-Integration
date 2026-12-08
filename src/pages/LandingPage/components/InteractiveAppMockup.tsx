@@ -67,7 +67,9 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 gap: 8,
               }}
             >
-              <span style={{ color: weighing ? '#f59e0b' : 'rgb(var(--landing-brand))' }}>{weight.toFixed(1)}</span>
+              <span style={{ color: weighing ? '#f59e0b' : 'rgb(var(--landing-brand))' }}>
+                {weight.toFixed(1)}
+              </span>
               <span style={{ fontSize: 16, color: 'var(--landing-glass-40)', fontWeight: 600 }}>
                 kg
               </span>
@@ -104,7 +106,11 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                 >
                   {l}
                 </div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: 'rgb(var(--landing-text-main))' }}>{v}</div>
+                <div
+                  style={{ fontSize: 15, fontWeight: 800, color: 'rgb(var(--landing-text-main))' }}
+                >
+                  {v}
+                </div>
               </div>
             ))}
           </div>
@@ -212,7 +218,10 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                   style={{
                     fontSize: 14,
                     fontWeight: 800,
-                    color: l === 'Status' ? 'rgb(var(--landing-brand))' : 'rgb(var(--landing-text-main))',
+                    color:
+                      l === 'Status'
+                        ? 'rgb(var(--landing-brand))'
+                        : 'rgb(var(--landing-text-main))',
                   }}
                 >
                   {v}
@@ -282,11 +291,18 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                   borderRadius: '50%',
                   flexShrink: 0,
                   background: r.status === 'paired' ? 'rgb(var(--landing-brand))' : '#f59e0b',
-                  boxShadow: r.status === 'paired' ? '0 0 8px rgb(var(--landing-brand))80' : '0 0 8px #f59e0b80',
+                  boxShadow:
+                    r.status === 'paired'
+                      ? '0 0 8px rgb(var(--landing-brand))80'
+                      : '0 0 8px #f59e0b80',
                 }}
               />
               <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'rgb(var(--landing-text-main))' }}>{r.desc}</div>
+                <div
+                  style={{ fontSize: 12, fontWeight: 700, color: 'rgb(var(--landing-text-main))' }}
+                >
+                  {r.desc}
+                </div>
                 <div style={{ fontSize: 10, color: 'var(--landing-glass-35)', marginTop: 2 }}>
                   {r.date}
                 </div>
@@ -328,7 +344,9 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--landing-glass-60)' }}>
               Taxa de Conciliação Automática
             </span>
-            <span style={{ fontSize: 14, fontWeight: 900, color: 'rgb(var(--landing-brand))' }}>94,7%</span>
+            <span style={{ fontSize: 14, fontWeight: 900, color: 'rgb(var(--landing-brand))' }}>
+              94,7%
+            </span>
           </div>
         </div>
       ),
@@ -372,7 +390,10 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                       purchaseStep >= i ? '2px solid #8b5cf6' : '2px solid var(--landing-glass-08)',
                     fontSize: 13,
                     fontWeight: 900,
-                    color: purchaseStep >= i ? 'rgb(var(--landing-text-main))' : 'var(--landing-glass-20)',
+                    color:
+                      purchaseStep >= i
+                        ? 'rgb(var(--landing-text-main))'
+                        : 'var(--landing-glass-20)',
                     transition: 'all 0.4s',
                   }}
                 >
@@ -382,7 +403,10 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                   style={{
                     fontSize: 10,
                     fontWeight: 700,
-                    color: purchaseStep >= i ? 'rgb(var(--landing-text-main))' : 'var(--landing-glass-20)',
+                    color:
+                      purchaseStep >= i
+                        ? 'rgb(var(--landing-text-main))'
+                        : 'var(--landing-glass-20)',
                     textAlign: 'center',
                   }}
                 >
@@ -431,7 +455,13 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                       borderBottom: i === 0 ? '1px solid var(--landing-glass-06)' : 'none',
                     }}
                   >
-                    <div style={{ fontSize: 12, color: 'rgb(var(--landing-text-main))', fontWeight: 700 }}>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: 'rgb(var(--landing-text-main))',
+                        fontWeight: 700,
+                      }}
+                    >
                       {n as string}{' '}
                       {best ? (
                         <span
@@ -463,7 +493,14 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
               </div>
             )}
             {purchaseStep === 2 && (
-              <div style={{ fontSize: 13, fontWeight: 800, color: 'rgb(var(--landing-brand))', marginTop: 8 }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 800,
+                  color: 'rgb(var(--landing-brand))',
+                  marginTop: 8,
+                }}
+              >
                 ✓ Ordem de Compra Gerada — NF-e importada
               </div>
             )}
@@ -476,7 +513,8 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
               borderRadius: 12,
               border: 'none',
               cursor: 'pointer',
-              background: purchaseStep === 2 ? 'rgba(var(--landing-brand),0.15)' : 'rgba(139,92,246,0.15)',
+              background:
+                purchaseStep === 2 ? 'rgba(var(--landing-brand),0.15)' : 'rgba(139,92,246,0.15)',
               color: purchaseStep === 2 ? 'rgb(var(--landing-brand))' : '#8b5cf6',
               fontWeight: 800,
               fontSize: 12,
@@ -499,7 +537,8 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
       id="demo"
       style={{
         padding: '100px 40px',
-        background: 'linear-gradient(180deg, transparent, rgba(var(--landing-brand),0.04), transparent)',
+        background:
+          'linear-gradient(180deg, transparent, rgba(var(--landing-brand),0.04), transparent)',
       }}
     >
       <div style={{ maxWidth: 1280, margin: '0 auto' }}>
@@ -691,7 +730,12 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
                       }}
                     >
                       <span
-                        style={{ color: 'rgb(var(--landing-brand))', fontWeight: 900, marginTop: 1, flexShrink: 0 }}
+                        style={{
+                          color: 'rgb(var(--landing-brand))',
+                          fontWeight: 900,
+                          marginTop: 1,
+                          flexShrink: 0,
+                        }}
                       >
                         ✓
                       </span>

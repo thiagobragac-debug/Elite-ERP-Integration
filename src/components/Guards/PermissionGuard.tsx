@@ -59,46 +59,46 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
   // We can treat it as module, action='read'
   // Or handle specific legacy permissions mapping like 'bovinocultura_animais' -> module='bovinocultura', action='read'
   const moduleName = permission.split('_')[0]; // ex: 'bovinocultura_animais' -> 'bovinocultura'
-  
+
   // Converte nome de permissão legado para o formato da Sidebar/SaasModules para validação no plano
   const planModuleMapping: Record<string, string> = {
-    'admin': 'Administração',
-    'compras': 'Compra & Cotação',
-    'estoque': 'Estoque',
-    'logistica': 'Estoque',
-    'financeiro': 'Financeiro & Banco',
-    'frota': 'Máquina & Frota',
-    'mercado': 'Mercado',
-    'bovinocultura': 'Bovinocultura',
-    'comercial': 'Venda & CRM',
-    'vendas': 'Venda & CRM'
+    admin: 'Administração',
+    compras: 'Compra & Cotação',
+    estoque: 'Estoque',
+    logistica: 'Estoque',
+    financeiro: 'Financeiro & Banco',
+    frota: 'Máquina & Frota',
+    mercado: 'Mercado',
+    bovinocultura: 'Bovinocultura',
+    comercial: 'Venda & CRM',
+    vendas: 'Venda & CRM',
   };
 
   const planSubmoduleMapping: Record<string, string> = {
-    'bovinocultura_dashboard': 'Bovinocultura:Intelligence Hub',
-    'bovinocultura_animais': 'Bovinocultura:Animais',
-    'bovinocultura_saude': 'Bovinocultura:Sanidade',
-    'frota_abastecimento': 'Máquina & Frota:Abastecimentos',
-    'frota_manutencao': 'Máquina & Frota:Manutenções',
-    'comercial_clientes': 'Venda & CRM:Clientes',
-    'comercial_pedidos': 'Venda & CRM:Pedidos de Venda',
-    'logistica_armazens': 'Estoque:Depósitos',
-    'compras_fornecedores': 'Compra & Cotação:Fornecedores',
-    'compras_pedidos': 'Compra & Cotação:Pedidos de Compra',
-    'financeiro_dashboard': 'Financeiro & Banco:Intelligence Hub',
-    'financeiro_bancos': 'Financeiro & Banco:Contas Bancárias',
-    'financeiro_operacoes': 'Financeiro & Banco:Contas a Pagar',
+    bovinocultura_dashboard: 'Bovinocultura:Intelligence Hub',
+    bovinocultura_animais: 'Bovinocultura:Animais',
+    bovinocultura_saude: 'Bovinocultura:Sanidade',
+    frota_abastecimento: 'Máquina & Frota:Abastecimentos',
+    frota_manutencao: 'Máquina & Frota:Manutenções',
+    comercial_clientes: 'Venda & CRM:Clientes',
+    comercial_pedidos: 'Venda & CRM:Pedidos de Venda',
+    logistica_armazens: 'Estoque:Depósitos',
+    compras_fornecedores: 'Compra & Cotação:Fornecedores',
+    compras_pedidos: 'Compra & Cotação:Pedidos de Compra',
+    financeiro_dashboard: 'Financeiro & Banco:Intelligence Hub',
+    financeiro_bancos: 'Financeiro & Banco:Contas Bancárias',
+    financeiro_operacoes: 'Financeiro & Banco:Contas a Pagar',
   };
 
   const mappedMainModule = planModuleMapping[moduleName] || moduleName;
   const mappedSubModule = planSubmoduleMapping[permission];
 
   const hasRolePermission = can(moduleName, 'read');
-  
+
   // Checks if the Tenant's Plan has access to this module
   let hasPlanPermission = true;
   const planModules = tenant?.plan_details?.modules;
-  
+
   if (tenant && tenant.plano !== 'BETA_FREE' && Array.isArray(planModules)) {
     if (mappedSubModule) {
       hasPlanPermission = planModules.includes(mappedSubModule);

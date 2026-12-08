@@ -1,11 +1,6 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
-import {
-  todayBR,
-  withTimeout,
-  buildSparkline,
-} from '../../utils/report-utils';
-
+import { todayBR, withTimeout, buildSparkline } from '../../utils/report-utils';
 
 /**
  * Panorama Geral: Visão Consolidada do Ecossistema

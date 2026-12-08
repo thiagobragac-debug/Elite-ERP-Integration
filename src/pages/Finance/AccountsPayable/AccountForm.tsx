@@ -5,14 +5,15 @@
 
 import React from 'react';
 import { TransactionForm } from '../../../components/Forms/TransactionForm';
-import type { Account, AccountFormData } from './types';
+import type { Account } from './types';
+import type { TituloFormData } from '../titulos';
 
 interface AccountFormProps {
   isOpen: boolean;
   onClose: () => void;
   actionId: number;
   selectedBill: Account | null;
-  onSubmit: (formData: AccountFormData) => Promise<void>;
+  onSubmit: (formData: TituloFormData) => Promise<void>;
 }
 
 export const AccountForm: React.FC<AccountFormProps> = ({

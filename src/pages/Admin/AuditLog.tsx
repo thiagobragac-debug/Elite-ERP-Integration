@@ -10,6 +10,7 @@
  */
 
 import React, { useState } from 'react';
+import { camposEdicaoMaquina } from '@/utils/manutencaoFrota';
 import {
   RefreshCw,
   Search,
@@ -53,6 +54,7 @@ import {
   useAuditLogs,
   MODULE_LABELS,
   ACTION_CONFIG,
+  getActionConfig,
   ENTITY_ROUTES,
   FIELD_TRANSLATIONS,
   type LogEntry,
@@ -153,7 +155,7 @@ export const AuditLog: React.FC = () => {
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = (logs || []).map((item) => ({
       Módulo: MODULE_LABELS[item.table_name] || item.table_name,
-      Ação: ACTION_CONFIG[item.action]?.label || item.action,
+      Ação: getActionConfig(item.action).label,
       Usuário: item.user_name,
       Descrição: item.description,
       Subrótulo: item.sublabel || '-',
@@ -334,27 +336,7 @@ export const AuditLog: React.FC = () => {
     mutationFn: async (formData: any) => {
       const { error } = await supabase
         .from('maquinas')
-        .update({
-          nome: formData.nome,
-          marca: formData.marca,
-          modelo: formData.modelo,
-          categoria: formData.categoria,
-          horimetro_atual: parseFloat(formData.horimetro_inicial) || 0,
-          quilometragem_atual: parseFloat(formData.quilometragem_inicial) || 0,
-          placa: formData.placa,
-          ano: parseInt(formData.ano) || null,
-          status: formData.status,
-          chassi: formData.chassi,
-          combustivel: formData.combustivel,
-          capacidade_tanque: parseFloat(formData.capacidade_tanque) || null,
-          valor_compra: parseFloat(formData.valor_compra) || null,
-          potencia: parseFloat(formData.potencia) || null,
-          peso_operacional: parseFloat(formData.peso_operacional) || null,
-          intervalo_revisao: parseFloat(formData.intervalo_revisao) || 250,
-          consumo_estimado: parseFloat(formData.consumo_estimado) || null,
-          data_proxima_revisao: formData.data_proxima_revisao || null,
-          observacoes: formData.observacoes,
-        })
+        .update(camposEdicaoMaquina(formData))
         .eq('id', formInitialData.id);
       if (error) {
         throw error;
@@ -624,7 +606,9 @@ export const AuditLog: React.FC = () => {
 
     (window as any).__lastAuditLog = selectedLog;
 
-    if (logData && Object.keys(logData).length > 0) {
+    // Abre sempre o registro ATUAL: o snapshot do log pode ser antigo e salvar por cima
+    // sobrescreveria a edição mais recente. O snapshot só serve quando não há id para buscar.
+    if (!entityId && logData && Object.keys(logData).length > 0) {
       openFormForTable(tableName, logData, entityId);
     } else if (entityId) {
       setIsFetchingRecord(true);
@@ -789,18 +773,11 @@ export const AuditLog: React.FC = () => {
         <AuditTimeline
           logs={logs}
           loading={loading}
+          // Auditoria é consulta: o clique sempre abre o Dossiê (antes/depois). Quem quiser editar o
+          // registro usa o botão "Abrir registro" do Dossiê, que leva à tela do módulo de origem.
           onLogClick={(log) => {
-            const tableName = log.table_name;
-            const entityId = log.entity_id;
-            const logData = log.new_data || log.old_data;
-
             (window as any).__lastAuditLog = log;
-
-            if (logData && Object.keys(logData).length > 0) {
-              openFormForTable(tableName, logData, entityId);
-            } else {
-              setSelectedLog(log);
-            }
+            setSelectedLog(log);
           }}
         />
 
@@ -1481,27 +1458,7 @@ export const AuditLog: React.FC = () => {
           try {
             const { error } = await supabase
               .from('maquinas')
-              .update({
-                nome: formData.nome,
-                marca: formData.marca,
-                modelo: formData.modelo,
-                categoria: formData.categoria,
-                horimetro_atual: parseFloat(formData.horimetro_inicial) || 0,
-                quilometragem_atual: parseFloat(formData.quilometragem_inicial) || 0,
-                placa: formData.placa,
-                ano: parseInt(formData.ano) || null,
-                status: formData.status,
-                chassi: formData.chassi,
-                combustivel: formData.combustivel,
-                capacidade_tanque: parseFloat(formData.capacidade_tanque) || null,
-                valor_compra: parseFloat(formData.valor_compra) || null,
-                potencia: parseFloat(formData.potencia) || null,
-                peso_operacional: parseFloat(formData.peso_operacional) || null,
-                intervalo_revisao: parseFloat(formData.intervalo_revisao) || 250,
-                consumo_estimado: parseFloat(formData.consumo_estimado) || null,
-                data_proxima_revisao: formData.data_proxima_revisao || null,
-                observacoes: formData.observacoes,
-              })
+              .update(camposEdicaoMaquina(formData))
               .eq('id', formInitialData.id);
             if (error) {
               throw error;

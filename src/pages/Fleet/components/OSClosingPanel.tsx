@@ -4,6 +4,13 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { Calendar, DollarSign, Wrench, Check, Gauge, User, Package } from 'lucide-react';
 import { getTodayStr } from '../../../utils/date';
 import {
+  ContaPagarCampos,
+  ResumoTitulo,
+  contaPagarInicial,
+  faltaNaContaPagar,
+  type DadosContaPagar,
+} from '../../../components/Forms/ContaPagarCampos';
+import {
   formatarMedidor,
   medidorAtual,
   rotuloTipoOS,
@@ -21,6 +28,8 @@ export interface OSClosingData {
   /** leitura final do horímetro/hodômetro; null quando não informada */
   horometroFinal: number | null;
   responsavel: string;
+  /** quando informado, a conclusão também gera a conta a pagar (peças/serviços de fora + mão de obra) */
+  contaPagar: DadosContaPagar | null;
 }
 
 interface OSClosingPanelProps {
@@ -67,12 +76,20 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
         : ''
   );
   const [responsavel, setResponsavel] = useState<string>(order?.responsavel || '');
+  // conta a pagar: o que é devido a terceiros (as peças do almoxarifado já foram pagas na compra)
+  const tituloExistente = order?.contas_pagar || null;
+  const [gerarTitulo, setGerarTitulo] = useState<boolean>(false);
+  const [contaPagar, setContaPagar] = useState<DadosContaPagar>(
+    contaPagarInicial(order?.fornecedor_id)
+  );
 
   if (!order) {
     return null;
   }
 
-  const total = pecasEstoque + (Number(pecasFora) || 0) + (Number(maoObra) || 0);
+  const valorDeFora = (Number(pecasFora) || 0) + (Number(maoObra) || 0);
+  const total = pecasEstoque + valorDeFora;
+  const tituloPago = String(tituloExistente?.status || '').toUpperCase() === 'PAGO';
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,6 +132,14 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
       toast.error('Informe o responsável pelo serviço.');
       return;
     }
+    const comTitulo = gerarTitulo && !tituloExistente && fora + mo > 0;
+    if (comTitulo) {
+      const falta = faltaNaContaPagar(contaPagar, 'a oficina ou o fornecedor');
+      if (falta) {
+        toast.error(falta);
+        return;
+      }
+    }
     onConfirm({
       orderId: order.id,
       custoPecasExternas: fora,
@@ -122,6 +147,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
       closingDate,
       horometroFinal: leitura,
       responsavel: responsavel.trim(),
+      contaPagar: comTitulo ? contaPagar : null,
     });
   };
 
@@ -191,6 +217,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
               min="0"
               className="tauze-input"
               value={pecasFora}
+              disabled={tituloPago}
               onChange={(e) => setPecasFora(e.target.value)}
             />
           </div>
@@ -205,6 +232,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
               min="0"
               className="tauze-input"
               value={maoObra}
+              disabled={tituloPago}
               onChange={(e) => setMaoObra(e.target.value)}
             />
           </div>
@@ -224,7 +252,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Gauge size={14} /> {unidade === 'km' ? 'Hodômetro final (km)' : 'Horímetro final (h)'}
+              <Gauge size={14} />{' '}
+              {unidade === 'km' ? 'Hodômetro final (km)' : 'Horímetro final (h)'}
             </label>
             <input
               type="number"
@@ -256,6 +285,74 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
               onChange={(e) => setResponsavel(e.target.value)}
             />
           </div>
+        </div>
+
+        {/* ── Conta a pagar ── */}
+        <div
+          style={{
+            marginTop: '20px',
+            padding: '14px 16px',
+            borderRadius: '12px',
+            border: '1px solid hsl(var(--border))',
+          }}
+        >
+          {tituloExistente ? (
+            <div style={{ fontSize: '13px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700 }}>
+                Conta a pagar desta OS <ResumoTitulo titulo={tituloExistente} />
+              </div>
+              <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                {tituloPago
+                  ? 'Já paga no Financeiro: os valores de fora e a mão de obra ficam travados. Para mudar, estorne o pagamento.'
+                  : `Em aberto no Financeiro. Ao concluir, o valor do título passa a ser ${brl(valorDeFora)}.`}
+              </span>
+            </div>
+          ) : valorDeFora > 0 ? (
+            <>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '10px',
+                  cursor: 'pointer',
+                  marginBottom: gerarTitulo ? '16px' : 0,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={gerarTitulo}
+                  onChange={(e) => setGerarTitulo(e.target.checked)}
+                  style={{
+                    width: '18px',
+                    height: '18px',
+                    marginTop: '2px',
+                    accentColor: 'hsl(var(--brand))',
+                  }}
+                />
+                <span style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span style={{ fontWeight: 700, fontSize: '14px' }}>
+                    Gerar conta a pagar de {brl(valorDeFora)}
+                  </span>
+                  <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                    Para oficina ou fornecedor de fora. Entra no Financeiro como &quot;Manutenção de
+                    Frota&quot;, no centro de custo desta máquina. Deixe desmarcado se já foi pago
+                    ou se a mão de obra é da própria fazenda.
+                  </span>
+                </span>
+              </label>
+              {gerarTitulo && (
+                <ContaPagarCampos
+                  valor={contaPagar}
+                  onChange={setContaPagar}
+                  rotuloFornecedor="Oficina / fornecedor"
+                />
+              )}
+            </>
+          ) : (
+            <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+              Sem valor de fora nem mão de obra: esta OS não gera conta a pagar.
+            </span>
+          )}
         </div>
       </section>
     </SidePanel>

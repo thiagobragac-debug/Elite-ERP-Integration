@@ -416,3 +416,64 @@
   color: #60a5fa;
   border-color: rgba(59, 130, 246, 0.2);
 }
+
+/* Celular: com mobileCards cada linha vira um cartão (rótulo à esquerda, valor à direita) */
+@media (max-width: 640px) {
+  .modern-table.mobile-cards,
+  .modern-table.mobile-cards tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .modern-table.mobile-cards thead {
+    display: none;
+  }
+
+  .modern-table.mobile-cards tbody tr {
+    display: block;
+    margin: 10px 12px;
+    padding: 6px 0;
+    border: 1px solid hsl(var(--border) / 0.5);
+    border-radius: 12px;
+    background: hsl(var(--bg-card, var(--bg-main)));
+  }
+
+  .modern-table.mobile-cards tbody tr:nth-child(even) {
+    background: hsl(var(--bg-card, var(--bg-main)));
+  }
+
+  .modern-table.mobile-cards td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    border-bottom: 1px dashed hsl(var(--border) / 0.3);
+    text-align: right;
+  }
+
+  .modern-table.mobile-cards td:last-child {
+    border-bottom: none;
+  }
+
+  .modern-table.mobile-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.6875rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: hsl(var(--text-muted, var(--brand)));
+    text-align: left;
+  }
+
+  .modern-table.mobile-cards td.actions-cell {
+    justify-content: flex-end;
+  }
+
+  .modern-table.mobile-cards .table-wrapper,
+  .table-wrapper:has(> .modern-table.mobile-cards) {
+    min-height: 0;
+    overflow-x: visible;
+  }
+}

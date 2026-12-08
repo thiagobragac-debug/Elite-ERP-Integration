@@ -90,9 +90,15 @@ export const PlanForm: React.FC<PlanFormProps> = ({
       features: Array.isArray(initialData.features)
         ? initialData.features.join('\n')
         : initialData.features || '',
-      isPublic: initialData.is_public !== undefined ? initialData.is_public : (initialData.settings?.isPublic ?? true),
+      isPublic:
+        initialData.is_public !== undefined
+          ? initialData.is_public
+          : (initialData.settings?.isPublic ?? true),
       isRecommended: initialData.settings?.isRecommended ?? false,
-      overagePolicy: initialData.settings?.overagePolicy === 'soft_limit' ? 'auto_addon' : (initialData.settings?.overagePolicy ?? 'auto_addon'),
+      overagePolicy:
+        initialData.settings?.overagePolicy === 'soft_limit'
+          ? 'auto_addon'
+          : (initialData.settings?.overagePolicy ?? 'auto_addon'),
       setupFee: initialData.settings?.setupFee ?? '',
     });
   }, [isOpen, initialData]);
@@ -101,7 +107,10 @@ export const PlanForm: React.FC<PlanFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const { isPublic, isRecommended, overagePolicy, setupFee, ...restData } = formData;
@@ -172,8 +181,22 @@ export const PlanForm: React.FC<PlanFormProps> = ({
             <h4 className="tauze-section-title">Regras de Venda & Excedente</h4>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
-            <div style={{ padding: '16px', borderRadius: '12px', border: '1px solid hsl(var(--border))', background: 'hsl(var(--bg-main))' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr',
+              gap: '16px',
+              marginBottom: '24px',
+            }}
+          >
+            <div
+              style={{
+                padding: '16px',
+                borderRadius: '12px',
+                border: '1px solid hsl(var(--border))',
+                background: 'hsl(var(--bg-main))',
+              }}
+            >
               <div
                 style={{
                   display: 'flex',
@@ -205,7 +228,14 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               </p>
             </div>
 
-            <div style={{ padding: '16px', borderRadius: '12px', border: '1px solid hsl(var(--border))', background: 'hsl(var(--bg-main))' }}>
+            <div
+              style={{
+                padding: '16px',
+                borderRadius: '12px',
+                border: '1px solid hsl(var(--border))',
+                background: 'hsl(var(--bg-main))',
+              }}
+            >
               <div
                 style={{
                   display: 'flex',
@@ -343,8 +373,6 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               />
             </div>
           </div>
-
-
         </section>
 
         {/* FINANCEIRO E GATEWAY */}
@@ -417,16 +445,18 @@ export const PlanForm: React.FC<PlanFormProps> = ({
             {SAAS_MODULES.map((module) => {
               // Verifica se o módulo pai está ativo
               const isParentActive = formData.modules.includes(module.id);
-              
+
               const handleParentToggle = () => {
                 let nextModules = [...formData.modules];
                 if (isParentActive) {
                   // Desmarca o pai e TODOS os filhos
-                  nextModules = nextModules.filter(m => m !== module.id && !module.submodules.some(sub => sub.id === m));
+                  nextModules = nextModules.filter(
+                    (m) => m !== module.id && !module.submodules.some((sub) => sub.id === m)
+                  );
                 } else {
                   // Marca o pai e TODOS os filhos
                   if (!nextModules.includes(module.id)) nextModules.push(module.id);
-                  module.submodules.forEach(sub => {
+                  module.submodules.forEach((sub) => {
                     if (!nextModules.includes(sub.id)) nextModules.push(sub.id);
                   });
                 }
@@ -434,7 +464,10 @@ export const PlanForm: React.FC<PlanFormProps> = ({
               };
 
               return (
-                <div key={module.id} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <div
+                  key={module.id}
+                  style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}
+                >
                   {/* MÓDULO PAI */}
                   <button
                     type="button"
@@ -447,7 +480,9 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                       borderRadius: '10px',
                       border: '1px solid',
                       borderColor: isParentActive ? 'hsl(var(--brand))' : 'hsl(var(--border))',
-                      background: isParentActive ? 'hsl(var(--brand) / 0.05)' : 'hsl(var(--bg-main))',
+                      background: isParentActive
+                        ? 'hsl(var(--brand) / 0.05)'
+                        : 'hsl(var(--bg-main))',
                       color: isParentActive ? 'hsl(var(--brand))' : 'hsl(var(--text-main))',
                       fontSize: '14px',
                       fontWeight: 800,
@@ -466,19 +501,21 @@ export const PlanForm: React.FC<PlanFormProps> = ({
 
                   {/* SUBMÓDULOS */}
                   {module.submodules.length > 0 && isParentActive && (
-                    <div style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
-                      gap: '8px',
-                      paddingLeft: '32px'
-                    }}>
+                    <div
+                      style={{
+                        display: 'grid',
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+                        gap: '8px',
+                        paddingLeft: '32px',
+                      }}
+                    >
                       {module.submodules.map((sub) => {
                         const isSubActive = formData.modules.includes(sub.id);
-                        
+
                         const handleSubToggle = () => {
                           let nextModules = [...formData.modules];
                           if (isSubActive) {
-                            nextModules = nextModules.filter(m => m !== sub.id);
+                            nextModules = nextModules.filter((m) => m !== sub.id);
                           } else {
                             nextModules.push(sub.id);
                           }
@@ -497,9 +534,13 @@ export const PlanForm: React.FC<PlanFormProps> = ({
                               padding: '8px 12px',
                               borderRadius: '8px',
                               border: '1px solid',
-                              borderColor: isSubActive ? 'hsl(var(--brand) / 0.3)' : 'hsl(var(--border))',
+                              borderColor: isSubActive
+                                ? 'hsl(var(--brand) / 0.3)'
+                                : 'hsl(var(--border))',
                               background: isSubActive ? 'hsl(var(--brand) / 0.02)' : 'transparent',
-                              color: isSubActive ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
+                              color: isSubActive
+                                ? 'hsl(var(--text-main))'
+                                : 'hsl(var(--text-muted))',
                               fontSize: '12px',
                               fontWeight: 600,
                               textAlign: 'left',

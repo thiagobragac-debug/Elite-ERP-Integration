@@ -2,7 +2,15 @@
  * Regras puras de manejo de pastagem (sem React, sem banco): capacidade por forrageira e estação,
  * calendário de rotação, escala de degradação, situação operacional, custo por ha e KML/polígono.
  */
-import { PASTURE_STATUS, capacidadeTotalUA, normalizePastureStatus } from '../constants/livestock';
+import {
+  CAPACIDADE_SECA_PCT_PADRAO,
+  MES_SECA_FIM_PADRAO,
+  MES_SECA_INICIO_PADRAO,
+  PASTURE_STATUS,
+  capacidadeTotalUA,
+  mesEmSeca,
+  normalizePastureStatus,
+} from '../constants/livestock';
 
 const MS_DIA = 86_400_000;
 
@@ -49,14 +57,32 @@ export const CAPACIDADE_UA_HA_FORRAGEIRA: Record<string, number> = {
 const GENEROS_GENERICOS = new Set(['brachiaria', 'braquiaria', 'panicum', 'cynodon']);
 
 /** Fração da capacidade das águas que o pasto sustenta na seca (abr–set no Brasil Central). */
-export const FATOR_CAPACIDADE_SECA = 0.6;
+export const FATOR_CAPACIDADE_SECA = CAPACIDADE_SECA_PCT_PADRAO / 100;
 
 export type EstacaoPasto = 'aguas' | 'seca';
 
-/** Águas: outubro a março. Seca: abril a setembro. */
-export function estacaoDoAno(hoje: Date = new Date()): EstacaoPasto {
+/** Período e fator de seca configurados em Configurações > Bovinocultura (padrão: abr–set, 60%). */
+export interface ParametrosSeca {
+  mesSecaInicio?: number;
+  mesSecaFim?: number;
+  capacidadeSecaPct?: number;
+}
+
+/** Seca no período configurado (padrão abril a setembro); fora dele, águas. */
+export function estacaoDoAno(hoje: Date = new Date(), seca: ParametrosSeca = {}): EstacaoPasto {
   const mes = hoje.getMonth() + 1;
-  return mes >= 10 || mes <= 3 ? 'aguas' : 'seca';
+  return mesEmSeca(
+    mes,
+    seca.mesSecaInicio ?? MES_SECA_INICIO_PADRAO,
+    seca.mesSecaFim ?? MES_SECA_FIM_PADRAO
+  )
+    ? 'seca'
+    : 'aguas';
+}
+
+/** Fator (0–1) aplicado à capacidade na seca, a partir do % configurado. */
+export function fatorSeca(seca: ParametrosSeca = {}): number {
+  return (seca.capacidadeSecaPct ?? CAPACIDADE_SECA_PCT_PADRAO) / 100;
 }
 
 function normalizaForrageira(tipo: unknown): string {
@@ -86,10 +112,20 @@ export function capacidadeSugeridaUaHa(tipoCapim: unknown): number | null {
 /** Capacidade total (UA) do pasto na estação informada: nas águas = total; na seca = total × fator. */
 export function capacidadeNaEstacaoUA(
   pasto: { area?: unknown; capacidade_ua?: unknown },
-  estacao: EstacaoPasto
+  estacao: EstacaoPasto,
+  seca: ParametrosSeca = {}
 ): number {
   const total = capacidadeTotalUA(pasto.area, pasto.capacidade_ua);
-  return estacao === 'seca' ? total * FATOR_CAPACIDADE_SECA : total;
+  return estacao === 'seca' ? total * fatorSeca(seca) : total;
+}
+
+/** Capacidade (UA) do pasto HOJE: já considera se o mês está na seca configurada. */
+export function capacidadeDoMomentoUA(
+  pasto: { area?: unknown; capacidade_ua?: unknown },
+  seca: ParametrosSeca = {},
+  hoje: Date = new Date()
+): number {
+  return capacidadeNaEstacaoUA(pasto, estacaoDoAno(hoje, seca), seca);
 }
 
 // ---------------------------------------------------------------------------

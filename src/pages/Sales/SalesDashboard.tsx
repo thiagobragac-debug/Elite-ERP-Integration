@@ -20,7 +20,10 @@ function buildSparkline(
   }
   const sorted = [...records]
     .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField] as string).getTime() - new Date(b[dateField] as string).getTime());
+    .sort(
+      (a, b) =>
+        new Date(a[dateField] as string).getTime() - new Date(b[dateField] as string).getTime()
+    );
   if (sorted.length === 0) {
     return [];
   }
@@ -155,6 +158,40 @@ export const SalesDashboard: React.FC = () => {
     });
   }, [dashboardData]);
 
+  // Último acerto de boi por @ e cronograma dos próximos 30 dias: contexto para o Copilot.
+  const { data: contextoVendas } = useQuery({
+    queryKey: ['sales_dashboard_ctx', activeTenantId],
+    enabled: !!activeTenantId,
+    staleTime: 1000 * 60 * 10,
+    queryFn: async () => {
+      const hoje = new Date();
+      const limite = new Date(hoje.getTime() + 30 * 86400000);
+      const iso = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const [rom, cron] = await Promise.all([
+        supabase
+          .from('romaneios')
+          .select('codigo, preco_acerto, acerto_data')
+          .eq('tenant_id', activeTenantId)
+          .eq('acerto_base', 'CARCACA')
+          .gt('preco_acerto', 0)
+          .order('acerto_data', { ascending: false })
+          .limit(1),
+        supabase
+          .from('contratos_cronograma')
+          .select('valor')
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'PREVISTA')
+          .gte('data_prevista', iso(hoje))
+          .lte('data_prevista', iso(limite)),
+      ]);
+      return {
+        ultimoAcerto: rom.data?.[0] || null,
+        previsto30: (cron.data || []).reduce((a: number, p: any) => a + Number(p.valor || 0), 0),
+      };
+    },
+  });
+
   const marketInsight = useMemo(() => {
     const boiGordo = cepeaData?.find((c: CepeaQuote) => c.indicator === 'boi_gordo_cepea');
     return boiGordo ? { cepeaValue: Number(boiGordo.value), date: boiGordo.date } : null;
@@ -217,7 +254,9 @@ export const SalesDashboard: React.FC = () => {
       ];
     }
     const { clients } = dashboardData;
-    const allOrders = dashboardData.allOrders.filter((o: SalesOrder) => !['canceled', 'cancelled'].includes(String(o.status)));
+    const allOrders = dashboardData.allOrders.filter(
+      (o: SalesOrder) => !['canceled', 'cancelled'].includes(String(o.status))
+    );
     const now = new Date();
     const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(now.getDate() - 30);
@@ -365,12 +404,16 @@ export const SalesDashboard: React.FC = () => {
     if (!dashboardData) {
       return { opps: 0, orders: 0, revenue: 0 };
     }
-    const validos = dashboardData.allOrders.filter((o: SalesOrder) => !['canceled', 'cancelled'].includes(String(o.status)));
+    const validos = dashboardData.allOrders.filter(
+      (o: SalesOrder) => !['canceled', 'cancelled'].includes(String(o.status))
+    );
     const soma = (lista: SalesOrder[]) =>
       lista.reduce((acc: number, o: SalesOrder) => acc + Number(o.valor_total || 0), 0);
     return {
       opps: soma(validos), // pedidos registrados no ano (sem cancelados)
-      orders: soma(validos.filter((o: SalesOrder) => o.status === 'pending' || o.status === 'OPEN')),
+      orders: soma(
+        validos.filter((o: SalesOrder) => o.status === 'pending' || o.status === 'OPEN')
+      ),
       revenue: soma(validos.filter((o: SalesOrder) => o.status === 'delivered')),
     };
   }, [dashboardData]);
@@ -379,7 +422,12 @@ export const SalesDashboard: React.FC = () => {
     const clients = dashboardData?.clients ?? [];
     const por = (st: string) =>
       clients.filter((c: Partner) => String(c.status || '').toUpperCase() === st).length;
-    return { ativos: por('ATIVO'), inativos: por('INATIVO'), bloqueados: por('BLOQUEADO'), total: clients.length };
+    return {
+      ativos: por('ATIVO'),
+      inativos: por('INATIVO'),
+      bloqueados: por('BLOQUEADO'),
+      total: clients.length,
+    };
   }, [dashboardData]);
 
   return (
@@ -542,6 +590,34 @@ export const SalesDashboard: React.FC = () => {
                 </div>
               </div>
             )}
+            {marketInsight && contextoVendas?.ultimoAcerto && (
+              <div className="insight-item info">
+                <TrendingUp size={16} />
+                <div className="insight-text">
+                  <strong>Seu último acerto:</strong> {contextoVendas.ultimoAcerto.codigo} a{' '}
+                  {formatarCotacao(Number(contextoVendas.ultimoAcerto.preco_acerto))}/@ de carcaça (
+                  {dataBR(contextoVendas.ultimoAcerto.acerto_data)}), contra o CEPEA de{' '}
+                  {formatarCotacao(marketInsight.cepeaValue)} (
+                  {Number(contextoVendas.ultimoAcerto.preco_acerto) >= marketInsight.cepeaValue
+                    ? 'acima'
+                    : 'abaixo'}{' '}
+                  da referência).
+                </div>
+              </div>
+            )}
+            {(contextoVendas?.previsto30 ?? 0) > 0 && (
+              <div className="insight-item info">
+                <Zap size={16} />
+                <div className="insight-text">
+                  <strong>Previsto nos contratos (30 dias):</strong>{' '}
+                  {(contextoVendas?.previsto30 ?? 0).toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  })}{' '}
+                  em parcelas programadas.
+                </div>
+              </div>
+            )}
 
             {triggeredAlerts.map((alert) => (
               <div
@@ -559,7 +635,6 @@ export const SalesDashboard: React.FC = () => {
                 </div>
               </div>
             ))}
-
           </div>
         </section>
 
@@ -617,7 +692,13 @@ export const SalesDashboard: React.FC = () => {
               ].map((l) => (
                 <div
                   key={l.rotulo}
-                  style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', fontSize: '13px', fontWeight: 700 }}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    padding: '8px 0',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                  }}
                 >
                   <span>{l.rotulo}</span>
                   <span>{l.valor}</span>

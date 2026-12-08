@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
@@ -15,6 +15,7 @@ export interface ConsumptionItem {
   unidade: string;
   custo_medio: number;
   custo_padrao?: number; // referência do cadastro do insumo
+  peso_unitario_kg?: number | null; // kg por unidade do estoque (saco, un...), quando informado
   deposito_id: string;
 
   // Specific for Health/Sanidade
@@ -86,6 +87,8 @@ interface ConsumptionCartProps {
   targetAnimals?: ConsumptionTarget | null;
   /** Permite o modo "dose por 100 kg PV" (só com targetAnimals). */
   allowWeightDose?: boolean;
+  /** Exemplo de categoria citado no aviso de "nenhum produto disponível" (ex.: Combustíveis). */
+  exemploCategoria?: string;
 }
 
 // Id temporário gerado fora do render para manter a pureza
@@ -104,6 +107,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   depositoPadraoId = '',
   targetAnimals = null,
   allowWeightDose = false,
+  exemploCategoria = 'Medicamentos ou Vacinas',
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
@@ -176,6 +180,70 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [depositoInicial, items, hideDeposit]);
 
+  // Sem depósito padrão no cabeçalho, a linha nascia no 1º depósito da lista mesmo que o
+  // produto não estivesse lá. Ao escolher o produto, troca para o depósito com MAIOR saldo
+  // dele (só se o usuário ainda não escolheu o depósito daquela linha).
+  const depositoManual = useRef<Set<string>>(new Set());
+  const produtoResolvido = useRef<Record<string, string>>({});
+  // Sempre os itens mais recentes: o preenchimento do custo muda `items` enquanto o saldo carrega.
+  const itensAtuais = useRef(items);
+  useEffect(() => {
+    itensAtuais.current = items;
+  }, [items]);
+  useEffect(() => {
+    const saida = mode === 'consumption' || (mode === 'movement' && !isEntry);
+    if (!saida || hideDeposit || depositoPadraoId || deposits.length < 2 || !activeTenantId) {
+      return;
+    }
+    const pendentes = items.filter(
+      (i) =>
+        i.produto_id &&
+        i.deposito_id === depositoInicial &&
+        !depositoManual.current.has(i.id) &&
+        produtoResolvido.current[i.id] !== i.produto_id
+    );
+    if (pendentes.length === 0) {
+      return;
+    }
+    pendentes.forEach((i) => {
+      produtoResolvido.current[i.id] = i.produto_id;
+    });
+    (async () => {
+      const ids = Array.from(new Set(pendentes.map((i) => i.produto_id)));
+      const melhor: Record<string, { dep: string; saldo: number }> = {};
+      for (const d of deposits) {
+        // eslint-disable-next-line no-await-in-loop
+        const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
+          p_tenant_id: activeTenantId,
+          p_deposito_id: d.id,
+          p_produto_ids: ids,
+        });
+        if (error || !Array.isArray(data)) {
+          continue;
+        }
+        data.forEach((r: any) => {
+          const s = Number(r.saldo) || 0;
+          if (s > 0 && (!melhor[r.produto_id] || s > melhor[r.produto_id].saldo)) {
+            melhor[r.produto_id] = { dep: d.id, saldo: s };
+          }
+        });
+      }
+      onChange(
+        itensAtuais.current.map((i) => {
+          const alvo = melhor[i.produto_id];
+          const era = pendentes.some((p) => p.id === i.id);
+          return era &&
+            alvo &&
+            i.deposito_id === depositoInicial &&
+            !depositoManual.current.has(i.id)
+            ? { ...i, deposito_id: alvo.dep }
+            : i;
+        })
+      );
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, deposits, mode, isEntry, hideDeposit, depositoPadraoId, activeTenantId]);
+
   // Trocar o depósito padrão no cabeçalho leva as linhas junto (cada linha ainda pode mudar).
   const [padraoAnterior, setPadraoAnterior] = useState(depositoPadraoId);
   if (padraoAnterior !== depositoPadraoId) {
@@ -204,7 +272,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .from('produtos')
         .select(
           `
-          id, nome, unidade, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
+          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
           categorias_sistema!produtos_categoria_id_fkey(nome)
         `
         )
@@ -233,7 +301,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           .select('id')
           .eq('tenant_id', activeTenantId)
           .eq('modulo', 'estoque')
-          .in('modulo_vinculado', allowedModules);
+          // Categoria sem módulo vinculado (criada pelo cadastro do insumo) vale como "geral":
+          // `.in()` sozinho descartava NULL e o produto sumia do carrinho de Sanidade/Nutrição/Frota.
+          .or(`modulo_vinculado.is.null,modulo_vinculado.in.(${allowedModules.join(',')})`);
 
         if (catData && catData.length > 0) {
           pQuery = pQuery.in(
@@ -319,6 +389,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       unidade: product.unidade || 'UN',
       custo_medio: custoRef,
       custo_padrao: product.custo_padrao || 0,
+      peso_unitario_kg: product.peso_unitario_kg ?? null,
       ...(showHealthFields && {
         carencia_abate_dias: product.carencia_abate_dias || 0,
         carencia_leite_dias: product.carencia_leite_dias || 0,
@@ -438,8 +509,8 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
           <span>
             Nenhum produto disponível para este módulo. Cadastre o produto em Estoque, ativo e com
-            uma categoria de estoque{filterModule ? ' ligada a este módulo' : ''} (ex.: Medicamentos
-            ou Vacinas); produto sem categoria não aparece aqui.
+            uma categoria de estoque{filterModule ? ' ligada a este módulo' : ''} (ex.:{' '}
+            {exemploCategoria}); produto sem categoria não aparece aqui.
           </span>
         </div>
       )}
@@ -500,7 +571,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   borderBottom: '1px solid hsl(var(--border))',
                   width: mode === 'formulation' ? '70px' : comAlvo ? '110px' : '80px',
                 }}
-                title={comAlvo ? 'Quantidade aplicada em CADA animal (o total é calculado abaixo)' : undefined}
+                title={
+                  comAlvo
+                    ? 'Quantidade aplicada em CADA animal (o total é calculado abaixo)'
+                    : undefined
+                }
               >
                 {comAlvo ? 'Dose por animal' : 'Qtd'}
               </th>
@@ -609,22 +684,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           <tbody>
             {items.map((item) => (
               <React.Fragment key={item.id}>
-              <tr>
-                <td
-                  style={{ padding: '8px 8px', borderBottom: '1px solid hsl(var(--border) / 0.5)' }}
-                >
-                  <SearchableSelect
-                    value={item.produto_id}
-                    onChange={(val: any) => handleSelectProduct(item.id, val)}
-                    options={products.map((p) => ({
-                      value: p.id,
-                      label: `${p.nome} (${p.unidade || 'UN'})`,
-                    }))}
-                    placeholder="Selecione o produto..."
-                    height="36px"
-                  />
-                </td>
-                {!hideDeposit && (mode === 'consumption' || mode === 'movement') && (
+                <tr>
                   <td
                     style={{
                       padding: '8px 8px',
@@ -632,116 +692,236 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     }}
                   >
                     <SearchableSelect
-                      value={item.deposito_id}
-                      onChange={(val: any) => handleUpdateItem(item.id, { deposito_id: val })}
-                      options={deposits.map((d) => ({ value: d.id, label: d.nome }))}
-                      placeholder="Selecione..."
+                      value={item.produto_id}
+                      onChange={(val: any) => handleSelectProduct(item.id, val)}
+                      options={products.map((p) => ({
+                        value: p.id,
+                        label: `${p.nome} (${p.unidade || 'UN'})`,
+                      }))}
+                      placeholder="Selecione o produto..."
                       height="36px"
                     />
                   </td>
-                )}
-                <td
-                  style={{ padding: '8px 8px', borderBottom: '1px solid hsl(var(--border) / 0.5)' }}
-                >
-                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input
-                      type="number"
-                      step="0.01"
-                      className="tauze-input"
+                  {!hideDeposit && (mode === 'consumption' || mode === 'movement') && (
+                    <td
                       style={{
-                        padding: comAlvo ? '0 54px 0 8px' : '0 8px',
-                        height: '36px',
-                        textAlign: 'left',
-                        width: '100%',
-                      }}
-                      value={item.quantidade || ''}
-                      onChange={(e) =>
-                        handleUpdateItem(item.id, { quantidade: parseFloat(e.target.value) || 0 })
-                      }
-                      placeholder="0"
-                    />
-                    <span
-                      style={{
-                        position: 'absolute',
-                        right: '8px',
-                        fontSize: '10px',
-                        color: 'hsl(var(--text-muted))',
-                        pointerEvents: 'none',
+                        padding: '8px 8px',
+                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
                       }}
                     >
-                      {comAlvo && item.dose_modo === 'PV100' ? `${item.unidade}/100kg` : item.unidade}
-                    </span>
-                  </div>
-                  {!isEntry && mode === 'movement' && item.produto_id && (
-                    <div
-                      style={{
-                        fontSize: '10px',
-                        color: 'hsl(var(--text-muted))',
-                        marginTop: '4px',
-                      }}
-                    >
-                      <SaldoDoItem
-                        produtoId={item.produto_id}
-                        depositoId={item.deposito_id}
-                        unidade={item.unidade}
-                        quantidade={Number(item.quantidade) || 0}
+                      <SearchableSelect
+                        value={item.deposito_id}
+                        onChange={(val: any) => {
+                          depositoManual.current.add(item.id);
+                          handleUpdateItem(item.id, { deposito_id: val });
+                        }}
+                        options={deposits.map((d) => ({ value: d.id, label: d.nome }))}
+                        placeholder="Selecione..."
+                        height="36px"
                       />
-                    </div>
+                    </td>
                   )}
-                </td>
-
-                {showHealthFields && (
-                  <>
-                    <td
-                      style={{
-                        padding: '8px 8px',
-                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                      }}
-                    >
-                      <select
-                        className="tauze-input"
-                        style={{ height: '36px', fontSize: '12px' }}
-                        value={item.via_aplicacao || ''}
-                        onChange={(e) =>
-                          handleUpdateItem(item.id, { via_aplicacao: e.target.value })
-                        }
-                      >
-                        <option value="IM">IM</option>
-                        <option value="SC">SC</option>
-                        <option value="IV">IV</option>
-                        <option value="ORAL">Oral</option>
-                        <option value="TOPICO">Tópico</option>
-                      </select>
-                    </td>
-                    <td
-                      style={{
-                        padding: '8px 8px',
-                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                      }}
-                    >
+                  <td
+                    style={{
+                      padding: '8px 8px',
+                      borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                    }}
+                  >
+                    <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
                       <input
-                        type="text"
+                        type="number"
+                        step="0.01"
                         className="tauze-input"
-                        style={{ height: '36px', fontSize: '12px' }}
-                        value={item.lote || ''}
-                        onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
-                        placeholder="Lote Fab."
+                        style={{
+                          padding: comAlvo ? '0 54px 0 8px' : '0 8px',
+                          height: '36px',
+                          textAlign: 'left',
+                          width: '100%',
+                        }}
+                        value={item.quantidade || ''}
+                        onChange={(e) =>
+                          handleUpdateItem(item.id, { quantidade: parseFloat(e.target.value) || 0 })
+                        }
+                        placeholder="0"
                       />
-                    </td>
-                  </>
-                )}
+                      <span
+                        style={{
+                          position: 'absolute',
+                          right: '8px',
+                          fontSize: '10px',
+                          color: 'hsl(var(--text-muted))',
+                          pointerEvents: 'none',
+                        }}
+                      >
+                        {comAlvo && item.dose_modo === 'PV100'
+                          ? `${item.unidade}/100kg`
+                          : item.unidade}
+                      </span>
+                    </div>
+                    {!isEntry && mode === 'movement' && item.produto_id && (
+                      <div
+                        style={{
+                          fontSize: '10px',
+                          color: 'hsl(var(--text-muted))',
+                          marginTop: '4px',
+                        }}
+                      >
+                        <SaldoDoItem
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
+                          unidade={item.unidade}
+                          quantidade={Number(item.quantidade) || 0}
+                        />
+                      </div>
+                    )}
+                  </td>
 
-                {mode === 'movement' && (
-                  <>
-                    {isEntry && (
+                  {showHealthFields && (
+                    <>
                       <td
                         style={{
                           padding: '8px 8px',
                           borderBottom: '1px solid hsl(var(--border) / 0.5)',
                         }}
                       >
+                        <select
+                          className="tauze-input"
+                          style={{ height: '36px', fontSize: '12px' }}
+                          value={item.via_aplicacao || ''}
+                          onChange={(e) =>
+                            handleUpdateItem(item.id, { via_aplicacao: e.target.value })
+                          }
+                        >
+                          <option value="IM">IM</option>
+                          <option value="SC">SC</option>
+                          <option value="IV">IV</option>
+                          <option value="ORAL">Oral</option>
+                          <option value="TOPICO">Tópico</option>
+                        </select>
+                      </td>
+                      <td
+                        style={{
+                          padding: '8px 8px',
+                          borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                        }}
+                      >
+                        <input
+                          type="text"
+                          className="tauze-input"
+                          style={{ height: '36px', fontSize: '12px' }}
+                          value={item.lote || ''}
+                          onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
+                          placeholder="Lote Fab."
+                        />
+                      </td>
+                    </>
+                  )}
+
+                  {mode === 'movement' && (
+                    <>
+                      {isEntry && (
+                        <td
+                          style={{
+                            padding: '8px 8px',
+                            borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                          }}
+                        >
+                          <div
+                            style={{ position: 'relative', display: 'flex', alignItems: 'center' }}
+                          >
+                            <span
+                              style={{
+                                position: 'absolute',
+                                left: '8px',
+                                fontSize: '10px',
+                                color: 'hsl(var(--text-muted))',
+                                pointerEvents: 'none',
+                              }}
+                            >
+                              R$
+                            </span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              className="tauze-input"
+                              style={{
+                                padding: '0 8px 0 24px',
+                                height: '36px',
+                                textAlign: 'left',
+                                width: '100%',
+                              }}
+                              value={item.valor_unitario || ''}
+                              onChange={(e) =>
+                                handleUpdateItem(item.id, {
+                                  valor_unitario: parseFloat(e.target.value) || 0,
+                                })
+                              }
+                              placeholder="0.00"
+                            />
+                          </div>
+                        </td>
+                      )}
+                      <td
+                        style={{
+                          padding: '8px 8px',
+                          borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                        }}
+                      >
+                        {isEntry ? (
+                          <CampoLoteEntrada
+                            produtoId={item.produto_id}
+                            depositoId={item.deposito_id}
+                            value={item.lote || ''}
+                            onChange={(lote) => handleUpdateItem(item.id, { lote })}
+                            listaId={`lotes-${item.id}`}
+                          />
+                        ) : (
+                          <SeletorLoteSaida
+                            produtoId={item.produto_id}
+                            depositoId={item.deposito_id}
+                            value={item.lote || ''}
+                            onChange={(lote, validade) =>
+                              handleUpdateItem(item.id, { lote, data_validade: validade })
+                            }
+                          />
+                        )}
+                      </td>
+                      <td
+                        style={{
+                          padding: '8px 8px',
+                          borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                        }}
+                      >
+                        <input
+                          type="date"
+                          className="tauze-input"
+                          style={{ height: '36px' }}
+                          disabled={!isEntry}
+                          title={!isEntry ? 'A validade vem do lote escolhido.' : undefined}
+                          value={item.data_validade || ''}
+                          onChange={(e) =>
+                            handleUpdateItem(item.id, { data_validade: e.target.value })
+                          }
+                        />
+                      </td>
+                    </>
+                  )}
+
+                  {mode !== 'movement' && (
+                    <td
+                      style={{
+                        padding: '8px 8px',
+                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <div
-                          style={{ position: 'relative', display: 'flex', alignItems: 'center' }}
+                          style={{
+                            position: 'relative',
+                            display: 'flex',
+                            alignItems: 'center',
+                            flex: 1,
+                          }}
                         >
                           <span
                             style={{
@@ -759,257 +939,173 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             step="0.01"
                             className="tauze-input"
                             style={{
-                              padding: '0 8px 0 24px',
+                              padding: '0 8px 0 26px',
                               height: '36px',
                               textAlign: 'left',
                               width: '100%',
+                              fontSize: '12px',
+                              fontWeight: 700,
                             }}
-                            value={item.valor_unitario || ''}
+                            value={item.custo_medio || ''}
                             onChange={(e) =>
                               handleUpdateItem(item.id, {
-                                valor_unitario: parseFloat(e.target.value) || 0,
+                                custo_medio: parseFloat(e.target.value) || 0,
                               })
                             }
                             placeholder="0.00"
                           />
                         </div>
-                      </td>
-                    )}
-                    <td
-                      style={{
-                        padding: '8px 8px',
-                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                      }}
-                    >
-                      {isEntry ? (
-                        <CampoLoteEntrada
-                          produtoId={item.produto_id}
-                          depositoId={item.deposito_id}
-                          value={item.lote || ''}
-                          onChange={(lote) => handleUpdateItem(item.id, { lote })}
-                          listaId={`lotes-${item.id}`}
-                        />
-                      ) : (
-                        <SeletorLoteSaida
-                          produtoId={item.produto_id}
-                          depositoId={item.deposito_id}
-                          value={item.lote || ''}
-                          onChange={(lote, validade) =>
-                            handleUpdateItem(item.id, { lote, data_validade: validade })
-                          }
-                        />
-                      )}
+                        {item.custo_padrao &&
+                          item.custo_padrao > 0 &&
+                          Math.abs((item.custo_medio || 0) - item.custo_padrao) > 0.01 && (
+                            <span
+                              title={`Custo padrão cadastrado: R$ ${item.custo_padrao.toFixed(2)}`}
+                              style={{ color: '#f59e0b', cursor: 'help', flexShrink: 0 }}
+                            >
+                              <AlertTriangle size={14} />
+                            </span>
+                          )}
+                      </div>
                     </td>
-                    <td
-                      style={{
-                        padding: '8px 8px',
-                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                      }}
-                    >
-                      <input
-                        type="date"
-                        className="tauze-input"
-                        style={{ height: '36px' }}
-                        disabled={!isEntry}
-                        title={!isEntry ? 'A validade vem do lote escolhido.' : undefined}
-                        value={item.data_validade || ''}
-                        onChange={(e) =>
-                          handleUpdateItem(item.id, { data_validade: e.target.value })
-                        }
-                      />
-                    </td>
-                  </>
-                )}
-
-                {mode !== 'movement' && (
+                  )}
                   <td
                     style={{
                       padding: '8px 8px',
                       borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                      textAlign: 'center',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <div
-                        style={{
-                          position: 'relative',
-                          display: 'flex',
-                          alignItems: 'center',
-                          flex: 1,
-                        }}
-                      >
-                        <span
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveItem(item.id)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        color: '#ef4444',
+                        cursor: 'pointer',
+                        padding: '4px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                      title="Remover"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </td>
+                </tr>
+                {comAlvo &&
+                  targetAnimals &&
+                  item.produto_id &&
+                  (() => {
+                    const { totalQty, custoTotal } = calcConsumoTotal(item, targetAnimals);
+                    const saldo = saldos[`${item.deposito_id}|${item.produto_id}`];
+                    const temSaldo = typeof saldo === 'number';
+                    // Mesmo produto+depósito em outras linhas também sai do mesmo saldo.
+                    const outrasLinhas = items
+                      .filter(
+                        (o) =>
+                          o.id !== item.id &&
+                          o.produto_id === item.produto_id &&
+                          o.deposito_id === item.deposito_id
+                      )
+                      .reduce((a, o) => a + calcConsumoTotal(o, targetAnimals).totalQty, 0);
+                    const saidaTotal = totalQty + outrasLinhas;
+                    const excede = temSaldo && saidaTotal > (saldo as number) + 1e-9;
+                    const modoPV = item.dose_modo === 'PV100';
+                    const nAnimais = targetAnimals.count;
+                    return (
+                      <tr>
+                        <td
+                          colSpan={colCount}
                           style={{
-                            position: 'absolute',
-                            left: '8px',
-                            fontSize: '10px',
-                            color: 'hsl(var(--text-muted))',
-                            pointerEvents: 'none',
+                            padding: '0 8px 10px',
+                            borderBottom: '1px solid hsl(var(--border) / 0.5)',
                           }}
                         >
-                          R$
-                        </span>
-                        <input
-                          type="number"
-                          step="0.01"
-                          className="tauze-input"
-                          style={{
-                            padding: '0 8px 0 26px',
-                            height: '36px',
-                            textAlign: 'left',
-                            width: '100%',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                          }}
-                          value={item.custo_medio || ''}
-                          onChange={(e) =>
-                            handleUpdateItem(item.id, {
-                              custo_medio: parseFloat(e.target.value) || 0,
-                            })
-                          }
-                          placeholder="0.00"
-                        />
-                      </div>
-                      {item.custo_padrao &&
-                        item.custo_padrao > 0 &&
-                        Math.abs((item.custo_medio || 0) - item.custo_padrao) > 0.01 && (
-                          <span
-                            title={`Custo padrão cadastrado: R$ ${item.custo_padrao.toFixed(2)}`}
-                            style={{ color: '#f59e0b', cursor: 'help', flexShrink: 0 }}
-                          >
-                            <AlertTriangle size={14} />
-                          </span>
-                        )}
-                    </div>
-                  </td>
-                )}
-                <td
-                  style={{
-                    padding: '8px 8px',
-                    borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                    textAlign: 'center',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveItem(item.id)}
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      color: '#ef4444',
-                      cursor: 'pointer',
-                      padding: '4px',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                    title="Remover"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </td>
-              </tr>
-              {comAlvo && targetAnimals && item.produto_id && (() => {
-                const { totalQty, custoTotal } = calcConsumoTotal(item, targetAnimals);
-                const saldo = saldos[`${item.deposito_id}|${item.produto_id}`];
-                const temSaldo = typeof saldo === 'number';
-                // Mesmo produto+depósito em outras linhas também sai do mesmo saldo.
-                const outrasLinhas = items
-                  .filter(
-                    (o) =>
-                      o.id !== item.id &&
-                      o.produto_id === item.produto_id &&
-                      o.deposito_id === item.deposito_id
-                  )
-                  .reduce((a, o) => a + calcConsumoTotal(o, targetAnimals).totalQty, 0);
-                const saidaTotal = totalQty + outrasLinhas;
-                const excede = temSaldo && saidaTotal > (saldo as number) + 1e-9;
-                const modoPV = item.dose_modo === 'PV100';
-                const nAnimais = targetAnimals.count;
-                return (
-                  <tr>
-                    <td
-                      colSpan={colCount}
-                      style={{
-                        padding: '0 8px 10px',
-                        borderBottom: '1px solid hsl(var(--border) / 0.5)',
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          gap: '8px 14px',
-                          fontSize: '11px',
-                          color: 'hsl(var(--text-muted))',
-                        }}
-                      >
-                        {allowWeightDose && (
-                          <div style={{ display: 'inline-flex', gap: '4px' }}>
-                            {(['ANIMAL', 'PV100'] as const).map((m) => {
-                              const ativo = (item.dose_modo || 'ANIMAL') === m;
-                              return (
-                                <button
-                                  key={m}
-                                  type="button"
-                                  onClick={() => handleUpdateItem(item.id, { dose_modo: m })}
-                                  style={{
-                                    border: '1px solid hsl(var(--border))',
-                                    background: ativo ? 'hsl(var(--brand))' : 'transparent',
-                                    color: ativo ? '#fff' : 'hsl(var(--text-muted))',
-                                    borderRadius: '8px',
-                                    padding: '3px 9px',
-                                    fontSize: '10px',
-                                    fontWeight: 800,
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  {m === 'ANIMAL' ? 'Dose por animal' : 'Dose por 100 kg PV'}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                        <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
-                          {modoPV
-                            ? `${fmtQtd(Number(item.quantidade) || 0)} ${item.unidade}/100 kg × ${fmtQtd(targetAnimals.totalWeightKg)} kg (${nAnimais} ${nAnimais === 1 ? 'animal' : 'animais'}) = ${fmtQtd(totalQty)} ${item.unidade}`
-                            : `${fmtQtd(Number(item.quantidade) || 0)} ${item.unidade} × ${nAnimais} ${nAnimais === 1 ? 'animal' : 'animais'} = ${fmtQtd(totalQty)} ${item.unidade}`}
-                        </span>
-                        <span>
-                          Custo total:{' '}
-                          <strong style={{ color: 'hsl(var(--brand))' }}>{fmtBRL(custoTotal)}</strong>
-                        </span>
-                        {temSaldo && (
-                          <span style={{ color: excede ? '#dc2626' : undefined, fontWeight: excede ? 800 : 600 }}>
-                            Saldo do depósito: {fmtQtd(saldo as number)} {item.unidade} →{' '}
-                            {fmtQtd((saldo as number) - saidaTotal)} {item.unidade}
-                          </span>
-                        )}
-                        {excede && (
-                          <span
-                            role="alert"
+                          <div
                             style={{
-                              display: 'inline-flex',
+                              display: 'flex',
+                              flexWrap: 'wrap',
                               alignItems: 'center',
-                              gap: '4px',
-                              color: '#dc2626',
-                              fontWeight: 800,
+                              gap: '8px 14px',
+                              fontSize: '11px',
+                              color: 'hsl(var(--text-muted))',
                             }}
                           >
-                            <AlertTriangle size={12} /> O total excede o saldo do depósito.
-                          </span>
-                        )}
-                        {modoPV && (targetAnimals.semPeso || 0) > 0 && (
-                          <span style={{ color: '#b45309', fontWeight: 700 }}>
-                            {targetAnimals.semPeso} animal(is) sem peso registrado: o servidor
-                            recusa dose por peso nesses casos.
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })()}
+                            {allowWeightDose && (
+                              <div style={{ display: 'inline-flex', gap: '4px' }}>
+                                {(['ANIMAL', 'PV100'] as const).map((m) => {
+                                  const ativo = (item.dose_modo || 'ANIMAL') === m;
+                                  return (
+                                    <button
+                                      key={m}
+                                      type="button"
+                                      onClick={() => handleUpdateItem(item.id, { dose_modo: m })}
+                                      style={{
+                                        border: '1px solid hsl(var(--border))',
+                                        background: ativo ? 'hsl(var(--brand))' : 'transparent',
+                                        color: ativo ? '#fff' : 'hsl(var(--text-muted))',
+                                        borderRadius: '8px',
+                                        padding: '3px 9px',
+                                        fontSize: '10px',
+                                        fontWeight: 800,
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      {m === 'ANIMAL' ? 'Dose por animal' : 'Dose por 100 kg PV'}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <span style={{ fontWeight: 700, color: 'hsl(var(--text-main))' }}>
+                              {modoPV
+                                ? `${fmtQtd(Number(item.quantidade) || 0)} ${item.unidade}/100 kg × ${fmtQtd(targetAnimals.totalWeightKg)} kg (${nAnimais} ${nAnimais === 1 ? 'animal' : 'animais'}) = ${fmtQtd(totalQty)} ${item.unidade}`
+                                : `${fmtQtd(Number(item.quantidade) || 0)} ${item.unidade} × ${nAnimais} ${nAnimais === 1 ? 'animal' : 'animais'} = ${fmtQtd(totalQty)} ${item.unidade}`}
+                            </span>
+                            <span>
+                              Custo total:{' '}
+                              <strong style={{ color: 'hsl(var(--brand))' }}>
+                                {fmtBRL(custoTotal)}
+                              </strong>
+                            </span>
+                            {temSaldo && (
+                              <span
+                                style={{
+                                  color: excede ? '#dc2626' : undefined,
+                                  fontWeight: excede ? 800 : 600,
+                                }}
+                              >
+                                Saldo do depósito: {fmtQtd(saldo as number)} {item.unidade} →{' '}
+                                {fmtQtd((saldo as number) - saidaTotal)} {item.unidade}
+                              </span>
+                            )}
+                            {excede && (
+                              <span
+                                role="alert"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  color: '#dc2626',
+                                  fontWeight: 800,
+                                }}
+                              >
+                                <AlertTriangle size={12} /> O total excede o saldo do depósito.
+                              </span>
+                            )}
+                            {modoPV && (targetAnimals.semPeso || 0) > 0 && (
+                              <span style={{ color: '#b45309', fontWeight: 700 }}>
+                                {targetAnimals.semPeso} animal(is) sem peso registrado: o servidor
+                                recusa dose por peso nesses casos.
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })()}
               </React.Fragment>
             ))}
           </tbody>

@@ -40,7 +40,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       let query = supabase
         .from('manutencao_frota')
         .select(
-          '*, maquinas:maquina_id (nome, tipo_medidor, horimetro_atual, quilometragem_atual)',
+          '*, maquinas:maquina_id (nome, tipo_medidor, horimetro_atual, quilometragem_atual), contas_pagar:conta_pagar_id (status, valor_total, data_vencimento)',
           { count: 'exact' }
         )
         .eq('tenant_id', activeTenantId)
@@ -112,7 +112,86 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     // peças da OS entram e saem do estoque
     queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
     queryClient.invalidateQueries({ queryKey: ['movements'] });
+    // a OS pode gerar, alterar ou apagar conta a pagar
+    queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
   };
+
+  // Concluir a OS (e, se pedido, gerar a conta a pagar) — uma operação só no servidor.
+  const closeMutation = useMutation({
+    mutationFn: async (data: {
+      id: string;
+      custo_pecas_externas: number;
+      custo_mao_obra: number;
+      data_fim: string;
+      valor_medidor: number | null;
+      responsavel: string;
+      contaPagar: { fornecedorId: string; vencimento: string; metodo: string } | null;
+    }) => {
+      const { data: res, error } = await supabase.rpc('concluir_manutencao_frota', {
+        payload: {
+          id: data.id,
+          tenant_id: activeTenantId,
+          custo_pecas_externas: data.custo_pecas_externas,
+          custo_mao_obra: data.custo_mao_obra,
+          data_fim: data.data_fim,
+          ...(data.valor_medidor !== null ? { valor_medidor: data.valor_medidor } : {}),
+          responsavel: data.responsavel,
+          ...(data.contaPagar
+            ? {
+                conta_pagar: {
+                  fornecedor_id: data.contaPagar.fornecedorId,
+                  vencimento: data.contaPagar.vencimento,
+                  metodo: data.contaPagar.metodo,
+                },
+              }
+            : {}),
+        },
+      });
+      if (error) {
+        throw error;
+      }
+      return res;
+    },
+    onSuccess: (_r, data) => {
+      invalidar();
+      toast.success(
+        data.contaPagar
+          ? 'Ordem de serviço concluída e conta a pagar gerada no Financeiro.'
+          : 'Ordem de serviço concluída. A máquina foi liberada.'
+      );
+    },
+    onError: (err: any) => {
+      toast.error(`Não foi possível concluir a ordem de serviço: ${mensagemErro(err)}`);
+    },
+  });
+
+  // Gerar (ou atualizar) a conta a pagar de uma OS já lançada.
+  const payableMutation = useMutation({
+    mutationFn: async (data: {
+      id: string;
+      fornecedorId: string;
+      vencimento: string;
+      metodo: string;
+    }) => {
+      const { error } = await supabase.rpc('gerar_conta_pagar_manutencao', {
+        p_id: data.id,
+        p_tenant_id: activeTenantId,
+        p_fornecedor_id: data.fornecedorId,
+        p_vencimento: data.vencimento,
+        p_metodo: data.metodo,
+      });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      invalidar();
+      toast.success('Conta a pagar gerada no Financeiro.');
+    },
+    onError: (err: any) => {
+      toast.error(`Não foi possível gerar a conta a pagar: ${mensagemErro(err)}`);
+    },
+  });
 
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -247,5 +326,9 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
     updateStatus: statusMutation.mutate,
     isUpdatingStatus: statusMutation.isPending,
     deleteOrder: deleteMutation.mutate,
+    closeOrder: closeMutation.mutate,
+    isClosing: closeMutation.isPending,
+    generatePayable: payableMutation.mutate,
+    isGeneratingPayable: payableMutation.isPending,
   };
 };

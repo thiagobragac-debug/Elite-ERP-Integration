@@ -54,6 +54,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     initialState: {
       company_id: activeCompany?.id || '',
       sales_order_id: '',
+      contrato_id: '',
       romaneio_id: '',
       invoice_number: 'Automático',
       series: '1',
@@ -90,6 +91,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
   const [clients, setClients] = useState<any[]>([]);
   const [pedidosCliente, setPedidosCliente] = useState<any[]>([]);
+  const [contratosCliente, setContratosCliente] = useState<any[]>([]);
   const [romaneios, setRomaneios] = useState<any[]>([]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -118,7 +120,10 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
   useEffect(() => {
     if (!isOpen || !activeTenantId || !formData.client_id) {
-      queueMicrotask(() => setPedidosCliente([]));
+      queueMicrotask(() => {
+        setPedidosCliente([]);
+        setContratosCliente([]);
+      });
       return;
     }
     let cancelado = false;
@@ -135,10 +140,62 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
           setPedidosCliente(data || []);
         }
       });
+    supabase
+      .from('contratos')
+      .select('id, numero_contrato, produto_nome, quantidade, unidade, status, valor_total')
+      .eq('tenant_id', activeTenantId)
+      .eq('cliente_id', formData.client_id)
+      .eq('status', 'active')
+      .eq('aprovacao', 'APROVADO')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(({ data }) => {
+        if (!cancelado) {
+          setContratosCliente(data || []);
+        }
+      });
     return () => {
       cancelado = true;
     };
   }, [isOpen, activeTenantId, formData.client_id]);
+
+  // Barter: parte do contrato é paga em produtos, então o dinheiro a receber é menor que o valor do contrato.
+  const [barterContrato, setBarterContrato] = useState<{ total: number; recebido: number } | null>(
+    null
+  );
+  useEffect(() => {
+    if (!isOpen || !activeTenantId || !formData.contrato_id) {
+      queueMicrotask(() => setBarterContrato(null));
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('contratos_barter')
+      .select('quantidade, valor_unitario, status')
+      .eq('tenant_id', activeTenantId)
+      .eq('contrato_id', formData.contrato_id)
+      .neq('status', 'CANCELADO')
+      .then(({ data }) => {
+        if (!ativo) {
+          return;
+        }
+        const linhas = data || [];
+        const valor = (b: any) => Number(b.quantidade || 0) * Number(b.valor_unitario || 0);
+        setBarterContrato(
+          linhas.length === 0
+            ? null
+            : {
+                total: linhas.reduce((a, b) => a + valor(b), 0),
+                recebido: linhas
+                  .filter((b) => b.status === 'RECEBIDO')
+                  .reduce((a, b) => a + valor(b), 0),
+              }
+        );
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, activeTenantId, formData.contrato_id]);
 
   useEffect(() => {
     if (!isOpen || !activeTenantId) {
@@ -149,7 +206,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       const [rom, usados] = await Promise.all([
         supabase
           .from('romaneios')
-          .select('id, codigo, comprador, animais_qtd, valor_bruto, valor_funrural, valor_liquido, acerto_data')
+          .select(
+            'id, codigo, comprador, animais_qtd, valor_bruto, valor_funrural, valor_liquido, acerto_data'
+          )
           .eq('tenant_id', activeTenantId)
           .not('acerto_data', 'is', null)
           .order('acerto_data', { ascending: false })
@@ -181,7 +240,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       romaneio_id: id,
       sales_order_id: id ? '' : prev.sales_order_id,
       nature_of_operation: id ? 'Venda de Animais (Romaneio)' : 'Venda de Produção Própria',
-      generate_financial: id ? false : true,
+      generate_financial: !id,
       description: id && r ? `Romaneio ${r.codigo} - ${r.animais_qtd} cab.` : prev.description,
     }));
     if (id) {
@@ -224,7 +283,10 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         despesa_adicional: 0,
         desconto: Number(i.desconto) || 0,
         deposito_id: '',
-        total: Math.max(0, Number(i.quantidade) * Number(i.preco_unitario) - Number(i.desconto || 0)),
+        total: Math.max(
+          0,
+          Number(i.quantidade) * Number(i.preco_unitario) - Number(i.desconto || 0)
+        ),
         match_status: 'manual',
         tipo: info[i.produto_id]?.tipo,
         is_storable: info[i.produto_id]?.is_storable,
@@ -620,11 +682,48 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 options={[
                   {
                     value: '',
-                    label: formData.client_id ? 'Sem vínculo (emissão avulsa)' : 'Escolha o parceiro primeiro',
+                    label: formData.client_id
+                      ? 'Sem vínculo (emissão avulsa)'
+                      : 'Escolha o parceiro primeiro',
                   },
                   ...pedidosCliente.map((p) => ({
                     value: String(p.id),
                     label: `${p.numero_pedido} • ${Number(p.valor_total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} • ${p.status === 'delivered' ? 'entregue' : 'pendente'}`,
+                  })),
+                ]}
+              />
+              {barterContrato && (
+                <small style={{ color: 'hsl(var(--text-muted))', display: 'block', marginTop: 6 }}>
+                  Este contrato tem{' '}
+                  {barterContrato.total.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  })}{' '}
+                  em barter (já recebido:{' '}
+                  {barterContrato.recebido.toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  })}
+                  ). Ajuste as parcelas para refletir só o que será pago em dinheiro.
+                </small>
+              )}
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <FileText size={14} /> Contrato (opcional — abate o saldo a entregar)
+              </label>
+              <SearchableSelect
+                value={formData.contrato_id || ''}
+                onChange={(val: any) => setFormData({ ...formData, contrato_id: val })}
+                options={[
+                  {
+                    value: '',
+                    label: formData.client_id ? 'Sem contrato' : 'Escolha o parceiro primeiro',
+                  },
+                  ...contratosCliente.map((c) => ({
+                    value: String(c.id),
+                    label: `${c.numero_contrato || String(c.id).slice(0, 8).toUpperCase()} • ${c.produto_nome || 'contrato'}${c.quantidade ? ` • ${Number(c.quantidade).toLocaleString('pt-BR')} ${c.unidade || ''}` : ''}`,
                   })),
                 ]}
               />
@@ -689,7 +788,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 ]}
               />
             </div>
-
           </div>
 
           {/* CONTROLE DO SISTEMA (VALOR TOTAL) MOVIDO PARA O PASSO 04 */}
@@ -805,6 +903,11 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               </div>
               <h4 className="tauze-section-title">Retenções Tributárias na Fonte</h4>
             </div>
+            <p style={{ margin: '0 0 10px', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+              Reforma tributária: PIS e COFINS dão lugar à CBS a partir de 2027 e o ISS ao IBS
+              (extinção gradual até 2033). Os campos abaixo seguem valendo na transição; confirme
+              com o contador a retenção aplicável em cada ano.
+            </p>
             <div
               className="tauze-input-grid"
               style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '12px' }}

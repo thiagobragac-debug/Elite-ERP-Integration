@@ -1,3 +1,4 @@
+import { traduzErroVendas } from '../../lib/vendasErros';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -60,12 +61,13 @@ import {
   List as ListIcon,
   AlertTriangle,
   History,
+  ShieldCheck,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { ClientForm } from '../../components/Forms/ClientForm';
 import { supabase } from '../../lib/supabase';
-import { useTenant } from '../../contexts/TenantContext';
+import { useTenant, useTenantProfile } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -83,6 +85,8 @@ import { useServerPagination } from '../../hooks/useServerPagination';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { LgpdTitularModal } from './components/LgpdTitularModal';
+import { isAdminRole } from '../../types/tenant';
 
 export const ClientManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -90,7 +94,12 @@ export const ClientManagement: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('comercial_clientes', 'write');
   const podeExcluir = can('comercial_clientes', 'delete');
+  const { userProfile } = useTenantProfile();
+  const ehAdmin = isAdminRole(userProfile?.role);
+  const [titularLgpd, setTitularLgpd] = useState<{ id: string; nome: string } | null>(null);
   const { activeFarm, isGlobalMode, activeTenantId } = useTenant();
+  // As funções de LGPD agem no tenant do PERFIL; com a visualização trocada isso seria outro tenant que o da tela.
+  const tenantDivergente = !!userProfile?.tenant_id && !!activeTenantId && userProfile.tenant_id !== activeTenantId;
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
@@ -170,6 +179,14 @@ export const ClientManagement: React.FC = () => {
         throw salesError;
       }
 
+      // Adiantamentos em aberto (crédito do cliente). Erro aqui não derruba a tela.
+      const { data: adiant } = await supabase
+        .from('adiantamentos')
+        .select('parceiro_id, valor, valor_utilizado')
+        .eq('tenant_id', tenantId)
+        .eq('tipo', 'CLIENTE')
+        .eq('status', 'ABERTO');
+
       const hoje = new Date();
       const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000)
         .toISOString()
@@ -183,18 +200,19 @@ export const ClientManagement: React.FC = () => {
         const ltv = meus.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
         const abertos = meus.filter((t) => String(t.status || '').toUpperCase() === 'PENDENTE');
         const emAberto = abertos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
+        const adiantamento = (adiant || [])
+          .filter((a) => a.parceiro_id === client.id)
+          .reduce((acc, a) => acc + Number(a.valor || 0) - Number(a.valor_utilizado || 0), 0);
         const vencidos = abertos.filter((t) => t.data_vencimento && t.data_vencimento < hojeIso);
         const maiorAtrasoDias = vencidos.reduce((acc, t) => {
           const d = Math.floor(
-            (new Date(hojeIso + 'T12:00:00').getTime() -
-              new Date(String(t.data_vencimento) + 'T12:00:00').getTime()) /
+            (new Date(`${hojeIso}T12:00:00`).getTime() -
+              new Date(`${String(t.data_vencimento)}T12:00:00`).getTime()) /
               86400000
           );
           return Math.max(acc, d);
         }, 0);
-        const ultima = meus
-          .map((t) => new Date(t.created_at).getTime())
-          .sort((a, b) => b - a)[0];
+        const ultima = meus.map((t) => new Date(t.created_at).getTime()).sort((a, b) => b - a)[0];
         const daysSinceLastSale = ultima ? (Date.now() - ultima) / 86400000 : null;
         const churnRisk = daysSinceLastSale !== null && daysSinceLastSale > 90;
 
@@ -202,6 +220,7 @@ export const ClientManagement: React.FC = () => {
           ...client,
           ltv,
           emAberto,
+          adiantamento,
           titulos: meus.length,
           daysSinceLastSale,
           churnRisk,
@@ -318,7 +337,11 @@ export const ClientManagement: React.FC = () => {
         label: 'Faturamento Total',
         value:
           totalSales > 0
-            ? totalSales.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+            ? totalSales.toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+                maximumFractionDigits: 0,
+              })
             : '---',
         icon: TrendingUp,
         color: '#3b82f6',
@@ -339,7 +362,10 @@ export const ClientManagement: React.FC = () => {
           clients.length > 0
             ? (clients.filter((c) => c.churnRisk).length / clients.length) * 100
             : 0,
-        change: clients.filter((c) => c.churnRisk).length > 0 ? 'Sem compra há +90 dias' : 'Nenhum em risco',
+        change:
+          clients.filter((c) => c.churnRisk).length > 0
+            ? 'Sem compra há +90 dias'
+            : 'Nenhum em risco',
         sparkline: buildSparkline(clients, 'created_at', null),
       },
       {
@@ -396,6 +422,10 @@ export const ClientManagement: React.FC = () => {
         estado: formData.estado,
         pais: formData.pais,
         status: formData.status,
+        limite_credito:
+          formData.limite_credito === '' || formData.limite_credito === undefined
+            ? null
+            : Math.max(0, Number(formData.limite_credito) || 0),
         // latitude/longitude não existem em `parceiros`: enviá-las fazia o salvamento falhar.
       };
 
@@ -431,8 +461,7 @@ export const ClientManagement: React.FC = () => {
             .eq('tenant_id', activeTenantId)
             .in('cnpj_cpf', [formData.cnpj, cleanCnpj])
             .limit(5);
-          const existing =
-            (achados || []).find((a) => a.is_customer) || (achados || [])[0] || null;
+          const existing = (achados || []).find((a) => a.is_customer) || (achados || [])[0] || null;
 
           if (existing) {
             if (existing.is_customer) {
@@ -490,7 +519,9 @@ export const ClientManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[ClientManagement] Erro ao salvar parceiro:', err);
-      toast.error(`❌ Erro ao salvar parceiro: ${err.message || 'Erro desconhecido'}`);
+      toast.error(
+        `❌ Erro ao salvar parceiro: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`
+      );
     },
   });
 
@@ -543,7 +574,7 @@ export const ClientManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[ClientManagement] Erro ao excluir parceiro:', err);
-      toast.error(`❌ Erro ao excluir parceiro: ${err.message}`);
+      toast.error(`❌ Erro ao excluir parceiro: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -644,7 +675,8 @@ export const ClientManagement: React.FC = () => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
     setHistoryItems([]);
-    const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const brl = (v: number) =>
+      Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     try {
       const { data: titulos } = await supabase
         .from('contas_receber')
@@ -658,9 +690,10 @@ export const ClientManagement: React.FC = () => {
           id: 'cadastro',
           date: client.created_at,
           title: 'Cadastro do cliente',
-          subtitle: [client.cnpj_cpf, [client.cidade, client.estado].filter(Boolean).join('/')]
-            .filter(Boolean)
-            .join(' • ') || 'Sem documento',
+          subtitle:
+            [client.cnpj_cpf, [client.cidade, client.estado].filter(Boolean).join('/')]
+              .filter(Boolean)
+              .join(' • ') || 'Sem documento',
           value: String(client.status || 'ATIVO').toUpperCase(),
           status: 'info',
         },
@@ -668,9 +701,20 @@ export const ClientManagement: React.FC = () => {
           id: 'resumo',
           date: new Date().toISOString(),
           title: 'Situação financeira',
-          subtitle: `Faturado ${brl(client.ltv)} • em aberto ${brl(client.emAberto)} • ${client.rating}`,
+          subtitle: `Faturado ${brl(client.ltv)} • em aberto ${brl(client.emAberto)}${
+            client.adiantamento > 0 ? ` • adiantamento disponível ${brl(client.adiantamento)}` : ''
+          } • ${client.rating}${
+            client.limite_credito != null
+              ? ` • limite ${brl(client.limite_credito)} (${Math.round((Number(client.emAberto || 0) / Math.max(Number(client.limite_credito), 0.01)) * 100)}% usado)`
+              : ' • sem limite de crédito'
+          }`,
           value: client.rating,
-          status: client.rating === 'INADIMPLENTE' ? 'warning' : 'success',
+          status:
+            client.rating === 'INADIMPLENTE' ||
+            (client.limite_credito != null &&
+              Number(client.emAberto || 0) > Number(client.limite_credito))
+              ? 'warning'
+              : 'success',
         },
         ...(titulos || []).map((t: any) => ({
           id: t.id,
@@ -678,7 +722,9 @@ export const ClientManagement: React.FC = () => {
           title: t.descricao || 'Título a receber',
           subtitle: `Vence em ${formatDateBR(t.data_vencimento)} • ${String(t.status || '').toUpperCase()}`,
           value: brl(t.valor_total),
-          status: ['RECEBIDO', 'PAGO'].includes(String(t.status || '').toUpperCase()) ? 'success' : 'info',
+          status: ['RECEBIDO', 'PAGO'].includes(String(t.status || '').toUpperCase())
+            ? 'success'
+            : 'info',
         })),
       ];
       setHistoryItems(itens);
@@ -1013,14 +1059,16 @@ export const ClientManagement: React.FC = () => {
               !searchTerm ? (
                 <EmptyState
                   title={
-                    activeTab === 'ATIVO' ? 'Nenhum cliente ativo' : 'Nenhum cliente inativo ou bloqueado'
+                    activeTab === 'ATIVO'
+                      ? 'Nenhum cliente ativo'
+                      : 'Nenhum cliente inativo ou bloqueado'
                   }
                   description={
                     activeTab === 'ATIVO'
                       ? 'Você não possui clientes ativos cadastrados nesta unidade.'
                       : 'Nenhum cliente inativo ou bloqueado nesta unidade.'
                   }
-                  actionLabel={podeEscrever ? "Novo Cliente" : undefined}
+                  actionLabel={podeEscrever ? 'Novo Cliente' : undefined}
                   onAction={podeEscrever ? handleOpenCreate : undefined}
                   icon={Users}
                 />
@@ -1045,6 +1093,15 @@ export const ClientManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
+                {ehAdmin && (
+                  <button
+                    className="action-dot info"
+                    onClick={() => setTitularLgpd({ id: item.id, nome: item.nome })}
+                    title="Privacidade (LGPD)"
+                  >
+                    <ShieldCheck size={18} />
+                  </button>
+                )}
                 {podeEscrever && (
                   <button
                     className="action-dot edit"
@@ -1189,6 +1246,15 @@ export const ClientManagement: React.FC = () => {
                           >
                             <History size={14} />
                           </button>
+                          {ehAdmin && (
+                            <button
+                              className="action-icon-btn info"
+                              onClick={() => setTitularLgpd({ id: client.id, nome: client.nome })}
+                              title="Privacidade (LGPD)"
+                            >
+                              <ShieldCheck size={14} />
+                            </button>
+                          )}
                           {podeEscrever && (
                             <button
                               className="action-icon-btn edit"
@@ -1651,6 +1717,20 @@ export const ClientManagement: React.FC = () => {
           color: hsl(var(--text-main)) !important;
         }
       `}</style>
+
+      <LgpdTitularModal
+        titular={titularLgpd}
+        bloqueio={
+          tenantDivergente
+            ? 'Você está visualizando outro tenant. Por segurança, o tratamento de dados pessoais só funciona no tenant do seu próprio perfil. Volte para o seu tenant para continuar.'
+            : null
+        }
+        onClose={() => setTitularLgpd(null)}
+        onAnonimizado={() => {
+          queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+        }}
+      />
 
       <ClientForm
         isOpen={isModalOpen}

@@ -40,6 +40,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -513,6 +514,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
+  const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const { user } = useAuth();
   const { confirm } = useConfirm();
 
@@ -666,7 +668,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
     }
 
     // Bloqueio: carência química
-    const carencia = carenciaDoPasto(pasto);
+    const carencia = carenciaDoPasto(pasto, new Date(), carenciaAdubacaoDias);
     if (carencia.ativa) {
       setDestBloqueio('carencia');
       setDestBloqueioMsg(

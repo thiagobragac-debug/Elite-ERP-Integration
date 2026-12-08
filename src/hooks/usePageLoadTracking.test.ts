@@ -155,7 +155,7 @@ describe('usePageLoadTracking', () => {
     // Both should have been called
     expect(firstCallArgs.route).toBe('/route1');
     expect(secondCallArgs.route).toBe('/route2');
-    
+
     // Duration should be fresh for second route (not cumulative)
     expect(secondCallArgs.duration).toBeLessThan(500);
   });

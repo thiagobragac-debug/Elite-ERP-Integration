@@ -389,10 +389,9 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     style={{ marginTop: 2 }}
                   />
                   <span>
-                    Esta etapa estava prevista para{' '}
-                    {prevista.split('-').reverse().join('/')}. Reagendar as{' '}
-                    {etapasSeguintes.length} etapa(s) seguinte(s) mantendo os intervalos do
-                    protocolo.
+                    Esta etapa estava prevista para {prevista.split('-').reverse().join('/')}.
+                    Reagendar as {etapasSeguintes.length} etapa(s) seguinte(s) mantendo os
+                    intervalos do protocolo.
                   </span>
                 </label>
               )}
@@ -481,8 +480,8 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                   </button>
                 </div>
                 <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', margin: '0 0 8px' }}>
-                  Cada animal aplicado gera o manejo sanitário com baixa de estoque, custo e carência
-                  do produto.
+                  Cada animal aplicado gera o manejo sanitário com baixa de estoque, custo e
+                  carência do produto.
                 </p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {farmacos.map((f) => {
@@ -544,7 +543,9 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                           className="form-input"
                           value={f.depositoId}
                           disabled={!p?.is_storable}
-                          title={p?.is_storable ? 'Depósito da baixa de estoque' : 'Sem baixa de estoque'}
+                          title={
+                            p?.is_storable ? 'Depósito da baixa de estoque' : 'Sem baixa de estoque'
+                          }
                           onChange={(e) => updFarmaco(f.key, { depositoId: e.target.value })}
                         >
                           <option value="">{p?.is_storable ? 'Depósito...' : '—'}</option>
@@ -704,7 +705,12 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                     {isDiag && !isPulado && (
                       <select
                         className="form-input"
-                        style={{ padding: '2px 8px', fontSize: '11px', height: '28px', minWidth: '100px' }}
+                        style={{
+                          padding: '2px 8px',
+                          fontSize: '11px',
+                          height: '28px',
+                          minWidth: '100px',
+                        }}
                         value={resultados[pa.animal_id] || ''}
                         onChange={(e) =>
                           setResultados((prev) => ({

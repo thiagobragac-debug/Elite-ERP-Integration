@@ -35,9 +35,10 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
     },
   ];
 
-  const faqs = settings.landing_faq_items && settings.landing_faq_items.length > 0
-    ? settings.landing_faq_items
-    : defaultFaqs;
+  const faqs =
+    settings.landing_faq_items && settings.landing_faq_items.length > 0
+      ? settings.landing_faq_items
+      : defaultFaqs;
 
   const defaultTestimonials = [
     {
@@ -57,18 +58,19 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
     },
   ];
 
-  const testimonials = settings.landing_testimonials && settings.landing_testimonials.length > 0
-    ? settings.landing_testimonials
-    : defaultTestimonials;
+  const testimonials =
+    settings.landing_testimonials && settings.landing_testimonials.length > 0
+      ? settings.landing_testimonials
+      : defaultTestimonials;
 
   const faqSchema = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
     mainEntity: faqs.map((faq) => ({
-      "@type": "Question",
+      '@type': 'Question',
       name: faq.q,
       acceptedAnswer: {
-        "@type": "Answer",
+        '@type': 'Answer',
         text: faq.a,
       },
     })),
@@ -76,9 +78,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
 
   return (
     <>
-      <script type="application/ld+json">
-        {JSON.stringify(faqSchema)}
-      </script>
+      <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
       {/* ──── TESTIMONIALS ──── */}
       <section style={{ padding: '100px 40px' }}>
         <div style={{ maxWidth: 1280, margin: '0 auto' }}>
@@ -105,7 +105,13 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
             </h2>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 20 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+              gap: 20,
+            }}
+          >
             {testimonials.map((t, i) => (
               <div key={i} className="glass-card" style={{ padding: 28 }}>
                 <div
@@ -130,7 +136,15 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
                   {t.text}
                 </p>
                 <div style={{ borderTop: '1px solid var(--landing-glass-06)', paddingTop: 18 }}>
-                  <div style={{ fontSize: 14, fontWeight: 800, color: 'rgb(var(--landing-text-main))' }}>{t.name}</div>
+                  <div
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 800,
+                      color: 'rgb(var(--landing-text-main))',
+                    }}
+                  >
+                    {t.name}
+                  </div>
                   <div style={{ fontSize: 11, color: 'var(--landing-glass-35)', marginTop: 3 }}>
                     {t.role}
                   </div>
@@ -214,7 +228,8 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
               transform: 'translateX(-50%)',
               width: 800,
               height: 800,
-              background: 'radial-gradient(circle, rgba(var(--landing-brand),0.1) 0%, transparent 65%)',
+              background:
+                'radial-gradient(circle, rgba(var(--landing-brand),0.1) 0%, transparent 65%)',
               animation: 'glow-pulse 5s ease-in-out infinite',
             }}
           />

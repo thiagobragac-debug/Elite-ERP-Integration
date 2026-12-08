@@ -49,7 +49,8 @@ export const WorkflowSection: React.FC = () => {
                 left: 28,
                 right: 28,
                 height: 2,
-                background: 'linear-gradient(90deg, rgb(var(--landing-brand)), #3b82f6, #8b5cf6, #f59e0b)',
+                background:
+                  'linear-gradient(90deg, rgb(var(--landing-brand)), #3b82f6, #8b5cf6, #f59e0b)',
                 borderRadius: 2,
                 opacity: 0.3,
               }}
@@ -113,7 +114,14 @@ export const WorkflowSection: React.FC = () => {
                   >
                     PASSO {s.step}
                   </div>
-                  <div style={{ fontSize: 15, fontWeight: 800, color: 'rgb(var(--landing-text-main))', marginBottom: 8 }}>
+                  <div
+                    style={{
+                      fontSize: 15,
+                      fontWeight: 800,
+                      color: 'rgb(var(--landing-text-main))',
+                      marginBottom: 8,
+                    }}
+                  >
                     {s.label}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--landing-glass-40)', lineHeight: 1.65 }}>
@@ -176,8 +184,8 @@ export const WorkflowSection: React.FC = () => {
               }}
             >
               A maioria dos ERPs foi criada para indústrias urbanas e adaptada ao agro com
-              gambiarras. O Tauze nasceu para bovinocultura e agricultura — com lógicas de lotes, talhões
-              e telemetria de campo no coração do sistema.
+              gambiarras. O Tauze nasceu para bovinocultura e agricultura — com lógicas de lotes,
+              talhões e telemetria de campo no coração do sistema.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {[
@@ -209,13 +217,26 @@ export const WorkflowSection: React.FC = () => {
                       marginTop: 2,
                     }}
                   >
-                    <span style={{ color: 'rgb(var(--landing-brand))', fontSize: 14, fontWeight: 900 }}>✓</span>
+                    <span
+                      style={{ color: 'rgb(var(--landing-brand))', fontSize: 14, fontWeight: 900 }}
+                    >
+                      ✓
+                    </span>
                   </div>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 800, color: 'rgb(var(--landing-text-main))', marginBottom: 4 }}>
+                    <div
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 800,
+                        color: 'rgb(var(--landing-text-main))',
+                        marginBottom: 4,
+                      }}
+                    >
                       {t}
                     </div>
-                    <div style={{ fontSize: 13, color: 'var(--landing-glass-45)', lineHeight: 1.6 }}>
+                    <div
+                      style={{ fontSize: 13, color: 'var(--landing-glass-45)', lineHeight: 1.6 }}
+                    >
                       {d}
                     </div>
                   </div>

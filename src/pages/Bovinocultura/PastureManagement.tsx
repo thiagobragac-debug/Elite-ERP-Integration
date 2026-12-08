@@ -30,6 +30,8 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { capacidadeDoMomentoUA } from '../../utils/pastagem';
 import { PastureAlerts } from './components/PastureAlerts';
 import { PastureDetalhesManejo } from './components/PastureDetalhesManejo';
 import { PastureFilterModal } from './components/PastureFilterModal';
@@ -126,6 +128,10 @@ const PastureManagement: React.FC = () => {
   const podeEditar = can('bovinocultura', 'write');
   const { activeTenantId, activeFarmId, canCreate, insertPayload, activeFarm, isGlobalMode } =
     useFarmFilter();
+  const { mesSecaInicio, mesSecaFim, capacidadeSecaPct, carenciaAdubacaoDias } =
+    useParametrosPecuaria();
+  // Na seca configurada, a lotação (badge de pressão) usa a capacidade reduzida da seca.
+  const parametrosSeca = { mesSecaInicio, mesSecaFim, capacidadeSecaPct };
   const queryClient = useQueryClient();
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedPasture, setSelectedPasture] = useState<any | null>(null);
@@ -442,7 +448,11 @@ const PastureManagement: React.FC = () => {
         const fazendaFinal = fazenda_id || selectedPasture.fazenda_id;
         // Trocar a fazenda de um pasto com animais deixaria os animais numa fazenda
         // diferente da do pasto (lotação e relatórios inconsistentes).
-        if (fazendaFinal && selectedPasture.fazenda_id && fazendaFinal !== selectedPasture.fazenda_id) {
+        if (
+          fazendaFinal &&
+          selectedPasture.fazenda_id &&
+          fazendaFinal !== selectedPasture.fazenda_id
+        ) {
           const { count } = await supabase
             .from('animais')
             .select('id', { count: 'exact', head: true })
@@ -626,7 +636,8 @@ const PastureManagement: React.FC = () => {
     if (filterValues.needsFertilization) {
       if (p.data_ultima_fertilizacao) {
         // Data 'AAAA-MM-DD' em calendário LOCAL (new Date(string) é UTC e adianta/atrasa o dia).
-        const lastFert = parseLocalDate(p.data_ultima_fertilizacao) ?? new Date(p.data_ultima_fertilizacao);
+        const lastFert =
+          parseLocalDate(p.data_ultima_fertilizacao) ?? new Date(p.data_ultima_fertilizacao);
         const diffDays = (new Date().getTime() - lastFert.getTime()) / (1000 * 60 * 60 * 24);
         matchesFertilization = diffDays > CARENCIA_ATENCAO_DIAS || p.needs_fertilization === true;
       } else {
@@ -673,7 +684,9 @@ const PastureManagement: React.FC = () => {
         fertDias = String(
           Math.floor(
             (Date.now() -
-              (parseLocalDate(p.data_ultima_fertilizacao) ?? new Date(p.data_ultima_fertilizacao)).getTime()) /
+              (
+                parseLocalDate(p.data_ultima_fertilizacao) ?? new Date(p.data_ultima_fertilizacao)
+              ).getTime()) /
               86400000
           )
         );
@@ -732,7 +745,10 @@ const PastureManagement: React.FC = () => {
         if (item.data_ultima_fertilizacao) {
           fertDays = Math.floor(
             (new Date().getTime() -
-              (parseLocalDate(item.data_ultima_fertilizacao) ?? new Date(item.data_ultima_fertilizacao)).getTime()) /
+              (
+                parseLocalDate(item.data_ultima_fertilizacao) ??
+                new Date(item.data_ultima_fertilizacao)
+              ).getTime()) /
               (1000 * 3600 * 24)
           );
         }
@@ -859,7 +875,10 @@ const PastureManagement: React.FC = () => {
         // capacidade_ua é UA/ha (mesma semântica do form de cadastro e do KPI
         // agregado "Capacidade Suporte") — precisa multiplicar pela área.
         const area = parseFloat((item.area || '').toString().replace(/[^\d.-]/g, '')) || 0;
-        const maxUa = capacidadeTotalUA(area, item.capacidade_ua);
+        const maxUa = capacidadeDoMomentoUA(
+          { area, capacidade_ua: item.capacidade_ua },
+          parametrosSeca
+        );
         const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
         const { badgeText, statusPill } = getPastureDisplay(item.status || '', occupancyPercent);
 
@@ -1195,11 +1214,14 @@ const PastureManagement: React.FC = () => {
 
                 // capacidade_ua é UA/ha — precisa multiplicar pela área (ver
                 // comentário na coluna "Status Pastejo" acima).
-                const maxUa = capacidadeTotalUA(area, p.capacidade_ua);
+                const maxUa = capacidadeDoMomentoUA(
+                  { area, capacidade_ua: p.capacidade_ua },
+                  parametrosSeca
+                );
                 const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
 
                 // P2: carência química
-                const carencia = carenciaDoPasto(p);
+                const carencia = carenciaDoPasto(p, new Date(), carenciaAdubacaoDias);
                 const emCarencia = carencia.ativa;
 
                 const { badgeText, badgeClass, borderClass } = getPastureDisplay(

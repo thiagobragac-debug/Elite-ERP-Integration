@@ -22,6 +22,7 @@ import {
   ChevronRight,
   History,
   FileText,
+  CalendarCheck,
 } from 'lucide-react';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -36,6 +37,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { HealthProtocolsModal } from './components/HealthProtocolsModal';
+import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
@@ -112,15 +114,20 @@ export const HealthManagement: React.FC = () => {
     dateEnd: '',
   });
   const [isProtocolsModalOpen, setIsProtocolsModalOpen] = useState(false);
+  const [isCalendarioOpen, setIsCalendarioOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 12;
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) {return;}
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (hasDraftForKey(`health_form_${activeTenantId}`)) {setIsModalOpen(true);}
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
+    if (hasDraftForKey(`health_form_${activeTenantId}`)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsModalOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -171,7 +178,9 @@ export const HealthManagement: React.FC = () => {
       await queryClient.cancelQueries({ queryKey: ['report'] });
       const previousData = queryClient.getQueryData(['report']);
       queryClient.setQueryData(['report'], (old: any) => {
-        if (!old) {return old;}
+        if (!old) {
+          return old;
+        }
         return {
           ...old,
           data: old.data ? old.data.filter((item: any) => item.id !== deletedId) : [],
@@ -218,7 +227,8 @@ export const HealthManagement: React.FC = () => {
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Excluir registro sanitário?',
-      description: 'Remove também a movimentação de estoque vinculada. Esta ação não pode ser desfeita.',
+      description:
+        'Remove também a movimentação de estoque vinculada. Esta ação não pode ser desfeita.',
       confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -238,7 +248,8 @@ export const HealthManagement: React.FC = () => {
       title: event.titulo || event.produto || 'Manejo Sanitário',
       subtitle: `Tipo: ${event.tipo || '—'} • Via: ${event.via_aplicacao || 'N/A'} • Aplicador: ${event.aplicador || 'N/I'}`,
       value: event.status === 'REALIZADO' ? 'REALIZADO' : event.status || 'PENDENTE',
-      status: event.status === 'REALIZADO' ? 'success' : event.status === 'PENDENTE' ? 'warning' : 'info',
+      status:
+        event.status === 'REALIZADO' ? 'success' : event.status === 'PENDENTE' ? 'warning' : 'info',
     });
 
     // 2. Fármaco / Produto
@@ -312,6 +323,23 @@ export const HealthManagement: React.FC = () => {
       });
     }
 
+    // 5b. Rastreabilidade do frasco (lote e validade da embalagem)
+    if (event.lote_produto || event.validade_produto) {
+      items.push({
+        id: '5b',
+        date: event.data_manejo,
+        title: '🧪 Frasco aplicado',
+        subtitle: [
+          event.lote_produto ? `Lote ${event.lote_produto}` : null,
+          event.validade_produto ? `validade ${fmtDateBR(event.validade_produto)}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        value: 'Rastreio',
+        status: 'info',
+      });
+    }
+
     // 6. Observação
     if (event.observacao && !protocolRef) {
       items.push({
@@ -330,7 +358,9 @@ export const HealthManagement: React.FC = () => {
         id: '7',
         date: event.data_manejo,
         title: `👨‍⚕️ Responsável: ${event.veterinario}`,
-        subtitle: event.receituario ? `Receituário: ${event.receituario}` : 'Sem receituário registrado',
+        subtitle: event.receituario
+          ? `Receituário: ${event.receituario}`
+          : 'Sem receituário registrado',
         value: 'Resp.',
         status: 'info',
       });
@@ -371,7 +401,10 @@ export const HealthManagement: React.FC = () => {
       header: 'Alvo (Animal / Lote)',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-secondary))' }}>
+          <span
+            className="main-text"
+            style={{ fontWeight: 700, color: 'hsl(var(--text-secondary))' }}
+          >
             {item.targetName}
           </span>
           <span
@@ -556,7 +589,9 @@ export const HealthManagement: React.FC = () => {
           delete updatePayload.status;
           const dia = String(updatePayload.data_manejo || selectedEvent.data_manejo || '');
           if (dia && dia > toLocalISODate(new Date())) {
-            throw new Error('Data futura não permitida para um manejo REALIZADO. Ajuste a data do manejo.');
+            throw new Error(
+              'Data futura não permitida para um manejo REALIZADO. Ajuste a data do manejo.'
+            );
           }
         }
 
@@ -576,7 +611,10 @@ export const HealthManagement: React.FC = () => {
             p_fazenda_id: activeFarmId,
           });
           if (confirmError) {
-            console.error('Erro ao confirmar manejo sanitário (baixa de estoque/custeio):', confirmError);
+            console.error(
+              'Erro ao confirmar manejo sanitário (baixa de estoque/custeio):',
+              confirmError
+            );
             throw confirmError;
           }
         }
@@ -659,7 +697,11 @@ export const HealthManagement: React.FC = () => {
           Number(p.custo_total || 0) > 0
             ? Number(p.custo_total)
             : calcConsumoTotal(
-                { quantidade: Number(p.quantidade || 1), custo_medio: Number(p.custo_medio || 0), dose_modo: p.dose_modo },
+                {
+                  quantidade: Number(p.quantidade || 1),
+                  custo_medio: Number(p.custo_medio || 0),
+                  dose_modo: p.dose_modo,
+                },
                 alvo
               ).custoTotal;
         return {
@@ -691,6 +733,9 @@ export const HealthManagement: React.FC = () => {
           aplicador: data.aplicador || null,
           data_revisao: data.data_revisao || null,
           receituario: data.receituario || null,
+          // Lote da própria linha do insumo (coluna "Lote Fab." da tabela); sem ele, vale o lote padrão do passo 3.
+          lote_produto: String(p.lote || '').trim() || data.lote_produto?.trim() || undefined,
+          validade_produto: data.validade_produto || undefined,
           veterinario: data.veterinario || null,
           custo: custoTotal,
           // Cirurgia: o insumo vira a linha do manejo; a descrição do procedimento
@@ -721,6 +766,8 @@ export const HealthManagement: React.FC = () => {
         aplicador: data.aplicador || null,
         data_revisao: data.data_revisao || null,
         receituario: data.receituario || null,
+        lote_produto: data.lote_produto?.trim() || undefined,
+        validade_produto: data.validade_produto || undefined,
         veterinario: data.veterinario || null,
         custo: parseFloat(String(data.custo || 0)) || 0,
         observacao: data.observacao,
@@ -795,7 +842,10 @@ export const HealthManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Bovinocultura', href: '/bovinocultura/dashboard' }, { label: 'Sanidade' }]}
+            paths={[
+              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Sanidade' },
+            ]}
           />
           <h1 className="page-title">Sanidade</h1>
           <p className="page-subtitle">
@@ -804,6 +854,10 @@ export const HealthManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          <button className="glass-btn secondary" onClick={() => setIsCalendarioOpen(true)}>
+            <CalendarCheck size={18} />
+            CALENDÁRIO
+          </button>
           {can('bovinocultura', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
               <ShieldCheck size={18} />
@@ -981,6 +1035,11 @@ export const HealthManagement: React.FC = () => {
         subtitle="Rastreabilidade completa do manejo e fármacos aplicados"
         items={historyItems}
         loading={false}
+      />
+
+      <CalendarioSanitarioModal
+        isOpen={isCalendarioOpen}
+        onClose={() => setIsCalendarioOpen(false)}
       />
 
       <HealthProtocolsModal

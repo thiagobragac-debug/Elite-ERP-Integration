@@ -28,6 +28,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { useConfigFiscal } from '../../../hooks/useConfigFiscal';
 import { NATUREZAS_LCDPR, NATUREZAS_RECEITA, NATUREZAS_DESPESA } from './utils/lcdprNaturezas';
 import {
   buildLCDPR,
@@ -42,6 +43,7 @@ import {
   montarLancamentosImportados,
   removerColunasOpcionais,
   erroColunaAusente,
+  ORIGEM_ADIANTAMENTO,
   ORIGEM_PAGAR,
   ORIGEM_RECEBER,
 } from './utils/lcdprImportacao';
@@ -63,12 +65,12 @@ const todayLocalISO = () =>
 
 export const LCDPRPage: React.FC = () => {
   const { tenant, activeFarm } = useTenant();
+  const { config: cfgFiscal } = useConfigFiscal();
   const { confirm } = useConfirm();
   const [anoCalendario, setAnoCalendario] = useState(ANO_ATUAL);
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
-    (searchParams.get('tab') as 'lancamentos' | 'resumo' | 'terceiros' | 'gerar') ||
-    'lancamentos';
+    (searchParams.get('tab') as 'lancamentos' | 'resumo' | 'terceiros' | 'gerar') || 'lancamentos';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -400,7 +402,9 @@ export const LCDPRPage: React.FC = () => {
       const ate = `${anoCalendario + 1}-01-02T23:59:59Z`;
       // contas_pagar quita como PAGO; contas_receber como RECEBIDO (valores reais do banco).
       const STATUS_PAGOS = ['PAGO', 'RECEBIDO'];
-      const [recRes, pagRes, impRes, semDataRec, semDataPag] = await Promise.all([
+      // Adiantamentos em dinheiro (a empresa pode optar, em Configuração fiscal, por não lançá-los).
+      const lancarAdiantamentos = cfgFiscal?.adiantamento_lcdpr !== 'NAO_LANCAR';
+      const [recRes, pagRes, impRes, semDataRec, semDataPag, adiRes] = await Promise.all([
         supabase
           .from('contas_receber')
           .select('*')
@@ -419,7 +423,7 @@ export const LCDPRPage: React.FC = () => {
           .from('lcdpr_lancamentos')
           .select('origem_id')
           .eq('tenant_id', tenantId)
-          .in('origem', [ORIGEM_RECEBER, ORIGEM_PAGAR])
+          .in('origem', [ORIGEM_RECEBER, ORIGEM_PAGAR, ORIGEM_ADIANTAMENTO])
           .not('origem_id', 'is', null),
         supabase
           .from('contas_receber')
@@ -433,8 +437,18 @@ export const LCDPRPage: React.FC = () => {
           .eq('tenant_id', tenantId)
           .in('status', STATUS_PAGOS)
           .is('data_pagamento', null),
+        lancarAdiantamentos
+          ? supabase
+              .from('adiantamentos')
+              .select('*')
+              .eq('tenant_id', tenantId)
+              .eq('origem', 'DINHEIRO')
+              .neq('status', 'CANCELADO')
+              .gte('data', `${anoCalendario}-01-01`)
+              .lte('data', `${anoCalendario}-12-31`)
+          : Promise.resolve({ data: [] as any[], error: null }),
       ]);
-      for (const r of [recRes, pagRes, impRes]) {
+      for (const r of [recRes, pagRes, impRes, adiRes]) {
         if (r.error) {
           throw r.error;
         }
@@ -446,6 +460,7 @@ export const LCDPRPage: React.FC = () => {
           [
             ...(recRes.data || []).map((r) => r.cliente_id),
             ...(pagRes.data || []).map((p) => p.fornecedor_id),
+            ...(adiRes.data || []).map((a: any) => a.parceiro_id),
           ].filter(Boolean) as string[]
         )
       );
@@ -471,6 +486,7 @@ export const LCDPRPage: React.FC = () => {
         parceiros,
         codImovelPorFazenda: codPorFazenda,
         jaImportados: new Set((impRes.data || []).map((x) => String(x.origem_id))),
+        adiantamentos: adiRes.data || [],
         unidadePorFazenda: new Map(fazendas.map((f) => [String(f.id), f.unidade_id || null])),
       });
 
@@ -514,7 +530,7 @@ export const LCDPRPage: React.FC = () => {
         notas.push('a conta bancária ficou como 999 (numerário em trânsito): ajuste se necessário');
       }
       if (notas.length > 0) {
-        toast(notas.join('. ') + '.', { duration: 9000 });
+        toast(`${notas.join('. ')}.`, { duration: 9000 });
       }
     },
     onError: (err: any) => {

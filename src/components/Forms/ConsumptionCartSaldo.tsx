@@ -37,7 +37,10 @@ export function useSaldoELotes(produtoId?: string, depositoId?: string) {
       if (saldo.error) {
         throw saldo.error;
       }
-      const total = (saldo.data || []).reduce((a: number, r: any) => a + Number(r.quantidade || 0), 0);
+      const total = (saldo.data || []).reduce(
+        (a: number, r: any) => a + Number(r.quantidade || 0),
+        0
+      );
       const doDeposito: LoteComSaldo[] = ((lotes.data || []) as any[])
         .filter((l) => l.deposito_id === depositoId)
         .map((l) => ({

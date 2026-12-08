@@ -27,9 +27,33 @@ vi.mock('react-hot-toast', () => ({
 
 const mockRpc = vi.fn();
 const mockAnimals = [
-  { id: 'a1', brinco: 'B-01', brinco_eletronico: null, raca: 'Nelore', categoria: 'Boi', sexo: 'M', peso_atual: 350 },
-  { id: 'a2', brinco: 'B-02', brinco_eletronico: null, raca: 'Angus', categoria: 'Boi', sexo: 'M', peso_atual: 360 },
-  { id: 'a3', brinco: 'B-03', brinco_eletronico: null, raca: 'Nelore', categoria: 'Vaca', sexo: 'F', peso_atual: 400 },
+  {
+    id: 'a1',
+    brinco: 'B-01',
+    brinco_eletronico: null,
+    raca: 'Nelore',
+    categoria: 'Boi',
+    sexo: 'M',
+    peso_atual: 350,
+  },
+  {
+    id: 'a2',
+    brinco: 'B-02',
+    brinco_eletronico: null,
+    raca: 'Angus',
+    categoria: 'Boi',
+    sexo: 'M',
+    peso_atual: 360,
+  },
+  {
+    id: 'a3',
+    brinco: 'B-03',
+    brinco_eletronico: null,
+    raca: 'Nelore',
+    categoria: 'Vaca',
+    sexo: 'F',
+    peso_atual: 400,
+  },
 ];
 
 vi.mock('../../lib/supabase', () => ({
@@ -163,7 +187,9 @@ describe('ProcessarLoteModal', () => {
       target: { value: '' },
     });
     fireEvent.click(screen.getByRole('button', { name: /MARCAR TODOS/i }));
-    expect(screen.getByText(/Você selecionou 3 animais, mas a NF prevê 2 cabeças/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Você selecionou 3 animais, mas a NF prevê 2 cabeças/i)
+    ).toBeInTheDocument();
   });
 
   it('confirma o recebimento chamando a RPC com os animais selecionados', async () => {
@@ -174,7 +200,9 @@ describe('ProcessarLoteModal', () => {
     fireEvent.click(screen.getByText('#B-02'));
     clickNext();
 
-    expect(await screen.findByText(/Tudo pronto para confirmar o recebimento/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Tudo pronto para confirmar o recebimento/i)
+    ).toBeInTheDocument();
     expect(screen.getByText('2 cabeças')).toBeInTheDocument();
     expect(screen.getByText('Não registrado (pular)')).toBeInTheDocument();
 
@@ -192,13 +220,17 @@ describe('ProcessarLoteModal', () => {
         p_user_id: 'user-1',
       })
     );
-    expect(mockToastSuccess).toHaveBeenCalledWith(expect.stringContaining('2 animal(is) vinculado(s)'));
+    expect(mockToastSuccess).toHaveBeenCalledWith(
+      expect.stringContaining('2 animal(is) vinculado(s)')
+    );
   });
 
   it('envia o peso médio informado quando a pesagem não é pulada', async () => {
     render(<ProcessarLoteModal {...defaultProps} />);
     clickNext();
-    fireEvent.change(await screen.findByPlaceholderText('Ex: 280,5'), { target: { value: '281.5' } });
+    fireEvent.change(await screen.findByPlaceholderText('Ex: 280,5'), {
+      target: { value: '281.5' },
+    });
     clickNext();
     await screen.findByText('#B-01');
     fireEvent.click(screen.getByText('#B-01'));
@@ -210,7 +242,10 @@ describe('ProcessarLoteModal', () => {
   });
 
   it('exibe erro e não conclui quando a RPC falha', async () => {
-    mockRpc.mockResolvedValue({ data: { success: false, error: 'Lote já processado' }, error: null });
+    mockRpc.mockResolvedValue({
+      data: { success: false, error: 'Lote já processado' },
+      error: null,
+    });
     render(<ProcessarLoteModal {...defaultProps} />);
     await goToAnimalsStep();
 

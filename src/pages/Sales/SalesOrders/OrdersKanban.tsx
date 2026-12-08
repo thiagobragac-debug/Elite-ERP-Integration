@@ -4,15 +4,7 @@
 
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  History,
-  Edit3,
-  Trash2,
-  Calendar,
-  CheckCircle2,
-  Clock,
-  AlertTriangle,
-} from 'lucide-react';
+import { History, Edit3, Trash2, Calendar, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import type { SalesOrder, SalesOrderStatus } from './types';
 import { formatDateBR } from '../../../utils/date';
@@ -95,8 +87,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
               ID {order.id?.slice(0, 8).toUpperCase()}
             </span>
           </div>
-          <div style={{ display: 'flex', gap: '4px' }}>
-          </div>
+          <div style={{ display: 'flex', gap: '4px' }}></div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -144,7 +135,10 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
                 gap: '2px',
               }}
             >
-              {order.produto_nome ? `${order.produto_nome} • ` : ""}{order.quantidade ? `${Number(order.quantidade).toLocaleString("pt-BR")} ${order.unidade || ""}`.trim() : ""}
+              {order.produto_nome ? `${order.produto_nome} • ` : ''}
+              {order.quantidade
+                ? `${Number(order.quantidade).toLocaleString('pt-BR')} ${order.unidade || ''}`.trim()
+                : ''}
             </span>
           </div>
         </div>
@@ -170,24 +164,24 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
               <History size={14} />
             </button>
             {podeEscrever && (
-            <button
-              className="action-dot edit"
-              onClick={() => onEdit(order)}
-              title="Editar"
-              style={{ width: '28px', height: '28px' }}
-            >
-              <Edit3 size={14} />
-            </button>
+              <button
+                className="action-dot edit"
+                onClick={() => onEdit(order)}
+                title="Editar"
+                style={{ width: '28px', height: '28px' }}
+              >
+                <Edit3 size={14} />
+              </button>
             )}
             {podeExcluir && (
-            <button
-              className="action-dot delete"
-              onClick={() => onDelete(order.id)}
-              title="Excluir"
-              style={{ width: '28px', height: '28px' }}
-            >
-              <Trash2 size={14} />
-            </button>
+              <button
+                className="action-dot delete"
+                onClick={() => onDelete(order.id)}
+                title="Excluir"
+                style={{ width: '28px', height: '28px' }}
+              >
+                <Trash2 size={14} />
+              </button>
             )}
           </div>
 

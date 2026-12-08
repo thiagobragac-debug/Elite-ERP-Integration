@@ -185,3 +185,31 @@
   font-size: 0.85rem;
   color: hsl(var(--text-muted));
 }
+
+.pam-push {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border-color, #e2e8f0);
+  border-radius: 8px;
+  font-size: 0.85rem;
+}
+
+.pam-push-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 6px;
+  background: #27a376;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pam-push-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

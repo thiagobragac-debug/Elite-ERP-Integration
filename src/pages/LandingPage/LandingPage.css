@@ -37,7 +37,8 @@ html {
 }
 
 @keyframes float-a {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0);
   }
   50% {
@@ -46,7 +47,8 @@ html {
 }
 
 @keyframes float-b {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(-8px);
   }
   50% {
@@ -55,7 +57,8 @@ html {
 }
 
 @keyframes glow-pulse {
-  0%, 100% {
+  0%,
+  100% {
     opacity: 0.4;
   }
   50% {

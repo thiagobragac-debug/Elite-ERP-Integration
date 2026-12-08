@@ -263,6 +263,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
   const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
   const [activeEtapa, setActiveEtapa] = useState('negociacao');
+  // Entrada rápida: as quatro seções numa tela só, sem avançar etapa. O salvar é o mesmo (handleSubmit).
+  const [modoRapido, setModoRapido] = useState(false);
+  const mostra = (id: string) => modoRapido || activeEtapa === id;
   const [saving, setSaving] = useState(false);
   // Painel estreito (celular): o stepper passa para cima do formulário em vez de ocupar 220px ao lado.
   const [estreito, setEstreito] = useState(false);
@@ -616,7 +619,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     }
     const digitos = novoForn.documento.replace(/\D/g, '');
     if (digitos) {
-      const ok = digitos.length === 11 ? isValidCPF(digitos) : digitos.length === 14 ? isValidCNPJ(digitos) : false;
+      const ok =
+        digitos.length === 11
+          ? isValidCPF(digitos)
+          : digitos.length === 14
+            ? isValidCNPJ(digitos)
+            : false;
       if (!ok) {
         toast.error('CPF/CNPJ inválido. Confira os dígitos ou deixe em branco.');
         return;
@@ -649,13 +657,17 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             }
           }
           setFornecedores((prev) =>
-            prev.some((f) => f.id === ex.id) ? prev : [...prev, { id: ex.id, nome: ex.nome, fantasia: ex.fantasia }]
+            prev.some((f) => f.id === ex.id)
+              ? prev
+              : [...prev, { id: ex.id, nome: ex.nome, fantasia: ex.fantasia }]
           );
           set('fornecedor_id', ex.id);
           set('fornecedor_nome', ex.nome);
           setFornSearch(ex.nome);
           setNovoForn({ aberto: false, nome: '', documento: '', telefone: '', salvando: false });
-          toast.success(`Esse documento já estava cadastrado: "${ex.nome}" foi selecionado como fornecedor.`);
+          toast.success(
+            `Esse documento já estava cadastrado: "${ex.nome}" foi selecionado como fornecedor.`
+          );
           return;
         }
       }
@@ -682,7 +694,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       toast.success('Fornecedor cadastrado e selecionado.');
     } catch (err: any) {
       setNovoForn((p) => ({ ...p, salvando: false }));
-      toast.error(`Não foi possível cadastrar o fornecedor: ${err?.message || 'erro desconhecido'}`);
+      toast.error(
+        `Não foi possível cadastrar o fornecedor: ${err?.message || 'erro desconhecido'}`
+      );
     }
   };
 
@@ -774,7 +788,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const isDestinoDone = !!formData.fazenda_destino_id;
 
   const etapaIndex = ETAPAS.findIndex((e) => e.id === activeEtapa);
-  const isLastEtapa = etapaIndex === ETAPAS.length - 1;
+  const isLastEtapa = modoRapido || etapaIndex === ETAPAS.length - 1;
 
   const handleNext = () => {
     if (isLastEtapa) {
@@ -1182,7 +1196,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             gap: '8px',
           }}
         >
-          {ETAPAS.map((et) => {
+          {!modoRapido && ETAPAS.map((et) => {
             const isActive = activeEtapa === et.id;
             const isCompleted =
               et.id === 'negociacao'
@@ -1240,6 +1254,27 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               </button>
             );
           })}
+
+          {!initialData && (
+            <button
+              type="button"
+              data-testid="alternar-entrada-rapida"
+              onClick={() => setModoRapido((v) => !v)}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '12px',
+                border: '1px dashed hsl(var(--border))',
+                background: modoRapido ? 'hsl(var(--primary) / 0.1)' : 'transparent',
+                color: 'hsl(var(--text-muted))',
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: 600,
+                width: estreito ? '100%' : undefined,
+              }}
+            >
+              {modoRapido ? '← Voltar ao passo a passo' : '⚡ Entrada rápida (tela única)'}
+            </button>
+          )}
 
           {/* ── Painel de métricas em tempo real ── */}
           {(custoCabeca || custoArroba) && (
@@ -1331,7 +1366,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 1 — Documento & Origem
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'negociacao' && (
+          {mostra('negociacao') && (
             <div
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
@@ -1479,7 +1514,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     <button
                       type="button"
                       onClick={() =>
-                        setNovoForn((p) => ({ ...p, aberto: true, nome: p.nome || fornSearch.trim() }))
+                        setNovoForn((p) => ({
+                          ...p,
+                          aberto: true,
+                          nome: p.nome || fornSearch.trim(),
+                        }))
                       }
                       style={{
                         marginTop: '6px',
@@ -1544,7 +1583,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           style={{ fontSize: '12px' }}
                           disabled={novoForn.salvando}
                           onClick={() =>
-                            setNovoForn({ aberto: false, nome: '', documento: '', telefone: '', salvando: false })
+                            setNovoForn({
+                              aberto: false,
+                              nome: '',
+                              documento: '',
+                              telefone: '',
+                              salvando: false,
+                            })
                           }
                         >
                           Cancelar
@@ -1766,7 +1811,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 2 — Peso & Financeiro
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'financeiro' && (
+          {mostra('financeiro') && (
             <fieldset
               disabled={lockFin}
               className="animate-slide-up"
@@ -1944,7 +1989,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         cursor: lockFin ? 'not-allowed' : 'pointer',
                         border: `1px solid ${formData.forma_negociacao === f ? 'hsl(var(--brand))' : 'hsl(var(--border))'}`,
                         background:
-                          formData.forma_negociacao === f ? 'hsl(var(--brand) / 0.12)' : 'transparent',
+                          formData.forma_negociacao === f
+                            ? 'hsl(var(--brand) / 0.12)'
+                            : 'transparent',
                         color:
                           formData.forma_negociacao === f
                             ? 'hsl(var(--brand))'
@@ -1971,7 +2018,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       onChange={(e) => set('valor_total', e.target.value)}
                     />
                     {formData.forma_negociacao !== 'TOTAL' && (
-                      <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px' }}>
+                      <p
+                        style={{
+                          fontSize: '11px',
+                          color: 'hsl(var(--text-muted))',
+                          marginTop: '4px',
+                        }}
+                      >
                         {valorNegociado === null
                           ? formData.forma_negociacao === 'CABECA'
                             ? 'Calculado do preço × cabeças: informe os dois.'
@@ -2243,7 +2296,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 3 — Destino & Logística
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'destino' && (
+          {mostra('destino') && (
             <div
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
@@ -2290,7 +2343,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         set('fazenda_destino_nome', f?.nome || '');
                         // Lote de outra fazenda deixa de valer (o banco moveria os animais para a fazenda do lote).
                         const loteAtual = lotes.find((l) => l.id === formData.lote_destino_id);
-                        if (loteAtual && e.target.value && loteAtual.fazenda_id !== e.target.value) {
+                        if (
+                          loteAtual &&
+                          e.target.value &&
+                          loteAtual.fazenda_id !== e.target.value
+                        ) {
                           set('lote_destino_id', '');
                           set('lote_destino_nome', '');
                           setLoteSearch('');
@@ -2450,7 +2507,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                         value={formData.idade_media_meses}
                         onChange={(e) => set('idade_media_meses', e.target.value)}
                       />
-                      <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '4px' }}>
+                      <p
+                        style={{
+                          fontSize: '11px',
+                          color: 'hsl(var(--text-muted))',
+                          marginTop: '4px',
+                        }}
+                      >
                         Vira a data de nascimento estimada de cada animal e define a categoria por
                         sexo (ex.: fêmea de 18 meses entra como Novilha). Em branco, a idade fica
                         desconhecida.
@@ -2649,8 +2712,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       }}
                     >
                       <strong>Os animais ficam em QUARENTENA</strong> pelo prazo escolhido, contado
-                      da chegada, e não entram em embarque nem em lote nesse período. No fim do prazo
-                      o sistema libera sozinho (ATIVO).
+                      da chegada, e não entram em embarque nem em lote nesse período. No fim do
+                      prazo o sistema libera sozinho (ATIVO).
                     </div>
                   </div>
                 )}
@@ -2675,7 +2738,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 4 — Entrada dos Animais (Desmembramento)
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'desmembramento' && (
+          {mostra('desmembramento') && (
             <div
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
@@ -2824,8 +2887,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           color: 'hsl(var(--text-muted))',
                         }}
                       >
-                        As fichas provisórias nascem com o sexo informado aqui (a soma precisa fechar
-                        com as {formData.quantidade_cabecas || '—'} cabeças).
+                        As fichas provisórias nascem com o sexo informado aqui (a soma precisa
+                        fechar com as {formData.quantidade_cabecas || '—'} cabeças).
                       </p>
                       <div className="tauze-input-grid grid-col-2">
                         <div className="tauze-field-group">
@@ -2870,7 +2933,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       {(() => {
                         const qtd = parseInt(formData.quantidade_cabecas) || 0;
                         const soma =
-                          (parseInt(formData.qtd_machos) || 0) + (parseInt(formData.qtd_femeas) || 0);
+                          (parseInt(formData.qtd_machos) || 0) +
+                          (parseInt(formData.qtd_femeas) || 0);
                         return qtd > 0 && soma !== qtd ? (
                           <span
                             style={{

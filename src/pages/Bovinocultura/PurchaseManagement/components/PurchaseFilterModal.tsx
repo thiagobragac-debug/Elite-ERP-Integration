@@ -61,7 +61,10 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
       >
         {/* Cabeçalho */}
         <div className="tauze-sidebar-header">
-          <div className="header-content" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div
+            className="header-content"
+            style={{ display: 'flex', alignItems: 'center', gap: '16px' }}
+          >
             <div
               className="icon-wrapper primary"
               style={{
@@ -98,7 +101,6 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
 
         {/* Corpo */}
         <div className="tauze-sidebar-body">
-
           {/* Filtro por Status */}
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
@@ -173,7 +175,14 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
             </label>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div>
-                <label style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginBottom: '4px', display: 'block' }}>
+                <label
+                  style={{
+                    fontSize: '11px',
+                    color: 'hsl(var(--text-muted))',
+                    marginBottom: '4px',
+                    display: 'block',
+                  }}
+                >
                   Data Início
                 </label>
                 <DateInput
@@ -183,7 +192,14 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
                 />
               </div>
               <div>
-                <label style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginBottom: '4px', display: 'block' }}>
+                <label
+                  style={{
+                    fontSize: '11px',
+                    color: 'hsl(var(--text-muted))',
+                    marginBottom: '4px',
+                    display: 'block',
+                  }}
+                >
                   Data Fim
                 </label>
                 <DateInput
@@ -194,7 +210,6 @@ export const PurchaseFilterModal: React.FC<PurchaseFilterModalProps> = ({
               </div>
             </div>
           </div>
-
         </div>
 
         {/* Rodapé */}

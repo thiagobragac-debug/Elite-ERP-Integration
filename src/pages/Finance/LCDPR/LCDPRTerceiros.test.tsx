@@ -30,7 +30,12 @@ vi.mock('../../../components/Layout/SidePanel', () => ({
     isOpen ? (
       <div data-testid="side-panel">
         <h2>{title}</h2>
-        <form onSubmit={(e) => { e.preventDefault(); onSubmit(e); }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSubmit(e);
+          }}
+        >
           {children}
           <button type="submit">Salvar</button>
         </form>

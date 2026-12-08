@@ -19,7 +19,7 @@ import {
   Star,
   Map,
   Building2,
-  Activity
+  Activity,
 } from 'lucide-react';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
@@ -68,8 +68,16 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const activeFilterCount = React.useMemo(() => {
     let count = 0;
     if (filterValues.minPrice > 0 || filterValues.maxPrice < 10000) count++;
-    if (filterValues.minUsers > 0 || (filterValues.maxUsers !== undefined && filterValues.maxUsers < 1000)) count++;
-    if (filterValues.minStorage > 0 || (filterValues.maxStorage !== undefined && filterValues.maxStorage < 1000)) count++;
+    if (
+      filterValues.minUsers > 0 ||
+      (filterValues.maxUsers !== undefined && filterValues.maxUsers < 1000)
+    )
+      count++;
+    if (
+      filterValues.minStorage > 0 ||
+      (filterValues.maxStorage !== undefined && filterValues.maxStorage < 1000)
+    )
+      count++;
     return count;
   }, [filterValues]);
 
@@ -80,7 +88,11 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     let list = filteredPlansBase;
     if (localStatusFilter !== 'all') {
       list = list.filter((p: any) => {
-        const isTrial = p.name.toLowerCase().includes('trial') || p.price === 0 || p.price === '0' || p.price === '0.00';
+        const isTrial =
+          p.name.toLowerCase().includes('trial') ||
+          p.price === 0 ||
+          p.price === '0' ||
+          p.price === '0.00';
         if (localStatusFilter === 'trial') return isTrial;
         if (localStatusFilter === 'paid') return !isTrial;
         return true;
@@ -90,27 +102,31 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   }, [filteredPlansBase, localStatusFilter]);
 
   // --- STATS CALCULATION ---
-  const validPlans = plansList.filter(p => !p.name.toLowerCase().includes('trial'));
-  const validPlanNames = new Set(validPlans.map(p => p.name.toLowerCase()));
+  const validPlans = plansList.filter((p) => !p.name.toLowerCase().includes('trial'));
+  const validPlanNames = new Set(validPlans.map((p) => p.name.toLowerCase()));
 
-  const averagePrice = validPlans.length > 0 
-    ? validPlans.reduce((sum, p) => sum + (Number(p.price) || 0), 0) / validPlans.length
-    : 0;
+  const averagePrice =
+    validPlans.length > 0
+      ? validPlans.reduce((sum, p) => sum + (Number(p.price) || 0), 0) / validPlans.length
+      : 0;
 
-  const validTenants = tenantsList.filter(t => {
-    if (!t.plan || t.plan.toLowerCase().includes('trial') || t.status?.toLowerCase() !== 'ativo') return false;
+  const validTenants = tenantsList.filter((t) => {
+    if (!t.plan || t.plan.toLowerCase().includes('trial') || t.status?.toLowerCase() !== 'ativo')
+      return false;
     // Só conta como ativo se o plano assinado realmente existir na base de planos atual
     return validPlanNames.has(t.plan.toLowerCase());
   });
-  
+
   const planCounts: Record<string, number> = {};
-  validTenants.forEach(t => {
+  validTenants.forEach((t) => {
     // Busca o nome original do plano para exibição bonita
-    const originalName = validPlans.find(p => p.name.toLowerCase() === t.plan.toLowerCase())?.name || t.plan;
+    const originalName =
+      validPlans.find((p) => p.name.toLowerCase() === t.plan.toLowerCase())?.name || t.plan;
     planCounts[originalName] = (planCounts[originalName] || 0) + 1;
   });
-  
-  const popularPlan = Object.keys(planCounts).sort((a, b) => planCounts[b] - planCounts[a])[0] || 'Nenhum';
+
+  const popularPlan =
+    Object.keys(planCounts).sort((a, b) => planCounts[b] - planCounts[a])[0] || 'Nenhum';
   // -------------------------
 
   return (
@@ -128,7 +144,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
           gap: '24px',
-          marginBottom: '32px'
+          marginBottom: '32px',
         }}
       >
         <TauzeStatCard
@@ -143,12 +159,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           icon={CheckCircle}
           color="#10b981"
         />
-        <TauzeStatCard
-          label="Plano Mais Popular"
-          value={popularPlan}
-          icon={Star}
-          color="#f59e0b"
-        />
+        <TauzeStatCard label="Plano Mais Popular" value={popularPlan} icon={Star} color="#f59e0b" />
         <TauzeStatCard
           label="Ticket Médio (Planos)"
           value={`R$ ${averagePrice.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
@@ -207,24 +218,26 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           >
             <Filter size={20} />
             {activeFilterCount > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '-6px',
-                right: '-6px',
-                minWidth: '18px',
-                height: '18px',
-                borderRadius: '9px',
-                background: 'hsl(var(--brand))',
-                color: 'white',
-                fontSize: '10px',
-                fontWeight: '800',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '0 4px',
-                lineHeight: '1',
-                pointerEvents: 'none',
-              }}>
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '-6px',
+                  right: '-6px',
+                  minWidth: '18px',
+                  height: '18px',
+                  borderRadius: '9px',
+                  background: 'hsl(var(--brand))',
+                  color: 'white',
+                  fontSize: '10px',
+                  fontWeight: '800',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 4px',
+                  lineHeight: '1',
+                  pointerEvents: 'none',
+                }}
+              >
                 {activeFilterCount}
               </span>
             )}
@@ -236,289 +249,289 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       <div className="management-content">
         {plansViewMode === 'list' ? (
           <ModernTable
-          emptyState={
-            <EmptyState
-              title="Nenhum registro encontrado"
-              description="Sua busca não retornou resultados."
-              icon={Search}
-            />
-          }
-          data={filteredPlans}
-          columns={[
-            {
-              header: 'Plano',
-              accessor: (p: any) => (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    minWidth: '220px',
-                  }}
-                >
+            emptyState={
+              <EmptyState
+                title="Nenhum registro encontrado"
+                description="Sua busca não retornou resultados."
+                icon={Search}
+              />
+            }
+            data={filteredPlans}
+            columns={[
+              {
+                header: 'Plano',
+                accessor: (p: any) => (
                   <div
                     style={{
-                      width: '40px',
-                      height: '40px',
-                      borderRadius: '10px',
-                      background: 'hsl(var(--brand) / 0.1)',
-                      color: 'hsl(var(--brand))',
                       display: 'flex',
                       alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
+                      gap: '12px',
+                      minWidth: '220px',
                     }}
                   >
-                    <Zap size={20} />
-                  </div>
-                  <div style={{ display: 'flex', flexDirection: 'column' }}>
-                    <span
+                    <div
                       style={{
-                        fontWeight: '600',
-                        color: 'hsl(var(--foreground))',
-                        fontSize: '15px',
+                        width: '40px',
+                        height: '40px',
+                        borderRadius: '10px',
+                        background: 'hsl(var(--brand) / 0.1)',
+                        color: 'hsl(var(--brand))',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
                       }}
                     >
-                      {p.name}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: '12px',
-                        color: 'hsl(var(--muted-foreground))',
-                      }}
-                    >
-                      {p.features?.length || 0} recursos ativos
-                    </span>
+                      <Zap size={20} />
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span
+                        style={{
+                          fontWeight: '600',
+                          color: 'hsl(var(--foreground))',
+                          fontSize: '15px',
+                        }}
+                      >
+                        {p.name}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '12px',
+                          color: 'hsl(var(--muted-foreground))',
+                        }}
+                      >
+                        {p.features?.length || 0} recursos ativos
+                      </span>
+                    </div>
                   </div>
-                </div>
-              ),
-            },
-            {
-              header: 'Preço',
-              accessor: (p: any) => (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    minWidth: '120px',
-                  }}
-                >
-                  <CreditCard size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                  <span style={{ fontWeight: '700', color: 'hsl(var(--foreground))' }}>
-                    {p.price_formatted || `R$ ${p.price}`}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              header: 'Limite Usuários',
-              accessor: (p: any) => (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                  }}
-                >
-                  <Users size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                  <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
-                    {p.users_limit || 'Ilimitados'}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              header: 'Limite Animais',
-              accessor: (p: any) => (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Activity size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                  <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
-                    {p.animals_limit || 'Ilimitados'}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              header: 'Limite Fazendas',
-              accessor: (p: any) => (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Map size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                  <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
-                    {p.farms_limit || 'Ilimitadas'}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              header: 'Limite Empresa',
-              accessor: (p: any) => (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Building2 size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                  <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
-                    {p.companies_limit || 'Ilimitadas'}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              header: 'Limite Storage',
-              accessor: (p: any) => (
-                <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                  }}
-                >
-                  <HardDrive size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
-                  <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
-                    {p.storage_gb || '0'} GB
-                  </span>
-                </div>
-              ),
-            },
-            {
-              header: 'Ações',
-              accessor: (item: any) => (
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'flex-end',
-                    gap: '8px',
-                  }}
-                >
-                  <button
-                    className="action-dot primary"
-                    onClick={() => openEditPlan(item)}
-                    title="Editar Plano"
-                  >
-                    <Edit2 size={18} />
-                  </button>
-                  <button
-                    className="action-dot danger"
-                    onClick={() => {
-                      setPlanToDelete(item);
-                      setIsDeletePlanModalOpen(true);
-                    }}
-                    title="Excluir Plano"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </div>
-              ),
-            },
-          ]}
-          loading={plansLoading}
-          hideHeader={true}
-        />
-      ) : filteredPlans.length === 0 ? (
-        <EmptyState
-          title="Nenhum plano encontrado"
-          description="Não há planos que correspondam aos filtros atuais."
-          actionLabel="Novo Plano"
-          onAction={() => {
-            setSelectedPlan(null);
-            setIsPlanModalOpen(true);
-          }}
-          icon={CreditCard}
-        />
-      ) : (
-        <div className="user-cards-grid">
-          {filteredPlans.map((plan) => {
-            const getPlanBadgeClass = (name: string) => {
-              if (name === 'Enterprise') {
-                return 'info';
-              }
-              if (name === 'Pro') {
-                return 'active';
-              }
-              return '';
-            };
-
-            return (
-              <motion.div
-                key={plan.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`tenant-card-premium ${getPlanBadgeClass(plan.name)}`}
-              >
-                <div className="tenant-card-left-section">
+                ),
+              },
+              {
+                header: 'Preço',
+                accessor: (p: any) => (
                   <div
-                    className="tenant-card-avatar"
-                    style={{ background: '#f59e0b', color: 'white' }}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      minWidth: '120px',
+                    }}
                   >
-                    <CreditCard size={32} />
+                    <CreditCard size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
+                    <span style={{ fontWeight: '700', color: 'hsl(var(--foreground))' }}>
+                      {p.price_formatted || `R$ ${p.price}`}
+                    </span>
                   </div>
-                  <div className="tenant-card-bottom-actions">
+                ),
+              },
+              {
+                header: 'Limite Usuários',
+                accessor: (p: any) => (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                    }}
+                  >
+                    <Users size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
+                    <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
+                      {p.users_limit || 'Ilimitados'}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                header: 'Limite Animais',
+                accessor: (p: any) => (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Activity size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
+                    <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
+                      {p.animals_limit || 'Ilimitados'}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                header: 'Limite Fazendas',
+                accessor: (p: any) => (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Map size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
+                    <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
+                      {p.farms_limit || 'Ilimitadas'}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                header: 'Limite Empresa',
+                accessor: (p: any) => (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Building2 size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
+                    <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
+                      {p.companies_limit || 'Ilimitadas'}
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                header: 'Limite Storage',
+                accessor: (p: any) => (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                    }}
+                  >
+                    <HardDrive size={14} style={{ color: 'hsl(var(--muted-foreground))' }} />
+                    <span style={{ color: 'hsl(var(--foreground))', fontWeight: '500' }}>
+                      {p.storage_gb || '0'} GB
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                header: 'Ações',
+                accessor: (item: any) => (
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'flex-end',
+                      gap: '8px',
+                    }}
+                  >
                     <button
-                      className="tenant-action-icon-btn"
-                      onClick={() => openEditPlan(plan)}
-                      title="Editar"
+                      className="action-dot primary"
+                      onClick={() => openEditPlan(item)}
+                      title="Editar Plano"
                     >
-                      <Edit2 size={16} />
+                      <Edit2 size={18} />
                     </button>
                     <button
-                      className="tenant-action-icon-btn danger"
+                      className="action-dot danger"
                       onClick={() => {
-                        setPlanToDelete(plan);
+                        setPlanToDelete(item);
                         setIsDeletePlanModalOpen(true);
                       }}
-                      title="Excluir"
-                      style={{ marginLeft: '8px' }}
+                      title="Excluir Plano"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={18} />
                     </button>
                   </div>
-                </div>
+                ),
+              },
+            ]}
+            loading={plansLoading}
+            hideHeader={true}
+          />
+        ) : filteredPlans.length === 0 ? (
+          <EmptyState
+            title="Nenhum plano encontrado"
+            description="Não há planos que correspondam aos filtros atuais."
+            actionLabel="Novo Plano"
+            onAction={() => {
+              setSelectedPlan(null);
+              setIsPlanModalOpen(true);
+            }}
+            icon={CreditCard}
+          />
+        ) : (
+          <div className="user-cards-grid">
+            {filteredPlans.map((plan) => {
+              const getPlanBadgeClass = (name: string) => {
+                if (name === 'Enterprise') {
+                  return 'info';
+                }
+                if (name === 'Pro') {
+                  return 'active';
+                }
+                return '';
+              };
 
-                <div className="tenant-card-main-content">
-                  <div className="tenant-card-header-info">
-                    <h3>{plan.name}</h3>
-                    <span
-                      className="tenant-plan-badge"
-                      style={{
-                        color: '#f59e0b',
-                        background: '#fffbeb',
-                        borderColor: '#fde68a',
-                      }}
+              return (
+                <motion.div
+                  key={plan.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={`tenant-card-premium ${getPlanBadgeClass(plan.name)}`}
+                >
+                  <div className="tenant-card-left-section">
+                    <div
+                      className="tenant-card-avatar"
+                      style={{ background: '#f59e0b', color: 'white' }}
                     >
-                      {plan.price_formatted || plan.price}
-                    </span>
+                      <CreditCard size={32} />
+                    </div>
+                    <div className="tenant-card-bottom-actions">
+                      <button
+                        className="tenant-action-icon-btn"
+                        onClick={() => openEditPlan(plan)}
+                        title="Editar"
+                      >
+                        <Edit2 size={16} />
+                      </button>
+                      <button
+                        className="tenant-action-icon-btn danger"
+                        onClick={() => {
+                          setPlanToDelete(plan);
+                          setIsDeletePlanModalOpen(true);
+                        }}
+                        title="Excluir"
+                        style={{ marginLeft: '8px' }}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="tenant-card-meta-grid">
-                    <div className="tenant-meta-item">
-                      <Users
-                        size={14}
-                        className="tenant-meta-icon"
-                        style={{ color: '#f59e0b', marginRight: '8px' }}
-                      />
-                      <span>Limite: {plan.users_limit || '∞'} Usuários</span>
+                  <div className="tenant-card-main-content">
+                    <div className="tenant-card-header-info">
+                      <h3>{plan.name}</h3>
+                      <span
+                        className="tenant-plan-badge"
+                        style={{
+                          color: '#f59e0b',
+                          background: '#fffbeb',
+                          borderColor: '#fde68a',
+                        }}
+                      >
+                        {plan.price_formatted || plan.price}
+                      </span>
                     </div>
-                    <div className="tenant-meta-item">
-                      <HardDrive
-                        size={14}
-                        className="tenant-meta-icon"
-                        style={{ color: '#f59e0b', marginRight: '8px' }}
-                      />
-                      <span>Armazenamento: {plan.storage_gb || '0'} GB</span>
-                    </div>
-                    <div className="tenant-meta-item">
-                      <CheckCircle
-                        size={14}
-                        className="tenant-meta-icon"
-                        style={{ color: '#f59e0b', marginRight: '8px' }}
-                      />
-                      <span>{plan.features?.length || 0} Recursos inclusos</span>
+
+                    <div className="tenant-card-meta-grid">
+                      <div className="tenant-meta-item">
+                        <Users
+                          size={14}
+                          className="tenant-meta-icon"
+                          style={{ color: '#f59e0b', marginRight: '8px' }}
+                        />
+                        <span>Limite: {plan.users_limit || '∞'} Usuários</span>
+                      </div>
+                      <div className="tenant-meta-item">
+                        <HardDrive
+                          size={14}
+                          className="tenant-meta-icon"
+                          style={{ color: '#f59e0b', marginRight: '8px' }}
+                        />
+                        <span>Armazenamento: {plan.storage_gb || '0'} GB</span>
+                      </div>
+                      <div className="tenant-meta-item">
+                        <CheckCircle
+                          size={14}
+                          className="tenant-meta-icon"
+                          style={{ color: '#f59e0b', marginRight: '8px' }}
+                        />
+                        <span>{plan.features?.length || 0} Recursos inclusos</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      )}
+                </motion.div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </motion.div>
   );

@@ -171,8 +171,9 @@ describe('percentuais', () => {
     expect(resumirSomaImovel(null, [])).toMatchObject({ declarante: 100, total: 100 });
     expect(resumirSomaImovel(100, [{ percentual: 30 }]).diferenteDe100).toBe(true);
     // soma de ponto flutuante não gera falso "excede"
-    expect(resumirSomaImovel(0.1, [{ percentual: 33.33 }, { percentual: 33.33 }, { percentual: 33.34 }]))
-      .toMatchObject({ terceiros: 100, excede: false });
+    expect(
+      resumirSomaImovel(0.1, [{ percentual: 33.33 }, { percentual: 33.33 }, { percentual: 33.34 }])
+    ).toMatchObject({ terceiros: 100, excede: false });
     expect(resumirSomaImovel(50, [{ percentual: 70 }, { percentual: 40 }]).excede).toBe(true);
   });
 });
@@ -184,12 +185,17 @@ describe('validarTerceiro', () => {
     expect(validarTerceiro(base, [])).toEqual({});
   });
   it('exige tipo, documento válido, nome e percentual', () => {
-    const e = validarTerceiro({ tipo_contraparte: '', cpf_cnpj: '123', nome: ' ', percentual: '' }, []);
+    const e = validarTerceiro(
+      { tipo_contraparte: '', cpf_cnpj: '123', nome: ' ', percentual: '' },
+      []
+    );
     expect(Object.keys(e).sort()).toEqual(['cpf_cnpj', 'nome', 'percentual', 'tipo_contraparte']);
   });
   it('bloqueia documento repetido no imóvel, mas não o próprio registro em edição', () => {
     const existente = { ...base, id: 'a' };
-    expect(validarTerceiro({ ...base, nome: 'Outro' }, [existente]).cpf_cnpj).toMatch(/já está cadastrado/);
+    expect(validarTerceiro({ ...base, nome: 'Outro' }, [existente]).cpf_cnpj).toMatch(
+      /já está cadastrado/
+    );
     expect(validarTerceiro({ ...base, id: 'a' }, [existente])).toEqual({});
   });
   it('bloqueia soma de terceiros acima de 100% e informa quanto resta', () => {
@@ -210,7 +216,13 @@ describe('validarTerceiro', () => {
 });
 
 describe('montarCamposOpcionais (não envia coluna nova vazia)', () => {
-  const campos = { cep: '78005100', bairro: '', cod_mun_ibge: '', tipo_exploracao: 1, participacao_pct: 100 };
+  const campos = {
+    cep: '78005100',
+    bairro: '',
+    cod_mun_ibge: '',
+    tipo_exploracao: 1,
+    participacao_pct: 100,
+  };
   const padroes = { tipo_exploracao: 1, participacao_pct: 100 };
 
   it('INSERT: só o preenchido e diferente do padrão do banco', () => {

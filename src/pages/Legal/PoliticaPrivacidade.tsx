@@ -15,7 +15,9 @@ export const PoliticaPrivacidade: React.FC = () => (
     <Secao titulo="2. Dados que tratamos">
       <ul>
         <li>Conta e usuário: nome, e-mail, perfil de acesso, registros de login.</li>
-        <li>Empresa: razão social, CNPJ/CPF, inscrições, endereço, dados do sócio e do contador.</li>
+        <li>
+          Empresa: razão social, CNPJ/CPF, inscrições, endereço, dados do sócio e do contador.
+        </li>
         <li>Parceiros: clientes e fornecedores (nome, CPF/CNPJ, contato, endereço).</li>
         <li>Operação: rebanho, pesagens, sanidade, estoque, financeiro, notas fiscais.</li>
         <li>
@@ -35,9 +37,9 @@ export const PoliticaPrivacidade: React.FC = () => (
     <Secao titulo="4. Análise de uso e monitoramento">
       <p>
         Usamos o PostHog para medir o uso do produto (sem gravação de sessão e sem e-mail) e o
-        Sentry para diagnosticar erros (textos da tela mascarados). Você pode desativar a análise
-        de uso em <em>Perfil &rsaquo; Preferências</em>. O navegador com &quot;Do Not Track&quot; também é
-        respeitado.
+        Sentry para diagnosticar erros (textos da tela mascarados). Você pode desativar a análise de
+        uso em <em>Perfil &rsaquo; Preferências</em>. O navegador com &quot;Do Not Track&quot;
+        também é respeitado.
       </p>
     </Secao>
     <Secao titulo="5. Com quem compartilhamos">
@@ -60,25 +62,25 @@ export const PoliticaPrivacidade: React.FC = () => (
         </tbody>
       </table>
       <p style={{ marginTop: 10 }}>
-        Alguns desses operadores podem armazenar dados fora do Brasil (transferência
-        internacional), com as salvaguardas previstas na LGPD. Também cumprimos ordem legal de
-        autoridade competente.
+        Alguns desses operadores podem armazenar dados fora do Brasil (transferência internacional),
+        com as salvaguardas previstas na LGPD. Também cumprimos ordem legal de autoridade
+        competente.
       </p>
     </Secao>
     <Secao titulo="6. Por quanto tempo guardamos">
       <p>
         Enquanto a conta estiver ativa e, depois do encerramento, pelo prazo necessário para
         obrigações legais (registros fiscais, por exemplo) e defesa em processos. Findo o prazo, os
-        dados são eliminados ou anonimizados. O Cliente pode pedir a exportação dos seus dados
-        antes do encerramento.
+        dados são eliminados ou anonimizados. O Cliente pode pedir a exportação dos seus dados antes
+        do encerramento.
       </p>
     </Secao>
     <Secao titulo="7. Seus direitos (LGPD, art. 18)">
       <p>
         Você pode pedir confirmação de tratamento, acesso, correção, anonimização, bloqueio ou
         eliminação de dados desnecessários, portabilidade, informação sobre compartilhamento e
-        revogação do consentimento. Quando o dado estiver sob controle do Cliente (por exemplo,
-        você é parceiro cadastrado por uma fazenda), encaminhamos o pedido ao Cliente responsável.
+        revogação do consentimento. Quando o dado estiver sob controle do Cliente (por exemplo, você
+        é parceiro cadastrado por uma fazenda), encaminhamos o pedido ao Cliente responsável.
       </p>
       <p>
         <strong>Canal do titular / encarregado:</strong>{' '}

@@ -93,9 +93,9 @@ describe('InventoryManagement', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <ConfirmProvider>
-        <MemoryRouter>
-          <InventoryManagement />
-        </MemoryRouter>
+          <MemoryRouter>
+            <InventoryManagement />
+          </MemoryRouter>
         </ConfirmProvider>
       </QueryClientProvider>
     );

@@ -345,7 +345,11 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
               value={formData.item_id}
               onChange={(val: any) => {
                 const pr = products.find((x) => String(x.id) === String(val));
-                setFormData({ ...formData, item_id: val, unit: pr?.unidade_medida || formData.unit });
+                setFormData({
+                  ...formData,
+                  item_id: val,
+                  unit: pr?.unidade_medida || formData.unit,
+                });
               }}
               options={[
                 { value: '', label: 'Selecione o produto...' },

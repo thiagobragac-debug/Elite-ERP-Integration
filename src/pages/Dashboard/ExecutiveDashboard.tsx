@@ -33,6 +33,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { dataBR, formatarCotacao, sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { TauzeMainChart } from '../../components/Charts/TauzeMainChart';
 import { KPISkeleton, TableSkeleton } from '../../components/Feedback/Skeleton';
@@ -73,6 +74,24 @@ export const ExecutiveDashboard: React.FC = () => {
   const [chatHistory, setChatHistory] = useState<any[]>([]);
   const navigate = useNavigate();
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
+
+  // Cotação da @ (boi gordo CEPEA): independe de fazenda, vem da tabela market_quotes.
+  const { data: cotacaoArroba } = useQuery({
+    queryKey: ['executive_cotacao_arroba'],
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('market_quotes')
+        .select('date, value')
+        .eq('indicator', 'boi_gordo_cepea')
+        .order('date', { ascending: false })
+        .limit(30);
+      if (error) {
+        return [] as { date: string; value: number }[];
+      }
+      return (data ?? []).map((r: any) => ({ date: String(r.date), value: Number(r.value) }));
+    },
+  });
 
   const {
     data: dashboardData,
@@ -405,6 +424,18 @@ export const ExecutiveDashboard: React.FC = () => {
 
   const prenhezVal = Number(reprod?.taxa_sucesso || 0);
   const prenhezText = Number(reprod?.eventos_total) > 0 ? `${prenhezVal.toFixed(1)}%` : '---';
+
+  const cotacoes = cotacaoArroba ?? [];
+  const cotacaoHoje = cotacoes[0];
+  const cotacaoAnterior = cotacoes[1];
+  const variacaoArroba =
+    cotacaoHoje && cotacaoAnterior && cotacaoAnterior.value > 0
+      ? ((cotacaoHoje.value - cotacaoAnterior.value) / cotacaoAnterior.value) * 100
+      : null;
+  const textoVariacao =
+    variacaoArroba === null
+      ? 'R$/@'
+      : `${variacaoArroba >= 0 ? '+' : ''}${variacaoArroba.toFixed(1).replace('.', ',')}% vs. anterior`;
 
   const allStats = [
     {
@@ -789,15 +820,17 @@ export const ExecutiveDashboard: React.FC = () => {
     },
     {
       id: 'preco_arroba',
-      label: 'Cotação da @ (B3)',
+      label: 'Boi Gordo (CEPEA)',
       icon: TrendingUp,
       color: '#8b5cf6',
-      value: '---',
-      trend: 'none',
-      change: '---',
+      value: cotacaoHoje ? formatarCotacao(cotacaoHoje.value) : '---',
+      trend: variacaoArroba === null ? 'none' : variacaoArroba >= 0 ? 'up' : 'down',
+      change: cotacaoHoje
+        ? `${textoVariacao}${sufixoCotacaoVelha(cotacaoHoje.date) || ` · ${dataBR(cotacaoHoje.date)}`}`
+        : 'Sem cotação',
       periodLabel: 'Mercado',
       progress: 0,
-      sparkline: [],
+      sparkline: [...cotacoes].reverse().map((c) => ({ value: c.value, label: dataBR(c.date) })),
     },
   ];
 

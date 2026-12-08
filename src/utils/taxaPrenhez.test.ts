@@ -59,8 +59,12 @@ describe('taxa de prenhez sobre expostas', () => {
 describe('natimorto é parto; aborto é perda da gestação', () => {
   it('classificarEvento separa os dois', async () => {
     const { classificarEvento } = await import('./reproducao');
-    expect(classificarEvento({ id: '1', tipo_evento: 'Parto', resultado: 'Aborto' })).toBe('ABORTO');
-    expect(classificarEvento({ id: '2', tipo_evento: 'Parto', resultado: 'Natimorto' })).toBe('PARTO');
+    expect(classificarEvento({ id: '1', tipo_evento: 'Parto', resultado: 'Aborto' })).toBe(
+      'ABORTO'
+    );
+    expect(classificarEvento({ id: '2', tipo_evento: 'Parto', resultado: 'Natimorto' })).toBe(
+      'PARTO'
+    );
     expect(classificarEvento({ id: '3', tipo_evento: 'Parto', resultado: 'Normal' })).toBe('PARTO');
   });
 });

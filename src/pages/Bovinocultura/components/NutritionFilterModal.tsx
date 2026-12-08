@@ -24,18 +24,18 @@ interface NutritionFilterModalProps {
 
 // Valores de 'tipo' que correspondem exatamente aos cadastrados no banco
 const TIPOS_FORMULACAO = [
-  { id: 'all',         label: 'Todos',       icon: Filter    },
-  { id: 'Concentrado', label: 'Concentrado', icon: Layers    },
-  { id: 'Sal Mineral', label: 'Sal Mineral', icon: Droplets  },
-  { id: 'Total Mix',   label: 'Total Mix',   icon: Shuffle   },
-  { id: 'Volumoso',    label: 'Volumoso',    icon: Wheat     },
+  { id: 'all', label: 'Todos', icon: Filter },
+  { id: 'Concentrado', label: 'Concentrado', icon: Layers },
+  { id: 'Sal Mineral', label: 'Sal Mineral', icon: Droplets },
+  { id: 'Total Mix', label: 'Total Mix', icon: Shuffle },
+  { id: 'Volumoso', label: 'Volumoso', icon: Wheat },
 ];
 
 const DEFAULT_FILTERS = {
   status: 'all',
   tipo: 'all',
   ingredients: [],
-  maxCostMS: 100,  // coerente com o valor inicial da p\u00e1gina
+  maxCostMS: 100, // coerente com o valor inicial da p\u00e1gina
   minMS: 0,
   onlyActive: true,
 };
@@ -47,13 +47,13 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
   setFilters,
   availableIngredients = [],
 }) => {
-  if (!isOpen) {return null;}
+  if (!isOpen) {
+    return null;
+  }
 
   const toggleIngredient = (ing: string) => {
     const current: string[] = filters.ingredients || [];
-    const updated = current.includes(ing)
-      ? current.filter((i) => i !== ing)
-      : [...current, ing];
+    const updated = current.includes(ing) ? current.filter((i) => i !== ing) : [...current, ing];
     setFilters({ ...filters, ingredients: updated });
   };
 
@@ -63,7 +63,9 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
     <div
       className="tauze-sidebar-overlay"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {onClose();}
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
       }}
     >
       <motion.div
@@ -76,10 +78,18 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
       >
         {/* Cabe\u00e7alho */}
         <div className="tauze-sidebar-header">
-          <div className="header-content" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div
+            className="header-content"
+            style={{ display: 'flex', alignItems: 'center', gap: '16px' }}
+          >
             <div
               className="icon-wrapper primary"
-              style={{ background: 'rgba(245, 158, 11, 0.1)', padding: '10px', borderRadius: '12px', color: '#f59e0b' }}
+              style={{
+                background: 'rgba(245, 158, 11, 0.1)',
+                padding: '10px',
+                borderRadius: '12px',
+                color: '#f59e0b',
+              }}
             >
               <Utensils size={20} />
             </div>
@@ -88,18 +98,13 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
               <p>Refine por tipo, custo e qualidade das f\u00f3rmulas.</p>
             </div>
           </div>
-          <button
-            className="icon-btn-secondary"
-            onClick={onClose}
-            title="Fechar"
-          >
+          <button className="icon-btn-secondary" onClick={onClose} title="Fechar">
             <X size={20} />
           </button>
         </div>
 
         {/* Corpo */}
         <div className="tauze-sidebar-body">
-
           {/* Tipo de Formula\u00e7\u00e3o */}
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
@@ -142,7 +147,13 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
               Status <CheckCircle2 size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-              {([['all', 'Todas'], ['active', 'Liberadas'], ['inactive', 'Bloqueadas']] as const).map(([val, label]) => {
+              {(
+                [
+                  ['all', 'Todas'],
+                  ['active', 'Liberadas'],
+                  ['inactive', 'Bloqueadas'],
+                ] as const
+              ).map(([val, label]) => {
                 const isActive = filters.status === val;
                 return (
                   <button
@@ -205,11 +216,22 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
               className="integrity-slider-container"
               style={{ padding: '20px', background: 'hsl(var(--bg-main))', borderRadius: '16px' }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '16px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'baseline',
+                  marginBottom: '16px',
+                }}
+              >
                 <span style={{ fontSize: '22px', fontWeight: 900, color: '#f59e0b' }}>
-                  {filters.maxCostMS >= 100 ? 'Sem limite' : `R$ ${Number(filters.maxCostMS).toFixed(2)}`}
+                  {filters.maxCostMS >= 100
+                    ? 'Sem limite'
+                    : `R$ ${Number(filters.maxCostMS).toFixed(2)}`}
                 </span>
-                <span style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
+                <span
+                  style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
+                >
                   por kg em Matéria Seca
                 </span>
               </div>
@@ -222,7 +244,16 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
                 onChange={(e) => setFilters({ ...filters, maxCostMS: parseFloat(e.target.value) })}
                 style={{ width: '100%', accentColor: '#f59e0b', height: '6px', cursor: 'pointer' }}
               />
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 600 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  marginTop: '6px',
+                  fontSize: '10px',
+                  color: 'hsl(var(--text-muted))',
+                  fontWeight: 600,
+                }}
+              >
                 <span>R$ 0,00</span>
                 <span>Sem limite (R$ 100+)</span>
               </div>
@@ -234,8 +265,21 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
             <label className="tauze-filter-label">
               Teor M\u00ednimo de Matéria Seca <Package size={14} />
             </label>
-            <div style={{ padding: '16px', background: 'rgba(14, 165, 233, 0.05)', borderRadius: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <div
+              style={{
+                padding: '16px',
+                background: 'rgba(14, 165, 233, 0.05)',
+                borderRadius: '16px',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  marginBottom: '12px',
+                }}
+              >
                 <span style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
                   M\u00ednimo aceit\u00e1vel
                 </span>
@@ -258,7 +302,11 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
           {/* Apenas dietas liberadas */}
           <div
             className="tauze-filter-section"
-            style={{ background: 'rgba(16, 185, 129, 0.05)', padding: '16px', borderRadius: '16px' }}
+            style={{
+              background: 'rgba(16, 185, 129, 0.05)',
+              padding: '16px',
+              borderRadius: '16px',
+            }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -266,7 +314,14 @@ export const NutritionFilterModal: React.FC<NutritionFilterModalProps> = ({
                   <CheckCircle2 size={18} />
                 </div>
                 <div>
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))', display: 'block' }}>
+                  <span
+                    style={{
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      color: 'hsl(var(--text-main))',
+                      display: 'block',
+                    }}
+                  >
                     Somente Liberadas
                   </span>
                   <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>

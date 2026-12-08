@@ -44,9 +44,10 @@ export interface InsumoItem {
   xml_product_code?: string;
   xml_product_name?: string;
   xml_ncm?: string;
+  xml_impostos?: Record<string, number>;
   match_status: MatchStatus;
   match_score?: number;
-  match_source?: 'de_para' | 'fuzzy';
+  match_source?: 'de_para' | 'fuzzy' | 'ncm';
   tipo?: 'produto' | 'servico';
   is_storable?: boolean;
   // Rastreabilidade (nota de entrada): lote e validade do que está chegando.
@@ -179,32 +180,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
 
         let matched = false;
 
-        // 0. Busca por NCM (100% de exatidão fiscal)
-        if (xmlItem.xml_ncm) {
-          // Encontra produto no catálogo interno que tenha o mesmo NCM
-          // OBS: Tira pontuação do NCM para comparar limpo
-          const cleanXmlNcm = xmlItem.xml_ncm.replace(/\D/g, '');
-          const internalProduct = availableProducts.find(
-            (p) => p.ncm && p.ncm.replace(/\D/g, '') === cleanXmlNcm
-          );
-
-          if (internalProduct) {
-            updatedItems[itemIndex] = {
-              ...updatedItems[itemIndex],
-              produto_id: internalProduct.id,
-              nome: internalProduct.nome,
-              unidade: internalProduct.unidade_medida || updatedItems[itemIndex].unidade,
-              tipo: internalProduct.tipo,
-              is_storable: internalProduct.is_storable,
-              match_status: 'confirmed',
-              match_score: 100,
-              match_source: 'ncm' as any, // Cast temporário
-            };
-            matched = true;
-          }
-        }
-
-        // 1. Busca De-Para no banco (código do produto do fornecedor)
+        // 1. De-Para salvo no banco (código do produto do fornecedor): único vínculo confirmado automático
         if (!matched && xmlItem.xml_product_code && supplierId) {
           const { data: deParaData } = await supabase
             .from('produto_fornecedor_de_para')
@@ -235,7 +211,46 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           }
         }
 
-        // 2. Fuzzy match se não encontrou De-Para
+        // 2. NCM como filtro, nunca como confirmação. O NCM identifica a classe fiscal do produto
+        // (ex.: todas as vacinas têm o mesmo), não o produto: confirmar o primeiro com o mesmo NCM
+        // dava entrada de estoque e custo no item errado. Compara o nome só entre os candidatos
+        // de mesmo NCM; se houver um único candidato com nome dissimilar, fica como sugestão fraca.
+        if (!matched && xmlItem.xml_ncm && xmlItem.xml_product_name) {
+          const cleanXmlNcm = xmlItem.xml_ncm.replace(/\D/g, '');
+          const candidatos = cleanXmlNcm
+            ? availableProducts.filter((p) => p.ncm && p.ncm.replace(/\D/g, '') === cleanXmlNcm)
+            : [];
+          if (candidatos.length > 0) {
+            const melhores = findBestMatches(xmlItem.xml_product_name, candidatos, 30);
+            const melhor = melhores[0];
+            let status = getMatchStatus(melhor?.score, false);
+            if (status === 'unmatched' && candidatos.length === 1) {
+              status = 'weak';
+            }
+            const escolhido = melhor
+              ? melhor.product
+              : candidatos.length === 1
+                ? candidatos[0]
+                : null;
+            if (escolhido && status !== 'unmatched') {
+              const interno = candidatos.find((c) => c.id === escolhido.id) || candidatos[0];
+              updatedItems[itemIndex] = {
+                ...updatedItems[itemIndex],
+                produto_id: interno.id,
+                nome: interno.nome,
+                unidade: interno.unidade_medida || updatedItems[itemIndex].unidade,
+                tipo: interno.tipo,
+                is_storable: interno.is_storable,
+                match_status: status,
+                match_score: melhor ? melhor.score : 45,
+                match_source: 'ncm',
+              };
+              matched = true;
+            }
+          }
+        }
+
+        // 3. Fuzzy match se não encontrou De-Para nem candidato por NCM
         if (!matched && xmlItem.xml_product_name) {
           const results = findBestMatches(xmlItem.xml_product_name, availableProducts, 30);
           if (results.length > 0) {
@@ -387,7 +402,12 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       produto_id: product.id,
       nome: product.nome,
       unidade: product.unidade_medida || 'UN',
-      preco_unitario: product.preco_custo || 0,
+      // Item vindo do XML: o preço da nota é o que vale; o custo cadastrado do produto (0 em
+      // produto novo) só entra quando o item não tem preço.
+      preco_unitario:
+        item?.xml_product_name && Number(item.preco_unitario) > 0
+          ? item.preco_unitario
+          : product.preco_custo || 0,
       tipo: product.tipo,
       is_storable: product.is_storable,
       // Se era XML, marca como suggested aguardando confirmação
@@ -538,7 +558,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   }}
                 >
                   {/* COLUNA PRODUTO */}
-                  <td style={{ position: 'relative' }}>
+                  <td data-label="Produto" style={{ position: 'relative' }}>
                     {isLoading ? (
                       <div
                         style={{
@@ -699,7 +719,9 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                             >
                               {item.match_source === 'de_para'
                                 ? '🗄 De-Para'
-                                : `🔍 Fuzzy ${item.match_score}%`}
+                                : item.match_source === 'ncm'
+                                  ? `🏷 Mesmo NCM · nome ${item.match_score}%`
+                                  : `🔍 Fuzzy ${item.match_score}%`}
                               {item.match_status === 'suggested' &&
                                 ' · Clique "Confirmar" para salvar'}
                               {item.match_status === 'weak' && ' · Sugestão fraca — verifique'}
@@ -726,7 +748,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
 
                   {/* COLUNA NOME ORIGINAL XML */}
                   {xmlItemCount > 0 && (
-                    <td>
+                    <td data-label="Nome no XML">
                       {item.xml_product_name ? (
                         <div
                           style={{
@@ -779,7 +801,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   )}
 
                   {/* DEPÓSITO */}
-                  <td>
+                  <td data-label="Depósito">
                     <SearchableSelect
                       value={item.deposito_id}
                       onChange={(val: any) => handleUpdateItem(item.id, { deposito_id: val })}
@@ -797,7 +819,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* QUANTIDADE */}
-                  <td>
+                  <td data-label="Qtd">
                     <input
                       type="number"
                       className="tauze-table-input centered"
@@ -811,7 +833,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* EMBALAGEM */}
-                  <td>
+                  <td data-label="Embalagem">
                     <select
                       className="tauze-table-input"
                       value={item.embalagem_id || ''}
@@ -854,7 +876,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* UNIDADE */}
-                  <td>
+                  <td data-label="Unid">
                     <input
                       type="text"
                       className="tauze-table-input centered uppercase"
@@ -866,7 +888,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* PREÇO UNITÁRIO */}
-                  <td>
+                  <td data-label="Preço unit.">
                     <div className="price-input-wrapper">
                       <span className="currency-prefix">R$</span>
                       <input
@@ -886,7 +908,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* DESP ADICIONAL */}
-                  <td>
+                  <td data-label="Desp. adic.">
                     <div className="price-input-wrapper">
                       <span className="currency-prefix" style={{ color: 'hsl(var(--brand))' }}>
                         +R$
@@ -909,7 +931,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                   </td>
 
                   {/* DESCONTO */}
-                  <td>
+                  <td data-label="Desconto">
                     <div className="price-input-wrapper">
                       <span className="currency-prefix" style={{ color: '#ef4444' }}>
                         -R$
@@ -937,7 +959,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                       const exigeLote = !!cadastro?.controla_lote && armazenavel;
                       return (
                         <>
-                          <td>
+                          <td data-label="Lote">
                             <input
                               type="text"
                               className="tauze-table-input"
@@ -957,7 +979,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                               }
                             />
                           </td>
-                          <td>
+                          <td data-label="Validade">
                             <input
                               type="date"
                               className="tauze-table-input"
@@ -975,7 +997,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                     })()}
 
                   {/* TOTAL */}
-                  <td className="total-cell">
+                  <td data-label="Total" className="total-cell">
                     {item.total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
                   </td>
 
@@ -1087,6 +1109,41 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           padding: 10px 8px;
           border-bottom: 1px solid hsl(var(--border)/0.5);
           vertical-align: middle;
+        }
+        /* Celular: cada item vira um cartão (a tabela de 11 colunas escondia Qtd e Preço). */
+        @media (max-width: 640px) {
+          .insumo-table-wrapper { overflow-x: visible; }
+          .insumo-batch-table { min-width: 0; display: block; }
+          .insumo-batch-table thead { display: none; }
+          .insumo-batch-table tbody { display: block; }
+          .insumo-batch-table tr {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px 12px;
+            padding: 12px;
+            margin: 10px;
+            border: 1px solid hsl(var(--border));
+            border-radius: 12px;
+          }
+          .insumo-batch-table td { display: block; padding: 0; border: 0; min-width: 0; }
+          .insumo-batch-table td[data-label]::before {
+            content: attr(data-label);
+            display: block;
+            margin-bottom: 4px;
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: hsl(var(--text-muted));
+          }
+          .insumo-batch-table td[data-label="Produto"],
+          .insumo-batch-table td[data-label="Nome no XML"],
+          .insumo-batch-table td[data-label="Depósito"],
+          .insumo-batch-table td[data-label="Embalagem"],
+          .insumo-batch-table td[data-label="Total"],
+          .insumo-batch-table td:not([data-label]) { grid-column: 1 / -1; }
+          .insumo-batch-table td:not([data-label]) { text-align: right; }
+          .insumo-batch-table td.total-cell { text-align: right; font-weight: 900; }
         }
         .insumo-search-input-wrapper {
           position: relative;

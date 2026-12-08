@@ -64,7 +64,9 @@ describe('acerto do romaneio', () => {
   });
 
   it('valor fechado e descontos maiores que o bruto', () => {
-    expect(calcularAcerto({ base: 'VALOR', animais: 1, pesoEmbarqueKg: 0, valorBruto: 5000 }).liquido).toBe(5000);
+    expect(
+      calcularAcerto({ base: 'VALOR', animais: 1, pesoEmbarqueKg: 0, valorBruto: 5000 }).liquido
+    ).toBe(5000);
     const r = calcularAcerto({
       base: 'VALOR',
       animais: 1,
@@ -76,13 +78,21 @@ describe('acerto do romaneio', () => {
   });
 
   it('exige os campos da forma de apuração escolhida', () => {
-    expect(calcularAcerto({ base: 'CARCACA', animais: 2, pesoEmbarqueKg: 1000 }).erro).toMatch(/carcaça/);
+    expect(calcularAcerto({ base: 'CARCACA', animais: 2, pesoEmbarqueKg: 1000 }).erro).toMatch(
+      /carcaça/
+    );
     expect(
       calcularAcerto({ base: 'CARCACA', animais: 2, pesoEmbarqueKg: 1000, pesoCarcacaKg: 520 }).erro
     ).toMatch(/preço da arroba/);
-    expect(calcularAcerto({ base: 'PESO_VIVO', animais: 2, pesoEmbarqueKg: 1000 }).erro).toMatch(/peso vivo/);
-    expect(calcularAcerto({ base: 'CABECA', animais: 2, pesoEmbarqueKg: 0 }).erro).toMatch(/por cabeça/);
-    expect(calcularAcerto({ base: 'VALOR', animais: 2, pesoEmbarqueKg: 0 }).erro).toMatch(/valor bruto/);
+    expect(calcularAcerto({ base: 'PESO_VIVO', animais: 2, pesoEmbarqueKg: 1000 }).erro).toMatch(
+      /peso vivo/
+    );
+    expect(calcularAcerto({ base: 'CABECA', animais: 2, pesoEmbarqueKg: 0 }).erro).toMatch(
+      /por cabeça/
+    );
+    expect(calcularAcerto({ base: 'VALOR', animais: 2, pesoEmbarqueKg: 0 }).erro).toMatch(
+      /valor bruto/
+    );
   });
 
   it('Funrural pelo percentual e leitura de valores digitados', () => {

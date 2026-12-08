@@ -136,10 +136,18 @@ const TauzeStatCardComponent: React.FC<TauzeStatCardProps> = ({
             </span>
           )}
           {change && (
-            <div className={`kpi-trend-tauze ${isEmpty ? 'neutral' : trend || 'up'}`} style={isEmpty ? { background: 'hsl(var(--bg-main) / 0.5)', color: 'hsl(var(--text-muted))' } : {}}>
-              {!isEmpty && trend !== 'none' && trend !== 'neutral' && (
-                trend === 'down' ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />
-              )}
+            <div
+              className={`kpi-trend-tauze ${isEmpty ? 'neutral' : trend || 'up'}`}
+              style={
+                isEmpty
+                  ? { background: 'hsl(var(--bg-main) / 0.5)', color: 'hsl(var(--text-muted))' }
+                  : {}
+              }
+            >
+              {!isEmpty &&
+                trend !== 'none' &&
+                trend !== 'neutral' &&
+                (trend === 'down' ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />)}
               <span>{change}</span>
             </div>
           )}

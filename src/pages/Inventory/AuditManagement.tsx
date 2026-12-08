@@ -303,7 +303,9 @@ export const AuditManagement: React.FC = () => {
 
   const handleSubmit = async (formData: any) => {
     if (!activeFarm) {
-      toast.error('Selecione uma fazenda para abrir o inventário (não é possível na Visão Global).');
+      toast.error(
+        'Selecione uma fazenda para abrir o inventário (não é possível na Visão Global).'
+      );
       return;
     }
     if (!formData.deposito_id || !String(formData.title || '').trim()) {
@@ -320,6 +322,7 @@ export const AuditManagement: React.FC = () => {
       motivo: formData.motivo,
       ajuste_automatico: formData.ajuste_automatico,
       contagem_cega: formData.contagem_cega,
+      travar_deposito: !!formData.travar_deposito,
       status: selectedAudit?.status || 'in_progress',
       fazenda_id: activeFarm?.id,
       tenant_id: activeFarm?.tenantId,
@@ -741,6 +744,7 @@ export const AuditManagement: React.FC = () => {
 
       <div className="management-content">
         <ModernTable
+          mobileCards
           emptyState={
             !searchTerm &&
             filterValues.status === 'all' &&

@@ -88,11 +88,16 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
+import { usePermissions } from '../../hooks/usePermissions';
 
 const newActionId = () => Date.now();
 
 export const FuelManagement: React.FC = () => {
   const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('frota_abastecimento', 'write');
+  const podeExcluir = can('frota_abastecimento', 'delete');
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter } =
     useFarmFilter();
   const [searchTerm, setSearchTerm] = useState('');
@@ -149,7 +154,9 @@ export const FuelManagement: React.FC = () => {
     queryFn: async () => {
       let query = supabase
         .from('abastecimentos')
-        .select('*, maquinas:maquina_id(nome, consumo_estimado)')
+        .select(
+          '*, maquinas:maquina_id(nome, consumo_estimado, tipo_medidor), contas_pagar:conta_pagar_id(status, valor_total, data_vencimento)'
+        )
         .eq('tenant_id', activeTenantId)
         .order('data', { ascending: false })
         .limit(1000);
@@ -277,34 +284,16 @@ export const FuelManagement: React.FC = () => {
         sparkline: buildSparkline(logs, 'data', 'valor_total'),
       },
       {
-        label: 'Eficiência Diesel',
+        label: 'Máquinas Abastecidas',
         value: (() => {
-          const maquinas = new Set(logs.map((l: any) => l.maquina_id).filter(Boolean));
-          const totalMaq = maquinas.size;
-          if (totalMaq === 0 || logs.length === 0) {
-            return '---';
-          }
-          const mediaLitros =
-            logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) /
-            logs.length;
-          const eficientes = logs.filter((l: any) => Number(l.litros || 0) <= mediaLitros).length;
-          const pct = Math.round((eficientes / logs.length) * 100);
-          return `${pct}%`;
+          const total = new Set(logs.map((l: any) => l.maquina_id).filter(Boolean)).size;
+          return total > 0 ? String(total) : '---';
         })(),
         icon: Gauge,
         color: '#3b82f6',
-        progress: (() => {
-          if (logs.length === 0) {
-            return 0;
-          }
-          const mediaLitros =
-            logs.reduce((acc: number, curr: any) => acc + Number(curr.litros || 0), 0) /
-            logs.length;
-          const eficientes = logs.filter((l: any) => Number(l.litros || 0) <= mediaLitros).length;
-          return Math.round((eficientes / logs.length) * 100);
-        })(),
-        change: logs.length > 0 ? 'Amostra de telemetria' : 'Sem dados',
-        sparkline: buildSparkline(logs, 'data', null),
+        progress: 0,
+        change: logs.length > 0 ? `${logs.length} abastecimento(s) no período` : 'Sem dados',
+        sparkline: buildSparkline(logs, 'data', 'litros'),
       },
       {
         label: 'Preço Médio (L)',
@@ -378,22 +367,35 @@ export const FuelManagement: React.FC = () => {
         throw new Error('Informe o preço do litro no posto (valor do abastecimento externo).');
       }
 
-      // Abastecimento e baixa do tanque são uma operação só no servidor (tudo ou nada).
-      const { data, error } = await supabase.rpc('registrar_abastecimento', {
-        payload: {
-          tenant_id: activeTenantId,
-          fazenda_id: activeFarm?.id,
-          maquina_id: formData.machine_id,
-          data: formData.date,
-          valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
-          responsavel: formData.responsible,
-          is_interno: interno,
-          fornecedor_id: formData.fornecedor_id || null,
-          numero_recibo: formData.numero_recibo || null,
-          tanque_cheio: !!formData.tanque_cheio,
-          itens,
-        },
-      });
+      // Posto a prazo: precisa do posto e do vencimento; o título nasce junto com o abastecimento.
+      const aPrazo = !interno && !!formData.conta_pagar;
+      if (aPrazo && !formData.fornecedor_id) {
+        throw new Error('Informe o posto (fornecedor) para lançar o abastecimento a prazo.');
+      }
+      if (aPrazo && !formData.conta_pagar.vencimento) {
+        throw new Error('Informe a data de vencimento da conta a pagar.');
+      }
+
+      // Abastecimento, baixa do tanque e conta a pagar são uma operação só no servidor (tudo ou nada).
+      const { data, error } = await supabase.rpc(
+        aPrazo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento',
+        {
+          payload: {
+            ...(aPrazo ? { conta_pagar: formData.conta_pagar } : {}),
+            tenant_id: activeTenantId,
+            fazenda_id: activeFarm?.id,
+            maquina_id: formData.machine_id,
+            data: formData.date,
+            valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
+            responsavel: formData.responsible,
+            is_interno: interno,
+            fornecedor_id: formData.fornecedor_id || null,
+            numero_recibo: formData.numero_recibo || null,
+            tanque_cheio: !!formData.tanque_cheio,
+            itens,
+          },
+        }
+      );
       if (error) {
         throw error;
       }
@@ -401,18 +403,23 @@ export const FuelManagement: React.FC = () => {
         throw new Error(data.error || 'Erro ao registrar abastecimento');
       }
     },
-    onSuccess: () => {
+    onSuccess: (_res: unknown, formData: any) => {
       queryClient.invalidateQueries({
         queryKey: ['fuel_logs', activeFarmId, activeTenantId, isGlobalMode],
       });
       queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
       queryClient.invalidateQueries({ queryKey: ['movements'] });
+      queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
       setIsModalOpen(false);
       toast.success(
         selectedLog
           ? 'Dados do abastecimento atualizados. Para corrigir litros ou combustível, exclua e lance de novo.'
-          : 'Abastecimento registrado e combustível baixado do tanque!'
+          : formData?.is_interno !== false
+            ? 'Abastecimento registrado e combustível baixado do tanque!'
+            : formData?.conta_pagar
+              ? 'Abastecimento registrado e conta a pagar do posto gerada no Financeiro.'
+              : 'Abastecimento em posto registrado.'
       );
     },
     onError: (err: any) => {
@@ -588,13 +595,14 @@ export const FuelManagement: React.FC = () => {
     {
       header: 'Custo Total BRL',
       accessor: (item: any) => (
-        <div style={{ display: 'flex', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
             {Number(item.valor_total).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })}
           </span>
+          <ResumoTitulo titulo={item.contas_pagar} />
         </div>
       ),
       align: 'center' as const,
@@ -654,10 +662,11 @@ export const FuelManagement: React.FC = () => {
       if (!acc[id]) {
         acc[id] = {
           nome: log.maquinas?.nome || 'Desconhecido',
-          unidade_medida: log.tipo_combustivel === 'Especial' ? 'km' : 'horas',
+          unidade_medida: log.maquinas?.tipo_medidor === 'Odômetro' ? 'km' : 'horas',
           litrosTotais: 0,
           custoTotal: 0,
           medidores: [],
+          leituras: [],
         };
       }
 
@@ -665,6 +674,8 @@ export const FuelManagement: React.FC = () => {
       acc[id].custoTotal += Number(log.valor_total || 0);
       if (log.valor_medidor) {
         acc[id].medidores.push(Number(log.valor_medidor));
+        acc[id].leituras.push({ medidor: Number(log.valor_medidor), litros: Number(log.litros || 0) });
+        acc[id].leituras.push({ medidor: Number(log.valor_medidor), litros: Number(log.litros || 0) });
       }
 
       return acc;
@@ -681,10 +692,17 @@ export const FuelManagement: React.FC = () => {
           deltaMedidor = max - min;
 
           if (deltaMedidor > 0) {
-            if (m.unidade_medida === 'horas') {
-              consumoReal = m.litrosTotais / deltaMedidor;
+            // O litro da leitura inicial abasteceu o trecho ANTERIOR a ela: fica de fora.
+            const ordenadas = [...m.leituras].sort((a: any, b: any) => a.medidor - b.medidor);
+            const litrosNoTrecho = ordenadas
+              .slice(1)
+              .reduce((acc: number, l: any) => acc + l.litros, 0);
+            if (litrosNoTrecho <= 0) {
+              consumoReal = 0;
+            } else if (m.unidade_medida === 'horas') {
+              consumoReal = litrosNoTrecho / deltaMedidor;
             } else {
-              consumoReal = deltaMedidor / m.litrosTotais;
+              consumoReal = deltaMedidor / litrosNoTrecho;
             }
           }
         }
@@ -718,10 +736,12 @@ export const FuelManagement: React.FC = () => {
             <Zap size={18} />
             KPI AUTONOMIA
           </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO REGISTRO
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO REGISTRO
+            </button>
+          )}
         </div>
       </header>
 
@@ -878,8 +898,8 @@ export const FuelManagement: React.FC = () => {
               <EmptyState
                 title="Nenhum abastecimento encontrado"
                 description="Não há registros de abastecimento que correspondam à sua busca."
-                actionLabel="Novo Registro"
-                onAction={handleOpenCreate}
+                actionLabel={podeEscrever ? 'Novo Registro' : undefined}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={Fuel}
               />
             }
@@ -917,20 +937,24 @@ export const FuelManagement: React.FC = () => {
             searchPlaceholder="Filtrar telemetria..."
             actions={(item) => (
               <div className="modern-actions">
-                <button
-                  className="action-dot edit"
-                  onClick={() => handleOpenEdit(item)}
-                  title="Editar"
-                >
-                  <Edit3 size={18} />
-                </button>
-                <button
-                  className="action-dot delete"
-                  onClick={() => handleDelete(item.id)}
-                  title="Excluir"
-                >
-                  <Trash2 size={18} />
-                </button>
+                {podeEscrever && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() => handleOpenEdit(item)}
+                    title="Editar"
+                  >
+                    <Edit3 size={18} />
+                  </button>
+                )}
+                {podeExcluir && (
+                  <button
+                    className="action-dot delete"
+                    onClick={() => handleDelete(item.id)}
+                    title="Excluir"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </div>
             )}
           />
@@ -965,8 +989,8 @@ export const FuelManagement: React.FC = () => {
               title="Histórico de consumo insuficiente"
               description="Para calcular o consumo real (L/h), registre ao menos dois abastecimentos de tanque cheio consecutivos com o horímetro atualizado."
               icon={Fuel}
-              actionLabel="Registrar Abastecimento"
-              onAction={handleOpenCreate}
+              actionLabel={podeEscrever ? 'Registrar Abastecimento' : undefined}
+              onAction={podeEscrever ? handleOpenCreate : undefined}
             />
           ) : (
             <>

@@ -1,6 +1,14 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle, Calendar, Scale, AlertTriangle, FlaskConical, MapPin, Skull } from 'lucide-react';
+import {
+  CheckCircle,
+  Calendar,
+  Scale,
+  AlertTriangle,
+  FlaskConical,
+  MapPin,
+  Skull,
+} from 'lucide-react';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
 import { supabase } from '../../../../lib/supabase';
 import {
@@ -179,7 +187,9 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
             onChange={(e) => setDataChegada(e.target.value)}
           />
           {dataInvalida && (
-            <span style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+            <span
+              style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', display: 'block' }}
+            >
               {!dataChegada
                 ? 'Informe a data da chegada.'
                 : dataChegada > todayISO()
@@ -245,13 +255,19 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
               }}
             >
               <div>
-                <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>Total chegada</div>
+                <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                  Total chegada
+                </div>
                 <div style={{ fontWeight: 800 }}>{totalChegada.toLocaleString('pt-BR')} kg</div>
               </div>
               <div>
-                <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>Média/cabeça</div>
+                <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                  Média/cabeça
+                </div>
                 <div style={{ fontWeight: 800 }}>
-                  {mediaChegada ? mediaChegada.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) : '—'}{' '}
+                  {mediaChegada
+                    ? mediaChegada.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+                    : '—'}{' '}
                   kg
                 </div>
               </div>
@@ -263,7 +279,9 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
                   style={{
                     fontWeight: 800,
                     color:
-                      quebra && quebra.quebraPct > QUEBRA_ALERTA_PCT ? '#ef4444' : 'hsl(var(--text-main))',
+                      quebra && quebra.quebraPct > QUEBRA_ALERTA_PCT
+                        ? '#ef4444'
+                        : 'hsl(var(--text-main))',
                   }}
                 >
                   {quebra
@@ -323,7 +341,14 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
               </option>
             ))}
           </select>
-          <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', marginTop: '4px', display: 'block' }}>
+          <span
+            style={{
+              fontSize: '12px',
+              color: 'hsl(var(--text-muted))',
+              marginTop: '4px',
+              display: 'block',
+            }}
+          >
             {pastos.length === 0
               ? 'Nenhum pasto cadastrado nesta fazenda.'
               : 'Os animais já entram na lotação do pasto escolhido.'}
@@ -364,7 +389,13 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
             {animais.map((a) => (
               <label
                 key={a.id}
-                style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', cursor: 'pointer' }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
               >
                 <input
                   type="checkbox"

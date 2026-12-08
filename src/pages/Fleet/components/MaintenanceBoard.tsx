@@ -24,7 +24,7 @@ interface MaintenanceOrder {
   };
 }
 
-export const MaintenanceBoard: React.FC = () => {
+export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEscrever = true }) => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
   const [draggedItem, setDraggedItem] = useState<MaintenanceOrder | null>(null);
@@ -144,7 +144,7 @@ export const MaintenanceBoard: React.FC = () => {
 
   const handleDrop = (e: React.DragEvent, targetStatus: string) => {
     e.preventDefault();
-    if (!draggedItem) {
+    if (!podeEscrever || !draggedItem) {
       return;
     }
 
@@ -223,7 +223,7 @@ export const MaintenanceBoard: React.FC = () => {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.95 }}
                   className="kanban-card"
-                  draggable
+                  draggable={podeEscrever}
                   onDragStart={(e) => handleDragStart(e as unknown as React.DragEvent, item)}
                 >
                   <div className="card-top">
@@ -233,9 +233,7 @@ export const MaintenanceBoard: React.FC = () => {
                     >
                       {rotuloTipoOS(item.tipo)}
                     </span>
-                    <span className="card-date">
-                      {formatDateBR(item.data_inicio)}
-                    </span>
+                    <span className="card-date">{formatDateBR(item.data_inicio)}</span>
                   </div>
 
                   <h4 className="card-title">{item.maquinas?.nome || 'Máquina Desconhecida'}</h4>

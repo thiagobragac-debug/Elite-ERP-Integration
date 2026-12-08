@@ -78,12 +78,17 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { QuotationFilterModal } from './components/QuotationFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { resumirCotacao, motivoNaoAprovar, brl } from './utils/cotacao';
 
 export const QuotationMap: React.FC = () => {
+  // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
+  const { can } = usePermissions();
+  const podeEscrever = can('compras', 'write');
+  const podeExcluir = can('compras', 'delete');
   const { activeTenantId } = useTenant();
   const { confirm } = useConfirm();
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, canCreate, insertPayload } =
@@ -257,11 +262,19 @@ export const QuotationMap: React.FC = () => {
   ];
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar em Compras.');
+      return;
+    }
     setSelectedQuotation(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (quot: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para editar em Compras.');
+      return;
+    }
     if (quot.status === 'closed') {
       toast.error('Mapa encerrado não pode ser editado: o fornecedor já foi contratado.');
       return;
@@ -299,7 +312,9 @@ export const QuotationMap: React.FC = () => {
         .from('mapas_cotacao')
         .insert([{ ...payload, ...insertPayload, solicitacao_id: solicitacaoId }]);
       if (error && (error.code === 'PGRST204' || /solicitacao_id/.test(error.message))) {
-        ({ error } = await supabase.from('mapas_cotacao').insert([{ ...payload, ...insertPayload }]));
+        ({ error } = await supabase
+          .from('mapas_cotacao')
+          .insert([{ ...payload, ...insertPayload }]));
       } else if (!error && solicitacaoId) {
         await supabase
           .from('solicitacoes_compra')
@@ -355,9 +370,15 @@ export const QuotationMap: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir em Compras.');
+      return;
+    }
     const alvo = quotations.find((q: any) => q.id === id);
     if (alvo?.pedido) {
-      toast.error(`Este mapa gerou o pedido #${alvo.pedido.numero}. Exclua ou cancele o pedido primeiro.`);
+      toast.error(
+        `Este mapa gerou o pedido #${alvo.pedido.numero}. Exclua ou cancele o pedido primeiro.`
+      );
       return;
     }
     const isConfirmed = await confirm({
@@ -433,6 +454,10 @@ export const QuotationMap: React.FC = () => {
   });
 
   const handleApproveSupplier = async (quotationId: string, chosenSupplier: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para aprovar cotações.');
+      return;
+    }
     const motivo = motivoNaoAprovar(chosenSupplier);
     if (motivo) {
       toast.error(motivo);
@@ -535,12 +560,15 @@ export const QuotationMap: React.FC = () => {
     {
       header: 'Propostas',
       accessor: (item: any) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+        <div
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+        >
           <span
             className="status-pill info"
             style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 800 }}
           >
-            {item.resumo.propostas.length} {item.resumo.propostas.length === 1 ? 'proposta' : 'propostas'}
+            {item.resumo.propostas.length}{' '}
+            {item.resumo.propostas.length === 1 ? 'proposta' : 'propostas'}
           </span>
         </div>
       ),
@@ -566,7 +594,12 @@ export const QuotationMap: React.FC = () => {
             </span>
             <span
               className="sub-meta"
-              style={{ color: '#94a3b8', fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
+              style={{
+                color: '#94a3b8',
+                fontSize: '9px',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+              }}
             >
               Prazo: {vencedor.prazo} {vencedor.prazo === 1 ? 'dia' : 'dias'}
             </span>
@@ -589,7 +622,9 @@ export const QuotationMap: React.FC = () => {
           );
         }
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+          <div
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
+          >
             <span
               className="status-pill active"
               style={{
@@ -655,10 +690,12 @@ export const QuotationMap: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          {podeEscrever && (
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             NOVA COTAÇÃO
           </button>
+          )}
         </div>
       </header>
 
@@ -796,7 +833,7 @@ export const QuotationMap: React.FC = () => {
                     : 'Não há históricos de cotações encerradas nesta unidade.'
                 }
                 actionLabel="Nova Cotação"
-                onAction={handleOpenCreate}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={BarChart2}
               />
             ) : (
@@ -829,6 +866,7 @@ export const QuotationMap: React.FC = () => {
               >
                 <History size={18} />
               </button>
+              {podeEscrever && (
               <button
                 className="action-dot edit"
                 onClick={() => handleOpenEdit(item)}
@@ -836,6 +874,8 @@ export const QuotationMap: React.FC = () => {
               >
                 <Edit3 size={18} />
               </button>
+              )}
+              {podeExcluir && (
               <button
                 className="action-dot delete"
                 onClick={() => handleDelete(item.id)}
@@ -843,6 +883,7 @@ export const QuotationMap: React.FC = () => {
               >
                 <Trash2 size={18} />
               </button>
+              )}
             </div>
           )}
         />

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { acharLacunas, dataBR, formatarCotacao } from './marketIndicators';
+import {
+  acharLacunas,
+  arrobaVivaParaCarcaca,
+  compararComCepea,
+  dataBR,
+  formatarCotacao,
+  lerNumeroBR,
+  resumoRelacao,
+  serieRelacao,
+} from './marketIndicators';
 
 describe('acharLacunas', () => {
   it('ignora fim de semana e feriado curto', () => {
@@ -42,8 +51,6 @@ describe('formatação', () => {
   });
 });
 
-import { lerNumeroBR } from './marketIndicators';
-
 describe('lerNumeroBR', () => {
   it.each([
     ['397,50', 397.5],
@@ -61,8 +68,6 @@ describe('lerNumeroBR', () => {
     expect(lerNumeroBR('abc')).toBeNaN();
   });
 });
-
-import { resumoRelacao, serieRelacao } from './marketIndicators';
 
 describe('relação de troca', () => {
   const bezerro = [
@@ -82,7 +87,9 @@ describe('relação de troca', () => {
     expect(s[1].value).toBeCloseTo(10, 6);
   });
   it('ignora denominador zero', () => {
-    expect(serieRelacao([{ date: '2026-12-01', value: 10 }], [{ date: '2026-12-01', value: 0 }])).toEqual([]);
+    expect(
+      serieRelacao([{ date: '2026-12-01', value: 10 }], [{ date: '2026-12-01', value: 0 }])
+    ).toEqual([]);
   });
   it('resume média, desvio e posição', () => {
     const r = resumoRelacao([
@@ -100,8 +107,6 @@ describe('relação de troca', () => {
     expect(resumoRelacao([])).toBeNull();
   });
 });
-
-import { arrobaVivaParaCarcaca, compararComCepea } from './marketIndicators';
 
 describe('comparação com a CEPEA', () => {
   it('@ viva vira @ de carcaça pelo rendimento', () => {

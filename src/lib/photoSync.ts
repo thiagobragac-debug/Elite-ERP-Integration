@@ -1,6 +1,6 @@
 /**
  * Photo Background Sync Utilities
- * 
+ *
  * This module provides utilities for queueing photos for background sync
  * and communicating with the service worker.
  */
@@ -32,10 +32,10 @@ export interface QueuedPhotoData {
 
 /**
  * Queue a photo for background sync
- * 
+ *
  * This function stores the photo in the service worker cache and registers
  * a background sync event to upload it when the network is available.
- * 
+ *
  * @param options - Photo upload options
  * @returns Promise that resolves when the photo is queued
  */
@@ -82,7 +82,6 @@ export async function queuePhotoForSync(options: PhotoUploadOptions): Promise<vo
         // Will retry on next opportunity
       }
     }
-
   } catch (error) {
     console.error('[PhotoSync] Failed to queue photo:', error);
     throw error;
@@ -91,10 +90,10 @@ export async function queuePhotoForSync(options: PhotoUploadOptions): Promise<vo
 
 /**
  * Upload a photo directly to Supabase Storage
- * 
+ *
  * This function uploads a photo immediately without queueing.
  * Use this when the network is available.
- * 
+ *
  * @param options - Photo upload options
  * @returns Promise that resolves to the uploaded file path
  */
@@ -103,12 +102,10 @@ export async function uploadPhotoDirectly(options: PhotoUploadOptions): Promise<
     const { file, bucket, path } = options;
 
     // Upload to Supabase Storage
-    const { data, error } = await supabase.storage
-      .from(bucket)
-      .upload(path, file, {
-        cacheControl: '3600',
-        upsert: true,
-      });
+    const { data, error } = await supabase.storage.from(bucket).upload(path, file, {
+      cacheControl: '3600',
+      upsert: true,
+    });
 
     if (error) {
       throw error;
@@ -116,7 +113,6 @@ export async function uploadPhotoDirectly(options: PhotoUploadOptions): Promise<
 
     console.log('[PhotoSync] Photo uploaded directly:', data.path);
     return data.path;
-
   } catch (error) {
     console.error('[PhotoSync] Failed to upload photo directly:', error);
     throw error;
@@ -125,10 +121,10 @@ export async function uploadPhotoDirectly(options: PhotoUploadOptions): Promise<
 
 /**
  * Upload a photo with automatic fallback to background sync
- * 
+ *
  * This function attempts to upload the photo immediately if online,
  * otherwise queues it for background sync.
- * 
+ *
  * @param options - Photo upload options
  * @param isOnline - Whether the device is currently online
  * @returns Promise that resolves to the upload path (or null if queued)
@@ -153,9 +149,9 @@ export async function uploadPhotoWithFallback(
 
 /**
  * Manually trigger photo sync
- * 
+ *
  * This function requests the service worker to sync all pending photos.
- * 
+ *
  * @returns Promise that resolves when sync is complete
  */
 export async function triggerPhotoSync(): Promise<void> {
@@ -171,7 +167,6 @@ export async function triggerPhotoSync(): Promise<void> {
     });
 
     console.log('[PhotoSync] Manual photo sync triggered');
-
   } catch (error) {
     console.error('[PhotoSync] Failed to trigger photo sync:', error);
     throw error;
@@ -180,7 +175,7 @@ export async function triggerPhotoSync(): Promise<void> {
 
 /**
  * Get the count of pending photos in the sync queue
- * 
+ *
  * @returns Promise that resolves to the count of pending photos
  */
 export async function getPendingPhotosCount(): Promise<number> {
@@ -196,7 +191,7 @@ export async function getPendingPhotosCount(): Promise<number> {
 
 /**
  * Clear all pending photos from the sync queue
- * 
+ *
  * @returns Promise that resolves when the queue is cleared
  */
 export async function clearPendingPhotos(): Promise<void> {
@@ -258,10 +253,10 @@ function sendMessageToServiceWorker(
 
 /**
  * Listen for service worker messages
- * 
+ *
  * This function sets up a listener for messages from the service worker,
  * such as photo sync completion notifications.
- * 
+ *
  * @param callback - Function to call when a message is received
  */
 export function listenToServiceWorkerMessages(callback: (message: any) => void): () => void {

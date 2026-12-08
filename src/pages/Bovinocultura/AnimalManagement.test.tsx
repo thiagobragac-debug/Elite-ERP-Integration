@@ -193,7 +193,9 @@ vi.mock('./components/AnimalImportModal', () => ({
 }));
 vi.mock('./components/AnimalBaixaModal', () => ({
   AnimalBaixaModal: ({ isOpen, animals }: any) =>
-    isOpen ? <div data-testid="baixa-mock">{animals.map((a: any) => a.brinco).join(',')}</div> : null,
+    isOpen ? (
+      <div data-testid="baixa-mock">{animals.map((a: any) => a.brinco).join(',')}</div>
+    ) : null,
 }));
 vi.mock('../../components/Modals/RomaneioEmbarqueModal', () => ({
   RomaneioEmbarqueModal: () => <div data-testid="romaneio-mock" />,
@@ -428,12 +430,21 @@ describe('AnimalManagement', () => {
     it('exporta TODAS as páginas com os mesmos filtros da tela, lote, GMD e carência real', async () => {
       vi.mocked(animaisHandler)
         .mockResolvedValueOnce({
-          data: Array.from({ length: 1000 }, (_, i) => ({ ...linhas[0], id: `x${i}`, brinco: `B${i}` })),
+          data: Array.from({ length: 1000 }, (_, i) => ({
+            ...linhas[0],
+            id: `x${i}`,
+            brinco: `B${i}`,
+          })),
           stats: [{ label: 's' }] as any,
           columns: [],
           totalCount: 1002,
         })
-        .mockResolvedValueOnce({ data: linhas, stats: [{ label: 's' }] as any, columns: [], totalCount: 1002 });
+        .mockResolvedValueOnce({
+          data: linhas,
+          stats: [{ label: 's' }] as any,
+          columns: [],
+          totalCount: 1002,
+        });
 
       renderComponent();
       fireEvent.click(screen.getByTitle('Exportar'));
@@ -450,14 +461,26 @@ describe('AnimalManagement', () => {
       const exportados = vi.mocked(exportToCSV).mock.calls[0][0] as any[];
       expect(exportados).toHaveLength(1002);
       const ultimo = exportados[1001];
-      expect(ultimo).toMatchObject({ Lote: 'Engorda', Carencia_Sanitaria: 'Em carência', Status: 'ABATIDO' });
-      expect(exportados[1000]).toMatchObject({ Lote: 'Recria 01', GMD_kg_dia: '0.800', Carencia_Sanitaria: 'Liberado' });
+      expect(ultimo).toMatchObject({
+        Lote: 'Engorda',
+        Carencia_Sanitaria: 'Em carência',
+        Status: 'ABATIDO',
+      });
+      expect(exportados[1000]).toMatchObject({
+        Lote: 'Recria 01',
+        GMD_kg_dia: '0.800',
+        Carencia_Sanitaria: 'Liberado',
+      });
     });
 
     it('falha do handler no meio não gera exportação "completa"', async () => {
       vi.mocked(animaisHandler)
         .mockResolvedValueOnce({
-          data: Array.from({ length: 1000 }, (_, i) => ({ ...linhas[0], id: `x${i}`, brinco: `B${i}` })),
+          data: Array.from({ length: 1000 }, (_, i) => ({
+            ...linhas[0],
+            id: `x${i}`,
+            brinco: `B${i}`,
+          })),
           stats: [{ label: 's' }] as any,
           columns: [],
           totalCount: 1500,

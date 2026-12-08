@@ -119,17 +119,20 @@ describe('normalizarSexo', () => {
 
 describe('validarPlanilha', () => {
   it('sem colunas obrigatórias não valida nada', () => {
-    const r = validarPlanilha([['brinco', 'peso'], ['1', '400']], ctx);
+    const r = validarPlanilha(
+      [
+        ['brinco', 'peso'],
+        ['1', '400'],
+      ],
+      ctx
+    );
     expect(r.colunasFaltando).toEqual(['sexo', 'raca']);
     expect(r.linhas).toEqual([]);
   });
 
   it('linha válida gera o payload com datas ISO, números e linha da planilha', () => {
     const r = validarPlanilha(
-      [
-        HEADER,
-        ['1001', 'macho', 'nelore', '15/03/2024', '412,5', '01/12/2026'],
-      ],
+      [HEADER, ['1001', 'macho', 'nelore', '15/03/2024', '412,5', '01/12/2026']],
       ctx
     );
     expect(r.total).toBe(1);
@@ -160,7 +163,11 @@ describe('validarPlanilha', () => {
   it('aponta brinco vazio, sexo e raça inválidos', () => {
     const r = validarPlanilha([HEADER, ['', 'X', '', '', '', '']], ctx);
     expect(r.linhas[0].erros).toEqual(
-      expect.arrayContaining(['Brinco obrigatório.', 'Sexo inválido (use M ou F).', 'Raça obrigatória.'])
+      expect.arrayContaining([
+        'Brinco obrigatório.',
+        'Sexo inválido (use M ou F).',
+        'Raça obrigatória.',
+      ])
     );
     expect(r.linhas[0].payload).toBeNull();
     expect(r.comErro).toBe(1);
@@ -168,7 +175,12 @@ describe('validarPlanilha', () => {
 
   it('marca brinco repetido na planilha em todas as linhas envolvidas', () => {
     const r = validarPlanilha(
-      [HEADER, ['10', 'M', 'Nelore', '', '', ''], ['11', 'F', 'Nelore', '', '', ''], ['10', 'F', 'Angus', '', '', '']],
+      [
+        HEADER,
+        ['10', 'M', 'Nelore', '', '', ''],
+        ['11', 'F', 'Nelore', '', '', ''],
+        ['10', 'F', 'Angus', '', '', ''],
+      ],
       ctx
     );
     expect(r.linhas[0].erros[0]).toContain('linhas 2, 4');
@@ -345,7 +357,9 @@ describe('lerPlanilha (XLSX real)', () => {
   });
 
   it('recusa formato não suportado e planilha acima do limite', async () => {
-    await expect(lerPlanilha(new File(['x'], 'rebanho.pdf'))).rejects.toThrow(/Formato não suportado/);
+    await expect(lerPlanilha(new File(['x'], 'rebanho.pdf'))).rejects.toThrow(
+      /Formato não suportado/
+    );
   });
 });
 
@@ -371,7 +385,10 @@ describe('validarPlanilha — RFID (SISBOV fase 1)', () => {
   });
 
   it('recusa RFID repetido na planilha, apontando a outra linha', () => {
-    const r = rodar(['1', '076123456789012', 'M', 'Nelore'], ['2', '076 123456789012', 'F', 'Nelore']);
+    const r = rodar(
+      ['1', '076123456789012', 'M', 'Nelore'],
+      ['2', '076 123456789012', 'F', 'Nelore']
+    );
     expect(r.linhas[0].erros.join(' ')).toMatch(/repetido/i);
     expect(r.linhas[1].erros.join(' ')).toMatch(/repetido/i);
   });

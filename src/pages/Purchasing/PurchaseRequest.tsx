@@ -78,6 +78,7 @@ import { PurchaseRequestFilterModal } from './components/PurchaseRequestFilterMo
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useDebounce } from '../../hooks/useDebounce';
 import toast from 'react-hot-toast';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
@@ -85,6 +86,10 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 const currentTimeMs = () => Date.now();
 
 export const PurchaseRequest: React.FC = () => {
+  // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
+  const { can } = usePermissions();
+  const podeEscrever = can('compras', 'write');
+  const podeExcluir = can('compras', 'delete');
   const { activeTenantId } = useTenant();
   const { confirm } = useConfirm();
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, canCreate, insertPayload } =
@@ -261,11 +266,19 @@ export const PurchaseRequest: React.FC = () => {
   ];
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar em Compras.');
+      return;
+    }
     setSelectedRequest(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (request: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para editar em Compras.');
+      return;
+    }
     setSelectedRequest(request);
     setIsModalOpen(true);
   };
@@ -376,6 +389,10 @@ export const PurchaseRequest: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir em Compras.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir esta solicitação?',
@@ -453,7 +470,10 @@ export const PurchaseRequest: React.FC = () => {
       itens.push({
         id: `cot-${c.id}`,
         date: c.created_at,
-        title: c.status === 'closed' ? 'Cotação encerrada (fornecedor contratado)' : 'Cotação em análise',
+        title:
+          c.status === 'closed'
+            ? 'Cotação encerrada (fornecedor contratado)'
+            : 'Cotação em análise',
         subtitle: `${c.quantidade} ${c.unidade}`,
         value: c.status === 'closed' ? 'CONTRATADO' : 'EM ANÁLISE',
         status: c.status === 'closed' ? 'success' : 'info',
@@ -509,7 +529,9 @@ export const PurchaseRequest: React.FC = () => {
       setDecisao(null);
       setMotivoDecisao('');
       toast.success(
-        v.tipo === 'approved' ? 'Solicitação aprovada: liberada para cotação.' : 'Solicitação recusada.'
+        v.tipo === 'approved'
+          ? 'Solicitação aprovada: liberada para cotação.'
+          : 'Solicitação recusada.'
       );
     },
     onError: (err: any) => toast.error(`Não foi possível registrar a decisão: ${err.message}`),
@@ -576,7 +598,7 @@ export const PurchaseRequest: React.FC = () => {
             ? 'Triagem'
             : item.status === 'rejected'
               ? 'Recusada'
-            : 'Rejeitado',
+              : 'Rejeitado',
     }));
 
     if (format === 'csv') {
@@ -712,7 +734,7 @@ export const PurchaseRequest: React.FC = () => {
                 ? 'Triagem'
                 : item.status === 'rejected'
                   ? 'Recusada'
-                : 'Rejeitado'}
+                  : 'Rejeitado'}
           </span>
         </div>
       ),
@@ -753,10 +775,12 @@ export const PurchaseRequest: React.FC = () => {
             <Zap size={18} fill={showOnlyUrgent ? 'currentColor' : 'none'} />
             {showOnlyUrgent ? 'FILTRO ATIVO' : 'PRIORIDADES'}
           </button>
+          {podeEscrever && (
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             NOVA REQUISIÇÃO
           </button>
+          )}
         </div>
       </header>
 
@@ -885,9 +909,7 @@ export const PurchaseRequest: React.FC = () => {
       <div className="management-content">
         <ModernTable
           emptyState={
-            requests.filter((r) =>
-              r.status === statusDaAba
-            ).length === 0 ? (
+            requests.filter((r) => r.status === statusDaAba).length === 0 ? (
               <EmptyState
                 title={
                   activeTab === 'PENDING'
@@ -900,7 +922,7 @@ export const PurchaseRequest: React.FC = () => {
                     : 'Não há solicitações de compra em cotação de mercado.'
                 }
                 actionLabel="Nova Requisição"
-                onAction={handleOpenCreate}
+                onAction={podeEscrever ? handleOpenCreate : undefined}
                 icon={ShoppingCart}
               />
             ) : (
@@ -915,8 +937,7 @@ export const PurchaseRequest: React.FC = () => {
             const matchesSearch =
               (r.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
               (r.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesTab =
-              r.status === statusDaAba;
+            const matchesTab = r.status === statusDaAba;
             const matchesUrgency = showOnlyUrgent
               ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
               : true;
@@ -981,6 +1002,7 @@ export const PurchaseRequest: React.FC = () => {
               >
                 <History size={18} />
               </button>
+              {podeEscrever && (
               <button
                 className="action-dot edit"
                 onClick={() => handleOpenEdit(item)}
@@ -988,6 +1010,8 @@ export const PurchaseRequest: React.FC = () => {
               >
                 <Edit3 size={18} />
               </button>
+              )}
+              {podeExcluir && (
               <button
                 className="action-dot delete"
                 onClick={() => handleDelete(item.id)}
@@ -995,6 +1019,7 @@ export const PurchaseRequest: React.FC = () => {
               >
                 <Trash2 size={18} />
               </button>
+              )}
             </div>
           )}
         />
@@ -1059,7 +1084,11 @@ export const PurchaseRequest: React.FC = () => {
               style={{ height: 'auto', padding: '10px 14px' }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="glass-btn secondary" onClick={() => setDecisao(null)}>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() => setDecisao(null)}
+              >
                 Voltar
               </button>
               <button

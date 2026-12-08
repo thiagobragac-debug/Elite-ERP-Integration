@@ -48,6 +48,38 @@ export const ACTION_CONFIG: Record<string, ActionConfig> = {
   DELETE: { label: 'Excluído', color: '#ef4444', Icon: Trash2, severity: 'high' },
 };
 
+const ACTION_FALLBACKS: Record<string, string> = {
+  BAIXA: 'Baixa',
+  ASSIGN: 'Atribuição',
+  ASSIGN_BATCH: 'Atribuição em lote',
+  MANEJO: 'Manejo',
+  FINALIZE: 'Finalização',
+  TRANSFER: 'Transferência',
+  TRANSFER_BATCH: 'Transferência em lote',
+  UPDATE_SETTINGS: 'Configuração alterada',
+};
+
+/** Ação desconhecida nunca pode derrubar a tela: cai numa configuração neutra com o nome da ação. */
+export const getActionConfig = (action: string): ActionConfig => {
+  const conhecida = ACTION_CONFIG[action];
+  if (conhecida) {
+    return conhecida;
+  }
+  const rotulo =
+    ACTION_FALLBACKS[action] ||
+    (action || 'Evento')
+      .toLowerCase()
+      .replace(/_/g, ' ')
+      .replace(/^\w/, (c) => c.toUpperCase());
+  const critica = /BAIXA|SECURITY|BLOCK|SUSPEND/.test(action || '');
+  return {
+    label: rotulo,
+    color: critica ? '#f59e0b' : '#6366f1',
+    Icon: Edit3,
+    severity: critica ? 'medium' : 'low',
+  };
+};
+
 export const ENTITY_ROUTES: Record<string, string> = {
   animais: '/bovinocultura/animal',
   pesagens: '/bovinocultura/pesagem',

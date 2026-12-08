@@ -15,7 +15,9 @@ describe('forma de negociação: valor do lote a partir do preço combinado', ()
   });
 
   it('por kg vivo', () => {
-    expect(valorPelaNegociacao('KG', '11,5'.replace(',', '.'), { cabecas: 10, pesoKg: 2340 })).toBe(26910);
+    expect(valorPelaNegociacao('KG', '11,5'.replace(',', '.'), { cabecas: 10, pesoKg: 2340 })).toBe(
+      26910
+    );
   });
 
   it('por cabeça: preço × cabeças, sem precisar de peso', () => {
@@ -101,16 +103,31 @@ describe('frete e comissão: quem recebe', () => {
       data_compra: '2026-10-08',
     });
     expect(p?.parceiroNome).toBe('João Leiloeiro');
-    expect(gerarContaComissao('abcdef1234', null, { comissao_corretor: 0, data_compra: '2026-10-08' })).toBeNull();
+    expect(
+      gerarContaComissao('abcdef1234', null, { comissao_corretor: 0, data_compra: '2026-10-08' })
+    ).toBeNull();
   });
 });
 
 describe('validação: forma de pagamento e preço por cabeça', () => {
   const base = {
-    fornecedor_id: 'f', data_compra: '2026-01-10', gta_emissao: '', gta_validade: '', data_chegada: '',
-    quantidade_cabecas: '10', peso_total_kg: '', preco_arroba: '2650', valor_total: '26500',
-    valor_desconto: '', integracao_financeira: 'new', forma_pagamento: 'avista', valor_entrada: '',
-    num_parcelas: '1', data_primeiro_vencimento: '', fazenda_destino_id: 'faz-1', placa_veiculo: '',
+    fornecedor_id: 'f',
+    data_compra: '2026-01-10',
+    gta_emissao: '',
+    gta_validade: '',
+    data_chegada: '',
+    quantidade_cabecas: '10',
+    peso_total_kg: '',
+    preco_arroba: '2650',
+    valor_total: '26500',
+    valor_desconto: '',
+    integracao_financeira: 'new',
+    forma_pagamento: 'avista',
+    valor_entrada: '',
+    num_parcelas: '1',
+    data_primeiro_vencimento: '',
+    fazenda_destino_id: 'faz-1',
+    placa_veiculo: '',
   };
 
   it('preço por cabeça não exige peso de balança', async () => {
@@ -120,12 +137,23 @@ describe('validação: forma de pagamento e preço por cabeça', () => {
 
   it('preço por @ continua exigindo o peso', async () => {
     const { validarCompra } = await import('./purchaseRules');
-    expect(validarCompra({ ...base, forma_negociacao: 'ARROBA' })?.mensagem).toContain('peso total');
+    expect(validarCompra({ ...base, forma_negociacao: 'ARROBA' })?.mensagem).toContain(
+      'peso total'
+    );
   });
 
   it('forma de pagamento vazia com fatura nova é recusada (antes gerava compra sem título)', async () => {
     const { validarCompra } = await import('./purchaseRules');
-    expect(validarCompra({ ...base, forma_negociacao: 'CABECA', forma_pagamento: '' })?.mensagem).toContain('forma de pagamento');
-    expect(validarCompra({ ...base, forma_negociacao: 'CABECA', forma_pagamento: '', integracao_financeira: 'existing' })).toBeNull();
+    expect(
+      validarCompra({ ...base, forma_negociacao: 'CABECA', forma_pagamento: '' })?.mensagem
+    ).toContain('forma de pagamento');
+    expect(
+      validarCompra({
+        ...base,
+        forma_negociacao: 'CABECA',
+        forma_pagamento: '',
+        integracao_financeira: 'existing',
+      })
+    ).toBeNull();
   });
 });

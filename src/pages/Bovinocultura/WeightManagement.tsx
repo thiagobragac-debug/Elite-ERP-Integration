@@ -77,11 +77,11 @@ interface WeightRecord {
 // Regras zootécnicas (meta, rendimento, faixas, GMD) vêm de utils/zootecnia — fonte única.
 
 // Brazilian Cattle Market Lot Performance Dashboard
-const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?: string | null }> = ({
-  tenantId,
-  lotId,
-  fazendaId,
-}) => {
+const LotPerformanceView: React.FC<{
+  tenantId: string;
+  lotId: string;
+  fazendaId?: string | null;
+}> = ({ tenantId, lotId, fazendaId }) => {
   // ── Preço da @ (R$/@ de CARCAÇA): por tenant, persistido no localStorage ──
   const priceKey = arrobaPriceStorageKey(tenantId);
   const { live: cepea } = useCepea();
@@ -93,7 +93,12 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
   const [editingPrice, setEditingPrice] = React.useState(false);
   const [priceInput, setPriceInput] = React.useState(String(arrobaPrice ?? ''));
 
-  const { data, isLoading: loading, error, refetch } = useQuery({
+  const {
+    data,
+    isLoading: loading,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ['lot-performance', tenantId, lotId, fazendaId ?? null],
     queryFn: async () => {
       const p_lote_id = lotId === 'all' ? null : lotId;
@@ -104,13 +109,19 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
         p_lote_id,
         ...(fazendaId ? { p_fazenda_id: fazendaId } : {}),
       } as any);
-      if (res.error && fazendaId && (res.error.code === 'PGRST202' || /p_fazenda_id/.test(res.error.message || ''))) {
+      if (
+        res.error &&
+        fazendaId &&
+        (res.error.code === 'PGRST202' || /p_fazenda_id/.test(res.error.message || ''))
+      ) {
         res = await supabase.rpc('get_lot_weight_performance', {
           p_tenant_id: tenantId,
           p_lote_id,
         });
       }
-      if (res.error) {throw res.error;}
+      if (res.error) {
+        throw res.error;
+      }
       return res.data as any;
     },
     enabled: !!tenantId,
@@ -121,7 +132,11 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
   if (loading) {
     return (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px' }}>
-        {Array(4).fill(0).map((_, i) => <KPISkeleton key={i} />)}
+        {Array(4)
+          .fill(0)
+          .map((_, i) => (
+            <KPISkeleton key={i} />
+          ))}
       </div>
     );
   }
@@ -205,7 +220,14 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
     );
   }
 
-  const { avgWeight, avgGmd, totalCount: count, dominantBreed: rawDominantBreed, classes, topPerformers = [] } = data;
+  const {
+    avgWeight,
+    avgGmd,
+    totalCount: count,
+    dominantBreed: rawDominantBreed,
+    classes,
+    topPerformers = [],
+  } = data;
 
   const handlePriceConfirm = () => {
     const val = Number(String(priceInput).replace(',', '.'));
@@ -276,7 +298,13 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
                 fontSize: '26px',
                 fontWeight: 900,
                 color:
-                  lotGmdLevel === 'high' ? '#10b981' : lotGmdLevel === 'medium' ? '#f59e0b' : lotGmdLevel === 'low' ? '#ef4444' : 'hsl(var(--text-muted))',
+                  lotGmdLevel === 'high'
+                    ? '#10b981'
+                    : lotGmdLevel === 'medium'
+                      ? '#f59e0b'
+                      : lotGmdLevel === 'low'
+                        ? '#ef4444'
+                        : 'hsl(var(--text-muted))',
                 marginTop: '8px',
                 display: 'flex',
                 alignItems: 'baseline',
@@ -285,7 +313,9 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
             >
               {avgGmd > 0 ? avgGmd.toFixed(2) : '—'}
               {avgGmd > 0 && (
-                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
+                <span
+                  style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
+                >
                   kg/dia
                 </span>
               )}
@@ -308,13 +338,25 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
                 height: '8px',
                 borderRadius: '50%',
                 background:
-                  lotGmdLevel === 'high' ? '#10b981' : lotGmdLevel === 'medium' ? '#f59e0b' : lotGmdLevel === 'low' ? '#ef4444' : '#94a3b8',
+                  lotGmdLevel === 'high'
+                    ? '#10b981'
+                    : lotGmdLevel === 'medium'
+                      ? '#f59e0b'
+                      : lotGmdLevel === 'low'
+                        ? '#ef4444'
+                        : '#94a3b8',
               }}
             />
             <span
               style={{
                 color:
-                  lotGmdLevel === 'high' ? '#10b981' : lotGmdLevel === 'medium' ? '#f59e0b' : lotGmdLevel === 'low' ? '#ef4444' : 'hsl(var(--text-muted))',
+                  lotGmdLevel === 'high'
+                    ? '#10b981'
+                    : lotGmdLevel === 'medium'
+                      ? '#f59e0b'
+                      : lotGmdLevel === 'low'
+                        ? '#ef4444'
+                        : 'hsl(var(--text-muted))',
               }}
             >
               {lotGmdLevel === 'high'
@@ -402,62 +444,100 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
             >
               Valor Comercial do Lote
             </span>
-          <div
-            style={{
-              fontSize: totalLotValue ? '22px' : '15px',
-              fontWeight: 900,
-              color: totalLotValue ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
-              marginTop: '8px',
-            }}
-          >
-            {totalLotValue
-              ? `R$ ${totalLotValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-              : 'Defina o preço da @ de carcaça'}
+            <div
+              style={{
+                fontSize: totalLotValue ? '22px' : '15px',
+                fontWeight: 900,
+                color: totalLotValue ? 'hsl(var(--text-main))' : 'hsl(var(--text-muted))',
+                marginTop: '8px',
+              }}
+            >
+              {totalLotValue
+                ? `R$ ${totalLotValue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                : 'Defina o preço da @ de carcaça'}
+            </div>
+          </div>
+          {/* Editor de preço da arroba */}
+          <div className="arroba-price-editor">
+            {editingPrice ? (
+              <>
+                <span>R$/@ =</span>
+                <input
+                  className="arroba-price-input"
+                  type="number"
+                  value={priceInput}
+                  onChange={(e) => setPriceInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      handlePriceConfirm();
+                    }
+                    if (e.key === 'Escape') {
+                      setEditingPrice(false);
+                    }
+                  }}
+                  autoFocus
+                  min={1}
+                  placeholder="ex: 290"
+                />
+                <button
+                  onClick={handlePriceConfirm}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    cursor: 'pointer',
+                    color: 'hsl(142 71% 45%)',
+                    fontWeight: 800,
+                    fontSize: '12px',
+                  }}
+                >
+                  OK
+                </button>
+                {cepea?.valorNum ? (
+                  <button
+                    type="button"
+                    title={`Usar a cotação CEPEA/ESALQ de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
+                    onClick={() => {
+                      setPriceInput(String(cepea.valorNum));
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'hsl(var(--brand))',
+                      fontWeight: 700,
+                      fontSize: '11px',
+                    }}
+                  >
+                    CEPEA {cepea.valor}
+                    {sufixoCotacaoVelha(cepea.isoDate)}
+                  </button>
+                ) : null}
+              </>
+            ) : (
+              <button
+                onClick={() => {
+                  setEditingPrice(true);
+                  setPriceInput(String(arrobaPrice ?? ''));
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: 'hsl(var(--brand))',
+                  fontWeight: 700,
+                  fontSize: '11px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                {arrobaPrice
+                  ? `Ref: R$ ${arrobaPrice.toLocaleString('pt-BR')}/@ (editar)`
+                  : 'Definir preço da @'}
+              </button>
+            )}
           </div>
         </div>
-        {/* Editor de preço da arroba */}
-        <div className="arroba-price-editor">
-          {editingPrice ? (
-            <>
-              <span>R$/@ =</span>
-              <input
-                className="arroba-price-input"
-                type="number"
-                value={priceInput}
-                onChange={(e) => setPriceInput(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') {handlePriceConfirm();} if (e.key === 'Escape') {setEditingPrice(false);} }}
-                autoFocus
-                min={1}
-                placeholder="ex: 290"
-              />
-              <button
-                onClick={handlePriceConfirm}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(142 71% 45%)', fontWeight: 800, fontSize: '12px' }}
-              >OK</button>
-              {cepea?.valorNum ? (
-                <button
-                  type="button"
-                  title={`Usar a cotação CEPEA/ESALQ de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
-                  onClick={() => {
-                    setPriceInput(String(cepea.valorNum));
-                  }}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--brand))', fontWeight: 700, fontSize: '11px' }}
-                >
-                  CEPEA {cepea.valor}
-                  {sufixoCotacaoVelha(cepea.isoDate)}
-                </button>
-              ) : null}
-            </>
-          ) : (
-            <button
-              onClick={() => { setEditingPrice(true); setPriceInput(String(arrobaPrice ?? '')); }}
-              style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--brand))', fontWeight: 700, fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
-            >
-              {arrobaPrice ? `Ref: R$ ${arrobaPrice.toLocaleString('pt-BR')}/@ (editar)` : 'Definir preço da @'}
-            </button>
-          )}
-        </div>
-      </div>
 
         {/* Card 4: Projeção de Abate */}
         <div
@@ -498,7 +578,9 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
             >
               {estimatedDays === null ? '—' : estimatedDays}
               {estimatedDays !== null && (
-                <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
+                <span
+                  style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
+                >
                   {estimatedDays === 0 ? 'meta atingida' : 'dias rest.'}
                 </span>
               )}
@@ -707,7 +789,9 @@ const LotPerformanceView: React.FC<{ tenantId: string; lotId: string; fazendaId?
                     <span style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
                       Brinco #{item.brinco || 'N/A'}
                     </span>
-                    <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}>
+                    <div
+                      style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
+                    >
                       {item.raca || 'Mestiço'} • Último Peso: {Number(item.peso).toFixed(1)} kg
                     </div>
                   </div>
@@ -801,14 +885,18 @@ export const WeightManagement: React.FC = () => {
   const [exporting, setExporting] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!exportOpen) {return;}
+    if (!exportOpen) {
+      return;
+    }
     const onDown = (e: MouseEvent) => {
       if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
         setExportOpen(false);
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {setExportOpen(false);}
+      if (e.key === 'Escape') {
+        setExportOpen(false);
+      }
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -826,12 +914,14 @@ export const WeightManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) {return;}
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
     if (hasDraftForKey(`weight_form_${activeTenantId}`)) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsModalOpen(true);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const { data: lots = [] } = useQuery({
@@ -881,7 +971,12 @@ export const WeightManagement: React.FC = () => {
       let status: 'success' | 'warning' | 'info' = 'info';
 
       if (prev) {
-        const gmdVal = computeGmd(Number(p.peso), p.data_pesagem, Number(prev.peso), prev.data_pesagem);
+        const gmdVal = computeGmd(
+          Number(p.peso),
+          p.data_pesagem,
+          Number(prev.peso),
+          prev.data_pesagem
+        );
         if (gmdVal !== null) {
           gmdText = ` | GMD: ${gmdVal.toFixed(2)} kg/dia`;
           const level = gmdLevel(gmdVal);
@@ -955,19 +1050,28 @@ export const WeightManagement: React.FC = () => {
     // "Peso Total Rebanho" é do rebanho todo (não muda com o filtro). O 1º card conta as pesagens
     // JÁ FILTRADAS: pesquisar um brinco inexistente zerava os KPIs e dizia "sem pesagens".
     const semPesagens =
-      String((stats.find((s: any) => s?.label === 'Peso Total Rebanho') as any)?.value ?? '') === '---';
+      String((stats.find((s: any) => s?.label === 'Peso Total Rebanho') as any)?.value ?? '') ===
+      '---';
     if (!semPesagens) {
       return stats;
     }
     return stats.map((s: any) =>
       s?.label === 'Peso Médio por Animal' || s?.label === 'Peso Total Rebanho'
-        ? { ...s, value: '---', change: 'Sem pesagens registradas', subtitle: 'Registre a primeira pesagem' }
+        ? {
+            ...s,
+            value: '---',
+            change: 'Sem pesagens registradas',
+            subtitle: 'Registre a primeira pesagem',
+          }
         : s
     );
   }, [stats]);
 
   /** Entrada do animal na fazenda (compra ou cadastro) — mesma regra do gatilho do servidor. */
-  const buscarEntradaAnimal = async (animalId: string, ignorarPesagemId?: string): Promise<string | null> => {
+  const buscarEntradaAnimal = async (
+    animalId: string,
+    ignorarPesagemId?: string
+  ): Promise<string | null> => {
     const { data: a } = await supabase
       .from('animais')
       .select('created_at, lote_compra_id')
@@ -1005,7 +1109,9 @@ export const WeightManagement: React.FC = () => {
       q = q.neq('id', ignorarPesagemId);
     }
     const { data: primeira } = await q;
-    const primeiraData = primeira?.[0]?.data_pesagem ? String(primeira[0].data_pesagem).split('T')[0] : null;
+    const primeiraData = primeira?.[0]?.data_pesagem
+      ? String(primeira[0].data_pesagem).split('T')[0]
+      : null;
     if (primeiraData && (!entrada || primeiraData < entrada)) {
       entrada = primeiraData;
     }
@@ -1156,9 +1262,13 @@ export const WeightManagement: React.FC = () => {
   // Filtro de nível de GMD: o GMD é calculado após a busca, então refina a página exibida
   const matchesPerformance = (w: WeightRecord) => {
     const level = filterValues.performanceLevel;
-    if (level === 'all') {return true;}
+    if (level === 'all') {
+      return true;
+    }
     const g = w.gmd;
-    if (g === null || g === undefined) {return false;}
+    if (g === null || g === undefined) {
+      return false;
+    }
     return gmdLevel(Number(g)) === level;
   };
 
@@ -1171,7 +1281,9 @@ export const WeightManagement: React.FC = () => {
   // Exporta TODOS os registros do filtro atual (não só os 12 da página)
   const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
     setExportOpen(false);
-    if (!activeTenantId || exporting) {return;}
+    if (!activeTenantId || exporting) {
+      return;
+    }
     setExporting(true);
     const toastId = toast.loading('Preparando exportação…');
     try {
@@ -1187,7 +1299,9 @@ export const WeightManagement: React.FC = () => {
         );
         const chunkRows: any[] = res.data || [];
         all.push(...chunkRows);
-        if (chunkRows.length < size || all.length >= (res.totalCount || 0)) {break;}
+        if (chunkRows.length < size || all.length >= (res.totalCount || 0)) {
+          break;
+        }
       }
       const rows = all.filter(matchesPerformance);
       if (rows.length === 0) {
@@ -1198,7 +1312,8 @@ export const WeightManagement: React.FC = () => {
         Brinco: item.animais?.brinco || 'N/A',
         Data: parseLocalDate(item.data_pesagem)?.toLocaleDateString('pt-BR') ?? '',
         'Peso (kg)': Number(Number(item.peso).toFixed(1)),
-        'Peso anterior (kg)': item.peso_anterior != null ? Number(item.peso_anterior.toFixed(1)) : '',
+        'Peso anterior (kg)':
+          item.peso_anterior != null ? Number(item.peso_anterior.toFixed(1)) : '',
         'Data anterior': item.data_anterior
           ? (parseLocalDate(item.data_anterior)?.toLocaleDateString('pt-BR') ?? '')
           : '',
@@ -1222,152 +1337,211 @@ export const WeightManagement: React.FC = () => {
 
   // Data segura (sem deslocamento UTC→local) + alerta para datas biologicamente impossíveis
   const formatDate = (raw?: string) => {
-    if (!raw) {return 'N/A';}
+    if (!raw) {
+      return 'N/A';
+    }
     const d = parseLocalDate(raw);
-    if (!d) {return 'Data inválida';}
+    if (!d) {
+      return 'Data inválida';
+    }
     const year = d.getFullYear();
     const isAnomaly = year < 2000 || year > new Date().getFullYear() + 1;
     const formatted = d.toLocaleDateString('pt-BR');
     return isAnomaly ? `⚠ ${formatted}` : formatted;
   };
 
-  const columns = useMemo(() => [
-    {
-      header: 'Animal / Brinco',
-      accessor: (item: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
-            #{item.animais?.brinco || 'N/A'}
-          </span>
-          <span className="sub-meta" style={{ color: 'hsl(var(--text-muted))', fontSize: '10px', fontWeight: 600 }}>
-            {item.animais?.raca || `ID: ${item.animal_id?.slice(0, 8).toUpperCase() || item.id?.slice(0, 8).toUpperCase()}`}
-          </span>
-        </div>
-      ),
-      align: 'left' as const,
-    },
-    {
-      header: 'Data da Pesagem',
-      accessor: (item: any) => {
-        const label = formatDate(item.data_pesagem);
-        const isAnomaly = label.startsWith('⚠');
-        return (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px', fontWeight: 600, fontSize: '12px', color: isAnomaly ? 'hsl(38 92% 50%)' : 'hsl(var(--text-muted))' }}>
-            <Calendar size={14} />
-            <span title={isAnomaly ? 'Data possivelmente incorreta — verifique o registro' : undefined}>{label}</span>
-          </div>
-        );
-      },
-      align: 'center' as const,
-    },
-    {
-      header: 'Peso',
-      accessor: (item: any) => {
-        const delta =
-          item.peso_anterior != null ? Number(item.peso) - Number(item.peso_anterior) : null;
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'hsl(var(--text-main))', fontWeight: 800 }}>
-              <Scale size={14} color="hsl(var(--brand))" />
-              <span>{Number(item.peso).toFixed(1)} kg</span>
-            </div>
-            {delta !== null && (
-              <span
-                style={{ fontSize: '10px', fontWeight: 700, color: delta >= 0 ? 'hsl(142 71% 45%)' : 'hsl(0 84% 60%)' }}
-                title={`Pesagem anterior: ${Number(item.peso_anterior).toFixed(1)} kg em ${formatDate(item.data_anterior)}`}
-              >
-                {delta >= 0 ? '+' : ''}{delta.toFixed(1)} kg
-              </span>
-            )}
-          </div>
-        );
-      },
-      align: 'center' as const,
-    },
-    {
-      header: 'GMD (vs. anterior)',
-      accessor: (item: any) => {
-        const gmd = item.gmd as number | null | undefined;
-        const hasGmd = gmd !== null && gmd !== undefined;
-        const level = hasGmd ? gmdLevel(gmd) : null;
-        const color = !hasGmd
-          ? 'hsl(var(--text-muted))'
-          : level === 'high' ? 'hsl(142 71% 45%)'
-          : level === 'medium' ? 'hsl(38 92% 50%)'
-          : 'hsl(0 84% 60%)';
-        return (
-          <div
-            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-            title={
-              hasGmd
-                ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${Number(item.peso_anterior).toFixed(1)} kg)`
-                : 'Sem pesagem anterior em dia diferente — o GMD precisa de pelo menos 2 pesagens. Registre a pesagem de entrada do animal.'
-            }
-          >
-            <TrendingUp size={14} color={color} />
-            <span style={{ fontWeight: 800, color }}>
-              {hasGmd ? `${gmd.toFixed(2)} kg/dia` : '—'}
+  const columns = useMemo(
+    () => [
+      {
+        header: 'Animal / Brinco',
+        accessor: (item: any) => (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+            <span className="main-text" style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
+              #{item.animais?.brinco || 'N/A'}
+            </span>
+            <span
+              className="sub-meta"
+              style={{ color: 'hsl(var(--text-muted))', fontSize: '10px', fontWeight: 600 }}
+            >
+              {item.animais?.raca ||
+                `ID: ${item.animal_id?.slice(0, 8).toUpperCase() || item.id?.slice(0, 8).toUpperCase()}`}
             </span>
           </div>
-        );
+        ),
+        align: 'left' as const,
       },
-      align: 'center' as const,
-    },
-    {
-      header: 'Projeção Abate',
-      accessor: (item: any) => {
-        const peso = Number(item.peso);
-        // Meta por raça E sexo do animal (mesma regra do formulário e do lote)
-        const targetWeight = getSlaughterTarget(item.animais?.raca, item.animais?.sexo);
-        const days = projectDaysToTarget(peso, targetWeight, item.gmd);
-        const title = `Meta de abate: ${targetWeight} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
+      {
+        header: 'Data da Pesagem',
+        accessor: (item: any) => {
+          const label = formatDate(item.data_pesagem);
+          const isAnomaly = label.startsWith('⚠');
+          return (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                fontWeight: 600,
+                fontSize: '12px',
+                color: isAnomaly ? 'hsl(38 92% 50%)' : 'hsl(var(--text-muted))',
+              }}
+            >
+              <Calendar size={14} />
+              <span
+                title={
+                  isAnomaly ? 'Data possivelmente incorreta — verifique o registro' : undefined
+                }
+              >
+                {label}
+              </span>
+            </div>
+          );
+        },
+        align: 'center' as const,
+      },
+      {
+        header: 'Peso',
+        accessor: (item: any) => {
+          const delta =
+            item.peso_anterior != null ? Number(item.peso) - Number(item.peso_anterior) : null;
+          return (
+            <div
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  color: 'hsl(var(--text-main))',
+                  fontWeight: 800,
+                }}
+              >
+                <Scale size={14} color="hsl(var(--brand))" />
+                <span>{Number(item.peso).toFixed(1)} kg</span>
+              </div>
+              {delta !== null && (
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    color: delta >= 0 ? 'hsl(142 71% 45%)' : 'hsl(0 84% 60%)',
+                  }}
+                  title={`Pesagem anterior: ${Number(item.peso_anterior).toFixed(1)} kg em ${formatDate(item.data_anterior)}`}
+                >
+                  {delta >= 0 ? '+' : ''}
+                  {delta.toFixed(1)} kg
+                </span>
+              )}
+            </div>
+          );
+        },
+        align: 'center' as const,
+      },
+      {
+        header: 'GMD (vs. anterior)',
+        accessor: (item: any) => {
+          const gmd = item.gmd as number | null | undefined;
+          const hasGmd = gmd !== null && gmd !== undefined;
+          const level = hasGmd ? gmdLevel(gmd) : null;
+          const color = !hasGmd
+            ? 'hsl(var(--text-muted))'
+            : level === 'high'
+              ? 'hsl(142 71% 45%)'
+              : level === 'medium'
+                ? 'hsl(38 92% 50%)'
+                : 'hsl(0 84% 60%)';
+          return (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+              title={
+                hasGmd
+                  ? `Calculado contra a pesagem anterior de ${formatDate(item.data_anterior)} (${Number(item.peso_anterior).toFixed(1)} kg)`
+                  : 'Sem pesagem anterior em dia diferente — o GMD precisa de pelo menos 2 pesagens. Registre a pesagem de entrada do animal.'
+              }
+            >
+              <TrendingUp size={14} color={color} />
+              <span style={{ fontWeight: 800, color }}>
+                {hasGmd ? `${gmd.toFixed(2)} kg/dia` : '—'}
+              </span>
+            </div>
+          );
+        },
+        align: 'center' as const,
+      },
+      {
+        header: 'Projeção Abate',
+        accessor: (item: any) => {
+          const peso = Number(item.peso);
+          // Meta por raça E sexo do animal (mesma regra do formulário e do lote)
+          const targetWeight = getSlaughterTarget(item.animais?.raca, item.animais?.sexo);
+          const days = projectDaysToTarget(peso, targetWeight, item.gmd);
+          const title = `Meta de abate: ${targetWeight} kg${item.animais?.raca ? ` (${item.animais.raca})` : ' (raça não informada — padrão)'}`;
 
-        if (days === 0) {
+          if (days === 0) {
+            return (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <span className="status-pill success" title={title}>
+                  Pronto ✓
+                </span>
+              </div>
+            );
+          }
+          if (days === null) {
+            return (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <span
+                  className="status-pill stopped"
+                  title={`${title}. Sem GMD positivo para projetar.`}
+                >
+                  Sem GMD
+                </span>
+              </div>
+            );
+          }
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span className="status-pill success" title={title}>Pronto ✓</span>
-            </div>
-          );
-        }
-        if (days === null) {
-          return (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span
-                className="status-pill stopped"
-                title={`${title}. Sem GMD positivo para projetar.`}
-              >
-                Sem GMD
+              <span className={`status-pill ${days <= 30 ? 'warning' : 'active'}`} title={title}>
+                ~{days} dias
               </span>
             </div>
           );
-        }
-        return (
-          <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span className={`status-pill ${days <= 30 ? 'warning' : 'active'}`} title={title}>
-              ~{days} dias
+        },
+        align: 'center' as const,
+      },
+      {
+        header: 'Observação',
+        accessor: (item: any) => (
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '2px',
+              textAlign: 'left',
+              maxWidth: '150px',
+            }}
+          >
+            <span
+              style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
+              className="truncate"
+              title={item.observacao || undefined}
+            >
+              {item.observacao || '—'}
             </span>
           </div>
-        );
+        ),
+        align: 'left' as const,
       },
-      align: 'center' as const,
-    },
-    {
-      header: 'Observação',
-      accessor: (item: any) => (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left', maxWidth: '150px' }}>
-          <span
-            style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', fontWeight: 500 }}
-            className="truncate"
-            title={item.observacao || undefined}
-          >
-            {item.observacao || '—'}
-          </span>
-        </div>
-      ),
-      align: 'left' as const,
-    },
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  ], []);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    ],
+    []
+  );
 
   return (
     <div className="weight-mgmt-page animate-slide-up">
@@ -1387,7 +1561,11 @@ export const WeightManagement: React.FC = () => {
         <div className="page-actions">
           <button
             className={`icon-btn-secondary ${scaleState.status === 'CONNECTED' ? 'active' : ''}`}
-            title={scaleState.status === 'CONNECTED' ? `Balança ${scaleState.brand} conectada` : 'Configurar Balança'}
+            title={
+              scaleState.status === 'CONNECTED'
+                ? `Balança ${scaleState.brand} conectada`
+                : 'Configurar Balança'
+            }
             aria-label="Configurar balança"
             onClick={() => setIsScaleModalOpen(true)}
           >
@@ -1415,7 +1593,6 @@ export const WeightManagement: React.FC = () => {
             </>
           )}
         </div>
-
       </header>
 
       <div className="next-gen-kpi-grid">
@@ -1507,7 +1684,11 @@ export const WeightManagement: React.FC = () => {
           {activeTab === 'RECENT' && (
             <button
               className={`icon-btn-secondary ${showAdvancedFilters || activeFilterCount > 0 ? 'active' : ''}`}
-              title={activeFilterCount > 0 ? `Filtros avançados (${activeFilterCount} ativos)` : 'Filtros Avançados'}
+              title={
+                activeFilterCount > 0
+                  ? `Filtros avançados (${activeFilterCount} ativos)`
+                  : 'Filtros Avançados'
+              }
               aria-label="Filtros avançados"
               onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
               style={{ position: 'relative' }}
@@ -1549,7 +1730,11 @@ export const WeightManagement: React.FC = () => {
               >
                 <FileText size={20} />
               </button>
-              <div id="export-menu-weight" className={`export-menu ${exportOpen ? 'active' : ''}`} role="menu">
+              <div
+                id="export-menu-weight"
+                className={`export-menu ${exportOpen ? 'active' : ''}`}
+                role="menu"
+              >
                 <button role="menuitem" onClick={() => handleExport('csv')}>
                   Planilha CSV (.csv)
                 </button>
@@ -1567,15 +1752,35 @@ export const WeightManagement: React.FC = () => {
 
       {activeTab === 'RECENT' && activeFilterCount > 0 && (
         <div
-          style={{ display: 'flex', alignItems: 'center', gap: '10px', margin: '-4px 0 12px', fontSize: '12px', color: 'hsl(var(--text-muted))' }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            margin: '-4px 0 12px',
+            fontSize: '12px',
+            color: 'hsl(var(--text-muted))',
+          }}
         >
           <span>
-            {activeFilterCount} filtro{activeFilterCount !== 1 ? 's' : ''} ativo{activeFilterCount !== 1 ? 's' : ''}
-            {filterValues.performanceLevel !== 'all' ? ' (o de GMD vale para a página exibida)' : ''}
+            {activeFilterCount} filtro{activeFilterCount !== 1 ? 's' : ''} ativo
+            {activeFilterCount !== 1 ? 's' : ''}
+            {filterValues.performanceLevel !== 'all'
+              ? ' (o de GMD vale para a página exibida)'
+              : ''}
           </span>
           <button
             onClick={clearAllFilters}
-            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--brand))', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}
+            style={{
+              background: 'none',
+              border: 'none',
+              cursor: 'pointer',
+              color: 'hsl(var(--brand))',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              fontSize: '12px',
+            }}
           >
             <X size={12} /> Limpar filtros
           </button>
@@ -1608,9 +1813,7 @@ export const WeightManagement: React.FC = () => {
           }}
         >
           <AlertTriangle size={18} style={{ color: 'hsl(0 84% 60%)', flexShrink: 0 }} />
-          <span style={{ flex: 1 }}>
-            Não foi possível carregar as pesagens. {String(error)}
-          </span>
+          <span style={{ flex: 1 }}>Não foi possível carregar as pesagens. {String(error)}</span>
           <button className="glass-btn secondary" onClick={() => refresh()}>
             <RefreshCw size={14} /> Tentar novamente
           </button>

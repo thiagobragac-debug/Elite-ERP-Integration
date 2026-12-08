@@ -58,10 +58,46 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
   const stats = useMemo(() => {
     if (!orders || orders.length === 0) {
       return [
-        { label: 'OS em Aberto', value: 0, icon: AlertCircle, color: '#ed6c02', progress: 0, change: '', trend: undefined, sparkline: [] },
-        { label: 'Custo Manutencao', value: 'R$ 0,00', icon: DollarSign, color: '#ef4444', progress: 0, change: '', trend: undefined, sparkline: [] },
-        { label: 'Corretivas', value: '---', icon: Zap, color: '#10b981', progress: 0, change: '', trend: undefined, sparkline: [] },
-        { label: 'Tempo médio de reparo', value: '---', icon: Clock, color: '#3b82f6', progress: 0, change: '', trend: undefined, sparkline: [] },
+        {
+          label: 'OS em Aberto',
+          value: 0,
+          icon: AlertCircle,
+          color: '#ed6c02',
+          progress: 0,
+          change: '',
+          trend: undefined,
+          sparkline: [],
+        },
+        {
+          label: 'Custo Manutencao',
+          value: 'R$ 0,00',
+          icon: DollarSign,
+          color: '#ef4444',
+          progress: 0,
+          change: '',
+          trend: undefined,
+          sparkline: [],
+        },
+        {
+          label: 'Corretivas',
+          value: '---',
+          icon: Zap,
+          color: '#10b981',
+          progress: 0,
+          change: '',
+          trend: undefined,
+          sparkline: [],
+        },
+        {
+          label: 'Tempo médio de reparo',
+          value: '---',
+          icon: Clock,
+          color: '#3b82f6',
+          progress: 0,
+          change: '',
+          trend: undefined,
+          sparkline: [],
+        },
       ];
     }
     const validas = orders.filter((o: any) => statusOS(o.status) !== 'cancelled');
@@ -103,7 +139,10 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
       },
       {
         label: 'Custo Manutenção',
-        value: custoTotal > 0 ? custoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '---',
+        value:
+          custoTotal > 0
+            ? custoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+            : '---',
         icon: DollarSign,
         color: '#ef4444',
         progress: custoTotal > 0 ? Math.min(100, (custoTotal / 100000) * 100) : 0,
@@ -126,7 +165,8 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
       },
       {
         label: 'Tempo médio de reparo',
-        value: mttr === null ? '---' : mttr < 1 ? 'No mesmo dia' : `${mttr.toLocaleString('pt-BR')} d`,
+        value:
+          mttr === null ? '---' : mttr < 1 ? 'No mesmo dia' : `${mttr.toLocaleString('pt-BR')} d`,
         icon: Clock,
         color: '#3b82f6',
         progress: mttr !== null ? Math.max(0, 100 - mttr * 10) : 0,
@@ -143,17 +183,19 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
   return (
     <div className="next-gen-kpi-grid">
       {loading
-        ? Array(4).fill(0).map((_, i) => (
-            <TauzeStatCard
-              key={i}
-              loading={true}
-              label=""
-              value=""
-              icon={Wrench}
-              color=""
-              periodLabel="OS listadas"
-            />
-          ))
+        ? Array(4)
+            .fill(0)
+            .map((_, i) => (
+              <TauzeStatCard
+                key={i}
+                loading={true}
+                label=""
+                value=""
+                icon={Wrench}
+                color=""
+                periodLabel="OS listadas"
+              />
+            ))
         : stats.map((stat, idx) => (
             <TauzeStatCard
               key={idx}
@@ -171,4 +213,3 @@ export const MaintenanceKPIs: React.FC<MaintenanceKPIsProps> = ({ orders, loadin
     </div>
   );
 };
-

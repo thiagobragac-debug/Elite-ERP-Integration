@@ -2,19 +2,20 @@ import React from 'react';
 import { Building2, Award, MapPin, AlertTriangle } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
 import { PASTURE_STATUS, carenciaDoPasto } from '../../../constants/livestock';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 
 /**
  * Motivo pelo qual o pasto não pode receber animais (o servidor bloqueia o mesmo caso).
  * Retorna null quando o pasto está liberado.
  */
-export function motivoPastoBloqueado(pasto: any): string | null {
+export function motivoPastoBloqueado(pasto: any, diasAdubacao?: number): string | null {
   if (!pasto) {
     return null;
   }
   if (pasto.status === PASTURE_STATUS.RENOVATION) {
     return 'está em reforma';
   }
-  const carencia = carenciaDoPasto(pasto);
+  const carencia = carenciaDoPasto(pasto, new Date(), diasAdubacao);
   if (carencia.ativa) {
     return `está em carência de ${carencia.origem} por mais ${carencia.diasRestantes} dia(s)`;
   }
@@ -45,10 +46,11 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
   loadingPastos,
   pastoOriginalId,
 }) => {
+  const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const pastoSelecionado = pastos.find((p) => String(p.id) === String(formData.pasto_id));
   const motivoSelecionado =
     pastoSelecionado && String(pastoSelecionado.id) !== String(pastoOriginalId ?? '')
-      ? motivoPastoBloqueado(pastoSelecionado)
+      ? motivoPastoBloqueado(pastoSelecionado, carenciaAdubacaoDias)
       : null;
   return (
     <div className="tauze-input-grid grid-col-3">
@@ -121,7 +123,8 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
             ...pastos.map((p) => ({
               value: String(p.id),
               label:
-                String(p.id) !== String(pastoOriginalId ?? '') && motivoPastoBloqueado(p)
+                String(p.id) !== String(pastoOriginalId ?? '') &&
+                motivoPastoBloqueado(p, carenciaAdubacaoDias)
                   ? `${p.nome} (bloqueado)`
                   : p.nome,
             })),

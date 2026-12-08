@@ -92,7 +92,10 @@ export const Layout: React.FC = () => {
       />
       <main className="main-content">
         {settings.broadcast_active && settings.broadcast_message && (
-          <div className="global-broadcast-banner" style={{ borderRadius: '12px', margin: '16px 24px 0 24px' }}>
+          <div
+            className="global-broadcast-banner"
+            style={{ borderRadius: '12px', margin: '16px 24px 0 24px' }}
+          >
             <div className="broadcast-content">
               <AlertTriangle size={16} className="animate-pulse" style={{ flexShrink: 0 }} />
               <span>{settings.broadcast_message}</span>
@@ -112,17 +115,41 @@ export const Layout: React.FC = () => {
         <div className="page-container">
           {isOverdue && !isLocked && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
           {isLocked && <BillingBanner status="lock" />}
-          {(tenant?.plano as string)?.toLowerCase().includes('trial') && trialDaysLeft !== null && trialDaysLeft <= 3 && !isTrialExpired && (
-            <div className="global-broadcast-banner" style={{ borderRadius: '12px', margin: '0 0 24px 0', background: 'linear-gradient(45deg, rgba(234, 179, 8, 0.1), rgba(234, 179, 8, 0.05))', border: '1px solid rgba(234, 179, 8, 0.2)', color: '#facc15' }}>
-              <div className="broadcast-content" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px' }}>
-                <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-                <span>
-                  <strong>Aviso Importante:</strong> Seu acesso VIP (Porteira Aberta) expira em <strong>{trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}</strong>. 
-                  Não perca seus dados, faça o upgrade hoje mesmo!
-                </span>
+          {(tenant?.plano as string)?.toLowerCase().includes('trial') &&
+            trialDaysLeft !== null &&
+            trialDaysLeft <= 3 &&
+            !isTrialExpired && (
+              <div
+                className="global-broadcast-banner"
+                style={{
+                  borderRadius: '12px',
+                  margin: '0 0 24px 0',
+                  background:
+                    'linear-gradient(45deg, rgba(234, 179, 8, 0.1), rgba(234, 179, 8, 0.05))',
+                  border: '1px solid rgba(234, 179, 8, 0.2)',
+                  color: '#facc15',
+                }}
+              >
+                <div
+                  className="broadcast-content"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    padding: '12px 16px',
+                  }}
+                >
+                  <AlertTriangle size={18} style={{ flexShrink: 0 }} />
+                  <span>
+                    <strong>Aviso Importante:</strong> Seu acesso VIP (Porteira Aberta) expira em{' '}
+                    <strong>
+                      {trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}
+                    </strong>
+                    . Não perca seus dados, faça o upgrade hoje mesmo!
+                  </span>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
           <div className="page-transition-wrapper">
             <Outlet />

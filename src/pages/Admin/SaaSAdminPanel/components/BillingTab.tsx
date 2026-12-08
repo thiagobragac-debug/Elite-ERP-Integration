@@ -17,7 +17,7 @@ import {
   Edit2,
   BadgeCheck,
   Ban,
-  Plus
+  Plus,
 } from 'lucide-react';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
@@ -237,7 +237,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
     {
       header: 'Ações',
       accessor: (item: any) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end' }}>
+        <div
+          style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'flex-end' }}
+        >
           {/* Marcar como Pago — só exibe se não estiver pago */}
           {item.status !== 'pago' && (
             <>
@@ -277,7 +279,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
           )}
           <button
             className="action-dot info"
-            onClick={() => openAuditLogs({ id: item.tenant_id, name: item.tenants?.name || 'Tenant' })}
+            onClick={() =>
+              openAuditLogs({ id: item.tenant_id, name: item.tenants?.name || 'Tenant' })
+            }
             title="Histórico"
           >
             <History size={18} />
@@ -439,24 +443,26 @@ export const BillingTab: React.FC<BillingTabProps> = ({
           >
             <Filter size={20} />
             {activeFilterCount > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '-6px',
-                right: '-6px',
-                minWidth: '18px',
-                height: '18px',
-                borderRadius: '9px',
-                background: 'hsl(var(--brand))',
-                color: 'white',
-                fontSize: '10px',
-                fontWeight: '800',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '0 4px',
-                lineHeight: '1',
-                pointerEvents: 'none',
-              }}>
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '-6px',
+                  right: '-6px',
+                  minWidth: '18px',
+                  height: '18px',
+                  borderRadius: '9px',
+                  background: 'hsl(var(--brand))',
+                  color: 'white',
+                  fontSize: '10px',
+                  fontWeight: '800',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 4px',
+                  lineHeight: '1',
+                  pointerEvents: 'none',
+                }}
+              >
                 {activeFilterCount}
               </span>
             )}
@@ -478,7 +484,13 @@ export const BillingTab: React.FC<BillingTabProps> = ({
             data={filteredBilling.map((t) => ({
               ...t,
               price: `R$ ${Number(t.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`,
-              gateway: t.gateway || (t.payment_link?.includes('stripe') ? 'Stripe' : t.payment_link?.includes('asaas') ? 'Asaas' : 'Manual'),
+              gateway:
+                t.gateway ||
+                (t.payment_link?.includes('stripe')
+                  ? 'Stripe'
+                  : t.payment_link?.includes('asaas')
+                    ? 'Asaas'
+                    : 'Manual'),
               due: t.due_date ? new Date(t.due_date).toLocaleDateString('pt-BR') : 'Sem data',
               plan: t.plan_name,
             }))}
@@ -499,8 +511,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
           padding: '20px',
           borderRadius: '16px',
           border: '1px solid hsl(var(--border) / 0.6)',
-          background:
-            'linear-gradient(to right, hsl(var(--muted) / 0.3), hsl(var(--background)))',
+          background: 'linear-gradient(to right, hsl(var(--muted) / 0.3), hsl(var(--background)))',
           width: '100%',
         }}
       >

@@ -84,7 +84,9 @@ export const CompraDetalheModal: React.FC<CompraDetalheModalProps> = ({
                       borderBottom: '1px solid hsl(var(--border) / 0.4)',
                     }}
                   >
-                    <span style={{ color: 'hsl(var(--text-muted))', fontSize: 13 }}>{l.rotulo}</span>
+                    <span style={{ color: 'hsl(var(--text-muted))', fontSize: 13 }}>
+                      {l.rotulo}
+                    </span>
                     <strong style={{ fontSize: 14, textAlign: 'right' }}>{l.valor}</strong>
                   </div>
                 ))}

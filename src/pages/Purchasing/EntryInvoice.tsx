@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import toast from 'react-hot-toast';
+import { usePermissions } from '../../hooks/usePermissions';
 
 function buildSparkline(
   records: any[],
@@ -70,6 +71,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
 import { EntryInvoiceForm } from '../../components/Forms/EntryInvoiceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
+import { ReformaCreditoModal } from '../../components/Modals/ReformaCreditoModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { PurchasingFilterModal } from './components/PurchasingFilterModal';
@@ -81,6 +83,10 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 
 export const EntryInvoice: React.FC = () => {
+  // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
+  const { can } = usePermissions();
+  const podeEscrever = can('compras', 'write');
+  const podeExcluir = can('compras', 'delete');
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -111,6 +117,7 @@ export const EntryInvoice: React.FC = () => {
     'EntryInvoice_selectedInvoice',
     null
   );
+  const [isReformaOpen, setIsReformaOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'EntryInvoice_isHistoryModalOpen',
     false
@@ -174,7 +181,7 @@ export const EntryInvoice: React.FC = () => {
         .from('notas_entrada')
         // '*' traz data de entrada, chave e observações: a edição e a coluna "Data de Entrada"
         // precisam delas (antes vinham indefinidas).
-        .select('*, parceiros(nome)', { count: 'exact' })
+        .select('*, parceiros(nome, produtor_rural, tipo_pessoa)', { count: 'exact' })
         .eq('tenant_id', activeTenantId)
         .order('created_at', { ascending: false })
         .range(from, to);
@@ -230,7 +237,21 @@ export const EntryInvoice: React.FC = () => {
   );
   // Aderência ao pedido: notas lançadas contra um pedido de compra (vínculo real).
   const matchedWithOC = invoices.filter((n: any) => !!n.pedido_id).length;
-  const fiscalCredits = totalValor * 0.12;
+  // Impostos destacados no XML (ICMS, IPI, PIS, COFINS e, quando houver, CBS/IBS): crédito
+  // potencial, a confirmar conforme o regime da empresa. Nota lançada à mão não tem o dado.
+  const notasComImpostos = invoices.filter((n: any) => n.impostos_xml);
+  const fiscalCredits = notasComImpostos.reduce((acc: number, n: any) => {
+    const i = n.impostos_xml || {};
+    return (
+      acc +
+      Number(i.vICMS || 0) +
+      Number(i.vIPI || 0) +
+      Number(i.vPIS || 0) +
+      Number(i.vCOFINS || 0) +
+      Number(i.vCBS || 0) +
+      Number(i.vIBS || 0)
+    );
+  }, 0);
 
   const stats = [
     {
@@ -243,16 +264,22 @@ export const EntryInvoice: React.FC = () => {
       sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
     },
     {
-      label: 'Créditos Fiscais (Est.)',
+      label: 'Impostos Destacados (XML)',
       value:
-        fiscalCredits > 0
+        notasComImpostos.length > 0
           ? fiscalCredits.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
           : '---',
       icon: DollarSign,
       color: '#3b82f6',
-      progress: fiscalCredits > 0 ? Math.min(100, (fiscalCredits / totalValor) * 100) : 0,
+      progress:
+        notasComImpostos.length > 0 && totalValor > 0
+          ? Math.min(100, (fiscalCredits / totalValor) * 100)
+          : 0,
       trend: fiscalCredits > 0 ? ('up' as const) : ('neutral' as const),
-      change: fiscalCredits > 0 ? 'Estimativa 12% s/Valor' : 'Sem notas para calcular',
+      change:
+        notasComImpostos.length > 0
+          ? `${notasComImpostos.length} de ${invoices.length} nota(s) com XML`
+          : 'Nenhuma nota com XML importado',
       sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
     },
     {
@@ -285,11 +312,19 @@ export const EntryInvoice: React.FC = () => {
   ];
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar em Compras.');
+      return;
+    }
     setSelectedInvoice(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (invoice: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para editar em Compras.');
+      return;
+    }
     setSelectedInvoice(invoice);
     setIsModalOpen(true);
   };
@@ -319,7 +354,8 @@ export const EntryInvoice: React.FC = () => {
       // gravar a nota, para não ficar nota sem entrada de estoque.
       if (!selectedInvoice) {
         const semDeposito = (data.itens || []).filter(
-          (item: any) => item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
+          (item: any) =>
+            item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
         );
         if (semDeposito.length > 0) {
           throw new Error(
@@ -385,6 +421,7 @@ export const EntryInvoice: React.FC = () => {
           deposito_id: item.deposito_id || null,
           lote: item.lote || null,
           data_validade: item.data_validade || null,
+          impostos_xml: item.xml_impostos || null,
         }));
 
         let contas: any[] = [];
@@ -393,7 +430,8 @@ export const EntryInvoice: React.FC = () => {
             contas = [
               {
                 descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
-                valor_total: data.valor_liquido || payload.valor_total,
+                valor_total:
+                  (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
                 data_vencimento: payload.data_entrada || payload.data_emissao,
                 metodo_pagamento: data.payment_method || 'Boleto',
               },
@@ -428,6 +466,8 @@ export const EntryInvoice: React.FC = () => {
             frete: data.frete || 0,
             outras_despesas: data.outras_despesas || 0,
             desconto: data.desconto || 0,
+            funrural_aliquota: data.funrural_aliquota || 0,
+            impostos_xml: data.impostos_xml || null,
             chave_xml: payload.chave_xml,
             observacoes: payload.observacoes,
             iss_retido: payload.iss_retido,
@@ -451,10 +491,13 @@ export const EntryInvoice: React.FC = () => {
       setIsModalOpen(false);
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
       if (res?.pedido_status === 'partial') {
-        toast('Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.', {
-          icon: 'ℹ️',
-          duration: 7000,
-        });
+        toast(
+          'Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.',
+          {
+            icon: 'ℹ️',
+            duration: 7000,
+          }
+        );
       }
       const divergencia = Number(res?.divergencia ?? 0);
       if (Math.abs(divergencia) > 0.05) {
@@ -514,6 +557,10 @@ export const EntryInvoice: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir em Compras.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir esta nota fiscal?',
@@ -528,14 +575,24 @@ export const EntryInvoice: React.FC = () => {
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+    // Impostos destacados no XML (valor do fornecedor, não o crédito apurado). Nota sem XML: vazio.
+    const imp = (item: any, k: string) =>
+      item.impostos_xml && item.impostos_xml[k] != null ? Number(item.impostos_xml[k]) : '';
     const exportData = invoices.map((item) => ({
       Numero_Nota: item.numero_nota,
       Fornecedor: item.parceiros?.nome || '-',
-      Data_Emissao: item.data_emissao
-        ? formatDateBR(item.data_emissao)
-        : '-',
+      Data_Emissao: item.data_emissao ? formatDateBR(item.data_emissao) : '-',
       Valor_Total: item.valor_total || 0,
       Status: item.status || '-',
+      ICMS: imp(item, 'vICMS'),
+      ST: imp(item, 'vST'),
+      IPI: imp(item, 'vIPI'),
+      PIS: imp(item, 'vPIS'),
+      COFINS: imp(item, 'vCOFINS'),
+      CBS: imp(item, 'vCBS'),
+      IBS: imp(item, 'vIBS'),
+      Produtor_Rural_PF:
+        item.parceiros?.produtor_rural && item.parceiros?.tipo_pessoa === 'PF' ? 'Sim' : 'Não',
     }));
 
     if (format === 'csv') {
@@ -645,9 +702,7 @@ export const EntryInvoice: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>
-            {item.data_emissao ? formatDateBR(item.data_emissao) : 'N/A'}
-          </span>
+          <span>{item.data_emissao ? formatDateBR(item.data_emissao) : 'N/A'}</span>
         </div>
       ),
       align: 'center' as const,
@@ -740,10 +795,12 @@ export const EntryInvoice: React.FC = () => {
             <Activity size={18} />
             {showDivergences ? 'AUDITORIA ATIVA' : 'DIVERGÊNCIAS'}
           </button>
+          {podeEscrever && (
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             LANÇAR NOTA
           </button>
+          )}
         </div>
       </header>
 
@@ -812,6 +869,14 @@ export const EntryInvoice: React.FC = () => {
             onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
           >
             <Filter size={20} />
+          </button>
+          <button
+            className="icon-btn-secondary"
+            title="Parâmetros da reforma tributária e crédito nas compras"
+            onClick={() => setIsReformaOpen(true)}
+            style={{ fontSize: 11, fontWeight: 700, padding: '0 12px' }}
+          >
+            Reforma
           </button>
           <div className="export-dropdown-container">
             <button
@@ -912,6 +977,7 @@ export const EntryInvoice: React.FC = () => {
               >
                 <History size={18} />
               </button>
+              {podeEscrever && (
               <button
                 className="action-dot edit"
                 onClick={() => handleOpenEdit(item)}
@@ -919,6 +985,8 @@ export const EntryInvoice: React.FC = () => {
               >
                 <Edit3 size={18} />
               </button>
+              )}
+              {podeExcluir && (
               <button
                 className="action-dot delete"
                 onClick={() => handleDelete(item.id)}
@@ -926,6 +994,7 @@ export const EntryInvoice: React.FC = () => {
               >
                 <Trash2 size={18} />
               </button>
+              )}
             </div>
           )}
         />
@@ -938,6 +1007,7 @@ export const EntryInvoice: React.FC = () => {
         initialData={selectedInvoice}
       />
 
+      <ReformaCreditoModal isOpen={isReformaOpen} onClose={() => setIsReformaOpen(false)} />
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}

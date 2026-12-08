@@ -7,6 +7,7 @@ import { useFarmFilter } from '../../../../hooks/useFarmFilter';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
 import { hasDraftForKey } from '../../../../hooks/useFormDraft';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
+import { modulosDoPerfil, perfilTemAcessoTotal } from '../../../../utils/permissoesPerfil';
 import { Users, Monitor, ShieldCheck, Lock, Mail, Shield, Eye, Edit2, Search } from 'lucide-react';
 
 export function useUserManagementState() {
@@ -635,26 +636,57 @@ export function useUserManagementState() {
         .update(updatePayload)
         .eq('id', selectedUser.id)
         .eq('tenant_id', activeTenantId);
-      if (!error) {
-        try {
-          await supabase.rpc('admin_set_user_ban', {
-            target_user_id: selectedUser.id,
-            banned: data.status === 'inactive',
-          });
-        } catch (rpcErr) {
-          console.warn('[handleAddUser] admin_set_user_ban RPC not available');
+      if (error) {
+        toast.error(`Não foi possível salvar o usuário: ${error.message}`);
+        return;
+      }
+      // Só mexe no bloqueio quando o status mudou (antes todo salvar mandava banned:false).
+      const statusAtual = selectedUser.status === 'inactive' ? 'inactive' : 'active';
+      const statusNovo = data.status === 'inactive' ? 'inactive' : 'active';
+      if (statusAtual !== statusNovo) {
+        const { error: banError } = await supabase.rpc('admin_set_user_ban', {
+          target_user_id: selectedUser.id,
+          banned: statusNovo === 'inactive',
+        });
+        if (banError) {
+          toast.error(`Dados salvos, mas não foi possível alterar o acesso: ${banError.message}`);
+          fetchData();
+          return;
         }
-        setIsUserModalOpen(false);
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 2000);
-        fetchData();
       }
+      toast.success('Usuário atualizado.');
+      setIsUserModalOpen(false);
+      setSelectedUser(null);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2000);
+      fetchData();
     } else {
-      const { error } = await supabase.from('profiles').insert([payload]);
-      if (!error) {
-        setIsUserModalOpen(false);
-        fetchData();
+      // Novo usuário = convite de verdade: a função cria o login e envia o e-mail de acesso.
+      const { data: resp, error } = await supabase.functions.invoke('admin-invite-user', {
+        body: {
+          email: data.email,
+          full_name: data.name,
+          perfil_id: data.profile_id || null,
+          cargo_id: data.cargo_id || null,
+          fazendas_permitidas: data.fazendas_permitidas || [],
+        },
+      });
+      let mensagem = (resp as any)?.error as string | undefined;
+      if (error && !mensagem) {
+        try {
+          mensagem = (await (error as any).context?.json?.())?.error;
+        } catch {
+          mensagem = undefined;
+        }
+        mensagem = mensagem || error.message;
       }
+      if (mensagem) {
+        toast.error(mensagem);
+        return;
+      }
+      toast.success(`Convite enviado para ${data.email}.`);
+      setIsUserModalOpen(false);
+      fetchData();
     }
   };
 
@@ -677,7 +709,9 @@ export function useUserManagementState() {
         .eq('id', selectedProfile.id)
         .eq('tenant_id', activeTenantId);
 
-      if (!error) {
+      if (error) {
+        toast.error(`Não foi possível salvar o perfil: ${error.message}`);
+      } else {
         setIsProfileModalOpen(false);
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
@@ -685,7 +719,9 @@ export function useUserManagementState() {
       }
     } else {
       const { error } = await supabase.from('perfis_usuario').insert([payload]);
-      if (!error) {
+      if (error) {
+        toast.error(`Não foi possível criar o perfil: ${error.message}`);
+      } else {
         setIsProfileModalOpen(false);
         setSaveSuccess(true);
         setTimeout(() => setSaveSuccess(false), 3000);
@@ -712,9 +748,15 @@ export function useUserManagementState() {
       .delete()
       .eq('id', id)
       .eq('tenant_id', activeTenantId);
-    if (!error) {
-      fetchData();
+    if (error) {
+      toast.error(
+        /foreign key|violates/i.test(error.message)
+          ? 'Este perfil está em uso por usuários. Troque o perfil deles antes de excluir.'
+          : `Não foi possível excluir o perfil: ${error.message}`
+      );
+      return;
     }
+    fetchData();
   };
 
   const handleOpenEditProfile = (profile: any) => {
@@ -795,16 +837,27 @@ export function useUserManagementState() {
       return;
     }
 
-    const { error } = await supabase
-      .from('profiles')
-      .delete()
-      .eq('id', user.id)
-      .eq('tenant_id', activeTenantId);
-    if (!error) {
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 2000);
-      fetchData();
+    // A função remove o cadastro E o login (antes só o cadastro era apagado e o login seguia valendo).
+    const { data: resp, error } = await supabase.functions.invoke('admin-remove-user', {
+      body: { user_id: user.id },
+    });
+    let mensagem = (resp as any)?.error as string | undefined;
+    if (error && !mensagem) {
+      try {
+        mensagem = (await (error as any).context?.json?.())?.error;
+      } catch {
+        mensagem = undefined;
+      }
+      mensagem = mensagem || error.message;
     }
+    if (mensagem) {
+      toast.error(`Não foi possível remover o usuário: ${mensagem}`);
+      return;
+    }
+    toast.success('Usuário removido.');
+    setSaveSuccess(true);
+    setTimeout(() => setSaveSuccess(false), 2000);
+    fetchData();
   };
 
   const filteredUsers = usersList.filter((u) => {
@@ -909,19 +962,22 @@ export function useUserManagementState() {
       header: 'Permissões',
       accessor: (item: any) => (
         <div className="flex flex-wrap gap-1">
-          {(item.permissoes || []).slice(0, 3).map((p: string) => (
-            <span
-              key={p}
-              className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-bold uppercase tracking-tighter"
-            >
-              {p === 'all' ? 'Total' : p.replace('_', ' ')}
-            </span>
-          ))}
-          {(item.permissoes || []).length > 3 && (
-            <span className="text-[10px] font-bold text-slate-400">
-              +{item.permissoes.length - 3}
-            </span>
-          )}
+          {(perfilTemAcessoTotal(item.permissoes) ? ['all'] : modulosDoPerfil(item.permissoes))
+            .slice(0, 3)
+            .map((p: string) => (
+              <span
+                key={p}
+                className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[10px] font-bold uppercase tracking-tighter"
+              >
+                {p === 'all' ? 'Total' : p.replace('_', ' ')}
+              </span>
+            ))}
+          {!perfilTemAcessoTotal(item.permissoes) &&
+            modulosDoPerfil(item.permissoes).length > 3 && (
+              <span className="text-[10px] font-bold text-slate-400">
+                +{modulosDoPerfil(item.permissoes).length - 3}
+              </span>
+            )}
         </div>
       ),
     },

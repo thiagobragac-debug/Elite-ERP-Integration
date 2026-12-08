@@ -100,7 +100,10 @@ export const OfflineJobsProvider: React.FC<{ children: React.ReactNode }> = ({ c
       sync(false);
     };
     const aoVoltarAba = () => {
-      if (document.visibilityState === 'visible' && jobsRef.current.some((j) => j.state === 'pending')) {
+      if (
+        document.visibilityState === 'visible' &&
+        jobsRef.current.some((j) => j.state === 'pending')
+      ) {
         sync(false);
       }
     };
