@@ -1,3 +1,4 @@
+import { traduzErroVendas } from '../../lib/vendasErros';
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
@@ -494,7 +495,7 @@ export const ClientManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[ClientManagement] Erro ao salvar parceiro:', err);
-      toast.error(`❌ Erro ao salvar parceiro: ${err.message || 'Erro desconhecido'}`);
+      toast.error(`❌ Erro ao salvar parceiro: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`);
     },
   });
 
@@ -547,7 +548,7 @@ export const ClientManagement: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[ClientManagement] Erro ao excluir parceiro:', err);
-      toast.error(`❌ Erro ao excluir parceiro: ${err.message}`);
+      toast.error(`❌ Erro ao excluir parceiro: ${traduzErroVendas(err)}`);
     },
   });
 

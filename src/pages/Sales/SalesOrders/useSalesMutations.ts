@@ -2,6 +2,7 @@
  * Hook for handling sales order mutations (create, update, delete, status changes)
  */
 
+import { traduzErroVendas } from '../../../lib/vendasErros';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
@@ -131,7 +132,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
     },
     onError: (err: Error) => {
       console.error('[useSalesMutations] Erro ao salvar pedido:', err);
-      toast.error(`❌ Erro ao salvar pedido de venda: ${err.message || 'Erro desconhecido'}`);
+      toast.error(`❌ Erro ao salvar pedido de venda: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`);
     },
   });
 
@@ -156,7 +157,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
     },
     onError: (err: Error) => {
       console.error('[useSalesMutations] Erro ao excluir pedido:', err);
-      toast.error(`❌ Erro ao excluir pedido: ${err.message}`);
+      toast.error(`❌ Erro ao excluir pedido: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -181,7 +182,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
     },
     onError: (err: Error) => {
       console.error('[useSalesMutations] Erro ao atualizar status:', err);
-      toast.error(`❌ Erro ao atualizar status: ${err.message}`);
+      toast.error(`❌ Erro ao atualizar status: ${traduzErroVendas(err)}`);
     },
   });
 

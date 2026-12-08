@@ -70,7 +70,7 @@ import {
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
-import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { traduzErroVendas } from '../../lib/vendasErros';
 import { useTenant } from '../../contexts/TenantContext';
 import { OutputInvoiceForm } from '../../components/Forms/OutputInvoiceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
@@ -522,7 +522,7 @@ export const Invoices: React.FC = () => {
       }
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar nota fiscal: ${traduzErroEstoque(err.message)}`);
+      toast.error(`❌ Erro ao salvar nota fiscal: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -678,7 +678,7 @@ export const Invoices: React.FC = () => {
       toast.success('Nota fiscal excluída com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir nota fiscal: ${err.message}`);
+      toast.error(`❌ Erro ao excluir nota fiscal: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -720,7 +720,7 @@ export const Invoices: React.FC = () => {
       setCancelMotivo('');
       toast.success('Nota cancelada: estoque devolvido e títulos pendentes cancelados.');
     },
-    onError: (err: any) => toast.error(`❌ ${err.message || 'Não foi possível cancelar a nota.'}`),
+    onError: (err: any) => toast.error(`❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível cancelar a nota.'}`),
   });
 
   const handleAbrirCancelamento = (inv: any) => {
@@ -858,6 +858,22 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
             status: recebido ? 'success' : 'info',
           });
         });
+      }
+      if (inv.romaneio_id) {
+        const { data: mg } = await supabase.rpc('margem_romaneio', { p_romaneio: inv.romaneio_id });
+        if (mg && Number(mg.animais) > 0) {
+          const semCusto = Number(mg.animais_sem_custo || 0);
+          itens.push({
+            id: 'margem-gado',
+            date: inv.data_emissao,
+            title: `Margem sobre o custo de aquisição: ${mg.margem_pct ?? '—'}%`,
+            subtitle: `Receita ${brl(mg.receita)} − custo de aquisição ${brl(mg.custo_aquisicao)} (${mg.animais} cab.)${
+              semCusto > 0 ? ` • ${semCusto} animal(is) sem custo cadastrado` : ''
+            } • não inclui nutrição, sanidade nem custo diário`,
+            value: brl(mg.margem),
+            status: Number(mg.margem) >= 0 && semCusto === 0 ? 'success' : 'warning',
+          });
+        }
       }
       setHistoryItems(itens);
     } catch (e: any) {

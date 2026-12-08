@@ -155,6 +155,40 @@ export const SalesDashboard: React.FC = () => {
     });
   }, [dashboardData]);
 
+  // Último acerto de boi por @ e cronograma dos próximos 30 dias: contexto para o Copilot.
+  const { data: contextoVendas } = useQuery({
+    queryKey: ['sales_dashboard_ctx', activeTenantId],
+    enabled: !!activeTenantId,
+    staleTime: 1000 * 60 * 10,
+    queryFn: async () => {
+      const hoje = new Date();
+      const limite = new Date(hoje.getTime() + 30 * 86400000);
+      const iso = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const [rom, cron] = await Promise.all([
+        supabase
+          .from('romaneios')
+          .select('codigo, preco_acerto, acerto_data')
+          .eq('tenant_id', activeTenantId)
+          .eq('acerto_base', 'CARCACA')
+          .gt('preco_acerto', 0)
+          .order('acerto_data', { ascending: false })
+          .limit(1),
+        supabase
+          .from('contratos_cronograma')
+          .select('valor')
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'PREVISTA')
+          .gte('data_prevista', iso(hoje))
+          .lte('data_prevista', iso(limite)),
+      ]);
+      return {
+        ultimoAcerto: rom.data?.[0] || null,
+        previsto30: (cron.data || []).reduce((a: number, p: any) => a + Number(p.valor || 0), 0),
+      };
+    },
+  });
+
   const marketInsight = useMemo(() => {
     const boiGordo = cepeaData?.find((c: CepeaQuote) => c.indicator === 'boi_gordo_cepea');
     return boiGordo ? { cepeaValue: Number(boiGordo.value), date: boiGordo.date } : null;
@@ -539,6 +573,34 @@ export const SalesDashboard: React.FC = () => {
                   <strong>{formatarCotacao(marketInsight.cepeaValue)}</strong> (
                   {dataBR(marketInsight.date)}). Compare com o preço das suas vendas na Calculadora
                   de Base.
+                </div>
+              </div>
+            )}
+            {marketInsight && contextoVendas?.ultimoAcerto && (
+              <div className="insight-item info">
+                <TrendingUp size={16} />
+                <div className="insight-text">
+                  <strong>Seu último acerto:</strong> {contextoVendas.ultimoAcerto.codigo} a{' '}
+                  {formatarCotacao(Number(contextoVendas.ultimoAcerto.preco_acerto))}/@ de carcaça (
+                  {dataBR(contextoVendas.ultimoAcerto.acerto_data)}), contra o CEPEA de{' '}
+                  {formatarCotacao(marketInsight.cepeaValue)} (
+                  {Number(contextoVendas.ultimoAcerto.preco_acerto) >= marketInsight.cepeaValue
+                    ? 'acima'
+                    : 'abaixo'}{' '}
+                  da referência).
+                </div>
+              </div>
+            )}
+            {(contextoVendas?.previsto30 ?? 0) > 0 && (
+              <div className="insight-item info">
+                <Zap size={16} />
+                <div className="insight-text">
+                  <strong>Previsto nos contratos (30 dias):</strong>{' '}
+                  {(contextoVendas?.previsto30 ?? 0).toLocaleString('pt-BR', {
+                    style: 'currency',
+                    currency: 'BRL',
+                  })}{' '}
+                  em parcelas programadas.
                 </div>
               </div>
             )}

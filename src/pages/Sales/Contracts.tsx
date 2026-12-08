@@ -1,3 +1,4 @@
+import { traduzErroVendas } from '../../lib/vendasErros';
 import React, { useState, useEffect, useMemo } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -404,7 +405,7 @@ export const Contracts: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar contrato: ${err.message}`);
+      toast.error(`❌ Erro ao salvar contrato: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -446,7 +447,7 @@ export const Contracts: React.FC = () => {
       toast.success('Contrato excluído com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir contrato: ${err.message}`);
+      toast.error(`❌ Erro ao excluir contrato: ${traduzErroVendas(err)}`);
     },
   });
 
@@ -544,7 +545,7 @@ export const Contracts: React.FC = () => {
       setMotivoRejeicao('');
       toast.success(aprovou ? 'Contrato aprovado.' : 'Contrato rejeitado.');
     },
-    onError: (err: any) => toast.error(`❌ ${err.message || 'Não foi possível registrar a decisão.'}`),
+    onError: (err: any) => toast.error(`❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível registrar a decisão.'}`),
   });
 
   const alcadaMutation = useMutation({
@@ -559,7 +560,7 @@ export const Contracts: React.FC = () => {
       setAlcadaAberta(false);
       toast.success('Alçada de aprovação atualizada.');
     },
-    onError: (err: any) => toast.error(`❌ ${err.message || 'Não foi possível salvar a alçada.'}`),
+    onError: (err: any) => toast.error(`❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível salvar a alçada.'}`),
   });
 
   const columns = [
