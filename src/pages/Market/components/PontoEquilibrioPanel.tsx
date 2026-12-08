@@ -34,8 +34,9 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const { data: boi } = useBoiGordoCepea();
   const precoArroba = boi ? Number(boi.value) : null;
 
-  const [gmdTxt, setGmdTxt] = useState('');
-  const [custoDiaTxt, setCustoDiaTxt] = useState('');
+  // null = o usuário ainda não digitou: vale a sugestão calculada do rebanho
+  const [gmdEditado, setGmdEditado] = useState<string | null>(null);
+  const [custoDiaEditado, setCustoDiaEditado] = useState<string | null>(null);
   const [diasTxt, setDiasTxt] = useState('30');
 
   const podeVer = can('financeiro', 'read');
@@ -58,6 +59,52 @@ export const PontoEquilibrioPanel: React.FC = () => {
     },
   });
 
+  const filtroFazenda = isGlobalMode ? null : activeFarmId;
+
+  // GMD do rebanho: pesagens dos últimos 30 dias (mesma função do dashboard de Bovinocultura)
+  const { data: gmdSugerido } = useQuery({
+    queryKey: ['mercado_gmd_rebanho', activeTenantId, filtroFazenda],
+    enabled: podeVer && !!activeTenantId && (isGlobalMode || !!activeFarmId),
+    staleTime: 10 * 60 * 1000,
+    queryFn: async (): Promise<number | null> => {
+      const { data, error } = await supabase.rpc('calculate_herd_gmd', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: filtroFazenda,
+      });
+      if (error) {
+        throw error;
+      }
+      const v = Number(data);
+      return Number.isFinite(v) && v > 0 ? v : null;
+    },
+  });
+
+  // Custo diário por cabeça: consumo de nutrição registrado nos últimos 30 dias ÷ animais ÷ 30
+  const { data: consumo30d } = useQuery({
+    queryKey: ['mercado_consumo_30d', activeTenantId, filtroFazenda],
+    enabled: podeVer && !!activeTenantId && (isGlobalMode || !!activeFarmId),
+    staleTime: 10 * 60 * 1000,
+    queryFn: async (): Promise<number> => {
+      const d = new Date();
+      d.setDate(d.getDate() - 30);
+      const desde = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      let q = supabase
+        .from('custos_animal')
+        .select('valor_total_aplicado')
+        .eq('tenant_id', activeTenantId as string)
+        .gte('data_consumo', desde)
+        .limit(20000);
+      if (filtroFazenda) {
+        q = q.eq('fazenda_id', filtroFazenda);
+      }
+      const { data, error } = await q;
+      if (error) {
+        throw error;
+      }
+      return (data ?? []).reduce((acc, r: any) => acc + Number(r.valor_total_aplicado || 0), 0);
+    },
+  });
+
   const base = useMemo(
     () =>
       custeio && !custeio.sem_permissao
@@ -71,6 +118,15 @@ export const PontoEquilibrioPanel: React.FC = () => {
   );
 
   const hoje = base && precoArroba ? equilibrioHoje(base, precoArroba) : null;
+
+  const animaisTotal = custeio?.animais_total ?? 0;
+  const custoDiaSugerido =
+    consumo30d && consumo30d > 0 && animaisTotal > 0 ? consumo30d / animaisTotal / 30 : null;
+  const fmtCampo = (n: number | null | undefined, casas: number) =>
+    n === null || n === undefined ? '' : n.toFixed(casas).replace('.', ',');
+
+  const gmdTxt = gmdEditado ?? fmtCampo(gmdSugerido, 2);
+  const custoDiaTxt = custoDiaEditado ?? fmtCampo(custoDiaSugerido, 2);
 
   const gmd = lerNumeroBR(gmdTxt);
   const custoDia = lerNumeroBR(custoDiaTxt);
@@ -133,8 +189,13 @@ export const PontoEquilibrioPanel: React.FC = () => {
         <div className="rtp-card">
           <div className="rtp-nome">Vender agora ou segurar?</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0 12px' }}>
-            <Mini rotulo="GMD (kg/dia)" valor={gmdTxt} onChange={setGmdTxt} ph="0,9" />
-            <Mini rotulo="Custo/dia (R$)" valor={custoDiaTxt} onChange={setCustoDiaTxt} ph="12,00" />
+            <Mini rotulo="GMD (kg/dia)" valor={gmdTxt} onChange={setGmdEditado} ph="0,9" />
+            <Mini
+              rotulo="Custo/dia (R$)"
+              valor={custoDiaTxt}
+              onChange={setCustoDiaEditado}
+              ph="12,00"
+            />
             <Mini rotulo="Dias" valor={diasTxt} onChange={setDiasTxt} ph="30" />
           </div>
           {segurar ? (
@@ -163,6 +224,16 @@ export const PontoEquilibrioPanel: React.FC = () => {
               Informe o ganho de peso (GMD) e o custo diário por cabeça para comparar.
             </div>
           )}
+          {(gmdEditado === null && gmdSugerido !== null) ||
+          (custoDiaEditado === null && custoDiaSugerido !== null) ? (
+            <div className="rtp-fonte" style={{ marginTop: 8 }}>
+              {gmdEditado === null && gmdSugerido !== null && 'GMD das pesagens dos últimos 30 dias'}
+              {gmdEditado === null && gmdSugerido !== null && custoDiaEditado === null && custoDiaSugerido !== null && ' · '}
+              {custoDiaEditado === null && custoDiaSugerido !== null &&
+                'custo/dia = nutrição registrada em 30 dias ÷ animais (sem sanidade, mão de obra e estrutura)'}
+              . Edite para ajustar.
+            </div>
+          ) : null}
         </div>
       </div>
     </section>
