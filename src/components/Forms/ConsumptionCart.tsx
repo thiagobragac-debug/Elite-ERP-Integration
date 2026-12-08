@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { SearchableSelect } from './SearchableSelect';
 import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { SaldoDoItem, SeletorLoteSaida } from './ConsumptionCartSaldo';
+import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
 
 export interface ConsumptionItem {
   id: string;
@@ -782,13 +782,12 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                       }}
                     >
                       {isEntry ? (
-                        <input
-                          type="text"
-                          className="tauze-input"
-                          style={{ height: '36px' }}
+                        <CampoLoteEntrada
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
                           value={item.lote || ''}
-                          onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
-                          placeholder="Ex: L123"
+                          onChange={(lote) => handleUpdateItem(item.id, { lote })}
+                          listaId={`lotes-${item.id}`}
                         />
                       ) : (
                         <SeletorLoteSaida

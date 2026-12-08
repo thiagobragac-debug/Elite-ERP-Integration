@@ -77,6 +77,41 @@ export const SaldoDoItem: React.FC<{
   );
 };
 
+/**
+ * Lote da ENTRADA: texto livre (lote novo), mas com os lotes que já existem no depósito como
+ * sugestão — digitar "L-01" e "L01" criava dois lotes do mesmo produto.
+ */
+export const CampoLoteEntrada: React.FC<{
+  produtoId?: string;
+  depositoId?: string;
+  value: string;
+  onChange: (lote: string) => void;
+  listaId: string;
+}> = ({ produtoId, depositoId, value, onChange, listaId }) => {
+  const { data } = useSaldoELotes(produtoId, depositoId);
+  const lotes = data?.lotes || [];
+  return (
+    <>
+      <input
+        type="text"
+        className="tauze-input"
+        style={{ height: '36px' }}
+        list={listaId}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={lotes.length ? 'Novo ou existente' : 'Ex: L123'}
+      />
+      <datalist id={listaId}>
+        {lotes.map((l) => (
+          <option key={l.lote} value={l.lote}>
+            {fmt(l.quantidade)} em estoque{l.validade ? ` · vence ${formatDateBR(l.validade)}` : ''}
+          </option>
+        ))}
+      </datalist>
+    </>
+  );
+};
+
 /** Escolha do lote que sai. Vazio = automático (sem lote primeiro, depois o que vence antes). */
 export const SeletorLoteSaida: React.FC<{
   produtoId?: string;

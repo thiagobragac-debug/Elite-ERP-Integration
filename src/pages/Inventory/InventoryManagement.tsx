@@ -209,8 +209,32 @@ export const InventoryManagement: React.FC = () => {
       if (error) {
         throw error;
       }
+      // Com uma fazenda selecionada, o saldo mostrado é o dos depósitos DELA. `produtos.estoque_atual`
+      // soma todos os depósitos da empresa: a fazenda A via o estoque da fazenda B.
+      const saldoDaFazenda: Record<string, number> = {};
+      let usarSaldoDaFazenda = false;
+      const ids = (data || []).map((p: any) => p.id);
+      if (!isGlobalMode && activeFarmId && ids.length > 0) {
+        const { data: saldos, error: saldoErr } = await supabase
+          .from('saldos_estoque')
+          .select('produto_id, quantidade, depositos!inner ( fazenda_id )')
+          .eq('tenant_id', activeTenantId)
+          .eq('depositos.fazenda_id', activeFarmId)
+          .in('produto_id', ids);
+        if (saldoErr) {
+          console.error('[Inventory] Erro ao somar o saldo da fazenda:', saldoErr);
+        } else {
+          usarSaldoDaFazenda = true;
+          (saldos || []).forEach((s: any) => {
+            saldoDaFazenda[s.produto_id] =
+              (saldoDaFazenda[s.produto_id] || 0) + Number(s.quantidade || 0);
+          });
+        }
+      }
       const mapped = (data || []).map((p: any) => ({
         ...p,
+        estoque_total_empresa: p.estoque_atual,
+        estoque_atual: usarSaldoDaFazenda ? saldoDaFazenda[p.id] || 0 : p.estoque_atual,
         categoria: p.categorias_sistema?.nome || 'Geral',
       }));
       return { products: mapped, totalCount: count || 0 };
@@ -619,7 +643,9 @@ export const InventoryManagement: React.FC = () => {
         }
         return { type: 'hard' };
       }
-      if (item.is_storable && Number(item.estoque_atual || 0) > 0) {
+      // A trava vale para o saldo da EMPRESA (a tela mostra só o da fazenda ativa).
+      const saldoEmpresa = Number(item.estoque_total_empresa ?? item.estoque_atual ?? 0);
+      if (item.is_storable && saldoEmpresa > 0) {
         throw new Error(
           `Não é possível inativar o item "${item.nome}" pois ele possui histórico e saldo em estoque. Zere o estoque antes de inativar.`
         );
