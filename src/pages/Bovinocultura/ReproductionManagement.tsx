@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
 import { useSearchParams, useNavigate } from 'react-router-dom';
@@ -26,6 +26,8 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { guardarEventoReprodutivo } from '../../lib/offlineJobHandlers';
+import { classifyError } from '../../lib/offlineJobs';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
@@ -211,8 +213,56 @@ export const ReproductionManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
+  const tentativaRef = useRef<string>(crypto.randomUUID());
+
   const saveReproMutation = useMutation({
     mutationFn: async ({ reproPayload, animalId, resultado, produtos }: any) => {
+      // Evento NOVO: chave de idempotência por abertura do formulário + fila offline (reenviar não duplica).
+      // Edição de evento existente continua direta no servidor (precisa de rede).
+      if (!selectedEvent?.id) {
+        const chave = `repro:${tentativaRef.current}`;
+        const guardar = async (sentOnce: boolean, motivo: string) => {
+          await guardarEventoReprodutivo(
+            {
+              reproPayload,
+              animalId,
+              resultado,
+              produtos: produtos || [],
+              insertPayload: insertPayload as Record<string, unknown>,
+              chave,
+            },
+            {
+              tenantId: activeTenantId as string,
+              label: `Evento reprodutivo · ${reproPayload.tipo_evento} · ${reproPayload.data_evento}`,
+              sentOnce,
+              motivo,
+            }
+          );
+          return { queued: true };
+        };
+        if (typeof navigator !== 'undefined' && !navigator.onLine) {
+          return guardar(false, 'Sem conexão');
+        }
+        const { data, error, status } = (await supabase.rpc('register_reproduction_event_idem', {
+          p_chave: chave,
+          p_repro_payload: reproPayload,
+          p_animal_id: animalId,
+          p_resultado: resultado,
+          p_produtos: produtos || [],
+          p_insert_payload: insertPayload,
+        } as never)) as unknown as {
+          data: unknown;
+          error: { message?: string; code?: string } | null;
+          status?: number;
+        };
+        if (error) {
+          if (classifyError(error, status) !== 'rejected') {
+            return guardar(true, 'Sem conexão com o servidor');
+          }
+          throw error;
+        }
+        return data;
+      }
       const { data, error } = await supabase.rpc('register_reproduction_event', {
         p_repro_payload: reproPayload,
         p_animal_id: animalId,
@@ -227,9 +277,14 @@ export const ReproductionManagement: React.FC = () => {
       }
       return data;
     },
-    onSuccess: () => {
+    onSuccess: (resultado: any) => {
+      tentativaRef.current = crypto.randomUUID();
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
+      if (resultado?.queued) {
+        toast.success('Sem conexão: evento guardado no aparelho. Será enviado quando a rede voltar.');
+        return;
+      }
       toast.success(
         selectedEvent ? '✅ Evento reprodutivo atualizado!' : '✅ Evento reprodutivo cadastrado!'
       );

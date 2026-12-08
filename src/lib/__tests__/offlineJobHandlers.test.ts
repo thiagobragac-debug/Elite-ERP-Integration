@@ -42,6 +42,8 @@ import {
   executarPesagens,
   executarManejoSanitario,
   executarTratoNutricao,
+  executarReproducaoEvento,
+  executarRemanejamento,
   salvarPesagens,
 } from '../offlineJobHandlers';
 import { buildJob } from '../offlineJobs';
@@ -211,5 +213,79 @@ describe('executarTratoNutricao', () => {
       type: 'rejected',
       message: 'Estoque insuficiente',
     });
+  });
+});
+
+describe('executarReproducaoEvento', () => {
+  const job = () =>
+    buildJob('reproducao_evento', {
+      userId: 'u1',
+      tenantId: 't1',
+      label: 'r',
+      payload: {
+        reproPayload: { tipo_evento: 'IATF', data_evento: '2026-12-07' },
+        animalId: 'a1',
+        resultado: '',
+        produtos: [],
+        insertPayload: { tenant_id: 't1' },
+        chave: 'repro:abc',
+      },
+    });
+
+  it('reenvia com a MESMA chave e conclui', async () => {
+    expect(await executarReproducaoEvento(job())).toEqual({ type: 'done' });
+    const call = state.rpcCalls[0] as { name: string; args: { p_chave: string; p_animal_id: string } };
+    expect(call.name).toBe('register_reproduction_event_idem');
+    expect(call.args.p_chave).toBe('repro:abc');
+    expect(call.args.p_animal_id).toBe('a1');
+  });
+
+  it('rede fora: continua pendente', async () => {
+    state.rpcResponses = [{ error: { message: 'Failed to fetch' }, status: 0 }];
+    expect(await executarReproducaoEvento(job())).toMatchObject({ type: 'retry', sent: true });
+  });
+
+  it('regra do servidor (matriz inapta) vira "rejected"', async () => {
+    state.rpcResponses = [{ error: { code: 'P0001', message: 'Não é possível lançar a inseminação' }, status: 400 }];
+    expect(await executarReproducaoEvento(job())).toMatchObject({ type: 'rejected' });
+  });
+});
+
+describe('executarRemanejamento', () => {
+  const job = () =>
+    buildJob('remanejar_animais', {
+      userId: 'u1',
+      tenantId: 't1',
+      label: 'm',
+      payload: {
+        animalIds: ['a1'],
+        sourceLotId: 'l1',
+        targetLotId: 'l2',
+        date: '2026-12-07',
+        motivo: 'Manejo',
+        tenantId: 't1',
+        userId: 'u1',
+        gtaConfirmada: false,
+        chave: 'remanejar:abc',
+      },
+    });
+
+  it('reenvia com a MESMA chave e conclui', async () => {
+    state.rpcResponses = [{ data: { success: true, transferred: 1 }, error: null }];
+    expect(await executarRemanejamento(job())).toEqual({ type: 'done' });
+    const call = state.rpcCalls[0] as { name: string; args: { p_chave: string; p_target_lot_id: string } };
+    expect(call.name).toBe('relocate_animals_idem');
+    expect(call.args.p_chave).toBe('remanejar:abc');
+    expect(call.args.p_target_lot_id).toBe('l2');
+  });
+
+  it('success=false sem exceção (ex.: GTA) vira "rejected" com a mensagem', async () => {
+    state.rpcResponses = [{ data: { success: false, error: 'Confirme a GTA.' }, error: null }];
+    expect(await executarRemanejamento(job())).toMatchObject({ type: 'rejected', message: 'Confirme a GTA.' });
+  });
+
+  it('rede fora: continua pendente', async () => {
+    state.rpcResponses = [{ error: { message: 'Failed to fetch' }, status: 0 }];
+    expect(await executarRemanejamento(job())).toMatchObject({ type: 'retry', sent: true });
   });
 });

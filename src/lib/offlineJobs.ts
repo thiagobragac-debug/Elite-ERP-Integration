@@ -17,7 +17,12 @@
  */
 import { get, set, del, keys, createStore } from 'idb-keyval';
 
-export type JobKind = 'pesagens_insert' | 'health_event' | 'nutricao_trato';
+export type JobKind =
+  | 'pesagens_insert'
+  | 'health_event'
+  | 'nutricao_trato'
+  | 'reproducao_evento'
+  | 'remanejar_animais';
 
 export interface OfflineJob<P = unknown> {
   id: string;

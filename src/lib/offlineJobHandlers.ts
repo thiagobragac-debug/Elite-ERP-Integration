@@ -261,10 +261,90 @@ export const executarTratoNutricao: JobHandler = async (job) => {
   }
 };
 
+// ─── Evento reprodutivo (novo) ───────────────────────────────────────────────
+
+export interface ReproEventoPayload {
+  reproPayload: Record<string, unknown>;
+  animalId: string;
+  resultado: string;
+  produtos: unknown[];
+  insertPayload: Record<string, unknown>;
+  /** Chave de idempotência (operacao_idempotencia): reenviar com a mesma chave não duplica o evento. */
+  chave: string;
+}
+
+/** Só para evento NOVO: a edição de evento existente segue direto pelo servidor (precisa de rede). */
+export const executarReproducaoEvento: JobHandler = async (job) => {
+  const p = job.payload as ReproEventoPayload;
+  try {
+    const res = (await withTimeout(
+      supabase.rpc('register_reproduction_event_idem', {
+        p_chave: p.chave,
+        p_repro_payload: p.reproPayload,
+        p_animal_id: p.animalId,
+        p_resultado: p.resultado,
+        p_produtos: p.produtos,
+        p_insert_payload: p.insertPayload,
+      } as never) as unknown as PromiseLike<ResultadoSupabase>,
+      TIMEOUT_ENVIO_MS
+    )) as ResultadoSupabase;
+    return falhaDe(res) ?? { type: 'done' };
+  } catch (e) {
+    return { type: 'retry', reason: msgErro(e), sent: true };
+  }
+};
+
+// ─── Remanejamento de animais entre lotes ────────────────────────────────────
+
+export interface RemanejamentoPayload {
+  animalIds: string[];
+  sourceLotId: string;
+  targetLotId: string;
+  date: string;
+  motivo: string;
+  tenantId: string;
+  userId: string;
+  gtaConfirmada: boolean;
+  chave: string;
+}
+
+/** A função do servidor devolve success=false (sem exceção) quando uma regra recusa: vira "recusada". */
+export const executarRemanejamento: JobHandler = async (job) => {
+  const p = job.payload as RemanejamentoPayload;
+  try {
+    const res = (await withTimeout(
+      supabase.rpc('relocate_animals_idem', {
+        p_chave: p.chave,
+        p_animal_ids: p.animalIds,
+        p_source_lot_id: p.sourceLotId,
+        p_target_lot_id: p.targetLotId,
+        p_date: p.date,
+        p_motivo: p.motivo,
+        p_tenant_id: p.tenantId,
+        p_user_id: p.userId,
+        p_gta_confirmada: p.gtaConfirmada,
+      } as never) as unknown as PromiseLike<ResultadoSupabase & { data?: { success?: boolean; error?: string } | null }>,
+      TIMEOUT_ENVIO_MS
+    )) as ResultadoSupabase & { data?: { success?: boolean; error?: string } | null };
+    const falha = falhaDe(res);
+    if (falha) {
+      return falha;
+    }
+    if (res.data && res.data.success === false) {
+      return { type: 'rejected', message: res.data.error || 'O servidor recusou o remanejamento.' };
+    }
+    return { type: 'done' };
+  } catch (e) {
+    return { type: 'retry', reason: msgErro(e), sent: true };
+  }
+};
+
 export const jobHandlers: JobHandlers = {
   pesagens_insert: executarPesagens,
   health_event: executarManejoSanitario,
   nutricao_trato: executarTratoNutricao,
+  reproducao_evento: executarReproducaoEvento,
+  remanejar_animais: executarRemanejamento,
 };
 
 // ─── Pontos de entrada para as telas ─────────────────────────────────────────
@@ -351,6 +431,42 @@ export async function guardarTratoNutricao(
     tenantId: ctx.tenantId,
     label: `Trato de nutrição · ${payloads.length} lançamento(s)`,
     payload: { payloads, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId, chave: ctx.chave },
+  });
+  await enqueueJob(job, { sentOnce: ctx.sentOnce, reason: ctx.motivo });
+}
+
+/** Guarda um evento reprodutivo NOVO no aparelho (a tela já tentou enviar e a rede falhou, ou não há sinal). */
+export async function guardarEventoReprodutivo(
+  p: Omit<ReproEventoPayload, 'chave'> & { chave: string },
+  ctx: { tenantId: string; label: string; sentOnce: boolean; motivo: string }
+): Promise<void> {
+  const userId = await usuarioAtualId();
+  if (!userId) {
+    throw new JobRejectedError('Sessão expirada. Entre novamente para registrar o evento.');
+  }
+  const job = buildJob<ReproEventoPayload>('reproducao_evento', {
+    userId,
+    tenantId: ctx.tenantId,
+    label: ctx.label,
+    payload: p,
+  });
+  await enqueueJob(job, { sentOnce: ctx.sentOnce, reason: ctx.motivo });
+}
+
+/** Guarda um remanejamento no aparelho; o envio acontece depois com a mesma chave. */
+export async function guardarRemanejamento(
+  p: Omit<RemanejamentoPayload, 'userId'>,
+  ctx: { label: string; sentOnce: boolean; motivo: string }
+): Promise<void> {
+  const userId = await usuarioAtualId();
+  if (!userId) {
+    throw new JobRejectedError('Sessão expirada. Entre novamente para remanejar os animais.');
+  }
+  const job = buildJob<RemanejamentoPayload>('remanejar_animais', {
+    userId,
+    tenantId: p.tenantId,
+    label: ctx.label,
+    payload: { ...p, userId },
   });
   await enqueueJob(job, { sentOnce: ctx.sentOnce, reason: ctx.motivo });
 }
