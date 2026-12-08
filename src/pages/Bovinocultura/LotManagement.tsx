@@ -864,19 +864,19 @@ export const LotManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_lotes', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsAssignModalOpen(true)}>
               <UserPlus size={18} />
               ASSOCIAR ANIMAIS
             </button>
           )}
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_lotes', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsRelocateModalOpen(true)}>
               <ArrowRightLeft size={18} />
               REMANEJAR
             </button>
           )}
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_lotes', 'write') && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
               NOVO LOTE
@@ -1066,8 +1066,8 @@ export const LotManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhum lote ativo"
                   description="Nenhum lote ativo nesta fazenda. Organize o rebanho criando um lote de manejo."
-                  actionLabel={can('bovinocultura', 'write') ? 'Novo Lote' : undefined}
-                  onAction={can('bovinocultura', 'write') ? handleOpenCreate : undefined}
+                  actionLabel={can('bovinocultura_lotes', 'write') ? 'Novo Lote' : undefined}
+                  onAction={can('bovinocultura_lotes', 'write') ? handleOpenCreate : undefined}
                   icon={Layers}
                 />
               ) : (
@@ -1097,7 +1097,7 @@ export const LotManagement: React.FC = () => {
                 >
                   <Eye size={18} />
                 </button>
-                {can('bovinocultura', 'write') && (
+                {can('bovinocultura_lotes', 'write') && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -1107,7 +1107,7 @@ export const LotManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'write') && (
+                {can('bovinocultura_lotes', 'write') && (
                   <button
                     className={`action-dot ${item.status?.toUpperCase() === 'ARQUIVADO' ? 'success' : 'warning'}`}
                     onClick={() => handleToggleArchive(item)}
@@ -1125,7 +1125,7 @@ export const LotManagement: React.FC = () => {
                     )}
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && (
+                {can('bovinocultura_lotes', 'delete') && (
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
@@ -1215,7 +1215,7 @@ export const LotManagement: React.FC = () => {
                     Limpar filtros
                   </button>
                 )}
-                {!hasActiveFilters && activeTab === 'ATIVO' && can('bovinocultura', 'write') && (
+                {!hasActiveFilters && activeTab === 'ATIVO' && can('bovinocultura_lotes', 'write') && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1590,7 +1590,7 @@ export const LotManagement: React.FC = () => {
                         >
                           <Eye size={14} />
                         </button>
-                        {can('bovinocultura', 'write') && (
+                        {can('bovinocultura_lotes', 'write') && (
                           <button
                             className="action-icon-btn edit"
                             onClick={(e) => {
@@ -1603,7 +1603,7 @@ export const LotManagement: React.FC = () => {
                             <Edit3 size={14} />
                           </button>
                         )}
-                        {can('bovinocultura', 'write') && (
+                        {can('bovinocultura_lotes', 'write') && (
                           <button
                             className={`action-icon-btn ${l.status?.toUpperCase() === 'ARQUIVADO' ? 'success' : 'warning'}`}
                             onClick={(e) => {
@@ -1628,7 +1628,7 @@ export const LotManagement: React.FC = () => {
                             )}
                           </button>
                         )}
-                        {can('bovinocultura', 'delete') && (
+                        {can('bovinocultura_lotes', 'delete') && (
                           <button
                             className="action-icon-btn delete"
                             onClick={(e) => {
@@ -1784,7 +1784,7 @@ export const LotManagement: React.FC = () => {
                 );
               })
             )}
-            {can('bovinocultura', 'write') && (
+            {can('bovinocultura_lotes', 'write') && (
               <button className="add-lot-card-premium" onClick={handleOpenCreate}>
                 <Plus size={32} />
                 <span>NOVO LOTE</span>
@@ -1828,7 +1828,7 @@ export const LotManagement: React.FC = () => {
         lote={lotToView}
         tenantId={activeTenantId}
         onVerAnimais={handleViewAnimals}
-        onFinalizar={can('bovinocultura', 'write') ? handleFinalize : undefined}
+        onFinalizar={can('bovinocultura_lotes', 'write') ? handleFinalize : undefined}
       />
 
       <AnimalListModal

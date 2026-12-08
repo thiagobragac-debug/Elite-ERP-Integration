@@ -78,6 +78,16 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
     bovinocultura_dashboard: 'Bovinocultura:Intelligence Hub',
     bovinocultura_animais: 'Bovinocultura:Animais',
     bovinocultura_saude: 'Bovinocultura:Sanidade',
+    // Chaves por tela: mantêm a mesma exigência de plano que as telas tinham antes da permissão por tela.
+    bovinocultura_lotes: 'Bovinocultura:Animais',
+    bovinocultura_pastos: 'Bovinocultura:Animais',
+    bovinocultura_pesagem: 'Bovinocultura:Animais',
+    bovinocultura_confinamento: 'Bovinocultura:Animais',
+    bovinocultura_compras: 'Bovinocultura:Animais',
+    bovinocultura_romaneios: 'Bovinocultura:Animais',
+    bovinocultura_nutricao: 'Bovinocultura:Sanidade',
+    bovinocultura_sanidade: 'Bovinocultura:Sanidade',
+    bovinocultura_reproducao: 'Bovinocultura:Sanidade',
     frota_abastecimento: 'Máquina & Frota:Abastecimentos',
     frota_manutencao: 'Máquina & Frota:Manutenções',
     comercial_clientes: 'Venda & CRM:Clientes',
@@ -93,7 +103,9 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
   const mappedMainModule = planModuleMapping[moduleName] || moduleName;
   const mappedSubModule = planSubmoduleMapping[permission];
 
-  const hasRolePermission = can(moduleName, 'read');
+  // Chave completa da tela primeiro (ex.: bovinocultura_pesagem); sem chave específica no perfil,
+  // can() cai na chave geral do módulo — o mesmo critério que o servidor usa (fn_pode_modulo).
+  const hasRolePermission = can(permission, 'read');
 
   // Checks if the Tenant's Plan has access to this module
   let hasPlanPermission = true;

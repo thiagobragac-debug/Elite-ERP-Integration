@@ -70,7 +70,7 @@ export const ProtocolDetail: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { activeTenantId } = useFarmFilter();
   const { can } = usePermissions();
-  const podeEscrever = can('bovinocultura', 'write');
+  const podeEscrever = can('bovinocultura_reproducao', 'write');
   const queryClient = useQueryClient();
 
   const [executorOpen, setExecutorOpen] = useState(searchParams.get('execute') === 'true');

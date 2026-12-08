@@ -665,7 +665,7 @@ export const PurchaseManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_compras', 'write') && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
               NOVA COMPRA
@@ -810,8 +810,8 @@ export const PurchaseManagement: React.FC = () => {
                     ? `Não há lotes com status "${STATUS_LABEL[activeTab] || activeTab}" registrados.`
                     : 'Você ainda não registrou nenhum lote de compra. Clique em Nova Compra para começar.'
                 }
-                actionLabel={can('bovinocultura', 'write') ? 'NOVA COMPRA' : undefined}
-                onAction={can('bovinocultura', 'write') ? handleOpenCreate : undefined}
+                actionLabel={can('bovinocultura_compras', 'write') ? 'NOVA COMPRA' : undefined}
+                onAction={can('bovinocultura_compras', 'write') ? handleOpenCreate : undefined}
                 icon={Truck}
               />
             )
@@ -819,7 +819,7 @@ export const PurchaseManagement: React.FC = () => {
           actions={(item) => {
             const st = item.status || 'PENDENTE';
             const aberto = st === 'PENDENTE' || st === 'EM_TRANSITO';
-            const podeEditar = can('bovinocultura', 'write');
+            const podeEditar = can('bovinocultura_compras', 'write');
             const bloqueado = busyId === item.id;
             return (
               <div className="modern-actions">
@@ -869,7 +869,7 @@ export const PurchaseManagement: React.FC = () => {
                     <XCircle size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && (
+                {can('bovinocultura_compras', 'delete') && (
                   <button
                     className="action-dot delete"
                     disabled={bloqueado}

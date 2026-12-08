@@ -858,13 +858,13 @@ export const HealthManagement: React.FC = () => {
             <CalendarCheck size={18} />
             CALENDÁRIO
           </button>
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_sanidade', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
               <ShieldCheck size={18} />
               PROTOCOLOS
             </button>
           )}
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_sanidade', 'write') && (
             <button className="primary-btn" onClick={handleOpenCreate}>
               <Plus size={18} />
               NOVO REGISTRO
@@ -996,7 +996,7 @@ export const HealthManagement: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              {can('bovinocultura', 'write') && (
+              {can('bovinocultura_sanidade', 'write') && (
                 <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}
@@ -1005,7 +1005,7 @@ export const HealthManagement: React.FC = () => {
                   <Edit3 size={18} />
                 </button>
               )}
-              {can('bovinocultura', 'delete') && (
+              {can('bovinocultura_sanidade', 'delete') && (
                 <button
                   className="action-dot delete"
                   onClick={() => handleDelete(item.id)}

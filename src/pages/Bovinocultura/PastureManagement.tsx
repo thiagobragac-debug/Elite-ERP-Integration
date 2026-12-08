@@ -125,7 +125,7 @@ const PastureManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   // Criar, associar, remanejar, manejar e reformar mudam dados: exigem permissão de escrita (o servidor também confere).
-  const podeEditar = can('bovinocultura', 'write');
+  const podeEditar = can('bovinocultura_pastos', 'write');
   const { activeTenantId, activeFarmId, canCreate, insertPayload, activeFarm, isGlobalMode } =
     useFarmFilter();
   const { mesSecaInicio, mesSecaFim, capacidadeSecaPct, carenciaAdubacaoDias } =
@@ -1108,7 +1108,7 @@ const PastureManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura', 'write') && (
+                {can('bovinocultura_pastos', 'write') && (
                   <button
                     className="action-dot edit"
                     title="Editar"
@@ -1117,7 +1117,7 @@ const PastureManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && (
+                {can('bovinocultura_pastos', 'delete') && (
                   <button
                     className="action-dot delete"
                     title="Excluir"
@@ -1261,7 +1261,7 @@ const PastureManagement: React.FC = () => {
                         >
                           <History size={14} />
                         </button>
-                        {can('bovinocultura', 'write') && (
+                        {can('bovinocultura_pastos', 'write') && (
                           <button
                             className="action-icon-btn"
                             title="Editar"
@@ -1270,7 +1270,7 @@ const PastureManagement: React.FC = () => {
                             <Edit3 size={14} />
                           </button>
                         )}
-                        {can('bovinocultura', 'delete') && (
+                        {can('bovinocultura_pastos', 'delete') && (
                           <button
                             className="action-icon-btn delete"
                             title="Excluir"

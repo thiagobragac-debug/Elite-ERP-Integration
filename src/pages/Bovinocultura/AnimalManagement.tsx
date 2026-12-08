@@ -149,8 +149,8 @@ const statusRotulo = (status: unknown): string =>
 export const AnimalManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
-  const podeEscrever = can('bovinocultura', 'write');
-  const podeExcluir = can('bovinocultura', 'delete');
+  const podeEscrever = can('bovinocultura_animais', 'write');
+  const podeExcluir = can('bovinocultura_animais', 'delete');
   const {
     activeFarm,
     isGlobalMode,

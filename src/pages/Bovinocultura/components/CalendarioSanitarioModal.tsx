@@ -57,8 +57,8 @@ export const CalendarioSanitarioModal: React.FC<{
   const { activeTenantId } = useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
-  const canWrite = can('bovinocultura', 'write');
-  const canDelete = can('bovinocultura', 'delete');
+  const canWrite = can('bovinocultura_sanidade', 'write');
+  const canDelete = can('bovinocultura_sanidade', 'delete');
   const [itens, setItens] = useState<Item[]>([]);
   const [pendencias, setPendencias] = useState<Pendencia[]>([]);
   const [form, setForm] = useState(VAZIO);

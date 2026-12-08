@@ -1571,7 +1571,7 @@ export const WeightManagement: React.FC = () => {
           >
             <Wifi size={20} />
           </button>
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_pesagem', 'write') && (
             <>
               <button
                 className="glass-btn secondary"
@@ -1842,8 +1842,8 @@ export const WeightManagement: React.FC = () => {
                 <EmptyState
                   title="Nenhuma pesagem registrada"
                   description="Ainda não há pesagens lançadas para esta unidade. Inicie o controle de GMD registrando a primeira pesagem do lote."
-                  actionLabel={can('bovinocultura', 'write') ? 'Nova Pesagem' : undefined}
-                  onAction={can('bovinocultura', 'write') ? handleOpenCreate : undefined}
+                  actionLabel={can('bovinocultura_pesagem', 'write') ? 'Nova Pesagem' : undefined}
+                  onAction={can('bovinocultura_pesagem', 'write') ? handleOpenCreate : undefined}
                   icon={Scale}
                 />
               )
@@ -1867,7 +1867,7 @@ export const WeightManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura', 'write') && (
+                {can('bovinocultura_pesagem', 'write') && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -1877,7 +1877,7 @@ export const WeightManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && (
+                {can('bovinocultura_pesagem', 'delete') && (
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item)}

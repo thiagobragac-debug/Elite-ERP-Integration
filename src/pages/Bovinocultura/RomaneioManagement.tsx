@@ -75,7 +75,7 @@ export default function RomaneioManagement() {
   // ?lote=<id> (vindo do check-out do confinamento): abre o embarque com o lote pré-selecionado.
   const [searchParams, setSearchParams] = useSearchParams();
   const preselectLoteId = searchParams.get('lote');
-  const podeEmbarcar = can('bovinocultura', 'write');
+  const podeEmbarcar = can('bovinocultura_romaneios', 'write');
   useEffect(() => {
     if (preselectLoteId && podeEmbarcar) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -672,7 +672,7 @@ export default function RomaneioManagement() {
           >
             <FileText size={14} />
           </button>
-          {can('bovinocultura', 'write') &&
+          {can('bovinocultura_romaneios', 'write') &&
             (row.status === 'Pendente' || row.status === 'Em Trânsito') && (
               <button
                 onClick={() => handleOpenEdit(row)}
@@ -683,7 +683,7 @@ export default function RomaneioManagement() {
                 <Pencil size={14} />
               </button>
             )}
-          {can('bovinocultura', 'write') && row.status === 'Pendente' && (
+          {can('bovinocultura_romaneios', 'write') && row.status === 'Pendente' && (
             <button
               onClick={() => handleConfirmTransit(row)}
               className="action-dot"
@@ -693,7 +693,7 @@ export default function RomaneioManagement() {
               <Navigation size={14} />
             </button>
           )}
-          {can('bovinocultura', 'write') && row.status === 'Em Trânsito' && (
+          {can('bovinocultura_romaneios', 'write') && row.status === 'Em Trânsito' && (
             <button
               onClick={() => handleConclude(row)}
               className="action-dot"
@@ -703,7 +703,7 @@ export default function RomaneioManagement() {
               <Flag size={14} />
             </button>
           )}
-          {can('bovinocultura', 'write') &&
+          {can('bovinocultura_romaneios', 'write') &&
             row.status === 'Concluído' &&
             (row.tipo_destino === 'ABATE' || row.tipo_destino === 'VENDA') && (
               <button
@@ -716,7 +716,7 @@ export default function RomaneioManagement() {
                 <HandCoins size={14} />
               </button>
             )}
-          {can('bovinocultura', 'delete') &&
+          {can('bovinocultura_romaneios', 'delete') &&
             row.status !== 'Cancelado' &&
             row.status !== 'Concluído' && (
               <button
@@ -835,7 +835,7 @@ export default function RomaneioManagement() {
         </div>
 
         <div className="page-actions">
-          {can('bovinocultura', 'write') && (
+          {can('bovinocultura_romaneios', 'write') && (
             <button
               className="primary-btn"
               onClick={() => {
@@ -1011,9 +1011,9 @@ export default function RomaneioManagement() {
               icon={Truck}
               title="Nenhum romaneio encontrado"
               description="Não encontramos resultados para a sua busca ou não há embarques registrados."
-              actionLabel={can('bovinocultura', 'write') ? 'Criar Novo Embarque' : undefined}
+              actionLabel={can('bovinocultura_romaneios', 'write') ? 'Criar Novo Embarque' : undefined}
               onAction={
-                can('bovinocultura', 'write')
+                can('bovinocultura_romaneios', 'write')
                   ? () => {
                       setEditingRomaneio(null);
                       setIsModalOpen(true);

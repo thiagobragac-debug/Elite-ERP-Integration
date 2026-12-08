@@ -88,7 +88,7 @@ export const NutritionManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   // Lançar trato baixa estoque e Nova dieta grava formulação: exigem escrita (igual a Sanidade/Confinamento).
-  const podeEscrever = can('bovinocultura', 'write');
+  const podeEscrever = can('bovinocultura_nutricao', 'write');
   const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
     useFarmFilter();
   const queryClient = useQueryClient();
@@ -1072,7 +1072,7 @@ export const NutritionManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura', 'write') && (
+                {can('bovinocultura_nutricao', 'write') && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -1081,7 +1081,7 @@ export const NutritionManagement: React.FC = () => {
                     <Edit3 size={18} />
                   </button>
                 )}
-                {can('bovinocultura', 'delete') && (
+                {can('bovinocultura_nutricao', 'delete') && (
                   <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
@@ -1135,7 +1135,7 @@ export const NutritionManagement: React.FC = () => {
             loading={isLoadingTratos}
             hideHeader={true}
             actions={(item: any) =>
-              item.trato_id && can('bovinocultura', 'delete') ? (
+              item.trato_id && can('bovinocultura_nutricao', 'delete') ? (
                 <div className="modern-actions">
                   <button
                     className="action-dot delete"
