@@ -94,7 +94,10 @@ export const PurchaseRequest: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'PENDING' | 'QUOTING') || 'PENDING';
+  const activeTab = (searchParams.get('tab') as 'PENDING' | 'QUOTING' | 'REJECTED') || 'PENDING';
+  // Triagem = pending · Em cotação = approved · Recusadas = rejected
+  const statusDaAba =
+    activeTab === 'PENDING' ? 'pending' : activeTab === 'QUOTING' ? 'approved' : 'rejected';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -386,38 +389,145 @@ export const PurchaseRequest: React.FC = () => {
     deleteRequestMutation.mutate(id);
   };
 
-  const handleViewDetails = (req: any) => {
+  const handleViewDetails = async (req: any) => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
-    setTimeout(() => {
-      setHistoryItems([
-        {
-          id: '1',
-          date: req.created_at,
-          title: `Item Solicitado: ${req.titulo || req.title}`,
-          subtitle: `Departamento: ${req.departamento || req.department}`,
-          value: `R$ ${Number(req.valor_estimado).toLocaleString()}`,
-          status: req.status === 'approved' ? 'success' : 'pending',
-        },
-        {
-          id: '2',
-          date: req.created_at,
-          title: 'Justificativa Operacional',
-          subtitle: req.descricao || 'Necessidade de reposição',
-          value: 'OK',
-          status: 'info',
-        },
-        {
-          id: '3',
-          date: new Date().toISOString(),
-          title: 'Triagem Compras',
-          subtitle: 'Aguardando cotação de mercado',
-          value: '--',
-          status: 'warning',
-        },
-      ]);
-      setHistoryLoading(false);
-    }, 800);
+    const itens: any[] = [
+      {
+        id: 'criada',
+        date: req.created_at,
+        title: `Solicitação registrada: ${req.titulo}`,
+        subtitle: `${req.solicitante || 'Solicitante não informado'}${req.departamento ? ` · ${req.departamento}` : ''}`,
+        value: Number(req.valor_estimado || 0).toLocaleString('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+        }),
+        status: 'info',
+      },
+    ];
+    if (req.descricao) {
+      itens.push({
+        id: 'justificativa',
+        date: req.created_at,
+        title: 'Justificativa',
+        subtitle: req.descricao,
+        value: '',
+        status: 'info',
+      });
+    }
+    if (req.status === 'approved') {
+      itens.push({
+        id: 'decisao',
+        date: req.decidido_em || req.created_at,
+        title: 'Triagem: aprovada para cotação',
+        subtitle: req.motivo_decisao || 'Liberada para cotação de mercado',
+        value: 'APROVADA',
+        status: 'success',
+      });
+    } else if (req.status === 'rejected') {
+      itens.push({
+        id: 'decisao',
+        date: req.decidido_em || req.created_at,
+        title: 'Triagem: recusada',
+        subtitle: req.motivo_decisao || 'Sem motivo informado',
+        value: 'RECUSADA',
+        status: 'warning',
+      });
+    } else {
+      itens.push({
+        id: 'decisao',
+        date: new Date().toISOString(),
+        title: 'Triagem',
+        subtitle: 'Aguardando decisão de Compras',
+        value: 'PENDENTE',
+        status: 'warning',
+      });
+    }
+    // Cotações abertas a partir desta solicitação (coluna criada pela migration de vínculos).
+    const { data: cotacoes } = await supabase
+      .from('mapas_cotacao')
+      .select('id, status, created_at, quantidade, unidade')
+      .eq('tenant_id', activeTenantId)
+      .eq('solicitacao_id', req.id);
+    (cotacoes || []).forEach((c: any) =>
+      itens.push({
+        id: `cot-${c.id}`,
+        date: c.created_at,
+        title: c.status === 'closed' ? 'Cotação encerrada (fornecedor contratado)' : 'Cotação em análise',
+        subtitle: `${c.quantidade} ${c.unidade}`,
+        value: c.status === 'closed' ? 'CONTRATADO' : 'EM ANÁLISE',
+        status: c.status === 'closed' ? 'success' : 'info',
+      })
+    );
+    setHistoryItems(itens);
+    setHistoryLoading(false);
+  };
+
+  // Triagem: aprovar leva a solicitação para "Em Cotação"; recusar exige o motivo.
+  const [decisao, setDecisao] = useState<{ item: any; tipo: 'approved' | 'rejected' } | null>(null);
+  const [motivoDecisao, setMotivoDecisao] = useState('');
+
+  const decidirMutation = useMutation({
+    mutationFn: async ({
+      id,
+      tipo,
+      motivo,
+    }: {
+      id: string;
+      tipo: 'approved' | 'rejected';
+      motivo: string;
+    }) => {
+      const { data: userData } = await supabase.auth.getUser();
+      const completo = {
+        status: tipo,
+        decidido_por: userData.user?.id || null,
+        decidido_em: new Date().toISOString(),
+        motivo_decisao: motivo || null,
+      };
+      const atualizar = (dados: Record<string, unknown>) =>
+        supabase
+          .from('solicitacoes_compra')
+          .update(dados)
+          .eq('id', id)
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'pending')
+          .select('id');
+      let { data, error } = await atualizar(completo);
+      // Banco ainda sem as colunas da decisão: grava só o status.
+      if (error && (error.code === 'PGRST204' || /decidido|motivo_decisao/.test(error.message))) {
+        ({ data, error } = await atualizar({ status: tipo }));
+      }
+      if (error) {
+        throw error;
+      }
+      if (!data || data.length === 0) {
+        throw new Error('Esta solicitação já foi decidida por outra pessoa. Atualize a lista.');
+      }
+    },
+    onSuccess: (_r, v) => {
+      queryClient.invalidateQueries({ queryKey: ['purchasing_requests'] });
+      setDecisao(null);
+      setMotivoDecisao('');
+      toast.success(
+        v.tipo === 'approved' ? 'Solicitação aprovada: liberada para cotação.' : 'Solicitação recusada.'
+      );
+    },
+    onError: (err: any) => toast.error(`Não foi possível registrar a decisão: ${err.message}`),
+  });
+
+  const confirmarDecisao = () => {
+    if (!decisao) {
+      return;
+    }
+    if (decisao.tipo === 'rejected' && motivoDecisao.trim().length < 3) {
+      toast.error('Informe o motivo da recusa.');
+      return;
+    }
+    decidirMutation.mutate({
+      id: decisao.item.id,
+      tipo: decisao.tipo,
+      motivo: motivoDecisao.trim(),
+    });
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
@@ -425,7 +535,7 @@ export const PurchaseRequest: React.FC = () => {
       const matchesSearch =
         (r.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (r.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'PENDING' ? r.status === 'pending' : r.status === 'approved';
+      const matchesTab = r.status === statusDaAba;
       const matchesUrgency = showOnlyUrgent
         ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
         : true;
@@ -464,6 +574,8 @@ export const PurchaseRequest: React.FC = () => {
           ? 'Em Cotação'
           : item.status === 'pending'
             ? 'Triagem'
+            : item.status === 'rejected'
+              ? 'Recusada'
             : 'Rejeitado',
     }));
 
@@ -598,6 +710,8 @@ export const PurchaseRequest: React.FC = () => {
               ? 'Em Cotação'
               : item.status === 'pending'
                 ? 'Triagem'
+                : item.status === 'rejected'
+                  ? 'Recusada'
                 : 'Rejeitado'}
           </span>
         </div>
@@ -691,6 +805,12 @@ export const PurchaseRequest: React.FC = () => {
           >
             Em Cotação
           </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'REJECTED' ? 'active' : ''}`}
+            onClick={() => setActiveTab('REJECTED')}
+          >
+            Recusadas
+          </button>
         </div>
 
         <div className="tauze-search-wrapper">
@@ -766,7 +886,7 @@ export const PurchaseRequest: React.FC = () => {
         <ModernTable
           emptyState={
             requests.filter((r) =>
-              activeTab === 'PENDING' ? r.status === 'pending' : r.status === 'approved'
+              r.status === statusDaAba
             ).length === 0 ? (
               <EmptyState
                 title={
@@ -796,7 +916,7 @@ export const PurchaseRequest: React.FC = () => {
               (r.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
               (r.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
             const matchesTab =
-              activeTab === 'PENDING' ? r.status === 'pending' : r.status === 'approved';
+              r.status === statusDaAba;
             const matchesUrgency = showOnlyUrgent
               ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
               : true;
@@ -830,6 +950,30 @@ export const PurchaseRequest: React.FC = () => {
           hideHeader={true}
           actions={(item) => (
             <div className="modern-actions">
+              {item.status === 'pending' && (
+                <>
+                  <button
+                    className="action-dot info"
+                    onClick={() => {
+                      setMotivoDecisao('');
+                      setDecisao({ item, tipo: 'approved' });
+                    }}
+                    title="Aprovar para cotação"
+                  >
+                    <CheckCircle2 size={18} />
+                  </button>
+                  <button
+                    className="action-dot delete"
+                    onClick={() => {
+                      setMotivoDecisao('');
+                      setDecisao({ item, tipo: 'rejected' });
+                    }}
+                    title="Recusar"
+                  >
+                    <XCircle size={18} />
+                  </button>
+                </>
+              )}
               <button
                 className="action-dot info"
                 onClick={() => handleViewDetails(item)}
@@ -862,6 +1006,75 @@ export const PurchaseRequest: React.FC = () => {
         onSubmit={handleSubmit}
         initialData={selectedRequest}
       />
+
+      {decisao && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.45)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+          onClick={() => setDecisao(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'hsl(var(--bg-card))',
+              borderRadius: '20px',
+              padding: '24px',
+              width: 'min(460px, 100%)',
+              boxShadow: '0 20px 60px rgba(0,0,0,0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px',
+            }}
+          >
+            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800 }}>
+              {decisao.tipo === 'approved' ? 'Aprovar para cotação' : 'Recusar solicitação'}
+            </h3>
+            <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
+              {decisao.item.titulo} —{' '}
+              {Number(decisao.item.valor_estimado || 0).toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              })}
+            </p>
+            <textarea
+              className="tauze-input"
+              rows={3}
+              placeholder={
+                decisao.tipo === 'rejected'
+                  ? 'Motivo da recusa (obrigatório)'
+                  : 'Observação (opcional)'
+              }
+              value={motivoDecisao}
+              onChange={(e) => setMotivoDecisao(e.target.value)}
+              style={{ height: 'auto', padding: '10px 14px' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+              <button type="button" className="glass-btn secondary" onClick={() => setDecisao(null)}>
+                Voltar
+              </button>
+              <button
+                type="button"
+                className="primary-btn"
+                disabled={decidirMutation.isPending}
+                onClick={confirmarDecisao}
+                style={decisao.tipo === 'rejected' ? { background: '#ef4444' } : undefined}
+              >
+                {decisao.tipo === 'approved' ? 'Aprovar' : 'Recusar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <HistoryModal
         isOpen={isHistoryModalOpen}

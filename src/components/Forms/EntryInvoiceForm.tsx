@@ -409,28 +409,64 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     }
   }, [items, formData.is_xml_imported, formData.freight, formData.other_expenses]);
 
-  const isFinancialDisabledByOrder = useMemo(() => {
-    if (!formData.purchase_order_id) {
-      return false;
-    }
-    // Mock simples: OC-001 gerou financeiro, OC-002 NÃO gerou
-    const mockOrdersDB: any = {
-      'OC-001': { generate_financial: true },
-      'OC-002': { generate_financial: false },
-    };
-    return mockOrdersDB[formData.purchase_order_id]?.generate_financial || false;
-  }, [formData.purchase_order_id]);
+  // O pedido de compra não gera financeiro (ele só formaliza a compra): o contas a pagar nasce
+  // sempre da nota. Antes uma tabela falsa (OC-001/OC-002) decidia isso.
+  const isFinancialDisabledByOrder = false;
 
-  // Se um Pedido de Compra for vinculado, verifica a regra original dele
+  // Pedidos liberados (e ainda não recebidos) para vincular à nota.
+  const [pedidosAbertos, setPedidosAbertos] = useState<any[]>([]);
   useEffect(() => {
-    if (formData.purchase_order_id) {
-      if (isFinancialDisabledByOrder) {
-        setFormData((prev) => ({ ...prev, generate_financial: false }));
-      } else {
-        setFormData((prev) => ({ ...prev, generate_financial: true }));
-      }
+    if (!isOpen || !activeTenantId || initialData) {
+      return;
     }
-  }, [formData.purchase_order_id, isFinancialDisabledByOrder]);
+    supabase
+      .from('pedidos_compra')
+      .select('id, numero_pedido, fornecedor_id, valor_total, itens, frete_valor, parceiros(nome)')
+      .eq('tenant_id', activeTenantId)
+      .eq('status', 'ordered')
+      .order('created_at', { ascending: false })
+      .limit(200)
+      .then(({ data }) => setPedidosAbertos(data || []));
+  }, [isOpen, activeTenantId, initialData]);
+
+  const vincularPedido = (id: string) => {
+    const pedido = pedidosAbertos.find((pd) => String(pd.id) === String(id));
+    if (!pedido) {
+      setFormData((prev) => ({ ...prev, purchase_order_id: '' }));
+      return;
+    }
+    setFormData((prev) => ({
+      ...prev,
+      purchase_order_id: String(pedido.id),
+      supplier_id: pedido.fornecedor_id || prev.supplier_id,
+      freight: pedido.frete_valor ? String(pedido.frete_valor) : prev.freight,
+    }));
+    const itensPedido: any[] = Array.isArray(pedido.itens) ? pedido.itens : [];
+    if (itensPedido.length > 0) {
+      // Itens do pedido viram itens da nota: o recebimento é conferir e informar depósito/lote.
+      setItems(
+        itensPedido.map((it: any) => ({
+          id: Math.random().toString(36).slice(2, 11),
+          produto_id: it.produto_id || '',
+          nome: it.nome || '',
+          quantidade: Number(it.quantidade) || 0,
+          unidade: it.unidade || 'UN',
+          embalagem_id: it.embalagem_id || undefined,
+          embalagem_fator: it.embalagem_fator || undefined,
+          embalagem_nome: it.embalagem_nome || undefined,
+          preco_unitario: Number(it.preco_unitario) || 0,
+          despesa_adicional: Number(it.despesa_adicional) || 0,
+          desconto: Number(it.desconto) || 0,
+          deposito_id: '',
+          total: Number(it.total) || 0,
+          match_status: 'manual',
+          tipo: it.tipo || undefined,
+          is_storable: it.is_storable ?? undefined,
+        }))
+      );
+    }
+    toast.success(`Pedido #${pedido.numero_pedido} vinculado. Confira as quantidades e informe o depósito.`);
+  };
 
   // ----------------------------------------------------------------
   // IMPORTAÇÃO REAL DE XML NF-e (browser-side via DOMParser)
@@ -1334,11 +1370,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 </label>
                 <SearchableSelect
                   value={formData.purchase_order_id}
-                  onChange={(val: any) => setFormData({ ...formData, purchase_order_id: val })}
+                  onChange={(val: any) => vincularPedido(String(val || ''))}
                   options={[
-                    { value: '', label: 'Sem vínculo' },
-                    { value: 'OC-001', label: 'OC-001 - Adubos Safra (Bayer)' },
-                    { value: 'OC-002', label: 'OC-002 - Peças Trator' },
+                    { value: '', label: 'Sem vínculo (compra avulsa)' },
+                    ...pedidosAbertos.map((pd) => ({
+                      value: String(pd.id),
+                      label: `#${pd.numero_pedido} · ${pd.parceiros?.nome || 'Fornecedor'} · ${Number(pd.valor_total || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`,
+                    })),
                   ]}
                 />
               </div>

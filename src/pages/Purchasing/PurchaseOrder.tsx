@@ -85,6 +85,10 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 
+// Ciclo do pedido: aguardando alçada → liberado → recebido (nota lançada) · ou cancelado.
+const STATUS_ABERTOS = ['pending_approval', 'ordered'];
+const STATUS_ENCERRADOS = ['received', 'cancelled'];
+
 export const PurchaseOrder: React.FC = () => {
   const { confirm } = useConfirm();
   const {
@@ -148,6 +152,18 @@ export const PurchaseOrder: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
+  // Vindo de "Gerar pedido" na tela de cotações (?cotacao=<id>): abre o formulário já preenchido.
+  const cotacaoParam = searchParams.get('cotacao');
+  useEffect(() => {
+    if (cotacaoParam && activeTenantId) {
+      queueMicrotask(() => {
+        setSelectedOrder(null);
+        setIsModalOpen(true);
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cotacaoParam, activeTenantId]);
+
   const debouncedSearch = useDebounce(searchTerm, 500);
 
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
@@ -183,11 +199,7 @@ export const PurchaseOrder: React.FC = () => {
         query = query.ilike('numero_pedido', `%${debouncedSearch}%`);
       }
 
-      if (activeTab === 'OPEN') {
-        query = query.neq('status', 'received');
-      } else {
-        query = query.eq('status', 'received');
-      }
+      query = query.in('status', activeTab === 'OPEN' ? STATUS_ABERTOS : STATUS_ENCERRADOS);
 
       if (filterValues.status !== 'all') {
         query = query.eq('status', filterValues.status);
@@ -232,7 +244,7 @@ export const PurchaseOrder: React.FC = () => {
 
   // Dynamic stats calculation
   const exposure = orders
-    .filter((o: any) => o.status !== 'received')
+    .filter((o: any) => STATUS_ABERTOS.includes(o.status))
     .reduce((acc: number, curr: any) => acc + Number(curr.valor_total || 0), 0);
   const totalPurchased = orders.reduce(
     (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
@@ -279,7 +291,7 @@ export const PurchaseOrder: React.FC = () => {
       value: (() => {
         const delayed = orders.filter(
           (o: any) =>
-            o.status !== 'received' &&
+            STATUS_ABERTOS.includes(o.status) &&
             o.previsao_entrega &&
             new Date(o.previsao_entrega) < new Date()
         ).length;
@@ -290,7 +302,7 @@ export const PurchaseOrder: React.FC = () => {
       progress: (() => {
         const delayed = orders.filter(
           (o: any) =>
-            o.status !== 'received' &&
+            STATUS_ABERTOS.includes(o.status) &&
             o.previsao_entrega &&
             new Date(o.previsao_entrega) < new Date()
         ).length;
@@ -307,6 +319,14 @@ export const PurchaseOrder: React.FC = () => {
   };
 
   const handleOpenEdit = (order: any) => {
+    if (STATUS_ENCERRADOS.includes(order.status)) {
+      toast.error(
+        order.status === 'received'
+          ? 'Pedido já recebido (nota fiscal lançada): não pode mais ser editado.'
+          : 'Pedido cancelado: não pode ser editado.'
+      );
+      return;
+    }
     setSelectedOrder(order);
     setIsModalOpen(true);
   };
@@ -322,7 +342,8 @@ export const PurchaseOrder: React.FC = () => {
         previsao_entrega: data.delivery_date || null,
         forma_pagamento: data.payment_method,
         valor_total: Number(data.total_value) || 0,
-        status: selectedOrder?.status || 'ordered',
+        // Nasce aguardando: só vira "liberado" se nenhuma regra de alçada pedir aprovação.
+        status: selectedOrder?.status || 'pending_approval',
         observacoes: data.description || null,
       };
       // Itens, frete e desconto dependem da migration 20261211100000. Enquanto ela não for
@@ -344,13 +365,16 @@ export const PurchaseOrder: React.FC = () => {
           tipo: item.tipo || null,
           is_storable: item.is_storable ?? null,
         })),
+        ...(selectedOrder
+          ? {}
+          : { cotacao_id: data.quotation_id || null, solicitacao_id: data.solicitation_id || null }),
         frete_tipo: data.freight_type || null,
         frete_valor: Number(data.freight_value) || 0,
         desconto: Number(data.discount) || 0,
       };
       const colunaAusente = (error: { code?: string; message?: string } | null) =>
         !!error &&
-        (error.code === 'PGRST204' || /itens|frete_tipo|frete_valor|desconto/.test(error.message || ''));
+        (error.code === 'PGRST204' || /itens|frete_tipo|frete_valor|desconto|cotacao_id|solicitacao_id/.test(error.message || ''));
 
       // Número de pedido repetido no mesmo tenant confunde conferência e recebimento.
       const { data: mesmoNumero, error: dupError } = await supabase
@@ -411,6 +435,15 @@ export const PurchaseOrder: React.FC = () => {
           `Pedido ${payload.numero_pedido}`,
           userData.user?.email || 'Usuário'
         );
+        if (!enviadoAprovacao) {
+          // Nenhuma regra de aprovação se aplica: o pedido é liberado na hora.
+          await supabase
+            .from('pedidos_compra')
+            .update({ status: 'ordered' })
+            .eq('id', newRecord.id)
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'pending_approval');
+        }
         return { semItens, enviadoAprovacao };
       }
       return { semItens, enviadoAprovacao: false };
@@ -472,6 +505,11 @@ export const PurchaseOrder: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    const alvo = orders.find((o: any) => o.id === id);
+    if (alvo?.status === 'received') {
+      toast.error('Pedido já recebido: exclua a nota fiscal vinculada antes de excluir o pedido.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir esta ordem de compra?',
@@ -506,35 +544,108 @@ export const PurchaseOrder: React.FC = () => {
   const handleViewHistory = async (order: any) => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
-    setTimeout(() => {
-      setHistoryItems([
-        {
-          id: '1',
-          date: order.created_at,
-          title: 'Ordem Emitida',
-          subtitle: `Emissão #${order.numero_pedido}`,
-          value: 'OK',
-          status: 'success',
-        },
-        {
-          id: '2',
-          date: new Date().toISOString(),
-          title: 'Aprovação Direção',
-          subtitle: 'Assinatura digital confirmada',
-          value: 'CONCLUÍDO',
-          status: 'success',
-        },
-        {
-          id: '3',
-          date: order.previsao_entrega || new Date().toISOString(),
-          title: 'Previsão de Entrega',
-          subtitle: 'Logística integrada',
-          value: 'AGUARDANDO',
-          status: 'info',
-        },
-      ]);
-      setHistoryLoading(false);
-    }, 500);
+    const itens: any[] = [
+      {
+        id: 'emitido',
+        date: order.created_at,
+        title: `Pedido #${order.numero_pedido} emitido`,
+        subtitle: `${order.parceiros?.nome || 'Fornecedor'} · ${order.forma_pagamento || 'condição a combinar'}`,
+        value: Number(order.valor_total || 0).toLocaleString('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+        }),
+        status: 'info',
+      },
+    ];
+
+    // Cotação de origem
+    if (order.cotacao_id) {
+      itens.push({
+        id: 'cotacao',
+        date: order.created_at,
+        title: 'Origem: mapa de cotação',
+        subtitle: 'Fornecedor contratado na cotação',
+        value: 'VINCULADO',
+        status: 'success',
+      });
+    }
+
+    // Aprovação (alçada) — fila real
+    const { data: fila } = await supabase
+      .from('approval_queue')
+      .select('status, current_stage, total_stages, approved_at, created_at')
+      .eq('tenant_id', activeTenantId)
+      .eq('reference_table', 'pedidos_compra')
+      .eq('reference_id', order.id)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const aprov = fila?.[0];
+    if (aprov) {
+      const st = String(aprov.status).toLowerCase();
+      itens.push({
+        id: 'aprovacao',
+        date: aprov.approved_at || aprov.created_at,
+        title:
+          st === 'approved'
+            ? 'Aprovação concluída'
+            : st === 'rejected'
+              ? 'Aprovação recusada'
+              : `Aguardando aprovação (etapa ${aprov.current_stage} de ${aprov.total_stages})`,
+        subtitle: 'Central de Aprovações',
+        value: st === 'approved' ? 'APROVADO' : st === 'rejected' ? 'RECUSADO' : 'PENDENTE',
+        status: st === 'approved' ? 'success' : 'warning',
+      });
+    } else {
+      itens.push({
+        id: 'aprovacao',
+        date: order.created_at,
+        title: 'Liberado sem alçada',
+        subtitle: 'Nenhuma regra de aprovação se aplicou ao valor do pedido',
+        value: 'LIBERADO',
+        status: 'success',
+      });
+    }
+
+    itens.push({
+      id: 'entrega',
+      date: order.previsao_entrega || order.created_at,
+      title: 'Previsão de entrega',
+      subtitle: order.previsao_entrega ? formatDateBR(order.previsao_entrega) : 'Não informada',
+      value: order.status === 'received' ? 'RECEBIDO' : 'AGUARDANDO',
+      status: order.status === 'received' ? 'success' : 'info',
+    });
+
+    // Nota fiscal de entrada vinculada
+    const { data: notas } = await supabase
+      .from('notas_entrada')
+      .select('numero_nota, data_entrada, valor_total, created_at')
+      .eq('tenant_id', activeTenantId)
+      .eq('pedido_id', order.id);
+    (notas || []).forEach((n: any) =>
+      itens.push({
+        id: `nf-${n.numero_nota}`,
+        date: n.data_entrada || n.created_at,
+        title: `Nota fiscal ${n.numero_nota} lançada`,
+        subtitle: 'Entrada no estoque e contas a pagar gerados',
+        value: Number(n.valor_total || 0).toLocaleString('pt-BR', {
+          style: 'currency',
+          currency: 'BRL',
+        }),
+        status: 'success',
+      })
+    );
+    if (order.status === 'cancelled') {
+      itens.push({
+        id: 'cancelado',
+        date: order.created_at,
+        title: 'Pedido cancelado',
+        subtitle: 'Aprovação recusada na Central de Aprovações',
+        value: 'CANCELADO',
+        status: 'warning',
+      });
+    }
+    setHistoryItems(itens);
+    setHistoryLoading(false);
   };
 
   const columns = [
@@ -603,7 +714,7 @@ export const PurchaseOrder: React.FC = () => {
       header: 'Status Logístico',
       accessor: (item: any) => {
         const isDelayed =
-          item.status !== 'received' &&
+          STATUS_ABERTOS.includes(item.status) &&
           item.previsao_entrega &&
           new Date(item.previsao_entrega) < new Date();
         const diffTime = item.previsao_entrega
@@ -613,7 +724,21 @@ export const PurchaseOrder: React.FC = () => {
 
         return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-            {item.status !== 'received' && item.previsao_entrega ? (
+            {item.status === 'pending_approval' ? (
+              <span
+                className="status-pill warning"
+                style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
+              >
+                AGUARDANDO APROVAÇÃO
+              </span>
+            ) : item.status === 'cancelled' ? (
+              <span
+                className="status-pill stopped"
+                style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
+              >
+                CANCELADO
+              </span>
+            ) : STATUS_ABERTOS.includes(item.status) && item.previsao_entrega ? (
               <span
                 className={`status-pill ${isDelayed ? 'stopped' : 'info'}`}
                 style={{ fontSize: '9px', padding: '2px 6px', width: 'fit-content' }}
@@ -892,9 +1017,22 @@ export const PurchaseOrder: React.FC = () => {
 
       <PurchaseOrderForm
         isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        onClose={() => {
+          setIsModalOpen(false);
+          if (cotacaoParam) {
+            setSearchParams(
+              (prev) => {
+                const n = new URLSearchParams(prev);
+                n.delete('cotacao');
+                return n;
+              },
+              { replace: true }
+            );
+          }
+        }}
         onSubmit={handleSubmit}
         initialData={selectedOrder}
+        prefillCotacaoId={cotacaoParam}
         loading={isSubmitting}
       />
 

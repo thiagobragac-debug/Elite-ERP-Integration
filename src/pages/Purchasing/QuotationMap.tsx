@@ -63,6 +63,7 @@ import {
   History,
   Target,
   Zap,
+  ShoppingCart,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -169,8 +170,26 @@ export const QuotationMap: React.FC = () => {
         });
       }
 
+      // Mapas que já viraram pedido (coluna cotacao_id da migration de vínculos; sem ela a
+      // consulta falha e todos aparecem como "sem pedido").
+      const pedidoPorCotacao: Record<string, { id: string; numero: string }> = {};
+      const idsCot = (data || []).map((q: any) => q.id);
+      if (idsCot.length > 0) {
+        const { data: pedidos } = await supabase
+          .from('pedidos_compra')
+          .select('id, numero_pedido, cotacao_id')
+          .eq('tenant_id', activeTenantId)
+          .in('cotacao_id', idsCot);
+        (pedidos || []).forEach((pd: any) => {
+          if (pd.cotacao_id) {
+            pedidoPorCotacao[pd.cotacao_id] = { id: pd.id, numero: pd.numero_pedido };
+          }
+        });
+      }
+
       return (data || []).map((q: any) => ({
         ...q,
+        pedido: pedidoPorCotacao[q.id] || null,
         titulo: q.produtos?.nome || 'Produto não encontrado',
         suppliers: q.dados_fornecedores || [],
         resumo: resumirCotacao(q, nomes, status),
@@ -243,6 +262,10 @@ export const QuotationMap: React.FC = () => {
   };
 
   const handleOpenEdit = (quot: any) => {
+    if (quot.status === 'closed') {
+      toast.error('Mapa encerrado não pode ser editado: o fornecedor já foi contratado.');
+      return;
+    }
     setSelectedQuotation(quot);
     setIsModalOpen(true);
   };
@@ -266,13 +289,27 @@ export const QuotationMap: React.FC = () => {
         if (error) {
           throw error;
         }
-      } else {
-        const { error } = await supabase
-          .from('mapas_cotacao')
-          .insert([{ ...payload, ...insertPayload }]);
-        if (error) {
-          throw error;
-        }
+        return;
+      }
+
+      // Cotação aberta a partir de uma solicitação: grava o vínculo e leva a solicitação de
+      // "Triagem" para "Em Cotação". Banco sem a coluna: grava sem o vínculo.
+      const solicitacaoId = formData.request_id || null;
+      let { error } = await supabase
+        .from('mapas_cotacao')
+        .insert([{ ...payload, ...insertPayload, solicitacao_id: solicitacaoId }]);
+      if (error && (error.code === 'PGRST204' || /solicitacao_id/.test(error.message))) {
+        ({ error } = await supabase.from('mapas_cotacao').insert([{ ...payload, ...insertPayload }]));
+      } else if (!error && solicitacaoId) {
+        await supabase
+          .from('solicitacoes_compra')
+          .update({ status: 'approved' })
+          .eq('id', solicitacaoId)
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'pending');
+      }
+      if (error) {
+        throw error;
       }
     },
     onSuccess: () => {
@@ -318,6 +355,11 @@ export const QuotationMap: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    const alvo = quotations.find((q: any) => q.id === id);
+    if (alvo?.pedido) {
+      toast.error(`Este mapa gerou o pedido #${alvo.pedido.numero}. Exclua ou cancele o pedido primeiro.`);
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir este mapa de cotação?',
@@ -771,6 +813,15 @@ export const QuotationMap: React.FC = () => {
           hideHeader={true}
           actions={(item) => (
             <div className="modern-actions">
+              {item.status === 'closed' && !item.pedido && (
+                <button
+                  className="action-dot info"
+                  onClick={() => navigate(`/compras/pedido?cotacao=${item.id}`)}
+                  title="Gerar pedido de compra com o fornecedor contratado"
+                >
+                  <ShoppingCart size={18} />
+                </button>
+              )}
               <button
                 className="action-dot info"
                 onClick={() => handleViewDetails(item)}

@@ -24,6 +24,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
+import { normalizarPropostas, brl } from '../../pages/Purchasing/utils/cotacao';
 
 const todayLocalISO = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
@@ -35,6 +36,8 @@ interface PurchaseOrderFormProps {
   initialData?: any;
   loading?: boolean;
   actionId?: number;
+  /** abre o formulário já preenchido com o fornecedor vencedor desta cotação */
+  prefillCotacaoId?: string | null;
 }
 
 export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
@@ -43,8 +46,10 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   onSubmit,
   initialData,
   actionId,
+  prefillCotacaoId,
 }) => {
   const { activeTenantId, activeCompany, companies } = useTenant();
+  const [cotacoes, setCotacoes] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
@@ -89,6 +94,66 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     }
   };
 
+  // Cotações encerradas (fornecedor contratado) que ainda não viraram pedido.
+  const fetchCotacoes = async () => {
+    const { data: mapas } = await supabase
+      .from('mapas_cotacao')
+      .select('id, produto_id, quantidade, unidade, dados_fornecedores, solicitacao_id, produtos(nome, unidade_medida, tipo, is_storable)')
+      .eq('tenant_id', activeTenantId)
+      .eq('status', 'closed')
+      .order('created_at', { ascending: false })
+      .limit(200);
+    const { data: usados } = await supabase
+      .from('pedidos_compra')
+      .select('cotacao_id')
+      .eq('tenant_id', activeTenantId)
+      .not('cotacao_id', 'is', null);
+    const jaGerados = new Set((usados || []).map((u: any) => u.cotacao_id));
+    setCotacoes((mapas || []).filter((m: any) => !jaGerados.has(m.id)));
+  };
+
+  const aplicarCotacao = (id: string, lista: any[] = cotacoes) => {
+    const mapa = lista.find((m) => m.id === id);
+    if (!mapa) {
+      return;
+    }
+    const vencedor = normalizarPropostas(mapa).find((pr) => pr.vencedor);
+    if (!vencedor) {
+      toast.error('Esta cotação não tem fornecedor contratado.');
+      return;
+    }
+    const quantidade = Number(mapa.quantidade) || 0;
+    const prazo = Math.max(0, Number(vencedor.prazo) || 0);
+    const entrega = new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + prazo * 86400000)
+      .toISOString()
+      .split('T')[0];
+    setFormData((prev) => ({
+      ...prev,
+      quotation_id: id,
+      supplier_id: vencedor.supplier_id,
+      freight_type: vencedor.frete > 0 ? 'FOB' : prev.freight_type,
+      freight_value: vencedor.frete > 0 ? String(vencedor.frete) : '',
+      delivery_date: prev.delivery_date || entrega,
+    }));
+    setItems([
+      {
+        id: Math.random().toString(36).slice(2, 11),
+        produto_id: mapa.produto_id,
+        nome: mapa.produtos?.nome || '',
+        quantidade,
+        unidade: mapa.produtos?.unidade_medida || 'UN',
+        preco_unitario: vencedor.preco,
+        despesa_adicional: 0,
+        desconto: 0,
+        deposito_id: '',
+        total: quantidade * vencedor.preco,
+        match_status: 'manual',
+        tipo: mapa.produtos?.tipo,
+        is_storable: mapa.produtos?.is_storable,
+      },
+    ]);
+  };
+
   const fetchBankAccounts = async () => {
     const { data } = await supabase
       .from('contas_bancarias')
@@ -105,9 +170,20 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       queueMicrotask(() => {
         fetchSuppliers();
         fetchBankAccounts();
+        fetchCotacoes();
       });
     }
   }, [activeTenantId]);
+
+  // Veio de "Gerar pedido" na tela de cotações: preenche com o fornecedor contratado.
+  useEffect(() => {
+    if (isOpen && prefillCotacaoId && !initialData && cotacoes.length > 0) {
+      if (formData.quotation_id !== prefillCotacaoId) {
+        aplicarCotacao(prefillCotacaoId);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, prefillCotacaoId, cotacoes]);
 
   // Reseta todo o estado ao fechar o painel (evita dados do último lançamento persistirem)
   useEffect(() => {
@@ -253,6 +329,8 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         itens: itensValidos,
         installmentsList,
         total_value: totalLiquido,
+        solicitation_id:
+          cotacoes.find((m) => m.id === formData.quotation_id)?.solicitacao_id || null,
       });
       clearDraft();
       onClose();
@@ -399,10 +477,24 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
             </label>
             <SearchableSelect
               value={formData.quotation_id}
-              onChange={(val: any) => setFormData({ ...formData, quotation_id: val })}
+              onChange={(val: any) => {
+                if (val) {
+                  aplicarCotacao(String(val));
+                } else {
+                  setFormData({ ...formData, quotation_id: '' });
+                }
+              }}
               options={[
-                { value: '', label: 'Criação Manual (Sem origem)' },
-                { value: 'COT-001', label: 'COT-001 - Fertilizantes Safra (Vencedor: Bayer)' },
+                { value: '', label: 'Criação manual (sem cotação)' },
+                ...cotacoes.map((m) => {
+                  const venc = normalizarPropostas(m, Object.fromEntries(suppliers.map((sp) => [sp.id, sp.nome]))).find(
+                    (pr) => pr.vencedor
+                  );
+                  return {
+                    value: String(m.id),
+                    label: `${m.produtos?.nome || 'Item'} · ${venc?.nome || 'fornecedor'} · ${brl(venc?.custoTotal || 0)}`,
+                  };
+                }),
               ]}
             />
           </div>

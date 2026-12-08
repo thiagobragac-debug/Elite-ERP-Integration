@@ -33,9 +33,10 @@ export const PurchasingFilterModal: React.FC<PurchasingFilterModalProps> = ({
 
   const statusOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
-    { id: 'ordered', label: 'Emitidos', icon: Clock },
-    { id: 'shipped', label: 'Em Trânsito', icon: Truck },
+    { id: 'pending_approval', label: 'Aguardando aprovação', icon: Clock },
+    { id: 'ordered', label: 'Liberados', icon: Truck },
     { id: 'received', label: 'Recebidos', icon: Check },
+    { id: 'cancelled', label: 'Cancelados', icon: Filter },
   ];
 
   const suppliers = [

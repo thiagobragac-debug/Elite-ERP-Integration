@@ -228,7 +228,8 @@ export const EntryInvoice: React.FC = () => {
     (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
     0
   );
-  const matchedWithOC = invoices.filter((n: any) => n.valor_total > 1000).length;
+  // Aderência ao pedido: notas lançadas contra um pedido de compra (vínculo real).
+  const matchedWithOC = invoices.filter((n: any) => !!n.pedido_id).length;
   const fiscalCredits = totalValor * 0.12;
 
   const stats = [
@@ -422,6 +423,7 @@ export const EntryInvoice: React.FC = () => {
             data_entrada: payload.data_entrada,
             valor_total: payload.valor_total,
             valor_liquido: payload.valor_liquido,
+            pedido_id: data.purchase_order_id || null,
             frete: data.frete || 0,
             outras_despesas: data.outras_despesas || 0,
             chave_xml: payload.chave_xml,
@@ -683,7 +685,7 @@ export const EntryInvoice: React.FC = () => {
     {
       header: 'Status / Compliance',
       accessor: (item: any) => {
-        const hasOC = !!(item.pedido_id || item.valor_total > 1000);
+        const hasOC = !!item.pedido_id;
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <span className={`status-pill ${hasOC ? 'active' : 'warning'}`}>
