@@ -87,6 +87,8 @@ interface ConsumptionCartProps {
   targetAnimals?: ConsumptionTarget | null;
   /** Permite o modo "dose por 100 kg PV" (só com targetAnimals). */
   allowWeightDose?: boolean;
+  /** Exemplo de categoria citado no aviso de "nenhum produto disponível" (ex.: Combustíveis). */
+  exemploCategoria?: string;
 }
 
 // Id temporário gerado fora do render para manter a pureza
@@ -105,6 +107,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   depositoPadraoId = '',
   targetAnimals = null,
   allowWeightDose = false,
+  exemploCategoria = 'Medicamentos ou Vacinas',
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
@@ -444,8 +447,8 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           <AlertTriangle size={14} style={{ flexShrink: 0, marginTop: '2px' }} />
           <span>
             Nenhum produto disponível para este módulo. Cadastre o produto em Estoque, ativo e com
-            uma categoria de estoque{filterModule ? ' ligada a este módulo' : ''} (ex.: Medicamentos
-            ou Vacinas); produto sem categoria não aparece aqui.
+            uma categoria de estoque{filterModule ? ' ligada a este módulo' : ''} (ex.:{' '}
+            {exemploCategoria}); produto sem categoria não aparece aqui.
           </span>
         </div>
       )}

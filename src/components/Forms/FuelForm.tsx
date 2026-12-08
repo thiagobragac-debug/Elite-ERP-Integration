@@ -666,6 +666,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                 onChange={setItems}
                 mode="consumption"
                 filterModule="frota_abastecimento"
+                exemploCategoria="Combustíveis"
                 hideDeposit={!formData.is_interno}
               />
 
