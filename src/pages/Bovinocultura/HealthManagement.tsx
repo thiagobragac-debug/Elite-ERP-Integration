@@ -1037,7 +1037,10 @@ export const HealthManagement: React.FC = () => {
         loading={false}
       />
 
-      <CalendarioSanitarioModal isOpen={isCalendarioOpen} onClose={() => setIsCalendarioOpen(false)} />
+      <CalendarioSanitarioModal
+        isOpen={isCalendarioOpen}
+        onClose={() => setIsCalendarioOpen(false)}
+      />
 
       <HealthProtocolsModal
         isOpen={isProtocolsModalOpen}

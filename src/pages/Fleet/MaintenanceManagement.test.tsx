@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import { MaintenanceManagement } from './MaintenanceManagement';
+import { ConfirmProvider } from '../../contexts/ConfirmContext';
 import { vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -20,6 +21,10 @@ vi.mock('../../hooks/useFarmFilter', () => ({
 
 vi.mock('../../contexts/TenantContext', () => ({
   useTenant: () => ({ tenant: { id: 'tenant-1' } }),
+}));
+
+vi.mock('../../hooks/usePermissions', () => ({
+  usePermissions: () => ({ can: () => true }),
 }));
 
 vi.mock('../../hooks/usePersistentState', () => ({
@@ -105,9 +110,11 @@ describe('MaintenanceManagement', () => {
   const renderComponent = () => {
     return render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter>
-          <MaintenanceManagement />
-        </MemoryRouter>
+        <ConfirmProvider>
+          <MemoryRouter>
+            <MaintenanceManagement />
+          </MemoryRouter>
+        </ConfirmProvider>
       </QueryClientProvider>
     );
   };
@@ -132,9 +139,11 @@ describe('MaintenanceManagement', () => {
 
   it('renders the kanban board columns', () => {
     renderComponent();
-    expect(screen.getAllByText('📌 Pendente').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('🛠️ Em Oficina').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('✅ Concluída').length).toBeGreaterThan(0);
+    // Status único da OS: Aberta → Na oficina → Aguardando peças → Concluída
+    expect(screen.getAllByText('Aberta').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Na oficina').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Aguardando peças').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Concluída').length).toBeGreaterThan(0);
   });
 
   it('renders the maintenance cards in kanban', () => {

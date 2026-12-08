@@ -114,7 +114,9 @@ export const executarPesagens: JobHandler = async (job) => {
           TIMEOUT_LEITURA_MS
         );
         if (error) {
-          return falhaDe({ error }) ?? { type: 'retry', reason: error.message ?? 'erro', sent: true };
+          return (
+            falhaDe({ error }) ?? { type: 'retry', reason: error.message ?? 'erro', sent: true }
+          );
         }
         (ex ?? []).forEach((x) => existentes.set(x.animal_id, Number(x.peso)));
       }
@@ -124,9 +126,7 @@ export const executarPesagens: JobHandler = async (job) => {
           faltam.push(r);
         } else if (Math.abs(ja - r.peso) > 0.01) {
           const nome = brincos[r.animal_id] ? `#${brincos[r.animal_id]}` : r.animal_id.slice(0, 8);
-          conflitos.push(
-            `${nome} (já havia ${ja} kg em ${data}; guardado: ${r.peso} kg)`
-          );
+          conflitos.push(`${nome} (já havia ${ja} kg em ${data}; guardado: ${r.peso} kg)`);
         }
       }
     }
@@ -193,22 +193,33 @@ export const executarManejoSanitario: JobHandler = async (job) => {
             .gte('created_at', desde)
             .in('animal_id', ids) as unknown as PromiseLike<{
             data:
-              | { animal_id: string; titulo: string; data_manejo: string; produto_id: string | null }[]
+              | {
+                  animal_id: string;
+                  titulo: string;
+                  data_manejo: string;
+                  produto_id: string | null;
+                }[]
               | null;
             error: { message?: string; code?: string } | null;
           }>,
           TIMEOUT_LEITURA_MS
         );
         if (error) {
-          return falhaDe({ error }) ?? { type: 'retry', reason: error.message ?? 'erro', sent: true };
+          return (
+            falhaDe({ error }) ?? { type: 'retry', reason: error.message ?? 'erro', sent: true }
+          );
         }
         (data ?? []).forEach((s) =>
-          gravados.add(`${s.animal_id}|${s.titulo}|${String(s.data_manejo).slice(0, 10)}|${s.produto_id ?? ''}`)
+          gravados.add(
+            `${s.animal_id}|${s.titulo}|${String(s.data_manejo).slice(0, 10)}|${s.produto_id ?? ''}`
+          )
         );
       }
       itens = itens.filter(
         (i) =>
-          !gravados.has(`${i.animal_id}|${i.titulo}|${String(i.data_manejo).slice(0, 10)}|${i.produto_id ?? ''}`)
+          !gravados.has(
+            `${i.animal_id}|${i.titulo}|${String(i.data_manejo).slice(0, 10)}|${i.produto_id ?? ''}`
+          )
       );
       if (itens.length === 0) {
         return { type: 'done' };
@@ -323,7 +334,9 @@ export const executarRemanejamento: JobHandler = async (job) => {
         p_tenant_id: p.tenantId,
         p_user_id: p.userId,
         p_gta_confirmada: p.gtaConfirmada,
-      } as never) as unknown as PromiseLike<ResultadoSupabase & { data?: { success?: boolean; error?: string } | null }>,
+      } as never) as unknown as PromiseLike<
+        ResultadoSupabase & { data?: { success?: boolean; error?: string } | null }
+      >,
       TIMEOUT_ENVIO_MS
     )) as ResultadoSupabase & { data?: { success?: boolean; error?: string } | null };
     const falha = falhaDe(res);
@@ -420,7 +433,13 @@ export async function salvarManejoSanitario(
  */
 export async function guardarTratoNutricao(
   payloads: unknown[],
-  ctx: { tenantId: string; fazendaId: string | null; chave: string; sentOnce: boolean; motivo: string }
+  ctx: {
+    tenantId: string;
+    fazendaId: string | null;
+    chave: string;
+    sentOnce: boolean;
+    motivo: string;
+  }
 ): Promise<void> {
   const userId = await usuarioAtualId();
   if (!userId) {

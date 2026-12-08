@@ -57,7 +57,12 @@ const row = (animal: string, peso: number, data = '2026-12-07') => ({
 });
 
 const jobPesagens = (rows: ReturnType<typeof row>[]) =>
-  buildJob('pesagens_insert', { userId: 'u1', tenantId: 't1', label: 'p', payload: { rows, brincos: { a1: '101' } } });
+  buildJob('pesagens_insert', {
+    userId: 'u1',
+    tenantId: 't1',
+    label: 'p',
+    payload: { rows, brincos: { a1: '101' } },
+  });
 
 beforeEach(() => {
   state.insertResponses = [];
@@ -81,7 +86,9 @@ describe('executarPesagens', () => {
   });
 
   it('recusa de validação não é reenviada', async () => {
-    state.insertResponses = [{ error: { code: '23514', message: 'peso fora da faixa' }, status: 400 }];
+    state.insertResponses = [
+      { error: { code: '23514', message: 'peso fora da faixa' }, status: 400 },
+    ];
     const out = await executarPesagens(jobPesagens([row('a1', 400)]));
     expect(out).toMatchObject({ type: 'rejected', message: 'peso fora da faixa' });
   });
@@ -104,7 +111,10 @@ describe('executarPesagens', () => {
   });
 
   it('lote parcialmente gravado: reenvia só o que falta', async () => {
-    state.insertResponses = [{ error: { code: '23505', message: 'duplicate key' }, status: 409 }, { error: null }];
+    state.insertResponses = [
+      { error: { code: '23505', message: 'duplicate key' }, status: 409 },
+      { error: null },
+    ];
     state.selectResponses = [{ data: [{ animal_id: 'a1', peso: 400 }], error: null }];
     const out = await executarPesagens(jobPesagens([row('a1', 400), row('a2', 410)]));
     expect(out).toEqual({ type: 'done' });
@@ -155,7 +165,10 @@ describe('executarManejoSanitario', () => {
 
   it('reenvio com gravação parcial: manda só os animais que faltam', async () => {
     state.selectResponses = [
-      { data: [{ animal_id: 'a1', titulo: 'Vacina', data_manejo: '2026-12-07', produto_id: 'p1' }], error: null },
+      {
+        data: [{ animal_id: 'a1', titulo: 'Vacina', data_manejo: '2026-12-07', produto_id: 'p1' }],
+        error: null,
+      },
     ];
     const out = await executarManejoSanitario(jobSan({ sentOnce: true }));
     expect(out).toEqual({ type: 'done' });
@@ -165,7 +178,9 @@ describe('executarManejoSanitario', () => {
   });
 
   it('RPC recusada (ex.: estoque insuficiente) vira "rejected"', async () => {
-    state.rpcResponses = [{ error: { code: 'P0001', message: 'Estoque insuficiente' }, status: 400 }];
+    state.rpcResponses = [
+      { error: { code: 'P0001', message: 'Estoque insuficiente' }, status: 400 },
+    ];
     const out = await executarManejoSanitario(jobSan());
     expect(out).toMatchObject({ type: 'rejected', message: 'Estoque insuficiente' });
   });
@@ -191,7 +206,12 @@ describe('executarTratoNutricao', () => {
       userId: 'u1',
       tenantId: 't1',
       label: 't',
-      payload: { payloads: [{ lote_id: 'l1' }], tenantId: 't1', fazendaId: 'f1', chave: 'chave-abc' },
+      payload: {
+        payloads: [{ lote_id: 'l1' }],
+        tenantId: 't1',
+        fazendaId: 'f1',
+        chave: 'chave-abc',
+      },
     });
 
   it('reenvia com a MESMA chave de idempotência do primeiro envio', async () => {
@@ -208,7 +228,9 @@ describe('executarTratoNutricao', () => {
   });
 
   it('recusa do servidor (ex.: estoque insuficiente) vira "rejected"', async () => {
-    state.rpcResponses = [{ error: { code: 'P0001', message: 'Estoque insuficiente' }, status: 400 }];
+    state.rpcResponses = [
+      { error: { code: 'P0001', message: 'Estoque insuficiente' }, status: 400 },
+    ];
     expect(await executarTratoNutricao(jobTrato())).toMatchObject({
       type: 'rejected',
       message: 'Estoque insuficiente',
@@ -234,7 +256,10 @@ describe('executarReproducaoEvento', () => {
 
   it('reenvia com a MESMA chave e conclui', async () => {
     expect(await executarReproducaoEvento(job())).toEqual({ type: 'done' });
-    const call = state.rpcCalls[0] as { name: string; args: { p_chave: string; p_animal_id: string } };
+    const call = state.rpcCalls[0] as {
+      name: string;
+      args: { p_chave: string; p_animal_id: string };
+    };
     expect(call.name).toBe('register_reproduction_event_idem');
     expect(call.args.p_chave).toBe('repro:abc');
     expect(call.args.p_animal_id).toBe('a1');
@@ -246,7 +271,9 @@ describe('executarReproducaoEvento', () => {
   });
 
   it('regra do servidor (matriz inapta) vira "rejected"', async () => {
-    state.rpcResponses = [{ error: { code: 'P0001', message: 'Não é possível lançar a inseminação' }, status: 400 }];
+    state.rpcResponses = [
+      { error: { code: 'P0001', message: 'Não é possível lançar a inseminação' }, status: 400 },
+    ];
     expect(await executarReproducaoEvento(job())).toMatchObject({ type: 'rejected' });
   });
 });
@@ -273,7 +300,10 @@ describe('executarRemanejamento', () => {
   it('reenvia com a MESMA chave e conclui', async () => {
     state.rpcResponses = [{ data: { success: true, transferred: 1 }, error: null }];
     expect(await executarRemanejamento(job())).toEqual({ type: 'done' });
-    const call = state.rpcCalls[0] as { name: string; args: { p_chave: string; p_target_lot_id: string } };
+    const call = state.rpcCalls[0] as {
+      name: string;
+      args: { p_chave: string; p_target_lot_id: string };
+    };
     expect(call.name).toBe('relocate_animals_idem');
     expect(call.args.p_chave).toBe('remanejar:abc');
     expect(call.args.p_target_lot_id).toBe('l2');
@@ -281,7 +311,10 @@ describe('executarRemanejamento', () => {
 
   it('success=false sem exceção (ex.: GTA) vira "rejected" com a mensagem', async () => {
     state.rpcResponses = [{ data: { success: false, error: 'Confirme a GTA.' }, error: null }];
-    expect(await executarRemanejamento(job())).toMatchObject({ type: 'rejected', message: 'Confirme a GTA.' });
+    expect(await executarRemanejamento(job())).toMatchObject({
+      type: 'rejected',
+      message: 'Confirme a GTA.',
+    });
   });
 
   it('rede fora: continua pendente', async () => {

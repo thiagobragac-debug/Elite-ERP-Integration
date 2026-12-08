@@ -116,7 +116,9 @@ export const CalendarioSanitarioModal: React.FC<{
     setSalvando(false);
     if (error) {
       toast.error(
-        error.code === '23505' ? 'Já existe um item com esse nome.' : `Não foi possível salvar: ${error.message}`
+        error.code === '23505'
+          ? 'Já existe um item com esse nome.'
+          : `Não foi possível salvar: ${error.message}`
       );
       return;
     }
@@ -137,7 +139,10 @@ export const CalendarioSanitarioModal: React.FC<{
     if (!ok) {
       return;
     }
-    const { error } = await (supabase as any).from('calendario_sanitario').delete().eq('id', item.id);
+    const { error } = await (supabase as any)
+      .from('calendario_sanitario')
+      .delete()
+      .eq('id', item.id);
     if (error) {
       toast.error(`Não foi possível remover: ${error.message}`);
       return;
@@ -172,8 +177,8 @@ export const CalendarioSanitarioModal: React.FC<{
           <h4 style={{ margin: '0 0 8px' }}>Pendências ({pendencias.length})</h4>
           {itens.length === 0 ? (
             <p style={{ color: 'hsl(var(--muted-foreground))', fontSize: 13 }}>
-              Nenhum item cadastrado. O sistema não traz calendário oficial: a obrigatoriedade varia por estado.
-              Cadastre abaixo as vacinas e manejos definidos pelo responsável técnico.
+              Nenhum item cadastrado. O sistema não traz calendário oficial: a obrigatoriedade varia
+              por estado. Cadastre abaixo as vacinas e manejos definidos pelo responsável técnico.
             </p>
           ) : pendencias.length === 0 ? (
             <p style={{ color: 'hsl(var(--muted-foreground))', fontSize: 13 }}>
@@ -184,7 +189,12 @@ export const CalendarioSanitarioModal: React.FC<{
               {pendencias.map((p) => (
                 <div
                   key={`${p.item_id}-${p.animal_id}`}
-                  style={{ display: 'flex', justifyContent: 'space-between', gap: 12, fontSize: 13 }}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    fontSize: 13,
+                  }}
                 >
                   <span>
                     <strong>#{p.brinco ?? p.animal_id.slice(0, 6)}</strong> · {p.item_nome}
@@ -206,19 +216,31 @@ export const CalendarioSanitarioModal: React.FC<{
             {itens.map((i) => (
               <div
                 key={i.id}
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 13 }}
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 12,
+                  fontSize: 13,
+                }}
               >
                 <span>
                   <strong>{i.nome}</strong>
                   {i.obrigatoria ? ' · obrigatória' : ''}
                   <br />
                   <span style={{ color: 'hsl(var(--muted-foreground))' }}>
-                    {alvo(i)} · {i.intervalo_dias ? `a cada ${i.intervalo_dias} dias` : 'dose única'} · manejo com “
-                    {i.titulo_busca}” no título
+                    {alvo(i)} ·{' '}
+                    {i.intervalo_dias ? `a cada ${i.intervalo_dias} dias` : 'dose única'} · manejo
+                    com “{i.titulo_busca}” no título
                   </span>
                 </span>
                 {canDelete && (
-                  <button type="button" className="glass-btn secondary" aria-label={`Remover ${i.nome}`} onClick={() => remover(i)}>
+                  <button
+                    type="button"
+                    className="glass-btn secondary"
+                    aria-label={`Remover ${i.nome}`}
+                    onClick={() => remover(i)}
+                  >
                     <Trash2 size={14} />
                   </button>
                 )}
@@ -232,52 +254,114 @@ export const CalendarioSanitarioModal: React.FC<{
             <h4 style={{ margin: '0 0 8px' }}>Novo item</h4>
             <div className="tauze-input-grid grid-col-2">
               <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="cal-nome">Nome</label>
-                <input id="cal-nome" className="tauze-input" value={form.nome} placeholder="Ex.: Brucelose (bezerras)"
-                  onChange={(e) => setForm({ ...form, nome: e.target.value })} />
+                <label className="tauze-label" htmlFor="cal-nome">
+                  Nome
+                </label>
+                <input
+                  id="cal-nome"
+                  className="tauze-input"
+                  value={form.nome}
+                  placeholder="Ex.: Brucelose (bezerras)"
+                  onChange={(e) => setForm({ ...form, nome: e.target.value })}
+                />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="cal-busca">Texto do manejo</label>
-                <input id="cal-busca" className="tauze-input" value={form.titulo_busca} placeholder="Ex.: brucelose"
-                  onChange={(e) => setForm({ ...form, titulo_busca: e.target.value })} />
+                <label className="tauze-label" htmlFor="cal-busca">
+                  Texto do manejo
+                </label>
+                <input
+                  id="cal-busca"
+                  className="tauze-input"
+                  value={form.titulo_busca}
+                  placeholder="Ex.: brucelose"
+                  onChange={(e) => setForm({ ...form, titulo_busca: e.target.value })}
+                />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="cal-cat">Categoria (opcional)</label>
-                <input id="cal-cat" className="tauze-input" value={form.categoria} placeholder="Ex.: Bezerro"
-                  onChange={(e) => setForm({ ...form, categoria: e.target.value })} />
+                <label className="tauze-label" htmlFor="cal-cat">
+                  Categoria (opcional)
+                </label>
+                <input
+                  id="cal-cat"
+                  className="tauze-input"
+                  value={form.categoria}
+                  placeholder="Ex.: Bezerro"
+                  onChange={(e) => setForm({ ...form, categoria: e.target.value })}
+                />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="cal-sexo">Sexo</label>
-                <select id="cal-sexo" className="tauze-input" value={form.sexo}
-                  onChange={(e) => setForm({ ...form, sexo: e.target.value as '' | 'M' | 'F' })}>
+                <label className="tauze-label" htmlFor="cal-sexo">
+                  Sexo
+                </label>
+                <select
+                  id="cal-sexo"
+                  className="tauze-input"
+                  value={form.sexo}
+                  onChange={(e) => setForm({ ...form, sexo: e.target.value as '' | 'M' | 'F' })}
+                >
                   <option value="">Todos</option>
                   <option value="F">Fêmeas</option>
                   <option value="M">Machos</option>
                 </select>
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="cal-min">Idade mínima (meses)</label>
-                <input id="cal-min" type="number" min={0} className="tauze-input" value={form.idade_min_meses}
-                  onChange={(e) => setForm({ ...form, idade_min_meses: e.target.value })} />
+                <label className="tauze-label" htmlFor="cal-min">
+                  Idade mínima (meses)
+                </label>
+                <input
+                  id="cal-min"
+                  type="number"
+                  min={0}
+                  className="tauze-input"
+                  value={form.idade_min_meses}
+                  onChange={(e) => setForm({ ...form, idade_min_meses: e.target.value })}
+                />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="cal-max">Idade máxima (meses, opcional)</label>
-                <input id="cal-max" type="number" min={0} className="tauze-input" value={form.idade_max_meses}
-                  onChange={(e) => setForm({ ...form, idade_max_meses: e.target.value })} />
+                <label className="tauze-label" htmlFor="cal-max">
+                  Idade máxima (meses, opcional)
+                </label>
+                <input
+                  id="cal-max"
+                  type="number"
+                  min={0}
+                  className="tauze-input"
+                  value={form.idade_max_meses}
+                  onChange={(e) => setForm({ ...form, idade_max_meses: e.target.value })}
+                />
               </div>
               <div className="tauze-field-group">
-                <label className="tauze-label" htmlFor="cal-int">Repetir a cada (dias; vazio = dose única)</label>
-                <input id="cal-int" type="number" min={1} className="tauze-input" value={form.intervalo_dias}
-                  onChange={(e) => setForm({ ...form, intervalo_dias: e.target.value })} />
+                <label className="tauze-label" htmlFor="cal-int">
+                  Repetir a cada (dias; vazio = dose única)
+                </label>
+                <input
+                  id="cal-int"
+                  type="number"
+                  min={1}
+                  className="tauze-input"
+                  value={form.intervalo_dias}
+                  onChange={(e) => setForm({ ...form, intervalo_dias: e.target.value })}
+                />
               </div>
               <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
                 <label className="tauze-label" htmlFor="cal-obr">
-                  <input id="cal-obr" type="checkbox" checked={form.obrigatoria}
-                    onChange={(e) => setForm({ ...form, obrigatoria: e.target.checked })} /> Obrigatória
+                  <input
+                    id="cal-obr"
+                    type="checkbox"
+                    checked={form.obrigatoria}
+                    onChange={(e) => setForm({ ...form, obrigatoria: e.target.checked })}
+                  />{' '}
+                  Obrigatória
                 </label>
               </div>
             </div>
-            <button type="button" className="primary-btn" disabled={salvando} onClick={adicionar} style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="primary-btn"
+              disabled={salvando}
+              onClick={adicionar}
+              style={{ marginTop: 12 }}
+            >
               <Plus size={16} /> Adicionar ao calendário
             </button>
           </section>

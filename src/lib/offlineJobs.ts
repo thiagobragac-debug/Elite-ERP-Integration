@@ -109,7 +109,8 @@ export function onJobsChanged(fn: () => void): () => void {
 
 export type ErrorClass = 'network' | 'auth' | 'rejected';
 
-const REDE = /failed to fetch|networkerror|network request failed|load failed|timeout|timed out|aborted|econn|enotfound|err_internet|offline/i;
+const REDE =
+  /failed to fetch|networkerror|network request failed|load failed|timeout|timed out|aborted|econn|enotfound|err_internet|offline/i;
 
 /**
  * Distingue "não consegui falar com o servidor" (reenviar depois resolve) de "o servidor
@@ -205,7 +206,9 @@ export async function submitOrQueue(
   deps: SubmitDeps
 ): Promise<'saved' | 'queued'> {
   const store = deps.store ?? getJobStore();
-  const online = (deps.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine)))();
+  const online = (
+    deps.isOnline ?? (() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+  )();
   const handler = deps.handlers[job.kind];
   if (!handler) {
     throw new Error(`Sem executor para o trabalho "${job.kind}".`);
@@ -310,7 +313,11 @@ export async function processQueue(
       };
       // eslint-disable-next-line no-await-in-loop
       const outcome = await handler(tentativa).catch(
-        (e): JobOutcome => ({ type: 'retry', reason: String((e as Error)?.message ?? e), sent: true })
+        (e): JobOutcome => ({
+          type: 'retry',
+          reason: String((e as Error)?.message ?? e),
+          sent: true,
+        })
       );
       if (outcome.type === 'done') {
         // eslint-disable-next-line no-await-in-loop

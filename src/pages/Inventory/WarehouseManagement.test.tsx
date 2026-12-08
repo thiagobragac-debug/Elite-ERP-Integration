@@ -122,12 +122,11 @@ describe('WarehouseManagement', () => {
 
   it('renders stats correctly', () => {
     renderComponent();
-    // 2 active/total deposits? No, 1 is active, 1 is inactive.
-    // wait, the stat says "Depósitos Ativos" but uses `warehouses.length`, which is 2.
-    expect(screen.getAllByText('2').length).toBeGreaterThan(0);
+    // "Depósitos Ativos" conta só os ativos (1 de 2) e o alerta de manutenção os inativos (1).
+    expect(screen.getAllByText('1').length).toBeGreaterThan(1);
 
-    // Inactive alert
-    expect(screen.getAllByText('1').length).toBeGreaterThan(0);
+    // Ocupação média dos depósitos com capacidade: (500/1000 + 0/5000) / 2 = 25%
+    expect(screen.getByText('25%')).toBeInTheDocument();
 
     // Valor Total: 10000 -> "R$ 10.000,00"
     expect(screen.getByText('R$ 10.000,00')).toBeInTheDocument();

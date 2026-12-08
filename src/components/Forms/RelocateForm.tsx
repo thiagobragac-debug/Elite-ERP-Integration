@@ -833,7 +833,9 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
             motivo,
           }
         );
-        toast.success('Sem conexão: remanejamento guardado no aparelho. Será enviado quando a rede voltar.');
+        toast.success(
+          'Sem conexão: remanejamento guardado no aparelho. Será enviado quando a rede voltar.'
+        );
         tentativaRef.current = crypto.randomUUID();
         clearDraft();
         onClose();
@@ -881,6 +883,8 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
         });
       }
 
+      // Novo identificador de idempotência só depois do sucesso: o ref pertence a este envio.
+      // eslint-disable-next-line require-atomic-updates
       tentativaRef.current = crypto.randomUUID();
       toast.success(
         `${data.transferred} ${data.transferred === 1 ? 'animal transferido' : 'animais transferidos'} com sucesso!`

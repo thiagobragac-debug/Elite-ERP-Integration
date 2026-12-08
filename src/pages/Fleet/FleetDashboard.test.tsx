@@ -71,14 +71,17 @@ vi.mock('@tanstack/react-query', async () => {
                 maquinas: { nome: 'Colheitadeira Case' },
               },
             ],
+            // calculate_fleet_kpis devolve um objeto: availability, fuel_cost, maint_cost, mtbf
             consumption: {
-              uptime_percentage: 50,
-              total_fuel_cost: 500,
-              total_maint_cost: 2000,
-              mtbf_hours: 1440,
-              avg_fuel_consumption: 100,
+              availability: 50,
+              fuel_cost: 500,
+              maint_cost: 2000,
+              mtbf: 1440,
             },
-            maintStats: [{ custo: 2000, maquina_id: '2', status: 'ABERTO' }],
+            // get_fleet_fuel_kpis: preço médio e litros abastecidos
+            fuelKpi: { preco_medio: 5, total_litros: 100 },
+            maintStats: [{ custo: 2000, maquina_id: '2', status: 'in_progress' }],
+            preventivas: [],
           },
           isLoading: false,
         };
@@ -111,17 +114,17 @@ describe('FleetDashboard', () => {
 
     // KPI Data checks based on mocked data
     await waitFor(() => {
-      // availability: 1 in maintenance out of 2 = 50%
+      // Disponibilidade (calculada no servidor): 50%
       expect(screen.getAllByText('50.0%').length).toBeGreaterThan(0);
 
-      // TCO: 500 fuel + 2000 maint = 2500 -> R$ 2.5k
-      expect(screen.getAllByText('R$ 2.5k').length).toBeGreaterThan(0);
+      // Custo lançado: 500 combustível + 2000 oficina = R$ 2.500
+      expect(screen.getAllByText('R$ 2.500').length).toBeGreaterThan(0);
 
-      // MTBF: 2 machines * 720 / 1 failure = 1440h
+      // MTBF informado pelo servidor
       expect(screen.getAllByText('1440h').length).toBeGreaterThan(0);
 
-      // Avg Diesel: 100 L/abast.
-      expect(screen.getAllByText('100.0 L/abast.').length).toBeGreaterThan(0);
+      // Preço médio do litro: R$ 5,00 (100 L abastecidos)
+      expect(screen.getAllByText('R$ 5,00').length).toBeGreaterThan(0);
     });
   });
 
@@ -133,6 +136,7 @@ describe('FleetDashboard', () => {
 
     // Fueling activity
     expect(screen.getAllByText('Abastecimento: Trator John Deere').length).toBeGreaterThan(0);
-    expect(screen.getByText('R$ 500')).toBeInTheDocument();
+    // Valor do abastecimento com centavos (R$ 500,00)
+    expect(screen.getByText('R$ 500,00')).toBeInTheDocument();
   });
 });

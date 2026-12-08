@@ -282,7 +282,9 @@ export const ReproductionManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
       if (resultado?.queued) {
-        toast.success('Sem conexão: evento guardado no aparelho. Será enviado quando a rede voltar.');
+        toast.success(
+          'Sem conexão: evento guardado no aparelho. Será enviado quando a rede voltar.'
+        );
         return;
       }
       toast.success(
