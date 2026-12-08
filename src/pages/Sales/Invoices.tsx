@@ -381,7 +381,39 @@ export const Invoices: React.FC = () => {
         valor_liquido: data.valor_liquido,
         modelo_fiscal: data.modelo_fiscal,
         pedido_id: data.sales_order_id || null,
+        romaneio_id: data.romaneio_id || null,
       };
+      // Venda de animais: valor e Funrural vêm do ACERTO do romaneio (servidor), não da digitação.
+      let romaneio: any = null;
+      if (data.romaneio_id) {
+        const { data: rom, error: romErr } = await supabase
+          .from('romaneios')
+          .select('id, codigo, valor_bruto, valor_funrural, valor_liquido, acerto_data')
+          .eq('id', data.romaneio_id)
+          .eq('tenant_id', activeTenantId)
+          .single();
+        if (romErr || !rom) {
+          throw new Error('Romaneio não encontrado.');
+        }
+        if (!rom.acerto_data || !(Number(rom.valor_bruto) > 0)) {
+          throw new Error('O romaneio ainda não tem acerto com valor: faça o acerto antes de emitir a nota.');
+        }
+        const { count: jaTem } = await supabase
+          .from('notas_saida')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('romaneio_id', rom.id);
+        if ((jaTem ?? 0) > 0) {
+          throw new Error(`O romaneio ${rom.codigo} já tem nota de saída.`);
+        }
+        romaneio = rom;
+        Object.assign(payload, {
+          valor_total: Number(rom.valor_bruto),
+          funrural_retido: Number(rom.valor_funrural || 0),
+          valor_liquido: Number(rom.valor_liquido ?? rom.valor_bruto),
+          natureza_operacao: 'Venda de Animais (Romaneio)',
+        });
+      }
 
       // Validate for duplicate invoice
       const { data: existing } = await supabase
@@ -431,6 +463,20 @@ export const Invoices: React.FC = () => {
         .single();
       if (error) {
         throw error;
+      }
+
+      if (romaneio) {
+        // O romaneio já gerou o título a receber no acerto: a nota só se liga a ele (sem duplicar).
+        const { error: ligaErr } = await supabase
+          .from('contas_receber')
+          .update({ nota_saida_id: notaCriada.id })
+          .eq('tenant_id', activeTenantId)
+          .eq('romaneio_id', romaneio.id);
+        if (ligaErr) {
+          await supabase.from('notas_saida').delete().eq('id', notaCriada.id);
+          throw new Error(`Não foi possível ligar a nota ao título do romaneio (${ligaErr.message}).`);
+        }
+        return { isUpdate: false, payload, clientName };
       }
 
       // Itens da nota (antes só viravam baixa de estoque e se perdiam).
@@ -569,12 +615,23 @@ export const Invoices: React.FC = () => {
         }
       }
 
+      // Nota registrada para um pedido: o pedido passa a entregue.
+      if (payload.pedido_id) {
+        await supabase
+          .from('pedidos_venda')
+          .update({ status: 'delivered' })
+          .eq('id', payload.pedido_id)
+          .eq('tenant_id', activeTenantId)
+          .eq('status', 'pending');
+      }
+
       return { isUpdate: false, payload, clientName };
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({
         queryKey: ['invoices', activeFarmId, activeTenantId, isGlobalMode],
       });
+      queryClient.invalidateQueries({ queryKey: ['pedidos-venda'] });
       setIsModalOpen(false);
 
       const isUpdate = result?.isUpdate;
@@ -620,7 +677,7 @@ export const Invoices: React.FC = () => {
       // 1. Fetch invoice details to find associated records
       const { data: invoice } = await supabase
         .from('notas_saida')
-        .select('numero_nota, cliente_id')
+        .select('numero_nota, cliente_id, romaneio_id')
         .eq('tenant_id', activeTenantId)
         .eq('id', id)
         .single();
@@ -629,7 +686,17 @@ export const Invoices: React.FC = () => {
         throw new Error('Nota fiscal não encontrada');
       }
 
-      if (invoice.numero_nota) {
+      if (invoice.romaneio_id) {
+        // Nota de venda de animais: o título pertence ao romaneio; só desfaz a ligação.
+        const { error: desligaErr } = await supabase
+          .from('contas_receber')
+          .update({ nota_saida_id: null })
+          .eq('tenant_id', activeTenantId)
+          .eq('nota_saida_id', id);
+        if (desligaErr) {
+          throw desligaErr;
+        }
+      } else if (invoice.numero_nota) {
         // 1.5. Check if any associated contas a receber is already paid
         const [porId, porTexto] = await Promise.all([
           supabase

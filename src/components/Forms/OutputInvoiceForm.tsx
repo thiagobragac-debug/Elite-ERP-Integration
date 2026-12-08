@@ -54,6 +54,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     initialState: {
       company_id: activeCompany?.id || '',
       sales_order_id: '',
+      romaneio_id: '',
       invoice_number: 'Automático',
       series: '1',
       modelo_fiscal: '55',
@@ -89,6 +90,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
   const [clients, setClients] = useState<any[]>([]);
   const [pedidosCliente, setPedidosCliente] = useState<any[]>([]);
+  const [romaneios, setRomaneios] = useState<any[]>([]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showFinancialConfirm, setShowFinancialConfirm] = useState(false);
@@ -137,6 +139,55 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       cancelado = true;
     };
   }, [isOpen, activeTenantId, formData.client_id]);
+
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    let cancelado = false;
+    (async () => {
+      const [rom, usados] = await Promise.all([
+        supabase
+          .from('romaneios')
+          .select('id, codigo, comprador, animais_qtd, valor_bruto, valor_funrural, valor_liquido, acerto_data')
+          .eq('tenant_id', activeTenantId)
+          .not('acerto_data', 'is', null)
+          .order('acerto_data', { ascending: false })
+          .limit(100),
+        supabase
+          .from('notas_saida')
+          .select('romaneio_id')
+          .eq('tenant_id', activeTenantId)
+          .not('romaneio_id', 'is', null),
+      ]);
+      if (cancelado) {
+        return;
+      }
+      const jaTemNota = new Set((usados.data || []).map((n: any) => n.romaneio_id));
+      setRomaneios((rom.data || []).filter((r: any) => !jaTemNota.has(r.id)));
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, activeTenantId]);
+
+  const romaneioEscolhido = romaneios.find((r) => r.id === formData.romaneio_id) || null;
+
+  // Escolher um romaneio: a nota é da venda de animais (valor do acerto), sem itens de estoque.
+  const escolherRomaneio = (id: string) => {
+    const r = romaneios.find((x) => x.id === id);
+    setFormData((prev) => ({
+      ...prev,
+      romaneio_id: id,
+      sales_order_id: id ? '' : prev.sales_order_id,
+      nature_of_operation: id ? 'Venda de Animais (Romaneio)' : 'Venda de Produção Própria',
+      generate_financial: id ? false : true,
+      description: id && r ? `Romaneio ${r.codigo} - ${r.animais_qtd} cab.` : prev.description,
+    }));
+    if (id) {
+      setItems([]);
+    }
+  };
 
   // Escolher um pedido traz os itens dele (o depósito de saída o usuário informa).
   const escolherPedido = async (pedidoId: string) => {
@@ -282,22 +333,27 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       toast.error('Selecione o parceiro / destinatário da nota.');
       return;
     }
-    if (items.length === 0) {
-      toast.error('Adicione pelo menos um item à nota.');
-      return;
-    }
-    const semProduto = items.findIndex((i) => !i.produto_id);
-    if (semProduto >= 0) {
-      toast.error(`Item ${semProduto + 1}: escolha o produto do catálogo.`);
-      return;
-    }
-    const semQtd = items.findIndex((i) => !(Number(i.quantidade) > 0));
-    if (semQtd >= 0) {
-      toast.error(`Item ${semQtd + 1}: informe a quantidade.`);
-      return;
-    }
-    if (!(parseFloat(formData.total_value) > 0)) {
-      toast.error('O valor total da nota precisa ser maior que zero.');
+    if (!romaneioEscolhido) {
+      if (items.length === 0) {
+        toast.error('Adicione pelo menos um item à nota.');
+        return;
+      }
+      const semProduto = items.findIndex((i) => !i.produto_id);
+      if (semProduto >= 0) {
+        toast.error(`Item ${semProduto + 1}: escolha o produto do catálogo.`);
+        return;
+      }
+      const semQtd = items.findIndex((i) => !(Number(i.quantidade) > 0));
+      if (semQtd >= 0) {
+        toast.error(`Item ${semQtd + 1}: informe a quantidade.`);
+        return;
+      }
+      if (!(parseFloat(formData.total_value) > 0)) {
+        toast.error('O valor total da nota precisa ser maior que zero.');
+        return;
+      }
+    } else if (!(Number(romaneioEscolhido.valor_bruto) > 0)) {
+      toast.error('O acerto deste romaneio não tem valor bruto.');
       return;
     }
     if (formData.generate_financial && formData.payment_condition === 'prazo') {
@@ -520,6 +576,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                     value: 'Remessa para Industrialização',
                     label: 'Remessa para Industrialização',
                   },
+                  { value: 'Venda de Animais (Romaneio)', label: 'Venda de Animais (Romaneio)' },
                   { value: 'Transferência entre Unidades', label: 'Transferência entre Unidades' },
                   { value: 'Devolução de Compra', label: 'Devolução de Compra' },
                 ]}
@@ -568,6 +625,23 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   ...pedidosCliente.map((p) => ({
                     value: String(p.id),
                     label: `${p.numero_pedido} • ${Number(p.valor_total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} • ${p.status === 'delivered' ? 'entregue' : 'pendente'}`,
+                  })),
+                ]}
+              />
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <FileText size={14} /> Romaneio de Venda de Animais (opcional)
+              </label>
+              <SearchableSelect
+                value={formData.romaneio_id || ''}
+                onChange={(val: any) => escolherRomaneio(val)}
+                options={[
+                  { value: '', label: 'Sem romaneio' },
+                  ...romaneios.map((r) => ({
+                    value: String(r.id),
+                    label: `${r.codigo} • ${r.comprador} • ${r.animais_qtd} cab. • ${Number(r.valor_bruto || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`,
                   })),
                 ]}
               />
