@@ -5,7 +5,7 @@
  * As telas de listagem/exportação precisam lidar com os dois sem quebrar.
  */
 
-export const MODULOS_PERMISSAO_TOTAL = 7;
+export const MODULOS_PERMISSAO_TOTAL = 8;
 
 const parsePermissoes = (permissoes: unknown): unknown => {
   if (typeof permissoes === 'string') {
