@@ -64,6 +64,7 @@ const menuItems: NavItem[] = [
       { title: 'Usuários', href: '/admin/usuarios' },
       { title: 'Empresas & Fazendas', href: '/admin/config' },
       { title: 'Configurações', href: '/admin/configuracoes' },
+      { title: 'Configuração fiscal', href: '/admin/configuracao-fiscal' },
       { title: 'Assinatura & Planos', href: '/admin/assinatura' },
       { title: 'Logs de Auditoria', href: '/admin/auditoria' },
     ],

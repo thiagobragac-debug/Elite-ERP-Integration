@@ -16,6 +16,9 @@ const CompanyManagement = React.lazy(() =>
 const AdminIntelligenceHub = React.lazy(() =>
   import('../pages/Admin/AdminIntelligenceHub').then((m) => ({ default: m.AdminIntelligenceHub }))
 );
+const FiscalSettings = React.lazy(() =>
+  import('../pages/Admin/FiscalSettings').then((m) => ({ default: m.FiscalSettings }))
+);
 const ModuleSettings = React.lazy(() =>
   import('../pages/Admin/ModuleSettings').then((m) => ({ default: m.ModuleSettings }))
 );
@@ -117,6 +120,24 @@ export const adminRoutes = (
             }
           >
             <ModuleSettings />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="configuracao-fiscal"
+      element={
+        <PermissionGuard permission="admin_config">
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="form"
+                fullScreen={true}
+                message="Carregando configuração fiscal..."
+              />
+            }
+          >
+            <FiscalSettings />
           </React.Suspense>
         </PermissionGuard>
       }
