@@ -665,6 +665,7 @@ export function useUserManagementState() {
       const { data: resp, error } = await supabase.functions.invoke('admin-invite-user', {
         body: {
           email: data.email,
+          tenant_id: activeTenantId || null,
           full_name: data.name,
           perfil_id: data.profile_id || null,
           cargo_id: data.cargo_id || null,

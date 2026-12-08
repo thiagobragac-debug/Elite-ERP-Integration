@@ -50,6 +50,7 @@ import { mercadoRoutes } from './routes/MercadoRoutes';
 // ── Eager loaded (Critical) ───────────────────────────────────────────────────
 import { Layout } from './components/Layout/Layout';
 import { Login } from './pages/Auth/Login';
+import { DefinirSenha } from './pages/Auth/DefinirSenha';
 
 // ── Lazy loaded (Auth & SaaS) ─────────────────────────────────────────────────
 const LandingPage = React.lazy(() =>
@@ -253,6 +254,7 @@ function AppRoutes() {
             path="/login"
             element={!isAuthenticated ? <Login /> : <Navigate to="/" replace />}
           />
+          <Route path="/definir-senha" element={<DefinirSenha />} />
           <Route
             path="/termos"
             element={

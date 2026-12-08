@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { Link } from 'react-router-dom';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
+import { supabase } from '../../lib/supabase';
 
 // ─── Tauze SVG Logo ────────────────────────────────────────────────────────────
 const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
@@ -175,6 +176,22 @@ export const Login: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleEsqueciSenha = async () => {
+    setErrorMessage(null);
+    if (!email.trim()) {
+      setErrorMessage('Digite seu e-mail acima e clique em "Esqueci minha senha".');
+      return;
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/definir-senha`,
+    });
+    setErrorMessage(
+      error
+        ? 'Não foi possível enviar o e-mail agora. Tente de novo em instantes.'
+        : 'Se o e-mail estiver cadastrado, enviamos um link para definir uma nova senha.'
+    );
   };
 
   const handleGoogleLogin = async () => {
@@ -795,6 +812,23 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 <span>⚠</span> {errorMessage}
               </motion.div>
             )}
+
+            <button
+              type="button"
+              onClick={handleEsqueciSenha}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#00b865',
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: 'pointer',
+                textAlign: 'right',
+                padding: 0,
+              }}
+            >
+              Esqueci minha senha
+            </button>
 
             {/* Submit */}
             <button

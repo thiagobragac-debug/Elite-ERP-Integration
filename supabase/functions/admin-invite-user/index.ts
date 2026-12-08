@@ -50,18 +50,26 @@ serve(async (req) => {
       return json({ error: 'Sem permissão para convidar usuários.' }, 403);
     }
 
+    const body = await req.json();
     const admin = createClient(url, service);
     const { data: chamador } = await admin
       .from('profiles')
-      .select('tenant_id')
+      .select('tenant_id, role')
       .eq('id', userData.user.id)
       .maybeSingle();
-    const tenantId = chamador?.tenant_id;
+    // SAAS_ADMIN que está operando a empresa de um cliente (impersonação) convida PARA essa empresa:
+    // o tenant do perfil dele é o da própria operadora. Para os demais, só o tenant do próprio perfil.
+    const alvo = typeof body?.tenant_id === 'string' ? body.tenant_id : null;
+    let tenantId = chamador?.tenant_id;
+    if (alvo && chamador?.role === 'SAAS_ADMIN') {
+      const { data: t } = await admin.from('tenants').select('id').eq('id', alvo).maybeSingle();
+      if (!t) return json({ error: 'Empresa inválida.' }, 400);
+      tenantId = alvo;
+    }
     if (!tenantId) {
       return json({ error: 'Usuário sem organização.' }, 403);
     }
 
-    const body = await req.json();
     const email = String(body?.email ?? '').trim().toLowerCase();
     const nome = String(body?.full_name ?? '').trim();
     const perfilId = body?.perfil_id || null;
@@ -89,7 +97,11 @@ serve(async (req) => {
 
     const { data: convite, error: conviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { full_name: nome },
-      redirectTo: Deno.env.get('INVITE_REDIRECT_URL') ?? undefined,
+      // O convite leva direto à tela de definir senha (se a URL não estiver liberada no Supabase,
+      // ele cai no Site URL, sem prejuízo).
+      redirectTo: req.headers.get('origin')
+        ? `${req.headers.get('origin')}/definir-senha`
+        : (Deno.env.get('INVITE_REDIRECT_URL') ?? undefined),
     });
     if (conviteErr || !convite?.user) {
       const jaExiste = /already|registered|exists/i.test(conviteErr?.message ?? '');
