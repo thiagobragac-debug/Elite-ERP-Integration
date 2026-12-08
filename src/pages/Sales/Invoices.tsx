@@ -616,16 +616,30 @@ export const Invoices: React.FC = () => {
       }
 
       // Nota registrada para um pedido: o pedido passa a entregue.
+      let pedidoNaoAtualizado = false;
       if (payload.pedido_id) {
-        await supabase
+        const { data: atualizados, error: pedErr } = await supabase
           .from('pedidos_venda')
           .update({ status: 'delivered' })
           .eq('id', payload.pedido_id)
           .eq('tenant_id', activeTenantId)
-          .eq('status', 'pending');
+          .eq('status', 'pending')
+          .select('id');
+        if (pedErr) {
+          pedidoNaoAtualizado = true;
+        } else if (!atualizados || atualizados.length === 0) {
+          // 0 linhas: ou o pedido já não estava pendente, ou o RLS barrou (sem permissão
+          // de escrita em pedidos). Só avisa no segundo caso.
+          const { data: atual } = await supabase
+            .from('pedidos_venda')
+            .select('status')
+            .eq('id', payload.pedido_id)
+            .maybeSingle();
+          pedidoNaoAtualizado = atual?.status === 'pending';
+        }
       }
 
-      return { isUpdate: false, payload, clientName };
+      return { isUpdate: false, payload, clientName, pedidoNaoAtualizado };
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({
@@ -639,6 +653,12 @@ export const Invoices: React.FC = () => {
       const clientName = result?.clientName;
 
       toast.success(isUpdate ? 'Nota fiscal atualizada com sucesso!' : 'Nota registrada com sucesso!');
+      if (result && 'pedidoNaoAtualizado' in result && result.pedidoNaoAtualizado) {
+        toast(
+          'A nota foi registrada, mas o pedido de origem continua pendente: seu perfil não pode alterar pedidos. Peça a quem tem permissão para marcá-lo como entregue.',
+          { icon: '⚠️', duration: 8000 }
+        );
+      }
 
       // Track sale completion event (only for new invoices)
       if (!isUpdate && payload) {
