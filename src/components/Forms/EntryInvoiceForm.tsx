@@ -57,6 +57,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const { activeTenantId, activeCompany, activeFarm, companies } = useTenant();
   const [loading, setLoading] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
+  const [funruralAtivo, setFunruralAtivo] = useState(true);
+  const [funruralAliquota, setFunruralAliquota] = useState('1.5');
   const [items, setItems] = useState<InsumoItem[]>(initialData?.itens || []);
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -188,9 +190,20 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
 
   const valorLiquido = Math.max(0, (parseFloat(formData.total_value) || 0) - totalWithholdings);
 
+  // Funrural/SENAR: compra de produtor rural PESSOA FÍSICA. O comprador retém e recolhe à Receita;
+  // o fornecedor recebe o valor da nota menos a retenção (o custo do estoque segue o bruto).
+  const fornecedorSel = suppliers.find((s) => String(s.id) === String(formData.supplier_id));
+  const isProdutorPF = !!fornecedorSel?.produtor_rural && fornecedorSel?.tipo_pessoa === 'PF';
+  const funruralPct = Math.min(Math.max(parseFloat(funruralAliquota) || 0, 0), 5);
+  const funruralValor =
+    funruralAtivo && isProdutorPF && !isServiceInvoice
+      ? Math.round((parseFloat(formData.total_value) || 0) * funruralPct) / 100
+      : 0;
+
   const generateInstallments = () => {
     const count = formData.installments;
-    const baseValue = isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0;
+    const baseValue =
+      (isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0) - funruralValor;
     const valuePerInstallment = parseFloat((baseValue / count).toFixed(2));
     const newList = [];
 
@@ -214,6 +227,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     if (
       formData.payment_condition === 'prazo' &&
       duplicatasXml.length > 0 &&
+      funruralValor === 0 &&
       Number(formData.installments) === duplicatasXml.length
     ) {
       // Mesmo número de parcelas do XML: usa os vencimentos e valores do emitente.
@@ -240,7 +254,16 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     formData.inss_retido,
     isServiceInvoice,
     valorLiquido,
+    funruralValor,
   ]);
+
+  // Trocou o fornecedor: a retenção volta ao padrão (ligada, 1,5%) para produtor rural PF.
+  useEffect(() => {
+    queueMicrotask(() => {
+      setFunruralAtivo(true);
+      setFunruralAliquota('1.5');
+    });
+  }, [formData.supplier_id]);
 
   const updateInstallment = (id: number, field: string, value: any) => {
     setInstallmentsList((prev) =>
@@ -251,7 +274,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const fetchSuppliers = async () => {
     const { data } = await supabase
       .from('parceiros')
-      .select('id, nome')
+      .select('id, nome, produtor_rural, tipo_pessoa')
       .eq('tenant_id', activeTenantId)
       .eq('is_supplier', true)
       .eq('status', 'ATIVO')
@@ -675,6 +698,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         cofins_retido: isServiceInvoice ? parseFloat(formData.cofins_retido) || 0 : 0,
         inss_retido: isServiceInvoice ? parseFloat(formData.inss_retido) || 0 : 0,
         valor_liquido: isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0,
+        // O servidor recalcula a retenção; aqui só vai a alíquota (e o valor, p/ a parcela à vista).
+        funrural_aliquota: funruralValor > 0 ? funruralPct : 0,
+        funrural_valor: funruralValor,
       });
       clearDraft();
       onClose();
@@ -1415,6 +1441,60 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 />
               </div>
             </div>
+            {isProdutorPF && !isServiceInvoice && (
+              <div
+                style={{
+                  margin: '12px 0 0',
+                  padding: '12px 16px',
+                  background: 'hsl(var(--brand)/0.05)',
+                  border: '1px dashed hsl(var(--brand)/0.3)',
+                  borderRadius: '12px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '16px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={funruralAtivo}
+                    onChange={(e) => setFunruralAtivo(e.target.checked)}
+                    style={{ width: '18px', height: '18px', accentColor: 'hsl(var(--brand))' }}
+                  />
+                  <span style={{ fontWeight: 700, fontSize: '12px' }}>
+                    Reter Funrural/SENAR (produtor rural pessoa física)
+                  </span>
+                </label>
+                {funruralAtivo && (
+                  <>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 700 }}>Alíquota total (%)</span>
+                      <input
+                        className="tauze-input"
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="5"
+                        value={funruralAliquota}
+                        onChange={(e) => setFunruralAliquota(e.target.value)}
+                        style={{ width: '80px', height: '32px' }}
+                        title="Padrão 1,5% = INSS 1,2% + RAT 0,1% + SENAR 0,2%"
+                      />
+                    </div>
+                    <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                      Retenção {funruralValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}{' '}
+                      — o fornecedor recebe{' '}
+                      {Math.max(0, (parseFloat(formData.total_value) || 0) - funruralValor).toLocaleString(
+                        'pt-BR',
+                        { style: 'currency', currency: 'BRL' }
+                      )}
+                      ; a retenção vira um título a recolher à Receita (vence dia 20 do mês seguinte).
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
             {pendingMatches > 0 && (
               <div
                 style={{
@@ -1947,9 +2027,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                   ))}
                 </div>
                 {(() => {
-                  const targetComparisonValue = isServiceInvoice
-                    ? valorLiquido
-                    : parseFloat(formData.total_value) || 0;
+                  const targetComparisonValue =
+                    (isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0) -
+                    funruralValor;
                   const isMatch =
                     installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) ===
                     targetComparisonValue.toFixed(2);

@@ -393,7 +393,7 @@ export const EntryInvoice: React.FC = () => {
             contas = [
               {
                 descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
-                valor_total: data.valor_liquido || payload.valor_total,
+                valor_total: (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
                 data_vencimento: payload.data_entrada || payload.data_emissao,
                 metodo_pagamento: data.payment_method || 'Boleto',
               },
@@ -428,6 +428,7 @@ export const EntryInvoice: React.FC = () => {
             frete: data.frete || 0,
             outras_despesas: data.outras_despesas || 0,
             desconto: data.desconto || 0,
+            funrural_aliquota: data.funrural_aliquota || 0,
             chave_xml: payload.chave_xml,
             observacoes: payload.observacoes,
             iss_retido: payload.iss_retido,
