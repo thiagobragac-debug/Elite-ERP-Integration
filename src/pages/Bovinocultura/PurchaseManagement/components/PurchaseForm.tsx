@@ -271,7 +271,12 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     observerRef.current?.disconnect();
     observerRef.current = null;
     if (el && typeof ResizeObserver !== 'undefined') {
-      const obs = new ResizeObserver(([entry]) => setEstreito(entry.contentRect.width < 560));
+      // Mesmo critério do CSS global (index.css: telas até 767px viram o stepper em faixa
+      // horizontal). Só medir o contêiner deixava de 560 a 767px a faixa ao lado do formulário,
+      // espremendo-o a ~30px.
+      const obs = new ResizeObserver(([entry]) =>
+        setEstreito(entry.contentRect.width < 560 || window.innerWidth < 768)
+      );
       obs.observe(el);
       observerRef.current = obs;
     }

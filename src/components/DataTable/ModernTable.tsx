@@ -237,7 +237,11 @@ function ModernTableComponent<T extends { id: string | number }>({
                   {col.header}
                 </th>
               ))}
-              {actions && <th style={{ width: '100px', textAlign: 'center' }}>Ações</th>}
+              {actions && (
+                <th className="actions-th" style={{ width: '100px', textAlign: 'center' }}>
+                  Ações
+                </th>
+              )}
             </tr>
           </thead>
           <tbody>
