@@ -1078,7 +1078,7 @@ export const FleetManagement: React.FC = () => {
               emptyState={
                 <EmptyState
                   title="Nenhum ativo cadastrado"
-                  description="A frota desta unidade ainda não possui ativos registrados. Cadastre o primeiro maquinário para iniciar o monitoramento telemetria."
+                  description="A frota desta unidade ainda não possui ativos registrados. Cadastre o primeiro maquinário para iniciar o controle da frota."
                   actionLabel={podeEscrever ? 'Novo Ativo' : undefined}
                   onAction={podeEscrever ? handleOpenCreate : undefined}
                   icon={Truck}

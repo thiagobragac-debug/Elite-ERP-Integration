@@ -608,7 +608,7 @@ export const FuelManagement: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Performance Telemetria',
+      header: 'Desempenho de consumo',
       accessor: (item: any) => {
         const consumoReal = item.consumoLocal || 0;
 
@@ -730,7 +730,7 @@ export const FuelManagement: React.FC = () => {
           />
           <h1 className="page-title">Abastecimentos</h1>
           <p className="page-subtitle">
-            Telemetria de consumo, análise de autonomia e controle rigoroso de custos energéticos.
+            Consumo, análise de autonomia e controle rigoroso de custos energéticos.
           </p>
         </div>
         <div className="page-actions">
@@ -936,7 +936,7 @@ export const FuelManagement: React.FC = () => {
             columns={columns}
             loading={loading}
             hideHeader={true}
-            searchPlaceholder="Filtrar telemetria..."
+            searchPlaceholder="Filtrar abastecimentos..."
             actions={(item) => (
               <div className="modern-actions">
                 {podeEscrever && (

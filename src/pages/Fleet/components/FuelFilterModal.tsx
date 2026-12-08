@@ -196,7 +196,7 @@ export const FuelFilterModal: React.FC<FuelFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Período de Telemetria <Calendar size={14} />
+              Período <Calendar size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <DateInput
