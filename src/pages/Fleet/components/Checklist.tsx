@@ -256,7 +256,7 @@ export const Checklist: React.FC = () => {
         title={ver ? `Checklist · ${ver.maquina_nome}` : 'Checklist'}
         subtitle={ver ? `${formatDateBR(ver.data)}${ver.operador ? ` · ${ver.operador}` : ''}` : ''}
         icon={ClipboardCheck}
-        hideFooter
+        isReadOnly
       >
         {ver && (
           <section className="tauze-form-section" style={{ marginBottom: 0 }}>
