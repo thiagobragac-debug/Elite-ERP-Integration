@@ -1095,7 +1095,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           options={[
                             { value: `Normal`, label: `Normal (Eutócico)` },
                             { value: `Distocia`, label: `Complicado (Distocia)` },
-                            { value: `Aborto`, label: `Aborto / Natimorto` },
+                            { value: `Aborto`, label: `Aborto (perda antes do termo)` },
+                            { value: `Natimorto`, label: `Natimorto (cria nasceu morta)` },
                           ]}
                         />
                       </div>
@@ -1118,7 +1119,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           />
                         </div>
                       )}
-                      {formData.resultado !== 'Aborto' && (
+                      {formData.resultado !== 'Aborto' && formData.resultado !== 'Natimorto' && (
                         <>
                           <div className="tauze-field-group">
                             <label className="tauze-label">
