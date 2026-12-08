@@ -114,3 +114,37 @@ describe('LCDPR x adiantamentos', () => {
     expect(r.duplicados).toBe(1);
   });
 });
+
+describe('LCDPR x valor pago e conta bancária', () => {
+  it('usa o valor realmente pago (com juros/desconto) e a conta da baixa', () => {
+    const r = montarLancamentosImportados({
+      ...base,
+      receber: [
+        {
+          id: 'j',
+          cliente_id: 'p1',
+          valor_total: 100,
+          valor_baixado: 108,
+          conta_bancaria_id: 'conta-1',
+          data_recebimento: '2026-05-10T15:00:00Z',
+        },
+      ],
+      adiantamentos: [
+        {
+          id: 'ad',
+          tipo: 'CLIENTE',
+          origem: 'DINHEIRO',
+          status: 'ABERTO',
+          valor: 50,
+          data: '2026-05-11',
+          parceiro_id: 'p1',
+          conta_bancaria_id: 'conta-2',
+        },
+      ],
+    });
+    expect(r.linhas.map((l) => [l.valor, l.cod_conta_bancaria])).toEqual([
+      [108, 'conta-1'],
+      [50, 'conta-2'],
+    ]);
+  });
+});

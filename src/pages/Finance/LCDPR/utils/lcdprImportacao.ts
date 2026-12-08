@@ -128,7 +128,9 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
       ) {
         return;
       }
-      const valor = Number(x.valor_total) || 0;
+      // Regime de caixa: vale o que de fato entrou/saiu (valor_baixado = total + juros/multa - desconto).
+      const pago = Number(x.valor_baixado);
+      const valor = Number.isFinite(pago) && pago > 0 ? pago : Number(x.valor_total) || 0;
       if (valor <= 0) {
         return;
       }
@@ -146,7 +148,8 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
         ano_calendario: p.ano,
         data_lancamento: data,
         cod_imovel: cod ? String(cod).padStart(3, '0') : '001',
-        cod_conta_bancaria: '999',
+        // Conta onde houve a baixa (vira o registro 0050); sem conta: 999 (fora das contas declaradas).
+        cod_conta_bancaria: x.conta_bancaria_id || '999',
         tipo,
         cod_natureza: tipo === 'R' ? '01' : '29',
         descricao: x.descricao || (tipo === 'R' ? 'Receita importada' : 'Despesa importada'),
@@ -199,7 +202,7 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
       ano_calendario: p.ano,
       data_lancamento: data,
       cod_imovel: cod ? String(cod).padStart(3, '0') : '001',
-      cod_conta_bancaria: '999',
+      cod_conta_bancaria: a.conta_bancaria_id || '999',
       tipo,
       cod_natureza: tipo === 'R' ? '01' : '29',
       descricao:

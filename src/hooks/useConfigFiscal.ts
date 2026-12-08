@@ -15,6 +15,9 @@ export interface ConfigFiscal {
   funrural_aliquota_venda: number | null;
   adiantamento_lcdpr: 'DATA_DO_DINHEIRO' | 'NAO_LANCAR';
   adiantamento_desconta_limite: boolean;
+  conta_contabil_adiant_clientes: string | null;
+  conta_contabil_adiant_fornecedores: string | null;
+  adiantamento_alerta_dias: number | null;
   contador_nome: string | null;
   contador_email: string | null;
   observacoes: string | null;
@@ -31,6 +34,9 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   funrural_aliquota_venda: null,
   adiantamento_lcdpr: 'DATA_DO_DINHEIRO',
   adiantamento_desconta_limite: true,
+  conta_contabil_adiant_clientes: null,
+  conta_contabil_adiant_fornecedores: null,
+  adiantamento_alerta_dias: null,
   contador_nome: null,
   contador_email: null,
   observacoes: null,

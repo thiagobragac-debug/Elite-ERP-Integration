@@ -71,6 +71,10 @@ export const FiscalSettings: React.FC = () => {
       funrural_retem_compra: !!form.funrural_retem_compra,
       adiantamento_lcdpr: form.adiantamento_lcdpr,
       adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
+      conta_contabil_adiant_clientes:
+        String(form.conta_contabil_adiant_clientes || '').trim() || null,
+      conta_contabil_adiant_fornecedores:
+        String(form.conta_contabil_adiant_fornecedores || '').trim() || null,
       contador_nome: String(form.contador_nome || '').trim() || null,
       contador_email: String(form.contador_email || '').trim() || null,
       observacoes: String(form.observacoes || '').trim() || null,
@@ -89,6 +93,17 @@ export const FiscalSettings: React.FC = () => {
         return;
       }
       payload[k] = n;
+    }
+    const dias = String(form.adiantamento_alerta_dias ?? '').trim();
+    if (dias === '') {
+      payload.adiantamento_alerta_dias = null;
+    } else {
+      const n = Number(dias);
+      if (!Number.isInteger(n) || n < 1 || n > 3650) {
+        toast.error('O prazo de alerta deve ser um número inteiro de dias (1 a 3650).');
+        return;
+      }
+      payload.adiantamento_alerta_dias = n;
     }
     if (payload.contador_email && !/^\S+@\S+\.\S+$/.test(payload.contador_email)) {
       toast.error('E-mail do contador inválido.');
@@ -279,6 +294,44 @@ export const FiscalSettings: React.FC = () => {
             />
             Abater os adiantamentos do cliente do limite de crédito usado
           </label>
+          <div className="tauze-input-grid grid-col-2" style={{ marginTop: 12 }}>
+            <Campo
+              rotulo="Conta contábil: adiantamento de clientes"
+              ajuda="Informativo para o contador (normalmente passivo). Empresas PJ."
+            >
+              <input
+                className="tauze-input"
+                disabled={dis}
+                maxLength={60}
+                value={form.conta_contabil_adiant_clientes || ''}
+                onChange={(e) => set('conta_contabil_adiant_clientes', e.target.value)}
+              />
+            </Campo>
+            <Campo
+              rotulo="Conta contábil: adiantamento a fornecedores"
+              ajuda="Informativo para o contador (normalmente ativo). Empresas PJ."
+            >
+              <input
+                className="tauze-input"
+                disabled={dis}
+                maxLength={60}
+                value={form.conta_contabil_adiant_fornecedores || ''}
+                onChange={(e) => set('conta_contabil_adiant_fornecedores', e.target.value)}
+              />
+            </Campo>
+            <Campo
+              rotulo="Alertar adiantamento sem compensar há (dias)"
+              ajuda="Em branco = sem alerta. Aparece na lista de adiantamentos."
+            >
+              <input
+                className="tauze-input"
+                inputMode="numeric"
+                disabled={dis}
+                value={form.adiantamento_alerta_dias ?? ''}
+                onChange={(e) => set('adiantamento_alerta_dias', e.target.value)}
+              />
+            </Campo>
+          </div>
         </section>
 
         <section className="glass-card" style={{ padding: 20 }}>

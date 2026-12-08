@@ -10,6 +10,7 @@ import { SidePanel } from '../../components/Layout/SidePanel';
 import { formatCurrency } from '../../utils/format';
 import { getTodayStr } from '../../utils/date';
 import { traduzirErroFinanceiro } from './titulos';
+import { useConfigFiscal } from '../../hooks/useConfigFiscal';
 
 type TipoAdiant = 'CLIENTE' | 'FORNECEDOR';
 
@@ -50,6 +51,11 @@ export const Adiantamentos: React.FC = () => {
   const { can } = usePermissions();
   const queryClient = useQueryClient();
   const podeEscrever = can('financeiro', 'write');
+  const { config: cfgFiscal } = useConfigFiscal();
+  const alertaDias = cfgFiscal?.adiantamento_alerta_dias ?? null;
+  const [agora] = useState(() => Date.now());
+  const diasAberto = (d: string) =>
+    Math.floor((agora - new Date(`${d}T12:00:00`).getTime()) / 86400000);
 
   const [aba, setAba] = useState<TipoAdiant>('CLIENTE');
   const [mostrarEncerrados, setMostrarEncerrados] = useState(false);
@@ -213,6 +219,13 @@ export const Adiantamentos: React.FC = () => {
                     : a.status === 'QUITADO'
                       ? 'Totalmente compensado'
                       : 'Cancelado'}
+                  {a.status === 'ABERTO' &&
+                    alertaDias != null &&
+                    diasAberto(a.data) >= alertaDias && (
+                      <div style={{ fontSize: 11, color: '#d97706' }}>
+                        sem compensar há {diasAberto(a.data)} dias
+                      </div>
+                    )}
                 </td>
                 <td style={{ textAlign: 'right', paddingRight: 12, whiteSpace: 'nowrap' }}>
                   {Number(a.valor_utilizado) > 0 || a.status !== 'ABERTO' ? (
