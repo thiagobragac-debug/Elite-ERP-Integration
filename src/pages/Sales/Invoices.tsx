@@ -253,10 +253,19 @@ export const Invoices: React.FC = () => {
     const doMes = invoices.filter(
       (d: any) => d.status !== 'canceled' && String(d.data_emissao || '').startsWith(prefixoMes)
     );
-    const totalValor = doMes.reduce((acc: number, curr: any) => acc + Number(curr.valor_total || 0), 0);
-    const totalRetencoes = doMes.reduce((acc: number, curr: any) => acc + Number(curr.retencoes || 0), 0);
+    const totalValor = doMes.reduce(
+      (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
+      0
+    );
+    const totalRetencoes = doMes.reduce(
+      (acc: number, curr: any) => acc + Number(curr.retencoes || 0),
+      0
+    );
     const semFinanceiro = doMes.filter((d: any) => !d.hasFinancialLink).length;
-    const maiorNota = doMes.reduce((acc: number, d: any) => Math.max(acc, Number(d.valor_total || 0)), 0);
+    const maiorNota = doMes.reduce(
+      (acc: number, d: any) => Math.max(acc, Number(d.valor_total || 0)),
+      0
+    );
     const serie = buildSparkline(invoices || [], 'data_emissao', 'valor_total');
 
     return [
@@ -337,8 +346,11 @@ export const Invoices: React.FC = () => {
     mutationFn: async (data: any) => {
       // O formulário traz "Gerado pela SEFAZ"/"Automático" como número padrão: vazio = o servidor
       // gera o próximo número da empresa (sequência atômica, sem repetir entre usuários).
-      const numeroPadrao = (n?: string) => !n || n.trim() === '' || n === 'Gerado pela SEFAZ' || n === 'Automático';
-      const numeroNota: string = numeroPadrao(data.invoice_number) ? "" : data.invoice_number.trim();
+      const numeroPadrao = (n?: string) =>
+        !n || n.trim() === '' || n === 'Gerado pela SEFAZ' || n === 'Automático';
+      const numeroNota: string = numeroPadrao(data.invoice_number)
+        ? ''
+        : data.invoice_number.trim();
 
       const payload = {
         numero_nota: numeroNota,
@@ -387,10 +399,14 @@ export const Invoices: React.FC = () => {
           throw new Error('Romaneio não encontrado.');
         }
         if (!rom.acerto_data || !(Number(rom.valor_bruto) > 0)) {
-          throw new Error('O romaneio ainda não tem acerto com valor: faça o acerto antes de emitir a nota.');
+          throw new Error(
+            'O romaneio ainda não tem acerto com valor: faça o acerto antes de emitir a nota.'
+          );
         }
         if (!String(rom.gta_numero || '').trim()) {
-          throw new Error(`O romaneio ${rom.codigo} não tem GTA: informe o número da GTA no romaneio antes de emitir a nota.`);
+          throw new Error(
+            `O romaneio ${rom.codigo} não tem GTA: informe o número da GTA no romaneio antes de emitir a nota.`
+          );
         }
         const { count: jaTem } = await supabase
           .from('notas_saida')
@@ -409,7 +425,6 @@ export const Invoices: React.FC = () => {
         });
       }
 
-
       // Get client name for analytics
       let clientName = 'N/A';
       if (payload.cliente_id) {
@@ -427,10 +442,13 @@ export const Invoices: React.FC = () => {
       // Item de estoque sem depósito não baixa saldo (o razão passou a recusar): barra antes
       // de gravar a nota.
       const semDeposito = (data.itens || []).filter(
-        (item: any) => item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
+        (item: any) =>
+          item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
       );
       if (semDeposito.length > 0) {
-        throw new Error('Informe o depósito de saída de todos os itens de estoque antes de emitir a nota.');
+        throw new Error(
+          'Informe o depósito de saída de todos os itens de estoque antes de emitir a nota.'
+        );
       }
 
       // Tudo em UMA transação no servidor: nota + itens + baixa de estoque + títulos (+ pedido
@@ -488,7 +506,6 @@ export const Invoices: React.FC = () => {
       payload.numero_nota = rpcRes?.numero_nota || payload.numero_nota;
       const pedidoNaoAtualizado = !!payload.pedido_id && rpcRes?.pedido_atualizado === false;
 
-
       return { isUpdate: false, payload, clientName, pedidoNaoAtualizado };
     },
     onSuccess: (result) => {
@@ -502,7 +519,9 @@ export const Invoices: React.FC = () => {
       const payload = result?.payload;
       const clientName = result?.clientName;
 
-      toast.success(isUpdate ? 'Nota fiscal atualizada com sucesso!' : 'Nota registrada com sucesso!');
+      toast.success(
+        isUpdate ? 'Nota fiscal atualizada com sucesso!' : 'Nota registrada com sucesso!'
+      );
       if (result && 'pedidoNaoAtualizado' in result && result.pedidoNaoAtualizado) {
         toast(
           'A nota foi registrada, mas o pedido de origem continua pendente: seu perfil não pode alterar pedidos. Peça a quem tem permissão para marcá-lo como entregue.',
@@ -707,7 +726,10 @@ export const Invoices: React.FC = () => {
 
   const cancelMutation = useMutation({
     mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
-      const { error } = await supabase.rpc('cancelar_nota_saida', { p_nota_id: id, p_motivo: motivo });
+      const { error } = await supabase.rpc('cancelar_nota_saida', {
+        p_nota_id: id,
+        p_motivo: motivo,
+      });
       if (error) {
         throw error;
       }
@@ -720,7 +742,10 @@ export const Invoices: React.FC = () => {
       setCancelMotivo('');
       toast.success('Nota cancelada: estoque devolvido e títulos pendentes cancelados.');
     },
-    onError: (err: any) => toast.error(`❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível cancelar a nota.'}`),
+    onError: (err: any) =>
+      toast.error(
+        `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível cancelar a nota.'}`
+      ),
   });
 
   const handleAbrirCancelamento = (inv: any) => {
@@ -746,9 +771,13 @@ export const Invoices: React.FC = () => {
         .eq('nota_saida_id', inv.id)
         .order('data_vencimento'),
     ]);
-    const brl = (v: any) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const brl = (v: any) =>
+      Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     const esc = (v: any) =>
-      String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
+      String(v ?? '').replace(
+        /[&<>"]/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string
+      );
     const linhasItens = (itens || [])
       .map(
         (i: any) =>
@@ -766,10 +795,11 @@ export const Invoices: React.FC = () => {
       toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
       return;
     }
-    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Nota ${esc(inv.numero_nota)}</title>
+    w.document
+      .write(`<!doctype html><html><head><meta charset="utf-8"><title>Nota ${esc(inv.numero_nota)}</title>
 <style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin:12px 0}
 td,th{border:1px solid #ccc;padding:6px;font-size:12px;text-align:left}.aviso{margin-top:16px;font-size:11px;color:#a00;font-weight:bold}</style></head><body>
-<h1>Nota de saída ${esc(inv.numero_nota)}${inv.serie ? ' • série ' + esc(inv.serie) : ''}${inv.status === 'canceled' ? ' (CANCELADA)' : ''}</h1>
+<h1>Nota de saída ${esc(inv.numero_nota)}${inv.serie ? ` • série ${esc(inv.serie)}` : ''}${inv.status === 'canceled' ? ' (CANCELADA)' : ''}</h1>
 <p>Cliente: ${esc(inv.parceiros?.nome || '-')}<br>Emissão: ${esc(formatDateBR(inv.data_emissao))} • Natureza: ${esc(inv.natureza_operacao || '-')}<br>
 Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
 <h3>Itens</h3><table><tr><th>Descrição</th><th>Qtd</th><th>Preço</th><th>Total</th></tr>${linhasItens || '<tr><td colspan="4">Sem itens gravados (venda de animais pelo romaneio)</td></tr>'}</table>
@@ -783,7 +813,8 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
     setHistoryItems([]);
-    const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const brl = (v: number) =>
+      Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     try {
       const origem = `Nota Fiscal Saída ${inv.numero_nota} #${String(inv.id).slice(0, 8)}`;
       const [movRes, titRes, titLegado] = await Promise.all([
@@ -869,10 +900,20 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
             title: `Margem sobre o custo de aquisição: ${mg.margem_pct ?? '—'}%`,
             subtitle: `Receita ${brl(mg.receita)} − custo de aquisição ${brl(mg.custo_aquisicao)} (${mg.animais} cab.)${
               semCusto > 0 ? ` • ${semCusto} animal(is) sem custo cadastrado` : ''
-            } • não inclui nutrição, sanidade nem custo diário`,
+            }`,
             value: brl(mg.margem),
             status: Number(mg.margem) >= 0 && semCusto === 0 ? 'success' : 'warning',
           });
+          if (Number(mg.custo_sanidade) > 0 || Number(mg.custo_nutricao) > 0) {
+            itens.push({
+              id: 'margem-gado-completa',
+              date: inv.data_emissao,
+              title: `Margem com sanidade e nutrição: ${mg.margem_completa_pct ?? '—'}%`,
+              subtitle: `Sanidade ${brl(mg.custo_sanidade)} + nutrição ${brl(mg.custo_nutricao)} apropriadas ao lote, rateadas por cabeça`,
+              value: brl(mg.margem_completa),
+              status: Number(mg.margem_completa) >= 0 ? 'success' : 'warning',
+            });
+          }
         }
       }
       setHistoryItems(itens);
@@ -985,7 +1026,10 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
           {Number(item.retencoes || 0) > 0 && (
             <span className="text-[10px] font-black text-rose-600 flex items-center gap-1">
               <ShieldCheck size={10} /> Retenções{' '}
-              {Number(item.retencoes).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              {Number(item.retencoes).toLocaleString('pt-BR', {
+                style: 'currency',
+                currency: 'BRL',
+              })}
             </span>
           )}
         </div>
@@ -1023,8 +1067,9 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
           />
           <h1 className="page-title">Notas Fiscais de Saída</h1>
           <p className="page-subtitle">
-            Registro das notas de venda com baixa de estoque e contas a receber. A transmissão à SEFAZ
-            ainda não está integrada: emita o documento fiscal no seu emissor e registre-o aqui.
+            Registro das notas de venda com baixa de estoque e contas a receber. A transmissão à
+            SEFAZ ainda não está integrada: emita o documento fiscal no seu emissor e registre-o
+            aqui.
           </p>
         </div>
         <div className="page-actions">
@@ -1260,17 +1305,33 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
 
       {cancelTarget && (
         <div
-          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15,23,42,0.5)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
           onClick={() => setCancelTarget(null)}
         >
           <div
-            style={{ background: 'hsl(var(--bg-card, 0 0% 100%))', borderRadius: 12, padding: 24, width: 440, maxWidth: '92vw' }}
+            style={{
+              background: 'hsl(var(--bg-card, 0 0% 100%))',
+              borderRadius: 12,
+              padding: 24,
+              width: 440,
+              maxWidth: '92vw',
+            }}
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Cancelar nota {cancelTarget.numero_nota}</h3>
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>
+              Cancelar nota {cancelTarget.numero_nota}
+            </h3>
             <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
-              O estoque vendido volta, os títulos pendentes são cancelados e o pedido de origem volta a pendente. A nota
-              fica na aba Canceladas, com o motivo registrado.
+              O estoque vendido volta, os títulos pendentes são cancelados e o pedido de origem
+              volta a pendente. A nota fica na aba Canceladas, com o motivo registrado.
             </p>
             <textarea
               autoFocus
@@ -1278,7 +1339,12 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
               placeholder="Motivo do cancelamento (mínimo 5 caracteres)"
               value={cancelMotivo}
               onChange={(e) => setCancelMotivo(e.target.value)}
-              style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid hsl(var(--border))' }}
+              style={{
+                width: '100%',
+                padding: 8,
+                borderRadius: 8,
+                border: '1px solid hsl(var(--border))',
+              }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
               <button className="secondary-btn" onClick={() => setCancelTarget(null)}>
@@ -1287,7 +1353,9 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
               <button
                 className="primary-btn"
                 disabled={cancelMutation.isPending || cancelMotivo.trim().length < 5}
-                onClick={() => cancelMutation.mutate({ id: cancelTarget.id, motivo: cancelMotivo.trim() })}
+                onClick={() =>
+                  cancelMutation.mutate({ id: cancelTarget.id, motivo: cancelMotivo.trim() })
+                }
               >
                 {cancelMutation.isPending ? 'Cancelando...' : 'Cancelar nota'}
               </button>
