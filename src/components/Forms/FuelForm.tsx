@@ -224,6 +224,14 @@ export const FuelForm: React.FC<FuelFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const litrosTotais = items.reduce((acc, i) => acc + (parseFloat(i.quantidade) || 0), 0);
+    const capacidade = Number(selectedMachine?.capacidade_tanque) || 0;
+    if (capacidade > 0 && litrosTotais > capacidade) {
+      toast.error(
+        `O abastecimento (${litrosTotais} L) passa da capacidade do tanque (${capacidade} L). Confira os litros.`
+      );
+      return;
+    }
     setLoading(true);
     try {
       await onSubmit({
