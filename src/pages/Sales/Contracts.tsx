@@ -81,10 +81,14 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { embutirObjeto, extrairObjeto } from '../../utils/contratoObjeto';
+import { usePermissions } from '../../hooks/usePermissions';
 
 const newActionId = () => Date.now();
 
 export const Contracts: React.FC = () => {
+  const { can } = usePermissions();
+  const podeEscrever = can('comercial_pedidos', 'write');
+  const podeExcluir = can('comercial_pedidos', 'delete');
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -271,6 +275,10 @@ export const Contracts: React.FC = () => {
   }, [location.state]);
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     if (!canCreate) {
       toast.error(
         'Selecione uma unidade específica (fazenda) para registrar um contrato. No modo Visão Global não há fazenda contratante.'
@@ -283,6 +291,10 @@ export const Contracts: React.FC = () => {
   };
 
   const handleOpenEdit = (contract: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     setSelectedContract(contract);
     setFormActionId(newActionId());
     setIsModalOpen(true);
@@ -425,6 +437,10 @@ export const Contracts: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir este contrato?',
@@ -597,10 +613,12 @@ export const Contracts: React.FC = () => {
             <BarChart2 size={18} />
             SIMULAÇÃO HEDGE
           </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO CONTRATO
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO CONTRATO
+            </button>
+          )}
         </div>
       </header>
 

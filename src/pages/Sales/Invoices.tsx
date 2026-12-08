@@ -82,8 +82,12 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
+import { usePermissions } from '../../hooks/usePermissions';
 
 export const Invoices: React.FC = () => {
+  const { can } = usePermissions();
+  const podeEscrever = can('comercial', 'write');
+  const podeExcluir = can('comercial', 'delete');
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -305,6 +309,10 @@ export const Invoices: React.FC = () => {
   }, [invoices]);
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     if (!canCreate) {
       toast.error(
         'Selecione uma unidade específica (fazenda) para registrar uma nota. No modo Visão Global não há fazenda emitente.'
@@ -685,6 +693,10 @@ export const Invoices: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir esta nota fiscal?',
@@ -924,10 +936,12 @@ export const Invoices: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            REGISTRAR NOTA
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              REGISTRAR NOTA
+            </button>
+          )}
         </div>
       </header>
 
@@ -1122,13 +1136,15 @@ export const Invoices: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              <button
-                className="action-dot delete"
-                onClick={() => handleDelete(item.id)}
-                title="Excluir"
-              >
-                <Trash2 size={18} />
-              </button>
+              {podeExcluir && (
+                <button
+                  className="action-dot delete"
+                  onClick={() => handleDelete(item.id)}
+                  title="Excluir"
+                >
+                  <Trash2 size={18} />
+                </button>
+              )}
             </div>
           )}
         />

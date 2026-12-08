@@ -76,6 +76,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
 import { formatDateBR } from '../../utils/date';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
 
@@ -86,6 +87,9 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 export const ClientManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
   const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('comercial_clientes', 'write');
+  const podeExcluir = can('comercial_clientes', 'delete');
   const { activeFarm, isGlobalMode, activeTenantId } = useTenant();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -363,6 +367,10 @@ export const ClientManagement: React.FC = () => {
   }, [clients, totalSales]);
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     setSelectedClient(null);
     setFormActionId(Date.now());
     setIsModalOpen(true);
@@ -615,6 +623,10 @@ export const ClientManagement: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir este parceiro?',
@@ -852,10 +864,12 @@ export const ClientManagement: React.FC = () => {
             <Star size={18} fill={selectedSegment !== 'TODOS' ? 'currentColor' : 'none'} />
             {selectedSegment === 'TODOS' ? 'SITUAÇÃO COMERCIAL' : selectedSegment.toUpperCase()}
           </button>
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO CLIENTE
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO CLIENTE
+            </button>
+          )}
         </div>
       </header>
 

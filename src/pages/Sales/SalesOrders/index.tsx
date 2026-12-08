@@ -7,6 +7,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus } from 'lucide-react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../../components/Feedback/Skeleton';
@@ -38,6 +39,9 @@ const ROTULO_STATUS: Record<string, string> = {
 export const SalesOrders: React.FC = () => {
   const { canCreate, activeTenantId } = useFarmFilter();
   const { confirm } = useConfirm();
+  const { can } = usePermissions();
+  const podeEscrever = can('comercial_pedidos', 'write');
+  const podeExcluir = can('comercial_pedidos', 'delete');
 
   // Modal states
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -91,6 +95,10 @@ export const SalesOrders: React.FC = () => {
 
   // Handlers
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     if (!canCreate) {
       toast.error(
         'Selecione uma unidade específica (fazenda) para registrar um pedido. No modo Visão Global não há fazenda emitente.'
@@ -103,6 +111,10 @@ export const SalesOrders: React.FC = () => {
   };
 
   const handleOpenEdit = (order: SalesOrder) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     setSelectedOrder(order);
     setFormActionId(Date.now());
     setIsModalOpen(true);
@@ -125,6 +137,10 @@ export const SalesOrders: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Atenção',
       description: 'Deseja excluir este pedido?',
@@ -139,6 +155,10 @@ export const SalesOrders: React.FC = () => {
   };
 
   const handleUpdateOrderStatus = async (id: string, newStatus: SalesOrderStatus) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
     setUpdatingStatus(id);
     updateStatusMutation.mutate(
       { id, newStatus },
@@ -240,10 +260,12 @@ export const SalesOrders: React.FC = () => {
         </div>
 
         <div className="page-actions">
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVO PEDIDO
-          </button>
+          {podeEscrever && (
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVO PEDIDO
+            </button>
+          )}
         </div>
       </header>
 
