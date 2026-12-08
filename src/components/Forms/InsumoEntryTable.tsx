@@ -46,7 +46,7 @@ export interface InsumoItem {
   xml_ncm?: string;
   match_status: MatchStatus;
   match_score?: number;
-  match_source?: 'de_para' | 'fuzzy';
+  match_source?: 'de_para' | 'fuzzy' | 'ncm';
   tipo?: 'produto' | 'servico';
   is_storable?: boolean;
   // Rastreabilidade (nota de entrada): lote e validade do que está chegando.
@@ -179,32 +179,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
 
         let matched = false;
 
-        // 0. Busca por NCM (100% de exatidão fiscal)
-        if (xmlItem.xml_ncm) {
-          // Encontra produto no catálogo interno que tenha o mesmo NCM
-          // OBS: Tira pontuação do NCM para comparar limpo
-          const cleanXmlNcm = xmlItem.xml_ncm.replace(/\D/g, '');
-          const internalProduct = availableProducts.find(
-            (p) => p.ncm && p.ncm.replace(/\D/g, '') === cleanXmlNcm
-          );
-
-          if (internalProduct) {
-            updatedItems[itemIndex] = {
-              ...updatedItems[itemIndex],
-              produto_id: internalProduct.id,
-              nome: internalProduct.nome,
-              unidade: internalProduct.unidade_medida || updatedItems[itemIndex].unidade,
-              tipo: internalProduct.tipo,
-              is_storable: internalProduct.is_storable,
-              match_status: 'confirmed',
-              match_score: 100,
-              match_source: 'ncm' as any, // Cast temporário
-            };
-            matched = true;
-          }
-        }
-
-        // 1. Busca De-Para no banco (código do produto do fornecedor)
+        // 1. De-Para salvo no banco (código do produto do fornecedor): único vínculo confirmado automático
         if (!matched && xmlItem.xml_product_code && supplierId) {
           const { data: deParaData } = await supabase
             .from('produto_fornecedor_de_para')
@@ -235,7 +210,42 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           }
         }
 
-        // 2. Fuzzy match se não encontrou De-Para
+        // 2. NCM como filtro, nunca como confirmação. O NCM identifica a classe fiscal do produto
+        // (ex.: todas as vacinas têm o mesmo), não o produto: confirmar o primeiro com o mesmo NCM
+        // dava entrada de estoque e custo no item errado. Compara o nome só entre os candidatos
+        // de mesmo NCM; se houver um único candidato com nome dissimilar, fica como sugestão fraca.
+        if (!matched && xmlItem.xml_ncm && xmlItem.xml_product_name) {
+          const cleanXmlNcm = xmlItem.xml_ncm.replace(/\D/g, '');
+          const candidatos = cleanXmlNcm
+            ? availableProducts.filter((p) => p.ncm && p.ncm.replace(/\D/g, '') === cleanXmlNcm)
+            : [];
+          if (candidatos.length > 0) {
+            const melhores = findBestMatches(xmlItem.xml_product_name, candidatos, 30);
+            const melhor = melhores[0];
+            let status = getMatchStatus(melhor?.score, false);
+            if (status === 'unmatched' && candidatos.length === 1) {
+              status = 'weak';
+            }
+            const escolhido = melhor ? melhor.product : candidatos.length === 1 ? candidatos[0] : null;
+            if (escolhido && status !== 'unmatched') {
+              const interno = candidatos.find((c) => c.id === escolhido.id) || candidatos[0];
+              updatedItems[itemIndex] = {
+                ...updatedItems[itemIndex],
+                produto_id: interno.id,
+                nome: interno.nome,
+                unidade: interno.unidade_medida || updatedItems[itemIndex].unidade,
+                tipo: interno.tipo,
+                is_storable: interno.is_storable,
+                match_status: status,
+                match_score: melhor ? melhor.score : 45,
+                match_source: 'ncm',
+              };
+              matched = true;
+            }
+          }
+        }
+
+        // 3. Fuzzy match se não encontrou De-Para nem candidato por NCM
         if (!matched && xmlItem.xml_product_name) {
           const results = findBestMatches(xmlItem.xml_product_name, availableProducts, 30);
           if (results.length > 0) {
@@ -699,7 +709,9 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                             >
                               {item.match_source === 'de_para'
                                 ? '🗄 De-Para'
-                                : `🔍 Fuzzy ${item.match_score}%`}
+                                : item.match_source === 'ncm'
+                                  ? `🏷 Mesmo NCM · nome ${item.match_score}%`
+                                  : `🔍 Fuzzy ${item.match_score}%`}
                               {item.match_status === 'suggested' &&
                                 ' · Clique "Confirmar" para salvar'}
                               {item.match_status === 'weak' && ' · Sugestão fraca — verifique'}
