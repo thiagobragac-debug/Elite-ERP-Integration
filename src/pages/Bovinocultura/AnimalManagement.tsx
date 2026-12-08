@@ -5,7 +5,29 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
-import { metaAbateKg } from '../../utils/zootecnia';
+import { metaAbateKg, projectDaysToTarget } from '../../utils/zootecnia';
+
+/**
+ * Projeção de abate da lista: mesma meta do selo "PRONTO" e do dossiê (metaAbateKg), com o GMD
+ * de 90 dias do animal. A view antiga usava fazendas.peso_meta_abate (500 kg fixo) e divergia.
+ */
+const projecaoAbate = (
+  item: any,
+  pesoBoiGordo: number | null | undefined
+): { dias: number; data: string } | null => {
+  const peso = Number(item.computedWeight ?? item.computed_weight ?? 0);
+  if (!(peso > 0)) return null;
+  const dias = projectDaysToTarget(
+    peso,
+    metaAbateKg(item.raca, item.sexo, pesoBoiGordo),
+    Number(item.computed_gmd)
+  );
+  if (dias == null) return null;
+  const d = new Date();
+  d.setDate(d.getDate() + dias);
+  const p = (n: number) => String(n).padStart(2, '0');
+  return { dias, data: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` };
+};
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { showValidationAlert } from '../../utils/validationAlert';
 import {
@@ -909,12 +931,13 @@ export const AnimalManagement: React.FC = () => {
       {
         header: 'Projeção Abate',
         accessor: (item: any) => {
-          if (!item.data_estimada_abate) {
+          const projecao = projecaoAbate(item, pesoBoiGordo);
+          if (!projecao) {
             return (
               <span style={{ color: '#94a3b8', fontStyle: 'italic', fontSize: '12px' }}>N/D</span>
             );
           }
-          const isReady = item.computed_dias_abate <= 0;
+          const isReady = projecao.dias <= 0;
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <span
@@ -930,7 +953,7 @@ export const AnimalManagement: React.FC = () => {
               >
                 {isReady
                   ? 'Pronto'
-                  : formatDateBR(item.data_estimada_abate)}
+                  : formatDateBR(projecao.data)}
               </span>
             </div>
           );
@@ -951,7 +974,7 @@ export const AnimalManagement: React.FC = () => {
         align: 'center' as const,
       },
     ],
-    []
+    [pesoBoiGordo]
   );
   const isAdvancedFilterActive = useMemo(() => {
     return (
@@ -1427,8 +1450,9 @@ export const AnimalManagement: React.FC = () => {
                         : `${weightGain.toFixed(1)} kg`;
                     const isPositiveGain = weightGain >= 0;
 
-                    const estimatedSlaughter = a.data_estimada_abate;
-                    const daysToSlaughter = a.computed_dias_abate || 0;
+                    const projecaoCard = projecaoAbate(a, pesoBoiGordo);
+                    const estimatedSlaughter = projecaoCard?.data;
+                    const daysToSlaughter = projecaoCard?.dias || 0;
 
                     let progressGradient = 'linear-gradient(90deg, #f59e0b, #ef4444)'; // Bezerro/Leve (<350kg)
                     if (currentWeight >= 350 && currentWeight <= 450) {
