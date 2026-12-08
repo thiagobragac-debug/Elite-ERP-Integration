@@ -2434,7 +2434,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                       </div>
                       <div className="tauze-field-group">
                         <label className="tauze-label">
-                          <MapPin size={13} /> Destino / Propriedade
+                          <MapPin size={13} /> Destino / Propriedade{' '}
+                          <span style={{ color: '#ef4444' }}>*</span>
                         </label>
                         <input
                           className="tauze-input"
