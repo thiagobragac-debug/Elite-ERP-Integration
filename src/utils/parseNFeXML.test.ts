@@ -29,7 +29,9 @@ describe('parseNFeXML - grupo IBSCBS por item', () => {
   });
 
   it('item sem o grupo novo não ganha ibsCbs', () => {
-    const r = parseNFeXML(xml(`<imposto><ICMS><ICMS00><vICMS>120.00</vICMS></ICMS00></ICMS></imposto>`));
+    const r = parseNFeXML(
+      xml(`<imposto><ICMS><ICMS00><vICMS>120.00</vICMS></ICMS00></ICMS></imposto>`)
+    );
     expect(r.itens[0].impostos?.ibsCbs).toBeUndefined();
     expect(r.itens[0].impostos?.vICMS).toBe(120);
   });

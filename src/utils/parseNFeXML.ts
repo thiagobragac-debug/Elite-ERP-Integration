@@ -442,7 +442,9 @@ function parseNfeDoc(doc: Document): NFeParsed {
           pCBS: cbs ? num(cbs, 'pCBS') : undefined,
           vCBS: cbs ? num(cbs, 'vCBS') : undefined,
         };
-        ibsCbs = Object.fromEntries(Object.entries(ibsCbs).filter(([, v]) => v !== undefined)) as NFeIbsCbsItem;
+        ibsCbs = Object.fromEntries(
+          Object.entries(ibsCbs).filter(([, v]) => v !== undefined)
+        ) as NFeIbsCbsItem;
         if (Object.keys(ibsCbs).length === 0) {
           ibsCbs = undefined;
         }

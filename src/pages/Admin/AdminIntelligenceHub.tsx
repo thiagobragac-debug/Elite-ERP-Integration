@@ -63,6 +63,8 @@ export const AdminIntelligenceHub: React.FC = () => {
   ];
 
   if (auditLogs && auditLogs.length > 0) {
+    // Janela relativa ao momento da renderização: o gráfico é recalculado a cada render de propósito.
+    // eslint-disable-next-line react-hooks/purity
     const limite24h = Date.now() - 24 * 60 * 60 * 1000;
     auditLogs.forEach((log: any) => {
       // O título diz "últimas 24 horas": eventos mais antigos não entram no gráfico.
@@ -137,21 +139,21 @@ export const AdminIntelligenceHub: React.FC = () => {
           .filter((l: any) => ['DELETE', 'SECURITY_ALERT', 'BAIXA'].includes(l.action))
           .slice(0, 4)
           .map((l: any) => {
-          const isDelete = l.action === 'DELETE';
-          const isSecurity = l.action === 'SECURITY_ALERT';
-          const level = isSecurity ? 'high' : isDelete ? 'medium' : 'low';
-          const time = new Date(l.created_at).toLocaleTimeString('pt-BR', {
-            hour: '2-digit',
-            minute: '2-digit',
-          });
+            const isDelete = l.action === 'DELETE';
+            const isSecurity = l.action === 'SECURITY_ALERT';
+            const level = isSecurity ? 'high' : isDelete ? 'medium' : 'low';
+            const time = new Date(l.created_at).toLocaleTimeString('pt-BR', {
+              hour: '2-digit',
+              minute: '2-digit',
+            });
 
-          return {
-            event: l.description || `${l.action} em ${l.entity}`,
-            user: l.user_email || 'Sistema',
-            time,
-            level,
-          };
-        })
+            return {
+              event: l.description || `${l.action} em ${l.entity}`,
+              user: l.user_email || 'Sistema',
+              time,
+              level,
+            };
+          })
       : [];
 
   return (

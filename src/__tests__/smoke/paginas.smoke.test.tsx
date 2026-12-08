@@ -91,52 +91,56 @@ describe('smoke: todas as telas montam', () => {
     expect(nomes.length).toBeGreaterThan(50);
   });
 
-  it.each(nomes)('%s', async (caminho) => {
-    if (IGNORADAS[caminho]) {
-      return;
-    }
-    const mod: any = await modulos[caminho]();
-    const Componente = mod.default;
-    if (typeof Componente !== 'function' && typeof Componente !== 'object') {
-      return; // arquivo sem componente padrão (utilitário/tipos)
-    }
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-    const erros: unknown[] = [];
-    const spy = vi.spyOn(console, 'error').mockImplementation((...a) => {
-      erros.push(a[0]);
-    });
-    let lancou: unknown = null;
-    try {
-      render(
-        <QueryClientProvider client={qc}>
-          <MemoryRouter>
-            <ThemeProvider>
-              <AuthProvider>
-                <TenantProvider>
-                  <ConfirmProvider>
-                    <React.Suspense fallback={null}>
-                      <Componente />
-                    </React.Suspense>
-                  </ConfirmProvider>
-                </TenantProvider>
-              </AuthProvider>
-            </ThemeProvider>
-          </MemoryRouter>
-        </QueryClientProvider>
-      );
-      await waitFor(() => expect(true).toBe(true));
-      await new Promise<void>((r) => {
-        setTimeout(r, 30);
+  it.each(nomes)(
+    '%s',
+    async (caminho) => {
+      if (IGNORADAS[caminho]) {
+        return;
+      }
+      const mod: any = await modulos[caminho]();
+      const Componente = mod.default;
+      if (typeof Componente !== 'function' && typeof Componente !== 'object') {
+        return; // arquivo sem componente padrão (utilitário/tipos)
+      }
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+      const erros: unknown[] = [];
+      const spy = vi.spyOn(console, 'error').mockImplementation((...a) => {
+        erros.push(a[0]);
       });
-    } catch (e) {
-      lancou = e;
-    } finally {
-      spy.mockRestore();
-      cleanup();
-    }
-    expect(lancou, String(lancou)).toBeNull();
-    // erro de renderização capturado pelo React (ErrorBoundary) vira console.error com um Error
-    const render_erro = erros.find((e) => e instanceof Error);
-    expect(render_erro, String(render_erro)).toBeUndefined();
-  });
+      let lancou: unknown = null;
+      try {
+        render(
+          <QueryClientProvider client={qc}>
+            <MemoryRouter>
+              <ThemeProvider>
+                <AuthProvider>
+                  <TenantProvider>
+                    <ConfirmProvider>
+                      <React.Suspense fallback={null}>
+                        <Componente />
+                      </React.Suspense>
+                    </ConfirmProvider>
+                  </TenantProvider>
+                </AuthProvider>
+              </ThemeProvider>
+            </MemoryRouter>
+          </QueryClientProvider>
+        );
+        await waitFor(() => expect(true).toBe(true));
+        await new Promise<void>((r) => {
+          setTimeout(r, 30);
+        });
+      } catch (e) {
+        lancou = e;
+      } finally {
+        spy.mockRestore();
+        cleanup();
+      }
+      expect(lancou, String(lancou)).toBeNull();
+      // erro de renderização capturado pelo React (ErrorBoundary) vira console.error com um Error
+      const render_erro = erros.find((e) => e instanceof Error);
+      expect(render_erro, String(render_erro)).toBeUndefined();
+    },
+    30000
+  ); // import dinâmico + montagem podem demorar com a suíte inteira rodando em paralelo
 });

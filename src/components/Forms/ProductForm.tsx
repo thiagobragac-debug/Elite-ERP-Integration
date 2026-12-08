@@ -650,7 +650,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               <select
                 className="tauze-input"
                 value={formData.reforma_enquadramento}
-                onChange={(e) => setFormData({ ...formData, reforma_enquadramento: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, reforma_enquadramento: e.target.value })
+                }
               >
                 <option value="">Não definido (confirmar com o contador)</option>
                 <option value="padrao">Alíquota padrão</option>
