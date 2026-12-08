@@ -401,7 +401,12 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       produto_id: product.id,
       nome: product.nome,
       unidade: product.unidade_medida || 'UN',
-      preco_unitario: product.preco_custo || 0,
+      // Item vindo do XML: o preço da nota é o que vale; o custo cadastrado do produto (0 em
+      // produto novo) só entra quando o item não tem preço.
+      preco_unitario:
+        item?.xml_product_name && Number(item.preco_unitario) > 0
+          ? item.preco_unitario
+          : product.preco_custo || 0,
       tipo: product.tipo,
       is_storable: product.is_storable,
       // Se era XML, marca como suggested aguardando confirmação
