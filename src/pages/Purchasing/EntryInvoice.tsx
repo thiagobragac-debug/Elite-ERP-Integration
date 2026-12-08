@@ -70,6 +70,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useDebounce } from '../../hooks/useDebounce';
 import { EntryInvoiceForm } from '../../components/Forms/EntryInvoiceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
+import { ReformaCreditoModal } from '../../components/Modals/ReformaCreditoModal';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { PurchasingFilterModal } from './components/PurchasingFilterModal';
@@ -111,6 +112,7 @@ export const EntryInvoice: React.FC = () => {
     'EntryInvoice_selectedInvoice',
     null
   );
+  const [isReformaOpen, setIsReformaOpen] = useState(false);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'EntryInvoice_isHistoryModalOpen',
     false
@@ -848,6 +850,14 @@ export const EntryInvoice: React.FC = () => {
           >
             <Filter size={20} />
           </button>
+          <button
+            className="icon-btn-secondary"
+            title="Parâmetros da reforma tributária e crédito nas compras"
+            onClick={() => setIsReformaOpen(true)}
+            style={{ fontSize: 11, fontWeight: 700, padding: '0 12px' }}
+          >
+            Reforma
+          </button>
           <div className="export-dropdown-container">
             <button
               className="icon-btn-secondary"
@@ -973,6 +983,7 @@ export const EntryInvoice: React.FC = () => {
         initialData={selectedInvoice}
       />
 
+      <ReformaCreditoModal isOpen={isReformaOpen} onClose={() => setIsReformaOpen(false)} />
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
