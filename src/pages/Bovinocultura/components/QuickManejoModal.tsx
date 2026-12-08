@@ -85,6 +85,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
     via_aplicacao: 'IM',
     local_aplicacao: '',
     carencia_dias: '0',
+    lote_produto: '',
+    validade_produto: '',
     observacao: '',
     status: 'REALIZADO',
   }));
@@ -122,6 +124,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         via_aplicacao: 'IM',
         local_aplicacao: '',
         carencia_dias: '0',
+        lote_produto: '',
+        validade_produto: '',
         observacao: '',
         status: 'REALIZADO',
       });
@@ -254,6 +258,14 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       setErrorMsg('Por favor, selecione o produto do estoque.');
       return;
     }
+    if (
+      healthData.status !== 'PENDENTE' &&
+      healthData.validade_produto &&
+      healthData.validade_produto < healthData.data_manejo
+    ) {
+      setErrorMsg('Frasco vencido: a validade é anterior à data do manejo.');
+      return;
+    }
     // Sem dose o estoque baixava 1 unidade POR ANIMAL (300 cabeças = 300 frascos).
     if (healthData.status !== 'PENDENTE' && !/\d/.test(healthData.dose || '')) {
       setErrorMsg('Informe a dose por animal (ex.: 5 ml, 1 ml/50 kg).');
@@ -283,6 +295,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
           via_aplicacao: healthData.via_aplicacao || null,
           local_aplicacao: healthData.local_aplicacao || null,
           carencia_abate_dias: parseInt(healthData.carencia_dias) || 0,
+          lote_produto: healthData.lote_produto.trim() || undefined,
+          validade_produto: healthData.validade_produto || undefined,
           observacao:
             healthData.observacao ||
             (animals.length > 1 ? 'Manejo Rápido em Lote' : 'Registrado via Manejo Rápido'),
@@ -641,6 +655,34 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
                 ).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} na unidade da dose).`}
               </div>
             )}
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Hash size={14} /> Lote do frasco
+            </label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Ex: L2406-A"
+              maxLength={60}
+              value={healthData.lote_produto}
+              onChange={(e) => setHealthData({ ...healthData, lote_produto: e.target.value })}
+              disabled={isSubmitting}
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Hash size={14} /> Validade do frasco
+            </label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={healthData.validade_produto}
+              onChange={(e) => setHealthData({ ...healthData, validade_produto: e.target.value })}
+              disabled={isSubmitting}
+            />
           </div>
 
           <div className="tauze-field-group">

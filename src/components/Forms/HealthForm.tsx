@@ -78,6 +78,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       temperatura_aplicacao: '',
       data_revisao: '',
       receituario: '',
+      lote_produto: '',
+      validade_produto: '',
       observacao: '',
       status: 'REALIZADO',
     },
@@ -216,6 +218,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         temperatura_aplicacao: initialData.temperatura_aplicacao || '',
         data_revisao: initialData.data_revisao || '',
         receituario: initialData.receituario || '',
+        lote_produto: initialData.lote_produto || '',
+        validade_produto: initialData.validade_produto || '',
         observacao: initialData.observacao || '',
         status: initialData.status || 'REALIZADO',
       });
@@ -258,6 +262,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         temperatura_aplicacao: '',
         data_revisao: '',
         receituario: '',
+        lote_produto: '',
+        validade_produto: '',
         observacao: '',
         status: 'REALIZADO',
       });
@@ -462,6 +468,16 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     const manejoDate = new Date(formData.data_manejo + 'T00:00:00');
     if (formData.status === 'REALIZADO' && manejoDate > todayDate) {
       toast.error('⚠️ Data futura não permitida para status REALIZADO.');
+      setActiveEtapa('contexto');
+      return;
+    }
+
+    if (
+      formData.status === 'REALIZADO' &&
+      formData.validade_produto &&
+      formData.validade_produto < formData.data_manejo
+    ) {
+      toast.error('⚠️ Frasco vencido: a validade é anterior à data do manejo.');
       setActiveEtapa('contexto');
       return;
     }
@@ -1656,6 +1672,32 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     placeholder="Ex: REC-12345"
                     value={formData.receituario}
                     onChange={(e) => setFormData({ ...formData, receituario: e.target.value })}
+                  />
+                </div>
+
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <FileText size={14} /> Lote do frasco
+                  </label>
+                  <input
+                    className="tauze-input"
+                    type="text"
+                    placeholder="Ex: L2406-A"
+                    maxLength={60}
+                    value={formData.lote_produto}
+                    onChange={(e) => setFormData({ ...formData, lote_produto: e.target.value })}
+                  />
+                </div>
+
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <Calendar size={14} /> Validade do frasco
+                  </label>
+                  <input
+                    className="tauze-input"
+                    type="date"
+                    value={formData.validade_produto}
+                    onChange={(e) => setFormData({ ...formData, validade_produto: e.target.value })}
                   />
                 </div>
 

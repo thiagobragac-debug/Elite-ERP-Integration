@@ -312,6 +312,23 @@ export const HealthManagement: React.FC = () => {
       });
     }
 
+    // 5b. Rastreabilidade do frasco (lote e validade da embalagem)
+    if (event.lote_produto || event.validade_produto) {
+      items.push({
+        id: '5b',
+        date: event.data_manejo,
+        title: '🧪 Frasco aplicado',
+        subtitle: [
+          event.lote_produto ? `Lote ${event.lote_produto}` : null,
+          event.validade_produto ? `validade ${fmtDateBR(event.validade_produto)}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        value: 'Rastreio',
+        status: 'info',
+      });
+    }
+
     // 6. Observação
     if (event.observacao && !protocolRef) {
       items.push({
@@ -691,6 +708,8 @@ export const HealthManagement: React.FC = () => {
           aplicador: data.aplicador || null,
           data_revisao: data.data_revisao || null,
           receituario: data.receituario || null,
+          lote_produto: data.lote_produto?.trim() || undefined,
+          validade_produto: data.validade_produto || undefined,
           veterinario: data.veterinario || null,
           custo: custoTotal,
           // Cirurgia: o insumo vira a linha do manejo; a descrição do procedimento
@@ -721,6 +740,8 @@ export const HealthManagement: React.FC = () => {
         aplicador: data.aplicador || null,
         data_revisao: data.data_revisao || null,
         receituario: data.receituario || null,
+        lote_produto: data.lote_produto?.trim() || undefined,
+        validade_produto: data.validade_produto || undefined,
         veterinario: data.veterinario || null,
         custo: parseFloat(String(data.custo || 0)) || 0,
         observacao: data.observacao,
