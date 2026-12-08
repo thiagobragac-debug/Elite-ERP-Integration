@@ -895,7 +895,12 @@ export const AnimalManagement: React.FC = () => {
                 {gain >= 0 ? '+' : ''}
                 {gain.toFixed(1)} kg
               </span>
-              <span style={{ fontSize: '9px', color: '#64748b' }}>GMD: {gmd.toFixed(2)}kg/d</span>
+              <span
+                style={{ fontSize: '9px', color: '#64748b' }}
+                title="GMD do animal nos últimos 90 dias. O painel e os lotes usam 30 dias; o dossiê, desde a entrada."
+              >
+                GMD 90d: {gmd.toFixed(2)}kg/d
+              </span>
             </div>
           );
         },
