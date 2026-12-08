@@ -40,7 +40,17 @@ const mesBR = (iso: string) => {
  * custo da máquina mudar depois. O apontamento distribui custo; não altera o horímetro.
  */
 export const UsageLog: React.FC = () => {
-  const { apontamentos, rateio, opcoes, loading, saveEntry, isSaving, deleteEntry } = useUsageLog();
+  const {
+    apontamentos,
+    rateio,
+    opcoes,
+    loading,
+    saveEntry,
+    isSaving,
+    deleteEntry,
+    pendentes,
+    enviarPendentes,
+  } = useUsageLog();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   const podeEscrever = can('frota', 'write');
@@ -177,6 +187,32 @@ export const UsageLog: React.FC = () => {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {pendentes > 0 && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
+            margin: '0 0 12px',
+            padding: '10px 14px',
+            borderRadius: 12,
+            fontSize: 13,
+            background: 'rgba(245, 158, 11, 0.12)',
+            border: '1px solid rgba(245, 158, 11, 0.4)',
+          }}
+        >
+          <span>
+            <strong>{pendentes}</strong> apontamento(s) guardado(s) neste aparelho, aguardando
+            conexão para enviar.
+          </span>
+          <button type="button" className="glass-btn secondary" onClick={() => enviarPendentes()}>
+            Enviar agora
+          </button>
         </div>
       )}
 

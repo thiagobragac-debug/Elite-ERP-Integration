@@ -10,6 +10,7 @@ import {
   statusInconsistente,
 } from '../../../utils/pastagem';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
+import { usePastoMaquinario } from '../hooks/usePastoMaquinario';
 
 const brl = (n: number) =>
   n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
@@ -24,6 +25,7 @@ const linha: React.CSSProperties = { fontSize: 11, lineHeight: 1.5, opacity: 0.8
  */
 export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
   const { mesSecaInicio, mesSecaFim, capacidadeSecaPct } = useParametrosPecuaria();
+  const maquinarioPorPasto = usePastoMaquinario();
   const seca = { mesSecaInicio, mesSecaFim, capacidadeSecaPct };
   const estacao = estacaoDoAno(new Date(), seca);
   const calendario = calendarioRotacao(pasto);
@@ -95,6 +97,25 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
         <>
           Manutenção {brl(custo.manutencaoHaAno)}/ha/ano
           {custo.manutencaoUaAno !== null ? ` · ${brl(custo.manutencaoUaAno)}/UA/ano` : ''}
+        </>
+      ),
+    });
+  }
+
+  const maq = maquinarioPorPasto[pasto.id];
+  if (maq && (maq.custo > 0 || maq.horas > 0 || maq.km > 0)) {
+    const uso = [
+      maq.horas > 0 ? `${maq.horas.toFixed(1).replace('.', ',')} h` : '',
+      maq.km > 0 ? `${maq.km.toFixed(0)} km` : '',
+    ]
+      .filter(Boolean)
+      .join(' + ');
+    linhas.push({
+      chave: 'maquinario',
+      node: (
+        <>
+          Maquinário (12 meses): {brl(maq.custo)} · {uso}
+          {maq.semCusto > 0 ? ` · ${maq.semCusto} apontamento(s) sem custo` : ''}
         </>
       ),
     });

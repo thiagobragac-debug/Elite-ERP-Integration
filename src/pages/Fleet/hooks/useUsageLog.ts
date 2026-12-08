@@ -1,7 +1,15 @@
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import {
+  ehFalhaDeRede,
+  enfileirar,
+  lerFila,
+  novoId,
+  removerDaFila,
+} from '../utils/filaApontamentos';
 
 export interface Apontamento {
   id: string;
@@ -130,6 +138,55 @@ export const useUsageLog = () => {
     queryClient.invalidateQueries({ queryKey: ['frota_rateio'] });
   };
 
+  const [pendentes, setPendentes] = useState(() =>
+    activeTenantId ? lerFila(activeTenantId).length : 0
+  );
+  const atualizarPendentes = useCallback(() => {
+    setPendentes(activeTenantId ? lerFila(activeTenantId).length : 0);
+  }, [activeTenantId]);
+
+  // Reenvia a fila ao abrir a tela e quando o navegador volta a ficar online.
+  const enviarFila = useCallback(async () => {
+    if (!activeTenantId) {
+      return;
+    }
+    await Promise.resolve();
+    let enviados = 0;
+    for (const item of lerFila(activeTenantId)) {
+      // eslint-disable-next-line no-await-in-loop
+      const { error } = await supabase.from('frota_apontamentos').insert([item.registro]);
+      if (!error || (error as any).code === '23505') {
+        removerDaFila(activeTenantId, item.id);
+        enviados += 1;
+      } else if (ehFalhaDeRede(error)) {
+        break;
+      } else {
+        // regra de negócio recusou (ex.: máquina baixada): repetir não adianta
+        toast.error(`Apontamento guardado não pôde ser enviado: ${mensagemErro(error)}`);
+        removerDaFila(activeTenantId, item.id);
+      }
+    }
+    atualizarPendentes();
+    if (enviados > 0) {
+      queryClient.invalidateQueries({ queryKey: ['frota_apontamentos'] });
+      queryClient.invalidateQueries({ queryKey: ['frota_rateio'] });
+      toast.success(`${enviados} apontamento(s) guardado(s) no aparelho foram enviados.`);
+    }
+  }, [activeTenantId, atualizarPendentes, queryClient]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      if (navigator.onLine) {
+        enviarFila();
+      }
+    }, 0);
+    window.addEventListener('online', enviarFila);
+    return () => {
+      window.clearTimeout(t);
+      window.removeEventListener('online', enviarFila);
+    };
+  }, [enviarFila]);
+
   const saveMutation = useMutation({
     mutationFn: async (d: DadosApontamento) => {
       const campos = {
@@ -141,28 +198,51 @@ export const useUsageLog = () => {
         operador: d.operador?.trim() || null,
         observacao: d.observacao?.trim() || null,
       };
-      const { error } = d.id
-        ? await supabase
-            .from('frota_apontamentos')
-            .update(campos)
-            .eq('id', d.id)
-            .eq('tenant_id', activeTenantId)
-        : await supabase.from('frota_apontamentos').insert([
-            {
-              ...campos,
-              maquina_id: d.maquina_id,
-              tenant_id: activeTenantId,
-              ...(d.custo_unitario !== undefined && d.custo_unitario !== null
-                ? { custo_unitario: d.custo_unitario }
-                : {}),
-            },
-          ]);
-      if (error) {
-        throw error;
+      if (d.id) {
+        const { error } = await supabase
+          .from('frota_apontamentos')
+          .update(campos)
+          .eq('id', d.id)
+          .eq('tenant_id', activeTenantId);
+        if (error) {
+          throw error;
+        }
+        return 'enviado' as const;
+      }
+      const registro = {
+        ...campos,
+        id: novoId(),
+        maquina_id: d.maquina_id,
+        tenant_id: activeTenantId,
+        ...(d.custo_unitario !== undefined && d.custo_unitario !== null
+          ? { custo_unitario: d.custo_unitario }
+          : {}),
+      };
+      try {
+        const { error } = await supabase.from('frota_apontamentos').insert([registro]);
+        if (error) {
+          throw error;
+        }
+        return 'enviado' as const;
+      } catch (err: any) {
+        // Sem sinal: guarda no aparelho e envia quando a conexão voltar.
+        if (ehFalhaDeRede(err)) {
+          enfileirar(activeTenantId, registro);
+          atualizarPendentes();
+          return 'guardado' as const;
+        }
+        throw err;
       }
     },
-    onSuccess: (_r, d) => {
+    onSuccess: (r, d) => {
       invalidar();
+      if (r === 'guardado') {
+        toast(
+          'Sem conexão: apontamento guardado no aparelho. Será enviado quando o sinal voltar.',
+          { icon: '📶', duration: 6000 }
+        );
+        return;
+      }
       toast.success(d.id ? 'Apontamento atualizado.' : 'Uso da máquina apontado.');
     },
     onError: (err: any) =>
@@ -193,6 +273,8 @@ export const useUsageLog = () => {
     rateio,
     opcoes: opcoes || { maquinas: [], pastos: [], lotes: [] },
     loading,
+    pendentes,
+    enviarPendentes: enviarFila,
     saveEntry: saveMutation.mutate,
     isSaving: saveMutation.isPending,
     deleteEntry: deleteMutation.mutate,

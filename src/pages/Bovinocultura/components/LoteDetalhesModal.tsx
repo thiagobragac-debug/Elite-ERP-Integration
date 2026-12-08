@@ -77,9 +77,32 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
     },
   });
 
+  // Maquinário apontado para o lote (Frota > Apontamento de uso). Esse custo já entra no
+  // custo do lote; aqui o usuário vê de onde ele vem. Falha silenciosa: só some a seção.
+  const { data: maquinario = [] } = useQuery({
+    queryKey: ['lote-maquinario', tenantId, loteId],
+    enabled: isOpen && !!loteId && !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('frota_apontamentos')
+        .select('id, data, uso, atividade, custo_total, maquinas:maquina_id(nome, tipo_medidor)')
+        .eq('tenant_id', tenantId as string)
+        .eq('lote_id', loteId as string)
+        .order('data', { ascending: false })
+        .limit(50);
+      if (error) {
+        return [] as any[];
+      }
+      return (data || []) as any[];
+    },
+  });
+
   if (!lote) {
     return null;
   }
+
+  const custoMaquinario = maquinario.reduce((s, a) => s + (Number(a.custo_total) || 0), 0);
+  const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   const status = String(lote.status || 'ATIVO').toUpperCase();
   const qtd = Number(lote.quantidade_animais) || 0;
@@ -168,6 +191,41 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
               </span>
             ))}
           </div>
+        )}
+
+        {maquinario.length > 0 && (
+          <>
+            <div style={tituloSecao}>
+              Maquinário apontado · {brl(custoMaquinario)} (rateado entre os animais do lote)
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {maquinario.map((a) => (
+                <div
+                  key={a.id}
+                  style={{
+                    ...cartao,
+                    padding: '10px 14px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 12,
+                    fontSize: 13,
+                  }}
+                >
+                  <span style={{ minWidth: 84, color: 'hsl(var(--text-muted))' }}>
+                    {formatDateBR(a.data)}
+                  </span>
+                  <span style={{ fontWeight: 700 }}>{a.maquinas?.nome || 'Máquina'}</span>
+                  <span style={{ color: 'hsl(var(--text-muted))' }}>
+                    {a.atividade} ·{' '}
+                    {fmt(a.uso, 1, a.maquinas?.tipo_medidor === 'Odômetro' ? ' km' : ' h')}
+                  </span>
+                  <span style={{ marginLeft: 'auto', fontWeight: 700 }}>
+                    {a.custo_total ? brl(Number(a.custo_total)) : 'sem custo'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         <div style={tituloSecao}>Últimas movimentações</div>

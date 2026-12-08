@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
@@ -179,6 +179,69 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [depositoInicial, items, hideDeposit]);
+
+  // Sem depósito padrão no cabeçalho, a linha nascia no 1º depósito da lista mesmo que o
+  // produto não estivesse lá. Ao escolher o produto, troca para o depósito com MAIOR saldo
+  // dele (só se o usuário ainda não escolheu o depósito daquela linha).
+  const depositoManual = useRef<Set<string>>(new Set());
+  const produtoResolvido = useRef<Record<string, string>>({});
+  useEffect(() => {
+    const saida = mode === 'consumption' || (mode === 'movement' && !isEntry);
+    if (!saida || hideDeposit || depositoPadraoId || deposits.length < 2 || !activeTenantId) {
+      return;
+    }
+    const pendentes = items.filter(
+      (i) =>
+        i.produto_id &&
+        i.deposito_id === depositoInicial &&
+        !depositoManual.current.has(i.id) &&
+        produtoResolvido.current[i.id] !== i.produto_id
+    );
+    if (pendentes.length === 0) {
+      return;
+    }
+    pendentes.forEach((i) => {
+      produtoResolvido.current[i.id] = i.produto_id;
+    });
+    let cancelado = false;
+    (async () => {
+      const ids = Array.from(new Set(pendentes.map((i) => i.produto_id)));
+      const melhor: Record<string, { dep: string; saldo: number }> = {};
+      for (const d of deposits) {
+        // eslint-disable-next-line no-await-in-loop
+        const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
+          p_tenant_id: activeTenantId,
+          p_deposito_id: d.id,
+          p_produto_ids: ids,
+        });
+        if (error || !Array.isArray(data)) {
+          continue;
+        }
+        data.forEach((r: any) => {
+          const s = Number(r.saldo) || 0;
+          if (s > 0 && (!melhor[r.produto_id] || s > melhor[r.produto_id].saldo)) {
+            melhor[r.produto_id] = { dep: d.id, saldo: s };
+          }
+        });
+      }
+      if (cancelado) {
+        return;
+      }
+      onChange(
+        items.map((i) => {
+          const alvo = melhor[i.produto_id];
+          const era = pendentes.some((p) => p.id === i.id);
+          return era && alvo && !depositoManual.current.has(i.id)
+            ? { ...i, deposito_id: alvo.dep }
+            : i;
+        })
+      );
+    })();
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, deposits, mode, isEntry, hideDeposit, depositoPadraoId, activeTenantId]);
 
   // Trocar o depósito padrão no cabeçalho leva as linhas junto (cada linha ainda pode mudar).
   const [padraoAnterior, setPadraoAnterior] = useState(depositoPadraoId);
@@ -647,7 +710,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                     >
                       <SearchableSelect
                         value={item.deposito_id}
-                        onChange={(val: any) => handleUpdateItem(item.id, { deposito_id: val })}
+                        onChange={(val: any) => {
+                          depositoManual.current.add(item.id);
+                          handleUpdateItem(item.id, { deposito_id: val });
+                        }}
                         options={deposits.map((d) => ({ value: d.id, label: d.nome }))}
                         placeholder="Selecione..."
                         height="36px"
