@@ -75,6 +75,7 @@ import { useDebounce } from '../../hooks/useDebounce';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
+import { formatDateBR } from '../../utils/date';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
 
@@ -153,38 +154,66 @@ export const ClientManagement: React.FC = () => {
         throw clientError;
       }
 
-      const { data: salesData, error: salesError } = await supabase
-        .from('pedidos_venda')
-        .select('*')
-        .eq('tenant_id', tenantId);
+      // Relação comercial REAL = títulos a receber (notas de saída, vendas de gado por romaneio...).
+      // Antes somava pedidos de venda (inclusive cancelados) e inventava rating por faixa de valor.
+      const { data: titulos, error: salesError } = await supabase
+        .from('contas_receber')
+        .select('cliente_id, valor_total, status, data_vencimento, created_at')
+        .eq('tenant_id', tenantId)
+        .limit(10000);
 
       if (salesError) {
         throw salesError;
       }
 
-      const enrichedClients = (clientData || []).map((client) => {
-        const clientSales = salesData?.filter((s) => s.cliente_id === client.id) || [];
-        const ltv = clientSales.reduce((acc, s) => acc + Number(s.valor_total || 0), 0);
-        const lastSale = clientSales.sort(
-          (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        )[0];
+      const hoje = new Date();
+      const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000)
+        .toISOString()
+        .split('T')[0];
+      const validos = (titulos || []).filter(
+        (t) => String(t.status || '').toUpperCase() !== 'CANCELADO'
+      );
 
-        const daysSinceLastSale = lastSale
-          ? (new Date().getTime() - new Date(lastSale.created_at).getTime()) / (1000 * 3600 * 24)
-          : 999;
-        const churnRisk = daysSinceLastSale > 90 && ltv > 0;
+      const enrichedClients = (clientData || []).map((client) => {
+        const meus = validos.filter((t) => t.cliente_id === client.id);
+        const ltv = meus.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
+        const abertos = meus.filter((t) => String(t.status || '').toUpperCase() === 'PENDENTE');
+        const emAberto = abertos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
+        const vencidos = abertos.filter((t) => t.data_vencimento && t.data_vencimento < hojeIso);
+        const maiorAtrasoDias = vencidos.reduce((acc, t) => {
+          const d = Math.floor(
+            (new Date(hojeIso + 'T12:00:00').getTime() -
+              new Date(String(t.data_vencimento) + 'T12:00:00').getTime()) /
+              86400000
+          );
+          return Math.max(acc, d);
+        }, 0);
+        const ultima = meus
+          .map((t) => new Date(t.created_at).getTime())
+          .sort((a, b) => b - a)[0];
+        const daysSinceLastSale = ultima ? (Date.now() - ultima) / 86400000 : null;
+        const churnRisk = daysSinceLastSale !== null && daysSinceLastSale > 90;
 
         return {
           ...client,
           ltv,
+          emAberto,
+          titulos: meus.length,
           daysSinceLastSale,
           churnRisk,
-          rating: String(ltv > 100000 ? 'AAA' : ltv > 50000 ? 'AA' : ltv > 10000 ? 'A' : 'B'),
-          segmento: String(client.segmento || (ltv > 50000 ? 'Ouro/VIP' : 'Prata/Recorrente')),
+          rating:
+            meus.length === 0
+              ? 'NOVO'
+              : maiorAtrasoDias > 30
+                ? 'INADIMPLENTE'
+                : maiorAtrasoDias > 0
+                  ? 'EM ATRASO'
+                  : 'ADIMPLENTE',
+          segmento: meus.length === 0 ? 'Novo' : churnRisk ? 'Parado' : 'Comprando',
         };
       });
 
-      const totalSales = salesData?.reduce((acc, s) => acc + Number(s.valor_total || 0), 0) || 0;
+      const totalSales = validos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
 
       return { enrichedClients, totalSales };
     },
@@ -225,7 +254,7 @@ export const ClientManagement: React.FC = () => {
     if (!clients || clients.length === 0) {
       return [
         {
-          label: 'Rede de Parceiros',
+          label: 'Rede de Clientes',
           value: '---',
           icon: Users,
           color: '#10b981',
@@ -234,7 +263,7 @@ export const ClientManagement: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Receita Retida (LTV)',
+          label: 'Faturamento Total',
           value: '---',
           icon: TrendingUp,
           color: '#3b82f6',
@@ -252,7 +281,7 @@ export const ClientManagement: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Aderência VIP',
+          label: 'Adimplência',
           value: '---',
           icon: Star,
           color: '#f59e0b',
@@ -265,22 +294,33 @@ export const ClientManagement: React.FC = () => {
 
     return [
       {
-        label: 'Rede de Parceiros',
+        label: 'Rede de Clientes',
         value: clients.length > 0 ? clients.length : '---',
         icon: Users,
         color: '#10b981',
-        progress: clients.length > 0 ? 100 : 0,
-        change: clients.length > 0 ? 'Base Total' : 'Sem clientes',
+        progress:
+          clients.length > 0
+            ? (clients.filter((c) => String(c.status).toUpperCase() === 'ATIVO').length /
+                clients.length) *
+              100
+            : 0,
+        change:
+          clients.length > 0
+            ? `${clients.filter((c) => String(c.status).toUpperCase() === 'ATIVO').length} ativos`
+            : 'Sem clientes',
         sparkline: buildSparkline(clients, 'created_at', null),
       },
       {
-        label: 'Receita Retida (LTV)',
-        value: totalSales > 0 ? `R$ ${(totalSales / 1000).toFixed(1)}k` : '---',
+        label: 'Faturamento Total',
+        value:
+          totalSales > 0
+            ? totalSales.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 })
+            : '---',
         icon: TrendingUp,
         color: '#3b82f6',
         progress: totalSales > 0 ? Math.min(100, Math.log10(totalSales + 1) * 15) : 0,
         trend: totalSales > 0 ? 'up' : 'neutral',
-        change: totalSales > 0 ? 'Total Histórico' : 'Sem vendas',
+        change: totalSales > 0 ? 'Títulos a receber gerados' : 'Sem faturamento',
         sparkline: buildSparkline(clients, 'created_at', null),
       },
       {
@@ -295,24 +335,28 @@ export const ClientManagement: React.FC = () => {
           clients.length > 0
             ? (clients.filter((c) => c.churnRisk).length / clients.length) * 100
             : 0,
-        change: clients.filter((c) => c.churnRisk).length > 0 ? 'Inativos >90d' : 'Nenhum em risco',
+        change: clients.filter((c) => c.churnRisk).length > 0 ? 'Sem compra há +90 dias' : 'Nenhum em risco',
         sparkline: buildSparkline(clients, 'created_at', null),
       },
       {
-        label: 'Aderência VIP',
-        value:
-          clients.length > 0
-            ? `${((clients.filter((c) => String(c.rating || '').startsWith('A')).length / (clients.length || 1)) * 100).toFixed(0)}%`
-            : '---',
+        label: 'Adimplência',
+        value: (() => {
+          const comTitulo = clients.filter((c) => c.titulos > 0);
+          return comTitulo.length > 0
+            ? `${((comTitulo.filter((c) => c.rating === 'ADIMPLENTE').length / comTitulo.length) * 100).toFixed(0)}%`
+            : '---';
+        })(),
         icon: Star,
         color: '#f59e0b',
-        progress:
-          clients.length > 0
-            ? (clients.filter((c) => String(c.rating || '').startsWith('A')).length /
-                clients.length) *
-              100
-            : 0,
-        change: clients.length > 0 ? 'Rating A+' : 'Sem dados',
+        progress: (() => {
+          const comTitulo = clients.filter((c) => c.titulos > 0);
+          return comTitulo.length > 0
+            ? (comTitulo.filter((c) => c.rating === 'ADIMPLENTE').length / comTitulo.length) * 100
+            : 0;
+        })(),
+        change: clients.some((c) => c.titulos > 0)
+          ? `${clients.filter((c) => c.rating === 'INADIMPLENTE').length} inadimplente(s)`
+          : 'Sem títulos',
         sparkline: buildSparkline(clients, 'created_at', null),
       },
     ];
@@ -331,7 +375,9 @@ export const ClientManagement: React.FC = () => {
         cnpj_cpf: formData.cnpj,
         categoria_id: formData.categoria_id || null,
         email: formData.email,
-        telefone: formData.phone,
+        telefone: formData.telefone,
+        contato: formData.contato || null,
+        inscricao_estadual: formData.inscricao_estadual || null,
         cep: formData.cep,
         tipo_logradouro: formData.tipo_logradouro,
         logradouro: formData.logradouro,
@@ -345,8 +391,12 @@ export const ClientManagement: React.FC = () => {
         // latitude/longitude não existem em `parceiros`: enviá-las fazia o salvamento falhar.
       };
 
+      if (!String(formData.name || '').trim()) {
+        throw new Error('Informe o nome / razão social do cliente.');
+      }
+
       if (selectedClient) {
-        const { error } = await supabase
+        const { data: atualizados, error } = await supabase
           .from('parceiros')
           .update({
             ...payload,
@@ -355,23 +405,35 @@ export const ClientManagement: React.FC = () => {
             fazendas_vinculadas: formData.fazendas_vinculadas,
           })
           .eq('id', selectedClient.id)
-          .eq('tenant_id', activeTenantId);
+          .eq('tenant_id', activeTenantId)
+          .select('id');
         if (error) {
           throw error;
+        }
+        if (!atualizados || atualizados.length === 0) {
+          throw new Error('O cadastro não foi alterado: seu perfil não tem permissão de edição.');
         }
       } else {
         const cleanCnpj = formData.cnpj?.replace(/\D/g, '');
         if (cleanCnpj && cleanCnpj.length > 0) {
-          const { data: existing } = await supabase
+          // Compara com e sem máscara (um cadastro antigo pode estar em outro formato).
+          const { data: achados } = await supabase
             .from('parceiros')
-            .select('id, is_supplier, is_customer')
+            .select('id, is_supplier, is_customer, status')
             .eq('tenant_id', activeTenantId)
-            .eq('cnpj_cpf', formData.cnpj)
-            .maybeSingle();
+            .in('cnpj_cpf', [formData.cnpj, cleanCnpj])
+            .limit(5);
+          const existing =
+            (achados || []).find((a) => a.is_customer) || (achados || [])[0] || null;
 
           if (existing) {
             if (existing.is_customer) {
               throw new Error('Este CPF/CNPJ já está cadastrado como cliente!');
+            }
+            if (String(existing.status || '').toUpperCase() === 'BLOQUEADO') {
+              throw new Error(
+                'Este CPF/CNPJ já existe como fornecedor BLOQUEADO. Desbloqueie-o antes de usá-lo como cliente.'
+              );
             }
 
             const { error } = await supabase
@@ -409,6 +471,7 @@ export const ClientManagement: React.FC = () => {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['parceiros-crm'] });
+      setSelectedClient(null);
       queryClient.invalidateQueries({ queryKey: ['report'] });
       setIsModalOpen(false);
       if (data?.unificado) {
@@ -425,13 +488,44 @@ export const ClientManagement: React.FC = () => {
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
+      // O banco apaga o cliente e deixa pedidos/notas/contratos "sem cliente" em silêncio.
+      // Barra a exclusão quando há histórico: o caminho correto é INATIVAR o cadastro.
+      const contar = async (tabela: string) => {
+        const { count } = await supabase
+          .from(tabela)
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId)
+          .eq('cliente_id', id);
+        return count ?? 0;
+      };
+      const [pedidos, notas, contratos, titulos] = await Promise.all([
+        contar('pedidos_venda'),
+        contar('notas_saida'),
+        contar('contratos'),
+        contar('contas_receber'),
+      ]);
+      const vinculos = [
+        pedidos && `${pedidos} pedido(s)`,
+        notas && `${notas} nota(s) fiscal(is)`,
+        contratos && `${contratos} contrato(s)`,
+        titulos && `${titulos} título(s) a receber`,
+      ].filter(Boolean);
+      if (vinculos.length > 0) {
+        throw new Error(
+          `Este cliente tem histórico (${vinculos.join(', ')}). Para não perder o histórico, edite o cadastro e mude a situação para INATIVO.`
+        );
+      }
+      const { data: apagados, error } = await supabase
         .from('parceiros')
         .delete()
         .eq('id', id)
-        .eq('tenant_id', activeTenantId);
+        .eq('tenant_id', activeTenantId)
+        .select('id');
       if (error) {
         throw error;
+      }
+      if (!apagados || apagados.length === 0) {
+        throw new Error('O cliente não foi excluído: seu perfil não tem permissão de exclusão.');
       }
     },
     onSuccess: () => {
@@ -447,58 +541,67 @@ export const ClientManagement: React.FC = () => {
 
   const handleSubmit = async (formData: any) => {
     if (!tenantId && !selectedClient) {
-      return;
+      return false;
     }
-    saveMutation.mutate(formData);
+    // Aguarda a gravação: o painel só fecha (e o rascunho só é apagado) se deu certo.
+    try {
+      await saveMutation.mutateAsync(formData);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const filtrar = (client: any) => {
+    const termo = searchTerm.toLowerCase();
+    const matchesSearch =
+      (client.nome || '').toLowerCase().includes(termo) ||
+      (client.cnpj_cpf || '').toLowerCase().includes(termo) ||
+      (client.cidade || '').toLowerCase().includes(termo);
+    const matchesTab =
+      activeTab === 'ATIVO'
+        ? client.status?.toUpperCase() === 'ATIVO'
+        : client.status?.toUpperCase() !== 'ATIVO';
+    const matchesFarm =
+      isGlobalMode ||
+      client.is_global ||
+      (activeFarm && client.fazendas_vinculadas?.includes(activeFarm.id));
+    const matchesSegmentTab =
+      selectedSegment === 'TODOS' ? true : client.segmento === selectedSegment;
+    const matchesStatus = filterValues.status === 'all' || client.status === filterValues.status;
+    const matchesRating = filterValues.rating === 'all' || client.rating === filterValues.rating;
+    const matchesLtv = filterValues.maxLtv >= 1000000 || (client.ltv || 0) <= filterValues.maxLtv;
+    const matchesChurn = filterValues.onlyChurnRisk ? client.churnRisk : true;
+    const matchesSegments =
+      filterValues.segments.length === 0 || filterValues.segments.includes(client.segmento);
+    return (
+      matchesSearch &&
+      matchesTab &&
+      matchesFarm &&
+      matchesSegmentTab &&
+      matchesStatus &&
+      matchesRating &&
+      matchesLtv &&
+      matchesChurn &&
+      matchesSegments
+    );
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = clients.filter((client) => {
-      const matchesSearch =
-        (client.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (client.tipo || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab =
-        activeTab === 'ATIVO'
-          ? client.status?.toUpperCase() === 'ATIVO'
-          : client.status?.toUpperCase() !== 'ATIVO';
-      const matchesFarm =
-        isGlobalMode ||
-        client.is_global ||
-        (activeFarm && client.fazendas_vinculadas?.includes(activeFarm.id));
-      const matchesSegmentTab =
-        selectedSegment === 'TODOS' ? true : client.segmento === selectedSegment;
-
-      const matchesStatus = filterValues.status === 'all' || client.status === filterValues.status;
-      const matchesRating = filterValues.rating === 'all' || client.rating === filterValues.rating;
-      const matchesLtv = filterValues.maxLtv >= 1000000 || (client.ltv || 0) <= filterValues.maxLtv;
-      const matchesChurn = filterValues.onlyChurnRisk ? client.churnRisk : true;
-      const matchesSegments =
-        filterValues.segments.length === 0 || filterValues.segments.includes(client.segmento);
-
-      return (
-        matchesSearch &&
-        matchesTab &&
-        matchesFarm &&
-        matchesSegmentTab &&
-        matchesStatus &&
-        matchesRating &&
-        matchesLtv &&
-        matchesChurn &&
-        matchesSegments
-      );
-    });
+    const filteredData = clients.filter(filtrar);
 
     const exportData = filteredData.map((item) => ({
       Nome: item.nome,
-      Documento: item.documento || '-',
-      Tipo: item.tipo,
+      Documento: item.cnpj_cpf || '-',
+      Contato: item.contato || '-',
       Email: item.email || '-',
       Telefone: item.telefone || '-',
       Cidade: item.cidade || '-',
       Estado: item.estado || '-',
-      LTV: item.ltv || 0,
-      Segmento: item.segmento || '-',
-      Rating: item.rating || '-',
+      Faturamento: item.ltv || 0,
+      Em_Aberto: item.emAberto || 0,
+      Situacao_Comercial: item.segmento || '-',
+      Situacao_Pagamento: item.rating || '-',
       Status: item.status,
     }));
 
@@ -525,26 +628,53 @@ export const ClientManagement: React.FC = () => {
     deleteMutation.mutate(id);
   };
 
-  const handleViewHistory = (client: any) => {
+  const handleViewHistory = async (client: any) => {
     setIsHistoryModalOpen(true);
-    setHistoryItems([
-      {
-        id: '1',
-        date: client.created_at,
-        title: 'Cadastro Inicial',
-        subtitle: 'Ponto de equilíbrio',
-        value: 'OK',
-        status: 'success',
-      },
-      {
-        id: '2',
-        date: new Date().toISOString(),
-        title: 'Análise de Crédito',
-        subtitle: `Limite: ${client.limite_credito || 'N/A'}`,
-        value: 'APROVADO',
-        status: 'success',
-      },
-    ]);
+    setHistoryLoading(true);
+    setHistoryItems([]);
+    const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    try {
+      const { data: titulos } = await supabase
+        .from('contas_receber')
+        .select('id, descricao, valor_total, data_vencimento, status')
+        .eq('tenant_id', activeTenantId)
+        .eq('cliente_id', client.id)
+        .order('data_vencimento', { ascending: false })
+        .limit(30);
+      const itens: any[] = [
+        {
+          id: 'cadastro',
+          date: client.created_at,
+          title: 'Cadastro do cliente',
+          subtitle: [client.cnpj_cpf, [client.cidade, client.estado].filter(Boolean).join('/')]
+            .filter(Boolean)
+            .join(' • ') || 'Sem documento',
+          value: String(client.status || 'ATIVO').toUpperCase(),
+          status: 'info',
+        },
+        {
+          id: 'resumo',
+          date: new Date().toISOString(),
+          title: 'Situação financeira',
+          subtitle: `Faturado ${brl(client.ltv)} • em aberto ${brl(client.emAberto)} • ${client.rating}`,
+          value: client.rating,
+          status: client.rating === 'INADIMPLENTE' ? 'warning' : 'success',
+        },
+        ...(titulos || []).map((t: any) => ({
+          id: t.id,
+          date: t.data_vencimento,
+          title: t.descricao || 'Título a receber',
+          subtitle: `Vence em ${formatDateBR(t.data_vencimento)} • ${String(t.status || '').toUpperCase()}`,
+          value: brl(t.valor_total),
+          status: ['RECEBIDO', 'PAGO'].includes(String(t.status || '').toUpperCase()) ? 'success' : 'info',
+        })),
+      ];
+      setHistoryItems(itens);
+    } catch (e: any) {
+      toast.error(`Não foi possível carregar o dossiê: ${e?.message || 'erro desconhecido'}`);
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   const columns = [
@@ -559,7 +689,7 @@ export const ClientManagement: React.FC = () => {
             {item.nome}
           </span>
           <span className="sub-meta" style={{ color: '#64748b', fontSize: '10px' }}>
-            {item.documento || 'Sem Documento'}
+            {item.cnpj_cpf || 'Sem documento'}
           </span>
         </div>
       ),
@@ -586,14 +716,14 @@ export const ClientManagement: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Segmento / Categoria',
+      header: 'Situação Comercial / Local',
       accessor: (item: any) => (
         <div
           className="table-cell-title text-left"
           style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}
         >
           <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
-            {item.segmento || 'Prata'}
+            {item.segmento || '—'}
           </span>
           <span
             className="sub-meta"
@@ -604,14 +734,14 @@ export const ClientManagement: React.FC = () => {
               fontWeight: 700,
             }}
           >
-            {item.tipo || 'Parceiro'}
+            {[item.cidade, item.estado].filter(Boolean).join(' / ') || 'Sem endereço'}
           </span>
         </div>
       ),
       align: 'left' as const,
     },
     {
-      header: 'Faturamento (LTV)',
+      header: 'Faturamento / A Receber',
       accessor: (item: any) => (
         <div
           className="table-cell-title text-right"
@@ -629,22 +759,26 @@ export const ClientManagement: React.FC = () => {
               fontWeight: 700,
             }}
           >
-            Última:{' '}
-            {item.daysSinceLastSale > 365 ? 'NUNCA' : `${item.daysSinceLastSale.toFixed(0)}d atrás`}
+            {item.daysSinceLastSale === null
+              ? 'Sem compras'
+              : `Última compra: ${Math.floor(item.daysSinceLastSale)}d atrás`}
+            {item.emAberto > 0
+              ? ` • Em aberto: ${Number(item.emAberto).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+              : ''}
           </span>
         </div>
       ),
       align: 'right' as const,
     },
     {
-      header: 'Rating / Risco',
+      header: 'Pagamento / Risco',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
           <span
             className="status-pill info"
             style={{ fontSize: '9px', padding: '2px 8px', fontWeight: 900, borderRadius: '99px' }}
           >
-            RATING {item.rating || 'B'}
+            {item.rating || 'NOVO'}
           </span>
           {item.churnRisk && (
             <span
@@ -665,7 +799,7 @@ export const ClientManagement: React.FC = () => {
           <span
             className={`status-pill ${(item.status || '').toUpperCase() === 'ATIVO' ? 'active' : 'warning'}`}
           >
-            {(item.status || 'Lead').toUpperCase()}
+            {(item.status || 'ATIVO').toUpperCase()}
           </span>
         </div>
       ),
@@ -694,14 +828,14 @@ export const ClientManagement: React.FC = () => {
           />
           <h1 className="page-title">Clientes</h1>
           <p className="page-subtitle">
-            Gestão de clientes, análise de crédito e histórico comercial consolidado em tempo real.
+            Cadastro de clientes com faturamento, valores a receber e situação de pagamento.
           </p>
         </div>
         <div className="page-actions">
           <button
             className={`glass-btn secondary ${selectedSegment !== 'TODOS' ? 'active' : ''}`}
             onClick={() => {
-              const segments = ['TODOS', 'Ouro/VIP', 'Prata/Recorrente', 'Bronze/Inativo', 'Novo'];
+              const segments = ['TODOS', 'Comprando', 'Parado', 'Novo'];
               const nextIdx = (segments.indexOf(selectedSegment) + 1) % segments.length;
               setSelectedSegment(segments[nextIdx]);
             }}
@@ -716,7 +850,7 @@ export const ClientManagement: React.FC = () => {
             }
           >
             <Star size={18} fill={selectedSegment !== 'TODOS' ? 'currentColor' : 'none'} />
-            {selectedSegment === 'TODOS' ? 'SEGMENTOS' : selectedSegment.toUpperCase()}
+            {selectedSegment === 'TODOS' ? 'SITUAÇÃO COMERCIAL' : selectedSegment.toUpperCase()}
           </button>
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
@@ -768,7 +902,7 @@ export const ClientManagement: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'LEAD' ? 'active' : ''}`}
             onClick={() => setActiveTab('LEAD')}
           >
-            Leads / Prospectos
+            Inativos / Bloqueados
           </button>
         </div>
 
@@ -777,7 +911,7 @@ export const ClientManagement: React.FC = () => {
           <input
             type="text"
             className="tauze-search-input"
-            placeholder="Buscar por nome, cidade ou tipo de comprador..."
+            placeholder="Buscar por nome, CPF/CNPJ ou cidade..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -865,12 +999,12 @@ export const ClientManagement: React.FC = () => {
               !searchTerm ? (
                 <EmptyState
                   title={
-                    activeTab === 'ATIVO' ? 'Nenhum cliente homologado' : 'Nenhum lead pendente'
+                    activeTab === 'ATIVO' ? 'Nenhum cliente ativo' : 'Nenhum cliente inativo ou bloqueado'
                   }
                   description={
                     activeTab === 'ATIVO'
                       ? 'Você não possui clientes ativos cadastrados nesta unidade.'
-                      : 'Não há leads ou prospectos com pendências de cadastro no momento.'
+                      : 'Nenhum cliente inativo ou bloqueado nesta unidade.'
                   }
                   actionLabel="Novo Cliente"
                   onAction={handleOpenCreate}
@@ -884,44 +1018,7 @@ export const ClientManagement: React.FC = () => {
                 />
               )
             }
-            data={clients.filter((client) => {
-              const matchesSearch =
-                (client.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (client.tipo || '').toLowerCase().includes(searchTerm.toLowerCase());
-              const matchesTab =
-                activeTab === 'ATIVO'
-                  ? client.status?.toUpperCase() === 'ATIVO'
-                  : client.status?.toUpperCase() !== 'ATIVO';
-              const matchesFarm =
-                isGlobalMode ||
-                client.is_global ||
-                (activeFarm && client.fazendas_vinculadas?.includes(activeFarm.id));
-              const matchesSegmentTab =
-                selectedSegment === 'TODOS' ? true : client.segmento === selectedSegment;
-
-              const matchesStatus =
-                filterValues.status === 'all' || client.status === filterValues.status;
-              const matchesRating =
-                filterValues.rating === 'all' || client.rating === filterValues.rating;
-              const matchesLtv =
-                filterValues.maxLtv >= 1000000 || (client.ltv || 0) <= filterValues.maxLtv;
-              const matchesChurn = filterValues.onlyChurnRisk ? client.churnRisk : true;
-              const matchesSegments =
-                filterValues.segments.length === 0 ||
-                filterValues.segments.includes(client.segmento);
-
-              return (
-                matchesSearch &&
-                matchesTab &&
-                matchesFarm &&
-                matchesSegmentTab &&
-                matchesStatus &&
-                matchesRating &&
-                matchesLtv &&
-                matchesChurn &&
-                matchesSegments
-              );
-            })}
+            data={clients.filter(filtrar)}
             columns={columns}
             loading={loading}
             hideHeader={true}
@@ -953,42 +1050,7 @@ export const ClientManagement: React.FC = () => {
           />
         ) : (
           (() => {
-            const filteredClients = clients.filter((client) => {
-              const matchesSearch =
-                (client.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-                (client.tipo || '').toLowerCase().includes(searchTerm.toLowerCase());
-              const matchesTab =
-                activeTab === 'ATIVO'
-                  ? client.status?.toUpperCase() === 'ATIVO'
-                  : client.status?.toUpperCase() !== 'ATIVO';
-              const matchesFarm =
-                isGlobalMode ||
-                client.is_global ||
-                (activeFarm && client.fazendas_vinculadas?.includes(activeFarm.id));
-              const matchesSegmentTab =
-                selectedSegment === 'TODOS' ? true : client.segmento === selectedSegment;
-              const matchesStatus =
-                filterValues.status === 'all' || client.status === filterValues.status;
-              const matchesRating =
-                filterValues.rating === 'all' || client.rating === filterValues.rating;
-              const matchesLtv =
-                filterValues.maxLtv >= 1000000 || (client.ltv || 0) <= filterValues.maxLtv;
-              const matchesChurn = filterValues.onlyChurnRisk ? client.churnRisk : true;
-              const matchesSegments =
-                filterValues.segments.length === 0 ||
-                filterValues.segments.includes(client.segmento);
-              return (
-                matchesSearch &&
-                matchesTab &&
-                matchesFarm &&
-                matchesSegmentTab &&
-                matchesStatus &&
-                matchesRating &&
-                matchesLtv &&
-                matchesChurn &&
-                matchesSegments
-              );
-            });
+            const filteredClients = clients.filter(filtrar);
 
             return (
               <motion.div
@@ -1059,7 +1121,7 @@ export const ClientManagement: React.FC = () => {
                       {!searchTerm
                         ? activeTab === 'ATIVO'
                           ? 'Você não possui clientes ativos cadastrados nesta unidade.'
-                          : 'Não há leads ou prospectos com pendências de cadastro no momento.'
+                          : 'Nenhum cliente inativo ou bloqueado nesta unidade.'
                         : 'Sua busca não retornou resultados.'}
                     </p>
                     {!searchTerm && (
@@ -1208,8 +1270,7 @@ export const ClientManagement: React.FC = () => {
                             marginBottom: '10px',
                           }}
                         >
-                          {client.tipo || 'Parceiro'}{' '}
-                          {client.cnpj_cpf ? `• ${client.cnpj_cpf}` : ''}
+                          {client.cnpj_cpf || 'Sem documento'}
                         </span>
 
                         {/* Row 3: LTV metric */}
@@ -1276,7 +1337,7 @@ export const ClientManagement: React.FC = () => {
                               marginBottom: '6px',
                             }}
                           >
-                            ⚠ Risco de Churn — inativo &gt;90d
+                            ⚠ Sem compra há mais de 90 dias
                           </span>
                         )}
 
@@ -1317,7 +1378,7 @@ export const ClientManagement: React.FC = () => {
                             }}
                           >
                             <TrendingUp size={11} style={{ color: '#10b981' }} />
-                            <span>Seg: {client.segmento || 'Geral'}</span>
+                            <span>{client.segmento || '—'}</span>
                           </div>
                         </div>
                       </div>

@@ -54,10 +54,8 @@ import {
   TrendingUp,
   Users,
   DollarSign,
-  ShieldCheck,
   Zap,
   Target,
-  ArrowRight,
   Clock,
   Activity,
   AlertTriangle,
@@ -67,6 +65,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -74,10 +73,12 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useLatestMarketQuotes } from '../../hooks/useMarketData';
+import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
 
 export const SalesDashboard: React.FC = () => {
   const { activeFarmId, activeTenantId, isGlobalMode } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
+  const navigate = useNavigate();
 
   // Fetch market data with 1 hour staleTime (Requirement 20.5)
   const { data: cepeaData } = useLatestMarketQuotes(20, true);
@@ -90,8 +91,12 @@ export const SalesDashboard: React.FC = () => {
         .select('id, cliente_id, valor_total, created_at, status, numero_pedido');
       ordersQuery = applyFarmFilter(ordersQuery);
 
-      let clientsQuery = supabase.from('parceiros').select('id, nome, status');
-      clientsQuery = applyFarmFilter(clientsQuery);
+      // Parceiros são da empresa (não têm fazenda_id): filtrar por fazenda dava erro 400.
+      const clientsQuery = supabase
+        .from('parceiros')
+        .select('id, nome, status')
+        .eq('tenant_id', activeTenantId)
+        .eq('is_customer', true);
 
       const [ordersRes, clientsRes] = await Promise.all([
         ordersQuery.order('created_at', { ascending: false }).limit(5),
@@ -107,7 +112,14 @@ export const SalesDashboard: React.FC = () => {
       allOrdersQuery = applyFarmFilter(allOrdersQuery);
       const allOrdersRes = await allOrdersQuery;
 
-      const alertsRes = await supabase.from('market_alerts').select('*').eq('is_active', true);
+      // Alertas de preço que já dispararam (avaliados no servidor) nos últimos 7 dias
+      const alertsRes = await supabase
+        .from('market_alerts')
+        .select('id, indicator, target_price, direction, triggered_at, triggered_value')
+        .eq('is_active', false)
+        .not('triggered_at', 'is', null)
+        .gte('triggered_at', new Date(Date.now() - 7 * 86_400_000).toISOString())
+        .order('triggered_at', { ascending: false });
 
       if (ordersRes.error) {
         throw ordersRes.error;
@@ -144,49 +156,18 @@ export const SalesDashboard: React.FC = () => {
   }, [dashboardData]);
 
   const marketInsight = useMemo(() => {
-    if (!cepeaData || cepeaData.length === 0) {
-      return null;
-    }
     const boiGordo = cepeaData?.find((c: CepeaQuote) => c.indicator === 'boi_gordo_cepea');
-    const currentCepea = boiGordo ? Number(boiGordo.value) : null;
-    const userAvgPrice = 345.5;
-    const cepeaDelta = currentCepea ? (userAvgPrice / currentCepea - 1) * 100 : 0;
-    const isAboveCepea = cepeaDelta > 0;
-    return {
-      cepeaValue: currentCepea,
-      delta: Math.abs(cepeaDelta).toFixed(1),
-      isAbove: isAboveCepea,
-    };
+    return boiGordo ? { cepeaValue: Number(boiGordo.value), date: boiGordo.date } : null;
   }, [cepeaData]);
 
-  const triggeredAlerts = useMemo(() => {
-    if (!dashboardData || !cepeaData || cepeaData.length === 0) {
-      return [];
-    }
-    const { alerts } = dashboardData;
-    if (!alerts || alerts.length === 0) {
-      return [];
-    }
-    return alerts
-      .filter((alert: PriceAlert) => {
-        const quote = cepeaData.find((c: CepeaQuote) => c.indicator === alert.indicator);
-        if (!quote) {
-          return false;
-        }
-        const val = Number(quote.value);
-        if (alert.direction === 'UP' && val >= alert.target_price) {
-          return true;
-        }
-        if (alert.direction === 'DOWN' && val <= alert.target_price) {
-          return true;
-        }
-        return false;
-      })
-      .map((alert: PriceAlert) => {
-        const quote = cepeaData.find((c: CepeaQuote) => c.indicator === alert.indicator);
-        return { ...alert, current_value: quote ? Number(quote.value) : 0 };
-      });
-  }, [dashboardData, cepeaData]);
+  const triggeredAlerts = useMemo(
+    () =>
+      ((dashboardData?.alerts ?? []) as unknown as PriceAlert[]).map((alert) => ({
+        ...alert,
+        current_value: Number((alert as any).triggered_value ?? 0),
+      })),
+    [dashboardData]
+  );
 
   const stats = useMemo(() => {
     if (!dashboardData) {
@@ -235,7 +216,8 @@ export const SalesDashboard: React.FC = () => {
         },
       ];
     }
-    const { allOrders, clients } = dashboardData;
+    const { clients } = dashboardData;
+    const allOrders = dashboardData.allOrders.filter((o: SalesOrder) => !['canceled', 'cancelled'].includes(String(o.status)));
     const now = new Date();
     const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(now.getDate() - 30);
@@ -362,14 +344,18 @@ export const SalesDashboard: React.FC = () => {
             : [],
       },
       {
-        label: 'Margem Operacional',
-        value: '---',
+        label: 'Pedidos Entregues',
+        value: String(allOrders.filter((o: SalesOrder) => o.status === 'delivered').length),
         icon: TrendingUp,
         color: '#f59e0b',
-        progress: 0,
-        change: '---',
-        trend: 'up' as const,
-        periodLabel: 'vs Safra Anterior',
+        progress:
+          allOrders.length > 0
+            ? (allOrders.filter((o: SalesOrder) => o.status === 'delivered').length /
+                allOrders.length) *
+              100
+            : 0,
+        change: `de ${allOrders.length} pedidos no ano`,
+        periodLabel: 'Acumulado do ano',
         sparkline: [],
       },
     ];
@@ -379,24 +365,21 @@ export const SalesDashboard: React.FC = () => {
     if (!dashboardData) {
       return { opps: 0, orders: 0, revenue: 0 };
     }
-    const { allOrders } = dashboardData;
-    const totalRevenue = allOrders.reduce(
-      (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
-      0
-    );
-    const pendingOrders = allOrders.filter(
-      (o: any) => o.status === 'pending' || o.status === 'OPEN'
-    );
-    const pendingValue = pendingOrders.reduce(
-      (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
-      0
-    );
-
+    const validos = dashboardData.allOrders.filter((o: SalesOrder) => !['canceled', 'cancelled'].includes(String(o.status)));
+    const soma = (lista: SalesOrder[]) =>
+      lista.reduce((acc: number, o: SalesOrder) => acc + Number(o.valor_total || 0), 0);
     return {
-      opps: totalRevenue + pendingValue + pendingValue * 0.3,
-      orders: pendingValue + totalRevenue,
-      revenue: totalRevenue,
+      opps: soma(validos), // pedidos registrados no ano (sem cancelados)
+      orders: soma(validos.filter((o: SalesOrder) => o.status === 'pending' || o.status === 'OPEN')),
+      revenue: soma(validos.filter((o: SalesOrder) => o.status === 'delivered')),
     };
+  }, [dashboardData]);
+
+  const carteira = useMemo(() => {
+    const clients = dashboardData?.clients ?? [];
+    const por = (st: string) =>
+      clients.filter((c: Partner) => String(c.status || '').toUpperCase() === st).length;
+    return { ativos: por('ATIVO'), inativos: por('INATIVO'), bloqueados: por('BLOQUEADO'), total: clients.length };
   }, [dashboardData]);
 
   return (
@@ -416,13 +399,13 @@ export const SalesDashboard: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary">
+          <button className="glass-btn secondary" onClick={() => navigate('/relatorios')}>
             <History size={18} />
-            RELATÓRIOS BI
+            RELATÓRIOS
           </button>
-          <button className="primary-btn">
+          <button className="primary-btn" onClick={() => navigate('/vendas/pedido')}>
             <Plus size={18} />
-            NOVA ESTRATÉGIA
+            PEDIDOS DE VENDA
           </button>
         </div>
       </header>
@@ -464,18 +447,17 @@ export const SalesDashboard: React.FC = () => {
           <div className="card-header">
             <div className="header-info">
               <Activity size={18} className="text-brand" />
-              <h3>Funil de Vendas &amp; Conversão</h3>
+              <h3>Pedidos de Venda no Ano</h3>
             </div>
-            <select className="lite-select">
-              <option>Últimos 30 Dias</option>
-              <option>Safra Atual</option>
-            </select>
+            <span className="lite-select" style={{ cursor: 'default' }}>
+              Ano corrente
+            </span>
           </div>
           <div className="chart-container-mock">
             <div className="funnel-viz">
               <div className="funnel-step lead">
                 <div className="step-bar" style={{ height: '100%' }}>
-                  <span className="step-label">OPORTUNIDADES</span>
+                  <span className="step-label">REGISTRADOS</span>
                   <span className="step-value">
                     {funnelData.opps.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -495,7 +477,7 @@ export const SalesDashboard: React.FC = () => {
                         : '0%',
                   }}
                 >
-                  <span className="step-label">PEDIDOS</span>
+                  <span className="step-label">EM ABERTO</span>
                   <span className="step-value">
                     {funnelData.orders.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -515,7 +497,7 @@ export const SalesDashboard: React.FC = () => {
                         : '0%',
                   }}
                 >
-                  <span className="step-label">FATURADO</span>
+                  <span className="step-label">ENTREGUES</span>
                   <span className="step-value">
                     {funnelData.revenue.toLocaleString('pt-BR', {
                       style: 'currency',
@@ -540,26 +522,26 @@ export const SalesDashboard: React.FC = () => {
             <div className="insight-item warning">
               <AlertTriangle size={16} />
               <div className="insight-text">
-                <strong>Risco de Churn Elevado:</strong> 12 parceiros não realizam pedidos há mais
-                de 60 dias. Recomendado campanha de reativação.
+                <strong>Pedidos em aberto:</strong>{' '}
+                {funnelData.orders.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}{' '}
+                aguardando entrega
+                {funnelData.opps > 0
+                  ? ` (${((funnelData.orders / funnelData.opps) * 100).toFixed(0)}% dos pedidos do ano)`
+                  : ''}
+                .
               </div>
             </div>
-            <div className={`insight-item ${marketInsight?.isAbove ? 'success' : 'warning'}`}>
-              <TrendingUp size={16} />
-              <div className="insight-text">
-                <strong>
-                  {marketInsight?.isAbove ? 'Performance de Preço:' : 'Diferencial de Base:'}
-                </strong>{' '}
-                O seu preço médio de venda está{' '}
-                <strong>
-                  {marketInsight?.delta}% {marketInsight?.isAbove ? 'acima' : 'abaixo'}
-                </strong>{' '}
-                do indicador CEPEA Boi Gordo (R$ {marketInsight?.cepeaValue?.toFixed(2)}).{' '}
-                {marketInsight?.isAbove
-                  ? 'Excelente rentabilidade!'
-                  : 'Considere usar a Calculadora B3 para proteger sua margem.'}
+            {marketInsight && (
+              <div className="insight-item info">
+                <TrendingUp size={16} />
+                <div className="insight-text">
+                  <strong>Referência de mercado:</strong> CEPEA Boi Gordo a{' '}
+                  <strong>{formatarCotacao(marketInsight.cepeaValue)}</strong> (
+                  {dataBR(marketInsight.date)}). Compare com o preço das suas vendas na Calculadora
+                  de Base.
+                </div>
               </div>
-            </div>
+            )}
 
             {triggeredAlerts.map((alert) => (
               <div
@@ -569,26 +551,16 @@ export const SalesDashboard: React.FC = () => {
               >
                 <Bell size={16} color="#3b82f6" />
                 <div className="insight-text" style={{ color: '#1e293b' }}>
-                  <strong style={{ color: '#2563eb' }}>ALVO ATINGIDO:</strong> A cotação do{' '}
-                  <strong>{alert.indicator.split('_').join(' ').toUpperCase()}</strong> cruzou o seu
-                  alvo de <strong>R$ {alert.target_price.toFixed(2)}</strong> (Valor atual: R${' '}
-                  {alert.current_value.toFixed(2)}).
+                  <strong style={{ color: '#2563eb' }}>Alvo atingido:</strong>{' '}
+                  <strong>{indicadorPorId(alert.indicator)?.nome ?? alert.indicator}</strong>{' '}
+                  {alert.direction === 'UP' ? 'subiu' : 'caiu'} até{' '}
+                  <strong>{formatarCotacao(alert.target_price)}</strong> (cotação{' '}
+                  {formatarCotacao(alert.current_value)}).
                 </div>
               </div>
             ))}
 
-            <div className="insight-item info">
-              <ShieldCheck size={16} />
-              <div className="insight-text">
-                <strong>Conformidade Fiscal:</strong> 98% das notas emitidas foram autorizadas sem
-                rejeições técnicas na última semana.
-              </div>
-            </div>
           </div>
-          <button className="copilot-action">
-            EXPLORAR INSIGHTS AVANÇADOS
-            <ArrowRight size={16} />
-          </button>
         </section>
 
         <section className="intelligence-card activity-card">
@@ -629,13 +601,29 @@ export const SalesDashboard: React.FC = () => {
           <div className="card-header">
             <div className="header-info">
               <Briefcase size={18} className="text-indigo-500" />
-              <h3>Distribuição por Segmento</h3>
+              <h3>Carteira por Situação</h3>
             </div>
           </div>
           <div className="distribution-list">
-            <div className="text-center py-4 text-xs font-bold text-slate-400">
-              Nenhuma distribuição disponível
-            </div>
+            {carteira.total === 0 ? (
+              <div className="text-center py-4 text-xs font-bold text-slate-400">
+                Nenhum cliente cadastrado
+              </div>
+            ) : (
+              [
+                { rotulo: 'Ativos', valor: carteira.ativos },
+                { rotulo: 'Inativos', valor: carteira.inativos },
+                { rotulo: 'Bloqueados', valor: carteira.bloqueados },
+              ].map((l) => (
+                <div
+                  key={l.rotulo}
+                  style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', fontSize: '13px', fontWeight: 700 }}
+                >
+                  <span>{l.rotulo}</span>
+                  <span>{l.valor}</span>
+                </div>
+              ))
+            )}
           </div>
         </section>
       </div>

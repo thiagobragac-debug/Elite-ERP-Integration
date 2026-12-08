@@ -15,7 +15,7 @@ import type {
   RecordWithDate,
   SalesStats,
 } from './types';
-import { DollarSign, TrendingUp, AlertTriangle, Zap } from 'lucide-react';
+import { DollarSign, Clock, CheckCircle2, Target } from 'lucide-react';
 
 interface UseSalesDataParams {
   activeTab: SalesTabType;
@@ -61,6 +61,8 @@ function buildSparkline(
   });
 }
 
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDataParams) {
   const { activeFarmId, activeTenantId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const debouncedSearch = useDebounce(searchTerm, 500);
@@ -86,7 +88,10 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
       let query = supabase
         .from('pedidos_venda')
         .select('*')
-        .order('created_at', { ascending: false });
+        .eq('tenant_id', activeTenantId)
+        .order('data_pedido', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(1000);
 
       query = applyFarmFilter(query);
 
@@ -100,45 +105,59 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
         query = query.eq('status', filterValues.status);
       }
 
+      // Período pela DATA DO PEDIDO (antes filtrava pela data de criação do registro).
       if (filterValues.dateStart) {
-        query = query.gte('created_at', filterValues.dateStart);
+        query = query.gte('data_pedido', filterValues.dateStart);
       }
       if (filterValues.dateEnd) {
-        query = query.lte('created_at', filterValues.dateEnd);
+        query = query.lte('data_pedido', filterValues.dateEnd);
       }
 
       const { data, error } = await query;
       if (error) throw error;
+      if (!data || data.length === 0) return [];
 
-      if (data && data.length > 0) {
-        const clienteIds = [...new Set(data.map((d: SalesOrder) => d.cliente_id).filter(Boolean))];
-        const parceirosMap: Record<string, string> = {};
-        if (clienteIds.length > 0) {
-          const { data: parceiros } = await supabase
-            .from('parceiros')
-            .select('id, nome')
-            .in('id', clienteIds);
-          if (parceiros)
-            parceiros.forEach((p: { id: string; nome: string }) => {
-              parceirosMap[p.id] = p.nome;
-            });
-        }
+      const clienteIds = [...new Set(data.map((d: SalesOrder) => d.cliente_id).filter(Boolean))];
+      const produtoIds = [...new Set(data.map((d: SalesOrder) => d.produto_id).filter(Boolean))];
+      const [parceirosRes, produtosRes] = await Promise.all([
+        clienteIds.length > 0
+          ? supabase.from('parceiros').select('id, nome').in('id', clienteIds)
+          : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
+        produtoIds.length > 0
+          ? supabase.from('produtos').select('id, nome').in('id', produtoIds as string[])
+          : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
+      ]);
+      const parceirosMap: Record<string, string> = {};
+      (parceirosRes.data || []).forEach((p: { id: string; nome: string }) => {
+        parceirosMap[p.id] = p.nome;
+      });
+      const produtosMap: Record<string, string> = {};
+      (produtosRes.data || []).forEach((p: { id: string; nome: string }) => {
+        produtosMap[p.id] = p.nome;
+      });
 
-        return data.map((order: SalesOrder) => {
-          const estimatedCost = order.valor_total * 0.72;
-          const margin = ((order.valor_total - estimatedCost) / (order.valor_total || 1)) * 100;
-          const isHighRisk = order.valor_total > 500000;
+      return data.map((order: SalesOrder) => ({
+        ...order,
+        parceiros: { nome: parceirosMap[order.cliente_id] || 'Cliente não informado' },
+        produto_nome: order.produto_id ? produtosMap[order.produto_id] : undefined,
+      }));
+    },
+    enabled: isReady && !!activeTenantId,
+  });
 
-          return {
-            ...order,
-            parceiros: { nome: parceirosMap[order.cliente_id] || 'N/A' },
-            margin,
-            isHighRisk,
-            clientRating: 'B',
-          };
-        });
-      }
-      return [];
+  // Indicadores sobre TODOS os pedidos da unidade (independem da aba e dos filtros da lista).
+  const { data: kpiOrders = [] } = useQuery({
+    queryKey: ['pedidos-venda', 'kpi', activeTenantId, activeFarmId, isGlobalMode],
+    queryFn: async () => {
+      let query = supabase
+        .from('pedidos_venda')
+        .select('valor_total, status, data_pedido')
+        .eq('tenant_id', activeTenantId)
+        .limit(5000);
+      query = applyFarmFilter(query);
+      const { data, error } = await query;
+      if (error) throw error;
+      return data || [];
     },
     enabled: isReady && !!activeTenantId,
   });
@@ -149,115 +168,68 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
 
   const orders = React.useMemo(() => {
     if (!debouncedSearch) return rawOrders;
+    const termo = debouncedSearch.toLowerCase();
     return rawOrders.filter(
       (o: SalesOrder) =>
-        (o.numero_pedido || '').toLowerCase().includes(debouncedSearch.toLowerCase()) ||
-        (o.parceiros?.nome || '').toLowerCase().includes(debouncedSearch.toLowerCase())
+        (o.numero_pedido || '').toLowerCase().includes(termo) ||
+        (o.parceiros?.nome || '').toLowerCase().includes(termo) ||
+        (o.produto_nome || '').toLowerCase().includes(termo)
     );
   }, [rawOrders, debouncedSearch]);
 
   const stats: SalesStats[] = React.useMemo(() => {
-    if (!rawOrders || rawOrders.length === 0) {
-      return [
-        {
-          label: 'Pipeline Comercial',
-          value: '---',
-          icon: DollarSign,
-          color: '#10b981',
-          progress: 0,
-          change: 'Sem pedidos',
-          periodLabel: 'Faturamento Bruto',
-          sparkline: [],
-        },
-        {
-          label: 'Saúde da Margem',
-          value: '---',
-          icon: TrendingUp,
-          color: '#f59e0b',
-          progress: 0,
-          change: '---',
-          periodLabel: 'Lucratividade Est.',
-          sparkline: [],
-        },
-        {
-          label: 'Exposição de Risco',
-          value: 0,
-          icon: AlertTriangle,
-          color: '#ef4444',
-          progress: 0,
-          change: '---',
-          periodLabel: 'Auditoria',
-          sparkline: [],
-        },
-        {
-          label: 'Taxa de Conclusão',
-          value: '---',
-          icon: Zap,
-          color: '#3b82f6',
-          progress: 0,
-          change: 'Sem dados',
-          periodLabel: 'Concluído',
-          sparkline: [],
-        },
-      ];
-    }
-
-    const valorTotal = rawOrders.reduce(
-      (acc: number, curr: SalesOrder) => acc + Number(curr.valor_total || 0),
-      0
-    );
-    const avgMargin =
-      rawOrders.reduce((acc: number, curr: SalesOrder) => acc + (curr.margin || 0), 0) /
-      rawOrders.length;
-    const highRiskCount = rawOrders.filter((o: SalesOrder) => o.isHighRisk).length;
-    const entregues = rawOrders.filter((o: SalesOrder) => o.status === 'delivered').length;
-    const taxaConclusao =
-      rawOrders.length > 0 ? `${((entregues / rawOrders.length) * 100).toFixed(0)}%` : '---';
+    const validos = kpiOrders.filter((o: any) => o.status !== 'canceled');
+    const abertos = validos.filter((o: any) => o.status === 'pending');
+    const entregues = validos.filter((o: any) => o.status === 'delivered');
+    const soma = (l: any[]) => l.reduce((a, o) => a + Number(o.valor_total || 0), 0);
+    const total = soma(validos);
+    const serie = buildSparkline(validos, 'data_pedido', 'valor_total');
+    const vazio = validos.length === 0;
 
     return [
       {
-        label: 'Pipeline Comercial',
-        value: valorTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+        label: 'Carteira de Pedidos',
+        value: vazio ? '---' : brl(total),
         icon: DollarSign,
         color: '#10b981',
-        progress: 100,
-        change: `${rawOrders.length} ordens`,
-        periodLabel: 'Faturamento Bruto',
-        sparkline: buildSparkline(rawOrders, 'created_at', 'valor_total'),
+        progress: vazio ? 0 : 100,
+        change: vazio ? 'Sem pedidos' : `${validos.length} pedidos (sem cancelados)`,
+        periodLabel: 'Aberto + entregue',
+        sparkline: serie,
       },
       {
-        label: 'Saúde da Margem',
-        value: `${avgMargin.toFixed(1)}%`,
-        icon: TrendingUp,
-        color: avgMargin > 20 ? '#10b981' : '#f59e0b',
-        progress: Math.min(avgMargin * 2, 100),
-        change: 'Margem Operacional',
-        periodLabel: 'Lucratividade Est.',
-        sparkline: buildSparkline(rawOrders, 'created_at', 'valor_total'),
+        label: 'Em Aberto',
+        value: vazio ? '---' : brl(soma(abertos)),
+        icon: Clock,
+        color: '#f59e0b',
+        progress: total > 0 ? (soma(abertos) / total) * 100 : 0,
+        change: `${abertos.length} aguardando entrega`,
+        periodLabel: 'A entregar',
+        sparkline: buildSparkline(abertos, 'data_pedido', 'valor_total'),
       },
       {
-        label: 'Exposição de Risco',
-        value: highRiskCount,
-        icon: AlertTriangle,
-        color: '#ef4444',
-        progress: (highRiskCount / rawOrders.length) * 100,
-        change: 'Acima do Limite',
-        periodLabel: 'Auditoria',
-        sparkline: buildSparkline(rawOrders, 'created_at', 'valor_total'),
-      },
-      {
-        label: 'Taxa de Conclusão',
-        value: taxaConclusao,
-        icon: Zap,
+        label: 'Entregues',
+        value: vazio ? '---' : brl(soma(entregues)),
+        icon: CheckCircle2,
         color: '#3b82f6',
-        progress: rawOrders.length > 0 ? (entregues / rawOrders.length) * 100 : 0,
-        trend: 'up' as const,
-        change: `${entregues} pedidos entregues`,
+        progress: total > 0 ? (soma(entregues) / total) * 100 : 0,
+        change: `${entregues.length} pedidos entregues`,
         periodLabel: 'Concluído',
-        sparkline: buildSparkline(rawOrders, 'created_at', 'valor_total'),
+        sparkline: buildSparkline(entregues, 'data_pedido', 'valor_total'),
+        trend: 'up' as const,
+      },
+      {
+        label: 'Ticket Médio',
+        value: vazio ? '---' : brl(total / validos.length),
+        icon: Target,
+        color: '#8b5cf6',
+        progress: 0,
+        change: 'Valor médio por pedido',
+        periodLabel: 'Sem cancelados',
+        sparkline: serie,
       },
     ];
-  }, [rawOrders]);
+  }, [kpiOrders]);
 
   return {
     orders,

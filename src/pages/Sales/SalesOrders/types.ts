@@ -1,6 +1,12 @@
 /**
  * Shared types for SalesOrders module
+ *
+ * `pedidos_venda` guarda hoje: número, cliente, UM produto (id, quantidade, unidade), valor total,
+ * data e status. Itens múltiplos, logística (GTA, transportadora) e comissão ainda não têm
+ * colunas/tabelas: não são coletados nem exibidos aqui para não prometer o que não é gravado.
  */
+
+export type SalesOrderStatus = 'pending' | 'delivered' | 'canceled';
 
 export interface SalesOrder {
   id: string;
@@ -8,56 +14,36 @@ export interface SalesOrder {
   fazenda_id?: string;
   numero_pedido: string;
   cliente_id: string;
-  produto_id?: string;
-  quantidade: number;
-  unidade: string;
+  produto_id?: string | null;
+  quantidade: number | null;
+  unidade: string | null;
   valor_total: number;
   data_pedido: string;
-  data_emissao: string;
-  status: 'pending' | 'delivered' | 'canceled';
-  transportadora?: string;
-  placa_veiculo?: string;
-  numero_gta?: string;
-  forma_pagamento?: string;
-  comissao?: number;
-  observacoes?: string;
+  status: SalesOrderStatus;
   created_at?: string;
-  updated_at?: string;
-  // Computed fields
+  // Calculados na consulta
   parceiros?: {
     nome: string;
   };
-  margin?: number;
-  isHighRisk?: boolean;
-  clientRating?: string;
+  produto_nome?: string;
 }
 
 export interface SalesOrderFormData {
   orderNumber: string;
   clientId: string;
-  productId?: string;
-  quantity: string;
+  productId: string;
+  quantity: number;
   unit: string;
-  totalValue: string;
+  unitPrice: number;
+  totalValue: number;
   date: string;
-  status: 'pending' | 'delivered' | 'canceled';
-  transportadora?: string;
-  placa_veiculo?: string;
-  numero_gta?: string;
-  forma_pagamento?: string;
-  comissao?: string;
-  observacoes?: string;
+  status: SalesOrderStatus;
 }
 
 export interface SalesFilterValues {
   status: string;
-  clientTypes: string[];
-  minMargin: number;
-  maxMargin: number;
   dateStart: string;
   dateEnd: string;
-  onlyHighRisk: boolean;
-  missingGta: boolean;
 }
 
 export interface SparklineData {
@@ -74,11 +60,11 @@ export interface HistoryItem {
   date: string;
   title: string;
   subtitle: string;
-  entity_type: string;
-  entity_id: string;
-  action: string;
-  user_id: string;
-  created_at: string;
+  entity_type?: string;
+  entity_id?: string;
+  action?: string;
+  user_id?: string;
+  created_at?: string;
   value?: string;
   status?: 'success' | 'warning' | 'info';
   userName?: string;

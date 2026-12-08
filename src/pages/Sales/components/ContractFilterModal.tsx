@@ -101,7 +101,7 @@ export const ContractFilterModal: React.FC<ContractFilterModalProps> = ({
               Modalidade de Preço <DollarSign size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              {['all', 'FIXO', 'A FIXAR'].map((t) => (
+              {['all', 'PREÇO FIXO', 'A FIXAR'].map((t) => (
                 <button
                   key={t}
                   style={{
@@ -120,43 +120,6 @@ export const ContractFilterModal: React.FC<ContractFilterModalProps> = ({
                   {t === 'all' ? 'TODOS' : t}
                 </button>
               ))}
-            </div>
-          </div>
-
-          <div className="tauze-filter-section">
-            <label className="tauze-filter-label">
-              Progresso Físico Mínimo (%) <Activity size={14} />
-            </label>
-            <div
-              className="integrity-slider-container"
-              style={{ padding: '20px', background: 'hsl(var(--bg-main))', borderRadius: '16px' }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'baseline',
-                  marginBottom: '16px',
-                }}
-              >
-                <span style={{ fontSize: '22px', fontWeight: 900, color: '#166534' }}>
-                  {filters.minProgress}%
-                </span>
-                <span
-                  style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
-                >
-                  Execução Física
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                step="5"
-                value={filters.minProgress}
-                onChange={(e) => setFilters({ ...filters, minProgress: parseInt(e.target.value) })}
-                style={{ width: '100%', accentColor: '#166534', height: '6px', cursor: 'pointer' }}
-              />
             </div>
           </div>
 

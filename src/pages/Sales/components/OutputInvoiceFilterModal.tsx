@@ -33,8 +33,7 @@ export const OutputInvoiceFilterModal: React.FC<OutputInvoiceFilterModalProps> =
 
   const statusOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
-    { id: 'CONCLUIDA', label: 'Autorizada', icon: ShieldCheck },
-    { id: 'pending', label: 'Pendente', icon: Activity },
+    { id: 'authorized', label: 'Registrada', icon: ShieldCheck },
   ];
 
   const handleClear = () => {
@@ -185,7 +184,7 @@ export const OutputInvoiceFilterModal: React.FC<OutputInvoiceFilterModalProps> =
                 color: filters.onlyConciliated ? 'white' : 'hsl(var(--text-muted))',
               }}
             >
-              Apenas Notas Conciliadas no Caixa
+              Apenas notas com título a receber
             </button>
           </div>
 

@@ -9,13 +9,13 @@ import {
   Edit3,
   Trash2,
   Calendar,
-  TrendingUp,
   CheckCircle2,
   Clock,
   AlertTriangle,
 } from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
-import type { SalesOrder } from './types';
+import type { SalesOrder, SalesOrderStatus } from './types';
+import { formatDateBR } from '../../../utils/date';
 
 interface OrdersKanbanProps {
   orders: SalesOrder[];
@@ -23,7 +23,7 @@ interface OrdersKanbanProps {
   onViewHistory: (order: SalesOrder) => void;
   onEdit: (order: SalesOrder) => void;
   onDelete: (id: string) => void;
-  onUpdateStatus: (id: string, newStatus: 'pending' | 'delivered' | 'canceled') => void;
+  onUpdateStatus: (id: string, newStatus: SalesOrderStatus) => void;
 }
 
 export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
@@ -48,9 +48,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
           padding: '16px',
           background: 'hsl(var(--bg-card))',
           borderRadius: '16px',
-          border: order.isHighRisk
-            ? '1px solid rgba(239, 68, 68, 0.4)'
-            : '1px solid hsl(var(--border))',
+          border: '1px solid hsl(var(--border))',
           boxShadow: '0 4px 12px rgba(0,0,0,0.02)',
           display: 'flex',
           flexDirection: 'column',
@@ -87,26 +85,13 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
             <span style={{ fontSize: '12px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
-              #{order.id?.slice(0, 8).toUpperCase()}
+              {order.numero_pedido || `#${order.id?.slice(0, 8).toUpperCase()}`}
             </span>
             <span style={{ fontSize: '10px', color: '#64748b', fontWeight: 700 }}>
-              OS: {order.numero_pedido || 'N/A'}
+              ID {order.id?.slice(0, 8).toUpperCase()}
             </span>
           </div>
           <div style={{ display: 'flex', gap: '4px' }}>
-            {order.isHighRisk && (
-              <span
-                className="status-pill danger"
-                style={{
-                  fontSize: '8px',
-                  padding: '1px 4px',
-                  borderRadius: '4px',
-                  fontWeight: 950,
-                }}
-              >
-                RISCO CRÉDITO
-              </span>
-            )}
           </div>
         </div>
 
@@ -128,7 +113,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
             }}
           >
             <Calendar size={12} />
-            <span>{new Date(order.data_pedido).toLocaleDateString()}</span>
+            <span>{formatDateBR(order.data_pedido)}</span>
           </div>
 
           <div
@@ -149,13 +134,13 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
               style={{
                 fontSize: '10px',
                 fontWeight: 950,
-                color: (order.margin || 0) > 20 ? '#10b981' : '#d97706',
+                color: '#64748b',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '2px',
               }}
             >
-              <TrendingUp size={10} /> {(order.margin || 0).toFixed(0)}% MARGEM
+              {order.produto_nome ? `${order.produto_nome} • ` : ""}{order.quantidade ? `${Number(order.quantidade).toLocaleString("pt-BR")} ${order.unidade || ""}`.trim() : ""}
             </span>
           </div>
         </div>
@@ -205,7 +190,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
                   type="button"
                   className="primary-btn"
                   onClick={() => onUpdateStatus(order.id, 'delivered')}
-                  title="Faturar e Entregar"
+                  title="Marcar como entregue"
                   style={{
                     padding: '4px 8px',
                     fontSize: '10px',

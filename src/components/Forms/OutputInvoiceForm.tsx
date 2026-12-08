@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
 
 import ReactDOM from 'react-dom';
@@ -6,7 +6,6 @@ import toast from 'react-hot-toast';
 import {
   FileText,
   User,
-  Users,
   Calendar,
   DollarSign,
   Package,
@@ -20,14 +19,9 @@ import {
   Settings,
   CreditCard,
   Banknote,
-  Wallet,
-  ClipboardList,
   Lock,
   Scale,
   AlertCircle,
-  UploadCloud,
-  FileSearch,
-  X,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
@@ -42,7 +36,7 @@ const todayLocalISO = () =>
 interface OutputInvoiceFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  onSubmit: (data: any) => unknown;
   initialData?: any;
   actionId?: number;
 }
@@ -59,9 +53,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     key: `output_invoice_form_${activeTenantId}`,
     initialState: {
       company_id: activeCompany?.id || '',
-      seller_id: '',
-      sales_order_id: '',
-      invoice_number: 'Gerado pela SEFAZ',
+      invoice_number: 'Automático',
       series: '1',
       modelo_fiscal: '55',
       client_id: '',
@@ -79,12 +71,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       payment_condition: 'vista',
       payment_method: 'Boleto',
       installments: 1,
-      bank_account_id: '',
       generate_financial: true,
 
       description: '',
-      is_xml_imported: false,
-      xml_key: '',
       iss_retido: '0',
       irrf_retido: '0',
       csll_retido: '0',
@@ -98,11 +87,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   const [items, setItems] = useState<InsumoItem[]>(initialData?.itens || []);
 
   const [clients, setClients] = useState<any[]>([]);
-  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showFinancialConfirm, setShowFinancialConfirm] = useState(false);
-  const [showXMLField, setShowXMLField] = useState(false);
   const [pendingMatches, setPendingMatches] = useState(0);
 
   const fetchClients = async () => {
@@ -117,22 +104,10 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     }
   };
 
-  const fetchBankAccounts = async () => {
-    const { data } = await supabase
-      .from('contas_bancarias')
-      .select('id, banco, descricao')
-      .eq('tenant_id', activeFarm?.tenantId || '')
-      .order('banco');
-    if (data) {
-      setBankAccounts(data);
-    }
-  };
-
   useEffect(() => {
     if (isOpen && activeFarm) {
       queueMicrotask(() => {
         fetchClients();
-        fetchBankAccounts();
       });
     }
   }, [isOpen, activeFarm]);
@@ -144,7 +119,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         setItems([]);
         setInstallmentsList([]);
         setShowFinancialConfirm(false);
-        setShowXMLField(false);
         setPendingMatches(0);
       });
     }
@@ -154,29 +128,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     const total = items.reduce((acc, curr) => acc + (curr.total || 0), 0);
     setFormData((prev) => ({ ...prev, total_value: total.toString() }));
   }, [items]);
-
-  const isFinancialDisabledByOrder = useMemo(() => {
-    if (!formData.sales_order_id) {
-      return false;
-    }
-    // Mock simples: PV-001 gerou financeiro, PV-002 NÃO gerou
-    const mockOrdersDB: any = {
-      'PV-001': { generate_financial: true },
-      'PV-002': { generate_financial: false },
-    };
-    return mockOrdersDB[formData.sales_order_id]?.generate_financial || false;
-  }, [formData.sales_order_id]);
-
-  // Se um Pedido for vinculado, verifica a regra original dele
-  useEffect(() => {
-    if (formData.sales_order_id) {
-      if (isFinancialDisabledByOrder) {
-        setFormData((prev) => ({ ...prev, generate_financial: false }));
-      } else {
-        setFormData((prev) => ({ ...prev, generate_financial: true }));
-      }
-    }
-  }, [formData.sales_order_id, isFinancialDisabledByOrder]);
 
   const isServiceInvoice =
     formData.modelo_fiscal === '00' || items.some((item) => item.tipo === 'servico');
@@ -197,12 +148,14 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     const valuePerInstallment = parseFloat((baseValue / count).toFixed(2));
     const newList = [];
 
+    const base = new Date(`${formData.date || todayLocalISO()}T12:00:00`);
     for (let i = 1; i <= count; i++) {
-      const date = new Date();
-      date.setDate(date.getDate() + 30 * i);
+      const date = new Date(base);
+      date.setDate(base.getDate() + 30 * i);
+      const dueDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
       newList.push({
         id: i,
-        dueDate: date.toISOString().split('T')[0],
+        dueDate,
         value:
           i === count
             ? parseFloat((baseValue - valuePerInstallment * (count - 1)).toFixed(2))
@@ -227,6 +180,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     formData.payment_condition,
     formData.installments,
     formData.total_value,
+    formData.date,
     formData.iss_retido,
     formData.irrf_retido,
     formData.csll_retido,
@@ -252,113 +206,41 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     }
   };
 
-  const handleXMLDoubleClick = () => {
-    if (formData.is_xml_imported) {
-      return;
-    }
-
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = '.xml';
-    input.style.display = 'none';
-    document.body.appendChild(input);
-
-    input.onchange = (e: any) => {
-      const file = e.target.files[0];
-      if (file) {
-        toast
-          .promise(
-            new Promise((resolve) => {
-              setTimeout(resolve, 1500);
-            }),
-            {
-              loading: 'Analisando XML externo...',
-              success: `XML importado com sucesso!`,
-              error: 'Falha ao importar o XML',
-            }
-          )
-          .then(() => {
-            setFormData((prev) => ({
-              ...prev,
-              is_xml_imported: true,
-              nature_of_operation: 'Venda de Produção Própria',
-              company_id: companies.length > 0 ? String(companies[0].id) : '',
-              customer_id: clients.length > 0 ? String(clients[0].id) : '',
-            }));
-
-            const xmlItems: InsumoItem[] = [
-              {
-                id: 'xml-out-1',
-                produto_id: '',
-                nome: 'PRODUTO IMPORTADO DO XML',
-                quantidade: 10,
-                unidade: 'UN',
-                preco_unitario: 100.0,
-                despesa_adicional: 0,
-                desconto: 0,
-                deposito_id: '',
-                total: 1000.0,
-                xml_product_code: 'XML-OUT-001',
-                xml_product_name: 'PRODUTO IMPORTADO XML DESCRIÇÃO ORIGINAL',
-                match_status: 'unmatched',
-              },
-            ];
-            setItems(xmlItems);
-          });
-      }
-      document.body.removeChild(input);
-    };
-    input.click();
-  };
-
-  const handleSefazMock = () => {
-    toast
-      .promise(
-        new Promise((resolve) => {
-          setTimeout(resolve, 1500);
-        }),
-        {
-          loading: 'Buscando dados na SEFAZ...',
-          success: `Nota importada da SEFAZ com sucesso!`,
-          error: 'Chave não encontrada',
-        }
-      )
-      .then(() => {
-        setFormData((prev) => ({
-          ...prev,
-          is_xml_imported: true,
-          nature_of_operation: 'Venda de Produção Própria',
-          company_id: companies.length > 0 ? String(companies[0].id) : '',
-          customer_id: clients.length > 0 ? String(clients[0].id) : '',
-        }));
-
-        const xmlItems: InsumoItem[] = [
-          {
-            id: 'xml-out-2',
-            produto_id: '',
-            nome: 'PRODUTO BUSCADO NA SEFAZ',
-            quantidade: 15,
-            unidade: 'UN',
-            preco_unitario: 100.0,
-            despesa_adicional: 0,
-            desconto: 0,
-            deposito_id: '',
-            total: 1500.0,
-            xml_product_code: 'SEFAZ-OUT-002',
-            xml_product_name: 'PRODUTO BUSCADO SEFAZ DESCRIÇÃO ORIGINAL',
-            match_status: 'unmatched',
-          },
-        ];
-        setItems(xmlItems);
-        setShowXMLField(false);
-      });
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.client_id) {
+      toast.error('Selecione o parceiro / destinatário da nota.');
+      return;
+    }
+    if (items.length === 0) {
+      toast.error('Adicione pelo menos um item à nota.');
+      return;
+    }
+    const semProduto = items.findIndex((i) => !i.produto_id);
+    if (semProduto >= 0) {
+      toast.error(`Item ${semProduto + 1}: escolha o produto do catálogo.`);
+      return;
+    }
+    const semQtd = items.findIndex((i) => !(Number(i.quantidade) > 0));
+    if (semQtd >= 0) {
+      toast.error(`Item ${semQtd + 1}: informe a quantidade.`);
+      return;
+    }
+    if (!(parseFloat(formData.total_value) > 0)) {
+      toast.error('O valor total da nota precisa ser maior que zero.');
+      return;
+    }
+    if (formData.generate_financial && formData.payment_condition === 'prazo') {
+      const alvo = isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0;
+      const soma = installmentsList.reduce((acc, i) => acc + (Number(i.value) || 0), 0);
+      if (installmentsList.length === 0 || soma.toFixed(2) !== alvo.toFixed(2)) {
+        toast.error('A soma das parcelas precisa ser igual ao valor da nota.');
+        return;
+      }
+    }
     setLoading(true);
     try {
-      await onSubmit({
+      const ok = await onSubmit({
         ...formData,
         itens: items,
         installmentsList,
@@ -370,6 +252,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         inss_retido: isServiceInvoice ? parseFloat(formData.inss_retido) || 0 : 0,
         valor_liquido: isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0,
       });
+      if (ok === false) {
+        return; // a gravação falhou: mantém o formulário aberto com o que foi digitado
+      }
       clearDraft();
       onClose();
     } finally {
@@ -507,11 +392,11 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
           onClose();
         }}
         onSubmit={handleSubmit}
-        title={initialData ? 'Editar Nota Fiscal' : 'Emitir Nota Fiscal de Saída'}
-        subtitle="Faturamento de vendas, integrações financeiras e baixas de estoque."
+        title="Registrar Nota Fiscal de Saída"
+        subtitle="Registro interno da venda: baixa o estoque e gera o contas a receber. Não transmite à SEFAZ."
         icon={ArrowUpRight}
         loading={loading}
-        submitLabel={initialData ? 'Salvar Alterações' : 'Transmitir NF-e'}
+        submitLabel="Registrar Nota"
         submitDisabled={pendingMatches > 0}
         size="xxlarge"
       >
@@ -524,155 +409,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               <div className="tauze-section-badge">PASSO 01</div>
               <h4 className="tauze-section-title">Identificação da Nota</h4>
             </div>
-            {!showXMLField ? (
-              <button
-                type="button"
-                onClick={() => setShowXMLField(true)}
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  color: 'hsl(var(--text-muted))',
-                  fontSize: '11px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                  fontWeight: 700,
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                }}
-                title="Importar XML ou buscar Chave"
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = 'hsl(var(--brand))';
-                  e.currentTarget.style.background = 'hsl(var(--brand)/0.1)';
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = 'hsl(var(--text-muted))';
-                  e.currentTarget.style.background = 'transparent';
-                }}
-              >
-                <UploadCloud size={12} /> Importar NF-e
-              </button>
-            ) : (
-              <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type="text"
-                    value={formData.xml_key}
-                    onChange={(e) =>
-                      setFormData({ ...formData, xml_key: e.target.value.replace(/\D/g, '') })
-                    }
-                    onDoubleClick={handleXMLDoubleClick}
-                    placeholder="Chave de acesso (ou duplo clique)..."
-                    style={{
-                      width: '250px',
-                      height: '26px',
-                      fontSize: '11px',
-                      borderRadius: '6px',
-                      border: '1px solid hsl(var(--border))',
-                      padding: '0 40px 0 8px',
-                      background: 'transparent',
-                      color: 'hsl(var(--text-main))',
-                      outline: 'none',
-                    }}
-                    title="Cole a chave de acesso ou dê dois cliques para upload de arquivo"
-                  />
-                  {formData.xml_key?.length === 44 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        right: '4px',
-                        top: '4px',
-                        fontSize: '9px',
-                        background: 'hsl(var(--brand)/0.1)',
-                        color: 'hsl(var(--brand))',
-                        padding: '2px 4px',
-                        borderRadius: '4px',
-                        fontWeight: 800,
-                      }}
-                    >
-                      NF-e
-                    </span>
-                  )}
-                  {formData.xml_key?.length === 50 && (
-                    <span
-                      style={{
-                        position: 'absolute',
-                        right: '4px',
-                        top: '4px',
-                        fontSize: '9px',
-                        background: 'hsl(var(--warning)/0.1)',
-                        color: 'hsl(var(--warning))',
-                        padding: '2px 4px',
-                        borderRadius: '4px',
-                        fontWeight: 800,
-                      }}
-                    >
-                      NFS-e
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSefazMock}
-                  style={{
-                    height: '26px',
-                    padding: '0 8px',
-                    borderRadius: '6px',
-                    background: 'hsl(var(--bg-card))',
-                    border: '1px solid hsl(var(--border))',
-                    color: 'hsl(var(--text-main))',
-                    fontSize: '11px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontWeight: 600,
-                  }}
-                >
-                  <FileSearch size={12} /> Sefaz
-                </button>
-                <button
-                  type="button"
-                  onClick={handleXMLDoubleClick}
-                  style={{
-                    height: '26px',
-                    padding: '0 8px',
-                    borderRadius: '6px',
-                    background: 'hsl(var(--brand))',
-                    border: 'none',
-                    color: '#fff',
-                    fontSize: '11px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontWeight: 600,
-                  }}
-                >
-                  <UploadCloud size={12} /> XML
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowXMLField(false)}
-                  style={{
-                    height: '26px',
-                    width: '26px',
-                    borderRadius: '6px',
-                    background: 'transparent',
-                    border: 'none',
-                    color: 'hsl(var(--text-muted))',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                  title="Cancelar"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
           </div>
 
           <div
@@ -733,21 +469,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               />
             </div>
 
-            <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-              <label className="tauze-label">
-                <Users size={14} /> Vendedor
-              </label>
-              <SearchableSelect
-                value={formData.seller_id}
-                onChange={(val: any) => setFormData({ ...formData, seller_id: val })}
-                options={[
-                  { value: '', label: 'Selecione o vendedor...' },
-                  { value: 'vend-1', label: 'João Silva' },
-                  { value: 'vend-2', label: 'Maria Souza' },
-                ]}
-              />
-            </div>
-
             <div className="tauze-field-group">
               <label className="tauze-label">
                 <User size={14} /> Parceiro / Destinatário
@@ -770,6 +491,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 className="tauze-input"
                 type="text"
                 value={formData.invoice_number}
+                title="O número interno é gerado ao registrar. Não é o número da NF-e da SEFAZ."
                 readOnly
                 style={{ background: 'hsl(var(--bg-main))', opacity: 0.8 }}
               />
@@ -804,20 +526,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               />
             </div>
 
-            <div className="tauze-field-group">
-              <label className="tauze-label" style={{ color: 'hsl(var(--warning))' }}>
-                <ClipboardList size={14} /> Vincular Pedido de Venda
-              </label>
-              <SearchableSelect
-                value={formData.sales_order_id}
-                onChange={(val: any) => setFormData({ ...formData, sales_order_id: val })}
-                options={[
-                  { value: '', label: 'Sem vínculo (Emissão Avulsa)' },
-                  { value: 'PV-001', label: 'PV-001 - Fazenda Boa Vista' },
-                  { value: 'PV-002', label: 'PV-002 - Grupo Scheffer' },
-                ]}
-              />
-            </div>
           </div>
 
           {/* CONTROLE DO SISTEMA (VALOR TOTAL) MOVIDO PARA O PASSO 04 */}
@@ -833,14 +541,12 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               <label className="tauze-label">
                 <Truck size={14} /> Transportadora
               </label>
-              <SearchableSelect
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="Vazio = o próprio remetente"
                 value={formData.transport_company}
-                onChange={(val: any) => setFormData({ ...formData, transport_company: val })}
-                options={[
-                  { value: '', label: 'O Próprio Remetente' },
-                  { value: 'trans-1', label: 'TransAgro Logística' },
-                  { value: 'trans-2', label: 'Expresso Safra' },
-                ]}
+                onChange={(e) => setFormData({ ...formData, transport_company: e.target.value })}
               />
             </div>
 
@@ -895,7 +601,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
           </div>
           <div className="tauze-input-grid grid-col-1">
             <InsumoEntryTable
-              key={`output-table-${formData.is_xml_imported ? 'xml' : 'manual'}-${items.length}`}
               items={items}
               onChange={(items) => setItems(items)}
               companyId={formData.company_id}
@@ -918,7 +623,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 <AlertCircle size={14} color="#dc2626" style={{ flexShrink: 0 }} />
                 <span style={{ fontSize: '12px', fontWeight: 700, color: '#dc2626' }}>
                   {pendingMatches} {pendingMatches === 1 ? 'item sem vínculo' : 'itens sem vínculo'}{' '}
-                  com o catálogo â€” resolva antes de transmitir a NF-e.
+                  com o catálogo — resolva antes de registrar a nota.
                 </span>
               </div>
             )}
@@ -1187,8 +892,8 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
             style={{
               gridTemplateColumns:
                 formData.payment_condition === 'prazo'
-                  ? '1.5fr 1.5fr 1.5fr 1fr 2fr 1.2fr'
-                  : '1.5fr 1fr 1fr 1.5fr 1.2fr',
+                  ? '1.5fr 1.5fr 1.5fr 1fr 1.2fr'
+                  : '1.5fr 1fr 1fr 1.2fr',
             }}
           >
             <div className="tauze-field-group">
@@ -1282,41 +987,19 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
               </div>
             )}
 
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Wallet size={14} /> Conta de Destino
-              </label>
-              <SearchableSelect
-                value={formData.bank_account_id}
-                onChange={(val: any) => setFormData({ ...formData, bank_account_id: val })}
-                options={[
-                  { value: '', label: 'Selecione a conta de recebimento...' },
-                  ...(bankAccounts || []).map((account) => ({
-                    value: String(account.id),
-                    label: String(account.descricao || account.banco),
-                  })),
-                ]}
-              />
-            </div>
-
             <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
               <label
                 style={{
                   display: 'flex',
                   alignItems: 'center',
                   gap: '8px',
-                  background: isFinancialDisabledByOrder
-                    ? 'hsl(var(--bg-main))'
-                    : 'hsl(var(--success)/0.05)',
+                  background: 'hsl(var(--success)/0.05)',
                   padding: '0 16px',
                   height: '48px',
                   borderRadius: '14px',
-                  border: isFinancialDisabledByOrder
-                    ? '1px dashed hsl(var(--border))'
-                    : '1px dashed hsl(var(--success)/0.3)',
-                  cursor: isFinancialDisabledByOrder ? 'not-allowed' : 'pointer',
+                  border: '1px dashed hsl(var(--success)/0.3)',
+                  cursor: 'pointer',
                   transition: 'all 0.2s',
-                  opacity: isFinancialDisabledByOrder ? 0.6 : 1,
                 }}
               >
                 <input
@@ -1326,23 +1009,20 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   style={{
                     width: '18px',
                     height: '18px',
-                    cursor: isFinancialDisabledByOrder ? 'not-allowed' : 'pointer',
+                    cursor: 'pointer',
                     accentColor: 'hsl(var(--success))',
                     flexShrink: 0,
                   }}
-                  disabled={isFinancialDisabledByOrder}
                 />
                 <span
                   style={{
                     fontWeight: '700',
-                    color: isFinancialDisabledByOrder
-                      ? 'hsl(var(--text-muted))'
-                      : 'hsl(var(--success))',
+                    color: 'hsl(var(--success))',
                     fontSize: '11px',
                     lineHeight: 1.2,
                   }}
                 >
-                  Gerar Financeiro {isFinancialDisabledByOrder && '(Gerado no Pedido)'}
+                  Gerar Financeiro
                 </span>
               </label>
             </div>

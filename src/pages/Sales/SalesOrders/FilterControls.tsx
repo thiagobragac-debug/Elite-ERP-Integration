@@ -36,13 +36,13 @@ export const FilterControls: React.FC<FilterControlsProps> = ({
           className={`tauze-tab-item ${activeTab === 'OPEN' ? 'active' : ''}`}
           onClick={() => onTabChange('OPEN')}
         >
-          Mapas Ativos
+          Em Andamento
         </button>
         <button
           className={`tauze-tab-item ${activeTab === 'CLOSED' ? 'active' : ''}`}
           onClick={() => onTabChange('CLOSED')}
         >
-          Encerrados
+          Entregues
         </button>
       </div>
 
@@ -51,7 +51,7 @@ export const FilterControls: React.FC<FilterControlsProps> = ({
         <input
           type="text"
           className="tauze-search-input"
-          placeholder="Pesquisar por número do pedido ou parceiro..."
+          placeholder="Pesquisar por pedido, cliente ou produto..."
           value={searchTerm}
           onChange={(e) => onSearchChange(e.target.value)}
         />

@@ -19,13 +19,8 @@ export function useFilters() {
 
   const [filterValues, setFilterValues] = useState<SalesFilterValues>({
     status: 'all',
-    clientTypes: [],
-    minMargin: 0,
-    maxMargin: 100,
     dateStart: '',
     dateEnd: '',
-    onlyHighRisk: false,
-    missingGta: false,
   });
 
   const handleTabChange = (tab: SalesTabType) => {

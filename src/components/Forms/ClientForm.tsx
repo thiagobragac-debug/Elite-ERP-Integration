@@ -33,7 +33,7 @@ import { FormSection } from './UI/FormSection';
 interface ClientFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  onSubmit: (data: any) => unknown;
   initialData?: any;
   actionId?: number;
 }
@@ -62,9 +62,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({
     cidade: '',
     estado: '',
     pais: 'Brasil',
-    creditLimit: '',
     status: 'ATIVO',
-    segment: 'Prata/Recorrente',
     is_global: true,
     fazendas_vinculadas: [] as string[],
     latitude: null as number | null,
@@ -174,9 +172,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({
       cidade: initialData.cidade || '',
       estado: initialData.estado || '',
       pais: initialData.pais || 'Brasil',
-      creditLimit: initialData.limite_credito || '',
       status: initialData.status || 'ATIVO',
-      segment: initialData.segmento || 'Prata/Recorrente',
       is_global: initialData.is_global !== undefined ? initialData.is_global : true,
       fazendas_vinculadas: initialData.fazendas_vinculadas || [],
       latitude: initialData.latitude || null,
@@ -278,9 +274,16 @@ export const ClientForm: React.FC<ClientFormProps> = ({
       toast.error('❌ O CPF ou CNPJ informado é inválido. Verifique os números e tente novamente.');
       return;
     }
+    if (!String(formData.name || '').trim()) {
+      toast.error('Informe o nome / razão social do cliente.');
+      return;
+    }
     setLoading(true);
     try {
-      await onSubmit(formData);
+      const ok = await onSubmit(formData);
+      if (ok === false) {
+        return; // gravação falhou: mantém o painel aberto com o que foi digitado
+      }
       clearDraft();
     } finally {
       setLoading(false);
@@ -789,38 +792,23 @@ export const ClientForm: React.FC<ClientFormProps> = ({
         {/* Left Column */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <FormSection
-            title="Parâmetros Financeiros"
-            icon={CreditCard}
+            title="Situação do Cadastro"
+            icon={Star}
             marginTop={0}
             className="mb-0"
           />
 
           <div className="form-group full-width" style={{ marginBottom: 0 }}>
             <label>
-              <CreditCard size={14} /> Limite de Crédito Aprovado (R$)
-            </label>
-            <input
-              type="number"
-              placeholder="0,00"
-              value={formData.creditLimit}
-              onChange={(e) => setFormData({ ...formData, creditLimit: e.target.value })}
-            />
-          </div>
-
-          <div className="form-group full-width" style={{ marginBottom: 0 }}>
-            <label>
-              <Star size={14} /> Segmento Estratégico
+              <Star size={14} /> Situação
             </label>
             <SearchableSelect
-              value={formData.segment}
-              onChange={(val: any) => {
-                /* TODO: adjust */
-              }}
+              value={formData.status}
+              onChange={(val: any) => setFormData({ ...formData, status: val })}
               options={[
-                { value: `Ouro/VIP`, label: `Ouro / VIP` },
-                { value: `Prata/Recorrente`, label: `Prata / Recorrente` },
-                { value: `Bronze/Inativo`, label: `Bronze / Inativo` },
-                { value: `Novo`, label: `Novo / Lead` },
+                { value: 'ATIVO', label: 'Ativo' },
+                { value: 'INATIVO', label: 'Inativo (some das listas de venda, mantém o histórico)' },
+                { value: 'BLOQUEADO', label: 'Bloqueado (não deve receber vendas)' },
               ]}
             />
           </div>

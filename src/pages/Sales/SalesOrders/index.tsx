@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Zap } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../../utils/export';
@@ -15,6 +15,7 @@ import { SalesOrderForm } from '../../../components/Forms/SalesOrderForm';
 import { SalesFilterModal } from '../components/SalesFilterModal';
 import { HistoryModal } from '../../../components/Modals/HistoryModal';
 import { useConfirm } from '../../../contexts/ConfirmContext';
+import { supabase } from '../../../lib/supabase';
 import toast from 'react-hot-toast';
 
 // Local components and hooks
@@ -24,9 +25,15 @@ import { FilterControls } from './FilterControls';
 import { useSalesData } from './useSalesData';
 import { useSalesMutations } from './useSalesMutations';
 import { useFilters } from './useFilters';
-import type { SalesOrder, SalesOrderFormData, HistoryItem } from './types';
+import type { SalesOrder, SalesOrderFormData, SalesOrderStatus, HistoryItem } from './types';
 import { hasDraftForKey } from '../../../hooks/useFormDraft';
 import { formatDateBR } from '../../../utils/date';
+
+const ROTULO_STATUS: Record<string, string> = {
+  pending: 'Pendente',
+  delivered: 'Entregue',
+  canceled: 'Cancelado',
+};
 
 export const SalesOrders: React.FC = () => {
   const { canCreate, activeTenantId } = useFarmFilter();
@@ -42,7 +49,6 @@ export const SalesOrders: React.FC = () => {
   );
   const [historyItems, setHistoryItems] = useState<HistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [isLogisticsAuditActive, setIsLogisticsAuditActive] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('kanban');
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
 
@@ -85,6 +91,12 @@ export const SalesOrders: React.FC = () => {
 
   // Handlers
   const handleOpenCreate = () => {
+    if (!canCreate) {
+      toast.error(
+        'Selecione uma unidade específica (fazenda) para registrar um pedido. No modo Visão Global não há fazenda emitente.'
+      );
+      return;
+    }
     setSelectedOrder(null);
     setFormActionId(Date.now());
     setIsModalOpen(true);
@@ -101,9 +113,15 @@ export const SalesOrders: React.FC = () => {
       toast.error(
         '⚠️ Selecione uma unidade específica para registrar um pedido. No modo Visão Global, defina a fazenda emitente antes de prosseguir.'
       );
-      return;
+      return false;
     }
-    saveMutation.mutate(data);
+    // Aguarda a gravação: o painel só fecha (e o rascunho só é apagado) se deu certo.
+    try {
+      await saveMutation.mutateAsync(data);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const handleDelete = async (id: string) => {
@@ -120,10 +138,7 @@ export const SalesOrders: React.FC = () => {
     deleteMutation.mutate(id);
   };
 
-  const handleUpdateOrderStatus = async (
-    id: string,
-    newStatus: 'pending' | 'delivered' | 'canceled'
-  ) => {
+  const handleUpdateOrderStatus = async (id: string, newStatus: SalesOrderStatus) => {
     setUpdatingStatus(id);
     updateStatusMutation.mutate(
       { id, newStatus },
@@ -133,80 +148,75 @@ export const SalesOrders: React.FC = () => {
     );
   };
 
+  // Histórico REAL: situação atual + o que o log de auditoria tiver deste pedido.
   const handleViewHistory = async (order: SalesOrder) => {
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
-    setTimeout(() => {
-      setHistoryItems([
+    setHistoryItems([]);
+    try {
+      const { data: logs } = await supabase
+        .from('audit_logs')
+        .select('id, action, description, user_email, created_at')
+        .eq('tenant_id', activeTenantId)
+        .eq('table_name', 'pedidos_venda')
+        .eq('record_id', order.id)
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      const itens: HistoryItem[] = [
         {
-          id: '1',
-          date: order.created_at || new Date().toISOString(),
-          title: 'Pedido criado',
-          subtitle: `Pedido #${order.numero_pedido || order.id}`,
-          entity_type: 'pedidos_venda',
-          entity_id: order.id,
-          action: 'create',
-          user_id: '',
-          created_at: order.created_at || new Date().toISOString(),
-          status: 'success' as const,
+          id: 'atual',
+          date: order.data_pedido,
+          title: `Pedido ${order.numero_pedido}`,
+          subtitle: `${order.parceiros?.nome || 'Cliente não informado'} • ${ROTULO_STATUS[order.status] || order.status}`,
+          value: Number(order.valor_total || 0).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          }),
+          status: order.status === 'delivered' ? 'success' : order.status === 'canceled' ? 'warning' : 'info',
         },
-        {
-          id: '2',
-          date: new Date().toISOString(),
-          title: 'Pedido atualizado',
-          subtitle: 'Status alterado',
-          entity_type: 'pedidos_venda',
-          entity_id: order.id,
-          action: 'update',
-          user_id: '',
-          created_at: new Date().toISOString(),
+        ...(logs || []).map((l: any) => ({
+          id: l.id,
+          date: l.created_at,
+          title: l.description || l.action,
+          subtitle: l.user_email || 'Usuário',
           status: 'info' as const,
-        },
-        {
-          id: '3',
-          date: new Date().toISOString(),
-          title: 'Pedido processado',
-          subtitle: 'Em andamento',
-          entity_type: 'pedidos_venda',
-          entity_id: order.id,
-          action: 'update',
-          user_id: '',
-          created_at: new Date().toISOString(),
-          status: 'info' as const,
-        },
-      ]);
+        })),
+      ];
+      if (!logs || logs.length === 0) {
+        itens.push({
+          id: 'sem-log',
+          date: order.created_at || order.data_pedido,
+          title: 'Sem registros de auditoria',
+          subtitle: 'Alterações deste pedido ainda não são gravadas no log de auditoria.',
+          status: 'warning',
+        });
+      }
+      setHistoryItems(itens);
+    } catch (e: any) {
+      toast.error(`Não foi possível carregar o histórico: ${e?.message || 'erro desconhecido'}`);
+    } finally {
       setHistoryLoading(false);
-    }, 800);
+    }
   };
 
+  // A lista `orders` já vem filtrada (aba, situação, período e busca).
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = orders.filter((o) => {
-      const matchesSearch =
-        (o.numero_pedido || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (o.parceiros?.nome || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'OPEN' ? o.status !== 'delivered' : o.status === 'delivered';
-      const matchesStatus = filterValues.status === 'all' || o.status === filterValues.status;
-      const matchesMargin = (o.margin || 0) >= filterValues.minMargin;
-      const matchesRisk = !filterValues.onlyHighRisk || o.isHighRisk;
-      const matchesDate =
-        (!filterValues.dateStart ||
-          new Date(o.created_at || '') >= new Date(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || new Date(o.created_at || '') <= new Date(filterValues.dateEnd));
-      return (
-        matchesSearch && matchesTab && matchesStatus && matchesMargin && matchesRisk && matchesDate
-      );
-    });
-
-    const exportData = filteredData.map((item) => ({
-      ID: item.id?.slice(0, 8).toUpperCase(),
+    const exportData = orders.map((item: SalesOrder) => ({
       Pedido: item.numero_pedido || '-',
-      Parceiro: item.parceiros?.nome || '-',
+      Cliente: item.parceiros?.nome || '-',
+      Produto: item.produto_nome || '-',
+      Quantidade: item.quantidade ?? '',
+      Unidade: item.unidade || '',
       Data: formatDateBR(item.data_pedido),
-      Valor_Total: item.valor_total || 0,
-      Margem_Est: `${(item.margin || 0).toFixed(1)}%`,
-      Status: item.status,
+      Valor_Total: Number(item.valor_total || 0),
+      Situacao: ROTULO_STATUS[item.status] || item.status,
     }));
 
+    if (exportData.length === 0) {
+      toast.error('Não há pedidos na lista atual para exportar.');
+      return;
+    }
     if (format === 'csv') {
       exportToCSV(exportData, 'pedidos_venda');
     } else if (format === 'excel') {
@@ -225,28 +235,11 @@ export const SalesOrders: React.FC = () => {
           />
           <h1 className="page-title">Pedidos de Venda</h1>
           <p className="page-subtitle">
-            Monitoramento do fluxo comercial, desde a emissão da ordem até a entrega final ao
-            parceiro.
+            Acompanhe os pedidos desde o registro até a entrega ao cliente.
           </p>
         </div>
 
         <div className="page-actions">
-          <button
-            className={`glass-btn secondary ${isLogisticsAuditActive ? 'active' : ''}`}
-            onClick={() => setIsLogisticsAuditActive(!isLogisticsAuditActive)}
-            style={
-              isLogisticsAuditActive
-                ? {
-                    background: 'hsl(var(--brand) / 0.1)',
-                    borderColor: 'hsl(var(--brand))',
-                    color: 'hsl(var(--brand))',
-                  }
-                : {}
-            }
-          >
-            <Zap size={18} fill={isLogisticsAuditActive ? 'currentColor' : 'none'} />
-            {isLogisticsAuditActive ? 'AUDITORIA ATIVA' : 'CHECKLIST LOGÍSTICO'}
-          </button>
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             NOVO PEDIDO
@@ -329,8 +322,8 @@ export const SalesOrders: React.FC = () => {
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
-        title="Dossiê do Pedido de Venda"
-        subtitle="Rastreabilidade de aprovação e trânsito da carga"
+        title="Histórico do Pedido de Venda"
+        subtitle="Situação atual e registros de auditoria"
         items={historyItems}
         loading={historyLoading}
       />

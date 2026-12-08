@@ -6,17 +6,10 @@ import {
   User,
   Calendar,
   DollarSign,
-  Briefcase,
-  ShieldCheck,
   Building2,
-  FileDigit,
-  Maximize,
   Hash,
   Settings,
   Users,
-  Banknote,
-  CreditCard,
-  Wallet,
   Coins,
   Package,
   Activity,
@@ -27,11 +20,14 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
+import { extrairObjeto } from '../../utils/contratoObjeto';
 
 interface ContractFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  /** Devolver `false` quando a gravação falhar: o painel continua aberto com o que foi digitado. */
+  onSubmit: (data: any) => unknown;
+  /** Contrato existente (tem `id`) ou rascunho pré-preenchido (ex.: vindo da calculadora B3). */
   initialData?: any;
   actionId?: number;
 }
@@ -40,6 +36,8 @@ interface ContractFormProps {
 const todayLocalISO = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
+const arredonda = (n: number) => Math.round(n * 100) / 100;
+
 export const ContractForm: React.FC<ContractFormProps> = ({
   isOpen,
   onClose,
@@ -47,20 +45,19 @@ export const ContractForm: React.FC<ContractFormProps> = ({
   initialData,
   actionId,
 }) => {
-  const { activeFarm, activeTenantId, activeCompany, companies } = useTenant();
+  const { activeTenantId } = useTenant();
 
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `contract_form_${activeTenantId}`,
     initialState: {
-      company_id: activeCompany?.id || '',
       contract_number: '',
       type: 'Venda de Gado (Futuro)',
       party_id: '',
-      party_type: 'client',
+      party_type: 'client' as 'client' | 'supplier',
       currency: 'BRL',
-      product_id: '',
+      product_name: '',
       product_quantity: 0,
-      product_unit: 'SC',
+      product_unit: '@',
       product_price: 0,
       price_mechanism: 'fixed',
       start_date: todayLocalISO(),
@@ -68,136 +65,106 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       total_value: 0,
       status: 'active',
       description: '',
-      payment_condition: 'vista',
-      payment_method: 'Transferência',
-      installments: 1,
-      bank_account_id: '',
-      generate_financial: true,
     },
     isOpen,
     isEditMode: !!initialData,
   });
 
   const [parties, setParties] = useState<any[]>([]);
-  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
-  const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const isEdit = !!initialData?.id;
 
+  // Abre o contrato existente (ou o rascunho vindo de outra tela) com o que está GRAVADO.
   useEffect(() => {
-    if (!actionId) {
+    if (!actionId || !initialData) {
       return;
-    } // Ignore on initial mount / refresh
-
-    if (initialData) {
-      setFormData({
-        company_id: initialData.company_id || activeCompany?.id || '',
-        contract_number: initialData.numero_contrato || '',
-        type: initialData.tipo || 'Venda de Gado (Futuro)',
-        party_id: initialData.participante_id || '',
-        party_type: initialData.tipo_participante || 'client',
-        currency: initialData.currency || 'BRL',
-        product_id: initialData.product_id || '',
-        product_quantity: initialData.product_quantity || 0,
-        product_unit: initialData.product_unit || 'SC',
-        product_price: initialData.product_price || 0,
-        price_mechanism: initialData.price_mechanism || 'fixed',
-        start_date:
-          initialData.data_inicio ||
-          new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
-        end_date: initialData.data_fim || '',
-        total_value: parseFloat(initialData.valor_total) || 0,
-        status: initialData.status || 'active',
-        description: initialData.descricao || '',
-        payment_condition: initialData.payment_condition || 'vista',
-        payment_method: initialData.payment_method || 'Transferência',
-        installments: initialData.installments || 1,
-        bank_account_id: initialData.bank_account_id || '',
-        generate_financial: initialData.generate_financial ?? true,
-      });
     }
-  }, [initialData, isOpen, activeCompany, actionId]);
+    const { clausulas, objeto } = extrairObjeto(initialData.descricao ?? initialData.description);
+    const eCliente = initialData.cliente_id || !initialData.fornecedor_id;
+    setFormData({
+      contract_number: initialData.numero_contrato || '',
+      type: initialData.tipo || 'Venda de Gado (Futuro)',
+      party_id: initialData.cliente_id || initialData.fornecedor_id || '',
+      party_type: eCliente ? 'client' : 'supplier',
+      currency: objeto?.moeda || 'BRL',
+      // Contrato gravado traz o objeto na descrição; rascunho de outra tela (ex.: calculadora B3)
+      // traz product_* direto.
+      product_name:
+        objeto?.produto ||
+        initialData.product_name ||
+        (String(initialData.tipo || '').includes('Gado') ? 'Boi gordo' : ''),
+      product_quantity: objeto?.quantidade ?? (Number(initialData.product_quantity) || 0),
+      product_unit: objeto?.unidade || initialData.product_unit || '@',
+      product_price: objeto?.preco ?? (Number(initialData.product_price) || 0),
+      price_mechanism: objeto?.mecanismo || (Number(initialData.valor_total) > 0 ? 'fixed' : 'to_fix'),
+      start_date: initialData.data_inicio || todayLocalISO(),
+      end_date: initialData.data_fim || '',
+      total_value: Number(initialData.valor_total) || 0,
+      status: initialData.status || 'active',
+      description: clausulas,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialData, actionId]);
 
-  const fetchParties = async () => {
-    const { data } = await supabase
-      .from('parceiros')
-      .select('id, nome')
-      .eq('tenant_id', activeTenantId);
-    if (data) {
-      setParties(data);
-    }
-  };
-
-  const fetchBankAccounts = async () => {
-    const { data } = await supabase
-      .from('contas_bancarias')
-      .select('*')
-      .eq('tenant_id', activeTenantId)
-      .order('banco');
-    if (data) {
-      setBankAccounts(data);
-    }
-  };
-
+  // Parceiros do papel escolhido (cliente OU fornecedor); inativos/bloqueados só se já forem o do contrato.
   useEffect(() => {
-    if (isOpen && activeTenantId) {
-      queueMicrotask(() => {
-        fetchParties();
-        fetchBankAccounts();
-      });
+    if (!isOpen || !activeTenantId) {
+      return;
     }
+    let cancelado = false;
+    supabase
+      .from('parceiros')
+      .select('id, nome, status')
+      .eq('tenant_id', activeTenantId)
+      .eq(formData.party_type === 'client' ? 'is_customer' : 'is_supplier', true)
+      .order('nome')
+      .then(({ data }) => {
+        if (!cancelado && data) {
+          setParties(
+            data.filter(
+              (p) => String(p.status || 'ATIVO').toUpperCase() === 'ATIVO' || p.id === formData.party_id
+            )
+          );
+        }
+      });
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activeTenantId, formData.party_type]);
 
-  // Auto-calculate Total Value based on quantity and price if fixed
+  // Preço fixo: valor = volume × preço quando os dois estão preenchidos. Sem eles, o valor
+  // digitado/carregado é preservado (antes, abrir a edição zerava o valor do contrato).
   useEffect(() => {
-    if (formData.price_mechanism === 'fixed') {
-      const total = (formData.product_quantity || 0) * (formData.product_price || 0);
+    if (
+      formData.price_mechanism === 'fixed' &&
+      formData.product_quantity > 0 &&
+      formData.product_price > 0
+    ) {
+      const total = arredonda(formData.product_quantity * formData.product_price);
       if (total !== formData.total_value) {
         setFormData((prev) => ({ ...prev, total_value: total }));
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData.product_quantity, formData.product_price, formData.price_mechanism]);
 
-  const generateInstallments = () => {
-    const count = formData.installments;
-    const total = parseFloat(formData.total_value.toString()) || 0;
-    const valuePerInstallment = parseFloat((total / count).toFixed(2));
-    const newList = [];
-
-    for (let i = 1; i <= count; i++) {
-      const date = new Date(formData.start_date || new Date());
-      date.setDate(date.getDate() + 30 * i);
-      newList.push({
-        id: i,
-        dueDate: date.toISOString().split('T')[0],
-        value:
-          i === count
-            ? parseFloat((total - valuePerInstallment * (count - 1)).toFixed(2))
-            : valuePerInstallment,
-      });
-    }
-    setInstallmentsList(newList);
-  };
-
-  // Handle installment generation
-  useEffect(() => {
-    if (formData.payment_condition === 'prazo' && formData.total_value > 0) {
-      queueMicrotask(() => generateInstallments());
-    } else {
-      queueMicrotask(() => setInstallmentsList([]));
-    }
-  }, [formData.payment_condition, formData.installments, formData.total_value]);
-
-  const updateInstallment = (id: number, field: string, value: any) => {
-    setInstallmentsList((prev) =>
-      prev.map((inst) => (inst.id === id ? { ...inst, [field]: value } : inst))
-    );
-  };
+  const totalCalculado =
+    formData.price_mechanism === 'fixed' &&
+    formData.product_quantity > 0 &&
+    formData.product_price > 0;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await onSubmit({ ...formData, installmentsList });
+      const ok = await onSubmit({
+        ...formData,
+        total_value: formData.price_mechanism === 'fixed' ? formData.total_value : 0,
+      });
+      if (ok === false) {
+        return; // gravação falhou: mantém o painel aberto
+      }
       clearDraft();
     } finally {
       setLoading(false);
@@ -214,32 +181,18 @@ export const ContractForm: React.FC<ContractFormProps> = ({
         onClose();
       }}
       onSubmit={handleSubmit}
-      title={initialData ? 'Editar Contrato' : 'Novo Contrato / Hedge'}
-      subtitle="Formalize contratos de compra, venda ou proteção de preços estruturados (Hedge/Barter)."
+      title={isEdit ? 'Editar Contrato' : 'Novo Contrato / Hedge'}
+      subtitle="Registre contratos de compra, venda ou proteção de preço com o parceiro, o objeto e o prazo."
       icon={FileText}
       loading={loading}
-      submitLabel={initialData ? 'Salvar Alterações' : 'Registrar Contrato'}
+      submitLabel={isEdit ? 'Salvar Alterações' : 'Registrar Contrato'}
     >
       <section className="tauze-form-section">
         <div className="tauze-section-header">
           <div className="tauze-section-badge">PASSO 01</div>
           <h4 className="tauze-section-title">Dados Gerais do Contrato</h4>
         </div>
-        <div className="tauze-input-grid grid-col-3">
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Building2 size={14} /> Empresa / Unidade Produtiva
-            </label>
-            <SearchableSelect
-              value={formData.company_id}
-              onChange={(val: any) => setFormData({ ...formData, company_id: val })}
-              options={[
-                { value: '', label: 'Selecione a empresa...' },
-                ...(companies || []).map((c) => ({ value: String(c.id), label: String(c.name) })),
-              ]}
-            />
-          </div>
-
+        <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Settings size={14} /> Tipo de Operação
@@ -249,6 +202,7 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, type: val })}
               options={[
                 { value: 'Venda de Gado (Futuro)', label: 'Venda de Gado (Futuro)' },
+                { value: 'Venda de Grãos', label: 'Venda de Grãos' },
                 { value: 'Compra de Grãos (Barter)', label: 'Compra de Grãos (Barter)' },
                 { value: 'Arrendamento de Terras', label: 'Arrendamento de Terras' },
                 { value: 'Hedge / Derivativos', label: 'Hedge / Derivativos' },
@@ -264,7 +218,7 @@ export const ContractForm: React.FC<ContractFormProps> = ({
             <input
               className="tauze-input"
               type="text"
-              placeholder="Ex: CNT-2024-088..."
+              placeholder="Ex: CNT-2026-088..."
               value={formData.contract_number}
               onChange={(e) => setFormData({ ...formData, contract_number: e.target.value })}
               required
@@ -281,14 +235,14 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               <div className="tauze-form-radio-group" style={{ margin: 0 }}>
                 <div
                   className={`tauze-form-radio-item ${formData.party_type === 'client' ? 'active' : ''}`}
-                  onClick={() => setFormData({ ...formData, party_type: 'client' })}
+                  onClick={() => setFormData({ ...formData, party_type: 'client', party_id: '' })}
                   style={{ padding: '8px', fontSize: '11px' }}
                 >
                   <User size={14} /> Cliente
                 </div>
                 <div
                   className={`tauze-form-radio-item ${formData.party_type === 'supplier' ? 'active' : ''}`}
-                  onClick={() => setFormData({ ...formData, party_type: 'supplier' })}
+                  onClick={() => setFormData({ ...formData, party_type: 'supplier', party_id: '' })}
                   style={{ padding: '8px', fontSize: '11px' }}
                 >
                   <Building2 size={14} /> Fornecedor
@@ -307,14 +261,14 @@ export const ContractForm: React.FC<ContractFormProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Coins size={14} /> Moeda Base
+              <Coins size={14} /> Moeda
             </label>
             <SearchableSelect
               value={formData.currency}
               onChange={(val: any) => setFormData({ ...formData, currency: val })}
               options={[
-                { value: 'BRL', label: 'BRL (Real Brasileiro)' },
-                { value: 'USD', label: 'USD (Dólar Americano)' },
+                { value: 'BRL', label: 'BRL (Real)' },
+                { value: 'USD', label: 'USD (Dólar)' },
               ]}
             />
           </div>
@@ -332,16 +286,12 @@ export const ContractForm: React.FC<ContractFormProps> = ({
             <label className="tauze-label">
               <Package size={14} /> Produto / Ativo-Objeto
             </label>
-            <SearchableSelect
-              value={formData.product_id}
-              onChange={(val: any) => setFormData({ ...formData, product_id: val })}
-              options={[
-                { value: '', label: 'Selecione...' },
-                { value: 'prod-1', label: 'Soja em Grãos' },
-                { value: 'prod-2', label: 'Milho em Grãos' },
-                { value: 'prod-3', label: 'Boi Gordo (Arroba)' },
-                { value: 'prod-4', label: 'Fertilizante NPK' },
-              ]}
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Ex: Boi gordo, Novilha, Soja, Milho..."
+              value={formData.product_name}
+              onChange={(e) => setFormData({ ...formData, product_name: e.target.value })}
             />
           </div>
           <div className="tauze-field-group">
@@ -352,6 +302,7 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               className="tauze-input"
               type="number"
               step="0.01"
+              min="0"
               value={formData.product_quantity}
               onChange={(e) =>
                 setFormData({ ...formData, product_quantity: parseFloat(e.target.value) || 0 })
@@ -366,10 +317,11 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               value={formData.product_unit}
               onChange={(val: any) => setFormData({ ...formData, product_unit: val })}
               options={[
-                { value: 'SC', label: 'Sacas (SC)' },
-                { value: 'KG', label: 'Quilogramas (KG)' },
-                { value: 'TON', label: 'Toneladas (TON)' },
                 { value: '@', label: 'Arrobas (@)' },
+                { value: 'CAB', label: 'Cabeças (CAB)' },
+                { value: 'KG', label: 'Quilogramas (KG)' },
+                { value: 'SC', label: 'Sacas (SC)' },
+                { value: 'TON', label: 'Toneladas (TON)' },
                 { value: 'UN', label: 'Unidades' },
               ]}
             />
@@ -405,12 +357,13 @@ export const ContractForm: React.FC<ContractFormProps> = ({
             <>
               <div className="tauze-field-group">
                 <label className="tauze-label">
-                  <DollarSign size={14} /> Preço Unitário ({formData.currency})
+                  <DollarSign size={14} /> Preço por {formData.product_unit} ({formData.currency})
                 </label>
                 <input
                   className="tauze-input"
                   type="number"
                   step="0.01"
+                  min="0"
                   value={formData.product_price}
                   onChange={(e) =>
                     setFormData({ ...formData, product_price: parseFloat(e.target.value) || 0 })
@@ -419,16 +372,26 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               </div>
               <div className="tauze-field-group">
                 <label className="tauze-label" style={{ color: 'hsl(var(--brand))' }}>
-                  <DollarSign size={14} /> Valor Total do Contrato
+                  <DollarSign size={14} /> Valor Total do Contrato ({formData.currency})
                 </label>
                 <input
                   className="tauze-input"
-                  type="text"
-                  value={`${formData.currency} ${formData.total_value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`}
-                  readOnly
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={formData.total_value}
+                  readOnly={totalCalculado}
+                  title={
+                    totalCalculado
+                      ? 'Calculado: volume × preço'
+                      : 'Informe o valor total (ou preencha volume e preço para calcular)'
+                  }
+                  onChange={(e) =>
+                    setFormData({ ...formData, total_value: parseFloat(e.target.value) || 0 })
+                  }
                   style={{
                     fontWeight: '800',
-                    background: 'transparent',
+                    background: totalCalculado ? 'transparent' : undefined,
                     border: '1px dashed hsl(var(--brand)/0.5)',
                     color: 'hsl(var(--brand))',
                   }}
@@ -443,7 +406,7 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               <input
                 className="tauze-input"
                 type="text"
-                value="[Valor em Aberto / A Fixar]"
+                value="[Valor em aberto: o preço será fixado depois]"
                 readOnly
                 style={{
                   fontWeight: '800',
@@ -462,7 +425,7 @@ export const ContractForm: React.FC<ContractFormProps> = ({
           <div className="tauze-section-badge">PASSO 03</div>
           <h4 className="tauze-section-title">Prazos e Cláusulas</h4>
         </div>
-        <div className="tauze-input-grid grid-col-2">
+        <div className="tauze-input-grid grid-col-3">
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Calendar size={14} /> Data de Assinatura / Início
@@ -488,6 +451,20 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               required
             />
           </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Activity size={14} /> Situação
+            </label>
+            <SearchableSelect
+              value={formData.status}
+              onChange={(val: any) => setFormData({ ...formData, status: val })}
+              options={[
+                { value: 'active', label: 'Vigente' },
+                { value: 'completed', label: 'Encerrado' },
+              ]}
+            />
+          </div>
         </div>
 
         <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
@@ -505,260 +482,6 @@ export const ContractForm: React.FC<ContractFormProps> = ({
             />
           </div>
         </div>
-      </section>
-
-      <section className="tauze-form-section">
-        <div className="tauze-section-header">
-          <div className="tauze-section-badge">PASSO 04</div>
-          <h4 className="tauze-section-title">Financeiro Integrado</h4>
-        </div>
-
-        {formData.price_mechanism === 'fixed' ? (
-          <>
-            <div className="tauze-input-grid grid-col-2">
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <Banknote size={14} /> Condição de Liquidação
-                </label>
-                <SearchableSelect
-                  value={formData.payment_condition}
-                  onChange={(val: any) => setFormData({ ...formData, payment_condition: val })}
-                  options={[
-                    { value: 'vista', label: 'Pagamento Único' },
-                    { value: 'prazo', label: 'Parcelado / Fluxo Contínuo' },
-                  ]}
-                />
-              </div>
-
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <CreditCard size={14} /> Meio Principal
-                </label>
-                <SearchableSelect
-                  value={formData.payment_method}
-                  onChange={(val: any) => setFormData({ ...formData, payment_method: val })}
-                  options={[
-                    { value: 'Transferência', label: 'Transferência Bancária (TED/PIX)' },
-                    { value: 'Boleto', label: 'Boleto Bancário' },
-                    { value: 'Permuta', label: 'Permuta / Troca' },
-                  ]}
-                />
-              </div>
-
-              {formData.payment_condition === 'prazo' && (
-                <div className="tauze-field-group">
-                  <label className="tauze-label">
-                    <Hash size={14} /> N° de Parcelas / Entregas
-                  </label>
-                  <input
-                    className="tauze-input"
-                    type="number"
-                    min="1"
-                    max="48"
-                    value={formData.installments}
-                    onChange={(e) =>
-                      setFormData({ ...formData, installments: parseInt(e.target.value) || 1 })
-                    }
-                    required
-                  />
-                </div>
-              )}
-
-              <div
-                className="tauze-field-group"
-                style={{ gridColumn: formData.payment_condition === 'prazo' ? 'span 1' : 'span 2' }}
-              >
-                <label className="tauze-label">
-                  <Wallet size={14} /> Conta Vinculada
-                </label>
-                <SearchableSelect
-                  value={formData.bank_account_id}
-                  onChange={(val: any) => setFormData({ ...formData, bank_account_id: val })}
-                  options={[
-                    { value: '', label: 'Selecione a conta...' },
-                    ...(bankAccounts || []).map((account) => ({
-                      value: String(account.id),
-                      label: String(account.descricao || account.banco),
-                    })),
-                  ]}
-                />
-              </div>
-            </div>
-
-            <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
-              <div className="tauze-field-group">
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '12px',
-                    background: 'hsl(var(--success)/0.05)',
-                    padding: '16px',
-                    borderRadius: '12px',
-                    border: '1px dashed hsl(var(--success)/0.3)',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={formData.generate_financial}
-                    onChange={(e) =>
-                      setFormData({ ...formData, generate_financial: e.target.checked })
-                    }
-                    style={{
-                      width: '20px',
-                      height: '20px',
-                      cursor: 'pointer',
-                      accentColor: 'hsl(var(--success))',
-                    }}
-                  />
-                  <span style={{ fontWeight: '700', color: 'hsl(var(--success))' }}>
-                    Projetar Títulos Financeiros Automaticamente
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            {formData.payment_condition === 'prazo' && installmentsList.length > 0 && (
-              <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
-                <div
-                  className="tauze-field-group"
-                  style={{
-                    background: 'hsl(var(--bg-main)/0.3)',
-                    borderRadius: '12px',
-                    border: '1px solid hsl(var(--border))',
-                    padding: '16px',
-                  }}
-                >
-                  <div
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: '800',
-                      color: 'hsl(var(--text-muted))',
-                      marginBottom: '12px',
-                      textTransform: 'uppercase',
-                    }}
-                  >
-                    Cronograma de Execução Financeira
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                    {installmentsList.map((inst, index) => (
-                      <div
-                        key={inst.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          background: 'hsl(var(--bg-card))',
-                          padding: '8px',
-                          borderRadius: '8px',
-                          border: '1px solid hsl(var(--border))',
-                        }}
-                      >
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: '800',
-                            color: 'hsl(var(--brand))',
-                            width: '30px',
-                          }}
-                        >
-                          {index + 1}ª
-                        </span>
-                        <DateInput
-                          type="date"
-                          className="tauze-input"
-                          style={{ height: '32px', padding: '0 8px', fontSize: '12px', flex: 1 }}
-                          value={inst.dueDate}
-                          onChange={(e) => updateInstallment(inst.id, 'dueDate', e.target.value)}
-                        />
-                        <div style={{ position: 'relative', flex: 1 }}>
-                          <span
-                            style={{
-                              position: 'absolute',
-                              left: '8px',
-                              top: '50%',
-                              transform: 'translateY(-50%)',
-                              fontSize: '10px',
-                              fontWeight: '800',
-                              color: 'hsl(var(--text-muted))',
-                            }}
-                          >
-                            {formData.currency}
-                          </span>
-                          <input
-                            type="number"
-                            className="tauze-input"
-                            style={{
-                              height: '32px',
-                              padding: '0 8px 0 24px',
-                              fontSize: '12px',
-                              width: '100%',
-                            }}
-                            value={inst.value}
-                            onChange={(e) =>
-                              updateInstallment(inst.id, 'value', parseFloat(e.target.value) || 0)
-                            }
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <div
-                    style={{
-                      marginTop: '16px',
-                      textAlign: 'right',
-                      fontSize: '11px',
-                      fontWeight: '700',
-                      color:
-                        installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) ===
-                        parseFloat(formData.total_value.toString()).toFixed(2)
-                          ? 'green'
-                          : 'red',
-                    }}
-                  >
-                    Soma das Previsões: {formData.currency}{' '}
-                    {installmentsList
-                      .reduce((acc, i) => acc + i.value, 0)
-                      .toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
-                    {installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) !==
-                      parseFloat(formData.total_value.toString()).toFixed(2) && (
-                      <span style={{ display: 'block', fontSize: '10px', marginTop: '4px' }}>
-                        (Divergente do total do contrato)
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </>
-        ) : (
-          <div
-            style={{
-              background: 'hsl(var(--bg-main)/0.5)',
-              padding: '24px',
-              borderRadius: '12px',
-              textAlign: 'center',
-              border: '1px dashed hsl(var(--border))',
-            }}
-          >
-            <Activity size={24} style={{ color: 'hsl(var(--text-muted))', margin: '0 auto 8px' }} />
-            <div style={{ fontSize: '13px', fontWeight: '700', color: 'hsl(var(--text-primary))' }}>
-              Cronograma Financeiro em Aberto
-            </div>
-            <div
-              style={{
-                fontSize: '12px',
-                color: 'hsl(var(--text-secondary))',
-                maxWidth: '400px',
-                margin: '4px auto 0',
-              }}
-            >
-              Como este contrato possui precificação "A Fixar", as parcelas financeiras só poderão
-              ser geradas após a fixação dos preços de tela no momento do embarque.
-            </div>
-          </div>
-        )}
       </section>
     </SidePanel>
   );

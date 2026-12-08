@@ -31,8 +31,8 @@ export const ClientFilterModal: React.FC<ClientFilterModalProps> = ({
     return null;
   }
 
-  const segments = ['Ouro/VIP', 'Prata/Recorrente', 'Bronze/Inativo', 'Novo'];
-  const ratings = ['AAA', 'AA', 'A', 'B'];
+  const segments = ['Comprando', 'Parado', 'Novo'];
+  const ratings = ['ADIMPLENTE', 'EM ATRASO', 'INADIMPLENTE', 'NOVO'];
 
   const toggleSegment = (seg: string) => {
     const newSegs = filters.segments?.includes(seg)
@@ -127,7 +127,7 @@ export const ClientFilterModal: React.FC<ClientFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Rating de Crédito <Star size={14} />
+              Situação de Pagamento <Star size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px' }}>
               {ratings.map((r) => (

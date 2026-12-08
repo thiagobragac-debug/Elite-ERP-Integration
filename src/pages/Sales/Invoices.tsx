@@ -50,7 +50,6 @@ import {
   Plus,
   Search,
   Download,
-  Printer,
   ExternalLink,
   CheckCircle2,
   AlertCircle,
@@ -62,7 +61,6 @@ import {
   MoreVertical,
   ShieldCheck,
   Trash2,
-  Edit3,
   History,
   Filter,
   Activity,
@@ -165,21 +163,33 @@ export const Invoices: React.FC = () => {
         return [];
       }
 
-      // Data already includes parceiros via JOIN - no need for separate query
-      return data.map((inv) => {
-        const taxRate = inv.natureza_operacao?.toLowerCase().includes('venda') ? 0.023 : 0.015;
-        const taxValue = Number(inv.valor_total) * taxRate;
-        const hasFinancialLink = true;
+      // Vínculo financeiro REAL: a nota só tem financeiro se existir título gerado por ela
+      // (o elo é a descrição "NF Saída <número> - Parcela ..." + cliente, como na exclusão).
+      const { data: titulos } = await supabase
+        .from('contas_receber')
+        .select('cliente_id, descricao')
+        .eq('tenant_id', activeTenantId)
+        .ilike('descricao', 'NF Saída %')
+        .limit(5000);
+      const comFinanceiro = new Set(
+        (titulos || []).map((t) => {
+          const m = /^NF Saída (.+?) - Parcela/.exec(t.descricao || '');
+          return m ? `${t.cliente_id}|${m[1]}` : '';
+        })
+      );
 
-        return {
-          ...inv,
-          parceiros: inv.parceiros || { nome: 'N/A' },
-          taxValue,
-          taxRate: (taxRate * 100).toFixed(1),
-          hasFinancialLink,
-          cfop: inv.natureza_operacao?.includes('5101') ? '5.101' : '5.102',
-        };
-      });
+      return data.map((inv) => ({
+        ...inv,
+        parceiros: inv.parceiros || { nome: 'N/A' },
+        retencoes:
+          Number(inv.iss_retido || 0) +
+          Number(inv.irrf_retido || 0) +
+          Number(inv.csll_retido || 0) +
+          Number(inv.pis_retido || 0) +
+          Number(inv.cofins_retido || 0) +
+          Number(inv.inss_retido || 0),
+        hasFinancialLink: comFinanceiro.has(`${inv.cliente_id}|${inv.numero_nota}`),
+      }));
     },
     enabled: isGlobalMode ? !!activeTenantId : !!activeFarmId,
   });
@@ -198,7 +208,7 @@ export const Invoices: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Carga Tributária',
+          label: 'Retenções na Fonte',
           value: '---',
           icon: ShieldCheck,
           color: '#ef4444',
@@ -207,7 +217,7 @@ export const Invoices: React.FC = () => {
           sparkline: [],
         },
         {
-          label: 'Eficiência Fiscal',
+          label: 'Notas Registradas',
           value: '---',
           icon: CheckCircle2,
           color: '#3b82f6',
@@ -226,11 +236,15 @@ export const Invoices: React.FC = () => {
         },
       ];
     }
-    const totalValor = invoices.reduce(
-      (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
-      0
-    );
-    const totalTax = invoices.reduce((acc: number, curr: any) => acc + curr.taxValue, 0);
+    // Indicadores do MÊS ATUAL (o rótulo do cartão diz "Mês Atual"; antes somava as 500 notas).
+    const hoje = new Date();
+    const prefixoMes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+    const doMes = invoices.filter((d: any) => String(d.data_emissao || '').startsWith(prefixoMes));
+    const totalValor = doMes.reduce((acc: number, curr: any) => acc + Number(curr.valor_total || 0), 0);
+    const totalRetencoes = doMes.reduce((acc: number, curr: any) => acc + Number(curr.retencoes || 0), 0);
+    const semFinanceiro = doMes.filter((d: any) => !d.hasFinancialLink).length;
+    const maiorNota = doMes.reduce((acc: number, d: any) => Math.max(acc, Number(d.valor_total || 0)), 0);
+    const serie = buildSparkline(invoices || [], 'data_emissao', 'valor_total');
 
     return [
       {
@@ -242,67 +256,62 @@ export const Invoices: React.FC = () => {
         icon: DollarSign,
         color: '#10b981',
         progress: totalValor > 0 ? 100 : 0,
-        change: totalValor > 0 ? 'Vendas Emitidas' : 'Sem notas emitidas',
+        change: totalValor > 0 ? 'Notas registradas no mês' : 'Sem notas no mês',
         trend: 'up' as const,
-        sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+        sparkline: serie,
       },
       {
-        label: 'Carga Tributária',
+        label: 'Retenções na Fonte',
         value:
-          totalTax > 0
-            ? totalTax.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-            : '---',
+          totalRetencoes > 0
+            ? totalRetencoes.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+            : 'R$ 0,00',
         icon: ShieldCheck,
         color: '#ef4444',
-        progress: totalValor > 0 ? (totalTax / totalValor) * 100 : 0,
+        progress: totalValor > 0 ? (totalRetencoes / totalValor) * 100 : 0,
         change:
           totalValor > 0
-            ? `${((totalTax / totalValor) * 100).toFixed(1)}% sobre faturamento`
+            ? `${((totalRetencoes / totalValor) * 100).toFixed(1)}% do faturamento (informado nas notas)`
             : 'Sem dados',
-        sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+        sparkline: serie,
       },
       {
-        label: 'Eficiência Fiscal',
-        value: (() => {
-          const autorizadas = invoices.filter((d: any) => d.status === 'authorized').length;
-          return invoices.length > 0
-            ? `${((autorizadas / invoices.length) * 100).toFixed(0)}%`
-            : '---';
-        })(),
+        label: 'Notas Registradas',
+        value: String(doMes.length),
         icon: CheckCircle2,
         color: '#3b82f6',
-        progress: (() => {
-          const autorizadas = invoices.filter((d: any) => d.status === 'authorized').length;
-          return invoices.length > 0 ? (autorizadas / invoices.length) * 100 : 0;
-        })(),
-        change: 'Protocolos Autorizados',
-        sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+        progress: doMes.length > 0 ? ((doMes.length - semFinanceiro) / doMes.length) * 100 : 0,
+        change:
+          doMes.length === 0
+            ? 'Sem notas no mês'
+            : semFinanceiro > 0
+              ? `${semFinanceiro} sem título a receber`
+              : 'Todas com título a receber',
+        sparkline: serie,
       },
       {
         label: 'Nota de Maior Valor',
-        value: (() => {
-          const max = Math.max(...invoices.map((d: any) => Number(d.valor_total || 0)));
-          return max > 0
-            ? max.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-            : '---';
-        })(),
+        value:
+          maiorNota > 0
+            ? maiorNota.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+            : '---',
         icon: Activity,
         color: '#f59e0b',
         progress: 0,
-        change: invoices.length > 0 ? 'Maior NF emitida' : 'Sem dados',
-        sparkline: buildSparkline(invoices || [], 'data_emissao', 'valor_total'),
+        change: doMes.length > 0 ? 'Maior nota do mês' : 'Sem dados',
+        sparkline: serie,
       },
     ];
   }, [invoices]);
 
   const handleOpenCreate = () => {
+    if (!canCreate) {
+      toast.error(
+        'Selecione uma unidade específica (fazenda) para registrar uma nota. No modo Visão Global não há fazenda emitente.'
+      );
+      return;
+    }
     setSelectedInvoice(null);
-    setFormActionId(Date.now());
-    setIsModalOpen(true);
-  };
-
-  const handleOpenEdit = (inv: any) => {
-    setSelectedInvoice(inv);
     setFormActionId(Date.now());
     setIsModalOpen(true);
   };
@@ -312,9 +321,9 @@ export const Invoices: React.FC = () => {
       // O formulário traz "Gerado pela SEFAZ" como número padrão. Sem integração que o
       // substitua, gravar o texto repetiria o mesmo número em toda nota (a 2ª venda ao mesmo
       // cliente caía na trava de duplicidade). Gera um número interno sequencial.
-      const numeroPadrao = (n?: string) => !n || n.trim() === '' || n === 'Gerado pela SEFAZ';
+      const numeroPadrao = (n?: string) => !n || n.trim() === '' || n === 'Gerado pela SEFAZ' || n === 'Automático';
       let numeroNota: string = data.invoice_number;
-      if (!selectedInvoice && numeroPadrao(numeroNota)) {
+      if (numeroPadrao(numeroNota)) {
         const { data: recentes } = await supabase
           .from('notas_saida')
           .select('numero_nota')
@@ -335,9 +344,21 @@ export const Invoices: React.FC = () => {
         natureza_operacao: data.nature_of_operation,
         data_emissao: data.date,
         valor_total: parseFloat(data.total_value),
-        transportadora: data.transport_company,
-        observacoes: data.description,
-        status: selectedInvoice?.status || 'authorized',
+        transportadora: data.transport_company || null,
+        observacoes:
+          [
+            data.description?.trim(),
+            [
+              data.freight_type ? `Frete: ${data.freight_type}` : '',
+              data.vehicle_plate ? `Placa: ${data.vehicle_plate}` : '',
+              data.gross_weight ? `Peso bruto: ${data.gross_weight} kg` : '',
+            ]
+              .filter(Boolean)
+              .join(' | '),
+          ]
+            .filter(Boolean)
+            .join('\n') || null,
+        status: 'authorized',
         iss_retido: data.iss_retido,
         irrf_retido: data.irrf_retido,
         csll_retido: data.csll_retido,
@@ -359,11 +380,7 @@ export const Invoices: React.FC = () => {
         .eq('modelo_fiscal', payload.modelo_fiscal || '');
 
       if (existing && existing.length > 0) {
-        const isDuplicate = selectedInvoice
-          ? existing.some((e) => e.id !== selectedInvoice.id)
-          : existing.length > 0;
-
-        if (isDuplicate) {
+        if (existing.length > 0) {
           throw new Error(
             `Já existe uma Nota Fiscal cadastrada com o Número ${payload.numero_nota}, Série ${payload.serie || 's/n'} e Modelo ${payload.modelo_fiscal} para este Cliente. Valores duplicados não são permitidos.`
           );
@@ -384,16 +401,6 @@ export const Invoices: React.FC = () => {
         }
       }
 
-      if (selectedInvoice) {
-        const { error } = await supabase
-          .from('notas_saida')
-          .update(payload)
-          .eq('id', selectedInvoice.id);
-        if (error) {
-          throw error;
-        }
-        return { isUpdate: true, payload, clientName };
-      }
       // Item de estoque sem depósito não baixa saldo (o razão passou a recusar): barra antes
       // de gravar a nota.
       const semDeposito = (data.itens || []).filter(
@@ -442,9 +449,18 @@ export const Invoices: React.FC = () => {
             .insert(movimentacoes);
           if (movError) {
             // Sem a baixa de estoque a nota não pode existir (ex.: saldo insuficiente):
-            // desfaz o cabeçalho para não ficar nota emitida sem movimentação.
+            // desfaz o cabeçalho e CONFERE que ele saiu (RLS sem permissão apaga 0 linhas sem erro).
             if (notaCriada?.id) {
-              await supabase.from('notas_saida').delete().eq('id', notaCriada.id);
+              const { data: apagadas } = await supabase
+                .from('notas_saida')
+                .delete()
+                .eq('id', notaCriada.id)
+                .select('id');
+              if (!apagadas || apagadas.length === 0) {
+                throw new Error(
+                  `${movError.message} — e a nota ${payload.numero_nota} ficou registrada sem baixa de estoque; exclua-a manualmente.`
+                );
+              }
             }
             throw movError;
           }
@@ -463,7 +479,7 @@ export const Invoices: React.FC = () => {
             descricao: `NF Saída ${payload.numero_nota} - Parcela Única (À Vista)`,
             valor_total: data.valor_liquido || payload.valor_total,
             data_vencimento: payload.data_emissao,
-            status: 'pendente',
+            status: 'PENDENTE',
             metodo_recebimento: data.payment_method || 'Boleto',
           });
         } else if (data.installmentsList && data.installmentsList.length > 0) {
@@ -474,7 +490,7 @@ export const Invoices: React.FC = () => {
             descricao: `NF Saída ${payload.numero_nota} - Parcela ${inst.id}`,
             valor_total: inst.value,
             data_vencimento: inst.dueDate,
-            status: 'pendente',
+            status: 'PENDENTE',
             metodo_recebimento: data.payment_method || 'Boleto',
           }));
         }
@@ -482,7 +498,30 @@ export const Invoices: React.FC = () => {
         if (contasReceber.length > 0) {
           const { error: finError } = await supabase.from('contas_receber').insert(contasReceber);
           if (finError) {
-            throw finError;
+            // Nota sem título a receber não pode existir: devolve o estoque e apaga a nota.
+            let desfeita = false;
+            try {
+              const { error: estErr } = await supabase.rpc('estornar_movimentacoes_por_origem', {
+                p_tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
+                p_origem_destino: `Nota Fiscal Saída ${payload.numero_nota} #${String(notaCriada?.id ?? '').slice(0, 8)}`,
+                p_tipo: 'SAIDA',
+              });
+              if (!estErr && notaCriada?.id) {
+                const { data: apagadas } = await supabase
+                  .from('notas_saida')
+                  .delete()
+                  .eq('id', notaCriada.id)
+                  .select('id');
+                desfeita = !!apagadas && apagadas.length > 0;
+              }
+            } catch {
+              desfeita = false;
+            }
+            throw new Error(
+              desfeita
+                ? `Não foi possível gerar o contas a receber (${finError.message}). A nota foi desfeita e o estoque devolvido.`
+                : `Não foi possível gerar o contas a receber (${finError.message}) e a nota ${payload.numero_nota} ficou registrada sem título: exclua-a e lance de novo.`
+            );
           }
         }
       }
@@ -499,9 +538,7 @@ export const Invoices: React.FC = () => {
       const payload = result?.payload;
       const clientName = result?.clientName;
 
-      toast.success(
-        isUpdate ? 'Nota fiscal atualizada com sucesso!' : 'Nota fiscal emitida com sucesso!'
-      );
+      toast.success(isUpdate ? 'Nota fiscal atualizada com sucesso!' : 'Nota registrada com sucesso!');
 
       // Track sale completion event (only for new invoices)
       if (!isUpdate && payload) {
@@ -522,11 +559,17 @@ export const Invoices: React.FC = () => {
   const handleSubmit = async (data: any) => {
     if (!canCreate) {
       toast.error(
-        '⚠️ Selecione uma unidade específica para emitir uma nova nota fiscal. No modo Visão Global, a fazenda emitente deve ser definida.'
+        '⚠️ Selecione uma unidade específica para registrar uma nota fiscal. No modo Visão Global, a fazenda emitente deve ser definida.'
       );
-      return;
+      return false;
     }
-    saveMutation.mutate(data);
+    // Aguarda a gravação: o formulário só fecha (e apaga o rascunho) se deu certo.
+    try {
+      await saveMutation.mutateAsync(data);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const deleteMutation = useMutation({
@@ -609,14 +652,25 @@ export const Invoices: React.FC = () => {
           .ilike('descricao', `NF Saída ${invoice.numero_nota} - Parcela%`);
 
         if (finError) {
-          console.error('Erro ao excluir contas a receber', finError);
+          throw new Error(
+            `O estoque da nota foi devolvido, mas os títulos a receber não puderam ser excluídos: ${finError.message}`
+          );
         }
       }
 
       // 4. Delete the invoice
-      const { error } = await supabase.from('notas_saida').delete().eq('id', id);
+      const { data: apagadas, error } = await supabase
+        .from('notas_saida')
+        .delete()
+        .eq('id', id)
+        .select('id');
       if (error) {
         throw error;
+      }
+      if (!apagadas || apagadas.length === 0) {
+        throw new Error(
+          'A nota não foi excluída: seu perfil não tem permissão de exclusão em Vendas (o estoque já pode ter sido devolvido).'
+        );
       }
     },
     onSuccess: () => {
@@ -644,37 +698,85 @@ export const Invoices: React.FC = () => {
     deleteMutation.mutate(id);
   };
 
-  const handleViewDetails = (inv: any) => {
+  const handleViewDetails = async (inv: any) => {
     setIsHistoryModalOpen(true);
-    setHistoryItems([
-      {
-        id: '1',
-        date: inv.data_emissao,
-        title: `Nota Fiscal: ${inv.numero_nota}`,
-        subtitle: `Parceiro: ${inv.parceiros?.nome || 'N/A'}`,
-        value: Number(inv.valor_total || 0).toLocaleString('pt-BR', {
-          style: 'currency',
-          currency: 'BRL',
-        }),
-        status: inv.status === 'CONCLUIDA' ? 'success' : 'pending',
-      },
-      {
-        id: '2',
-        date: inv.data_emissao,
-        title: 'Natureza da Operação',
-        subtitle: inv.natureza_operacao || 'Venda de Produção',
-        value: 'OK',
-        status: 'info',
-      },
-      {
-        id: '3',
-        date: inv.data_emissao,
-        title: 'Protocolo SEFAZ',
-        subtitle: 'Transmissão autorizada',
-        value: 'Ver XML',
-        status: 'success',
-      },
-    ]);
+    setHistoryLoading(true);
+    setHistoryItems([]);
+    const brl = (v: number) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    try {
+      const origem = `Nota Fiscal Saída ${inv.numero_nota} #${String(inv.id).slice(0, 8)}`;
+      const [movRes, titRes] = await Promise.all([
+        supabase
+          .from('movimentacoes_estoque')
+          .select('quantidade')
+          .eq('tenant_id', activeTenantId)
+          .eq('origem_destino', origem)
+          .eq('tipo', 'SAIDA'),
+        supabase
+          .from('contas_receber')
+          .select('descricao, valor_total, data_vencimento, status')
+          .eq('tenant_id', activeTenantId)
+          .eq('cliente_id', inv.cliente_id)
+          .ilike('descricao', `NF Saída ${inv.numero_nota} - Parcela%`)
+          .order('data_vencimento'),
+      ]);
+      const movs = movRes.data || [];
+      const titulos = titRes.data || [];
+      const itens: any[] = [
+        {
+          id: 'nota',
+          date: inv.data_emissao,
+          title: `Nota ${inv.numero_nota} (série ${inv.serie || '-'})`,
+          subtitle: `${inv.parceiros?.nome || 'N/A'} • ${inv.natureza_operacao || 'Venda'} • registro interno, sem transmissão à SEFAZ`,
+          value: brl(inv.valor_total),
+          status: 'info',
+        },
+        movs.length > 0
+          ? {
+              id: 'estoque',
+              date: inv.data_emissao,
+              title: 'Saída de estoque',
+              subtitle: `${movs.length} lançamento(s), ${movs.reduce((a: number, m: any) => a + Number(m.quantidade || 0), 0).toLocaleString('pt-BR')} na unidade base`,
+              value: 'Baixado',
+              status: 'success',
+            }
+          : {
+              id: 'estoque',
+              date: inv.data_emissao,
+              title: 'Saída de estoque',
+              subtitle: 'Nenhuma baixa de estoque vinculada a esta nota',
+              value: '—',
+              status: 'warning',
+            },
+      ];
+      if (titulos.length === 0) {
+        itens.push({
+          id: 'sem-titulo',
+          date: inv.data_emissao,
+          title: 'Contas a receber',
+          subtitle: 'Nenhum título gerado por esta nota',
+          value: '—',
+          status: 'warning',
+        });
+      } else {
+        titulos.forEach((t: any, i: number) => {
+          const recebido = ['RECEBIDO', 'PAGO'].includes(String(t.status || '').toUpperCase());
+          itens.push({
+            id: `titulo-${i}`,
+            date: t.data_vencimento,
+            title: t.descricao,
+            subtitle: `Vencimento ${formatDateBR(t.data_vencimento)} • ${recebido ? 'Recebido' : 'A receber'}`,
+            value: brl(t.valor_total),
+            status: recebido ? 'success' : 'info',
+          });
+        });
+      }
+      setHistoryItems(itens);
+    } catch (e: any) {
+      toast.error(`Não foi possível carregar o dossiê: ${e?.message || 'erro desconhecido'}`);
+    } finally {
+      setHistoryLoading(false);
+    }
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
@@ -700,12 +802,12 @@ export const Invoices: React.FC = () => {
       Nota: `NF ${item.numero_nota}`,
       Serie: item.serie,
       Parceiro: item.parceiros?.nome || 'N/A',
-      CFOP: item.cfop,
       Natureza: item.natureza_operacao,
       Data_Emissao: formatDateBR(item.data_emissao),
-      Valor_Total: `R$ ${Number(item.valor_total).toLocaleString()}`,
-      Imposto_Est: `R$ ${item.taxValue.toLocaleString()}`,
-      Status: item.status === 'authorized' ? 'Autorizada' : 'Pendente',
+      Valor_Total: Number(item.valor_total || 0),
+      Retencoes: Number(item.retencoes || 0),
+      Financeiro: item.hasFinancialLink ? 'Com título' : 'Sem título',
+      Status: item.status === 'canceled' ? 'Cancelada' : 'Registrada',
     }));
 
     if (format === 'csv') {
@@ -721,8 +823,8 @@ export const Invoices: React.FC = () => {
     {
       header: 'Status',
       accessor: (item: any) => (
-        <span className={`status-pill ${item.status === 'authorized' ? 'success' : 'pending'}`}>
-          {item.status === 'authorized' ? 'Autorizada' : 'Pendente'}
+        <span className={`status-pill ${item.status === 'canceled' ? 'pending' : 'success'}`}>
+          {item.status === 'canceled' ? 'Cancelada' : 'Registrada'}
         </span>
       ),
       align: 'center' as const,
@@ -740,7 +842,7 @@ export const Invoices: React.FC = () => {
       align: 'left' as const,
     },
     {
-      header: 'Parceiro / CFOP',
+      header: 'Parceiro / Natureza',
       accessor: (item: any) => (
         <div className="table-cell-title text-left">
           <div className="flex items-center gap-2">
@@ -750,7 +852,7 @@ export const Invoices: React.FC = () => {
             </span>
           </div>
           <div className="sub-meta uppercase font-black text-[9px] tracking-wider text-indigo-600 bg-indigo-50 px-1 rounded border border-indigo-100 w-fit">
-            CFOP {item.cfop} • {item.natureza_operacao}
+            {item.natureza_operacao}
           </div>
         </div>
       ),
@@ -767,7 +869,7 @@ export const Invoices: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Faturamento / Imposto',
+      header: 'Valor / Retenções',
       accessor: (item: any) => (
         <div className="flex flex-col items-end">
           <span className="main-text font-bold text-slate-900">
@@ -776,9 +878,12 @@ export const Invoices: React.FC = () => {
               currency: 'BRL',
             })}
           </span>
-          <span className="text-[10px] font-black text-rose-600 flex items-center gap-1">
-            <ShieldCheck size={10} /> {item.taxRate}% EST. IMPOSTO
-          </span>
+          {Number(item.retencoes || 0) > 0 && (
+            <span className="text-[10px] font-black text-rose-600 flex items-center gap-1">
+              <ShieldCheck size={10} /> Retenções{' '}
+              {Number(item.retencoes).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+            </span>
+          )}
         </div>
       ),
       align: 'right' as const,
@@ -789,11 +894,11 @@ export const Invoices: React.FC = () => {
         <div className="flex justify-center">
           {item.hasFinancialLink ? (
             <div className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-100 text-[9px] font-black flex items-center gap-1">
-              <CheckCircle2 size={10} /> CONCILIADO
+              <CheckCircle2 size={10} /> COM TÍTULO
             </div>
           ) : (
             <div className="text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-100 text-[9px] font-black">
-              PENDENTE
+              SEM TÍTULO
             </div>
           )}
         </div>
@@ -814,18 +919,14 @@ export const Invoices: React.FC = () => {
           />
           <h1 className="page-title">Notas Fiscais de Saída</h1>
           <p className="page-subtitle">
-            Emissão, monitoramento de protocolos SEFAZ e gestão de obrigações fiscais eletrônicas em
-            tempo real.
+            Registro das notas de venda com baixa de estoque e contas a receber. A transmissão à SEFAZ
+            ainda não está integrada: emita o documento fiscal no seu emissor e registre-o aqui.
           </p>
         </div>
         <div className="page-actions">
-          <button className="glass-btn secondary">
-            <Printer size={18} />
-            LOTE PDF
-          </button>
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
-            EMITIR NOVA NF-E
+            REGISTRAR NOTA
           </button>
         </div>
       </header>
@@ -866,7 +967,7 @@ export const Invoices: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'ISSUED' ? 'active' : ''}`}
             onClick={() => setActiveTab('ISSUED')}
           >
-            Emitidas
+            Registradas
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'CANCELED' ? 'active' : ''}`}
@@ -881,7 +982,7 @@ export const Invoices: React.FC = () => {
           <input
             type="text"
             className="tauze-search-input"
-            placeholder="Pesquisar por número, parceiro ou série..."
+            placeholder="Pesquisar por número ou parceiro..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -958,15 +1059,15 @@ export const Invoices: React.FC = () => {
               <EmptyState
                 title={
                   activeTab === 'ISSUED'
-                    ? 'Nenhuma nota fiscal emitida'
+                    ? 'Nenhuma nota fiscal registrada'
                     : 'Nenhuma nota fiscal cancelada'
                 }
                 description={
                   activeTab === 'ISSUED'
-                    ? 'Você não possui notas fiscais de saída emitidas no momento.'
+                    ? 'Você ainda não registrou notas fiscais de saída.'
                     : 'Não há histórico de notas fiscais canceladas.'
                 }
-                actionLabel={activeTab === 'ISSUED' ? 'Emitir Nova NF-e' : undefined}
+                actionLabel={activeTab === 'ISSUED' ? 'Registrar Nota' : undefined}
                 onAction={activeTab === 'ISSUED' ? handleOpenCreate : undefined}
                 icon={FileText}
               />
@@ -983,7 +1084,6 @@ export const Invoices: React.FC = () => {
               (inv.numero_nota || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
               (inv.parceiros?.nome || '').toLowerCase().includes(searchTerm.toLowerCase());
 
-            // Dummy logic for active tab since backend might not have status=canceled in mock data yet
             const matchesTab =
               activeTab === 'ISSUED' ? inv.status !== 'canceled' : inv.status === 'canceled';
 
@@ -1023,21 +1123,11 @@ export const Invoices: React.FC = () => {
                 <History size={18} />
               </button>
               <button
-                className="action-dot edit"
-                onClick={() => handleOpenEdit(item)}
-                title="Editar"
-              >
-                <Edit3 size={18} />
-              </button>
-              <button
                 className="action-dot delete"
                 onClick={() => handleDelete(item.id)}
                 title="Excluir"
               >
                 <Trash2 size={18} />
-              </button>
-              <button className="action-dot" onClick={() => {}} title="Imprimir">
-                <Printer size={18} />
               </button>
             </div>
           )}
@@ -1056,7 +1146,7 @@ export const Invoices: React.FC = () => {
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         title="Dossiê Fiscal"
-        subtitle="Rastreabilidade completa do documento e autorização SEFAZ"
+        subtitle="Estoque e financeiro gerados por esta nota"
         items={historyItems}
         loading={historyLoading}
       />

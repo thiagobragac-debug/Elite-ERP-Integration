@@ -26,6 +26,7 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
     asset: 'soja',
     instrument: 'put',
     exchangeRate: 5.2,
+    currency: 'BRL' as 'BRL' | 'USD', // moeda da cotação: o câmbio só entra se for USD
     quantity: 1000,
     currentPrice: 120.0, // Preço Base
     targetPrice: 130.0, // Strike da Opção / Trava do Futuro
@@ -43,15 +44,17 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
   });
 
   const calculateSimulation = useCallback(() => {
+    // Cotação em reais (boi, milho, soja no mercado interno) não leva câmbio; só USD converte.
+    const fx = params.currency === 'USD' ? params.exchangeRate : 1;
     // Valores na Moeda Base (Ex: Dólar se commodity exportada, ou BRL se mercado interno. Aqui simplificamos assumindo o input como Base)
     const exposureBase = params.quantity * params.currentPrice;
     const protectedValueBase = params.quantity * params.targetPrice;
     const costTotalBase = params.quantity * params.costOfHedge;
 
     // Convertido para BRL pelo câmbio projetado
-    const exposureBRL = exposureBase * params.exchangeRate;
-    const protectedValueBRL = protectedValueBase * params.exchangeRate;
-    const costTotalBRL = costTotalBase * params.exchangeRate;
+    const exposureBRL = exposureBase * fx;
+    const protectedValueBRL = protectedValueBase * fx;
+    const costTotalBRL = costTotalBase * fx;
 
     // Geração de Cenários de Stress (Variações na cotação do ativo base)
     const variations = [
@@ -66,7 +69,7 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
       const simulatedPriceBase = params.currentPrice * (1 + v.pct);
 
       // 1. RESULTADO NO MERCADO FÍSICO (Venda da Safra)
-      const physicalResultBRL = simulatedPriceBase * params.quantity * params.exchangeRate;
+      const physicalResultBRL = simulatedPriceBase * params.quantity * fx;
       const physicalDiff = physicalResultBRL - exposureBRL;
 
       // 2. RESULTADO NO MERCADO FINANCEIRO (Bolsa - Ajuste do Derivativo)
@@ -76,12 +79,12 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
         // Opção de Venda: Só ganha se o preço cair abaixo do Strike (Target)
         if (simulatedPriceBase < params.targetPrice) {
           financialGainBRL =
-            (params.targetPrice - simulatedPriceBase) * params.quantity * params.exchangeRate;
+            (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
         }
       } else if (params.instrument === 'future' || params.instrument === 'ndf') {
         // Mercado Futuro/Termo: Compensa exatamente a diferença (ganha na queda, perde na alta do físico)
         financialGainBRL =
-          (params.targetPrice - simulatedPriceBase) * params.quantity * params.exchangeRate;
+          (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
       }
 
       // 3. RESULTADO LÍQUIDO FINAL (Hedge Accounting)
@@ -131,12 +134,13 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
       onClose={onClose}
       onSubmit={(e) => {
         e.preventDefault();
+        onClose();
       }}
       title="Simulação de Hedge (Trading Desk)"
-      subtitle="Proteja sua margem de lucro com análise de stress de derivativos (Casamento Físico x Financeiro)."
+      subtitle="Simulação de cenários de preço (físico x derivativo). Não registra operação na bolsa nem cria contrato."
       icon={BarChart2}
       size="xxlarge"
-      submitLabel="Aprovar Estratégia de Hedge"
+      submitLabel="Fechar Simulação"
     >
       <div
         style={{
@@ -312,25 +316,32 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
               />
             </div>
             <div className="tauze-input-field">
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '11px',
-                  fontWeight: 700,
-                }}
-              >
-                <DollarSign size={12} color="hsl(var(--text-muted))" /> Taxa de Câmbio (R$)
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700 }}>
+                <DollarSign size={12} color="hsl(var(--text-muted))" /> Moeda da cotação
               </label>
-              <input
-                className="tauze-input"
-                type="number"
-                step="0.01"
-                value={params.exchangeRate}
-                onChange={(e) => setParams({ ...params, exchangeRate: Number(e.target.value) })}
+              <SearchableSelect
+                value={params.currency}
+                onChange={(val: any) => setParams({ ...params, currency: val })}
+                options={[
+                  { value: 'BRL', label: 'Real (R$) — mercado interno' },
+                  { value: 'USD', label: 'Dólar (US$) — converte pelo câmbio' },
+                ]}
               />
             </div>
+            {params.currency === 'USD' && (
+              <div className="tauze-input-field">
+                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700 }}>
+                  <DollarSign size={12} color="hsl(var(--text-muted))" /> Câmbio (R$ por US$)
+                </label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  value={params.exchangeRate}
+                  onChange={(e) => setParams({ ...params, exchangeRate: Number(e.target.value) })}
+                />
+              </div>
+            )}
           </div>
 
           <div

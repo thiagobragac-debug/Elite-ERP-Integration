@@ -60,7 +60,6 @@ import {
   DollarSign,
   Trash2,
   Edit3,
-  History,
   Target,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -81,6 +80,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
+import { embutirObjeto, extrairObjeto } from '../../utils/contratoObjeto';
 
 const newActionId = () => Date.now();
 
@@ -125,7 +125,6 @@ export const Contracts: React.FC = () => {
   const [filterValues, setFilterValues] = useState({
     status: 'all',
     priceType: 'all',
-    minProgress: 0,
     dateStart: '',
     dateEnd: '',
   });
@@ -165,18 +164,15 @@ export const Contracts: React.FC = () => {
 
       // Data already includes parceiros via JOIN - no need for separate query
       return data.map((c: any) => {
-        const isFixed = c.valor_total > 0;
-        const physicalProgress = c.totalVolume
-          ? ((c.deliveredVolume || 0) / c.totalVolume) * 100
-          : 0;
+        const { objeto } = extrairObjeto(c.descricao);
+        const isFixed = Number(c.valor_total) > 0;
         const parceiroNome = c.parceiros?.nome || 'N/A';
         return {
           ...c,
           parceiros: { nome: parceiroNome },
+          objeto,
           isFixed,
-          physicalProgress,
           priceType: isFixed ? 'PREÇO FIXO' : 'A FIXAR',
-          marketDelta: '---',
         };
       });
     },
@@ -186,93 +182,61 @@ export const Contracts: React.FC = () => {
   const stats = useMemo(() => {
     if (!contracts || contracts.length === 0) {
       return [
-        {
-          label: 'Exposição Safra',
-          value: '---',
-          icon: TrendingUp,
-          color: '#10b981',
-          progress: 0,
-          change: 'Sem dados',
-          sparkline: [],
-        },
-        {
-          label: 'Valor em Hedge',
-          value: 'R$ 0,00',
-          icon: DollarSign,
-          color: '#3b82f6',
-          progress: 0,
-          change: 'Sem dados',
-          sparkline: [],
-        },
-        {
-          label: 'Fixação de Preço',
-          value: '0/0',
-          icon: ShieldCheck,
-          color: '#166534',
-          progress: 0,
-          change: 'Sem dados',
-          sparkline: [],
-        },
-        {
-          label: 'Eficiência Hedge',
-          value: '---',
-          icon: BarChart2,
-          color: '#f59e0b',
-          progress: 0,
-          change: 'Sem dados',
-          sparkline: [],
-        },
+        { label: 'Contratos Vigentes', value: '0', icon: TrendingUp, color: '#10b981', progress: 0, change: 'Sem contratos', sparkline: [] },
+        { label: 'Valor Contratado', value: 'R$ 0,00', icon: DollarSign, color: '#3b82f6', progress: 0, change: 'Sem contratos', sparkline: [] },
+        { label: 'Fixação de Preço', value: '0/0', icon: ShieldCheck, color: '#f59e0b', progress: 0, change: 'Sem contratos', sparkline: [] },
+        { label: 'A Vencer em 30 dias', value: '0', icon: BarChart2, color: '#ef4444', progress: 0, change: 'Sem contratos', sparkline: [] },
       ];
     }
-    const totalValor = contracts.reduce(
-      (acc: number, curr: any) => acc + Number(curr.valor_total || 0),
-      0
-    );
-    const fixedCount = contracts.filter((c: any) => c.isFixed).length;
-    const totalAtivos = contracts.filter((c: any) => c.status === 'active').length;
-    const pctAtivos =
-      contracts.length > 0 ? `${((totalAtivos / contracts.length) * 100).toFixed(1)}%` : '---';
+    const vigentes = contracts.filter((c: any) => c.status === 'active');
+    const valorVigente = vigentes.reduce((acc: number, c: any) => acc + Number(c.valor_total || 0), 0);
+    const fixados = vigentes.filter((c: any) => c.isFixed).length;
+    const hoje = new Date();
+    const limite = new Date(hoje);
+    limite.setDate(hoje.getDate() + 30);
+    const hojeIso = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+    const limiteIso = new Date(limite.getTime() - limite.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+    const aVencer = vigentes.filter((c: any) => c.data_fim && c.data_fim >= hojeIso && c.data_fim <= limiteIso).length;
+    const vencidos = vigentes.filter((c: any) => c.data_fim && c.data_fim < hojeIso).length;
+    const serie = buildSparkline(contracts || [], 'created_at', 'valor_total');
 
     return [
       {
-        label: 'Contratos Ativos',
-        value: pctAtivos,
+        label: 'Contratos Vigentes',
+        value: String(vigentes.length),
         icon: TrendingUp,
         color: '#10b981',
-        progress: totalAtivos > 0 ? (totalAtivos / contracts.length) * 100 : 0,
-        change: `${totalAtivos} de ${contracts.length} total`,
+        progress: contracts.length > 0 ? (vigentes.length / contracts.length) * 100 : 0,
+        change: `${vigentes.length} de ${contracts.length} no total`,
         trend: 'up' as const,
-        sparkline: buildSparkline(contracts || [], 'created_at', 'valor_total'),
+        sparkline: serie,
       },
       {
-        label: 'Valor em Hedge',
-        value:
-          totalValor > 0
-            ? totalValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-            : '---',
+        label: 'Valor Contratado',
+        value: valorVigente.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
         icon: DollarSign,
         color: '#3b82f6',
-        progress: totalValor > 0 ? 100 : 0,
-        change: totalValor > 0 ? 'Volume bloqueado' : 'Sem contratos',
-        sparkline: buildSparkline(contracts || [], 'created_at', 'valor_total'),
+        progress: valorVigente > 0 ? 100 : 0,
+        change: 'Contratos vigentes com preço fixo',
+        sparkline: serie,
       },
       {
         label: 'Fixação de Preço',
-        value: `${fixedCount}/${contracts.length}`,
+        value: `${fixados}/${vigentes.length}`,
         icon: ShieldCheck,
-        color: '#166534',
-        progress: contracts.length > 0 ? (fixedCount / contracts.length) * 100 : 0,
-        change: fixedCount > 0 ? 'Preço fixado' : 'A fixar',
-        sparkline: buildSparkline(contracts || [], 'created_at', 'valor_total'),
+        color: '#f59e0b',
+        progress: vigentes.length > 0 ? (fixados / vigentes.length) * 100 : 0,
+        change: vigentes.length - fixados > 0 ? `${vigentes.length - fixados} a fixar` : 'Todos com preço fixado',
+        sparkline: serie,
       },
       {
-        label: 'Eficiência Hedge',
-        value: '---',
+        label: 'A Vencer em 30 dias',
+        value: String(aVencer),
         icon: BarChart2,
-        color: '#f59e0b',
-        progress: 0,
-        change: 'Requer integração B3',
-        sparkline: buildSparkline(contracts || [], 'created_at', 'valor_total'),
+        color: '#ef4444',
+        progress: vigentes.length > 0 ? (aVencer / vigentes.length) * 100 : 0,
+        change: vencidos > 0 ? `${vencidos} vigente(s) já passou do prazo` : 'Nenhum vencido',
+        sparkline: serie,
       },
     ];
   }, [contracts]);
@@ -280,14 +244,26 @@ export const Contracts: React.FC = () => {
   useEffect(() => {
     // Ponte 1: Auto-open form if coming from B3 Calculator
     if (location.state?.createHedge) {
+      // Pré-preenche um contrato NOVO (sem id) com os dados da Calculadora de Base.
+      const { b3Ticker, futurePrice, arrobas } = location.state as {
+        b3Ticker: string;
+        futurePrice: number;
+        arrobas?: number;
+      };
+      const qtd = Number(arrobas) > 0 ? Number(arrobas) : 0;
       const hedgeContract = {
-        contract_number: `HEDGE-${location.state.b3Ticker}`,
-        type: 'venda',
-        description: `Contrato de Hedge derivado da B3 - Ticker: ${location.state.b3Ticker} | Preço Alvo: R$ ${location.state.futurePrice.toFixed(2)}`,
+        numero_contrato: `HEDGE-${b3Ticker}`,
+        tipo: 'Venda de Gado (Futuro)',
+        descricao: `Hedge na B3 · contrato ${b3Ticker} · preço de referência R$ ${Number(futurePrice).toFixed(2)}/@`,
         status: 'active',
+        product_unit: '@',
+        product_quantity: qtd,
+        product_price: Number(futurePrice),
+        valor_total: qtd * Number(futurePrice),
       };
       queueMicrotask(() => {
         setSelectedContract(hedgeContract);
+        setFormActionId(newActionId());
         setIsModalOpen(true);
       });
       window.history.replaceState({}, document.title);
@@ -295,6 +271,12 @@ export const Contracts: React.FC = () => {
   }, [location.state]);
 
   const handleOpenCreate = () => {
+    if (!canCreate) {
+      toast.error(
+        'Selecione uma unidade específica (fazenda) para registrar um contrato. No modo Visão Global não há fazenda contratante.'
+      );
+      return;
+    }
     setSelectedContract(null);
     setFormActionId(Date.now());
     setIsModalOpen(true);
@@ -308,60 +290,91 @@ export const Contracts: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
+      if (!data.party_id) {
+        throw new Error('Selecione o parceiro do contrato.');
+      }
+      if (!data.end_date) {
+        throw new Error('Informe a data limite de entrega / vencimento.');
+      }
+      if (data.start_date && data.end_date < data.start_date) {
+        throw new Error('A data de vencimento não pode ser anterior à data de início.');
+      }
+      const valorTotal = data.price_mechanism === 'fixed' ? Number(data.total_value) || 0 : 0;
+      if (data.price_mechanism === 'fixed' && !(valorTotal > 0)) {
+        throw new Error('Contrato de preço fixo precisa de valor: informe volume e preço (ou o valor total).');
+      }
       const payload: any = {
-        numero_contrato: data.contract_number,
+        numero_contrato: String(data.contract_number || '').trim(),
         tipo: data.type,
         data_inicio: data.start_date,
         data_fim: data.end_date,
-        valor_total: parseFloat(data.total_value),
-        status: data.status,
-        descricao: data.description,
+        valor_total: valorTotal,
+        status: data.status || 'active',
+        // Produto/volume/preço/moeda ainda não têm colunas: viajam na descrição (ver contratoObjeto).
+        descricao: embutirObjeto(data.description || '', {
+          produto: data.product_name || '',
+          quantidade: Number(data.product_quantity) || 0,
+          unidade: data.product_unit || 'UN',
+          preco: Number(data.product_price) || 0,
+          moeda: data.currency === 'USD' ? 'USD' : 'BRL',
+          mecanismo: data.price_mechanism || 'fixed',
+        }),
+        // O parceiro é cliente OU fornecedor: ao trocar, limpa o outro lado.
+        cliente_id: data.party_type === 'client' ? data.party_id : null,
+        fornecedor_id: data.party_type === 'supplier' ? data.party_id : null,
       };
-      if (data.party_type === 'client') {
-        payload.cliente_id = data.party_id;
-      } else {
-        payload.fornecedor_id = data.party_id;
+      if (!payload.numero_contrato) {
+        throw new Error('Informe o número do contrato.');
       }
 
-      if (selectedContract) {
-        const { error } = await supabase
+      if (selectedContract?.id) {
+        const { data: atualizados, error } = await supabase
           .from('contratos')
           .update(payload)
-          .eq('id', selectedContract.id);
-        if (error) {
-          throw error;
-        }
-      } else {
-        const { data: newRecord, error } = await supabase
-          .from('contratos')
-          .insert([{ ...payload, ...insertPayload }])
-          .select()
+          .eq('id', selectedContract.id)
           .eq('tenant_id', activeTenantId)
-          .single();
+          .select('id');
         if (error) {
           throw error;
         }
-
-        const { data: userData } = await supabase.auth.getUser();
-        await submitForApproval(
-          'Contratos de Venda',
-          newRecord.id,
-          'contratos',
-          payload.valor_total,
-          `Contrato ${payload.numero_contrato}`,
-          userData.user?.email || 'Usuário'
-        );
+        if (!atualizados || atualizados.length === 0) {
+          throw new Error('O contrato não foi alterado: seu perfil não tem permissão de edição em Vendas.');
+        }
+        return { isUpdate: true, enviadoAprovacao: false };
       }
+
+      const { data: newRecord, error } = await supabase
+        .from('contratos')
+        .insert([{ ...payload, ...insertPayload }])
+        .select()
+        .eq('tenant_id', activeTenantId)
+        .single();
+      if (error) {
+        throw error;
+      }
+
+      const { data: userData } = await supabase.auth.getUser();
+      const enviadoAprovacao = await submitForApproval(
+        'Contratos de Venda',
+        newRecord.id,
+        'contratos',
+        payload.valor_total,
+        `Contrato ${payload.numero_contrato}`,
+        userData.user?.email || 'Usuário'
+      );
+      return { isUpdate: false, enviadoAprovacao };
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       queryClient.invalidateQueries({
         queryKey: ['contracts', activeFarmId, activeTenantId, isGlobalMode],
       });
       setIsModalOpen(false);
       toast.success(
-        selectedContract
+        result?.isUpdate
           ? 'Contrato atualizado com sucesso!'
-          : 'Contrato registrado para aprovação!'
+          : result?.enviadoAprovacao
+            ? 'Contrato registrado e enviado para a fila de aprovação.'
+            : 'Contrato registrado com sucesso!'
       );
     },
     onError: (err: any) => {
@@ -370,20 +383,34 @@ export const Contracts: React.FC = () => {
   });
 
   const handleSubmit = async (data: any) => {
-    if (!canCreate) {
+    if (!canCreate && !selectedContract?.id) {
       toast.error(
         '⚠️ Selecione uma unidade específica para registrar um novo contrato. No modo Visão Global, a fazenda contratante deve ser definida.'
       );
-      return;
+      return false;
     }
-    saveMutation.mutate(data);
+    // Aguarda a gravação: o painel só fecha (e o rascunho só é apagado) se deu certo.
+    try {
+      await saveMutation.mutateAsync(data);
+      return true;
+    } catch {
+      return false;
+    }
   };
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('contratos').delete().eq('id', id);
+      const { data: apagados, error } = await supabase
+        .from('contratos')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId)
+        .select('id');
       if (error) {
         throw error;
+      }
+      if (!apagados || apagados.length === 0) {
+        throw new Error('O contrato não foi excluído: seu perfil não tem permissão de exclusão em Vendas.');
       }
     },
     onSuccess: () => {
@@ -422,28 +449,22 @@ export const Contracts: React.FC = () => {
       const matchesStatus = filterValues.status === 'all' || c.status === filterValues.status;
       const matchesPriceType =
         filterValues.priceType === 'all' || c.priceType === filterValues.priceType;
-      const matchesProgress = (c.physicalProgress || 0) >= filterValues.minProgress;
       const matchesDate =
         (!filterValues.dateStart || new Date(c.data_inicio) >= new Date(filterValues.dateStart)) &&
         (!filterValues.dateEnd || new Date(c.data_inicio) <= new Date(filterValues.dateEnd));
-      return (
-        matchesSearch &&
-        matchesTab &&
-        matchesStatus &&
-        matchesPriceType &&
-        matchesProgress &&
-        matchesDate
-      );
+      return matchesSearch && matchesTab && matchesStatus && matchesPriceType && matchesDate;
     });
 
     const exportData = filteredData.map((item) => ({
       ID: `#${item.id?.slice(0, 8).toUpperCase()}`,
       Contraparte: item.parceiros?.nome || item.fornecedores?.nome || 'N/A',
       Vigencia: `${formatDateBR(item.data_inicio)} - ${formatDateBR(item.data_fim)}`,
+      Tipo: item.tipo || '',
+      Objeto: item.objeto
+        ? `${item.objeto.produto} ${item.objeto.quantidade || ''} ${item.objeto.unidade}`.trim()
+        : '',
       Tipo_Preco: item.priceType,
-      Valor_Total: `R$ ${Number(item.valor_total).toLocaleString()}`,
-      Execucao_Fisica: `${item.physicalProgress.toFixed(1)}%`,
-      Delta_Mercado: item.isFixed ? `${item.marketDelta}%` : '---',
+      Valor_Total: Number(item.valor_total || 0),
       Status: item.status === 'active' ? 'Vigente' : 'Concluído',
     }));
 
@@ -493,59 +514,35 @@ export const Contracts: React.FC = () => {
       align: 'center' as const,
     },
     {
-      header: 'Fixação / Modalidade',
+      header: 'Objeto / Preço',
       accessor: (item: any) => (
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col gap-1 text-left">
+          <span className="font-bold text-slate-800" style={{ fontSize: '12px' }}>
+            {item.objeto?.produto || item.tipo || '—'}
+          </span>
+          <span className="text-[10px] font-bold text-slate-500">
+            {item.objeto?.quantidade
+              ? `${Number(item.objeto.quantidade).toLocaleString('pt-BR')} ${item.objeto.unidade}`
+              : 'Volume não informado'}
+            {item.objeto?.preco
+              ? ` • ${item.objeto.moeda} ${Number(item.objeto.preco).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/${item.objeto.unidade}`
+              : ''}
+          </span>
           <span
             className={`text-[10px] font-black px-1.5 py-0.5 rounded border inline-block w-fit ${
               item.isFixed
-                ? 'bg-indigo-50 text-indigo-600 border-indigo-100'
-                : 'bg-amber-50 text-amber-600 border-amber-100'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                : 'bg-amber-50 text-amber-700 border-amber-100'
             }`}
           >
             {item.priceType}
           </span>
-          {item.isFixed && (
-            <span
-              className={`text-[9px] font-bold ${Number(item.marketDelta) > 0 ? 'text-emerald-600' : 'text-rose-600'}`}
-            >
-              Delta: {Number(item.marketDelta) > 0 ? 'â†‘' : 'â†“'}{' '}
-              {Math.abs(Number(item.marketDelta))}%
-            </span>
-          )}
         </div>
       ),
-      align: 'center' as const,
-    },
-    {
-      header: 'Execução Física',
-      accessor: (item: any) => {
-        const progress = item.totalVolume
-          ? ((item.deliveredVolume || 0) / item.totalVolume) * 100
-          : 0;
-        return (
-          <div className="flex flex-col gap-1 min-w-[140px] text-left">
-            <div className="flex justify-between text-[10px] font-black italic text-slate-500">
-              <span>ENTREGUE</span>
-              <span>{progress.toFixed(0)}%</span>
-            </div>
-            <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-            <span className="text-[9px] font-bold text-slate-400 mt-0.5">
-              {(item.deliveredVolume || 0).toLocaleString()} kg /{' '}
-              {(item.totalVolume || 0).toLocaleString()} kg
-            </span>
-          </div>
-        );
-      },
       align: 'left' as const,
     },
     {
-      header: 'Valor Bloqueado',
+      header: 'Valor Contratado',
       accessor: (item: any) => (
         <div className="flex flex-col items-end gap-1">
           <span className="font-bold text-slate-900" style={{ fontSize: '13px' }}>
@@ -729,7 +726,6 @@ export const Contracts: React.FC = () => {
             !searchTerm &&
             filterValues.status === 'all' &&
             filterValues.priceType === 'all' &&
-            filterValues.minProgress === 0 &&
             !filterValues.dateStart &&
             !filterValues.dateEnd ? (
               <EmptyState
@@ -765,29 +761,18 @@ export const Contracts: React.FC = () => {
             const matchesStatus = filterValues.status === 'all' || c.status === filterValues.status;
             const matchesPriceType =
               filterValues.priceType === 'all' || c.priceType === filterValues.priceType;
-            const matchesProgress = (c.physicalProgress || 0) >= filterValues.minProgress;
             const matchesDate =
               (!filterValues.dateStart ||
                 new Date(c.data_inicio) >= new Date(filterValues.dateStart)) &&
               (!filterValues.dateEnd || new Date(c.data_inicio) <= new Date(filterValues.dateEnd));
 
-            return (
-              matchesSearch &&
-              matchesTab &&
-              matchesStatus &&
-              matchesPriceType &&
-              matchesProgress &&
-              matchesDate
-            );
+            return matchesSearch && matchesTab && matchesStatus && matchesPriceType && matchesDate;
           })}
           columns={columns}
           loading={loading}
           hideHeader={true}
           actions={(item) => (
             <div className="modern-actions">
-              <button className="action-dot info" onClick={() => {}} title="Dossiê">
-                <History size={18} />
-              </button>
               <button
                 className="action-dot edit"
                 onClick={() => handleOpenEdit(item)}
