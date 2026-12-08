@@ -70,3 +70,43 @@ export function extrairObjeto(descricao?: string | null): {
   resto = resto.trim();
   return { clausulas: resto, objeto };
 }
+
+/** Linha de `contratos` (colunas novas opcionais + descrição com a marca antiga). */
+interface LinhaContrato {
+  descricao?: string | null;
+  produto_nome?: string | null;
+  quantidade?: number | string | null;
+  unidade?: string | null;
+  preco_unitario?: number | string | null;
+  moeda?: string | null;
+  mecanismo_preco?: string | null;
+}
+
+/** Objeto do contrato: colunas quando preenchidas; senão a marca na descrição (contratos antigos). */
+export function objetoDoContrato(row: LinhaContrato): ObjetoContrato | null {
+  const temColunas =
+    !!row.mecanismo_preco || !!row.produto_nome || Number(row.quantidade) > 0 || !!row.unidade;
+  if (temColunas) {
+    return {
+      produto: row.produto_nome || '',
+      quantidade: Number(row.quantidade) || 0,
+      unidade: row.unidade || 'UN',
+      preco: Number(row.preco_unitario) || 0,
+      moeda: row.moeda === 'USD' ? 'USD' : 'BRL',
+      mecanismo: (['fixed', 'to_fix', 'exchange'] as const).find((m) => m === row.mecanismo_preco) || 'fixed',
+    };
+  }
+  return extrairObjeto(row.descricao).objeto;
+}
+
+/** Colunas de `contratos` a gravar para o objeto. */
+export function colunasDoObjeto(o: ObjetoContrato) {
+  return {
+    produto_nome: o.produto.trim() || null,
+    quantidade: o.quantidade > 0 ? o.quantidade : null,
+    unidade: o.unidade || null,
+    preco_unitario: o.preco > 0 ? o.preco : null,
+    moeda: o.moeda,
+    mecanismo_preco: o.mecanismo,
+  };
+}

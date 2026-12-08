@@ -20,7 +20,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
-import { extrairObjeto } from '../../utils/contratoObjeto';
+import { extrairObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
 
 interface ContractFormProps {
   isOpen: boolean;
@@ -79,7 +79,8 @@ export const ContractForm: React.FC<ContractFormProps> = ({
     if (!actionId || !initialData) {
       return;
     }
-    const { clausulas, objeto } = extrairObjeto(initialData.descricao ?? initialData.description);
+    const { clausulas } = extrairObjeto(initialData.descricao ?? initialData.description);
+    const objeto = objetoDoContrato(initialData);
     const eCliente = initialData.cliente_id || !initialData.fornecedor_id;
     setFormData({
       contract_number: initialData.numero_contrato || '',

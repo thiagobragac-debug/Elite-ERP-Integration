@@ -45,3 +45,26 @@ describe('contratoObjeto', () => {
     expect(r.objeto).toBeNull();
   });
 });
+
+import { objetoDoContrato, colunasDoObjeto } from './contratoObjeto';
+
+describe('contratoObjeto - colunas', () => {
+  const o: ObjetoContrato = { produto: 'Boi gordo', quantidade: 330, unidade: '@', preco: 315, moeda: 'BRL', mecanismo: 'fixed' };
+
+  it('ida e volta pelas colunas', () => {
+    const c = colunasDoObjeto(o);
+    expect(objetoDoContrato({ ...c, descricao: 'x' })).toEqual(o);
+  });
+
+  it('contrato antigo (sem colunas) cai na marca da descrição', () => {
+    expect(objetoDoContrato({ descricao: embutirObjeto('c', o) })).toEqual(o);
+    expect(objetoDoContrato({ descricao: 'só texto' })).toBeNull();
+  });
+
+  it('colunas vazias não gravam zeros', () => {
+    const c = colunasDoObjeto({ ...o, produto: ' ', quantidade: 0, preco: 0 });
+    expect(c.produto_nome).toBeNull();
+    expect(c.quantidade).toBeNull();
+    expect(c.preco_unitario).toBeNull();
+  });
+});

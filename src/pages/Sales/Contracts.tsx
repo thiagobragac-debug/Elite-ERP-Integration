@@ -80,7 +80,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
-import { embutirObjeto, extrairObjeto } from '../../utils/contratoObjeto';
+import { colunasDoObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
 import { usePermissions } from '../../hooks/usePermissions';
 
 const newActionId = () => Date.now();
@@ -168,7 +168,7 @@ export const Contracts: React.FC = () => {
 
       // Data already includes parceiros via JOIN - no need for separate query
       return data.map((c: any) => {
-        const { objeto } = extrairObjeto(c.descricao);
+        const objeto = objetoDoContrato(c);
         const isFixed = Number(c.valor_total) > 0;
         const parceiroNome = c.parceiros?.nome || 'N/A';
         return {
@@ -322,8 +322,8 @@ export const Contracts: React.FC = () => {
         data_fim: data.end_date,
         valor_total: valorTotal,
         status: data.status || 'active',
-        // Produto/volume/preço/moeda ainda não têm colunas: viajam na descrição (ver contratoObjeto).
-        descricao: embutirObjeto(data.description || '', {
+        descricao: String(data.description || '').trim(),
+        ...colunasDoObjeto({
           produto: data.product_name || '',
           quantidade: Number(data.product_quantity) || 0,
           unidade: data.product_unit || 'UN',
