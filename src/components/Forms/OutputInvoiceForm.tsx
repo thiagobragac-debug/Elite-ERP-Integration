@@ -146,6 +146,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       .eq('tenant_id', activeTenantId)
       .eq('cliente_id', formData.client_id)
       .eq('status', 'active')
+      .eq('aprovacao', 'APROVADO')
       .order('created_at', { ascending: false })
       .limit(50)
       .then(({ data }) => {

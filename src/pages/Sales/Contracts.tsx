@@ -62,6 +62,9 @@ import {
   Edit3,
   Target,
   Layers,
+  Check,
+  X,
+  Scale,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -84,6 +87,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { colunasDoObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
 import { usePermissions } from '../../hooks/usePermissions';
+import { useAuth } from '../../contexts/AuthContext';
 
 const newActionId = () => Date.now();
 
@@ -91,6 +95,8 @@ export const Contracts: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('comercial_pedidos', 'write');
   const podeExcluir = can('comercial_pedidos', 'delete');
+  const podeAprovar = can('comercial_pedidos', 'approve');
+  const { user } = useAuth();
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -501,6 +507,61 @@ export const Contracts: React.FC = () => {
     }
   };
 
+  // Aprovação por alçada: o servidor decide quem precisa aprovar; aqui só se mostra e se age.
+  const [rejeitando, setRejeitando] = useState<any | null>(null);
+  const [motivoRejeicao, setMotivoRejeicao] = useState('');
+  const [alcadaAberta, setAlcadaAberta] = useState(false);
+  const [alcadaTexto, setAlcadaTexto] = useState('');
+
+  const { data: alcadaAtual } = useQuery({
+    queryKey: ['vendas_config_alcada', activeTenantId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('vendas_config')
+        .select('contrato_alcada_valor')
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
+      return data?.contrato_alcada_valor != null ? Number(data.contrato_alcada_valor) : null;
+    },
+    enabled: !!activeTenantId,
+  });
+
+  const decidirMutation = useMutation({
+    mutationFn: async ({ id, aprovar, motivo }: { id: string; aprovar: boolean; motivo?: string }) => {
+      const { error } = await supabase.rpc('decidir_contrato', {
+        p_id: id,
+        p_aprovar: aprovar,
+        p_motivo: motivo || null,
+      });
+      if (error) {
+        throw error;
+      }
+      return aprovar;
+    },
+    onSuccess: (aprovou) => {
+      queryClient.invalidateQueries({ queryKey: ['contracts'] });
+      setRejeitando(null);
+      setMotivoRejeicao('');
+      toast.success(aprovou ? 'Contrato aprovado.' : 'Contrato rejeitado.');
+    },
+    onError: (err: any) => toast.error(`❌ ${err.message || 'Não foi possível registrar a decisão.'}`),
+  });
+
+  const alcadaMutation = useMutation({
+    mutationFn: async (valor: number | null) => {
+      const { error } = await supabase.rpc('definir_alcada_contrato', { p_valor: valor });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['vendas_config_alcada'] });
+      setAlcadaAberta(false);
+      toast.success('Alçada de aprovação atualizada.');
+    },
+    onError: (err: any) => toast.error(`❌ ${err.message || 'Não foi possível salvar a alçada.'}`),
+  });
+
   const columns = [
     {
       header: 'Contrato / Contraparte',
@@ -594,9 +655,20 @@ export const Contracts: React.FC = () => {
       header: 'Status',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
-            {item.status === 'active' ? 'Vigente' : 'Concluído'}
-          </span>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
+              {item.status === 'active' ? 'Vigente' : 'Concluído'}
+            </span>
+            {item.aprovacao && item.aprovacao !== 'APROVADO' && (
+              <span
+                className="status-pill danger"
+                title={item.aprovacao_motivo || ''}
+                style={{ fontSize: 9 }}
+              >
+                {item.aprovacao === 'PENDENTE' ? 'AGUARDA APROVAÇÃO' : 'REJEITADO'}
+              </span>
+            )}
+          </div>
         </div>
       ),
       align: 'center' as const,
@@ -617,6 +689,19 @@ export const Contracts: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
+          {podeAprovar && (
+            <button
+              className="glass-btn secondary"
+              onClick={() => {
+                setAlcadaTexto(alcadaAtual != null ? String(alcadaAtual) : '');
+                setAlcadaAberta(true);
+              }}
+              title="Valor a partir do qual o contrato precisa de aprovação"
+            >
+              <Scale size={18} />
+              ALÇADA
+            </button>
+          )}
           <button className="glass-btn secondary" onClick={() => setIsHedgeModalOpen(true)}>
             <BarChart2 size={18} />
             SIMULAÇÃO HEDGE
@@ -806,6 +891,27 @@ export const Contracts: React.FC = () => {
               >
                 <Layers size={18} />
               </button>
+              {podeAprovar && item.aprovacao === 'PENDENTE' && item.aprovacao_solicitada_por !== user?.id && (
+                <>
+                  <button
+                    className="action-dot success"
+                    onClick={() => decidirMutation.mutate({ id: item.id, aprovar: true })}
+                    title="Aprovar contrato"
+                  >
+                    <Check size={18} />
+                  </button>
+                  <button
+                    className="action-dot delete"
+                    onClick={() => {
+                      setMotivoRejeicao('');
+                      setRejeitando(item);
+                    }}
+                    title="Rejeitar contrato"
+                  >
+                    <X size={18} />
+                  </button>
+                </>
+              )}
               {podeEscrever && (
                 <button
                   className="action-dot edit"
@@ -838,6 +944,83 @@ export const Contracts: React.FC = () => {
       />
 
       <HedgeSimulationModal isOpen={isHedgeModalOpen} onClose={() => setIsHedgeModalOpen(false)} />
+
+      {rejeitando && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          onClick={() => setRejeitando(null)}
+        >
+          <div
+            style={{ background: 'hsl(var(--bg-card, 0 0% 100%))', borderRadius: 12, padding: 24, width: 440, maxWidth: '92vw' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Rejeitar contrato</h3>
+            <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+              O contrato fica como rejeitado, com o motivo registrado. Editar valor, volume ou preço o reenvia para aprovação.
+            </p>
+            <textarea
+              autoFocus
+              rows={3}
+              placeholder="Motivo da rejeição (mínimo 5 caracteres)"
+              value={motivoRejeicao}
+              onChange={(e) => setMotivoRejeicao(e.target.value)}
+              style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid hsl(var(--border))' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+              <button className="secondary-btn" onClick={() => setRejeitando(null)}>
+                Voltar
+              </button>
+              <button
+                className="primary-btn"
+                disabled={decidirMutation.isPending || motivoRejeicao.trim().length < 5}
+                onClick={() => decidirMutation.mutate({ id: rejeitando.id, aprovar: false, motivo: motivoRejeicao.trim() })}
+              >
+                Rejeitar contrato
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {alcadaAberta && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          onClick={() => setAlcadaAberta(false)}
+        >
+          <div
+            style={{ background: 'hsl(var(--bg-card, 0 0% 100%))', borderRadius: 12, padding: 24, width: 440, maxWidth: '92vw' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Alçada de aprovação de contratos</h3>
+            <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+              Contratos de venda com valor igual ou acima deste valor ficam pendentes até outra pessoa com permissão de
+              aprovar liberá-los. Vazio ou zero desliga a aprovação.
+            </p>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Valor de corte (R$) — vazio = sem aprovação"
+              value={alcadaTexto}
+              onChange={(e) => setAlcadaTexto(e.target.value)}
+              style={{ width: '100%' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+              <button className="secondary-btn" onClick={() => setAlcadaAberta(false)}>
+                Voltar
+              </button>
+              <button
+                className="primary-btn"
+                disabled={alcadaMutation.isPending}
+                onClick={() => alcadaMutation.mutate(alcadaTexto.trim() === '' ? null : Number(alcadaTexto))}
+              >
+                Salvar alçada
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <ContractExecutionModal
         isOpen={!!executionContract}

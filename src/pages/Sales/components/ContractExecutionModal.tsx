@@ -88,7 +88,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const saldo = Math.max(0, contratado - entregue);
   const pct = contratado > 0 ? Math.min(100, (entregue / contratado) * 100) : 0;
   const mecanismo = contrato.objeto?.mecanismo || contrato.mecanismo_preco || '';
-  const permiteFixar = mecanismo === 'to_fix' || mecanismo === 'exchange';
+  const aprovado = !contrato.aprovacao || contrato.aprovacao === 'APROVADO';
+  const permiteFixar = aprovado && (mecanismo === 'to_fix' || mecanismo === 'exchange');
 
   const adicionarFixacao = async () => {
     const q = parseFloat(nova.quantidade);
@@ -183,7 +184,12 @@ export const ContractExecutionModal: React.FC<Props> = ({
         <div className="tauze-section-header">
           <h4 className="tauze-section-title">Fixações de preço</h4>
         </div>
-        {!permiteFixar && (
+        {!aprovado && (
+          <p style={{ fontSize: 12, color: 'hsl(var(--danger))', fontWeight: 700 }}>
+            Contrato {contrato.aprovacao === 'PENDENTE' ? 'aguardando aprovação' : 'rejeitado'}: não recebe fixações nem notas até ser aprovado.
+          </p>
+        )}
+        {aprovado && !permiteFixar && (
           <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
             Este contrato é de preço fixo fechado: não há o que fixar. Fixações valem para contratos &quot;a fixar na
             entrega&quot; ou &quot;referência de bolsa&quot;.
