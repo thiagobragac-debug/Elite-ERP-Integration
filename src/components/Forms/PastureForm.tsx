@@ -3,6 +3,7 @@ import { useFormDraft } from '../../hooks/useFormDraft';
 import { z } from 'zod';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 
 import {
   MapPin,
@@ -50,7 +51,6 @@ import {
   SOMBREAMENTO_OPTIONS,
   PLANTAS_DANINHAS_OPTIONS,
   PASTURE_STATUS,
-  CARENCIA_QUIMICA_DIAS,
   CARENCIA_ATENCAO_DIAS,
   CAPACIDADE_UA_HA_PADRAO,
   pressaoNivel,
@@ -88,6 +88,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { activeFarmId } = useFarmFilter();
+  const { carenciaAdubacaoDias } = useParametrosPecuaria();
 
   const INITIAL_FORM = {
     nome: '',
@@ -265,14 +266,14 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     if (daysSinceFertilization < 0) {
       return null;
     } // data futura
-    if (daysSinceFertilization < CARENCIA_QUIMICA_DIAS) {
+    if (daysSinceFertilization < carenciaAdubacaoDias) {
       return 'blocked';
-    } // < 30 dias
+    } // dentro da carência configurada (padrão 30 dias)
     if (daysSinceFertilization < CARENCIA_ATENCAO_DIAS) {
       return 'caution';
     } // 30–89 dias
     return 'ok'; // >= 90 dias
-  }, [daysSinceFertilization]);
+  }, [daysSinceFertilization, carenciaAdubacaoDias]);
 
   // Período de descanso calculado para sistema rotacionado
   const periodoDescansoCalculado = React.useMemo(() => {
@@ -834,7 +835,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                 <span>
                   <strong>Carência Ativa ({daysSinceFertilization} dias).</strong> Animais{' '}
                   <u>não devem ser inseridos</u> nesta área. Aguardar{' '}
-                  {CARENCIA_QUIMICA_DIAS - daysSinceFertilization!} dia(s).
+                  {carenciaAdubacaoDias - daysSinceFertilization!} dia(s).
                 </span>
               </div>
             )}

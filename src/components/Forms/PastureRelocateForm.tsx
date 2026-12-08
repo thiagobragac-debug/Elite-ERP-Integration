@@ -22,6 +22,7 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -466,6 +467,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
+  const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const { user } = useAuth();
   const { confirm } = useConfirm();
 
@@ -590,7 +592,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       }
 
       // Bloqueio de carência química
-      const carencia = carenciaDoPasto(pasture);
+      const carencia = carenciaDoPasto(pasture, new Date(), carenciaAdubacaoDias);
       if (carencia.ativa) {
         setDestBloqueio('carencia');
         setDestBloqueioMsg(

@@ -128,7 +128,8 @@ const PastureManagement: React.FC = () => {
   const podeEditar = can('bovinocultura', 'write');
   const { activeTenantId, activeFarmId, canCreate, insertPayload, activeFarm, isGlobalMode } =
     useFarmFilter();
-  const { mesSecaInicio, mesSecaFim, capacidadeSecaPct } = useParametrosPecuaria();
+  const { mesSecaInicio, mesSecaFim, capacidadeSecaPct, carenciaAdubacaoDias } =
+    useParametrosPecuaria();
   // Na seca configurada, a lotação (badge de pressão) usa a capacidade reduzida da seca.
   const parametrosSeca = { mesSecaInicio, mesSecaFim, capacidadeSecaPct };
   const queryClient = useQueryClient();
@@ -1204,7 +1205,7 @@ const PastureManagement: React.FC = () => {
                 const occupancyPercent = maxUa > 0 ? (uas / maxUa) * 100 : 0;
 
                 // P2: carência química
-                const carencia = carenciaDoPasto(p);
+                const carencia = carenciaDoPasto(p, new Date(), carenciaAdubacaoDias);
                 const emCarencia = carencia.ativa;
 
                 const { badgeText, badgeClass, borderClass } = getPastureDisplay(

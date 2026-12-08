@@ -34,7 +34,7 @@ const CARENCIA_LIBERA_EM_DIAS = 3;
 export function buildPastureAlerts(
   pastures: any[],
   hoje: Date = new Date(),
-  seca: ParametrosSeca = {}
+  seca: ParametrosSeca & { carenciaAdubacaoDias?: number } = {}
 ): PastureAlert[] {
   const estacao = estacaoDoAno(hoje, seca);
   const acimaDaSeca: PastureAlert['itens'] = [];
@@ -84,7 +84,7 @@ export function buildPastureAlerts(
       });
     }
 
-    const carencia = carenciaDoPasto(p);
+    const carencia = carenciaDoPasto(p, hoje, seca.carenciaAdubacaoDias);
     if (carencia.ativa && carencia.diasRestantes <= CARENCIA_LIBERA_EM_DIAS) {
       carenciaFim.push({ ...base, detalhe: `libera em ${carencia.diasRestantes} dia(s)` });
     }
@@ -116,10 +116,17 @@ export function buildPastureAlerts(
 }
 
 export const PastureAlerts: React.FC<{ pastures: any[] }> = ({ pastures }) => {
-  const { mesSecaInicio, mesSecaFim, capacidadeSecaPct } = useParametrosPecuaria();
+  const { mesSecaInicio, mesSecaFim, capacidadeSecaPct, carenciaAdubacaoDias } =
+    useParametrosPecuaria();
   const alertas = React.useMemo(
-    () => buildPastureAlerts(pastures, new Date(), { mesSecaInicio, mesSecaFim, capacidadeSecaPct }),
-    [pastures, mesSecaInicio, mesSecaFim, capacidadeSecaPct]
+    () =>
+      buildPastureAlerts(pastures, new Date(), {
+        mesSecaInicio,
+        mesSecaFim,
+        capacidadeSecaPct,
+        carenciaAdubacaoDias,
+      }),
+    [pastures, mesSecaInicio, mesSecaFim, capacidadeSecaPct, carenciaAdubacaoDias]
   );
   if (alertas.length === 0) {
     return null;

@@ -21,6 +21,7 @@ const LIMITES = {
   mesSecaInicio: { min: 1, max: 12, nome: 'Mês de início da seca' },
   mesSecaFim: { min: 1, max: 12, nome: 'Mês de fim da seca' },
   capacidadeSecaPct: { min: 20, max: 100, nome: 'Capacidade na seca' },
+  carenciaAdubacaoDias: { min: 0, max: 180, nome: 'Carência após adubação' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -45,6 +46,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
+    carenciaAdubacaoDias: 30,
   });
 
   const fetchSettings = async () => {
@@ -83,6 +85,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
+          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
         });
       }
     } catch (error) {
@@ -510,6 +513,22 @@ export const BovinoculturaSettingsTab: React.FC<{
                 value={formData.capacidadeSecaPct}
                 onChange={(e) =>
                   setFormData({ ...formData, capacidadeSecaPct: Number(e.target.value) })
+                }
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-carencia-adubo">
+                Carência após adubar (dias)
+              </label>
+              <input
+                id="cfg-carencia-adubo"
+                type="number"
+                min={0}
+                max={180}
+                className="tauze-input"
+                value={formData.carenciaAdubacaoDias}
+                onChange={(e) =>
+                  setFormData({ ...formData, carenciaAdubacaoDias: Number(e.target.value) })
                 }
               />
             </div>

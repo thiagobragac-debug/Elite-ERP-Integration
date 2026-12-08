@@ -215,12 +215,13 @@ export interface CarenciaPasto {
 
 /**
  * Carência de um pasto — fonte única para card, Associar, Remanejar e servidor.
- * Vale a que termina por último entre: (1) última adubação + CARENCIA_QUIMICA_DIAS e
+ * Vale a que termina por último entre: (1) última adubação + diasAdubacao (padrão 30) e
  * (2) `carencia_ate`, informada no Manejo conforme a bula do produto.
  */
 export function carenciaDoPasto(
   pasto: { data_ultima_fertilizacao?: unknown; carencia_ate?: unknown } | null | undefined,
-  hoje: Date = new Date()
+  hoje: Date = new Date(),
+  diasAdubacao: number = CARENCIA_QUIMICA_DIAS
 ): CarenciaPasto {
   const hoje0 = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   const candidatas: { ate: Date; origem: string }[] = [];
@@ -228,7 +229,7 @@ export function carenciaDoPasto(
   const fert = diaLocal(pasto?.data_ultima_fertilizacao);
   if (fert) {
     candidatas.push({
-      ate: new Date(fert.getTime() + CARENCIA_QUIMICA_DIAS * MS_DIA),
+      ate: new Date(fert.getTime() + diasAdubacao * MS_DIA),
       origem: 'adubação',
     });
   }
@@ -404,6 +405,8 @@ export interface ParametrosPecuaria {
   mesSecaFim: number;
   /** % da capacidade das águas que o pasto sustenta na seca. */
   capacidadeSecaPct: number;
+  /** Dias de carência após adubar (o servidor lê o mesmo valor em fn_carencia_adubacao_dias). */
+  carenciaAdubacaoDias: number;
 }
 
 /** Seca no Brasil Central: abril a setembro; o pasto sustenta ~60% da capacidade das águas. */
@@ -441,6 +444,7 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     mesSecaInicio: Math.round(numEntre(c.mesSecaInicio, 1, 12, MES_SECA_INICIO_PADRAO)),
     mesSecaFim: Math.round(numEntre(c.mesSecaFim, 1, 12, MES_SECA_FIM_PADRAO)),
     capacidadeSecaPct: numEntre(c.capacidadeSecaPct, 20, 100, CAPACIDADE_SECA_PCT_PADRAO),
+    carenciaAdubacaoDias: Math.round(numEntre(c.carenciaAdubacaoDias, 0, 180, CARENCIA_QUIMICA_DIAS)),
   };
 }
 
