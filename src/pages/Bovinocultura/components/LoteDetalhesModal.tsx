@@ -196,7 +196,8 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
         {maquinario.length > 0 && (
           <>
             <div style={tituloSecao}>
-              Maquinário apontado · {brl(custoMaquinario)} (rateado entre os animais do lote)
+              Maquinário apontado · {brl(custoMaquinario)} (dividido entre os animais presentes no
+              lote em cada data)
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {maquinario.map((a) => (
