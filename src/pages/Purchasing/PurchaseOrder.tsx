@@ -856,10 +856,10 @@ export const PurchaseOrder: React.FC = () => {
         </div>
         <div className="page-actions">
           {podeEscrever && (
-          <button className="primary-btn" onClick={handleOpenCreate}>
-            <Plus size={18} />
-            NOVA ORDEM
-          </button>
+            <button className="primary-btn" onClick={handleOpenCreate}>
+              <Plus size={18} />
+              NOVA ORDEM
+            </button>
           )}
         </div>
       </header>
@@ -1036,22 +1036,22 @@ export const PurchaseOrder: React.FC = () => {
                 <History size={18} />
               </button>
               {podeEscrever && (
-              <button
-                className="action-dot edit"
-                onClick={() => handleOpenEdit(item)}
-                title="Editar"
-              >
-                <Edit3 size={18} />
-              </button>
+                <button
+                  className="action-dot edit"
+                  onClick={() => handleOpenEdit(item)}
+                  title="Editar"
+                >
+                  <Edit3 size={18} />
+                </button>
               )}
               {podeExcluir && (
-              <button
-                className="action-dot delete"
-                onClick={() => handleDelete(item.id)}
-                title="Excluir"
-              >
-                <Trash2 size={18} />
-              </button>
+                <button
+                  className="action-dot delete"
+                  onClick={() => handleDelete(item.id)}
+                  title="Excluir"
+                >
+                  <Trash2 size={18} />
+                </button>
               )}
             </div>
           )}

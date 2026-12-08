@@ -413,7 +413,19 @@ function parseNfeDoc(doc: Document): NFeParsed {
       }
     }
 
-    itens.push({ nItem, cProd, xProd, NCM, CFOP, uCom, qCom, vUnCom, vProd, cEAN, impostos: impostosItem });
+    itens.push({
+      nItem,
+      cProd,
+      xProd,
+      NCM,
+      CFOP,
+      uCom,
+      qCom,
+      vUnCom,
+      vProd,
+      cEAN,
+      impostos: impostosItem,
+    });
   }
 
   const infAdic = getTagTextSafe(doc, 'infCpl') || getTagTextSafe(doc, 'infAdFisco') || undefined;
