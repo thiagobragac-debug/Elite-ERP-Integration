@@ -76,6 +76,7 @@ const menuItems: NavItem[] = [
       { title: 'Intelligence Hub', href: '/mercado/indicadores' },
       { title: 'Análise Avançada', href: '/mercado/analise' },
       { title: 'Sazonalidade', href: '/mercado/sazonalidade' },
+      { title: 'Ofertas por praça', href: '/mercado/ofertas' },
       { title: 'Calculadora B3', href: '/mercado/b3' },
     ],
   },
