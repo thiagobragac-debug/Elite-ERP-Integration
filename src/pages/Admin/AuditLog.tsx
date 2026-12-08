@@ -34,6 +34,7 @@ import { SidePanel } from '../../components/Layout/SidePanel';
 import { SupplierForm } from '../../components/Forms/SupplierForm';
 import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { TransactionForm } from '../../components/Forms/TransactionForm';
+import { salvarTitulo } from '../Finance/titulos';
 import { ClientForm } from '../../components/Forms/ClientForm';
 import { MachineForm } from '../../components/Forms/MachineForm';
 import { PastureForm } from '../../components/Forms/PastureForm';
@@ -1379,24 +1380,13 @@ export const AuditLog: React.FC = () => {
         type={transactionFormType}
         onSubmit={async (formData) => {
           try {
-            const tableName = transactionFormType === 'payable' ? 'contas_pagar' : 'contas_receber';
-            const payload = {
-              descricao: formData.description,
-              valor_total: formData.value,
-              data_vencimento: formData.dueDate,
-              categoria: formData.category,
-              status: formData.status,
-              metodo_pagamento: formData.paymentMethod,
-            };
-
-            const { error } = await supabase
-              .from(tableName)
-              .update(payload)
-              .eq('id', formInitialData.id)
-              .eq('tenant_id', activeTenantId);
-            if (error) {
-              throw error;
-            }
+            // mesma regra do Financeiro: colunas reais, categoria por id, baixa só pelo Liquidar
+            await salvarTitulo({
+              tipo: transactionFormType,
+              dados: formData,
+              tenantId: activeTenantId as string,
+              id: formInitialData.id,
+            });
             setIsTransactionFormOpen(false);
             toast.success('Lançamento financeiro atualizado com sucesso!');
           } catch (err: any) {
@@ -1405,6 +1395,7 @@ export const AuditLog: React.FC = () => {
           }
         }}
         initialData={formInitialData}
+        actionId={isTransactionFormOpen ? 1 : 0}
       />
 
       <ClientForm
