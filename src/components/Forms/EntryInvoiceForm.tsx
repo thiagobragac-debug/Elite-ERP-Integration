@@ -1670,11 +1670,36 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
               </div>
               <h4 className="tauze-section-title">Retenções Tributárias na Fonte</h4>
             </div>
-            <p style={{ margin: '0 0 10px', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
-              Reforma tributária: PIS e COFINS dão lugar à CBS a partir de 2027 e o ISS ao IBS
-              (extinção gradual até 2033). Os campos abaixo seguem valendo na transição; confirme
-              com o contador a retenção aplicável em cada ano.
-            </p>
+            {(() => {
+              // LC 214/2025: PIS/COFINS deixam de existir em 2027 (viram CBS); ISS/ICMS caem de 2029 a 2032 e
+              // acabam em 2033 (viram IBS). O aviso acompanha o ano da emissão da nota.
+              const ano = Number(String(formData.issue_date || '').slice(0, 4)) || new Date().getFullYear();
+              const alertas: string[] = [];
+              if (ano >= 2027) {
+                alertas.push('PIS e COFINS foram extintos em 2027 (substituídos pela CBS): só preencha retenção de PIS/COFINS em nota de competência anterior.');
+              }
+              if (ano >= 2033) {
+                alertas.push('ISS e ICMS foram extintos em 2033 (substituídos pelo IBS): só preencha retenção de ISS em nota de competência anterior.');
+              } else if (ano >= 2029) {
+                alertas.push('ISS e ICMS estão em redução gradual (2029 a 2032) e convivem com o IBS: confirme com o contador a retenção do ISS.');
+              }
+              const legado = alertas.length > 0;
+              return (
+                <p
+                  role={legado ? 'alert' : undefined}
+                  style={{
+                    margin: '0 0 10px',
+                    fontSize: 11,
+                    color: legado ? '#b45309' : 'hsl(var(--text-muted))',
+                    fontWeight: legado ? 600 : 400,
+                  }}
+                >
+                  {legado
+                    ? `Tributos em extinção (nota de ${ano}): ${alertas.join(' ')} Retenção de CBS/IBS na fonte depende de regulamento próprio: confirme com o contador antes de lançar.`
+                    : 'Reforma tributária: PIS e COFINS dão lugar à CBS a partir de 2027 e o ISS ao IBS (extinção gradual até 2033). Os campos abaixo seguem valendo na transição; confirme com o contador a retenção aplicável em cada ano.'}
+                </p>
+              );
+            })()}
             <div
               className="tauze-input-grid"
               style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '12px' }}
