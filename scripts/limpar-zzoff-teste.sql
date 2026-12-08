@@ -51,3 +51,11 @@ DELETE FROM animais WHERE brinco = 'ZZCAL1' AND tenant_id = '95f3aceb-a6ea-4654-
 DELETE FROM calendario_sanitario WHERE nome LIKE 'ZZ %' AND tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
 COMMIT;
 select (select count(*) from animais where brinco='ZZCAL1') animais, (select count(*) from calendario_sanitario) itens;
+
+-- ── Teste do LGPD (parceiro ZZLGPD) ───────────────────────────────────────────────
+BEGIN;
+DELETE FROM lgpd_consentimentos WHERE parceiro_id IN (SELECT id FROM parceiros WHERE nome = 'ZZLGPD Fulano' AND tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3');
+DELETE FROM lgpd_anonimizacoes WHERE parceiro_id IN (SELECT id FROM parceiros WHERE nome IN ('ZZLGPD Fulano', 'Titular anonimizado (LGPD)') AND tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3' AND (nome = 'ZZLGPD Fulano' OR id = '27877763-f67a-42d7-bfc2-0b74b1be2a06'));
+DELETE FROM parceiros WHERE tenant_id = '95f3aceb-a6ea-4654-b2c4-95e219f048d3' AND (nome = 'ZZLGPD Fulano' OR id = '27877763-f67a-42d7-bfc2-0b74b1be2a06');
+COMMIT;
+select (select count(*) from parceiros where nome='ZZLGPD Fulano' or id='27877763-f67a-42d7-bfc2-0b74b1be2a06') parceiros;
