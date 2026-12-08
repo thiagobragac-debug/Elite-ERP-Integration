@@ -93,7 +93,8 @@ export function resumirCotacao(
   const maior = porCusto[porCusto.length - 1] || null;
   const maisRapida =
     [...validas].filter((p) => p.prazo > 0).sort((a, b) => a.prazo - b.prazo)[0] || null;
-  const economiaValor = validas.length >= 2 && menor && maior ? maior.custoTotal - menor.custoTotal : 0;
+  const economiaValor =
+    validas.length >= 2 && menor && maior ? maior.custoTotal - menor.custoTotal : 0;
   const economiaPercentual =
     maior && maior.custoTotal > 0 ? (economiaValor / maior.custoTotal) * 100 : 0;
 
@@ -126,5 +127,4 @@ export function motivoNaoAprovar(p: Proposta): string | null {
   return null;
 }
 
-export const brl = (v: number) =>
-  v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+export const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

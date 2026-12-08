@@ -71,9 +71,15 @@ export function calcularIndicadoresLote(l: InsumosLote, hoje: string): Indicador
     const cap = Number(l.capacidade) || 0;
     const ocupacao = cap > 0 ? (l.quantidade_animais / cap) * 100 : 0;
     if (cap > 0 && ocupacao > 100) {
-      alertas.push({ nivel: 'danger', texto: `Superlotado: ${l.quantidade_animais} de ${cap} cab.` });
+      alertas.push({
+        nivel: 'danger',
+        texto: `Superlotado: ${l.quantidade_animais} de ${cap} cab.`,
+      });
     } else if (cap > 0 && ocupacao > 90) {
-      alertas.push({ nivel: 'warning', texto: `Lotação em ${Math.round(ocupacao)}% da capacidade` });
+      alertas.push({
+        nivel: 'warning',
+        texto: `Lotação em ${Math.round(ocupacao)}% da capacidade`,
+      });
     }
 
     if (dias_restantes !== null && dias_restantes < 0) {

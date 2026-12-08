@@ -252,7 +252,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Gauge size={14} /> {unidade === 'km' ? 'Hodômetro final (km)' : 'Horímetro final (h)'}
+              <Gauge size={14} />{' '}
+              {unidade === 'km' ? 'Hodômetro final (km)' : 'Horímetro final (h)'}
             </label>
             <input
               type="number"
@@ -321,7 +322,12 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
                   type="checkbox"
                   checked={gerarTitulo}
                   onChange={(e) => setGerarTitulo(e.target.checked)}
-                  style={{ width: '18px', height: '18px', marginTop: '2px', accentColor: 'hsl(var(--brand))' }}
+                  style={{
+                    width: '18px',
+                    height: '18px',
+                    marginTop: '2px',
+                    accentColor: 'hsl(var(--brand))',
+                  }}
                 />
                 <span style={{ display: 'flex', flexDirection: 'column' }}>
                   <span style={{ fontWeight: 700, fontSize: '14px' }}>
@@ -329,8 +335,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
                   </span>
                   <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
                     Para oficina ou fornecedor de fora. Entra no Financeiro como &quot;Manutenção de
-                    Frota&quot;, no centro de custo desta máquina. Deixe desmarcado se já foi pago ou
-                    se a mão de obra é da própria fazenda.
+                    Frota&quot;, no centro de custo desta máquina. Deixe desmarcado se já foi pago
+                    ou se a mão de obra é da própria fazenda.
                   </span>
                 </span>
               </label>

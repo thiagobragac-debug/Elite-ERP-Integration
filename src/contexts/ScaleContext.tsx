@@ -642,7 +642,10 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
         if (serialReaderRef.current === reader) {
           serialReaderRef.current = null;
           await releaseSerial();
-          dispatch({ type: 'SET_ERROR', payload: 'A porta serial foi desconectada (cabo ou balança).' });
+          dispatch({
+            type: 'SET_ERROR',
+            payload: 'A porta serial foi desconectada (cabo ou balança).',
+          });
           dispatch({ type: 'ADD_LOG', payload: 'ERRO: porta serial desconectada.' });
           toast.error('Balança desconectada: verifique o cabo USB.');
         }

@@ -42,7 +42,9 @@ export const perfilTemAcessoTotal = (permissoes: unknown): boolean => {
     const entradas = Object.values(p as Record<string, unknown>);
     return (
       entradas.length >= MODULOS_PERMISSAO_TOTAL &&
-      entradas.every((acoes) => Array.isArray(acoes) && acoes.includes('read') && acoes.includes('delete'))
+      entradas.every(
+        (acoes) => Array.isArray(acoes) && acoes.includes('read') && acoes.includes('delete')
+      )
     );
   }
   return false;

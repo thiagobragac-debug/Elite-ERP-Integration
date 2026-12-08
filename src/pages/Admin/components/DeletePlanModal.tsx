@@ -32,7 +32,9 @@ export const DeletePlanModal: React.FC<DeletePlanModalProps> = ({
       onClose={onClose}
       onSubmit={(e) => {
         e.preventDefault();
-        if (deleteConfirmationInput.trim().toLowerCase() === planToDelete.name.trim().toLowerCase()) {
+        if (
+          deleteConfirmationInput.trim().toLowerCase() === planToDelete.name.trim().toLowerCase()
+        ) {
           onConfirmDelete();
         }
       }}
@@ -42,7 +44,9 @@ export const DeletePlanModal: React.FC<DeletePlanModalProps> = ({
       submitLabel="Excluir Definitivamente"
       size="small"
       loading={isDeleting}
-      submitDisabled={deleteConfirmationInput.trim().toLowerCase() !== planToDelete.name.trim().toLowerCase()}
+      submitDisabled={
+        deleteConfirmationInput.trim().toLowerCase() !== planToDelete.name.trim().toLowerCase()
+      }
     >
       <div style={{ padding: '24px 0' }}>
         <p
@@ -55,7 +59,9 @@ export const DeletePlanModal: React.FC<DeletePlanModalProps> = ({
           }}
         >
           Você está prestes a excluir definitivamente o plano{' '}
-          <strong style={{ color: '#0f172a' }}>"{planToDelete.name}"</strong>. Os clientes que já assinaram não perderão acesso, mas este plano deixará de estar disponível para novas contratações ou edições.
+          <strong style={{ color: '#0f172a' }}>"{planToDelete.name}"</strong>. Os clientes que já
+          assinaram não perderão acesso, mas este plano deixará de estar disponível para novas
+          contratações ou edições.
         </p>
         <label
           style={{

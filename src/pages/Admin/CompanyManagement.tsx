@@ -505,7 +505,10 @@ export const CompanyManagement: React.FC = () => {
         // Colunas da migration 20261213500000 (antes o formulário mostrava e não gravava).
         car: String(formData.car ?? '').trim() || null,
         situacao_ambiental: formData.situacao_ambiental || null,
-        area_util: formData.area_util === '' || formData.area_util == null ? null : Number(formData.area_util),
+        area_util:
+          formData.area_util === '' || formData.area_util == null
+            ? null
+            : Number(formData.area_util),
         observacoes: String(formData.description ?? '').trim() || null,
         configuracoes,
         // LCDPR (registro 0040): colunas da migration 20261209110000. Em fazenda nova só vai o que

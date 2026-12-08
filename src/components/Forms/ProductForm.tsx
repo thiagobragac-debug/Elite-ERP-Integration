@@ -811,8 +811,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                       step="0.001"
                     />
                     <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
-                      Opcional. Necessário para usar este insumo em dieta e trato: o sistema converte
-                      os kg do trato em {formData.unidade} do estoque.
+                      Opcional. Necessário para usar este insumo em dieta e trato: o sistema
+                      converte os kg do trato em {formData.unidade} do estoque.
                     </span>
                   </div>
                 )}

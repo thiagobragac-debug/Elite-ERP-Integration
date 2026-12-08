@@ -87,7 +87,9 @@ describe('relação de troca', () => {
     expect(s[1].value).toBeCloseTo(10, 6);
   });
   it('ignora denominador zero', () => {
-    expect(serieRelacao([{ date: '2026-12-01', value: 10 }], [{ date: '2026-12-01', value: 0 }])).toEqual([]);
+    expect(
+      serieRelacao([{ date: '2026-12-01', value: 10 }], [{ date: '2026-12-01', value: 0 }])
+    ).toEqual([]);
   });
   it('resume média, desvio e posição', () => {
     const r = resumoRelacao([

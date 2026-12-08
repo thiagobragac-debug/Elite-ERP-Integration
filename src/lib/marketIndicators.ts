@@ -102,7 +102,11 @@ export function acharLacunas(
     if (dias > tol) {
       const de = new Date(diaUTC(pontos[i - 1]) + MS_DIA).toISOString().split('T')[0];
       const ate = new Date(diaUTC(pontos[i]) - MS_DIA).toISOString().split('T')[0];
-      out.push({ de: i === 1 && opts.inicio && pontos[0] === opts.inicio ? opts.inicio : de, ate, dias });
+      out.push({
+        de: i === 1 && opts.inicio && pontos[0] === opts.inicio ? opts.inicio : de,
+        ate,
+        dias,
+      });
     }
   }
   return out;

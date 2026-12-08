@@ -146,7 +146,10 @@ export const InventoryManagement: React.FC = () => {
     minPrice: 0,
     maxPrice: 1000000,
   });
-  const [requestedProducts, setRequestedProducts] = usePersistentState<Record<string, boolean>>('InventoryManagement_requestedProducts', {});
+  const [requestedProducts, setRequestedProducts] = usePersistentState<Record<string, boolean>>(
+    'InventoryManagement_requestedProducts',
+    {}
+  );
 
   // Server-side pagination
   const [page, setPage] = useState(1);
@@ -156,7 +159,7 @@ export const InventoryManagement: React.FC = () => {
   useEffect(() => {
     if (!activeTenantId || isModalOpen || !podeEscrever) return;
     if (hasDraftForKey(`product_form_${activeTenantId}`)) setIsModalOpen(true);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId, podeEscrever]);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
@@ -358,8 +361,10 @@ export const InventoryManagement: React.FC = () => {
         codigo_tributacao_nacional:
           data.tipo === 'servico' ? data.codigo_tributacao_nacional : null,
         cnae_associado: data.tipo === 'servico' ? data.cnae_associado : null,
-        carencia_abate_dias: data.tipo === 'servico' ? null : (parseInt(data.carencia_abate_dias) || 0),
-        carencia_leite_dias: data.tipo === 'servico' ? null : (parseInt(data.carencia_leite_dias) || 0),
+        carencia_abate_dias:
+          data.tipo === 'servico' ? null : parseInt(data.carencia_abate_dias) || 0,
+        carencia_leite_dias:
+          data.tipo === 'servico' ? null : parseInt(data.carencia_leite_dias) || 0,
       };
 
       if (!campos.nome) {
@@ -424,7 +429,8 @@ export const InventoryManagement: React.FC = () => {
         const { error } = await supabase
           .from('produtos')
           .update(payload)
-          .eq('id', selectedProduct.id).eq('tenant_id', activeTenantId);
+          .eq('id', selectedProduct.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -627,7 +633,9 @@ export const InventoryManagement: React.FC = () => {
         const matchesCusto =
           (filterValues.minPrice <= 0 || custo >= filterValues.minPrice) &&
           (filterValues.maxPrice >= 1000000 || custo <= filterValues.maxPrice);
-        return matchesCategoria && matchesCategorias && matchesStatus && matchesSaldo && matchesCusto;
+        return (
+          matchesCategoria && matchesCategorias && matchesStatus && matchesSaldo && matchesCusto
+        );
       });
 
       if (filteredData.length === 0) {
@@ -673,7 +681,8 @@ export const InventoryManagement: React.FC = () => {
     mutationFn: async (item: any) => {
       const { count } = await supabase
         .from('movimentacoes_estoque')
-        .select('*', { count: 'estimated', head: true }).eq('tenant_id', activeTenantId)
+        .select('*', { count: 'estimated', head: true })
+        .eq('tenant_id', activeTenantId)
         .eq('produto_id', item.id);
       const hasHistory = count ? count > 0 : false;
 
@@ -688,7 +697,11 @@ export const InventoryManagement: React.FC = () => {
         if (!isConfirmed) {
           return { cancelled: true };
         }
-        const { error } = await supabase.from('produtos').update({ deleted_at: new Date().toISOString() }).eq('id', item.id).eq('tenant_id', activeTenantId);
+        const { error } = await supabase
+          .from('produtos')
+          .update({ deleted_at: new Date().toISOString() })
+          .eq('id', item.id)
+          .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
         }
@@ -715,7 +728,8 @@ export const InventoryManagement: React.FC = () => {
       const { error } = await supabase
         .from('produtos')
         .update({ is_active: false })
-        .eq('id', item.id).eq('tenant_id', activeTenantId);
+        .eq('id', item.id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -798,7 +812,8 @@ export const InventoryManagement: React.FC = () => {
 
     const { data, error } = await supabase
       .from('movimentacoes_estoque')
-      .select('*').eq('tenant_id', activeTenantId)
+      .select('*')
+      .eq('tenant_id', activeTenantId)
       .eq('produto_id', product.id)
       .is('deleted_at', null)
       .order('created_at', { ascending: false })
@@ -818,17 +833,29 @@ export const InventoryManagement: React.FC = () => {
           const transferencia = obs.startsWith('transfer_id:');
           const inventario = m.origem === 'INVENTARIO';
           const titulo = estorno
-            ? entrada ? 'Estorno de saída' : 'Estorno de entrada'
+            ? entrada
+              ? 'Estorno de saída'
+              : 'Estorno de entrada'
             : transferencia
-              ? entrada ? 'Transferência recebida' : 'Transferência enviada'
+              ? entrada
+                ? 'Transferência recebida'
+                : 'Transferência enviada'
               : inventario
-                ? entrada ? 'Ajuste de inventário (sobra)' : 'Ajuste de inventário (falta)'
-                : entrada ? 'Entrada de estoque' : 'Saída de estoque';
+                ? entrada
+                  ? 'Ajuste de inventário (sobra)'
+                  : 'Ajuste de inventário (falta)'
+                : entrada
+                  ? 'Entrada de estoque'
+                  : 'Saída de estoque';
           const detalhe = [
             m.lote ? `Lote ${m.lote}` : null,
             m.data_validade ? `vence ${formatDateBR(m.data_validade)}` : null,
-            m.origem_destino && !estorno && !transferencia ? String(m.origem_destino).slice(0, 60) : null,
-          ].filter(Boolean).join(' · ');
+            m.origem_destino && !estorno && !transferencia
+              ? String(m.origem_destino).slice(0, 60)
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ');
           return {
             id: m.id,
             date: m.data_movimentacao || m.created_at,
@@ -848,10 +875,15 @@ export const InventoryManagement: React.FC = () => {
   const stats = [
     {
       label: 'Capital Imobilizado',
-      value: dashboardData ? `R$ ${formatNumber(Number(dashboardData.capital_imobilizado))}` : '---',
+      value: dashboardData
+        ? `R$ ${formatNumber(Number(dashboardData.capital_imobilizado))}`
+        : '---',
       icon: DollarSign,
       color: '#10b981',
-      progress: dashboardData && Number(dashboardData.capital_imobilizado) > 0 ? Math.min(100, Math.log10(Number(dashboardData.capital_imobilizado)) * 15) : 0,
+      progress:
+        dashboardData && Number(dashboardData.capital_imobilizado) > 0
+          ? Math.min(100, Math.log10(Number(dashboardData.capital_imobilizado)) * 15)
+          : 0,
       trend: 'up' as const,
       change: 'Patrimônio em Insumos',
       periodLabel: 'Atual',
@@ -862,9 +894,15 @@ export const InventoryManagement: React.FC = () => {
       value: dashboardData ? dashboardData.itens_ruptura : '---',
       icon: AlertTriangle,
       color: '#ef4444',
-      progress: dashboardData && totalCount > 0 ? (Number(dashboardData.itens_ruptura) / totalCount) * 100 : 0,
+      progress:
+        dashboardData && totalCount > 0
+          ? (Number(dashboardData.itens_ruptura) / totalCount) * 100
+          : 0,
       trend: 'down' as const,
-      change: dashboardData && dashboardData.itens_ruptura > 0 ? 'Itens abaixo do mínimo' : 'Sem rupturas',
+      change:
+        dashboardData && dashboardData.itens_ruptura > 0
+          ? 'Itens abaixo do mínimo'
+          : 'Sem rupturas',
       periodLabel: 'Ação Necessária',
       sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
@@ -873,7 +911,10 @@ export const InventoryManagement: React.FC = () => {
       value: dashboardData ? `${dashboardData.itens_maturidade} itens` : '---',
       icon: FlaskConical,
       color: '#f59e0b',
-      progress: dashboardData && totalCount > 0 ? (Number(dashboardData.itens_maturidade) / totalCount) * 100 : 0,
+      progress:
+        dashboardData && totalCount > 0
+          ? (Number(dashboardData.itens_maturidade) / totalCount) * 100
+          : 0,
       trend: undefined,
       change:
         dashboardData && Number(dashboardData.itens_vencidos) > 0
@@ -1217,16 +1258,18 @@ export const InventoryManagement: React.FC = () => {
 
       <div className="tauze-controls-row">
         <div className="tauze-tab-group">
-          {([
-            { key: 'all', label: 'Todos' },
-            { key: 'Insumos', label: 'Insumos' },
-            { key: 'Serviços', label: 'Serviços' },
-          ] as const).map(({ key, label }) => (
+          {(
+            [
+              { key: 'all', label: 'Todos' },
+              { key: 'Insumos', label: 'Insumos' },
+              { key: 'Serviços', label: 'Serviços' },
+            ] as const
+          ).map(({ key, label }) => (
             <button
               key={key}
               className={`tauze-tab-item ${filterValues.categoria === key ? 'active' : ''}`}
               onClick={() => {
-                setFilterValues(prev => ({ ...prev, categoria: key }));
+                setFilterValues((prev) => ({ ...prev, categoria: key }));
                 setPage(1);
               }}
             >

@@ -173,31 +173,33 @@ export const ModuleSettings: React.FC = () => {
             </button>
           )}
           {!semAcaoPrincipal && (
-          <button
-            className={`primary-btn ${(isSalvarParametros || (activeModule === 'sistema' && activeSetting !== 'certificados')) && systemSaveSuccess ? 'success' : ''}`}
-            onClick={() => setTriggerCreate((prev) => prev + 1)}
-            disabled={
-              (activeModule === 'sistema' && activeSetting !== 'certificados' && systemIsSaving) ||
-              (isSalvarParametros && systemIsSaving)
-            }
-          >
-            {isSalvarParametros ? (
-              <Settings size={18} className={systemIsSaving ? 'animate-spin' : undefined} />
-            ) : activeModule === 'sistema' ? (
-              activeSetting === 'certificados' ? (
-                <Plus size={18} />
-              ) : systemIsSaving ? (
-                <Settings size={18} className="animate-spin" />
-              ) : systemSaveSuccess ? (
-                <Settings size={18} />
+            <button
+              className={`primary-btn ${(isSalvarParametros || (activeModule === 'sistema' && activeSetting !== 'certificados')) && systemSaveSuccess ? 'success' : ''}`}
+              onClick={() => setTriggerCreate((prev) => prev + 1)}
+              disabled={
+                (activeModule === 'sistema' &&
+                  activeSetting !== 'certificados' &&
+                  systemIsSaving) ||
+                (isSalvarParametros && systemIsSaving)
+              }
+            >
+              {isSalvarParametros ? (
+                <Settings size={18} className={systemIsSaving ? 'animate-spin' : undefined} />
+              ) : activeModule === 'sistema' ? (
+                activeSetting === 'certificados' ? (
+                  <Plus size={18} />
+                ) : systemIsSaving ? (
+                  <Settings size={18} className="animate-spin" />
+                ) : systemSaveSuccess ? (
+                  <Settings size={18} />
+                ) : (
+                  <Settings size={18} />
+                )
               ) : (
-                <Settings size={18} />
-              )
-            ) : (
-              <Plus size={18} />
-            )}
-            <span>{getActionLabel()}</span>
-          </button>
+                <Plus size={18} />
+              )}
+              <span>{getActionLabel()}</span>
+            </button>
           )}
         </div>
       </header>

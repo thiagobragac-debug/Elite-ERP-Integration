@@ -5,6 +5,7 @@
 The image compression utility provides client-side image optimization to improve upload performance, especially for users in areas with slow internet connectivity.
 
 **Implements Requirement 18 (Image Optimization):**
+
 - ✅ Max file size: 0.5MB (500KB)
 - ✅ Max dimensions: 1920px (width or height)
 - ✅ Quality reduction to meet size target
@@ -25,13 +26,13 @@ async function handleImageUpload(file: File) {
       maxDimension: 1920,
       onProgress: (progress) => {
         console.log(`Compression progress: ${progress}%`);
-      }
+      },
     });
-    
+
     console.log(`Original: ${result.originalSize} bytes`);
     console.log(`Compressed: ${result.compressedSize} bytes`);
     console.log(`Saved: ${((1 - result.compressionRatio) * 100).toFixed(2)}%`);
-    
+
     // Upload the compressed blob
     await uploadToSupabase(result.blob);
   } catch (error) {
@@ -49,23 +50,23 @@ import { compressImage, formatFileSize } from '@/utils/imageCompression';
 export function AnimalPhotoUpload() {
   const [progress, setProgress] = useState(0);
   const [compressing, setCompressing] = useState(false);
-  
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    
+
     setCompressing(true);
-    
+
     try {
       const result = await compressImage(file, {
         onProgress: setProgress
       });
-      
+
       console.log(`Reduced from ${formatFileSize(result.originalSize)} to ${formatFileSize(result.compressedSize)}`);
-      
+
       // Upload compressed image
       await uploadAnimalPhoto(result.blob);
-      
+
     } catch (error) {
       console.error('Failed to compress image:', error);
     } finally {
@@ -73,16 +74,16 @@ export function AnimalPhotoUpload() {
       setProgress(0);
     }
   };
-  
+
   return (
     <div>
-      <input 
-        type="file" 
+      <input
+        type="file"
         accept="image/jpeg,image/png,image/webp"
         onChange={handleFileChange}
         disabled={compressing}
       />
-      
+
       {compressing && (
         <div>
           <p>Compressing image... {progress}%</p>
@@ -100,14 +101,10 @@ export function AnimalPhotoUpload() {
 import { compressImages } from '@/utils/imageCompression';
 
 async function handleMultipleImages(files: File[]) {
-  const results = await compressImages(
-    files,
-    { maxSizeMB: 0.5 },
-    (fileIndex, progress) => {
-      console.log(`File ${fileIndex + 1}: ${progress}%`);
-    }
-  );
-  
+  const results = await compressImages(files, { maxSizeMB: 0.5 }, (fileIndex, progress) => {
+    console.log(`File ${fileIndex + 1}: ${progress}%`);
+  });
+
   // Upload all compressed images
   for (const result of results) {
     await uploadToSupabase(result.blob);
@@ -124,29 +121,29 @@ import { compressImage } from '@/utils/imageCompression';
 async function uploadAnimalPhoto(animalId: string, file: File) {
   // Compress before upload
   const { blob, originalSize, compressedSize } = await compressImage(file);
-  
+
   // Generate unique filename
   const fileName = `${animalId}_${Date.now()}.jpg`;
   const filePath = `animals/${fileName}`;
-  
+
   // Upload to Supabase Storage
-  const { data, error } = await supabase.storage
-    .from('animal-photos')
-    .upload(filePath, blob, {
-      contentType: 'image/jpeg',
-      cacheControl: '3600',
-      upsert: false
-    });
-  
+  const { data, error } = await supabase.storage.from('animal-photos').upload(filePath, blob, {
+    contentType: 'image/jpeg',
+    cacheControl: '3600',
+    upsert: false,
+  });
+
   if (error) throw error;
-  
+
   // Get public URL
-  const { data: { publicUrl } } = supabase.storage
-    .from('animal-photos')
-    .getPublicUrl(filePath);
-  
-  console.log(`Uploaded ${compressedSize} bytes (saved ${((1 - compressedSize/originalSize) * 100).toFixed(0)}%)`);
-  
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from('animal-photos').getPublicUrl(filePath);
+
+  console.log(
+    `Uploaded ${compressedSize} bytes (saved ${((1 - compressedSize / originalSize) * 100).toFixed(0)}%)`
+  );
+
   return publicUrl;
 }
 ```
@@ -158,30 +155,33 @@ async function uploadAnimalPhoto(animalId: string, file: File) {
 Compresses a single image file.
 
 **Parameters:**
+
 - `file: File | Blob` - Image file to compress
 - `options?: ImageCompressionOptions` - Configuration options
 
 **Returns:** `Promise<CompressionResult>`
 
 **Options:**
+
 ```typescript
 interface ImageCompressionOptions {
-  maxSizeMB?: number;        // Default: 0.5
-  maxDimension?: number;     // Default: 1920
-  initialQuality?: number;   // Default: 0.9
-  minQuality?: number;       // Default: 0.6
-  qualityStep?: number;      // Default: 0.05
+  maxSizeMB?: number; // Default: 0.5
+  maxDimension?: number; // Default: 1920
+  initialQuality?: number; // Default: 0.9
+  minQuality?: number; // Default: 0.6
+  qualityStep?: number; // Default: 0.05
   onProgress?: (progress: number) => void;
 }
 ```
 
 **Result:**
+
 ```typescript
 interface CompressionResult {
   blob: Blob;
   originalSize: number;
   compressedSize: number;
-  compressionRatio: number;  // 0-1
+  compressionRatio: number; // 0-1
   originalDimensions: { width: number; height: number };
   finalDimensions: { width: number; height: number };
   quality: number;
@@ -193,6 +193,7 @@ interface CompressionResult {
 Compresses multiple images.
 
 **Parameters:**
+
 - `files: (File | Blob)[]` - Array of image files
 - `options?: ImageCompressionOptions` - Configuration options
 - `onFileProgress?: (fileIndex: number, progress: number) => void` - Progress callback
@@ -204,6 +205,7 @@ Compresses multiple images.
 Checks if a file is a supported image format.
 
 **Parameters:**
+
 - `file: File | Blob` - File to check
 
 **Returns:** `boolean`
@@ -215,6 +217,7 @@ Checks if a file is a supported image format.
 Converts bytes to human-readable format.
 
 **Parameters:**
+
 - `bytes: number` - File size in bytes
 
 **Returns:** `string` - Formatted size (e.g., "1.5 MB")
@@ -230,6 +233,7 @@ Converts bytes to human-readable format.
 ## Browser Compatibility
 
 Works in all modern browsers that support:
+
 - Canvas API
 - Blob API
 - FileReader API
@@ -258,11 +262,13 @@ worker.onmessage = (e) => {
 ## Testing
 
 Run unit tests:
+
 ```bash
 npm run test -- src/utils/imageCompression.test.ts
 ```
 
 The test suite includes:
+
 - Image type validation (6 tests)
 - File size formatting (6 tests)
 - Compression with metadata (1 test)

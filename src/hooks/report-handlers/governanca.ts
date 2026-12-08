@@ -1,14 +1,8 @@
 import { supabase } from '../../lib/supabase';
 import type { ReportHandler } from '../../types/reports';
 import { Shield, Activity, AlertCircle, CheckCircle2 } from 'lucide-react';
-import {
-  todayBR,
-  fmtDateBR,
-  withTimeout,
-  buildSparkline,
-} from '../../utils/report-utils';
+import { todayBR, fmtDateBR, withTimeout, buildSparkline } from '../../utils/report-utils';
 import { parseLocalDate } from '../../utils/zootecnia';
-
 
 /**
  * Governança: Logs de Auditoria
@@ -60,7 +54,9 @@ export const auditLogs: ReportHandler = async (
     }
     if (filters.search) {
       // Vírgula/parênteses quebrariam a sintaxe do .or() do PostgREST.
-      const termo = String(filters.search).replace(/[,()%*\\]/g, ' ').trim();
+      const termo = String(filters.search)
+        .replace(/[,()%*\\]/g, ' ')
+        .trim();
       if (termo) {
         const clausulas = [`description.ilike.%${termo}%`, `entity.ilike.%${termo}%`];
         // A descrição gravada de `pesagens` é só um UUID (o brinco é resolvido na exibição),
@@ -119,7 +115,11 @@ export const auditLogs: ReportHandler = async (
       const reg = registroDe(l);
       const brinco = brincoPorAnimal.get(reg.animal_id);
       const verbo =
-        l.action === 'INSERT' ? 'Nova pesagem' : l.action === 'DELETE' ? 'Pesagem excluída' : 'Pesagem atualizada';
+        l.action === 'INSERT'
+          ? 'Nova pesagem'
+          : l.action === 'DELETE'
+            ? 'Pesagem excluída'
+            : 'Pesagem atualizada';
       const peso = reg.peso != null ? `${Number(reg.peso)} kg` : null;
       const dia = parseLocalDate(reg.data_pesagem)?.toLocaleDateString('pt-BR');
       const partes = [brinco ? `#${brinco}` : null, peso, dia ? `em ${dia}` : null].filter(Boolean);

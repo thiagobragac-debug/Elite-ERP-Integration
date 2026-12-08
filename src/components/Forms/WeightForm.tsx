@@ -63,7 +63,6 @@ const eccLabels: Record<number, { label: string; color: string; bg: string }> = 
   5: { label: 'Gordo', color: 'hsl(210 100% 50%)', bg: 'hsl(210 100% 50% / 0.1)' },
 };
 
-
 // #4 — simple sparkline SVG
 const SparklineChart = ({ weightHistory }: { weightHistory: any[] }) => {
   if (weightHistory.length < 2) {
@@ -214,7 +213,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         data = await fetchAllRows<any>((from, to) => {
           let q = supabase
             .from('animais')
-            .select('id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento')
+            .select(
+              'id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento'
+            )
             .eq('tenant_id', activeTenantId)
             // Animais excluídos (soft-delete) não podem receber pesagem.
             .is('deleted_at', null)
@@ -246,7 +247,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   };
 
   const fetchTodayCount = async () => {
-
     try {
       if (!activeTenantId) return;
       const today = getTodayStr();
@@ -287,14 +287,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     try {
       let query = supabase
         .from('pesagens')
-        .select('*').eq('tenant_id', activeTenantId)
+        .select('*')
+        .eq('tenant_id', activeTenantId)
         .eq('animal_id', animalId);
       if (excludeId) {
         query = query.neq('id', excludeId);
       }
-      const { data } = await query
-        .order('data_pesagem', { ascending: false })
-        .limit(5);
+      const { data } = await query.order('data_pesagem', { ascending: false }).limit(5);
 
       if (data && data[0]) {
         setLastWeighing(data[0]);
@@ -461,7 +460,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     try {
       let dupQuery = supabase
         .from('pesagens')
-        .select('id', { count: 'exact', head: true }).eq('tenant_id', activeTenantId)
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', activeTenantId)
         .eq('animal_id', formData.animal_id)
         .eq('data_pesagem', formData.data_pesagem);
       if (initialData?.id) {
@@ -476,7 +476,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <span style={{ fontWeight: 700, fontSize: '13px' }}>
                 Já existe uma pesagem para este animal em{' '}
-                {parseLocalDate(formData.data_pesagem)?.toLocaleDateString('pt-BR') ?? formData.data_pesagem}.
+                {parseLocalDate(formData.data_pesagem)?.toLocaleDateString('pt-BR') ??
+                  formData.data_pesagem}
+                .
               </span>
               <span style={{ fontSize: '12px', color: '#94a3b8' }}>
                 Deseja substituir o registro existente?
@@ -488,7 +490,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                     // Busca o id existente e re-submete como edição
                     supabase
                       .from('pesagens')
-                      .select('id').eq('tenant_id', activeTenantId)
+                      .select('id')
+                      .eq('tenant_id', activeTenantId)
                       .eq('animal_id', formData.animal_id)
                       .eq('data_pesagem', formData.data_pesagem)
                       .limit(1)
@@ -663,7 +666,10 @@ export const WeightForm: React.FC<WeightFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={handleSubmit}
       title={initialData ? 'Editar Pesagem' : 'Nova Pesagem'}
       size="large"
@@ -679,7 +685,14 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       submitLabel={initialData ? 'Salvar Alterações' : 'Salvar Pesagem'}
       customFooter={
         <>
-          <button type="button" className="glass-btn secondary" onClick={() => { clearDraft(); onClose(); }}>
+          <button
+            type="button"
+            className="glass-btn secondary"
+            onClick={() => {
+              clearDraft();
+              onClose();
+            }}
+          >
             Cancelar
           </button>
           {/* Botão "Salvar e Próximo" — apenas em modo criação */}
@@ -700,9 +713,12 @@ export const WeightForm: React.FC<WeightFormProps> = ({
             type="submit"
             className="primary-btn"
             disabled={loading || (isTypoWarning && !weightConfirmed)}
-            style={{ opacity: loading || (isTypoWarning && !weightConfirmed) ? 0.6 : 1, cursor: loading || (isTypoWarning && !weightConfirmed) ? 'not-allowed' : 'pointer' }}
+            style={{
+              opacity: loading || (isTypoWarning && !weightConfirmed) ? 0.6 : 1,
+              cursor: loading || (isTypoWarning && !weightConfirmed) ? 'not-allowed' : 'pointer',
+            }}
           >
-            {loading ? 'Salvando...' : (initialData ? 'Salvar Alterações' : 'Salvar Pesagem')}
+            {loading ? 'Salvando...' : initialData ? 'Salvar Alterações' : 'Salvar Pesagem'}
           </button>
         </>
       }
@@ -856,10 +872,12 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   </div>
 
                   {/* Dropdown via portal para evitar clipping pelo SidePanel */}
-                  {showDropdown && dropdownRect && createPortal(
-                    <motion.div
-                      ref={dropdownRef}
-                      key="autocomplete-portal"
+                  {showDropdown &&
+                    dropdownRect &&
+                    createPortal(
+                      <motion.div
+                        ref={dropdownRef}
+                        key="autocomplete-portal"
                         initial={{ opacity: 0, y: -6 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0, y: -6 }}
@@ -904,29 +922,54 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                     }
                                   }}
                                 >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                  <div
+                                    style={{ display: 'flex', alignItems: 'center', gap: '10px' }}
+                                  >
                                     <div
                                       style={{
-                                        width: '28px', height: '28px', borderRadius: '8px',
+                                        width: '28px',
+                                        height: '28px',
+                                        borderRadius: '8px',
                                         background: 'hsl(var(--brand) / 0.12)',
                                         color: 'hsl(var(--brand))',
-                                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                        fontSize: '10px', fontWeight: 900,
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        fontSize: '10px',
+                                        fontWeight: 900,
                                       }}
                                     >
                                       #{brinco?.slice(0, 2).toUpperCase()}
                                     </div>
                                     <div>
-                                      <div style={{ fontWeight: 800, fontSize: '13px', color: 'hsl(var(--text-main))' }}>
+                                      <div
+                                        style={{
+                                          fontWeight: 800,
+                                          fontSize: '13px',
+                                          color: 'hsl(var(--text-main))',
+                                        }}
+                                      >
                                         #{brinco}
                                       </div>
-                                      <div style={{ fontSize: '10px', color: 'hsl(var(--text-muted))' }}>
-                                        {p.animais?.raca ?? ''}{p.animais?.categoria ? ` · ${p.animais.categoria}` : ''}
+                                      <div
+                                        style={{
+                                          fontSize: '10px',
+                                          color: 'hsl(var(--text-muted))',
+                                        }}
+                                      >
+                                        {p.animais?.raca ?? ''}
+                                        {p.animais?.categoria ? ` · ${p.animais.categoria}` : ''}
                                       </div>
                                     </div>
                                   </div>
                                   <div style={{ textAlign: 'right' }}>
-                                    <div style={{ fontSize: '13px', fontWeight: 900, color: '#10b981' }}>
+                                    <div
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 900,
+                                        color: '#10b981',
+                                      }}
+                                    >
                                       {pesoReg} kg
                                     </div>
                                     <span className="session-history-badge">Pesado hoje</span>
@@ -941,10 +984,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                         {(() => {
                           // Quando campo está vazio: exibir todos os animais não pesados hoje
                           // Quando campo tem texto: filtrar por brinco
-                          const todayIds = new Set(todayWeighedAnimals.map((p: any) => p.animal_id));
-                          const listToShow = searchQuery.length > 0
-                            ? filteredAnimals
-                            : animals.filter((a: any) => !todayIds.has(a.id));
+                          const todayIds = new Set(
+                            todayWeighedAnimals.map((p: any) => p.animal_id)
+                          );
+                          const listToShow =
+                            searchQuery.length > 0
+                              ? filteredAnimals
+                              : animals.filter((a: any) => !todayIds.has(a.id));
 
                           if (listToShow.length === 0 && searchQuery.length > 0) {
                             return (
@@ -989,7 +1035,10 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                     color: 'hsl(var(--text-muted))',
                                     textTransform: 'uppercase',
                                     letterSpacing: '0.05em',
-                                    borderTop: todayWeighedAnimals.length > 0 ? '1px solid hsl(var(--border) / 0.5)' : 'none',
+                                    borderTop:
+                                      todayWeighedAnimals.length > 0
+                                        ? '1px solid hsl(var(--border) / 0.5)'
+                                        : 'none',
                                   }}
                                 >
                                   Todos os animais
@@ -1017,7 +1066,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                   }}
                                   className="autocomplete-option"
                                 >
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                                  <div
+                                    style={{ display: 'flex', alignItems: 'center', gap: '12px' }}
+                                  >
                                     <div
                                       style={{
                                         width: '32px',
@@ -1052,11 +1103,15 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                               fontSize: '9px',
                                               fontWeight: 800,
                                               background:
-                                                a.sexo === 'M' || a.sexo === 'MACHO' || a.sexo === 'm'
+                                                a.sexo === 'M' ||
+                                                a.sexo === 'MACHO' ||
+                                                a.sexo === 'm'
                                                   ? 'hsl(217 91% 60% / 0.12)'
                                                   : 'hsl(316 73% 69% / 0.12)',
                                               color:
-                                                a.sexo === 'M' || a.sexo === 'MACHO' || a.sexo === 'm'
+                                                a.sexo === 'M' ||
+                                                a.sexo === 'MACHO' ||
+                                                a.sexo === 'm'
                                                   ? 'hsl(217 91% 60%)'
                                                   : 'hsl(316 73% 60%)',
                                               padding: '1px 5px',
@@ -1082,7 +1137,13 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                     </div>
                                   </div>
                                   {a.peso_inicial && (
-                                    <span style={{ fontSize: '13px', fontWeight: 900, color: '#10b981' }}>
+                                    <span
+                                      style={{
+                                        fontSize: '13px',
+                                        fontWeight: 900,
+                                        color: '#10b981',
+                                      }}
+                                    >
                                       {Number(a.peso_inicial).toFixed(0)} kg
                                     </span>
                                   )}
@@ -1091,12 +1152,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                             </>
                           );
                         })()}
-
-
-
-                    </motion.div>,
-                    document.body
-                  )}
+                      </motion.div>,
+                      document.body
+                    )}
                 </div>
               )}
             </div>
@@ -1309,7 +1367,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   {lastWeighing.isInitial
                     ? 'Peso Inicial'
                     : lastWeighing.data_pesagem
-                      ? (parseLocalDate(lastWeighing.data_pesagem)?.toLocaleDateString('pt-BR') ?? 'Sem data')
+                      ? (parseLocalDate(lastWeighing.data_pesagem)?.toLocaleDateString('pt-BR') ??
+                        'Sem data')
                       : 'Sem data'}
                 </span>
                 {/* #4 — sparkline */}
@@ -1435,7 +1494,11 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   (() => {
                     if (gmdRaw === null) {
                       // Sem pesagem anterior, ou anterior no MESMO dia (ou posterior): não há GMD.
-                      const sameDay = !!lastDateStr && lastWeightVal > 0 && (computeGmd(1, formData.data_pesagem, 1, lastDateStr) === null) && !!parseLocalDate(lastDateStr);
+                      const sameDay =
+                        !!lastDateStr &&
+                        lastWeightVal > 0 &&
+                        computeGmd(1, formData.data_pesagem, 1, lastDateStr) === null &&
+                        !!parseLocalDate(lastDateStr);
                       return (
                         <>
                           <span
@@ -1657,10 +1720,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                   </div>
                   {/* Checkbox de confirmação obrigatória — apenas para variação extrema (>30%) */}
                   {isTypoWarning && (
-                    <label
-                      className="weight-confirm-row"
-                      htmlFor="weight-extreme-confirm"
-                    >
+                    <label className="weight-confirm-row" htmlFor="weight-extreme-confirm">
                       <input
                         id="weight-extreme-confirm"
                         type="checkbox"
@@ -1668,9 +1728,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                         onChange={(e) => setWeightConfirmed(e.target.checked)}
                       />
                       <span>
-                        Confirmo que o peso de{' '}
-                        <strong>{newWeightVal.toFixed(1)} kg</strong>{' '}
-                        está correto e não é um erro de digitação.
+                        Confirmo que o peso de <strong>{newWeightVal.toFixed(1)} kg</strong> está
+                        correto e não é um erro de digitação.
                       </span>
                     </label>
                   )}
@@ -1785,8 +1844,6 @@ export const WeightForm: React.FC<WeightFormProps> = ({
             </div>
           </div>
         </section>
-
-
       </>
     </SidePanel>
   );

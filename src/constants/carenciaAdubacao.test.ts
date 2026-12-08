@@ -36,7 +36,9 @@ describe('carência de adubação configurável', () => {
 
   it('descarta valor inválido ou fora da faixa 0–180', () => {
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 999 }).carenciaAdubacaoDias).toBe(30);
-    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 'abc' }).carenciaAdubacaoDias).toBe(30);
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 'abc' }).carenciaAdubacaoDias).toBe(
+      30
+    );
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: -3 }).carenciaAdubacaoDias).toBe(30);
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 0 }).carenciaAdubacaoDias).toBe(0);
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 21 }).carenciaAdubacaoDias).toBe(21);
@@ -50,7 +52,11 @@ describe('seca configurável: parâmetros', () => {
   });
 
   it('descarta meses e percentual inválidos', () => {
-    const p = resolverParametrosPecuaria({ mesSecaInicio: 13, mesSecaFim: 0, capacidadeSecaPct: 5 });
+    const p = resolverParametrosPecuaria({
+      mesSecaInicio: 13,
+      mesSecaFim: 0,
+      capacidadeSecaPct: 5,
+    });
     expect([p.mesSecaInicio, p.mesSecaFim, p.capacidadeSecaPct]).toEqual([4, 9, 60]);
   });
 

@@ -164,7 +164,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
             onChange={(e) => setData(e.target.value)}
           />
           {dataInvalida && (
-            <span style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', display: 'block' }}>
+            <span
+              style={{ color: '#ef4444', fontSize: '12px', marginTop: '4px', display: 'block' }}
+            >
               {!data
                 ? 'Informe a data da baixa.'
                 : data > hoje

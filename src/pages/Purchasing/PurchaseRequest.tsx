@@ -453,7 +453,10 @@ export const PurchaseRequest: React.FC = () => {
       itens.push({
         id: `cot-${c.id}`,
         date: c.created_at,
-        title: c.status === 'closed' ? 'Cotação encerrada (fornecedor contratado)' : 'Cotação em análise',
+        title:
+          c.status === 'closed'
+            ? 'Cotação encerrada (fornecedor contratado)'
+            : 'Cotação em análise',
         subtitle: `${c.quantidade} ${c.unidade}`,
         value: c.status === 'closed' ? 'CONTRATADO' : 'EM ANÁLISE',
         status: c.status === 'closed' ? 'success' : 'info',
@@ -509,7 +512,9 @@ export const PurchaseRequest: React.FC = () => {
       setDecisao(null);
       setMotivoDecisao('');
       toast.success(
-        v.tipo === 'approved' ? 'Solicitação aprovada: liberada para cotação.' : 'Solicitação recusada.'
+        v.tipo === 'approved'
+          ? 'Solicitação aprovada: liberada para cotação.'
+          : 'Solicitação recusada.'
       );
     },
     onError: (err: any) => toast.error(`Não foi possível registrar a decisão: ${err.message}`),
@@ -576,7 +581,7 @@ export const PurchaseRequest: React.FC = () => {
             ? 'Triagem'
             : item.status === 'rejected'
               ? 'Recusada'
-            : 'Rejeitado',
+              : 'Rejeitado',
     }));
 
     if (format === 'csv') {
@@ -712,7 +717,7 @@ export const PurchaseRequest: React.FC = () => {
                 ? 'Triagem'
                 : item.status === 'rejected'
                   ? 'Recusada'
-                : 'Rejeitado'}
+                  : 'Rejeitado'}
           </span>
         </div>
       ),
@@ -885,9 +890,7 @@ export const PurchaseRequest: React.FC = () => {
       <div className="management-content">
         <ModernTable
           emptyState={
-            requests.filter((r) =>
-              r.status === statusDaAba
-            ).length === 0 ? (
+            requests.filter((r) => r.status === statusDaAba).length === 0 ? (
               <EmptyState
                 title={
                   activeTab === 'PENDING'
@@ -915,8 +918,7 @@ export const PurchaseRequest: React.FC = () => {
             const matchesSearch =
               (r.id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
               (r.titulo || '').toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesTab =
-              r.status === statusDaAba;
+            const matchesTab = r.status === statusDaAba;
             const matchesUrgency = showOnlyUrgent
               ? r.prioridade === 'high' || r.prioridade === 'urgent' || r.prioridade === 'Urgente'
               : true;
@@ -1059,7 +1061,11 @@ export const PurchaseRequest: React.FC = () => {
               style={{ height: 'auto', padding: '10px 14px' }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="glass-btn secondary" onClick={() => setDecisao(null)}>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() => setDecisao(null)}
+              >
                 Voltar
               </button>
               <button

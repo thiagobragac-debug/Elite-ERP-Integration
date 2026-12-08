@@ -117,10 +117,14 @@ export const HealthManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen) {return;}
+    if (!activeTenantId || isModalOpen) {
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (hasDraftForKey(`health_form_${activeTenantId}`)) {setIsModalOpen(true);}
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (hasDraftForKey(`health_form_${activeTenantId}`)) {
+      setIsModalOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
@@ -171,7 +175,9 @@ export const HealthManagement: React.FC = () => {
       await queryClient.cancelQueries({ queryKey: ['report'] });
       const previousData = queryClient.getQueryData(['report']);
       queryClient.setQueryData(['report'], (old: any) => {
-        if (!old) {return old;}
+        if (!old) {
+          return old;
+        }
         return {
           ...old,
           data: old.data ? old.data.filter((item: any) => item.id !== deletedId) : [],
@@ -218,7 +224,8 @@ export const HealthManagement: React.FC = () => {
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Excluir registro sanitário?',
-      description: 'Remove também a movimentação de estoque vinculada. Esta ação não pode ser desfeita.',
+      description:
+        'Remove também a movimentação de estoque vinculada. Esta ação não pode ser desfeita.',
       confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -238,7 +245,8 @@ export const HealthManagement: React.FC = () => {
       title: event.titulo || event.produto || 'Manejo Sanitário',
       subtitle: `Tipo: ${event.tipo || '—'} • Via: ${event.via_aplicacao || 'N/A'} • Aplicador: ${event.aplicador || 'N/I'}`,
       value: event.status === 'REALIZADO' ? 'REALIZADO' : event.status || 'PENDENTE',
-      status: event.status === 'REALIZADO' ? 'success' : event.status === 'PENDENTE' ? 'warning' : 'info',
+      status:
+        event.status === 'REALIZADO' ? 'success' : event.status === 'PENDENTE' ? 'warning' : 'info',
     });
 
     // 2. Fármaco / Produto
@@ -347,7 +355,9 @@ export const HealthManagement: React.FC = () => {
         id: '7',
         date: event.data_manejo,
         title: `👨‍⚕️ Responsável: ${event.veterinario}`,
-        subtitle: event.receituario ? `Receituário: ${event.receituario}` : 'Sem receituário registrado',
+        subtitle: event.receituario
+          ? `Receituário: ${event.receituario}`
+          : 'Sem receituário registrado',
         value: 'Resp.',
         status: 'info',
       });
@@ -388,7 +398,10 @@ export const HealthManagement: React.FC = () => {
       header: 'Alvo (Animal / Lote)',
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
-          <span className="main-text" style={{ fontWeight: 700, color: 'hsl(var(--text-secondary))' }}>
+          <span
+            className="main-text"
+            style={{ fontWeight: 700, color: 'hsl(var(--text-secondary))' }}
+          >
             {item.targetName}
           </span>
           <span
@@ -573,7 +586,9 @@ export const HealthManagement: React.FC = () => {
           delete updatePayload.status;
           const dia = String(updatePayload.data_manejo || selectedEvent.data_manejo || '');
           if (dia && dia > toLocalISODate(new Date())) {
-            throw new Error('Data futura não permitida para um manejo REALIZADO. Ajuste a data do manejo.');
+            throw new Error(
+              'Data futura não permitida para um manejo REALIZADO. Ajuste a data do manejo.'
+            );
           }
         }
 
@@ -593,7 +608,10 @@ export const HealthManagement: React.FC = () => {
             p_fazenda_id: activeFarmId,
           });
           if (confirmError) {
-            console.error('Erro ao confirmar manejo sanitário (baixa de estoque/custeio):', confirmError);
+            console.error(
+              'Erro ao confirmar manejo sanitário (baixa de estoque/custeio):',
+              confirmError
+            );
             throw confirmError;
           }
         }
@@ -676,7 +694,11 @@ export const HealthManagement: React.FC = () => {
           Number(p.custo_total || 0) > 0
             ? Number(p.custo_total)
             : calcConsumoTotal(
-                { quantidade: Number(p.quantidade || 1), custo_medio: Number(p.custo_medio || 0), dose_modo: p.dose_modo },
+                {
+                  quantidade: Number(p.quantidade || 1),
+                  custo_medio: Number(p.custo_medio || 0),
+                  dose_modo: p.dose_modo,
+                },
                 alvo
               ).custoTotal;
         return {
@@ -817,7 +839,10 @@ export const HealthManagement: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[{ label: 'Bovinocultura', href: '/bovinocultura/dashboard' }, { label: 'Sanidade' }]}
+            paths={[
+              { label: 'Bovinocultura', href: '/bovinocultura/dashboard' },
+              { label: 'Sanidade' },
+            ]}
           />
           <h1 className="page-title">Sanidade</h1>
           <p className="page-subtitle">

@@ -371,14 +371,20 @@ export const PurchaseOrder: React.FC = () => {
         })),
         ...(selectedOrder
           ? {}
-          : { cotacao_id: data.quotation_id || null, solicitacao_id: data.solicitation_id || null }),
+          : {
+              cotacao_id: data.quotation_id || null,
+              solicitacao_id: data.solicitation_id || null,
+            }),
         frete_tipo: data.freight_type || null,
         frete_valor: Number(data.freight_value) || 0,
         desconto: Number(data.discount) || 0,
       };
       const colunaAusente = (error: { code?: string; message?: string } | null) =>
         !!error &&
-        (error.code === 'PGRST204' || /itens|frete_tipo|frete_valor|desconto|cotacao_id|solicitacao_id/.test(error.message || ''));
+        (error.code === 'PGRST204' ||
+          /itens|frete_tipo|frete_valor|desconto|cotacao_id|solicitacao_id/.test(
+            error.message || ''
+          ));
 
       // Número de pedido repetido no mesmo tenant confunde conferência e recebimento.
       const { data: mesmoNumero, error: dupError } = await supabase
@@ -712,9 +718,7 @@ export const PurchaseOrder: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>
-            {item.previsao_entrega ? formatDateBR(item.previsao_entrega) : 'N/A'}
-          </span>
+          <span>{item.previsao_entrega ? formatDateBR(item.previsao_entrega) : 'N/A'}</span>
         </div>
       ),
       align: 'center' as const,

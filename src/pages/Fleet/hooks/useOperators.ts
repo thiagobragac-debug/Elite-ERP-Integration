@@ -28,7 +28,11 @@ export interface DadosOperador {
 
 export const SITUACAO_CNH: Record<SituacaoCNH, { rotulo: string; cor: string; fundo: string }> = {
   VENCIDA: { rotulo: 'CNH vencida', cor: '#dc2626', fundo: 'rgba(239, 68, 68, 0.12)' },
-  VENCE_EM_BREVE: { rotulo: 'CNH vence em breve', cor: '#b45309', fundo: 'rgba(245, 158, 11, 0.14)' },
+  VENCE_EM_BREVE: {
+    rotulo: 'CNH vence em breve',
+    cor: '#b45309',
+    fundo: 'rgba(245, 158, 11, 0.14)',
+  },
   VALIDA: { rotulo: 'CNH em dia', cor: '#059669', fundo: 'rgba(16, 185, 129, 0.12)' },
   SEM_CNH: { rotulo: 'Sem CNH informada', cor: '#64748b', fundo: 'rgba(148, 163, 184, 0.15)' },
 };
@@ -71,8 +75,14 @@ export const useOperators = () => {
         observacao: d.observacao,
       };
       const { error } = d.id
-        ? await supabase.from('frota_operadores').update(campos).eq('id', d.id).eq('tenant_id', activeTenantId)
-        : await supabase.from('frota_operadores').insert([{ ...campos, tenant_id: activeTenantId }]);
+        ? await supabase
+            .from('frota_operadores')
+            .update(campos)
+            .eq('id', d.id)
+            .eq('tenant_id', activeTenantId)
+        : await supabase
+            .from('frota_operadores')
+            .insert([{ ...campos, tenant_id: activeTenantId }]);
       if (error) {
         throw error;
       }
@@ -86,21 +96,33 @@ export const useOperators = () => {
 
   const toggleMutation = useMutation({
     mutationFn: async ({ id, ativo }: { id: string; ativo: boolean }) => {
-      const { error } = await supabase.from('frota_operadores').update({ ativo }).eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('frota_operadores')
+        .update({ ativo })
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
     },
     onSuccess: (_r, v) => {
       invalidar();
-      toast.success(v.ativo ? 'Operador reativado.' : 'Operador inativado: sai das listas de escolha e continua no histórico.');
+      toast.success(
+        v.ativo
+          ? 'Operador reativado.'
+          : 'Operador inativado: sai das listas de escolha e continua no histórico.'
+      );
     },
     onError: (err: any) => toast.error(`Não foi possível alterar o operador: ${mensagemErro(err)}`),
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('frota_operadores').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('frota_operadores')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -124,7 +146,9 @@ export const useOperators = () => {
 };
 
 /** Aviso a mostrar ao escolher um operador (null = nada a avisar). */
-export function avisoCNH(o?: Pick<Operador, 'nome' | 'situacao_cnh' | 'dias_cnh'> | null): string | null {
+export function avisoCNH(
+  o?: Pick<Operador, 'nome' | 'situacao_cnh' | 'dias_cnh'> | null
+): string | null {
   if (!o) {
     return null;
   }

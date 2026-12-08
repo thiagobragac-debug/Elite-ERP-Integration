@@ -54,7 +54,9 @@ export const LivestockDashboard: React.FC = () => {
   const hasPlanRestriction = tenant && tenant.plan !== 'BETA_FREE' && planModules.length > 0;
 
   const hasModule = (subName: string) => {
-    if (!hasPlanRestriction) {return true;}
+    if (!hasPlanRestriction) {
+      return true;
+    }
     return planModules.includes(`Bovinocultura:${subName}`);
   };
 
@@ -159,7 +161,14 @@ export const LivestockDashboard: React.FC = () => {
     isError: custeioErro,
     isLoading: custeioCarregando,
   } = useQuery({
-    queryKey: ['bi_custeio_stats', activeTenantId, activeFarmId, isGlobalMode, rendimentoCarcacaPct, precoArroba],
+    queryKey: [
+      'bi_custeio_stats',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      rendimentoCarcacaPct,
+      precoArroba,
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_dashboard_custeio', {
         p_tenant_id: activeTenantId,
@@ -216,15 +225,28 @@ export const LivestockDashboard: React.FC = () => {
   // Ícone, módulo do plano exigido e destino do drill-down de cada card do handler.
   // (Os rótulos devem bater com os de dashboardOverview/livestockOverview; antes a página
   // filtrava por rótulos antigos e nunca escondia GMD/Carência de plano sem o módulo.)
-  const CARD_CONFIG: Record<string, { icon: typeof Beef; ok: boolean; href: string; hint: string }> = {
-    'Estoque Biológico': { icon: Beef, ok: true, href: '/bovinocultura/animal', hint: 'Abrir Animais' },
+  const CARD_CONFIG: Record<
+    string,
+    { icon: typeof Beef; ok: boolean; href: string; hint: string }
+  > = {
+    'Estoque Biológico': {
+      icon: Beef,
+      ok: true,
+      href: '/bovinocultura/animal',
+      hint: 'Abrir Animais',
+    },
     'GMD Médio (Rebanho)': {
       icon: TrendingUp,
       ok: hasPesagens,
       href: '/bovinocultura/pesagem',
       hint: 'Abrir Pesagens & GMD',
     },
-    'Taxa de Lotação': { icon: PieChart, ok: true, href: '/bovinocultura/pasto', hint: 'Abrir Pastos' },
+    'Taxa de Lotação': {
+      icon: PieChart,
+      ok: true,
+      href: '/bovinocultura/pasto',
+      hint: 'Abrir Pastos',
+    },
     'Animais em Carência': {
       icon: ShieldCheck,
       ok: hasSanidade,
@@ -356,11 +378,18 @@ export const LivestockDashboard: React.FC = () => {
               )}
               {carencia && carencia.total > carencia.animais.length && (
                 <p style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-                  Mostrando {carencia.animais.length} de {carencia.total}. Veja o restante em Sanidade.
+                  Mostrando {carencia.animais.length} de {carencia.total}. Veja o restante em
+                  Sanidade.
                 </p>
               )}
             </div>
-            <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', textAlign: 'right' }}>
+            <div
+              style={{
+                padding: '12px 20px',
+                borderTop: '1px solid var(--border)',
+                textAlign: 'right',
+              }}
+            >
               <button className="view-all-btn" onClick={() => navigate('/bovinocultura/sanidade')}>
                 ABRIR SANIDADE
               </button>
@@ -388,59 +417,55 @@ export const LivestockDashboard: React.FC = () => {
       )}
 
       <div className="next-gen-kpi-grid">
-        {loading
-          ? Array(4)
-              .fill(0)
-              .map((_, i) => <KPISkeleton key={i} />)
-          : (
-            <>
-              {stats
-                ?.filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)
-                .map((stat: any) => {
-                  const cfg = CARD_CONFIG[stat.label];
-                  return (
-                    <TauzeStatCard
-                      key={stat.label}
-                      {...stat}
-                      icon={cfg?.icon ?? Activity}
-                      onClick={
-                        cfg
-                          ? stat.label === 'Animais em Carência'
-                            ? () => setCarenciaAberta(true)
-                            : () => navigate(cfg.href)
-                          : undefined
-                      }
-                      clickHint={cfg?.hint}
-                    />
-                  );
-                })}
-              {mostrarCusto && (
+        {loading ? (
+          Array(4)
+            .fill(0)
+            .map((_, i) => <KPISkeleton key={i} />)
+        ) : (
+          <>
+            {stats
+              ?.filter((stat: any) => CARD_CONFIG[stat.label]?.ok !== false)
+              .map((stat: any) => {
+                const cfg = CARD_CONFIG[stat.label];
+                return (
+                  <TauzeStatCard
+                    key={stat.label}
+                    {...stat}
+                    icon={cfg?.icon ?? Activity}
+                    onClick={
+                      cfg
+                        ? stat.label === 'Animais em Carência'
+                          ? () => setCarenciaAberta(true)
+                          : () => navigate(cfg.href)
+                        : undefined
+                    }
+                    clickHint={cfg?.hint}
+                  />
+                );
+              })}
+            {mostrarCusto && (
               <TauzeStatCard
                 label="Custo por @ (carcaça)"
                 value={
-                  custoArroba !== null
-                    ? fmtReais(custoArroba)
-                    : custeioCarregando
-                      ? '...'
-                      : '---'
+                  custoArroba !== null ? fmtReais(custoArroba) : custeioCarregando ? '...' : '---'
                 }
                 icon={TrendingUp}
                 color="#6366f1"
                 isEmpty={custoArroba === null}
                 subtitle={custeioErro ? 'Cálculo indisponível no momento' : baseCusteio}
-                change={custoArroba !== null ? 'Compra + nutrição + sanidade + maquinário do lote' : 'Sem custo registrado'}
+                change={
+                  custoArroba !== null
+                    ? 'Compra + nutrição + sanidade + maquinário do lote'
+                    : 'Sem custo registrado'
+                }
                 periodLabel="Custo registrado"
               />
-              )}
-              {mostrarCusto && (
+            )}
+            {mostrarCusto && (
               <TauzeStatCard
                 label="Margem Est. (Cab)"
                 value={
-                  margemCabeca !== null
-                    ? fmtReais(margemCabeca)
-                    : custeioCarregando
-                      ? '...'
-                      : '---'
+                  margemCabeca !== null ? fmtReais(margemCabeca) : custeioCarregando ? '...' : '---'
                 }
                 icon={Activity}
                 color={margemCabeca !== null && margemCabeca < 0 ? '#ef4444' : '#10b981'}
@@ -455,9 +480,9 @@ export const LivestockDashboard: React.FC = () => {
                 change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
                 periodLabel="Estimativa"
               />
-              )}
-            </>
-          )}
+            )}
+          </>
+        )}
       </div>
 
       <div className="dashboard-main-grid">
@@ -485,11 +510,28 @@ export const LivestockDashboard: React.FC = () => {
             </div>
             <div className="chart-container">
               {performanceData && performanceData.length > 0 ? (
-                <TauzeMainChart data={performanceData} color="#10b981" height={320} mode="line" unit=" kg/d" />
+                <TauzeMainChart
+                  data={performanceData}
+                  color="#10b981"
+                  height={320}
+                  mode="line"
+                  unit=" kg/d"
+                />
               ) : (
-                <div style={{ height: 320, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div
+                  style={{
+                    height: 320,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   <EmptyState
-                    title={graficoErro ? 'Não foi possível carregar o gráfico' : 'Sem dados de pesagem recentes'}
+                    title={
+                      graficoErro
+                        ? 'Não foi possível carregar o gráfico'
+                        : 'Sem dados de pesagem recentes'
+                    }
                     description={
                       graficoErro
                         ? 'Tente sincronizar novamente em instantes.'
@@ -506,7 +548,9 @@ export const LivestockDashboard: React.FC = () => {
                 performanceData as { label: string; value: number | null; animais?: number }[]
               ).filter((p) => p.value !== null && p.value !== undefined);
               const fmt3 = (n: number) => n.toFixed(3).replace('.', ',');
-              if (pontos.length === 0) {return null;}
+              if (pontos.length === 0) {
+                return null;
+              }
               const ultimo = pontos[pontos.length - 1];
               const anterior = pontos.length >= 2 ? pontos[pontos.length - 2] : null;
               const delta = anterior ? ultimo.value! - anterior.value! : null;
@@ -516,7 +560,9 @@ export const LivestockDashboard: React.FC = () => {
                     <Sparkles size={14} />
                     <span>
                       {`Semana até ${String(ultimo.label).replace(/^Semana\s+/i, '')}: ${fmt3(ultimo.value!)} kg/dia${
-                        ultimo.animais ? ` (${ultimo.animais} ${ultimo.animais > 1 ? 'animais' : 'animal'})` : ''
+                        ultimo.animais
+                          ? ` (${ultimo.animais} ${ultimo.animais > 1 ? 'animais' : 'animal'})`
+                          : ''
                       }${
                         delta !== null
                           ? `, ${delta >= 0 ? '+' : '−'}${fmt3(Math.abs(delta))} kg/dia sobre a semana com pesagem anterior`
@@ -547,10 +593,18 @@ export const LivestockDashboard: React.FC = () => {
               {(() => {
                 const filteredQueue = operationalQueue.filter((item: any) => {
                   // Tudo que a fila traz hoje vem da Sanidade (vacina ou outro manejo).
-                  if ((item.type === 'VACINA' || item.type === 'MANEJO') && !hasSanidade) {return false;}
-                  if (item.type === 'NUTRIÇÃO' && !hasNutricao) {return false;}
-                  if (item.type === 'REPRODUÇÃO' && !hasReproducao) {return false;}
-                  if (item.type === 'PESAGEM' && !hasPesagens) {return false;}
+                  if ((item.type === 'VACINA' || item.type === 'MANEJO') && !hasSanidade) {
+                    return false;
+                  }
+                  if (item.type === 'NUTRIÇÃO' && !hasNutricao) {
+                    return false;
+                  }
+                  if (item.type === 'REPRODUÇÃO' && !hasReproducao) {
+                    return false;
+                  }
+                  if (item.type === 'PESAGEM' && !hasPesagens) {
+                    return false;
+                  }
                   return true;
                 });
 
@@ -612,7 +666,10 @@ export const LivestockDashboard: React.FC = () => {
 
           <div className="quick-stats-mini">
             {hasReproducao && (
-              <div className="mini-card success" {...miniCardNav('/bovinocultura/reproducao', 'Abrir Reprodução')}>
+              <div
+                className="mini-card success"
+                {...miniCardNav('/bovinocultura/reproducao', 'Abrir Reprodução')}
+              >
                 <span className="m-label">Taxa de Prenhez</span>
                 <span className="m-value">{prenhez?.texto ?? '---'}</span>
                 <div className="m-trend">
@@ -624,7 +681,10 @@ export const LivestockDashboard: React.FC = () => {
               </div>
             )}
             {hasNutricao && (
-              <div className="mini-card warning" {...miniCardNav('/bovinocultura/nutricao', 'Abrir Nutrição')}>
+              <div
+                className="mini-card warning"
+                {...miniCardNav('/bovinocultura/nutricao', 'Abrir Nutrição')}
+              >
                 <span className="m-label">Autonomia Silo</span>
                 <span className="m-value">
                   {silo?.dias !== null && silo?.dias !== undefined ? `${silo.dias} dias` : '---'}

@@ -32,7 +32,9 @@ describe('calcularIndicadoresLote', () => {
   });
 
   it('projeção é hoje quando já atingiu o peso-alvo', () => {
-    expect(calcularIndicadoresLote({ ...base, peso_medio: 530 }, HOJE).projecao_peso_alvo).toBe(HOJE);
+    expect(calcularIndicadoresLote({ ...base, peso_medio: 530 }, HOJE).projecao_peso_alvo).toBe(
+      HOJE
+    );
   });
 
   it('sem GMD real não há projeção', () => {
@@ -61,7 +63,9 @@ describe('calcularIndicadoresLote', () => {
   });
 
   it('avisa quando o ciclo termina em até 7 dias', () => {
-    expect(textos({ ...base, data_fim_prevista: '2026-12-10' })).toContain('Ciclo termina em 4 dia(s)');
+    expect(textos({ ...base, data_fim_prevista: '2026-12-10' })).toContain(
+      'Ciclo termina em 4 dia(s)'
+    );
   });
 
   it('GMD real abaixo de 85% da meta gera warning', () => {
@@ -81,10 +85,19 @@ describe('calcularIndicadoresLote', () => {
 
   it('carência, lote vazio e cadastro incompleto são informativos', () => {
     const r = calcularIndicadoresLote(
-      { ...base, animais_em_carencia: 3, quantidade_animais: 0, capacidade: 0, gmd_alvo: 0, peso_alvo: 0 },
+      {
+        ...base,
+        animais_em_carencia: 3,
+        quantidade_animais: 0,
+        capacidade: 0,
+        gmd_alvo: 0,
+        peso_alvo: 0,
+      },
       HOJE
     );
-    expect(r.alertas.every((a) => a.nivel === 'info' || a.nivel === 'danger' || a.nivel === 'warning')).toBe(true);
+    expect(
+      r.alertas.every((a) => a.nivel === 'info' || a.nivel === 'danger' || a.nivel === 'warning')
+    ).toBe(true);
     const t = r.alertas.map((a) => a.texto);
     expect(t).toContain('3 animal(is) em carência sanitária (bloqueia embarque)');
     expect(t).toContain('Lote sem animais');
@@ -92,6 +105,9 @@ describe('calcularIndicadoresLote', () => {
   });
 
   it('lote que não está ativo não gera alertas operacionais', () => {
-    expect(calcularIndicadoresLote({ ...base, status: 'ARQUIVADO', quantidade_animais: 500 }, HOJE).alertas).toEqual([]);
+    expect(
+      calcularIndicadoresLote({ ...base, status: 'ARQUIVADO', quantidade_animais: 500 }, HOJE)
+        .alertas
+    ).toEqual([]);
   });
 });

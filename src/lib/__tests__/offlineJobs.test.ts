@@ -56,7 +56,11 @@ describe('submitOrQueue', () => {
   it('online + sucesso: grava direto, nada na fila', async () => {
     const store = createMemoryStore();
     const handlers: JobHandlers = { pesagens_insert: async () => ({ type: 'done' }) };
-    const r = await submitOrQueue(buildJob('pesagens_insert', base()), { store, handlers, isOnline: () => true });
+    const r = await submitOrQueue(buildJob('pesagens_insert', base()), {
+      store,
+      handlers,
+      isOnline: () => true,
+    });
     expect(r).toBe('saved');
     expect(await store.list()).toHaveLength(0);
   });
@@ -81,7 +85,11 @@ describe('submitOrQueue', () => {
     const handlers: JobHandlers = {
       health_event: async () => ({ type: 'retry', reason: 'Sem conexão', sent: true }),
     };
-    const r = await submitOrQueue(buildJob('health_event', base()), { store, handlers, isOnline: () => true });
+    const r = await submitOrQueue(buildJob('health_event', base()), {
+      store,
+      handlers,
+      isOnline: () => true,
+    });
     expect(r).toBe('queued');
     const [job] = await store.list();
     expect(job.sentOnce).toBe(true);
@@ -107,7 +115,11 @@ describe('submitOrQueue', () => {
       },
     };
     expect(
-      await submitOrQueue(buildJob('pesagens_insert', base()), { store, handlers, isOnline: () => true })
+      await submitOrQueue(buildJob('pesagens_insert', base()), {
+        store,
+        handlers,
+        isOnline: () => true,
+      })
     ).toBe('queued');
     expect(await store.list()).toHaveLength(1);
   });
@@ -147,7 +159,9 @@ describe('processQueue', () => {
     const handlers: JobHandlers = {
       pesagens_insert: async (j) => {
         chamados.push(j.label);
-        return j.label === 'B' ? { type: 'retry', reason: 'Sem conexão', sent: true } : { type: 'done' };
+        return j.label === 'B'
+          ? { type: 'retry', reason: 'Sem conexão', sent: true }
+          : { type: 'done' };
       },
     };
     const r = await processQueue('u1', { store, handlers });

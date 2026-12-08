@@ -368,7 +368,9 @@ export const MaintenanceManagement: React.FC = () => {
               },
               {
                 header: 'Tipo',
-                accessor: (item: any) => <span className="sub-meta">{rotuloTipoOS(item.tipo)}</span>,
+                accessor: (item: any) => (
+                  <span className="sub-meta">{rotuloTipoOS(item.tipo)}</span>
+                ),
                 align: 'left',
               },
               {
@@ -477,10 +479,7 @@ export const MaintenanceManagement: React.FC = () => {
         onClose={() => setPayableOrder(null)}
         isSaving={isGeneratingPayable}
         onConfirm={(d) =>
-          generatePayable(
-            { id: payableOrder.id, ...d },
-            { onSuccess: () => setPayableOrder(null) }
-          )
+          generatePayable({ id: payableOrder.id, ...d }, { onSuccess: () => setPayableOrder(null) })
         }
       />
     </div>

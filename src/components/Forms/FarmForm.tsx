@@ -406,9 +406,7 @@ export const FarmForm: React.FC<FarmFormProps> = ({
                   placeholder="100"
                   value={formData.participacao_pct ?? ''}
                   data-testid="participacao-pct"
-                  onChange={(e) =>
-                    setFormData({ ...formData, participacao_pct: e.target.value })
-                  }
+                  onChange={(e) => setFormData({ ...formData, participacao_pct: e.target.value })}
                 />
                 {validarParticipacao(formData.participacao_pct) ? (
                   <small style={{ display: 'block', marginTop: 4, fontSize: 11, color: '#ef4444' }}>

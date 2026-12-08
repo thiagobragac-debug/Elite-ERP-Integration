@@ -281,9 +281,12 @@ export const NutritionManagement: React.FC = () => {
       feedAttemptRef.current = null;
       setIsFeedModalOpen(false);
       if (result?.queued) {
-        toast('📵 Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.', {
-          duration: 8000,
-        });
+        toast(
+          '📵 Sem conexão: trato guardado neste aparelho. Será enviado quando o sinal voltar.',
+          {
+            duration: 8000,
+          }
+        );
         return;
       }
       toast.success(

@@ -1,5 +1,19 @@
 import { describe, it, expect } from 'vitest';
-import { arrobasCarcaca, classifyVariation, computeGmd, getCarcassYield, getSlaughterTarget, getWeightLimits, gmdLevel, isFemale, isGmdImplausivel, normalizeBreedKey, projectDaysToTarget, fatorKg, custoPorKg } from './zootecnia';
+import {
+  arrobasCarcaca,
+  classifyVariation,
+  computeGmd,
+  getCarcassYield,
+  getSlaughterTarget,
+  getWeightLimits,
+  gmdLevel,
+  isFemale,
+  isGmdImplausivel,
+  normalizeBreedKey,
+  projectDaysToTarget,
+  fatorKg,
+  custoPorKg,
+} from './zootecnia';
 
 describe('zootecnia', () => {
   it('normaliza raça com acento e espaços', () => {
@@ -122,7 +136,10 @@ describe('arrobas produzidas no confinamento', () => {
 
   it('rendimento de entrada informado vence a premissa', async () => {
     const { arrobasProduzidasPorAnimal } = await import('./zootecnia');
-    expect(arrobasProduzidasPorAnimal(300, 540, 52, 50)).toBeCloseTo((540 * 0.52 - 300 * 0.5) / 15, 6);
+    expect(arrobasProduzidasPorAnimal(300, 540, 52, 50)).toBeCloseTo(
+      (540 * 0.52 - 300 * 0.5) / 15,
+      6
+    );
   });
 
   it('dados faltando ou inválidos dão zero', async () => {

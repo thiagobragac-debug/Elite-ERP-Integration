@@ -68,14 +68,20 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
   const filteredCampaigns = filterCampaigns(campaignsList, searchQuery, filterValues);
 
   // --- STATS CALCULATION ---
-  const activeCampaignsCount = campaignsList.filter(c => c.is_active && new Date(c.end_date) >= new Date()).length;
-  const averageDiscount = campaignsList.length > 0 
-    ? campaignsList.reduce((sum, c) => sum + (Number(c.discount_percentage) || 0), 0) / campaignsList.length
-    : 0;
+  const activeCampaignsCount = campaignsList.filter(
+    (c) => c.is_active && new Date(c.end_date) >= new Date()
+  ).length;
+  const averageDiscount =
+    campaignsList.length > 0
+      ? campaignsList.reduce((sum, c) => sum + (Number(c.discount_percentage) || 0), 0) /
+        campaignsList.length
+      : 0;
   const totalUses = campaignsList.reduce((sum, c) => sum + (Number(c.current_uses) || 0), 0);
   // -------------------------
 
-  const [localStatusFilter, setLocalStatusFilter] = React.useState<'all' | 'active' | 'paused' | 'expired'>('all');
+  const [localStatusFilter, setLocalStatusFilter] = React.useState<
+    'all' | 'active' | 'paused' | 'expired'
+  >('all');
 
   const filteredCampaignsFinal = React.useMemo(() => {
     let list = filteredCampaigns;
@@ -109,9 +115,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
     {
       header: 'Desconto',
       accessor: (item: any) => (
-        <span style={{ color: '#00b865', fontWeight: 800 }}>
-          {item.discount_percentage}% OFF
-        </span>
+        <span style={{ color: '#00b865', fontWeight: 800 }}>{item.discount_percentage}% OFF</span>
       ),
       align: 'left' as const,
     },
@@ -164,7 +168,7 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
           gap: '24px',
-          marginBottom: '32px'
+          marginBottom: '32px',
         }}
       >
         <TauzeStatCard
@@ -201,7 +205,13 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
               onClick={() => setLocalStatusFilter(status)}
               className={`tauze-tab-item ${localStatusFilter === status ? 'active' : ''}`}
             >
-              {status === 'all' ? 'Todas' : status === 'active' ? 'Ativas' : status === 'paused' ? 'Pausadas' : 'Expiradas'}
+              {status === 'all'
+                ? 'Todas'
+                : status === 'active'
+                  ? 'Ativas'
+                  : status === 'paused'
+                    ? 'Pausadas'
+                    : 'Expiradas'}
             </button>
           ))}
         </div>
@@ -243,24 +253,26 @@ export const CampaignsTab: React.FC<CampaignsTabProps> = ({
           >
             <Filter size={20} />
             {activeFilterCount > 0 && (
-              <span style={{
-                position: 'absolute',
-                top: '-6px',
-                right: '-6px',
-                minWidth: '18px',
-                height: '18px',
-                borderRadius: '9px',
-                background: 'hsl(var(--brand))',
-                color: 'white',
-                fontSize: '10px',
-                fontWeight: '800',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '0 4px',
-                lineHeight: '1',
-                pointerEvents: 'none',
-              }}>
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '-6px',
+                  right: '-6px',
+                  minWidth: '18px',
+                  height: '18px',
+                  borderRadius: '9px',
+                  background: 'hsl(var(--brand))',
+                  color: 'white',
+                  fontSize: '10px',
+                  fontWeight: '800',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 4px',
+                  lineHeight: '1',
+                  pointerEvents: 'none',
+                }}
+              >
                 {activeFilterCount}
               </span>
             )}

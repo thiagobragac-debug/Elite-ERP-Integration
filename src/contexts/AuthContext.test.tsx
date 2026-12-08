@@ -19,7 +19,7 @@ vi.mock('../lib/supabase', () => ({
       signInWithOAuth: vi.fn(),
       signUp: vi.fn(),
       mfa: {
-        getAuthenticatorAssuranceLevel: vi.fn(() => 
+        getAuthenticatorAssuranceLevel: vi.fn(() =>
           Promise.resolve({ data: { currentLevel: 'aal1' }, error: null })
         ),
       },
@@ -35,7 +35,7 @@ describe('AuthContext - Analytics Integration', () => {
 
   it('should call resetUser when logging out', async () => {
     const { supabase } = await import('../lib/supabase');
-    
+
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <AuthProvider>{children}</AuthProvider>
     );

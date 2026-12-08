@@ -138,7 +138,8 @@ export const AccountsReceivable: React.FC = () => {
       const matchesDate =
         (!filterValues.dateStart ||
           parseLocalDate(i.data_vencimento) >= parseLocalDate(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || parseLocalDate(i.data_vencimento) <= parseLocalDate(filterValues.dateEnd));
+        (!filterValues.dateEnd ||
+          parseLocalDate(i.data_vencimento) <= parseLocalDate(filterValues.dateEnd));
       return matchesSearch && matchesTab && matchesStatus && matchesAmount && matchesDate;
     });
 

@@ -62,14 +62,38 @@ const TEMPLATES = [
 
 // Perfis prontos da rotina de fazenda: nome e descrição sugeridos quando o campo está vazio.
 const TEMPLATE_INFO: Record<string, { nome: string; descricao: string }> = {
-  proprietario: { nome: 'Proprietário', descricao: 'Vê e decide tudo, inclusive aprovações; não exclui dados do sistema.' },
-  gerente_fazenda: { nome: 'Gerente da Fazenda', descricao: 'Opera todos os módulos da fazenda; financeiro só lança, sem aprovar nem excluir.' },
-  capataz: { nome: 'Capataz / Vaqueiro', descricao: 'Lança pesagem, manejo e consumo de insumos; não vê financeiro.' },
-  veterinario: { nome: 'Veterinário', descricao: 'Lança sanidade, reprodução e manejo; consulta o estoque de medicamentos.' },
-  comprador: { nome: 'Comprador', descricao: 'Cotações, pedidos e notas de entrada; consulta estoque.' },
-  financeiro: { nome: 'Financeiro', descricao: 'Lança e baixa contas a pagar e a receber; consulta compras e vendas.' },
-  contador: { nome: 'Contador', descricao: 'Somente leitura de financeiro, compras, vendas e estoque (LCDPR e conciliação).' },
-  auditor: { nome: 'Auditor / Certificadora', descricao: 'Somente leitura de todos os módulos, inclusive o histórico de auditoria.' },
+  proprietario: {
+    nome: 'Proprietário',
+    descricao: 'Vê e decide tudo, inclusive aprovações; não exclui dados do sistema.',
+  },
+  gerente_fazenda: {
+    nome: 'Gerente da Fazenda',
+    descricao: 'Opera todos os módulos da fazenda; financeiro só lança, sem aprovar nem excluir.',
+  },
+  capataz: {
+    nome: 'Capataz / Vaqueiro',
+    descricao: 'Lança pesagem, manejo e consumo de insumos; não vê financeiro.',
+  },
+  veterinario: {
+    nome: 'Veterinário',
+    descricao: 'Lança sanidade, reprodução e manejo; consulta o estoque de medicamentos.',
+  },
+  comprador: {
+    nome: 'Comprador',
+    descricao: 'Cotações, pedidos e notas de entrada; consulta estoque.',
+  },
+  financeiro: {
+    nome: 'Financeiro',
+    descricao: 'Lança e baixa contas a pagar e a receber; consulta compras e vendas.',
+  },
+  contador: {
+    nome: 'Contador',
+    descricao: 'Somente leitura de financeiro, compras, vendas e estoque (LCDPR e conciliação).',
+  },
+  auditor: {
+    nome: 'Auditor / Certificadora',
+    descricao: 'Somente leitura de todos os módulos, inclusive o histórico de auditoria.',
+  },
 };
 
 export const ProfileForm: React.FC<ProfileFormProps> = ({
@@ -175,7 +199,9 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.compras = ['read'];
       newPerms.comercial = ['read'];
     } else if (templateId === 'contador') {
-      ['financeiro', 'compras', 'comercial', 'logistica'].forEach((id) => (newPerms[id] = ['read']));
+      ['financeiro', 'compras', 'comercial', 'logistica'].forEach(
+        (id) => (newPerms[id] = ['read'])
+      );
     } else if (templateId === 'auditor') {
       MODULES.forEach((m) => (newPerms[m.id] = ['read']));
     }

@@ -11,19 +11,19 @@ interface ProtectedRouteProps {
 
 /**
  * Guardião de rotas baseado na Matriz de Segurança (CRUD).
- * 
+ *
  * Envolva rotas sensíveis com este componente. Se o usuário não tiver permissão
  * para o módulo e ação especificados, ele será bloqueado, avisado e redirecionado.
- * 
+ *
  * Exemplo de uso no AppRoutes:
  * <Route element={<ProtectedRoute module="financeiro" action="read" />}>
  *   <Route path="/financeiro" element={<FinanceiroDashboard />} />
  * </Route>
  */
-export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ 
-  module, 
-  action = 'read', 
-  redirectTo = '/painel' 
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
+  module,
+  action = 'read',
+  redirectTo = '/painel',
 }) => {
   const { can } = usePermissions();
 

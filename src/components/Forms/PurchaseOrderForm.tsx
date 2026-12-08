@@ -99,7 +99,9 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
   const fetchCotacoes = async () => {
     const { data: mapas } = await supabase
       .from('mapas_cotacao')
-      .select('id, produto_id, quantidade, unidade, dados_fornecedores, solicitacao_id, produtos(nome, unidade_medida, tipo, is_storable)')
+      .select(
+        'id, produto_id, quantidade, unidade, dados_fornecedores, solicitacao_id, produtos(nome, unidade_medida, tipo, is_storable)'
+      )
       .eq('tenant_id', activeTenantId)
       .eq('status', 'closed')
       .order('created_at', { ascending: false })
@@ -153,7 +155,9 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
         produto_id: mapa.produto_id,
         nome: mapa.produtos?.nome || '',
         quantidade,
-        unidade: emb ? mapa.produtos?.unidade_medida || 'UN' : mapa.unidade || mapa.produtos?.unidade_medida || 'UN',
+        unidade: emb
+          ? mapa.produtos?.unidade_medida || 'UN'
+          : mapa.unidade || mapa.produtos?.unidade_medida || 'UN',
         preco_unitario: vencedor.preco,
         despesa_adicional: 0,
         desconto: 0,
@@ -499,9 +503,10 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
               options={[
                 { value: '', label: 'Criação manual (sem cotação)' },
                 ...cotacoes.map((m) => {
-                  const venc = normalizarPropostas(m, Object.fromEntries(suppliers.map((sp) => [sp.id, sp.nome]))).find(
-                    (pr) => pr.vencedor
-                  );
+                  const venc = normalizarPropostas(
+                    m,
+                    Object.fromEntries(suppliers.map((sp) => [sp.id, sp.nome]))
+                  ).find((pr) => pr.vencedor);
                   return {
                     value: String(m.id),
                     label: `${m.produtos?.nome || 'Item'} · ${venc?.nome || 'fornecedor'} · ${brl(venc?.custoTotal || 0)}`,

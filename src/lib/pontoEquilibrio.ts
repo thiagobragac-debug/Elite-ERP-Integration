@@ -67,10 +67,7 @@ export interface ResultadoSegurar {
   precoMinimoParaSegurar: number | null;
 }
 
-export function simularSegurar(
-  base: BaseCusteio,
-  e: EntradaSegurar
-): ResultadoSegurar | null {
+export function simularSegurar(base: BaseCusteio, e: EntradaSegurar): ResultadoSegurar | null {
   const hoje = equilibrioHoje(base, e.precoArroba);
   if (!hoje) {
     return null;

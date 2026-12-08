@@ -18,14 +18,11 @@ export function filterTenants(tenantsList: any[], searchQuery: string, filterVal
 
     const matchesDate =
       (!filterValues.dateStart ||
-        (t.created_at &&
-          new Date(t.created_at) >= new Date(filterValues.dateStart))) &&
+        (t.created_at && new Date(t.created_at) >= new Date(filterValues.dateStart))) &&
       (!filterValues.dateEnd ||
         (t.created_at && new Date(t.created_at) <= new Date(filterValues.dateEnd)));
 
-    return (
-      matchesSearch && matchesStatus && matchesPlan && matchesUsers && matchesDate
-    );
+    return matchesSearch && matchesStatus && matchesPlan && matchesUsers && matchesDate;
   });
 }
 
@@ -41,9 +38,7 @@ export function filterPlans(plansList: any[], searchQuery: string, filterValues:
     const minUsers = filterValues.minUsers ?? 0;
     const maxUsers = filterValues.maxUsers ?? 1000;
     const planUsersLimit =
-      p.users_limit === null || p.users_limit === undefined
-        ? 999999
-        : Number(p.users_limit);
+      p.users_limit === null || p.users_limit === undefined ? 999999 : Number(p.users_limit);
     const matchesUsers = planUsersLimit >= minUsers && planUsersLimit <= maxUsers;
 
     const minStorage = filterValues.minStorage ?? 0;
@@ -69,8 +64,7 @@ export function filterBilling(invoicesList: any[], searchQuery: string, filterVa
       filterStatus = 'pago';
     }
     const matchesStatus =
-      filterValues.status === 'all' ||
-      (item.status || '').toLowerCase() === filterStatus;
+      filterValues.status === 'all' || (item.status || '').toLowerCase() === filterStatus;
 
     const minPrice = filterValues.minPrice ?? 0;
     const maxPrice = filterValues.maxPrice ?? 10000;
@@ -79,8 +73,7 @@ export function filterBilling(invoicesList: any[], searchQuery: string, filterVa
 
     const matchesDate =
       (!filterValues.dateStart ||
-        (item.due_date &&
-          new Date(item.due_date) >= new Date(filterValues.dateStart))) &&
+        (item.due_date && new Date(item.due_date) >= new Date(filterValues.dateStart))) &&
       (!filterValues.dateEnd ||
         (item.due_date && new Date(item.due_date) <= new Date(filterValues.dateEnd)));
 
@@ -113,11 +106,9 @@ export function filterCampaigns(campaignsList: any[], searchQuery: string, filte
       camp.discount_percentage <= filterValues.maxDiscount;
 
     const matchesDateStart =
-      !filterValues.dateStart ||
-      new Date(camp.start_date) >= new Date(filterValues.dateStart);
+      !filterValues.dateStart || new Date(camp.start_date) >= new Date(filterValues.dateStart);
     const matchesDateEnd =
-      !filterValues.dateEnd ||
-      new Date(camp.end_date) <= new Date(filterValues.dateEnd);
+      !filterValues.dateEnd || new Date(camp.end_date) <= new Date(filterValues.dateEnd);
 
     return (
       matchesSearch &&

@@ -102,9 +102,9 @@ describe('WarehouseManagement', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <ConfirmProvider>
-        <MemoryRouter>
-          <WarehouseManagement />
-        </MemoryRouter>
+          <MemoryRouter>
+            <WarehouseManagement />
+          </MemoryRouter>
         </ConfirmProvider>
       </QueryClientProvider>
     );

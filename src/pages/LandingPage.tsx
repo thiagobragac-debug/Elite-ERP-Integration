@@ -32,10 +32,10 @@ export const LandingPage: React.FC = () => {
     handleWeigh,
   } = useLandingPageData();
 
-  const [theme, setTheme] = useState<'light'|'dark'>(() => {
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('@tauze_landing_theme');
     if (saved === 'light' || saved === 'dark') return saved;
-    return 'dark'; 
+    return 'dark';
   });
 
   useEffect(() => {
@@ -104,7 +104,12 @@ export const LandingPage: React.FC = () => {
         document.head.appendChild(scriptInline);
       }
     }
-  }, [settings.landing_seo_description, settings.landing_seo_keywords, settings.landing_analytics_id, settings.landing_pixel_id]);
+  }, [
+    settings.landing_seo_description,
+    settings.landing_seo_keywords,
+    settings.landing_analytics_id,
+    settings.landing_pixel_id,
+  ]);
 
   return (
     <div
@@ -115,7 +120,7 @@ export const LandingPage: React.FC = () => {
         fontFamily: "'Inter', sans-serif",
         color: 'rgb(var(--landing-text-main))',
         overflowX: 'hidden',
-        transition: 'background 0.3s ease, color 0.3s ease'
+        transition: 'background 0.3s ease, color 0.3s ease',
       }}
     >
       {settings.landing_show_ticker && <TickerSection tickerData={tickerData} />}
@@ -135,50 +140,75 @@ export const LandingPage: React.FC = () => {
         }
       `}</style>
 
-      {settings.landing_show_mockup && (!settings.landing_mockup_type || settings.landing_mockup_type === 'simulador') && (
-        <InteractiveAppMockup
-          activeTab={activeTab}
-          setActiveTab={setActiveTab}
-          weighing={weighing}
-          weight={weight}
-          handleWeigh={handleWeigh}
-          fuelPct={fuelPct}
-          purchaseStep={purchaseStep}
-          setPurchaseStep={setPurchaseStep}
-        />
-      )}
+      {settings.landing_show_mockup &&
+        (!settings.landing_mockup_type || settings.landing_mockup_type === 'simulador') && (
+          <InteractiveAppMockup
+            activeTab={activeTab}
+            setActiveTab={setActiveTab}
+            weighing={weighing}
+            weight={weight}
+            handleWeigh={handleWeigh}
+            fuelPct={fuelPct}
+            purchaseStep={purchaseStep}
+            setPurchaseStep={setPurchaseStep}
+          />
+        )}
 
       {settings.landing_show_mockup && settings.landing_mockup_type === 'video' && (
-        <section style={{ padding: '80px 40px', background: 'var(--landing-glass-01)', borderTop: '1px solid var(--landing-glass-05)' }}>
+        <section
+          style={{
+            padding: '80px 40px',
+            background: 'var(--landing-glass-01)',
+            borderTop: '1px solid var(--landing-glass-05)',
+          }}
+        >
           <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'rgb(var(--landing-brand))', letterSpacing: '0.1em', marginBottom: 14 }}>
-              DEMONSTRAÇÃO EM VÍDEO
-            </div>
-            <h2 style={{ fontSize: 'clamp(24px, 3.5vw, 38px)', fontWeight: 900, marginBottom: 30, letterSpacing: '-0.02em', color: 'rgb(var(--landing-text-main))' }}>
-              Conheça o sistema em ação
-            </h2>
-            <div 
-              className="glass-card" 
-              style={{ 
-                padding: '16px', 
-                borderRadius: '24px', 
-                overflow: 'hidden', 
-                background: 'var(--landing-glass-015)',
-                border: '1px solid var(--landing-glass-08)',
-                boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)'
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 800,
+                color: 'rgb(var(--landing-brand))',
+                letterSpacing: '0.1em',
+                marginBottom: 14,
               }}
             >
-              <div 
+              DEMONSTRAÇÃO EM VÍDEO
+            </div>
+            <h2
+              style={{
+                fontSize: 'clamp(24px, 3.5vw, 38px)',
+                fontWeight: 900,
+                marginBottom: 30,
+                letterSpacing: '-0.02em',
+                color: 'rgb(var(--landing-text-main))',
+              }}
+            >
+              Conheça o sistema em ação
+            </h2>
+            <div
+              className="glass-card"
+              style={{
+                padding: '16px',
+                borderRadius: '24px',
+                overflow: 'hidden',
+                background: 'var(--landing-glass-015)',
+                border: '1px solid var(--landing-glass-08)',
+                boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
+              }}
+            >
+              <div
                 className="video-embed-container"
-                style={{ 
-                  position: 'relative', 
-                  paddingBottom: '56.25%', 
-                  height: 0, 
-                  overflow: 'hidden', 
-                  borderRadius: '16px' 
+                style={{
+                  position: 'relative',
+                  paddingBottom: '56.25%',
+                  height: 0,
+                  overflow: 'hidden',
+                  borderRadius: '16px',
                 }}
-                dangerouslySetInnerHTML={{ 
-                  __html: settings.landing_mockup_video_embed || '<iframe width="560" height="315" src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>' 
+                dangerouslySetInnerHTML={{
+                  __html:
+                    settings.landing_mockup_video_embed ||
+                    '<iframe width="560" height="315" src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>',
                 }}
               />
             </div>
@@ -187,36 +217,61 @@ export const LandingPage: React.FC = () => {
       )}
 
       {settings.landing_show_mockup && settings.landing_mockup_type === 'imagem' && (
-        <section style={{ padding: '80px 40px', background: 'var(--landing-glass-01)', borderTop: '1px solid var(--landing-glass-05)' }}>
+        <section
+          style={{
+            padding: '80px 40px',
+            background: 'var(--landing-glass-01)',
+            borderTop: '1px solid var(--landing-glass-05)',
+          }}
+        >
           <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, color: 'rgb(var(--landing-brand))', letterSpacing: '0.1em', marginBottom: 14 }}>
+            <div
+              style={{
+                fontSize: 11,
+                fontWeight: 800,
+                color: 'rgb(var(--landing-brand))',
+                letterSpacing: '0.1em',
+                marginBottom: 14,
+              }}
+            >
               PREVIEW DA PLATAFORMA
             </div>
-            <h2 style={{ fontSize: 'clamp(24px, 3.5vw, 38px)', fontWeight: 900, marginBottom: 30, letterSpacing: '-0.02em', color: 'rgb(var(--landing-text-main))' }}>
+            <h2
+              style={{
+                fontSize: 'clamp(24px, 3.5vw, 38px)',
+                fontWeight: 900,
+                marginBottom: 30,
+                letterSpacing: '-0.02em',
+                color: 'rgb(var(--landing-text-main))',
+              }}
+            >
               Interface moderna e intuitiva
             </h2>
-            <div 
-              className="glass-card" 
-              style={{ 
-                padding: '12px', 
-                borderRadius: '24px', 
+            <div
+              className="glass-card"
+              style={{
+                padding: '12px',
+                borderRadius: '24px',
                 background: 'var(--landing-glass-015)',
                 border: '1px solid var(--landing-glass-08)',
                 boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
                 display: 'flex',
                 justifyContent: 'center',
-                alignItems: 'center'
+                alignItems: 'center',
               }}
             >
-              <img 
-                src={settings.landing_mockup_image_url || 'https://images.unsplash.com/photo-1595152772835-219674b2a8a6?auto=format&fit=crop&q=80&w=1200'} 
-                alt="Dashboard Preview" 
-                style={{ 
-                  width: '100%', 
-                  height: 'auto', 
+              <img
+                src={
+                  settings.landing_mockup_image_url ||
+                  'https://images.unsplash.com/photo-1595152772835-219674b2a8a6?auto=format&fit=crop&q=80&w=1200'
+                }
+                alt="Dashboard Preview"
+                style={{
+                  width: '100%',
+                  height: 'auto',
                   borderRadius: '16px',
-                  border: '1px solid var(--landing-glass-06)'
-                }} 
+                  border: '1px solid var(--landing-glass-06)',
+                }}
               />
             </div>
           </div>
@@ -225,15 +280,9 @@ export const LandingPage: React.FC = () => {
 
       <WorkflowSection />
 
-      <PricingSection
-        plans={plans}
-        activeCampaign={activeCampaign}
-        loadingPlans={loadingPlans}
-      />
+      <PricingSection plans={plans} activeCampaign={activeCampaign} loadingPlans={loadingPlans} />
 
-      {settings.landing_show_faq && (
-        <FAQSection faqOpen={faqOpen} setFaqOpen={setFaqOpen} />
-      )}
+      {settings.landing_show_faq && <FAQSection faqOpen={faqOpen} setFaqOpen={setFaqOpen} />}
 
       <FooterSection />
 

@@ -135,7 +135,9 @@ function statusPillClass(status: unknown): 'active' | 'warning' | 'stopped' | 'n
 }
 
 /** O handler de animais é pesado: só entra no bundle da tela quando a carência/exportação precisam. */
-let handlersBovinoPromise: Promise<typeof import('../../hooks/report-handlers/bovinocultura')> | null = null;
+let handlersBovinoPromise: Promise<
+  typeof import('../../hooks/report-handlers/bovinocultura')
+> | null = null;
 const carregarHandlersBovino = () => {
   handlersBovinoPromise ??= import('../../hooks/report-handlers/bovinocultura');
   return handlersBovinoPromise;
@@ -462,7 +464,9 @@ export const AnimalManagement: React.FC = () => {
     // parcial = erro (antes todo animal ia para o banco com brinco_eletronico "076").
     const rfidDigitos = String(formData.brinco_eletronico || '').replace(/\D/g, '');
     if (rfidDigitos.length > 3 && rfidDigitos.length < 15) {
-      showValidationAlert('Brinco eletrônico incompleto: informe os 15 dígitos ou deixe em branco.');
+      showValidationAlert(
+        'Brinco eletrônico incompleto: informe os 15 dígitos ou deixe em branco.'
+      );
       return;
     }
     const payload = {
@@ -561,7 +565,9 @@ export const AnimalManagement: React.FC = () => {
       }
 
       const exportData = todos.map((item: any) => {
-        const pesoAtual = Number(item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0));
+        const pesoAtual = Number(
+          item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0)
+        );
         const arrobas = pesoAtual > 0 ? (pesoAtual / 30).toFixed(2) : 'Sem pesagem';
         const idadeMeses = Number(
           item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento)
@@ -580,7 +586,8 @@ export const AnimalManagement: React.FC = () => {
           Status: statusRotulo(item.status),
           Lote: item.lote && item.lote !== '---' ? item.lote : 'N/A',
           Data_Nascimento: item.data_nascimento || 'N/I',
-          Data_Entrada: item.data_entrada || (item.created_at ? String(item.created_at).slice(0, 10) : 'N/I'),
+          Data_Entrada:
+            item.data_entrada || (item.created_at ? String(item.created_at).slice(0, 10) : 'N/I'),
           Carencia_Sanitaria: item.isSanitaryBlocked ? 'Em carência' : 'Liberado',
         };
       });
@@ -681,7 +688,9 @@ export const AnimalManagement: React.FC = () => {
       const category = categoriaExibidaDaLinha(item, limitesCategoria);
       const gain = item.computed_gain ?? currentWeight - (item.peso_inicial || 0);
       const daysOnFarm =
-        (item.computed_days_on_farm != null ? Math.floor(Number(item.computed_days_on_farm)) : null) ??
+        (item.computed_days_on_farm != null
+          ? Math.floor(Number(item.computed_days_on_farm))
+          : null) ??
         (item.created_at
           ? Math.floor(
               (new Date().getTime() - new Date(item.created_at).getTime()) / (1000 * 3600 * 24)
@@ -723,9 +732,7 @@ export const AnimalManagement: React.FC = () => {
     setSelectedMap((prev) => {
       const next: Record<string, Animal> = {};
       const selecionouPagina =
-        novos.length > 0 &&
-        novos.length === naPagina.size &&
-        novos.every((id) => naPagina.has(id));
+        novos.length > 0 && novos.length === naPagina.size && novos.every((id) => naPagina.has(id));
       if (selecionouPagina) {
         Object.assign(next, prev);
       }
@@ -816,13 +823,13 @@ export const AnimalManagement: React.FC = () => {
                 </span>
                 {statusDoAnimal(item.status) === 'ATIVO' &&
                   item.computedWeight > metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
-                  <span
-                    className="status-pill warning"
-                    style={{ fontSize: '9px', padding: '2px 6px' }}
-                  >
-                    PRONTO
-                  </span>
-                )}
+                    <span
+                      className="status-pill warning"
+                      style={{ fontSize: '9px', padding: '2px 6px' }}
+                    >
+                      PRONTO
+                    </span>
+                  )}
               </div>
               <span className="sub-meta">
                 {item.raca} • {item.computedCategory}
@@ -951,9 +958,7 @@ export const AnimalManagement: React.FC = () => {
                   border: `1px solid ${isReady ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)'}`,
                 }}
               >
-                {isReady
-                  ? 'Pronto'
-                  : formatDateBR(projecao.data)}
+                {isReady ? 'Pronto' : formatDateBR(projecao.data)}
               </span>
             </div>
           );
@@ -1804,7 +1809,9 @@ export const AnimalManagement: React.FC = () => {
                 >
                   <span>
                     Mostrando <b>{((page - 1) * pageSize + 1).toLocaleString('pt-BR')}</b>-
-                    <b>{((page - 1) * pageSize + filteredAnimals.length).toLocaleString('pt-BR')}</b>{' '}
+                    <b>
+                      {((page - 1) * pageSize + filteredAnimals.length).toLocaleString('pt-BR')}
+                    </b>{' '}
                     de <b>{totalPaginacao.toLocaleString('pt-BR')}</b>
                   </span>
                   <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>

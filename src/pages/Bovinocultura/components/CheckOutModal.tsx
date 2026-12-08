@@ -141,9 +141,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
           Number(selectedPen.custoAcumulado) > 0
             ? Number(Number(selectedPen.custoAcumulado).toFixed(2))
             : selectedPen.cpd > 0
-              ? selectedPen.cpd *
-                (fechamentoStats?.dofReal || 0) *
-                cabecasDe(selectedPen)
+              ? selectedPen.cpd * (fechamentoStats?.dofReal || 0) * cabecasDe(selectedPen)
               : null,
         gta: gta || null,
       });
@@ -623,9 +621,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                     ]}
                   />
                 </div>
-                <div
-                  style={{ gridColumn: 'span 2', fontSize: 12, color: 'var(--text-secondary)' }}
-                >
+                <div style={{ gridColumn: 'span 2', fontSize: 12, color: 'var(--text-secondary)' }}>
                   {destination === 'PASTO'
                     ? 'Os animais saem do lote e voltam ao rebanho ativo (sem lote).'
                     : destination === 'ABATE'
@@ -683,8 +679,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                   <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
                   <p>
                     Ao confirmar, o ciclo do curral será encerrado, ele ficará disponível para um
-                    novo ciclo e o peso de saída será registrado como pesagem dos animais do lote.
-                    O lote em si não é alterado.
+                    novo ciclo e o peso de saída será registrado como pesagem dos animais do lote. O
+                    lote em si não é alterado.
                   </p>
                 </div>
               </div>

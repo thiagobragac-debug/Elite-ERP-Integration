@@ -796,12 +796,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({
       >
         {/* Left Column */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <FormSection
-            title="Situação do Cadastro"
-            icon={Star}
-            marginTop={0}
-            className="mb-0"
-          />
+          <FormSection title="Situação do Cadastro" icon={Star} marginTop={0} className="mb-0" />
 
           <div className="form-group full-width" style={{ marginBottom: 0 }}>
             <label>
@@ -812,7 +807,10 @@ export const ClientForm: React.FC<ClientFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, status: val })}
               options={[
                 { value: 'ATIVO', label: 'Ativo' },
-                { value: 'INATIVO', label: 'Inativo (some das listas de venda, mantém o histórico)' },
+                {
+                  value: 'INATIVO',
+                  label: 'Inativo (some das listas de venda, mantém o histórico)',
+                },
                 { value: 'BLOQUEADO', label: 'Bloqueado (não deve receber vendas)' },
               ]}
             />
@@ -831,7 +829,8 @@ export const ClientForm: React.FC<ClientFormProps> = ({
               onChange={(e) => setFormData({ ...formData, limite_credito: e.target.value })}
             />
             <small style={{ color: 'hsl(var(--text-muted))' }}>
-              Vendas a prazo são barradas quando os títulos em aberto mais a nova venda passam deste valor.
+              Vendas a prazo são barradas quando os títulos em aberto mais a nova venda passam deste
+              valor.
             </small>
           </div>
         </div>

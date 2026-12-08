@@ -30,18 +30,18 @@ interface ProtocolFilterModalProps {
 }
 
 const STATUS_OPTIONS = [
-  { id: 'todos',     label: 'Todos',       icon: LayoutTemplate, color: '#64748b' },
-  { id: 'ativo',     label: 'Ativo',       icon: CheckCircle2,   color: '#10b981' },
-  { id: 'rascunho',  label: 'Rascunho',    icon: FileEdit,       color: '#f59e0b' },
-  { id: 'concluido', label: 'Concluído',   icon: CheckCircle2,   color: '#3b82f6' },
-  { id: 'cancelado', label: 'Cancelado',   icon: XCircle,        color: '#ef4444' },
+  { id: 'todos', label: 'Todos', icon: LayoutTemplate, color: '#64748b' },
+  { id: 'ativo', label: 'Ativo', icon: CheckCircle2, color: '#10b981' },
+  { id: 'rascunho', label: 'Rascunho', icon: FileEdit, color: '#f59e0b' },
+  { id: 'concluido', label: 'Concluído', icon: CheckCircle2, color: '#3b82f6' },
+  { id: 'cancelado', label: 'Cancelado', icon: XCircle, color: '#ef4444' },
 ];
 
 const TIPO_OPTIONS = [
-  { id: 'todos',  label: 'Todos',  icon: FlaskConical, color: '#64748b' },
-  { id: 'IATF',   label: 'IATF',   icon: Zap,          color: '#3b82f6' },
-  { id: 'Monta',  label: 'Monta',  icon: Activity,     color: '#22c55e' },
-  { id: 'Custom', label: 'Custom', icon: Dna,           color: '#8b5cf6' },
+  { id: 'todos', label: 'Todos', icon: FlaskConical, color: '#64748b' },
+  { id: 'IATF', label: 'IATF', icon: Zap, color: '#3b82f6' },
+  { id: 'Monta', label: 'Monta', icon: Activity, color: '#22c55e' },
+  { id: 'Custom', label: 'Custom', icon: Dna, color: '#8b5cf6' },
 ];
 
 export const ProtocolFilterModal: React.FC<ProtocolFilterModalProps> = ({
@@ -50,7 +50,9 @@ export const ProtocolFilterModal: React.FC<ProtocolFilterModalProps> = ({
   filters,
   setFilters,
 }) => {
-  if (!isOpen) {return null;}
+  if (!isOpen) {
+    return null;
+  }
 
   const handleClear = () =>
     setFilters({ status: 'todos', tipo: 'todos', dateStart: '', dateEnd: '', onlyComSaldo: false });
@@ -59,7 +61,9 @@ export const ProtocolFilterModal: React.FC<ProtocolFilterModalProps> = ({
     <div
       className="tauze-sidebar-overlay"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {onClose();}
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
       }}
     >
       <motion.div
@@ -72,10 +76,18 @@ export const ProtocolFilterModal: React.FC<ProtocolFilterModalProps> = ({
       >
         {/* Cabeçalho */}
         <div className="tauze-sidebar-header">
-          <div className="header-content" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div
+            className="header-content"
+            style={{ display: 'flex', alignItems: 'center', gap: '16px' }}
+          >
             <div
               className="icon-wrapper primary"
-              style={{ background: 'rgba(59,130,246,0.1)', padding: '10px', borderRadius: '12px', color: '#3b82f6' }}
+              style={{
+                background: 'rgba(59,130,246,0.1)',
+                padding: '10px',
+                borderRadius: '12px',
+                color: '#3b82f6',
+              }}
             >
               <FlaskConical size={20} />
             </div>
@@ -85,7 +97,14 @@ export const ProtocolFilterModal: React.FC<ProtocolFilterModalProps> = ({
             </div>
           </div>
           <button
-            style={{ color: '#94a3b8', background: 'rgba(255,255,255,0.05)', border: 'none', borderRadius: '8px', padding: '8px', cursor: 'pointer' }}
+            style={{
+              color: '#94a3b8',
+              background: 'rgba(255,255,255,0.05)',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '8px',
+              cursor: 'pointer',
+            }}
             onClick={onClose}
           >
             <X size={20} />
@@ -94,7 +113,6 @@ export const ProtocolFilterModal: React.FC<ProtocolFilterModalProps> = ({
 
         {/* Corpo */}
         <div className="tauze-sidebar-body">
-
           {/* Filtro: Status */}
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
@@ -197,7 +215,9 @@ export const ProtocolFilterModal: React.FC<ProtocolFilterModalProps> = ({
                   <Activity size={18} />
                 </div>
                 <div>
-                  <span style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}>
+                  <span
+                    style={{ fontSize: '13px', fontWeight: 700, color: 'hsl(var(--text-main))' }}
+                  >
                     Somente com Animais
                   </span>
                   <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', margin: 0 }}>

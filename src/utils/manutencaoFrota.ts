@@ -191,11 +191,12 @@ export function formatarMedidor(valor: number | string | null | undefined, unida
 // ── Plano de manutenção preventiva ───────────────────────────────────────────
 export type SituacaoPlano = 'VENCIDA' | 'PROXIMA' | 'EM_DIA';
 
-export const SITUACAO_PLANO: Record<SituacaoPlano, { rotulo: string; cor: string; fundo: string }> = {
-  VENCIDA: { rotulo: 'Vencida', cor: '#dc2626', fundo: 'rgba(239, 68, 68, 0.12)' },
-  PROXIMA: { rotulo: 'Vence em breve', cor: '#b45309', fundo: 'rgba(245, 158, 11, 0.14)' },
-  EM_DIA: { rotulo: 'Em dia', cor: '#059669', fundo: 'rgba(16, 185, 129, 0.12)' },
-};
+export const SITUACAO_PLANO: Record<SituacaoPlano, { rotulo: string; cor: string; fundo: string }> =
+  {
+    VENCIDA: { rotulo: 'Vencida', cor: '#dc2626', fundo: 'rgba(239, 68, 68, 0.12)' },
+    PROXIMA: { rotulo: 'Vence em breve', cor: '#b45309', fundo: 'rgba(245, 158, 11, 0.14)' },
+    EM_DIA: { rotulo: 'Em dia', cor: '#059669', fundo: 'rgba(16, 185, 129, 0.12)' },
+  };
 
 /** Linha da visão vw_frota_plano_preventivo. */
 export interface ItemPlano {
@@ -221,7 +222,9 @@ export interface ItemPlano {
 
 const fmtN = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
 const dataBR = (iso?: string | null) => {
-  const [a, m, d] = String(iso || '').slice(0, 10).split('-');
+  const [a, m, d] = String(iso || '')
+    .slice(0, 10)
+    .split('-');
   return d ? `${d}/${m}/${a}` : '';
 };
 
@@ -239,7 +242,9 @@ export function descreveDias(dias: number): string {
 }
 
 /** "a cada 250 h" · "a cada 10.000 km ou 6 meses" */
-export function descreveIntervalo(i: Pick<ItemPlano, 'intervalo_medidor' | 'intervalo_dias' | 'usa_km'>) {
+export function descreveIntervalo(
+  i: Pick<ItemPlano, 'intervalo_medidor' | 'intervalo_dias' | 'usa_km'>
+) {
   const partes: string[] = [];
   if (i.intervalo_medidor) {
     partes.push(`${fmtN(Number(i.intervalo_medidor))} ${i.usa_km ? 'km' : 'h'}`);
@@ -275,7 +280,10 @@ export function descreveProxima(i: ItemPlano): string {
  * Planos de partida por tipo de medidor. São intervalos usuais de mercado para começar; o que
  * vale é o manual do fabricante de cada máquina — por isso cada item é editável depois.
  */
-export const PLANO_PADRAO: Record<'h' | 'km', { descricao: string; intervalo_medidor?: number; intervalo_dias?: number }[]> = {
+export const PLANO_PADRAO: Record<
+  'h' | 'km',
+  { descricao: string; intervalo_medidor?: number; intervalo_dias?: number }[]
+> = {
   h: [
     { descricao: 'Engraxar pinos e articulações', intervalo_medidor: 50 },
     { descricao: 'Óleo do motor e filtro', intervalo_medidor: 250 },

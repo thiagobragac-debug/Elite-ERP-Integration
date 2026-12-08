@@ -52,7 +52,12 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
     try {
       const salvo = sessionStorage.getItem(FORM_SESSION_KEY);
       const { company_id, titular, cnpj_cpf } = salvo ? JSON.parse(salvo) : vazio;
-      return { ...vazio, company_id: company_id ?? '', titular: titular ?? '', cnpj_cpf: cnpj_cpf ?? '' };
+      return {
+        ...vazio,
+        company_id: company_id ?? '',
+        titular: titular ?? '',
+        cnpj_cpf: cnpj_cpf ?? '',
+      };
     } catch {
       return vazio;
     }

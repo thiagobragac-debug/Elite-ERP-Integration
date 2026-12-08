@@ -1,14 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Lock,
-  Monitor,
-  ShieldAlert,
-  Terminal,
-  Pause,
-  Play,
-  ShieldCheck,
-} from 'lucide-react';
+import { Lock, Monitor, ShieldAlert, Terminal, Pause, Play, ShieldCheck } from 'lucide-react';
 
 interface SecurityTabProps {
   securitySettings: {
@@ -129,14 +121,9 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
             </div>
           </div>
           <div className="security-options">
-            <div
-              className="option-row"
-              onClick={() => toggleSecuritySetting('block_3_attempts')}
-            >
+            <div className="option-row" onClick={() => toggleSecuritySetting('block_3_attempts')}>
               <span>Bloqueio (3 falhas)</span>
-              <div
-                className={`tauze-toggle ${securitySettings.block_3_attempts ? 'active' : ''}`}
-              >
+              <div className={`tauze-toggle ${securitySettings.block_3_attempts ? 'active' : ''}`}>
                 <div className="toggle-dot" />
               </div>
             </div>

@@ -53,7 +53,14 @@ describe('contratoObjeto', () => {
 });
 
 describe('contratoObjeto - colunas', () => {
-  const o: ObjetoContrato = { produto: 'Boi gordo', quantidade: 330, unidade: '@', preco: 315, moeda: 'BRL', mecanismo: 'fixed' };
+  const o: ObjetoContrato = {
+    produto: 'Boi gordo',
+    quantidade: 330,
+    unidade: '@',
+    preco: 315,
+    moeda: 'BRL',
+    mecanismo: 'fixed',
+  };
 
   it('ida e volta pelas colunas', () => {
     const c = colunasDoObjeto(o);

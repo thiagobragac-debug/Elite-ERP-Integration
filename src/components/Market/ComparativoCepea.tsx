@@ -36,9 +36,11 @@ export const ComparativoCepea: React.FC<ComparativoCepeaProps> = ({
     return null;
   }
   const acima = c.diferenca >= 0;
-  const cor = Math.abs(c.diferencaPct) < 1 ? 'hsl(var(--text-muted))' : acima ? '#d97706' : '#059669';
+  const cor =
+    Math.abs(c.diferencaPct) < 1 ? 'hsl(var(--text-muted))' : acima ? '#d97706' : '#059669';
   // para quem COMPRA, acima da CEPEA é ruim (âmbar); para quem VENDE, é bom
-  const corFinal = verbo === 'vendeu' && Math.abs(c.diferencaPct) >= 1 ? (acima ? '#059669' : '#d97706') : cor;
+  const corFinal =
+    verbo === 'vendeu' && Math.abs(c.diferencaPct) >= 1 ? (acima ? '#059669' : '#d97706') : cor;
 
   return (
     <div style={{ fontSize: '0.78rem', color: 'hsl(var(--text-muted))', marginTop: 4 }}>

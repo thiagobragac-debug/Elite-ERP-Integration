@@ -535,7 +535,9 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                 </span>
                 <span>
                   <strong>Líquido a receber:</strong>{' '}
-                  <strong style={{ color: 'hsl(142 71% 40%)' }}>{moeda(romaneio.valor_liquido)}</strong>
+                  <strong style={{ color: 'hsl(142 71% 40%)' }}>
+                    {moeda(romaneio.valor_liquido)}
+                  </strong>
                 </span>
                 {romaneio.acerto_observacao && (
                   <span>

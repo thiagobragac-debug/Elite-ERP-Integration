@@ -21,11 +21,13 @@ export const useSaaSAdminBilling = (user?: any) => {
 
       const mappedInvoices = (data || []).map((inv: any) => {
         const numAmount = Number(inv.amount) || 0;
-        const gatewayRaw = inv.gateway || (inv.payment_link?.includes('stripe')
-          ? 'Stripe'
-          : inv.payment_link?.includes('asaas')
-            ? 'Asaas'
-            : 'Manual');
+        const gatewayRaw =
+          inv.gateway ||
+          (inv.payment_link?.includes('stripe')
+            ? 'Stripe'
+            : inv.payment_link?.includes('asaas')
+              ? 'Asaas'
+              : 'Manual');
         return {
           ...inv,
           plan: inv.plan_name || 'Plano Personalizado',
@@ -91,7 +93,7 @@ export const useSaaSAdminBilling = (user?: any) => {
             gateway: formData.gateway,
           },
         });
-        
+
         if (error) throw new Error(error.message || 'Erro ao comunicar com o Gateway');
       }
 
@@ -168,9 +170,7 @@ export const useSaaSAdminBilling = (user?: any) => {
 
       // 3. Atualiza estado local
       setInvoicesList((prev) =>
-        prev.map((inv) =>
-          inv.id === invoice.id ? { ...inv, status: 'bloqueado' } : inv
-        )
+        prev.map((inv) => (inv.id === invoice.id ? { ...inv, status: 'bloqueado' } : inv))
       );
 
       await logAudit({
@@ -190,7 +190,11 @@ export const useSaaSAdminBilling = (user?: any) => {
   };
 
   // ─── Reprocessar faturas pendentes/atrasadas ────────────────────────────────
-  const handleReprocessFailures = async (setAuditLogsList: any, userId?: string, userEmail?: string) => {
+  const handleReprocessFailures = async (
+    setAuditLogsList: any,
+    userId?: string,
+    userEmail?: string
+  ) => {
     const pendingInvoices = invoicesList.filter(
       (inv) => inv.status === 'pendente' || inv.status === 'atrasado'
     );
@@ -208,10 +212,7 @@ export const useSaaSAdminBilling = (user?: any) => {
         .map((inv) => inv.id);
 
       if (overdueIds.length > 0) {
-        await supabase
-          .from('saas_invoices')
-          .update({ status: 'pendente' })
-          .in('id', overdueIds);
+        await supabase.from('saas_invoices').update({ status: 'pendente' }).in('id', overdueIds);
       }
 
       await logAudit({
@@ -244,10 +245,12 @@ export const useSaaSAdminBilling = (user?: any) => {
   const handleResendCharge = async (invoice: any) => {
     try {
       if (invoice.gateway === 'manual') {
-        toast.error('Não é possível gerar novo link para cobranças manuais. Edite a fatura ou crie uma nova.');
+        toast.error(
+          'Não é possível gerar novo link para cobranças manuais. Edite a fatura ou crie uma nova.'
+        );
         return;
       }
-      
+
       const { data, error } = await supabase.functions.invoke('saas-create-checkout', {
         body: {
           tenant_id: invoice.tenant_id,

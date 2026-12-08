@@ -1,5 +1,12 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, useNavigate } from 'react-router-dom';
+import {
+  BrowserRouter as Router,
+  Routes,
+  Route,
+  Navigate,
+  Outlet,
+  useNavigate,
+} from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 
 // Contexts
@@ -45,17 +52,39 @@ import { Layout } from './components/Layout/Layout';
 import { Login } from './pages/Auth/Login';
 
 // ── Lazy loaded (Auth & SaaS) ─────────────────────────────────────────────────
-const LandingPage = React.lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
-const TermosDeUso = React.lazy(() => import('./pages/Legal/TermosDeUso').then((m) => ({ default: m.TermosDeUso })));
-const PoliticaPrivacidade = React.lazy(() => import('./pages/Legal/PoliticaPrivacidade').then((m) => ({ default: m.PoliticaPrivacidade })));
-const TenantRegistration = React.lazy(() => import('./pages/Auth/TenantRegistration').then((m) => ({ default: m.TenantRegistration })));
-const OnboardingWizard = React.lazy(() => import('./pages/Onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard })));
-const RoleSelector = React.lazy(() => import('./pages/Auth/RoleSelector').then((m) => ({ default: m.RoleSelector })));
-const MFAEnroll = React.lazy(() => import('./pages/Auth/MFAEnroll').then((m) => ({ default: m.MFAEnroll })));
-const Reports = React.lazy(() => import('./pages/Reports/Reports').then((m) => ({ default: m.Reports })));
-const SaaSLayout = React.lazy(() => import('./components/SaaSLayout/SaaSLayout').then((m) => ({ default: m.SaaSLayout })));
-const SaaSAdminPanel = React.lazy(() => import('./pages/Admin/SaaSAdminPanel').then((m) => ({ default: m.SaaSAdminPanel })));
-const ExecutiveDashboard = React.lazy(() => import('./pages/Dashboard/ExecutiveDashboard').then((m) => ({ default: m.ExecutiveDashboard })));
+const LandingPage = React.lazy(() =>
+  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+);
+const TermosDeUso = React.lazy(() =>
+  import('./pages/Legal/TermosDeUso').then((m) => ({ default: m.TermosDeUso }))
+);
+const PoliticaPrivacidade = React.lazy(() =>
+  import('./pages/Legal/PoliticaPrivacidade').then((m) => ({ default: m.PoliticaPrivacidade }))
+);
+const TenantRegistration = React.lazy(() =>
+  import('./pages/Auth/TenantRegistration').then((m) => ({ default: m.TenantRegistration }))
+);
+const OnboardingWizard = React.lazy(() =>
+  import('./pages/Onboarding/OnboardingWizard').then((m) => ({ default: m.OnboardingWizard }))
+);
+const RoleSelector = React.lazy(() =>
+  import('./pages/Auth/RoleSelector').then((m) => ({ default: m.RoleSelector }))
+);
+const MFAEnroll = React.lazy(() =>
+  import('./pages/Auth/MFAEnroll').then((m) => ({ default: m.MFAEnroll }))
+);
+const Reports = React.lazy(() =>
+  import('./pages/Reports/Reports').then((m) => ({ default: m.Reports }))
+);
+const SaaSLayout = React.lazy(() =>
+  import('./components/SaaSLayout/SaaSLayout').then((m) => ({ default: m.SaaSLayout }))
+);
+const SaaSAdminPanel = React.lazy(() =>
+  import('./pages/Admin/SaaSAdminPanel').then((m) => ({ default: m.SaaSAdminPanel }))
+);
+const ExecutiveDashboard = React.lazy(() =>
+  import('./pages/Dashboard/ExecutiveDashboard').then((m) => ({ default: m.ExecutiveDashboard }))
+);
 
 // ── Root Index ────────────────────────────────────────────────────────────────
 
@@ -65,7 +94,15 @@ function RootIndex() {
 
   if (!isAuthenticated) {
     return (
-      <React.Suspense fallback={<LoadingSkeleton variant="card" fullScreen={true} message="Carregando página inicial..." />}>
+      <React.Suspense
+        fallback={
+          <LoadingSkeleton
+            variant="card"
+            fullScreen={true}
+            message="Carregando página inicial..."
+          />
+        }
+      >
         <LandingPage />
       </React.Suspense>
     );
@@ -73,8 +110,25 @@ function RootIndex() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', background: '#080d14' }}>
-        <div style={{ width: 32, height: 32, border: '3px solid rgba(0,184,101,0.2)', borderTopColor: '#00b865', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
+      <div
+        style={{
+          display: 'flex',
+          height: '100vh',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#080d14',
+        }}
+      >
+        <div
+          style={{
+            width: 32,
+            height: 32,
+            border: '3px solid rgba(0,184,101,0.2)',
+            borderTopColor: '#00b865',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+          }}
+        />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
       </div>
     );
@@ -91,9 +145,37 @@ function AppContent() {
 
   if (loading) {
     return (
-      <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', background: '#0f172a', flexDirection: 'column', gap: '24px', color: '#6366f1' }}>
-        <div style={{ width: '40px', height: '40px', border: '4px solid #1e293b', borderTopColor: '#6366f1', borderRadius: '50%', animation: 'spin 1s linear infinite' }} />
-        <span style={{ fontSize: '13px', fontWeight: 800, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+      <div
+        style={{
+          display: 'flex',
+          height: '100vh',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: '#0f172a',
+          flexDirection: 'column',
+          gap: '24px',
+          color: '#6366f1',
+        }}
+      >
+        <div
+          style={{
+            width: '40px',
+            height: '40px',
+            border: '4px solid #1e293b',
+            borderTopColor: '#6366f1',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite',
+          }}
+        />
+        <span
+          style={{
+            fontSize: '13px',
+            fontWeight: 800,
+            color: '#94a3b8',
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+          }}
+        >
           Sincronizando Sessão Segura...
         </span>
         <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
@@ -167,19 +249,146 @@ function AppRoutes() {
       <React.Suspense fallback={<LoadingSkeleton />}>
         <Routes>
           {/* ── Auth routes ────────────────────────────────────────────── */}
-          <Route path="/login" element={!isAuthenticated ? <Login /> : <Navigate to="/" replace />} />
-          <Route path="/termos" element={<React.Suspense fallback={<LoadingSkeleton />}><TermosDeUso /></React.Suspense>} />
-          <Route path="/privacidade" element={<React.Suspense fallback={<LoadingSkeleton />}><PoliticaPrivacidade /></React.Suspense>} />
-          <Route path="/cadastro" element={<React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Carregando cadastro..." />}><TenantRegistration /></React.Suspense>} />
-          <Route path="/onboarding" element={isAuthenticated ? (<React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Preparando onboarding..." />}><OnboardingWizard /></React.Suspense>) : (<Navigate to="/login" replace />)} />
-          <Route path="/mfa-enroll" element={isAuthenticated ? (<React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Carregando MFA..." />}><MFAEnroll /></React.Suspense>) : (<Navigate to="/login" replace />)} />
-          <Route path="/select-role" element={isAuthenticated ? (<MFAGuard><React.Suspense fallback={<LoadingSkeleton variant="card" fullScreen={true} message="Carregando seleção de perfil..." />}><RoleSelector /></React.Suspense></MFAGuard>) : (<Navigate to="/login" replace />)} />
+          <Route
+            path="/login"
+            element={!isAuthenticated ? <Login /> : <Navigate to="/" replace />}
+          />
+          <Route
+            path="/termos"
+            element={
+              <React.Suspense fallback={<LoadingSkeleton />}>
+                <TermosDeUso />
+              </React.Suspense>
+            }
+          />
+          <Route
+            path="/privacidade"
+            element={
+              <React.Suspense fallback={<LoadingSkeleton />}>
+                <PoliticaPrivacidade />
+              </React.Suspense>
+            }
+          />
+          <Route
+            path="/cadastro"
+            element={
+              <React.Suspense
+                fallback={
+                  <LoadingSkeleton
+                    variant="form"
+                    fullScreen={true}
+                    message="Carregando cadastro..."
+                  />
+                }
+              >
+                <TenantRegistration />
+              </React.Suspense>
+            }
+          />
+          <Route
+            path="/onboarding"
+            element={
+              isAuthenticated ? (
+                <React.Suspense
+                  fallback={
+                    <LoadingSkeleton
+                      variant="form"
+                      fullScreen={true}
+                      message="Preparando onboarding..."
+                    />
+                  }
+                >
+                  <OnboardingWizard />
+                </React.Suspense>
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+          <Route
+            path="/mfa-enroll"
+            element={
+              isAuthenticated ? (
+                <React.Suspense
+                  fallback={
+                    <LoadingSkeleton variant="form" fullScreen={true} message="Carregando MFA..." />
+                  }
+                >
+                  <MFAEnroll />
+                </React.Suspense>
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+          <Route
+            path="/select-role"
+            element={
+              isAuthenticated ? (
+                <MFAGuard>
+                  <React.Suspense
+                    fallback={
+                      <LoadingSkeleton
+                        variant="card"
+                        fullScreen={true}
+                        message="Carregando seleção de perfil..."
+                      />
+                    }
+                  >
+                    <RoleSelector />
+                  </React.Suspense>
+                </MFAGuard>
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
 
           {/* ── SaaS Admin ─────────────────────────────────────────────── */}
-          <Route path="/saas/*" element={isAuthenticated ? (<MFAGuard><SuperAdminGuard><React.Suspense fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando painel SaaS..." />}><SaaSLayout><SaaSAdminPanel /></SaaSLayout></React.Suspense></SuperAdminGuard></MFAGuard>) : (<Navigate to="/login" replace />)} />
+          <Route
+            path="/saas/*"
+            element={
+              isAuthenticated ? (
+                <MFAGuard>
+                  <SuperAdminGuard>
+                    <React.Suspense
+                      fallback={
+                        <LoadingSkeleton
+                          variant="table"
+                          fullScreen={true}
+                          message="Carregando painel SaaS..."
+                        />
+                      }
+                    >
+                      <SaaSLayout>
+                        <SaaSAdminPanel />
+                      </SaaSLayout>
+                    </React.Suspense>
+                  </SuperAdminGuard>
+                </MFAGuard>
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
 
           {/* ── Main app (with Layout) ──────────────────────────────────── */}
-          <Route path="/" element={isAuthenticated ? (<MFAGuard><OnboardingGuard><TrialExpirationGuard><Layout /></TrialExpirationGuard></OnboardingGuard></MFAGuard>) : (<Outlet />)}>
+          <Route
+            path="/"
+            element={
+              isAuthenticated ? (
+                <MFAGuard>
+                  <OnboardingGuard>
+                    <TrialExpirationGuard>
+                      <Layout />
+                    </TrialExpirationGuard>
+                  </OnboardingGuard>
+                </MFAGuard>
+              ) : (
+                <Outlet />
+              )
+            }
+          >
             <Route index element={<RootIndex />} />
 
             <Route element={isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />}>
@@ -194,15 +403,44 @@ function AppRoutes() {
               {vendasRoutes}
 
               {/* Reports */}
-              <Route path="relatorios" element={<React.Suspense fallback={<LoadingSkeleton variant="chart" fullScreen={true} message="Carregando relatórios..." />}><Reports /></React.Suspense>} />
+              <Route
+                path="relatorios"
+                element={
+                  <React.Suspense
+                    fallback={
+                      <LoadingSkeleton
+                        variant="chart"
+                        fullScreen={true}
+                        message="Carregando relatórios..."
+                      />
+                    }
+                  >
+                    <Reports />
+                  </React.Suspense>
+                }
+              />
 
               {/* Executive Dashboard */}
-              <Route path="painel" element={<React.Suspense fallback={<LoadingSkeleton variant="chart" fullScreen={true} message="Carregando painel..." />}><ExecutiveDashboard /></React.Suspense>} />
+              <Route
+                path="painel"
+                element={
+                  <React.Suspense
+                    fallback={
+                      <LoadingSkeleton
+                        variant="chart"
+                        fullScreen={true}
+                        message="Carregando painel..."
+                      />
+                    }
+                  >
+                    <ExecutiveDashboard />
+                  </React.Suspense>
+                }
+              />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
-
         </Routes>
       </React.Suspense>
     </>
@@ -219,46 +457,47 @@ export function App() {
       <OfflineSyncProvider>
         <AuthProvider>
           <OfflineJobsProvider>
-          <TenantProvider>
-            <CepeaProvider>
-              <ConfirmProvider>
-                <ScaleProvider>
-                  <SystemSettingsProvider>
-                    <ErrorBoundary>
-                      {createPortal(
-                        <Toaster
-                          position="bottom-left"
-                          containerStyle={{ zIndex: 2147483647, left: 20, bottom: 20 }}
-                          toastOptions={{
-                            duration: 4000,
-                            style: {
-                              background: '#ffffff',
-                              color: '#0f172a',
-                              border: '1px solid #e2e8f0',
-                              borderRadius: '8px',
-                              fontSize: '14px',
-                              fontWeight: 600,
-                              boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2)',
-                            },
-                            success: {
-                              iconTheme: { primary: '#10b981', secondary: 'white' },
-                              style: { borderLeft: '4px solid #10b981' },
-                            },
-                            error: {
-                              iconTheme: { primary: '#ef4444', secondary: 'white' },
-                              style: { borderLeft: '4px solid #ef4444' },
-                            },
-                          }}
-                        />,
-                        document.body
-                      )}
-                      <AppContent />
-                    </ErrorBoundary>
-                  </SystemSettingsProvider>
-                </ScaleProvider>
-              </ConfirmProvider>
-            </CepeaProvider>
-          </TenantProvider>
+            <TenantProvider>
+              <CepeaProvider>
+                <ConfirmProvider>
+                  <ScaleProvider>
+                    <SystemSettingsProvider>
+                      <ErrorBoundary>
+                        {createPortal(
+                          <Toaster
+                            position="bottom-left"
+                            containerStyle={{ zIndex: 2147483647, left: 20, bottom: 20 }}
+                            toastOptions={{
+                              duration: 4000,
+                              style: {
+                                background: '#ffffff',
+                                color: '#0f172a',
+                                border: '1px solid #e2e8f0',
+                                borderRadius: '8px',
+                                fontSize: '14px',
+                                fontWeight: 600,
+                                boxShadow:
+                                  '0 10px 25px -5px rgba(0, 0, 0, 0.3), 0 8px 10px -6px rgba(0, 0, 0, 0.2)',
+                              },
+                              success: {
+                                iconTheme: { primary: '#10b981', secondary: 'white' },
+                                style: { borderLeft: '4px solid #10b981' },
+                              },
+                              error: {
+                                iconTheme: { primary: '#ef4444', secondary: 'white' },
+                                style: { borderLeft: '4px solid #ef4444' },
+                              },
+                            }}
+                          />,
+                          document.body
+                        )}
+                        <AppContent />
+                      </ErrorBoundary>
+                    </SystemSettingsProvider>
+                  </ScaleProvider>
+                </ConfirmProvider>
+              </CepeaProvider>
+            </TenantProvider>
           </OfflineJobsProvider>
         </AuthProvider>
       </OfflineSyncProvider>

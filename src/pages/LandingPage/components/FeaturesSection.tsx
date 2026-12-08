@@ -95,9 +95,10 @@ export const FeaturesSection: React.FC = () => {
     },
   ];
 
-  const features = settings.landing_features && settings.landing_features.length > 0
-    ? settings.landing_features
-    : defaultFeatures;
+  const features =
+    settings.landing_features && settings.landing_features.length > 0
+      ? settings.landing_features
+      : defaultFeatures;
 
   return (
     <>
@@ -200,7 +201,14 @@ export const FeaturesSection: React.FC = () => {
             {features.map((f, i) => (
               <div key={i} className="feature-card">
                 <div style={{ fontSize: 28, marginBottom: 14 }}>{f.icon}</div>
-                <h3 style={{ fontSize: 15, fontWeight: 800, marginBottom: 8, color: 'rgb(var(--landing-text-main))' }}>
+                <h3
+                  style={{
+                    fontSize: 15,
+                    fontWeight: 800,
+                    marginBottom: 8,
+                    color: 'rgb(var(--landing-text-main))',
+                  }}
+                >
                   {f.title}
                 </h3>
                 <p style={{ fontSize: 13, color: 'var(--landing-glass-45)', lineHeight: 1.65 }}>

@@ -18,7 +18,9 @@ export function traduzErroVendas(err: unknown): string {
   }
   if (code === '23502' || /null value in column/i.test(m)) {
     const col = /column "([^"]+)"/.exec(m)?.[1];
-    return col ? `falta preencher o campo obrigatório "${col.replace(/_/g, ' ')}".` : 'falta preencher um campo obrigatório.';
+    return col
+      ? `falta preencher o campo obrigatório "${col.replace(/_/g, ' ')}".`
+      : 'falta preencher um campo obrigatório.';
   }
   if (code === '23514' || /violates check constraint/i.test(m)) {
     return 'algum valor informado não é aceito (confira quantidades, valores e datas).';

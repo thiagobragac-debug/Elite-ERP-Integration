@@ -102,7 +102,11 @@ export const OSPayablePanel: React.FC<OSPayablePanelProps> = ({
           </div>
         </div>
 
-        <ContaPagarCampos valor={dados} onChange={setDados} rotuloFornecedor="Oficina / fornecedor" />
+        <ContaPagarCampos
+          valor={dados}
+          onChange={setDados}
+          rotuloFornecedor="Oficina / fornecedor"
+        />
       </section>
     </SidePanel>
   );

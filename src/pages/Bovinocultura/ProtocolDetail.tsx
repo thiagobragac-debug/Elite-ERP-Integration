@@ -1,9 +1,21 @@
 import React, { useState, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  FlaskConical, ChevronLeft, ChevronRight, CheckCircle2,
-  ListChecks, Users, Calendar, Check, AlertTriangle, Clock,
-  Edit3, Play, XCircle, Beef, Dna,
+  FlaskConical,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  ListChecks,
+  Users,
+  Calendar,
+  Check,
+  AlertTriangle,
+  Clock,
+  Edit3,
+  Play,
+  XCircle,
+  Beef,
+  Dna,
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
@@ -23,9 +35,9 @@ const fmtDate = (d?: string | null) =>
 
 const STATUS_COLOR: Record<string, string> = {
   realizada: 'hsl(142 71% 45%)',
-  pendente:  'hsl(217 91% 55%)',
-  pulada:    'hsl(38 92% 50%)',
-  atrasada:  'hsl(0 84% 55%)',
+  pendente: 'hsl(217 91% 55%)',
+  pulada: 'hsl(38 92% 50%)',
+  atrasada: 'hsl(0 84% 55%)',
   cancelada: 'hsl(var(--text-muted))',
 };
 
@@ -45,9 +57,9 @@ const ANIMAL_VIVO = ['ATIVO', 'QUARENTENA'];
 
 const STATUS_LABEL: Record<string, string> = {
   realizada: 'Realizada',
-  pendente:  'Pendente',
-  pulada:    'Pulada',
-  atrasada:  'Atrasada',
+  pendente: 'Pendente',
+  pulada: 'Pulada',
+  atrasada: 'Atrasada',
   cancelada: 'Cancelada',
 };
 
@@ -71,16 +83,20 @@ export const ProtocolDetail: React.FC = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('protocolos_reprodutivos')
-        .select(`
+        .select(
+          `
           *,
           template:protocolo_templates(nome, descricao),
           protocolo_etapas(*, ordem),
           protocolo_animais(*, animais(id, brinco, categoria, fase_atual, status, deleted_at))
-        `)
+        `
+        )
         .eq('id', id!)
         .eq('tenant_id', activeTenantId!)
         .single();
-      if (error) {throw error;}
+      if (error) {
+        throw error;
+      }
       return data;
     },
   });
@@ -118,7 +134,11 @@ export const ProtocolDetail: React.FC = () => {
     return (
       <div className="repro-page animate-slide-up">
         <div className="next-gen-kpi-grid">
-          {Array(4).fill(0).map((_, i) => <KPISkeleton key={i} />)}
+          {Array(4)
+            .fill(0)
+            .map((_, i) => (
+              <KPISkeleton key={i} />
+            ))}
         </div>
       </div>
     );
@@ -143,7 +163,9 @@ export const ProtocolDetail: React.FC = () => {
     {
       header: 'Brinco',
       accessor: (pa: any) => (
-        <span style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>#{pa.animais?.brinco || '---'}</span>
+        <span style={{ fontWeight: 800, color: 'hsl(var(--text-main))' }}>
+          #{pa.animais?.brinco || '---'}
+        </span>
       ),
     },
     {
@@ -180,14 +202,23 @@ export const ProtocolDetail: React.FC = () => {
       header: 'Situação',
       accessor: (pa: any) => {
         const vivo =
-          pa.animais && !pa.animais.deleted_at &&
+          pa.animais &&
+          !pa.animais.deleted_at &&
           ANIMAL_VIVO.includes(String(pa.animais.status || '').toUpperCase());
         const noProtocolo = (pa.status ?? 'ativo') === 'ativo';
         if (noProtocolo && vivo) {
-          return <span className="status-pill success" style={{ fontSize: '10px' }}>Ativo</span>;
+          return (
+            <span className="status-pill success" style={{ fontSize: '10px' }}>
+              Ativo
+            </span>
+          );
         }
         const motivo = pa.motivo_saida || (vivo ? 'Cancelado' : 'Saiu do rebanho');
-        return <span className="status-pill stopped" style={{ fontSize: '10px' }}>{motivo}</span>;
+        return (
+          <span className="status-pill stopped" style={{ fontSize: '10px' }}>
+            {motivo}
+          </span>
+        );
       },
     },
     {
@@ -247,20 +278,30 @@ export const ProtocolDetail: React.FC = () => {
             icon: <Beef size={22} />,
             label: 'Animais',
             value: totalAnimais,
-            sub: foraDoProtocolo > 0 ? `matrizes ativas · ${foraDoProtocolo} fora do protocolo` : 'matrizes inscritas',
+            sub:
+              foraDoProtocolo > 0
+                ? `matrizes ativas · ${foraDoProtocolo} fora do protocolo`
+                : 'matrizes inscritas',
             color: 'hsl(142 71% 45%)',
           },
           {
             icon: <CheckCircle2 size={22} />,
             label: 'Prenhas',
             value: diagnosticados > 0 ? prenhas : '—',
-            sub: diagnosticados > 0 ? `${Math.round((prenhas / diagnosticados) * 100)}% de concepção (${diagnosticados} diagnosticada(s))` : 'Aguardando diagnóstico',
+            sub:
+              diagnosticados > 0
+                ? `${Math.round((prenhas / diagnosticados) * 100)}% de concepção (${diagnosticados} diagnosticada(s))`
+                : 'Aguardando diagnóstico',
             color: 'hsl(142 71% 45%)',
           },
           {
             icon: <Calendar size={22} />,
             label: 'Próxima Etapa',
-            value: proximaEtapa ? proximaEtapa.nome_etapa : protocolo.status === 'cancelado' ? 'Cancelado' : 'Concluído',
+            value: proximaEtapa
+              ? proximaEtapa.nome_etapa
+              : protocolo.status === 'cancelado'
+                ? 'Cancelado'
+                : 'Concluído',
             sub: proximaEtapa ? fmtDate(proximaEtapa.data_prevista) : '—',
             color: proximaEtapa ? 'hsl(38 92% 50%)' : 'hsl(var(--text-muted))',
           },
@@ -296,7 +337,16 @@ export const ProtocolDetail: React.FC = () => {
             </div>
             <div>
               <div style={{ fontSize: '22px', fontWeight: 900, lineHeight: 1 }}>{card.value}</div>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-muted))', marginTop: '2px' }}>{card.label}</div>
+              <div
+                style={{
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  color: 'hsl(var(--text-muted))',
+                  marginTop: '2px',
+                }}
+              >
+                {card.label}
+              </div>
               <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>{card.sub}</div>
             </div>
           </div>
@@ -304,7 +354,14 @@ export const ProtocolDetail: React.FC = () => {
       </div>
 
       {/* Corpo: Timeline + Animais */}
-      <div style={{ display: 'grid', gridTemplateColumns: '340px 1fr', gap: '24px', alignItems: 'start' }}>
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: '340px 1fr',
+          gap: '24px',
+          alignItems: 'start',
+        }}
+      >
         {/* TIMELINE das etapas */}
         <div
           style={{
@@ -314,7 +371,15 @@ export const ProtocolDetail: React.FC = () => {
             padding: '24px',
           }}
         >
-          <h3 style={{ fontWeight: 800, marginBottom: '20px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <h3
+            style={{
+              fontWeight: 800,
+              marginBottom: '20px',
+              display: 'flex',
+              gap: '8px',
+              alignItems: 'center',
+            }}
+          >
             <ListChecks size={18} /> Etapas do Protocolo
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
@@ -323,7 +388,9 @@ export const ProtocolDetail: React.FC = () => {
               const isLast = idx === etapas.length - 1;
               const isNext = proximaEtapa?.id === etapa.id;
               const diff = Math.ceil(
-                (new Date(`${String(etapa.data_prevista).slice(0, 10)}T00:00:00`).getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000
+                (new Date(`${String(etapa.data_prevista).slice(0, 10)}T00:00:00`).getTime() -
+                  new Date().setHours(0, 0, 0, 0)) /
+                  86400000
               );
 
               return (
@@ -379,19 +446,22 @@ export const ProtocolDetail: React.FC = () => {
                     <div
                       style={{
                         fontSize: '11px',
-                        color: etapa.statusEfetivo === 'atrasada' ? 'hsl(0 84% 55%)' : 'hsl(var(--text-muted))',
+                        color:
+                          etapa.statusEfetivo === 'atrasada'
+                            ? 'hsl(0 84% 55%)'
+                            : 'hsl(var(--text-muted))',
                         marginTop: '2px',
                       }}
                     >
                       {etapa.status === 'realizada'
                         ? `✓ ${fmtDate(etapa.data_realizada)}`
                         : etapa.status === 'cancelada'
-                        ? 'Cancelada'
-                        : diff < 0
-                        ? `Atrasada ${Math.abs(diff)}d`
-                        : diff === 0
-                        ? 'HOJE'
-                        : fmtDate(etapa.data_prevista)}
+                          ? 'Cancelada'
+                          : diff < 0
+                            ? `Atrasada ${Math.abs(diff)}d`
+                            : diff === 0
+                              ? 'HOJE'
+                              : fmtDate(etapa.data_prevista)}
                     </div>
                     {podeEscrever && isNext && protocolo.status === 'ativo' && (
                       <button
@@ -430,7 +500,15 @@ export const ProtocolDetail: React.FC = () => {
             padding: '24px',
           }}
         >
-          <h3 style={{ fontWeight: 800, marginBottom: '20px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <h3
+            style={{
+              fontWeight: 800,
+              marginBottom: '20px',
+              display: 'flex',
+              gap: '8px',
+              alignItems: 'center',
+            }}
+          >
             <Beef size={18} /> Animais Participantes ({totalAnimais})
           </h3>
           <ModernTable
@@ -452,7 +530,10 @@ export const ProtocolDetail: React.FC = () => {
       {/* SidePanel executor */}
       <ProtocolStepExecutor
         isOpen={executorOpen}
-        onClose={() => { setExecutorOpen(false); setSelectedEtapa(null); }}
+        onClose={() => {
+          setExecutorOpen(false);
+          setSelectedEtapa(null);
+        }}
         etapa={selectedEtapa || proximaEtapa}
         protocolo={protocolo}
         animais={animais}

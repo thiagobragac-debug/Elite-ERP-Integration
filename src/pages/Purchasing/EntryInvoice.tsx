@@ -319,7 +319,8 @@ export const EntryInvoice: React.FC = () => {
       // gravar a nota, para não ficar nota sem entrada de estoque.
       if (!selectedInvoice) {
         const semDeposito = (data.itens || []).filter(
-          (item: any) => item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
+          (item: any) =>
+            item.produto_id && item.quantidade > 0 && item.is_storable && !item.deposito_id
         );
         if (semDeposito.length > 0) {
           throw new Error(
@@ -393,7 +394,8 @@ export const EntryInvoice: React.FC = () => {
             contas = [
               {
                 descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
-                valor_total: (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
+                valor_total:
+                  (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
                 data_vencimento: payload.data_entrada || payload.data_emissao,
                 metodo_pagamento: data.payment_method || 'Boleto',
               },
@@ -452,10 +454,13 @@ export const EntryInvoice: React.FC = () => {
       setIsModalOpen(false);
       toast.success(selectedInvoice ? 'Nota fiscal atualizada!' : 'Nota fiscal lançada!');
       if (res?.pedido_status === 'partial') {
-        toast('Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.', {
-          icon: 'ℹ️',
-          duration: 7000,
-        });
+        toast(
+          'Pedido recebido parcialmente: ainda faltam itens. Ele continua aberto para a próxima nota.',
+          {
+            icon: 'ℹ️',
+            duration: 7000,
+          }
+        );
       }
       const divergencia = Number(res?.divergencia ?? 0);
       if (Math.abs(divergencia) > 0.05) {
@@ -532,9 +537,7 @@ export const EntryInvoice: React.FC = () => {
     const exportData = invoices.map((item) => ({
       Numero_Nota: item.numero_nota,
       Fornecedor: item.parceiros?.nome || '-',
-      Data_Emissao: item.data_emissao
-        ? formatDateBR(item.data_emissao)
-        : '-',
+      Data_Emissao: item.data_emissao ? formatDateBR(item.data_emissao) : '-',
       Valor_Total: item.valor_total || 0,
       Status: item.status || '-',
     }));
@@ -646,9 +649,7 @@ export const EntryInvoice: React.FC = () => {
           }}
         >
           <Calendar size={14} />
-          <span>
-            {item.data_emissao ? formatDateBR(item.data_emissao) : 'N/A'}
-          </span>
+          <span>{item.data_emissao ? formatDateBR(item.data_emissao) : 'N/A'}</span>
         </div>
       ),
       align: 'center' as const,

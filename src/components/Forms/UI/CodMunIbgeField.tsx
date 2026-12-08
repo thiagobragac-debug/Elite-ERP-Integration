@@ -67,7 +67,15 @@ export const CodMunIbgeField: React.FC<CodMunIbgeFieldProps> = ({
           {erro}
         </small>
       ) : (
-        <small style={{ display: 'block', marginTop: 4, fontSize: 11, fontStyle: 'italic', color: 'hsl(var(--text-muted))' }}>
+        <small
+          style={{
+            display: 'block',
+            marginTop: 4,
+            fontSize: 11,
+            fontStyle: 'italic',
+            color: 'hsl(var(--text-muted))',
+          }}
+        >
           {hint}
         </small>
       )}

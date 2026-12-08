@@ -120,7 +120,8 @@ async function buscarFila(tenantId: string, fazendaId?: string) {
         target: lote?.nome || (m.animal_id ? 'Animal individual' : 'Rebanho geral'),
         date: data_label,
         overdue: atrasado,
-        priority: diff !== null && diff <= 0 ? 'high' : diff !== null && diff <= 3 ? 'medium' : 'low',
+        priority:
+          diff !== null && diff <= 0 ? 'high' : diff !== null && diff <= 3 ? 'medium' : 'low',
         href: '/bovinocultura/sanidade',
       };
     });
@@ -193,12 +194,15 @@ async function buscarGmdCard(tenantId: string, fazendaId?: string) {
 async function calcularPrenhez(tenantId: string, fazendaId?: string) {
   return safe(async () => {
     const parametros = await fetchParametrosPecuaria(tenantId);
-    const gestacaoDias = (raca?: string | null) => diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca);
+    const gestacaoDias = (raca?: string | null) =>
+      diasGestacaoPorRaca(raca, parametros.gestacaoPorRaca);
     const bruto = await fetchAllRows<any>((a, b) => {
       const q = applyScope(
         supabase
           .from('eventos_reprodutivos')
-          .select('id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(raca)'),
+          .select(
+            'id, animal_id, tipo_evento, resultado, data_evento, dias_gestacao, data_cobertura, created_at, animais(raca)'
+          ),
         tenantId,
         fazendaId
       );

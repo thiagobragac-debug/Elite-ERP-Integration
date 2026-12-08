@@ -26,7 +26,9 @@ describe('valorPorCategoria', () => {
   });
 
   it('aceita vírgula decimal e carga vazia', () => {
-    expect(valorPorCategoria([{ categoria: 'Boi', arrobas: 10 }], { Boi: '330,50' }).valor).toBeCloseTo(3305, 6);
+    expect(
+      valorPorCategoria([{ categoria: 'Boi', arrobas: 10 }], { Boi: '330,50' }).valor
+    ).toBeCloseTo(3305, 6);
     const vazio = valorPorCategoria([], {});
     expect(vazio.completo).toBe(false);
     expect(vazio.precoMedio).toBe(0);
@@ -35,7 +37,9 @@ describe('valorPorCategoria', () => {
 
 describe('descricaoPrecosCategoria', () => {
   it('lista categoria, preço e cabeças', () => {
-    const t = descricaoPrecosCategoria(valorPorCategoria(animais, { Boi: '330', Vaca: '300', 'Sem categoria': '280' }).linhas);
+    const t = descricaoPrecosCategoria(
+      valorPorCategoria(animais, { Boi: '330', Vaca: '300', 'Sem categoria': '280' }).linhas
+    );
     expect(t).toContain('Boi R$ 330,00/@ (2 cab.)');
     expect(t).toContain('Vaca R$ 300,00/@ (1 cab.)');
   });

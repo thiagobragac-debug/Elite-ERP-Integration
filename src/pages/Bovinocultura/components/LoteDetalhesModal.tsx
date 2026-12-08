@@ -200,17 +200,30 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                   <span style={{ minWidth: 84, color: 'hsl(var(--text-muted))' }}>
                     {formatDateBR(m.data_movimentacao)}
                   </span>
-                  <span style={{ fontWeight: 800, minWidth: 64, color: entrada ? '#16a34a' : '#d97706' }}>
+                  <span
+                    style={{
+                      fontWeight: 800,
+                      minWidth: 64,
+                      color: entrada ? '#16a34a' : '#d97706',
+                    }}
+                  >
                     {entrada ? 'Entrada' : 'Saída'}
                   </span>
                   <span style={{ fontWeight: 700 }}>{brinco}</span>
                   <span
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'hsl(var(--text-muted))' }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      color: 'hsl(var(--text-muted))',
+                    }}
                   >
                     {entrada ? 'de' : 'para'} <ArrowRight size={12} /> {outro}
                   </span>
                   {m.motivo && (
-                    <span style={{ marginLeft: 'auto', color: 'hsl(var(--text-muted))' }}>{m.motivo}</span>
+                    <span style={{ marginLeft: 'auto', color: 'hsl(var(--text-muted))' }}>
+                      {m.motivo}
+                    </span>
                   )}
                 </div>
               );

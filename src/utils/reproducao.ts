@@ -42,8 +42,12 @@ type Conclusivo = 'PRENHA' | 'VAZIA' | 'PARTO' | 'ABORTO';
 
 export function classificarEvento(e: EventoReproBase): Conclusivo | null {
   if (e.tipo_evento === 'Palpação') {
-    if (e.resultado === 'Prenha') {return 'PRENHA';}
-    if (e.resultado === 'Vazia') {return 'VAZIA';}
+    if (e.resultado === 'Prenha') {
+      return 'PRENHA';
+    }
+    if (e.resultado === 'Vazia') {
+      return 'VAZIA';
+    }
     return null; // Duvidosa/Pendente não decide nada
   }
   if (e.tipo_evento === 'Parto') {
@@ -65,7 +69,9 @@ function diffDias(a: Date, b: Date): number {
 function ordenar(a: EventoReproBase, b: EventoReproBase): number {
   const da = a.data_evento || '';
   const db = b.data_evento || '';
-  if (da !== db) {return da < db ? -1 : 1;}
+  if (da !== db) {
+    return da < db ? -1 : 1;
+  }
   const ca = a.created_at || '';
   const cb = b.created_at || '';
   return ca < cb ? -1 : ca > cb ? 1 : 0;
@@ -106,7 +112,9 @@ export function analisarCiclo(
   const hoje = parseLocalDate(hojeStr) ?? new Date();
   const porAnimal = new Map<string, EventoReproBase[]>();
   for (const e of eventos) {
-    if (!e.animal_id) {continue;}
+    if (!e.animal_id) {
+      continue;
+    }
     const lista = porAnimal.get(e.animal_id) ?? [];
     lista.push(e);
     porAnimal.set(e.animal_id, lista);
@@ -125,7 +133,9 @@ export function analisarCiclo(
       .filter((x): x is { e: EventoReproBase; tipo: Conclusivo } => x.tipo !== null);
 
     conclusivos.forEach((atual, i) => {
-      if (atual.tipo !== 'PRENHA') {return;}
+      if (atual.tipo !== 'PRENHA') {
+        return;
+      }
       const prox = conclusivos[i + 1];
       const gest = gestacaoDias(atual.e.animais?.raca);
 
@@ -140,13 +150,13 @@ export function analisarCiclo(
         } else {
           // Sem dias informados: usa a última cobertura (IATF/Monta) anterior ao toque,
           // numa janela de 330 dias; só em último caso assume a data do próprio toque.
-          const cob = [...ordenados]
-            .reverse()
-            .find((x) => {
-              if (x.tipo_evento !== 'IATF' && x.tipo_evento !== 'Monta') {return false;}
-              const d = parseLocalDate(x.data_evento);
-              return !!d && d.getTime() <= dataDiag.getTime() && diffDias(d, dataDiag) <= 330;
-            });
+          const cob = [...ordenados].reverse().find((x) => {
+            if (x.tipo_evento !== 'IATF' && x.tipo_evento !== 'Monta') {
+              return false;
+            }
+            const d = parseLocalDate(x.data_evento);
+            return !!d && d.getTime() <= dataDiag.getTime() && diffDias(d, dataDiag) <= 330;
+          });
           const dCob = cob ? parseLocalDate(cob.data_evento) : null;
           if (dCob) {
             concepcao = dCob;
@@ -184,11 +194,15 @@ export function analisarCiclo(
         concepcaoEstimada,
       };
       porEvento.set(atual.e.id, info);
-      if (situacao === 'ATIVA') {ativas.push({ ...atual.e, ...info });}
+      if (situacao === 'ATIVA') {
+        ativas.push({ ...atual.e, ...info });
+      }
     });
 
     const ultimo = conclusivos[conclusivos.length - 1];
-    if (ultimo?.tipo === 'VAZIA') {vazias += 1;}
+    if (ultimo?.tipo === 'VAZIA') {
+      vazias += 1;
+    }
 
     // ── Alertas de manejo (por matriz) ──────────────────────────────────────
     const brinco = lista[0]?.animais?.brinco || '—';
@@ -197,19 +211,42 @@ export function analisarCiclo(
     if (ativa?.previsaoParto) {
       const falta = diffDias(hoje, ativa.previsaoParto);
       if (falta < 0) {
-        alertas.push({ tipo: 'PARTO_ATRASADO', animal_id: animalId, brinco, dias: -falta, data: ativa.data_evento ?? null });
+        alertas.push({
+          tipo: 'PARTO_ATRASADO',
+          animal_id: animalId,
+          brinco,
+          dias: -falta,
+          data: ativa.data_evento ?? null,
+        });
       } else if (falta <= 15) {
-        alertas.push({ tipo: 'PARTO_PROXIMO', animal_id: animalId, brinco, dias: falta, data: ativa.data_evento ?? null });
+        alertas.push({
+          tipo: 'PARTO_PROXIMO',
+          animal_id: animalId,
+          brinco,
+          dias: falta,
+          data: ativa.data_evento ?? null,
+        });
       }
     }
     const ultimoConclusivo = conclusivos[conclusivos.length - 1];
-    const ultimaCob = [...ordenados].reverse().find((x) => x.tipo_evento === 'IATF' || x.tipo_evento === 'Monta');
+    const ultimaCob = [...ordenados]
+      .reverse()
+      .find((x) => x.tipo_evento === 'IATF' || x.tipo_evento === 'Monta');
     const dUltimaCob = ultimaCob ? parseLocalDate(ultimaCob.data_evento) : null;
     // Cobertura sem diagnóstico depois: ultrassom é confiável a partir de ~30 dias.
-    if (dUltimaCob && (!ultimoConclusivo || (ultimoConclusivo.e.data_evento ?? '') < (ultimaCob?.data_evento ?? ''))) {
+    if (
+      dUltimaCob &&
+      (!ultimoConclusivo || (ultimoConclusivo.e.data_evento ?? '') < (ultimaCob?.data_evento ?? ''))
+    ) {
       const desde = diffDias(dUltimaCob, hoje);
       if (desde >= 30 && desde <= 120) {
-        alertas.push({ tipo: 'DIAGNOSTICO_PENDENTE', animal_id: animalId, brinco, dias: desde, data: ultimaCob?.data_evento ?? null });
+        alertas.push({
+          tipo: 'DIAGNOSTICO_PENDENTE',
+          animal_id: animalId,
+          brinco,
+          dias: desde,
+          data: ultimaCob?.data_evento ?? null,
+        });
       }
     }
     // Vazia/aborto/parto sem nova cobertura: vazia >21 d, pós-parto >60 d.
@@ -220,7 +257,13 @@ export function analisarCiclo(
         const desde = diffDias(dRef, hoje);
         const limite = ultimoConclusivo.tipo === 'VAZIA' ? 21 : 60;
         if (desde > limite) {
-          alertas.push({ tipo: 'SEM_RECOBERTURA', animal_id: animalId, brinco, dias: desde, data: ultimoConclusivo.e.data_evento ?? null });
+          alertas.push({
+            tipo: 'SEM_RECOBERTURA',
+            animal_id: animalId,
+            brinco,
+            dias: desde,
+            data: ultimoConclusivo.e.data_evento ?? null,
+          });
         }
       }
     }
@@ -232,7 +275,9 @@ export function analisarCiclo(
       const b = parseLocalDate(partos[i]);
       if (a && b) {
         const d = diffDias(a, b);
-        if (d > 0) {intervalos.push(d);}
+        if (d > 0) {
+          intervalos.push(d);
+        }
       }
     }
   }

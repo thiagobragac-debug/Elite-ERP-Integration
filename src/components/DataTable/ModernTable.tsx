@@ -292,7 +292,11 @@ function ModernTableComponent<T extends { id: string | number }>({
                       </td>
                     )}
                     {columns.map((col, j) => (
-                      <td key={j} className={`align-${col.align || 'left'}`} data-label={col.header}>
+                      <td
+                        key={j}
+                        className={`align-${col.align || 'left'}`}
+                        data-label={col.header}
+                      >
                         {renderValue(item, col)}
                       </td>
                     ))}

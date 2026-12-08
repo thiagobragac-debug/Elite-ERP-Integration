@@ -22,7 +22,6 @@ import {
   unidadeMedidor,
 } from '../../utils/manutencaoFrota';
 
-
 /**
  * Logística: Consumo de Frotas
  */
@@ -617,8 +616,13 @@ export const pedidosCompra: ReportHandler = async (
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const brlN = (n: number) =>
-  Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
-const numN = (n: number, d = 1) => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: d });
+  Number(n || 0).toLocaleString('pt-BR', {
+    style: 'currency',
+    currency: 'BRL',
+    maximumFractionDigits: 0,
+  });
+const numN = (n: number, d = 1) =>
+  Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: d });
 
 /**
  * Frota: TCO por máquina (últimos 12 meses) — combustível + manutenção + depreciação, e o custo
@@ -723,7 +727,12 @@ export const tcoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pag
  * Frota: plano de manutenção preventiva — cada serviço do plano, quanto falta e a situação
  * (vencida / vence em breve / em dia), calculada no servidor.
  */
-export const planoPreventivoFrota: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20) => {
+export const planoPreventivoFrota: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  page = 1,
+  pageSize = 20
+) => {
   const columns = [
     { header: 'Equipamento', accessor: 'maq' },
     { header: 'Serviço', accessor: 'servico' },
@@ -755,7 +764,11 @@ export const planoPreventivoFrota: ReportHandler = async (tenantId, fazendaId, p
     );
     const cont = (s: string) => itens.filter((i) => i.situacao === s).length;
     const pagina = itens.slice((page - 1) * pageSize, page * pageSize);
-    const rotulo: Record<string, string> = { VENCIDA: 'Vencida 🔴', PROXIMA: 'Vence em breve 🟡', EM_DIA: 'Em dia 🟢' };
+    const rotulo: Record<string, string> = {
+      VENCIDA: 'Vencida 🔴',
+      PROXIMA: 'Vence em breve 🟡',
+      EM_DIA: 'Em dia 🟢',
+    };
 
     return {
       data: pagina.map((i) => ({
@@ -797,7 +810,8 @@ export const planoPreventivoFrota: ReportHandler = async (tenantId, fazendaId, p
           label: 'Máquinas com serviço vencido',
           subtitle: 'Distintas',
           sparkline: [],
-          value: new Set(itens.filter((i) => i.situacao === 'VENCIDA').map((i) => i.maquina_id)).size,
+          value: new Set(itens.filter((i) => i.situacao === 'VENCIDA').map((i) => i.maquina_id))
+            .size,
           change: 'Risco de quebra',
           trend: 'neutral' as const,
         },
@@ -815,7 +829,12 @@ export const planoPreventivoFrota: ReportHandler = async (tenantId, fazendaId, p
  * cheio": abastecimento com tanque cheio, o anterior da mesma máquina também com tanque cheio, e
  * leitura do medidor maior que a anterior. Sem isso o consumo calculado seria ficção.
  */
-export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 20) => {
+export const eficienciaDiesel: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  page = 1,
+  pageSize = 20
+) => {
   const columns = [
     { header: 'Responsável', accessor: 'resp' },
     { header: 'Equipamento', accessor: 'maq' },
@@ -830,7 +849,9 @@ export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page 
     const res: any = await withTimeout(
       supabase
         .from('abastecimentos')
-        .select('maquina_id, data, litros, valor_medidor, tanque_cheio, responsavel, created_at, maquinas(nome, tipo_medidor, consumo_estimado)')
+        .select(
+          'maquina_id, data, litros, valor_medidor, tanque_cheio, responsavel, created_at, maquinas(nome, tipo_medidor, consumo_estimado)'
+        )
         .match(scope)
         .gte('data', desde)
         .not('valor_medidor', 'is', null)
@@ -847,7 +868,15 @@ export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page 
       porMaquina.set(a.maquina_id, l);
     });
 
-    type Agg = { resp: string; maq: string; km: boolean; meta: number; n: number; litros: number; uso: number };
+    type Agg = {
+      resp: string;
+      maq: string;
+      km: boolean;
+      meta: number;
+      n: number;
+      litros: number;
+      uso: number;
+    };
     const agg = new Map<string, Agg>();
     porMaquina.forEach((lista) => {
       lista.sort((a, b) => Number(a.valor_medidor) - Number(b.valor_medidor));
@@ -855,7 +884,12 @@ export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page 
         const atual = lista[i];
         const ant = lista[i - 1];
         const delta = Number(atual.valor_medidor) - Number(ant.valor_medidor);
-        if (!atual.tanque_cheio || !ant.tanque_cheio || !(delta > 0) || !(Number(atual.litros) > 0)) {
+        if (
+          !atual.tanque_cheio ||
+          !ant.tanque_cheio ||
+          !(delta > 0) ||
+          !(Number(atual.litros) > 0)
+        ) {
           continue;
         }
         const resp = (atual.responsavel || '').trim() || 'Sem responsável informado';
@@ -879,7 +913,10 @@ export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page 
     const linhas = [...agg.values()].map((a) => {
       const consumo = a.km ? a.uso / a.litros : a.litros / a.uso; // km/L ou L/h
       // desvio: positivo = pior (gasta mais em horas / roda menos por litro em km)
-      const desvio = a.meta > 0 ? (a.km ? (a.meta - consumo) / a.meta : (consumo - a.meta) / a.meta) * 100 : null;
+      const desvio =
+        a.meta > 0
+          ? (a.km ? (a.meta - consumo) / a.meta : (consumo - a.meta) / a.meta) * 100
+          : null;
       return { ...a, consumo, desvio };
     });
     linhas.sort((x, y) => (y.desvio ?? -999) - (x.desvio ?? -999));
@@ -908,7 +945,10 @@ export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page 
           subtitle: 'Tanque cheio a tanque cheio, 12 meses',
           sparkline: [],
           value: medicoes > 0 ? medicoes : '---',
-          change: medicoes > 0 ? `${linhas.length} combinações operador × máquina` : 'Marque "tanque cheio" nos abastecimentos',
+          change:
+            medicoes > 0
+              ? `${linhas.length} combinações operador × máquina`
+              : 'Marque "tanque cheio" nos abastecimentos',
           trend: 'neutral' as const,
         },
         {
@@ -916,7 +956,10 @@ export const eficienciaDiesel: ReportHandler = async (tenantId, fazendaId, page 
           subtitle: 'Operador × máquina com meta cadastrada',
           sparkline: [],
           value: comMeta.length > 0 ? acima : '---',
-          change: comMeta.length > 0 ? `de ${comMeta.length} com meta` : 'Cadastre a meta de consumo da máquina',
+          change:
+            comMeta.length > 0
+              ? `de ${comMeta.length} com meta`
+              : 'Cadastre a meta de consumo da máquina',
           trend: acima > 0 ? ('down' as const) : ('neutral' as const),
         },
         {

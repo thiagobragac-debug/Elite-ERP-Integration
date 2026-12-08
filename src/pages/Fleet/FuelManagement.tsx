@@ -398,20 +398,20 @@ export const FuelManagement: React.FC = () => {
       const { data, error } = await supabase.rpc(
         aPrazo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento',
         {
-        payload: {
-          ...(aPrazo ? { conta_pagar: formData.conta_pagar } : {}),
-          tenant_id: activeTenantId,
-          fazenda_id: activeFarm?.id,
-          maquina_id: formData.machine_id,
-          data: formData.date,
-          valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
-          responsavel: formData.responsible,
-          is_interno: interno,
-          fornecedor_id: formData.fornecedor_id || null,
-          numero_recibo: formData.numero_recibo || null,
-          tanque_cheio: !!formData.tanque_cheio,
-          itens,
-        },
+          payload: {
+            ...(aPrazo ? { conta_pagar: formData.conta_pagar } : {}),
+            tenant_id: activeTenantId,
+            fazenda_id: activeFarm?.id,
+            maquina_id: formData.machine_id,
+            data: formData.date,
+            valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
+            responsavel: formData.responsible,
+            is_interno: interno,
+            fornecedor_id: formData.fornecedor_id || null,
+            numero_recibo: formData.numero_recibo || null,
+            tanque_cheio: !!formData.tanque_cheio,
+            itens,
+          },
         }
       );
       if (error) {
@@ -613,9 +613,7 @@ export const FuelManagement: React.FC = () => {
     {
       header: 'Custo Total BRL',
       accessor: (item: any) => (
-        <div
-          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}
-        >
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
           <span style={{ fontSize: '12px', fontWeight: 900, color: '#059669' }}>
             {Number(item.valor_total).toLocaleString('pt-BR', {
               style: 'currency',

@@ -504,13 +504,17 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     // nova traz só o que ainda falta.
     const { data: jaRecebido } = await supabase
       .from('notas_entrada_itens')
-      .select('produto_id, quantidade, quantidade_estoque, embalagem_fator, notas_entrada!inner(pedido_id)')
+      .select(
+        'produto_id, quantidade, quantidade_estoque, embalagem_fator, notas_entrada!inner(pedido_id)'
+      )
       .eq('tenant_id', activeTenantId)
       .eq('notas_entrada.pedido_id', pedido.id);
     const recebido: Record<string, number> = {};
     (jaRecebido || []).forEach((r: any) => {
       // Em unidade-base (kg, un...): a nota pode vir em embalagem diferente da do pedido.
-      const base = Number(r.quantidade_estoque ?? Number(r.quantidade || 0) * Number(r.embalagem_fator || 1));
+      const base = Number(
+        r.quantidade_estoque ?? Number(r.quantidade || 0) * Number(r.embalagem_fator || 1)
+      );
       recebido[r.produto_id] = (recebido[r.produto_id] || 0) + base;
     });
     itensPedido = itensPedido
@@ -519,7 +523,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         const fator = Number(it.embalagem_fator || 1) || 1;
         const falta = Math.max(
           0,
-          Math.round((Number(it.quantidade || 0) - (recebido[it.produto_id] || 0) / fator) * 1e4) / 1e4
+          Math.round((Number(it.quantidade || 0) - (recebido[it.produto_id] || 0) / fator) * 1e4) /
+            1e4
         );
         return { ...it, quantidade: falta, total: falta * Number(it.preco_unitario || 0) };
       })
@@ -602,9 +607,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
             ? { payment_condition: 'prazo', installments: nfe.duplicatas.length }
             : {}),
         }));
-        setDuplicatasXml(
-          (nfe.duplicatas || []).map((d) => ({ dVenc: d.dVenc, vDup: d.vDup }))
-        );
+        setDuplicatasXml((nfe.duplicatas || []).map((d) => ({ dVenc: d.dVenc, vDup: d.vDup })));
 
         // Converte os itens reais da NF-e para o formato do InsumoItem
         const xmlItems: InsumoItem[] = nfe.itens.map((item) => ({
@@ -700,12 +703,17 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         toast.error('Há linhas sem produto. Preencha ou remova antes de lançar a nota.');
         return;
       }
-      if ((parseFloat(formData.freight) || 0) < 0 || (parseFloat(formData.other_expenses) || 0) < 0) {
+      if (
+        (parseFloat(formData.freight) || 0) < 0 ||
+        (parseFloat(formData.other_expenses) || 0) < 0
+      ) {
         toast.error('Frete e outras despesas não podem ser negativos.');
         return;
       }
       if (items.some((item) => !(Number(item.quantidade) > 0) || Number(item.preco_unitario) < 0)) {
-        toast.error('Confira os itens: quantidade deve ser maior que zero e preço não pode ser negativo.');
+        toast.error(
+          'Confira os itens: quantidade deve ser maior que zero e preço não pode ser negativo.'
+        );
         return;
       }
       if (!(parseFloat(formData.total_value) > 0)) {
@@ -1392,165 +1400,175 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         </section>
 
         {!isEdit && (
-        <section className="tauze-form-section">
-          <div className="tauze-section-header">
-            <div className="tauze-section-badge">PASSO 02</div>
-            <h4 className="tauze-section-title">Conferência de Estoque (Itens)</h4>
-          </div>
-
-          <div className="tauze-input-grid grid-col-1">
-            <InsumoEntryTable
-              key={`entry-table-${formData.is_xml_imported ? 'xml' : 'manual'}-${items.length}`}
-              items={items}
-              onChange={setItems}
-              companyId={formData.company_id}
-              supplierId={formData.supplier_id || undefined}
-              onPendingMatchesChange={setPendingMatches}
-              operationType="entry"
-              captureLote
-            />
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-                gap: '16px',
-                marginTop: '16px',
-              }}
-            >
-              <div className="tauze-field-group">
-                <label className="tauze-label">Frete da nota (R$)</label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={formData.freight}
-                  onChange={(e) => setFormData({ ...formData, freight: e.target.value })}
-                  readOnly={formData.is_xml_imported}
-                  title="Entra no custo dos itens, proporcional ao valor de cada um"
-                />
-              </div>
-              <div className="tauze-field-group">
-                <label className="tauze-label">Outras despesas (R$)</label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={formData.other_expenses}
-                  onChange={(e) => setFormData({ ...formData, other_expenses: e.target.value })}
-                  readOnly={formData.is_xml_imported}
-                  title="Seguro, taxas etc. — entram no custo dos itens, proporcional ao valor"
-                />
-              </div>
-              <div className="tauze-field-group">
-                <label className="tauze-label">Desconto da nota (R$)</label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={formData.discount}
-                  onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
-                  readOnly={formData.is_xml_imported}
-                  title="Reduz o custo dos itens, proporcional ao valor de cada um"
-                />
-              </div>
-              <div className="tauze-field-group">
-                <label className="tauze-label">Centro de custo (para onde vai o gasto)</label>
-                <SearchableSelect
-                  value={formData.cost_center}
-                  onChange={(val: any) => setFormData({ ...formData, cost_center: val })}
-                  options={[
-                    { value: '', label: 'Não definido' },
-                    { value: 'bovinocultura', label: 'Bovinocultura (lotes / animais)' },
-                    { value: 'lavoura', label: 'Lavoura (talhões / glebas)' },
-                    { value: 'frota', label: 'Frota (tratores / máquinas)' },
-                    { value: 'infra', label: 'Infraestrutura / manutenção' },
-                    { value: 'administrativo', label: 'Administrativo' },
-                  ]}
-                />
-              </div>
+          <section className="tauze-form-section">
+            <div className="tauze-section-header">
+              <div className="tauze-section-badge">PASSO 02</div>
+              <h4 className="tauze-section-title">Conferência de Estoque (Itens)</h4>
             </div>
-            {isProdutorPF && !isServiceInvoice && (
+
+            <div className="tauze-input-grid grid-col-1">
+              <InsumoEntryTable
+                key={`entry-table-${formData.is_xml_imported ? 'xml' : 'manual'}-${items.length}`}
+                items={items}
+                onChange={setItems}
+                companyId={formData.company_id}
+                supplierId={formData.supplier_id || undefined}
+                onPendingMatchesChange={setPendingMatches}
+                operationType="entry"
+                captureLote
+              />
               <div
                 style={{
-                  margin: '12px 0 0',
-                  padding: '12px 16px',
-                  background: 'hsl(var(--brand)/0.05)',
-                  border: '1px dashed hsl(var(--brand)/0.3)',
-                  borderRadius: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
                   gap: '16px',
-                  flexWrap: 'wrap',
+                  marginTop: '16px',
                 }}
               >
-                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Frete da nota (R$)</label>
                   <input
-                    type="checkbox"
-                    checked={funruralAtivo}
-                    onChange={(e) => setFunruralAtivo(e.target.checked)}
-                    style={{ width: '18px', height: '18px', accentColor: 'hsl(var(--brand))' }}
+                    className="tauze-input"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={formData.freight}
+                    onChange={(e) => setFormData({ ...formData, freight: e.target.value })}
+                    readOnly={formData.is_xml_imported}
+                    title="Entra no custo dos itens, proporcional ao valor de cada um"
                   />
-                  <span style={{ fontWeight: 700, fontSize: '12px' }}>
-                    Reter Funrural/SENAR (produtor rural pessoa física)
-                  </span>
-                </label>
-                {funruralAtivo && (
-                  <>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span style={{ fontSize: '11px', fontWeight: 700 }}>Alíquota total (%)</span>
-                      <input
-                        className="tauze-input"
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        max="5"
-                        value={funruralAliquota}
-                        onChange={(e) => setFunruralAliquota(e.target.value)}
-                        style={{ width: '80px', height: '32px' }}
-                        title="Padrão 1,5% = INSS 1,2% + RAT 0,1% + SENAR 0,2%"
-                      />
-                    </div>
-                    <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                      Retenção {funruralValor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}{' '}
-                      — o fornecedor recebe{' '}
-                      {Math.max(0, (parseFloat(formData.total_value) || 0) - funruralValor).toLocaleString(
-                        'pt-BR',
-                        { style: 'currency', currency: 'BRL' }
-                      )}
-                      ; a retenção vira um título a recolher à Receita (vence dia 20 do mês seguinte).
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Outras despesas (R$)</label>
+                  <input
+                    className="tauze-input"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={formData.other_expenses}
+                    onChange={(e) => setFormData({ ...formData, other_expenses: e.target.value })}
+                    readOnly={formData.is_xml_imported}
+                    title="Seguro, taxas etc. — entram no custo dos itens, proporcional ao valor"
+                  />
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Desconto da nota (R$)</label>
+                  <input
+                    className="tauze-input"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0.00"
+                    value={formData.discount}
+                    onChange={(e) => setFormData({ ...formData, discount: e.target.value })}
+                    readOnly={formData.is_xml_imported}
+                    title="Reduz o custo dos itens, proporcional ao valor de cada um"
+                  />
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Centro de custo (para onde vai o gasto)</label>
+                  <SearchableSelect
+                    value={formData.cost_center}
+                    onChange={(val: any) => setFormData({ ...formData, cost_center: val })}
+                    options={[
+                      { value: '', label: 'Não definido' },
+                      { value: 'bovinocultura', label: 'Bovinocultura (lotes / animais)' },
+                      { value: 'lavoura', label: 'Lavoura (talhões / glebas)' },
+                      { value: 'frota', label: 'Frota (tratores / máquinas)' },
+                      { value: 'infra', label: 'Infraestrutura / manutenção' },
+                      { value: 'administrativo', label: 'Administrativo' },
+                    ]}
+                  />
+                </div>
+              </div>
+              {isProdutorPF && !isServiceInvoice && (
+                <div
+                  style={{
+                    margin: '12px 0 0',
+                    padding: '12px 16px',
+                    background: 'hsl(var(--brand)/0.05)',
+                    border: '1px dashed hsl(var(--brand)/0.3)',
+                    borderRadius: '12px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '16px',
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <label
+                    style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={funruralAtivo}
+                      onChange={(e) => setFunruralAtivo(e.target.checked)}
+                      style={{ width: '18px', height: '18px', accentColor: 'hsl(var(--brand))' }}
+                    />
+                    <span style={{ fontWeight: 700, fontSize: '12px' }}>
+                      Reter Funrural/SENAR (produtor rural pessoa física)
                     </span>
-                  </>
-                )}
-              </div>
-            )}
-            {pendingMatches > 0 && (
-              <div
-                style={{
-                  margin: '12px 0 0',
-                  padding: '10px 16px',
-                  background: 'rgba(220,38,38,0.06)',
-                  border: '1px solid rgba(220,38,38,0.25)',
-                  borderRadius: '10px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                }}
-              >
-                <AlertCircle size={14} color="#dc2626" style={{ flexShrink: 0 }} />
-                <span style={{ fontSize: '12px', fontWeight: 700, color: '#dc2626' }}>
-                  {pendingMatches} {pendingMatches === 1 ? 'item sem vínculo' : 'itens sem vínculo'}{' '}
-                  com o catálogo — resolva antes de processar a entrada.
-                </span>
-              </div>
-            )}
-          </div>
-        </section>
+                  </label>
+                  {funruralAtivo && (
+                    <>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 700 }}>
+                          Alíquota total (%)
+                        </span>
+                        <input
+                          className="tauze-input"
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max="5"
+                          value={funruralAliquota}
+                          onChange={(e) => setFunruralAliquota(e.target.value)}
+                          style={{ width: '80px', height: '32px' }}
+                          title="Padrão 1,5% = INSS 1,2% + RAT 0,1% + SENAR 0,2%"
+                        />
+                      </div>
+                      <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                        Retenção{' '}
+                        {funruralValor.toLocaleString('pt-BR', {
+                          style: 'currency',
+                          currency: 'BRL',
+                        })}{' '}
+                        — o fornecedor recebe{' '}
+                        {Math.max(
+                          0,
+                          (parseFloat(formData.total_value) || 0) - funruralValor
+                        ).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        ; a retenção vira um título a recolher à Receita (vence dia 20 do mês
+                        seguinte).
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+              {pendingMatches > 0 && (
+                <div
+                  style={{
+                    margin: '12px 0 0',
+                    padding: '10px 16px',
+                    background: 'rgba(220,38,38,0.06)',
+                    border: '1px solid rgba(220,38,38,0.25)',
+                    borderRadius: '10px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                  }}
+                >
+                  <AlertCircle size={14} color="#dc2626" style={{ flexShrink: 0 }} />
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#dc2626' }}>
+                    {pendingMatches}{' '}
+                    {pendingMatches === 1 ? 'item sem vínculo' : 'itens sem vínculo'} com o catálogo
+                    — resolva antes de processar a entrada.
+                  </span>
+                </div>
+              )}
+            </div>
+          </section>
         )}
 
         {!isEdit && isServiceInvoice && (
@@ -1806,294 +1824,294 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
         )}
 
         {!isEdit && (
-        <section className="tauze-form-section">
-          <div className="tauze-section-header">
-            <div className="tauze-section-badge">PASSO 03</div>
-            <h4 className="tauze-section-title">Contas a Pagar</h4>
-          </div>
-          <div
-            className="tauze-input-grid"
-            style={{
-              gridTemplateColumns:
-                formData.payment_condition === 'prazo'
-                  ? '1.5fr 1.5fr 1.5fr 1fr 2fr 1.2fr'
-                  : '1.5fr 1fr 1fr 1.5fr 1.2fr',
-            }}
-          >
-            <div className="tauze-field-group">
-              <label
-                className="tauze-label"
-                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-              >
-                <DollarSign size={14} />{' '}
-                {isServiceInvoice ? 'Valor Líquido da Nota' : 'Total da Nota'}
-              </label>
-              <div style={{ position: 'relative' }}>
-                <span
-                  style={{
-                    position: 'absolute',
-                    left: '12px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    fontWeight: '900',
-                    color: 'hsl(var(--success))',
-                    fontSize: '18px',
-                    letterSpacing: '-0.5px',
-                  }}
+          <section className="tauze-form-section">
+            <div className="tauze-section-header">
+              <div className="tauze-section-badge">PASSO 03</div>
+              <h4 className="tauze-section-title">Contas a Pagar</h4>
+            </div>
+            <div
+              className="tauze-input-grid"
+              style={{
+                gridTemplateColumns:
+                  formData.payment_condition === 'prazo'
+                    ? '1.5fr 1.5fr 1.5fr 1fr 2fr 1.2fr'
+                    : '1.5fr 1fr 1fr 1.5fr 1.2fr',
+              }}
+            >
+              <div className="tauze-field-group">
+                <label
+                  className="tauze-label"
+                  style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
                 >
-                  R$
-                </span>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  step="0.01"
-                  placeholder="0.00"
-                  value={isServiceInvoice ? valorLiquido : formData.total_value}
-                  onChange={(e) => setFormData({ ...formData, total_value: e.target.value })}
-                  readOnly={formData.is_xml_imported || isServiceInvoice}
-                  required
-                  style={{
-                    fontWeight: '900',
-                    color: 'hsl(var(--success))',
-                    fontSize: '18px',
-                    height: '42px',
-                    paddingLeft: '44px',
-                    letterSpacing: '-0.5px',
-                    background:
-                      formData.is_xml_imported || isServiceInvoice
-                        ? 'hsl(var(--bg-main))'
-                        : 'transparent',
-                  }}
-                />
+                  <DollarSign size={14} />{' '}
+                  {isServiceInvoice ? 'Valor Líquido da Nota' : 'Total da Nota'}
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <span
+                    style={{
+                      position: 'absolute',
+                      left: '12px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      fontWeight: '900',
+                      color: 'hsl(var(--success))',
+                      fontSize: '18px',
+                      letterSpacing: '-0.5px',
+                    }}
+                  >
+                    R$
+                  </span>
+                  <input
+                    className="tauze-input"
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={isServiceInvoice ? valorLiquido : formData.total_value}
+                    onChange={(e) => setFormData({ ...formData, total_value: e.target.value })}
+                    readOnly={formData.is_xml_imported || isServiceInvoice}
+                    required
+                    style={{
+                      fontWeight: '900',
+                      color: 'hsl(var(--success))',
+                      fontSize: '18px',
+                      height: '42px',
+                      paddingLeft: '44px',
+                      letterSpacing: '-0.5px',
+                      background:
+                        formData.is_xml_imported || isServiceInvoice
+                          ? 'hsl(var(--bg-main))'
+                          : 'transparent',
+                    }}
+                  />
+                </div>
               </div>
-            </div>
 
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Banknote size={14} /> Condição
-              </label>
-              <SearchableSelect
-                value={formData.payment_condition}
-                onChange={(val: any) => setFormData({ ...formData, payment_condition: val })}
-                options={[
-                  { value: 'vista', label: 'À Vista' },
-                  { value: 'prazo', label: 'Parcelado / A Prazo' },
-                ]}
-              />
-            </div>
-
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <CreditCard size={14} /> Meio de Pagamento
-              </label>
-              <SearchableSelect
-                value={formData.payment_method}
-                onChange={(val: any) => setFormData({ ...formData, payment_method: val })}
-                options={[
-                  { value: 'Boleto', label: 'Boleto' },
-                  { value: 'Pix', label: 'Pix' },
-                  { value: 'Transferência', label: 'Transferência' },
-                  { value: 'Cartão de Crédito', label: 'Cartão de Crédito' },
-                  { value: 'Dinheiro', label: 'Dinheiro' },
-                ]}
-              />
-            </div>
-
-            {formData.payment_condition === 'prazo' && (
               <div className="tauze-field-group">
                 <label className="tauze-label">
-                  <Hash size={14} /> Parcelas
+                  <Banknote size={14} /> Condição
                 </label>
-                <input
-                  className="tauze-input"
-                  type="number"
-                  min="1"
-                  max="48"
-                  value={formData.installments}
-                  onChange={(e) =>
-                    setFormData({ ...formData, installments: parseInt(e.target.value) || 1 })
-                  }
+                <SearchableSelect
+                  value={formData.payment_condition}
+                  onChange={(val: any) => setFormData({ ...formData, payment_condition: val })}
+                  options={[
+                    { value: 'vista', label: 'À Vista' },
+                    { value: 'prazo', label: 'Parcelado / A Prazo' },
+                  ]}
                 />
               </div>
-            )}
 
-            <div className="tauze-field-group">
-              <label className="tauze-label">
-                <Wallet size={14} /> Conta / Caixa de Origem
-              </label>
-              <SearchableSelect
-                value={formData.bank_account_id}
-                onChange={(val: any) => setFormData({ ...formData, bank_account_id: val })}
-                options={[
-                  { value: '', label: 'Selecione a conta...' },
-                  ...(bankAccounts || []).map((account) => ({
-                    value: String(account.id),
-                    label: String(account.descricao || account.banco),
-                  })),
-                ]}
-              />
-            </div>
-
-            <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  background: isFinancialDisabledByOrder
-                    ? 'hsl(var(--bg-main))'
-                    : 'hsl(var(--brand)/0.05)',
-                  padding: '0 16px',
-                  height: '48px',
-                  borderRadius: '14px',
-                  border: isFinancialDisabledByOrder
-                    ? '1px dashed hsl(var(--border))'
-                    : '1px dashed hsl(var(--brand)/0.3)',
-                  cursor: isFinancialDisabledByOrder ? 'not-allowed' : 'pointer',
-                  transition: 'all 0.2s',
-                  opacity: isFinancialDisabledByOrder ? 0.6 : 1,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={formData.generate_financial}
-                  onChange={handleGenerateFinancialChange}
-                  style={{
-                    width: '18px',
-                    height: '18px',
-                    cursor: isFinancialDisabledByOrder ? 'not-allowed' : 'pointer',
-                    accentColor: 'hsl(var(--brand))',
-                    flexShrink: 0,
-                  }}
-                  disabled={isFinancialDisabledByOrder}
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <CreditCard size={14} /> Meio de Pagamento
+                </label>
+                <SearchableSelect
+                  value={formData.payment_method}
+                  onChange={(val: any) => setFormData({ ...formData, payment_method: val })}
+                  options={[
+                    { value: 'Boleto', label: 'Boleto' },
+                    { value: 'Pix', label: 'Pix' },
+                    { value: 'Transferência', label: 'Transferência' },
+                    { value: 'Cartão de Crédito', label: 'Cartão de Crédito' },
+                    { value: 'Dinheiro', label: 'Dinheiro' },
+                  ]}
                 />
-                <span
-                  style={{
-                    fontWeight: '700',
-                    color: isFinancialDisabledByOrder
-                      ? 'hsl(var(--text-muted))'
-                      : 'hsl(var(--brand))',
-                    fontSize: '11px',
-                    lineHeight: 1.2,
-                  }}
-                >
-                  Gerar Financeiro {isFinancialDisabledByOrder && '(Gerado no Pedido)'}
-                </span>
-              </label>
-            </div>
-          </div>
+              </div>
 
-          {formData.payment_condition === 'prazo' && installmentsList.length > 0 && (
-            <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
-              <div className="tauze-field-group" style={{ padding: '8px 0' }}>
-                <div
+              {formData.payment_condition === 'prazo' && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label">
+                    <Hash size={14} /> Parcelas
+                  </label>
+                  <input
+                    className="tauze-input"
+                    type="number"
+                    min="1"
+                    max="48"
+                    value={formData.installments}
+                    onChange={(e) =>
+                      setFormData({ ...formData, installments: parseInt(e.target.value) || 1 })
+                    }
+                  />
+                </div>
+              )}
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Wallet size={14} /> Conta / Caixa de Origem
+                </label>
+                <SearchableSelect
+                  value={formData.bank_account_id}
+                  onChange={(val: any) => setFormData({ ...formData, bank_account_id: val })}
+                  options={[
+                    { value: '', label: 'Selecione a conta...' },
+                    ...(bankAccounts || []).map((account) => ({
+                      value: String(account.id),
+                      label: String(account.descricao || account.banco),
+                    })),
+                  ]}
+                />
+              </div>
+
+              <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
+                <label
                   style={{
-                    fontSize: '11px',
-                    fontWeight: '800',
-                    color: 'hsl(var(--text-muted))',
-                    marginBottom: '12px',
-                    textTransform: 'uppercase',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    background: isFinancialDisabledByOrder
+                      ? 'hsl(var(--bg-main))'
+                      : 'hsl(var(--brand)/0.05)',
+                    padding: '0 16px',
+                    height: '48px',
+                    borderRadius: '14px',
+                    border: isFinancialDisabledByOrder
+                      ? '1px dashed hsl(var(--border))'
+                      : '1px dashed hsl(var(--brand)/0.3)',
+                    cursor: isFinancialDisabledByOrder ? 'not-allowed' : 'pointer',
+                    transition: 'all 0.2s',
+                    opacity: isFinancialDisabledByOrder ? 0.6 : 1,
                   }}
                 >
-                  Faturas (Espelho do XML)
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
-                  {installmentsList.map((inst, index) => (
-                    <div
-                      key={inst.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        background: 'hsl(var(--bg-card))',
-                        padding: '8px',
-                        borderRadius: '8px',
-                        border: '1px solid hsl(var(--border))',
-                      }}
-                    >
-                      <span
+                  <input
+                    type="checkbox"
+                    checked={formData.generate_financial}
+                    onChange={handleGenerateFinancialChange}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      cursor: isFinancialDisabledByOrder ? 'not-allowed' : 'pointer',
+                      accentColor: 'hsl(var(--brand))',
+                      flexShrink: 0,
+                    }}
+                    disabled={isFinancialDisabledByOrder}
+                  />
+                  <span
+                    style={{
+                      fontWeight: '700',
+                      color: isFinancialDisabledByOrder
+                        ? 'hsl(var(--text-muted))'
+                        : 'hsl(var(--brand))',
+                      fontSize: '11px',
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    Gerar Financeiro {isFinancialDisabledByOrder && '(Gerado no Pedido)'}
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            {formData.payment_condition === 'prazo' && installmentsList.length > 0 && (
+              <div className="tauze-input-grid grid-col-1" style={{ marginTop: '16px' }}>
+                <div className="tauze-field-group" style={{ padding: '8px 0' }}>
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: '800',
+                      color: 'hsl(var(--text-muted))',
+                      marginBottom: '12px',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Faturas (Espelho do XML)
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+                    {installmentsList.map((inst, index) => (
+                      <div
+                        key={inst.id}
                         style={{
-                          fontSize: '11px',
-                          fontWeight: '800',
-                          color: 'hsl(var(--brand))',
-                          width: '30px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          background: 'hsl(var(--bg-card))',
+                          padding: '8px',
+                          borderRadius: '8px',
+                          border: '1px solid hsl(var(--border))',
                         }}
                       >
-                        {index + 1}ª
-                      </span>
-                      <DateInput
-                        type="date"
-                        className="tauze-input"
-                        style={{ height: '32px', padding: '0 8px', fontSize: '12px', flex: 1 }}
-                        value={inst.dueDate}
-                        onChange={(e) => updateInstallment(inst.id, 'dueDate', e.target.value)}
-                      />
-                      <div style={{ position: 'relative', flex: 1 }}>
                         <span
                           style={{
-                            position: 'absolute',
-                            left: '8px',
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            fontSize: '10px',
+                            fontSize: '11px',
                             fontWeight: '800',
-                            color: 'hsl(var(--text-muted))',
+                            color: 'hsl(var(--brand))',
+                            width: '30px',
                           }}
                         >
-                          R$
+                          {index + 1}ª
                         </span>
-                        <input
-                          type="number"
+                        <DateInput
+                          type="date"
                           className="tauze-input"
-                          style={{
-                            height: '32px',
-                            padding: '0 8px 0 24px',
-                            fontSize: '12px',
-                            width: '100%',
-                          }}
-                          value={inst.value || ''}
-                          onChange={(e) =>
-                            updateInstallment(inst.id, 'value', parseFloat(e.target.value) || 0)
-                          }
+                          style={{ height: '32px', padding: '0 8px', fontSize: '12px', flex: 1 }}
+                          value={inst.dueDate}
+                          onChange={(e) => updateInstallment(inst.id, 'dueDate', e.target.value)}
                         />
+                        <div style={{ position: 'relative', flex: 1 }}>
+                          <span
+                            style={{
+                              position: 'absolute',
+                              left: '8px',
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              fontSize: '10px',
+                              fontWeight: '800',
+                              color: 'hsl(var(--text-muted))',
+                            }}
+                          >
+                            R$
+                          </span>
+                          <input
+                            type="number"
+                            className="tauze-input"
+                            style={{
+                              height: '32px',
+                              padding: '0 8px 0 24px',
+                              fontSize: '12px',
+                              width: '100%',
+                            }}
+                            value={inst.value || ''}
+                            onChange={(e) =>
+                              updateInstallment(inst.id, 'value', parseFloat(e.target.value) || 0)
+                            }
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
+                  {(() => {
+                    const targetComparisonValue =
+                      (isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0) -
+                      funruralValor;
+                    const isMatch =
+                      installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) ===
+                      targetComparisonValue.toFixed(2);
+                    if (isMatch) {
+                      return null;
+                    }
+                    return (
+                      <div
+                        style={{
+                          marginTop: '16px',
+                          textAlign: 'right',
+                          fontSize: '11px',
+                          fontWeight: '700',
+                          color: 'hsl(var(--danger))',
+                        }}
+                      >
+                        Soma das Parcelas:{' '}
+                        {installmentsList
+                          .reduce((acc, i) => acc + i.value, 0)
+                          .toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                        <span style={{ display: 'block', fontSize: '10px', marginTop: '4px' }}>
+                          (Divergente do valor {isServiceInvoice ? 'líquido' : 'total'} da nota)
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
-                {(() => {
-                  const targetComparisonValue =
-                    (isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0) -
-                    funruralValor;
-                  const isMatch =
-                    installmentsList.reduce((acc, i) => acc + i.value, 0).toFixed(2) ===
-                    targetComparisonValue.toFixed(2);
-                  if (isMatch) {
-                    return null;
-                  }
-                  return (
-                    <div
-                      style={{
-                        marginTop: '16px',
-                        textAlign: 'right',
-                        fontSize: '11px',
-                        fontWeight: '700',
-                        color: 'hsl(var(--danger))',
-                      }}
-                    >
-                      Soma das Parcelas:{' '}
-                      {installmentsList
-                        .reduce((acc, i) => acc + i.value, 0)
-                        .toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
-                      <span style={{ display: 'block', fontSize: '10px', marginTop: '4px' }}>
-                        (Divergente do valor {isServiceInvoice ? 'líquido' : 'total'} da nota)
-                      </span>
-                    </div>
-                  );
-                })()}
               </div>
-            </div>
-          )}
-        </section>
+            )}
+          </section>
         )}
 
         <section className="tauze-form-section">

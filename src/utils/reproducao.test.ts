@@ -10,7 +10,15 @@ const ev = (
   resultado: string | null,
   data_evento: string,
   extra: Partial<EventoReproBase> = {}
-): EventoReproBase => ({ id, animal_id, tipo_evento, resultado, data_evento, animais: animal, ...extra });
+): EventoReproBase => ({
+  id,
+  animal_id,
+  tipo_evento,
+  resultado,
+  data_evento,
+  animais: animal,
+  ...extra,
+});
 
 describe('classificarEvento', () => {
   it('só toque Prenha/Vazia e parto/aborto são conclusivos', () => {
@@ -105,7 +113,10 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
 
   it('sem data_cobertura nem dias, usa a última IATF/Monta antes do toque (não é estimada)', () => {
     const r = analisarCiclo(
-      [ev('i1', 'a1', 'IATF', null, '2026-08-28'), ev('t1', 'a1', 'Palpação', 'Prenha', '2026-10-07')],
+      [
+        ev('i1', 'a1', 'IATF', null, '2026-08-28'),
+        ev('t1', 'a1', 'Palpação', 'Prenha', '2026-10-07'),
+      ],
       gestacao,
       HOJE
     );
@@ -142,10 +153,18 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
   });
 
   it('vazia há +21 dias e pós-parto há +60 dias, sem nova cobertura, geram "sem recobertura"', () => {
-    const vazia = analisarCiclo([ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')], gestacao, HOJE);
+    const vazia = analisarCiclo(
+      [ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')],
+      gestacao,
+      HOJE
+    );
     expect(vazia.alertas.map((a) => a.tipo)).toEqual(['SEM_RECOBERTURA']);
 
-    const recente = analisarCiclo([ev('p1', 'a1', 'Parto', 'Normal', '2026-10-15')], gestacao, HOJE);
+    const recente = analisarCiclo(
+      [ev('p1', 'a1', 'Parto', 'Normal', '2026-10-15')],
+      gestacao,
+      HOJE
+    );
     expect(recente.alertas).toHaveLength(0);
 
     const antigo = analisarCiclo([ev('p1', 'a1', 'Parto', 'Normal', '2026-08-15')], gestacao, HOJE);

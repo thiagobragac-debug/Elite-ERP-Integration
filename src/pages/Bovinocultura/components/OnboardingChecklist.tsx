@@ -19,7 +19,10 @@ async function contar(
   tenantId: string,
   semExcluidos: boolean
 ): Promise<number> {
-  let q = supabase.from(tabela).select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId);
+  let q = supabase
+    .from(tabela)
+    .select('id', { count: 'exact', head: true })
+    .eq('tenant_id', tenantId);
   if (semExcluidos) {
     q = q.is('deleted_at', null);
   }
@@ -144,7 +147,12 @@ export const OnboardingChecklist: React.FC = () => {
             localStorage.setItem(chaveDispensa(activeTenantId), '1');
             setDispensado(true);
           }}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(var(--text-muted))' }}
+          style={{
+            background: 'none',
+            border: 'none',
+            cursor: 'pointer',
+            color: 'hsl(var(--text-muted))',
+          }}
         >
           <X size={16} />
         </button>
@@ -155,10 +163,21 @@ export const OnboardingChecklist: React.FC = () => {
         aria-valuenow={pct}
         aria-valuemin={0}
         aria-valuemax={100}
-        style={{ height: 6, borderRadius: 4, background: 'hsl(var(--bg-secondary))', marginBottom: 14 }}
+        style={{
+          height: 6,
+          borderRadius: 4,
+          background: 'hsl(var(--bg-secondary))',
+          marginBottom: 14,
+        }}
       >
         <div
-          style={{ width: `${pct}%`, height: '100%', borderRadius: 4, background: 'hsl(var(--brand))', transition: 'width .3s' }}
+          style={{
+            width: `${pct}%`,
+            height: '100%',
+            borderRadius: 4,
+            background: 'hsl(var(--brand))',
+            transition: 'width .3s',
+          }}
         />
       </div>
 
@@ -175,7 +194,10 @@ export const OnboardingChecklist: React.FC = () => {
                 gap: 10,
                 padding: '8px 10px',
                 borderRadius: 10,
-                border: p.id === proximo?.id ? '1px solid hsl(var(--brand) / 0.5)' : '1px solid transparent',
+                border:
+                  p.id === proximo?.id
+                    ? '1px solid hsl(var(--brand) / 0.5)'
+                    : '1px solid transparent',
                 background: p.id === proximo?.id ? 'hsl(var(--brand) / 0.06)' : 'transparent',
                 cursor: 'pointer',
                 textAlign: 'left',

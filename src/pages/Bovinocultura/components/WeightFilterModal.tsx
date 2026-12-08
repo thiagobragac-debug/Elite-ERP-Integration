@@ -35,13 +35,21 @@ export const WeightFilterModal: React.FC<WeightFilterModalProps> = ({
   // Limiares únicos (utils/zootecnia): alto ≥ 0,8 · médio 0,4–0,8 · baixo < 0,4 kg/dia
   const performanceLevels = [
     { id: 'all', label: 'Todos os níveis', color: '#64748b' },
-    { id: 'high', label: `Alto ganho (≥ ${GMD_THRESHOLDS.high.toFixed(1)} kg/dia)`, color: '#10b981' },
+    {
+      id: 'high',
+      label: `Alto ganho (≥ ${GMD_THRESHOLDS.high.toFixed(1)} kg/dia)`,
+      color: '#10b981',
+    },
     {
       id: 'medium',
       label: `Médio (${GMD_THRESHOLDS.medium.toFixed(1)} – ${GMD_THRESHOLDS.high.toFixed(1)} kg/dia)`,
       color: '#f59e0b',
     },
-    { id: 'low', label: `Baixo ganho (< ${GMD_THRESHOLDS.medium.toFixed(1)} kg/dia)`, color: '#ef4444' },
+    {
+      id: 'low',
+      label: `Baixo ganho (< ${GMD_THRESHOLDS.medium.toFixed(1)} kg/dia)`,
+      color: '#ef4444',
+    },
   ];
 
   const handleClear = () => {

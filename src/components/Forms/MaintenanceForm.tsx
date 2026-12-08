@@ -81,7 +81,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
   // mudou, o servidor devolve a antiga ao estoque e baixa a nova.
   const [items, setItems] = useState<ConsumptionItem[]>([]);
   const [pecasGravadas, setPecasGravadas] = useState<
-    Record<string, { produto_id: string; deposito_id: string; quantidade: number; custo_total: number }>
+    Record<
+      string,
+      { produto_id: string; deposito_id: string; quantidade: number; custo_total: number }
+    >
   >({});
 
   const [machines, setMachines] = useState<any[]>([]);
@@ -110,7 +113,9 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     (async () => {
       const { data, error } = await supabase
         .from('manutencao_frota_itens')
-        .select('id, produto_id, deposito_id, quantidade, custo_unitario, custo_total, produtos(nome, unidade)')
+        .select(
+          'id, produto_id, deposito_id, quantidade, custo_unitario, custo_total, produtos(nome, unidade)'
+        )
         .eq('manutencao_id', initialData.id)
         .order('created_at');
       if (!ativo) {
@@ -267,7 +272,9 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       return;
     }
     if (formData.data_inicio > getLocalDateISO()) {
-      toast.error('A data de início não pode estar no futuro. Para programar, deixe a OS como Aberta.');
+      toast.error(
+        'A data de início não pode estar no futuro. Para programar, deixe a OS como Aberta.'
+      );
       setActiveEtapa('contexto');
       return;
     }
@@ -277,7 +284,10 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
       setActiveEtapa('contexto');
       return;
     }
-    if ((parseFloat(formData.custo_pecas) || 0) < 0 || (parseFloat(formData.custo_mao_obra) || 0) < 0) {
+    if (
+      (parseFloat(formData.custo_pecas) || 0) < 0 ||
+      (parseFloat(formData.custo_mao_obra) || 0) < 0
+    ) {
       toast.error('Os custos não podem ser negativos.');
       setActiveEtapa('custos');
       return;

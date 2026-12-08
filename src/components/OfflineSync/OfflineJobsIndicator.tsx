@@ -16,7 +16,9 @@ const fmt = (iso: string) =>
   });
 
 /** Só é montado quando há registros na fila (usa o ConfirmProvider apenas aqui). */
-const BotaoDescartar: React.FC<{ onConfirmado: () => void | Promise<void> }> = ({ onConfirmado }) => {
+const BotaoDescartar: React.FC<{ onConfirmado: () => void | Promise<void> }> = ({
+  onConfirmado,
+}) => {
   const { confirm } = useConfirm();
   return (
     <button
@@ -66,7 +68,13 @@ export const OfflineJobsIndicator: React.FC = () => {
   return (
     <div
       data-testid="offline-jobs-indicator"
-      style={{ position: 'fixed', right: 20, bottom: 20, zIndex: 2147483000, maxWidth: 'min(420px, 92vw)' }}
+      style={{
+        position: 'fixed',
+        right: 20,
+        bottom: 20,
+        zIndex: 2147483000,
+        maxWidth: 'min(420px, 92vw)',
+      }}
     >
       {open && (
         <div
@@ -117,7 +125,9 @@ export const OfflineJobsIndicator: React.FC = () => {
                   {j.attempts > 0 ? ` · ${j.attempts} tentativa(s)` : ''}
                 </div>
                 {j.error && (
-                  <div style={{ color: j.state === 'rejected' ? '#dc2626' : 'inherit', marginTop: 2 }}>
+                  <div
+                    style={{ color: j.state === 'rejected' ? '#dc2626' : 'inherit', marginTop: 2 }}
+                  >
                     {j.state === 'rejected' ? 'Recusado: ' : 'Aguardando: '}
                     {j.error}
                   </div>
@@ -128,7 +138,13 @@ export const OfflineJobsIndicator: React.FC = () => {
                       type="button"
                       className="tauze-btn-secondary"
                       onClick={() => reopen(j.id)}
-                      style={{ fontSize: 11, padding: '4px 8px', display: 'flex', gap: 4, alignItems: 'center' }}
+                      style={{
+                        fontSize: 11,
+                        padding: '4px 8px',
+                        display: 'flex',
+                        gap: 4,
+                        alignItems: 'center',
+                      }}
                     >
                       <RotateCcw size={12} /> Tentar de novo
                     </button>
@@ -162,7 +178,12 @@ export const OfflineJobsIndicator: React.FC = () => {
         >
           {temRecusado ? <AlertTriangle size={16} /> : <CloudOff size={16} />}
           {pendingCount > 0 && <span>{pendingCount} aguardando envio</span>}
-          {temRecusado && <span>{pendingCount > 0 ? ' · ' : ''}{rejectedCount} recusado(s)</span>}
+          {temRecusado && (
+            <span>
+              {pendingCount > 0 ? ' · ' : ''}
+              {rejectedCount} recusado(s)
+            </span>
+          )}
         </button>
         {pendingCount > 0 && (
           <button

@@ -256,7 +256,6 @@ export const RastreabilidadeModal: React.FC<RastreabilidadeModalProps> = ({
     },
   ];
 
-
   const handleCopyLink = () => {
     navigator.clipboard.writeText(publicLink).then(() => {
       setCopied(true);

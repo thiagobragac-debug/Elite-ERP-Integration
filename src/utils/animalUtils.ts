@@ -11,10 +11,8 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
   if (!dataNascimento) return 0;
   const birthDate = new Date(dataNascimento);
   if (isNaN(birthDate.getTime())) return 0;
-  
-  return Math.floor(
-    (new Date().getTime() - birthDate.getTime()) / (1000 * 3600 * 24 * 30.44)
-  );
+
+  return Math.floor((new Date().getTime() - birthDate.getTime()) / (1000 * 3600 * 24 * 30.44));
 }
 
 /**
@@ -59,7 +57,9 @@ export function calculateAnimalCategory(
     if (
       idadeMeses > 24 &&
       !ctx?.castrado &&
-      String(ctx?.finalidade || '').toLowerCase().startsWith('reprod')
+      String(ctx?.finalidade || '')
+        .toLowerCase()
+        .startsWith('reprod')
     ) {
       return 'Touro';
     }
@@ -213,7 +213,11 @@ export function calculateGMD(pesoInicial: number, pesoAtual: number, dias: numbe
  * @param pesoMeta - peso de abate desejado (kg)
  * @param gmdMedio - GMD histórico ou esperado (kg/dia)
  */
-export function calculateDiasParaAbate(pesoAtual: number, pesoMeta: number, gmdMedio: number): number {
+export function calculateDiasParaAbate(
+  pesoAtual: number,
+  pesoMeta: number,
+  gmdMedio: number
+): number {
   if (pesoAtual >= pesoMeta) return 0;
   if (gmdMedio <= 0) return 999; // Indefinido se não há ganho
   return Math.ceil((pesoMeta - pesoAtual) / gmdMedio);
@@ -225,13 +229,17 @@ export function calculateDiasParaAbate(pesoAtual: number, pesoMeta: number, gmdM
  * @param pesoGanhoKg - total de kg ganhos no período
  * @param rendimentoCarcaca - Rendimento percentual da carcaça (ex: 50 para 50%). Padrão é 50.
  */
-export function calculateCustoArrobaProduzida(custoTotal: number, pesoGanhoKg: number, rendimentoCarcaca: number = 50): number {
+export function calculateCustoArrobaProduzida(
+  custoTotal: number,
+  pesoGanhoKg: number,
+  rendimentoCarcaca: number = 50
+): number {
   if (pesoGanhoKg <= 0) return 0;
-  
+
   // Exemplo: se rendimento = 50%, multiplicador = 0.5. Arroba padrão = 15kg carcaça.
   // 1 Arroba (15kg) / 0.5 = 30kg de peso vivo para gerar 1 Arroba.
-  const kgVivoPorArroba = 15 / (rendimentoCarcaca / 100); 
+  const kgVivoPorArroba = 15 / (rendimentoCarcaca / 100);
   const arrobasPuxadas = pesoGanhoKg / kgVivoPorArroba;
-  
+
   return Number((custoTotal / arrobasPuxadas).toFixed(2));
 }

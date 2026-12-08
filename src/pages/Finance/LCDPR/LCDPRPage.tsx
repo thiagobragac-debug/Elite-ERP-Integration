@@ -67,8 +67,7 @@ export const LCDPRPage: React.FC = () => {
   const [anoCalendario, setAnoCalendario] = useState(ANO_ATUAL);
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab =
-    (searchParams.get('tab') as 'lancamentos' | 'resumo' | 'terceiros' | 'gerar') ||
-    'lancamentos';
+    (searchParams.get('tab') as 'lancamentos' | 'resumo' | 'terceiros' | 'gerar') || 'lancamentos';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {

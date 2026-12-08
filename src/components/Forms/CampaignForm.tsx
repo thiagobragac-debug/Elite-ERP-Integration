@@ -99,7 +99,10 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const {

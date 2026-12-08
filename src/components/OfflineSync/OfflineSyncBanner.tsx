@@ -1,15 +1,15 @@
 /**
  * OfflineSyncBanner Component
- * 
+ *
  * Displays offline status banner with pending operations count.
- * 
+ *
  * **Validates: Requirement 9.3**
  * - THE PWA SHALL display a banner showing "Você está offline" with the number of pending operations
- * 
+ *
  * Usage:
  * ```tsx
  * import { OfflineSyncBanner } from './components/OfflineSync/OfflineSyncBanner';
- * 
+ *
  * function App() {
  *   return (
  *     <>
@@ -36,9 +36,7 @@ export const OfflineSyncBanner: React.FC = () => {
   return (
     <div
       className={`fixed top-0 left-0 right-0 z-50 px-4 py-3 text-sm ${
-        isOnline
-          ? 'bg-blue-500 text-white'
-          : 'bg-yellow-500 text-gray-900'
+        isOnline ? 'bg-blue-500 text-white' : 'bg-yellow-500 text-gray-900'
       } shadow-md`}
     >
       <div className="container mx-auto flex items-center justify-between">
@@ -50,7 +48,7 @@ export const OfflineSyncBanner: React.FC = () => {
               : `Você está offline. ${pendingCount} operação(ões) serão sincronizadas quando voltar online.`}
           </span>
         </div>
-        
+
         {isOnline && pendingCount > 0 && (
           <button
             onClick={() => syncQueue()}
@@ -67,15 +65,16 @@ export const OfflineSyncBanner: React.FC = () => {
 
 /**
  * OfflineSyncManager Component
- * 
+ *
  * Provides UI for managing queued offline operations.
  * Allows users to manually retry or discard individual operations.
- * 
+ *
  * **Validates: Requirement 9.5**
  * - WHEN the operations list is visible, THE PWA SHALL allow the user to manually retry or discard individual queued operations
  */
 export const OfflineSyncManager: React.FC = () => {
-  const { queuedOperations, retryOperation, discardOperation, clearQueue, isOnline } = useOfflineSync();
+  const { queuedOperations, retryOperation, discardOperation, clearQueue, isOnline } =
+    useOfflineSync();
 
   if (queuedOperations.length === 0) {
     return (
@@ -88,9 +87,7 @@ export const OfflineSyncManager: React.FC = () => {
   return (
     <div className="p-4">
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold">
-          Operações Pendentes ({queuedOperations.length})
-        </h3>
+        <h3 className="text-lg font-semibold">Operações Pendentes ({queuedOperations.length})</h3>
         <button
           onClick={() => {
             if (confirm(`Descartar todas as ${queuedOperations.length} operações pendentes?`)) {

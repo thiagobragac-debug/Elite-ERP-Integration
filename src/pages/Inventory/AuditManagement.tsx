@@ -303,7 +303,9 @@ export const AuditManagement: React.FC = () => {
 
   const handleSubmit = async (formData: any) => {
     if (!activeFarm) {
-      toast.error('Selecione uma fazenda para abrir o inventário (não é possível na Visão Global).');
+      toast.error(
+        'Selecione uma fazenda para abrir o inventário (não é possível na Visão Global).'
+      );
       return;
     }
     if (!formData.deposito_id || !String(formData.title || '').trim()) {

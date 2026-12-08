@@ -59,7 +59,9 @@ export const useUsageLog = () => {
     queryFn: async () => {
       let q = supabase
         .from('frota_apontamentos')
-        .select('*, maquinas:maquina_id(nome, tipo_medidor), pastos:pasto_id(nome), lotes:lote_id(nome)')
+        .select(
+          '*, maquinas:maquina_id(nome, tipo_medidor), pastos:pasto_id(nome), lotes:lote_id(nome)'
+        )
         .eq('tenant_id', activeTenantId)
         .order('data', { ascending: false })
         .order('created_at', { ascending: false })
@@ -98,15 +100,26 @@ export const useUsageLog = () => {
         .neq('status', 'inactive')
         .order('nome');
       m = applyFarmFilter(m);
-      let p = supabase.from('pastos').select('id, nome').eq('tenant_id', activeTenantId).is('deleted_at', null).order('nome');
+      let p = supabase
+        .from('pastos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .order('nome');
       p = applyFarmFilter(p);
-      let l = supabase.from('lotes').select('id, nome, status').eq('tenant_id', activeTenantId).order('nome');
+      let l = supabase
+        .from('lotes')
+        .select('id, nome, status')
+        .eq('tenant_id', activeTenantId)
+        .order('nome');
       l = applyFarmFilter(l);
       const [mr, pr, lr] = await Promise.all([m, p, l]);
       return {
         maquinas: mr.data || [],
         pastos: pr.data || [],
-        lotes: (lr.data || []).filter((x: any) => String(x.status || '').toUpperCase() !== 'ENCERRADO'),
+        lotes: (lr.data || []).filter(
+          (x: any) => String(x.status || '').toUpperCase() !== 'ENCERRADO'
+        ),
       };
     },
     enabled: habilitado,
@@ -129,7 +142,11 @@ export const useUsageLog = () => {
         observacao: d.observacao?.trim() || null,
       };
       const { error } = d.id
-        ? await supabase.from('frota_apontamentos').update(campos).eq('id', d.id).eq('tenant_id', activeTenantId)
+        ? await supabase
+            .from('frota_apontamentos')
+            .update(campos)
+            .eq('id', d.id)
+            .eq('tenant_id', activeTenantId)
         : await supabase.from('frota_apontamentos').insert([
             {
               ...campos,
@@ -148,12 +165,17 @@ export const useUsageLog = () => {
       invalidar();
       toast.success(d.id ? 'Apontamento atualizado.' : 'Uso da máquina apontado.');
     },
-    onError: (err: any) => toast.error(`Não foi possível salvar o apontamento: ${mensagemErro(err)}`),
+    onError: (err: any) =>
+      toast.error(`Não foi possível salvar o apontamento: ${mensagemErro(err)}`),
   });
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('frota_apontamentos').delete().eq('id', id).eq('tenant_id', activeTenantId);
+      const { error } = await supabase
+        .from('frota_apontamentos')
+        .delete()
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
       if (error) {
         throw error;
       }
@@ -162,7 +184,8 @@ export const useUsageLog = () => {
       invalidar();
       toast.success('Apontamento excluído.');
     },
-    onError: (err: any) => toast.error(`Não foi possível excluir o apontamento: ${mensagemErro(err)}`),
+    onError: (err: any) =>
+      toast.error(`Não foi possível excluir o apontamento: ${mensagemErro(err)}`),
   });
 
   return {

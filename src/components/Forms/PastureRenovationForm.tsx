@@ -148,7 +148,9 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
       .eq('usa_km', false)
       .neq('maquina_status', 'inactive');
     if (data) {
-      setMachines(data.map((m: any) => ({ id: m.maquina_id, nome: m.maquina_nome, custo_hora: m.custo_hora })));
+      setMachines(
+        data.map((m: any) => ({ id: m.maquina_id, nome: m.maquina_nome, custo_hora: m.custo_hora }))
+      );
     }
   };
 
@@ -648,7 +650,10 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
                     onChange={(e) => setEtapaData({ ...etapaData, custo_hora: e.target.value })}
                     disabled={!etapaData.maquina_id}
                   />
-                  <div className="tauze-field-hint" style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}>
+                  <div
+                    className="tauze-field-hint"
+                    style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}
+                  >
                     {etapaData.maquina_id
                       ? 'Vem do custo da máquina na Frota (12 meses); sem horas medidas, informe o valor.'
                       : ''}

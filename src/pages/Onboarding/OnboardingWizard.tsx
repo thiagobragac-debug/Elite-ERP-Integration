@@ -16,11 +16,11 @@ export const OnboardingWizard = () => {
   // Form State
   const [documento, setDocumento] = useState('');
   const [telefone, setTelefone] = useState('');
-  
+
   // Tenant State
   const [razaoSocial, setRazaoSocial] = useState('');
   const [nomeFantasia, setNomeFantasia] = useState('');
-  
+
   // Farm State
   const [farmName, setFarmName] = useState('');
   const [hectares, setHectares] = useState('');
@@ -58,7 +58,7 @@ export const OnboardingWizard = () => {
       toast.error('Digite um CPF ou CNPJ válido.');
       return;
     }
-    
+
     if (telefone.length < 10) {
       toast.error('Telefone inválido.');
       return;
@@ -79,7 +79,7 @@ export const OnboardingWizard = () => {
       toast.error('Nome da Fazenda é obrigatório.');
       return;
     }
-    
+
     setLoading(true);
     try {
       const { data, error } = await supabase.rpc('create_initial_tenant_and_farm', {
@@ -89,18 +89,17 @@ export const OnboardingWizard = () => {
         p_nome_fantasia: nomeFantasia || razaoSocial,
         p_telefone: telefone,
         p_farm_name: farmName,
-        p_tamanho_hectares: Number(hectares) || 0
+        p_tamanho_hectares: Number(hectares) || 0,
       });
 
       if (error) throw error;
-      
+
       toast.success('Conta configurada com sucesso!');
-      
+
       // Forçar refresh para atualizar contextos e redirecionar
       setTimeout(() => {
         window.location.href = '/dashboard';
       }, 1500);
-      
     } catch (err: any) {
       console.error(err);
       toast.error(err.message || 'Falha ao concluir configuração.');
@@ -193,49 +192,126 @@ export const OnboardingWizard = () => {
           color: #fff;
         }
       `}</style>
-      
+
       {/* Background Decorators */}
-      <div style={{ position: 'absolute', top: '-10%', left: '-10%', width: '40vw', height: '40vw', background: 'radial-gradient(circle, rgba(0,184,101,0.08) 0%, transparent 60%)', filter: 'blur(60px)', animation: 'float-a 8s ease-in-out infinite' }} />
-      <div style={{ position: 'absolute', bottom: '-20%', right: '-10%', width: '50vw', height: '50vw', background: 'radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 60%)', filter: 'blur(80px)', animation: 'float-b 10s ease-in-out infinite' }} />
+      <div
+        style={{
+          position: 'absolute',
+          top: '-10%',
+          left: '-10%',
+          width: '40vw',
+          height: '40vw',
+          background: 'radial-gradient(circle, rgba(0,184,101,0.08) 0%, transparent 60%)',
+          filter: 'blur(60px)',
+          animation: 'float-a 8s ease-in-out infinite',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          bottom: '-20%',
+          right: '-10%',
+          width: '50vw',
+          height: '50vw',
+          background: 'radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 60%)',
+          filter: 'blur(80px)',
+          animation: 'float-b 10s ease-in-out infinite',
+        }}
+      />
 
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        style={{ 
-          background: 'rgba(255,255,255,0.03)', 
-          padding: '48px', 
-          borderRadius: '24px', 
-          maxWidth: '520px', 
-          width: '100%', 
+        style={{
+          background: 'rgba(255,255,255,0.03)',
+          padding: '48px',
+          borderRadius: '24px',
+          maxWidth: '520px',
+          width: '100%',
           border: '1px solid rgba(255,255,255,0.08)',
           backdropFilter: 'blur(20px)',
           boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)',
           position: 'relative',
-          zIndex: 10
+          zIndex: 10,
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
-          <div style={{ width: '40px', height: '40px', background: 'linear-gradient(135deg, #00b865, #00d273)', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#000' }}>
+          <div
+            style={{
+              width: '40px',
+              height: '40px',
+              background: 'linear-gradient(135deg, #00b865, #00d273)',
+              borderRadius: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#000',
+            }}
+          >
             <Building2 size={22} strokeWidth={2.5} />
           </div>
-          <h1 style={{ fontSize: '28px', fontWeight: 900, color: '#fff', margin: 0, letterSpacing: '-0.02em' }}>Bem-vindo ao Tauze!</h1>
+          <h1
+            style={{
+              fontSize: '28px',
+              fontWeight: 900,
+              color: '#fff',
+              margin: 0,
+              letterSpacing: '-0.02em',
+            }}
+          >
+            Bem-vindo ao Tauze!
+          </h1>
         </div>
-        <p style={{ color: 'rgba(255,255,255,0.6)', marginBottom: '36px', fontSize: '15px', lineHeight: 1.5 }}>
-          Ficamos felizes em ter você aqui. Precisamos de alguns detalhes básicos para configurar a infraestrutura isolada e segura do seu ambiente.
+        <p
+          style={{
+            color: 'rgba(255,255,255,0.6)',
+            marginBottom: '36px',
+            fontSize: '15px',
+            lineHeight: 1.5,
+          }}
+        >
+          Ficamos felizes em ter você aqui. Precisamos de alguns detalhes básicos para configurar a
+          infraestrutura isolada e segura do seu ambiente.
         </p>
 
         {/* Stepper Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '40px', position: 'relative' }}>
-          <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: '2px', background: 'rgba(255,255,255,0.1)', zIndex: 0 }} />
-          {[1, 2, 3].map(i => (
-            <div key={i} style={{ 
-              width: '32px', height: '32px', borderRadius: '50%', 
-              background: step >= i ? '#00b865' : '#080d14', 
-              color: step >= i ? '#000' : 'rgba(255,255,255,0.4)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontWeight: 'bold', zIndex: 1, border: `2px solid ${step >= i ? '#00b865' : 'rgba(255,255,255,0.1)'}`,
-              transition: 'all 0.3s'
-            }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            marginBottom: '40px',
+            position: 'relative',
+          }}
+        >
+          <div
+            style={{
+              position: 'absolute',
+              top: '50%',
+              left: 0,
+              right: 0,
+              height: '2px',
+              background: 'rgba(255,255,255,0.1)',
+              zIndex: 0,
+            }}
+          />
+          {[1, 2, 3].map((i) => (
+            <div
+              key={i}
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '50%',
+                background: step >= i ? '#00b865' : '#080d14',
+                color: step >= i ? '#000' : 'rgba(255,255,255,0.4)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 'bold',
+                zIndex: 1,
+                border: `2px solid ${step >= i ? '#00b865' : 'rgba(255,255,255,0.1)'}`,
+                transition: 'all 0.3s',
+              }}
+            >
               {step > i ? <CheckCircle2 size={16} strokeWidth={3} /> : i}
             </div>
           ))}
@@ -244,13 +320,37 @@ export const OnboardingWizard = () => {
         {/* Form Sections */}
         <AnimatePresence mode="wait">
           {step === 1 && (
-            <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+            <motion.div
+              key="step1"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+            >
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', color: '#fff', fontSize: '14px', fontWeight: 600 }}>CPF ou CNPJ *</label>
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    color: '#fff',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                  }}
+                >
+                  CPF ou CNPJ *
+                </label>
                 <div style={{ position: 'relative' }}>
-                  <User size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)' }} />
-                  <input 
-                    type="text" 
+                  <User
+                    size={18}
+                    style={{
+                      position: 'absolute',
+                      left: '16px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'rgba(255,255,255,0.4)',
+                    }}
+                  />
+                  <input
+                    type="text"
                     value={documento}
                     onChange={(e) => setDocumento(formatCpfCnpj(e.target.value))}
                     onBlur={handleDocumentBlur}
@@ -260,9 +360,19 @@ export const OnboardingWizard = () => {
                 </div>
               </div>
               <div style={{ marginBottom: '32px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', color: '#fff', fontSize: '14px', fontWeight: 600 }}>Telefone *</label>
-                <input 
-                  type="text" 
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    color: '#fff',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Telefone *
+                </label>
+                <input
+                  type="text"
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value.replace(/\D/g, ''))}
                   placeholder="(00) 00000-0000"
@@ -276,15 +386,53 @@ export const OnboardingWizard = () => {
           )}
 
           {step === 2 && (
-            <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-              {fetchingCnpj && <p style={{ color: '#00b865', marginBottom: '16px', fontSize: '13px', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}><Loader2 className="animate-spin" size={14} /> Buscando dados na Receita...</p>}
-              
+            <motion.div
+              key="step2"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+            >
+              {fetchingCnpj && (
+                <p
+                  style={{
+                    color: '#00b865',
+                    marginBottom: '16px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                  }}
+                >
+                  <Loader2 className="animate-spin" size={14} /> Buscando dados na Receita...
+                </p>
+              )}
+
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', color: '#fff', fontSize: '14px', fontWeight: 600 }}>Razão Social / Nome Completo *</label>
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    color: '#fff',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Razão Social / Nome Completo *
+                </label>
                 <div style={{ position: 'relative' }}>
-                  <Building2 size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)' }} />
-                  <input 
-                    type="text" 
+                  <Building2
+                    size={18}
+                    style={{
+                      position: 'absolute',
+                      left: '16px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'rgba(255,255,255,0.4)',
+                    }}
+                  />
+                  <input
+                    type="text"
                     value={razaoSocial}
                     onChange={(e) => setRazaoSocial(e.target.value)}
                     placeholder="Nome da sua Empresa ou Pessoa"
@@ -293,9 +441,19 @@ export const OnboardingWizard = () => {
                 </div>
               </div>
               <div style={{ marginBottom: '32px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', color: '#fff', fontSize: '14px', fontWeight: 600 }}>Nome Fantasia</label>
-                <input 
-                  type="text" 
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    color: '#fff',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Nome Fantasia
+                </label>
+                <input
+                  type="text"
                   value={nomeFantasia}
                   onChange={(e) => setNomeFantasia(e.target.value)}
                   placeholder="Apelido da Empresa"
@@ -303,20 +461,48 @@ export const OnboardingWizard = () => {
                 />
               </div>
               <div style={{ display: 'flex', gap: '12px' }}>
-                <button onClick={() => setStep(1)} className="back-btn" style={{ flex: 1 }}>Voltar</button>
-                <button onClick={handleNextStep2} className="submit-btn" style={{ flex: 2 }}>Próximo Passo <ArrowRight size={18} /></button>
+                <button onClick={() => setStep(1)} className="back-btn" style={{ flex: 1 }}>
+                  Voltar
+                </button>
+                <button onClick={handleNextStep2} className="submit-btn" style={{ flex: 2 }}>
+                  Próximo Passo <ArrowRight size={18} />
+                </button>
               </div>
             </motion.div>
           )}
 
           {step === 3 && (
-            <motion.div key="step3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+            <motion.div
+              key="step3"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+            >
               <div style={{ marginBottom: '20px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', color: '#fff', fontSize: '14px', fontWeight: 600 }}>Nome da Primeira Fazenda *</label>
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    color: '#fff',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Nome da Primeira Fazenda *
+                </label>
                 <div style={{ position: 'relative' }}>
-                  <Map size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: 'rgba(255,255,255,0.4)' }} />
-                  <input 
-                    type="text" 
+                  <Map
+                    size={18}
+                    style={{
+                      position: 'absolute',
+                      left: '16px',
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      color: 'rgba(255,255,255,0.4)',
+                    }}
+                  />
+                  <input
+                    type="text"
                     value={farmName}
                     onChange={(e) => setFarmName(e.target.value)}
                     placeholder="Ex: Fazenda Boa Vista"
@@ -325,9 +511,19 @@ export const OnboardingWizard = () => {
                 </div>
               </div>
               <div style={{ marginBottom: '32px' }}>
-                <label style={{ display: 'block', marginBottom: '8px', color: '#fff', fontSize: '14px', fontWeight: 600 }}>Tamanho (Hectares)</label>
-                <input 
-                  type="number" 
+                <label
+                  style={{
+                    display: 'block',
+                    marginBottom: '8px',
+                    color: '#fff',
+                    fontSize: '14px',
+                    fontWeight: 600,
+                  }}
+                >
+                  Tamanho (Hectares)
+                </label>
+                <input
+                  type="number"
                   value={hectares}
                   onChange={(e) => setHectares(e.target.value)}
                   placeholder="Ex: 500"
@@ -335,8 +531,20 @@ export const OnboardingWizard = () => {
                 />
               </div>
               <div style={{ display: 'flex', gap: '12px' }}>
-                <button onClick={() => setStep(2)} disabled={loading} className="back-btn" style={{ flex: 1 }}>Voltar</button>
-                <button onClick={handleSubmit} disabled={loading} className="submit-btn" style={{ flex: 2 }}>
+                <button
+                  onClick={() => setStep(2)}
+                  disabled={loading}
+                  className="back-btn"
+                  style={{ flex: 1 }}
+                >
+                  Voltar
+                </button>
+                <button
+                  onClick={handleSubmit}
+                  disabled={loading}
+                  className="submit-btn"
+                  style={{ flex: 2 }}
+                >
                   {loading ? <Loader2 className="animate-spin" size={18} /> : 'Concluir Setup'}
                 </button>
               </div>

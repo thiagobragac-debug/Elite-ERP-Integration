@@ -124,11 +124,7 @@ export const UsersTab: React.FC<UsersTabProps> = ({
           )}
         />
       ) : (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="user-cards-grid"
-        >
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="user-cards-grid">
           {filteredUsers.length === 0 ? (
             <div
               className="user-card-premium"

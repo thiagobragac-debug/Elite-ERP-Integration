@@ -246,7 +246,10 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         throw error;
       }
       setLots(data || []);
-      cacheSet(`pesagem-lotes:${activeTenantId}:${isGlobalMode ? 'global' : activeFarm?.id}`, data || []);
+      cacheSet(
+        `pesagem-lotes:${activeTenantId}:${isGlobalMode ? 'global' : activeFarm?.id}`,
+        data || []
+      );
     } catch (err) {
       console.error('Error fetching lots for batch modal:', err);
       // Sem sinal: usa a última lista de lotes salva neste aparelho.
@@ -307,7 +310,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const animData = await fetchAllRows<any>((from, to) => {
         let q = supabase
           .from('animais')
-          .select('id, brinco, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id')
+          .select(
+            'id, brinco, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id'
+          )
           .eq('tenant_id', activeTenantId)
           // Animais excluídos (soft-delete) não aparecem na pesagem em massa.
           .is('deleted_at', null)
@@ -441,7 +446,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       if (seq === animalsSeqRef.current) {
         const usouCache = await carregarAnimaisDoCache(loteId, 'Sem conexão com o servidor');
         if (!usouCache) {
-          toast.error(`Não foi possível carregar os animais: ${err?.message || 'erro desconhecido'}`);
+          toast.error(
+            `Não foi possível carregar os animais: ${err?.message || 'erro desconhecido'}`
+          );
         }
       }
     } finally {
@@ -527,7 +534,9 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         .map((r, i) => (r.brinco.toLowerCase().includes(query) ? i : -1))
         .filter((i) => i >= 0);
       if (parciais.length > 1) {
-        toast.error(`⚠️ "${rfidSearch}" corresponde a ${parciais.length} animais. Digite o brinco completo.`);
+        toast.error(
+          `⚠️ "${rfidSearch}" corresponde a ${parciais.length} animais. Digite o brinco completo.`
+        );
         return;
       }
       foundIndex = parciais.length === 1 ? parciais[0] : -1;
@@ -692,9 +701,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const handleSaveClick = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const typedRows = rows.filter(
-      (r) => r.newWeight.trim() !== '' && parsePeso(r.newWeight) > 0
-    );
+    const typedRows = rows.filter((r) => r.newWeight.trim() !== '' && parsePeso(r.newWeight) > 0);
 
     // Data no futuro (o banco também recusa)
     const hoje = todayLocalISO();

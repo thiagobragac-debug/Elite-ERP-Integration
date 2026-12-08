@@ -837,7 +837,14 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         }
 
         // Destino em descanso que recebeu animais volta a "Em Pastejo".
-        if (targetIsResting && (await atualizarStatusPasto(activeTenantId as string, targetPastureId, PASTURE_STATUS.GRAZING))) {
+        if (
+          targetIsResting &&
+          (await atualizarStatusPasto(
+            activeTenantId as string,
+            targetPastureId,
+            PASTURE_STATUS.GRAZING
+          ))
+        ) {
           toast(`O pasto "${targetName}" passou para "Em Pastejo".`, { icon: '🌱' });
         }
 
@@ -909,7 +916,11 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       } else {
         const msg = (error as { message?: string })?.message;
         // Mostra o motivo do servidor (pasto em carência/reforma barrado pelo gatilho)
-        toast.error(msg ? `Erro ao salvar remanejamento: ${msg}` : 'Erro ao salvar remanejamento. Tente novamente.');
+        toast.error(
+          msg
+            ? `Erro ao salvar remanejamento: ${msg}`
+            : 'Erro ao salvar remanejamento. Tente novamente.'
+        );
       }
     } catch (err) {
       console.error(err);

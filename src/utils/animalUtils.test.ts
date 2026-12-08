@@ -13,7 +13,12 @@ import {
 
 describe('calculateAnimalCategory', () => {
   it('touro inteiro de reprodução acima de 24 meses não vira boi gordo, mesmo pesado', () => {
-    expect(calculateAnimalCategory('M', 700, 48, undefined, { castrado: false, finalidade: 'Reprodução' })).toBe('Touro');
+    expect(
+      calculateAnimalCategory('M', 700, 48, undefined, {
+        castrado: false,
+        finalidade: 'Reprodução',
+      })
+    ).toBe('Touro');
   });
 
   it('macho de corte acima do peso de abate é boi gordo; abaixo, boi magro', () => {
@@ -22,7 +27,9 @@ describe('calculateAnimalCategory', () => {
   });
 
   it('macho castrado de reprodução não é touro', () => {
-    expect(calculateAnimalCategory('M', 400, 48, undefined, { castrado: true, finalidade: 'Reprodução' })).toBe('Boi Magro');
+    expect(
+      calculateAnimalCategory('M', 400, 48, undefined, { castrado: true, finalidade: 'Reprodução' })
+    ).toBe('Boi Magro');
   });
 
   it('faixas de idade dos machos jovens', () => {
@@ -61,12 +68,24 @@ describe('categoriaDoAnimal', () => {
 describe('categoriaExibidaDaLinha', () => {
   it('usa peso e idade calculados pela view quando existem', () => {
     expect(
-      categoriaExibidaDaLinha({ sexo: 'M', computed_weight: 540, computed_age_months: 30, peso_atual: 100 })
+      categoriaExibidaDaLinha({
+        sexo: 'M',
+        computed_weight: 540,
+        computed_age_months: 30,
+        peso_atual: 100,
+      })
     ).toBe('Boi Gordo');
   });
 
   it('usa o cadastro como alternativa', () => {
-    expect(categoriaExibidaDaLinha({ sexo: 'F', peso_inicial: 150, data_nascimento: null, categoria: 'Bezerra' })).toBe('Bezerra');
+    expect(
+      categoriaExibidaDaLinha({
+        sexo: 'F',
+        peso_inicial: 150,
+        data_nascimento: null,
+        categoria: 'Bezerra',
+      })
+    ).toBe('Bezerra');
   });
 });
 
@@ -102,7 +121,12 @@ describe('baixa de animal e paginação', () => {
   });
 
   it('tipos de baixa mapeiam para os status do banco', () => {
-    expect(TIPOS_BAIXA.map((t) => t.status)).toEqual(['MORTO', 'DESCARTADO', 'ABATIDO', 'EXTRAVIADO']);
+    expect(TIPOS_BAIXA.map((t) => t.status)).toEqual([
+      'MORTO',
+      'DESCARTADO',
+      'ABATIDO',
+      'EXTRAVIADO',
+    ]);
   });
 
   it('total da paginação: exato em página incompleta, do handler em página cheia', () => {

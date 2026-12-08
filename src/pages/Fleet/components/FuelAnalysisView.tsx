@@ -64,7 +64,10 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
           <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
             {item.nome}
           </span>
-          <span className="sub-meta" style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}>
+          <span
+            className="sub-meta"
+            style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
+          >
             ID: {item.id?.slice(0, 8).toUpperCase() || 'N/A'}
           </span>
         </div>
@@ -83,7 +86,9 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
     {
       header: 'Custo Acumulado',
       accessor: (item: any) => (
-        <div style={{ display: 'flex', justifyContent: 'center', fontWeight: 600, color: '#059669' }}>
+        <div
+          style={{ display: 'flex', justifyContent: 'center', fontWeight: 600, color: '#059669' }}
+        >
           {item.custoTotal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
         </div>
       ),
@@ -93,16 +98,27 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
       header: 'Consumo Médio (L/h)',
       accessor: (item: any) => {
         const hasData = item.consumoReal > 0;
-        const diff = item.consumoEsperado > 0 ? ((item.consumoReal - item.consumoEsperado) / item.consumoEsperado) * 100 : 0;
+        const diff =
+          item.consumoEsperado > 0
+            ? ((item.consumoReal - item.consumoEsperado) / item.consumoEsperado) * 100
+            : 0;
         const isBad = diff > 10;
-        
+
         return (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <span style={{ fontWeight: 700, fontSize: '13px' }}>
               {hasData ? `${item.consumoReal.toFixed(2)} L/h` : 'N/A'}
             </span>
             {hasData && item.consumoEsperado > 0 && (
-              <span style={{ fontSize: '10px', color: isBad ? '#ef4444' : '#10b981', display: 'flex', alignItems: 'center', gap: '2px' }}>
+              <span
+                style={{
+                  fontSize: '10px',
+                  color: isBad ? '#ef4444' : '#10b981',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '2px',
+                }}
+              >
                 {isBad ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
                 {Math.abs(diff).toFixed(1)}% vs esperado
               </span>
@@ -117,17 +133,17 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
       accessor: (item: any) => {
         if (item.consumoEsperado === 0 || item.consumoReal === 0) {
           return (
-             <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <span className="status-pill pending">Sem base p/ cálculo</span>
-             </div>
-          )
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <span className="status-pill pending">Sem base p/ cálculo</span>
+            </div>
+          );
         }
         const diff = ((item.consumoReal - item.consumoEsperado) / item.consumoEsperado) * 100;
         const isEfficient = diff <= 10;
-        
+
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span 
+            <span
               className={`status-pill ${isEfficient ? 'active' : 'stopped'}`}
               title={`Consumo esperado: ${item.consumoEsperado} L/h | Real: ${item.consumoReal.toFixed(2)} L/h`}
             >
@@ -137,7 +153,7 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
         );
       },
       align: 'center' as const,
-    }
+    },
   ];
 
   return (

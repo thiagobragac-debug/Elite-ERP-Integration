@@ -407,7 +407,9 @@ export const ProtocolManagement: React.FC<{
       queryClient.invalidateQueries({ queryKey: ['report'] });
       const n = (r?.eventos_cancelados ?? 0) + (r?.manejos_cancelados ?? 0);
       toast.success(
-        n > 0 ? `Protocolo cancelado. ${n} item(ns) da agenda também foram cancelados.` : 'Protocolo cancelado.'
+        n > 0
+          ? `Protocolo cancelado. ${n} item(ns) da agenda também foram cancelados.`
+          : 'Protocolo cancelado.'
       );
     },
     onError: (err: any) => toast.error(`Erro: ${err.message}`),

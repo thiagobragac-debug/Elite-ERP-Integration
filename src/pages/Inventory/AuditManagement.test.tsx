@@ -77,9 +77,9 @@ describe('AuditManagement', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <ConfirmProvider>
-        <MemoryRouter>
-          <AuditManagement />
-        </MemoryRouter>
+          <MemoryRouter>
+            <AuditManagement />
+          </MemoryRouter>
         </ConfirmProvider>
       </QueryClientProvider>
     );

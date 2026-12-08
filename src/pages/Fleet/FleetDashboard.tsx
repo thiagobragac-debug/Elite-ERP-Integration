@@ -106,14 +106,16 @@ export const FleetDashboard: React.FC = () => {
         applyFarmFilter(
           supabase
             .from('abastecimentos')
-            .select('*, maquinas(nome)').eq('tenant_id', activeTenantId)
+            .select('*, maquinas(nome)')
+            .eq('tenant_id', activeTenantId)
             .order('data', { ascending: false })
             .limit(5)
         ),
         applyFarmFilter(
           supabase
             .from('manutencao_frota')
-            .select('*, maquinas(nome)').eq('tenant_id', activeTenantId)
+            .select('*, maquinas(nome)')
+            .eq('tenant_id', activeTenantId)
             .order('data_inicio', { ascending: false })
             .limit(5)
         ),
@@ -207,7 +209,9 @@ export const FleetDashboard: React.FC = () => {
         return { ...m, rev, parada, alerta: parada || rev.progresso >= 90 };
       })
       .filter((m: any) => m.alerta)
-      .sort((a: any, b: any) => Number(b.parada) - Number(a.parada) || b.rev.progresso - a.rev.progresso)
+      .sort(
+        (a: any, b: any) => Number(b.parada) - Number(a.parada) || b.rev.progresso - a.rev.progresso
+      )
       .slice(0, 4);
   }, [dashboardData]);
 
@@ -346,7 +350,8 @@ export const FleetDashboard: React.FC = () => {
         color: '#10b981',
         progress: mtbf > 0 ? Math.min(100, (mtbf / 1000) * 100) : 0,
         trend: mtbf > 0 ? 'up' : 'none',
-        change: mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva em máquina de horímetro',
+        change:
+          mtbf > 0 ? 'Horas trabalhadas por corretiva' : 'Sem corretiva em máquina de horímetro',
         periodLabel: 'Intervalo entre falhas',
         sparkline: buildSparkline(maintenance, 'data_inicio', 'custo'),
         isEmpty: mtbf === 0,
@@ -527,7 +532,10 @@ export const FleetDashboard: React.FC = () => {
                   >
                     <span style={{ minWidth: 0 }}>
                       <strong>{p.maquina_nome}</strong> · {p.descricao}
-                      <span style={{ color: 'hsl(var(--text-muted))' }}> — {descreveProxima(p)}</span>
+                      <span style={{ color: 'hsl(var(--text-muted))' }}>
+                        {' '}
+                        — {descreveProxima(p)}
+                      </span>
                     </span>
                     <span
                       style={{

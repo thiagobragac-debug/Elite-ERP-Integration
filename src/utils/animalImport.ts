@@ -241,7 +241,23 @@ export function modeloCsv(): string {
       '2850,00',
       'Exemplo: apague estas linhas',
     ],
-    ['1002', '982000123456789', 'F', 'Nelore', '02/08/2023', '385', '10/11/2026', '', '', '', '', '', '', '', ''],
+    [
+      '1002',
+      '982000123456789',
+      'F',
+      'Nelore',
+      '02/08/2023',
+      '385',
+      '10/11/2026',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+    ],
   ]);
 }
 
@@ -519,9 +535,7 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
       }
       const repetidas = linhasPorBrinco.get(brinco) ?? [];
       if (repetidas.length > 1) {
-        erros.push(
-          `Brinco repetido na planilha (linhas ${repetidas.join(', ')}).`
-        );
+        erros.push(`Brinco repetido na planilha (linhas ${repetidas.join(', ')}).`);
       }
     }
 
@@ -578,7 +592,9 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
 
     const rfid = normalizarRfid(celula(cels, 'brinco_eletronico'));
     if (rfid && rfid.length !== RFID_DIGITOS) {
-      erros.push(`Brinco eletrônico (RFID) deve ter ${RFID_DIGITOS} dígitos (veio com ${rfid.length}).`);
+      erros.push(
+        `Brinco eletrônico (RFID) deve ter ${RFID_DIGITOS} dígitos (veio com ${rfid.length}).`
+      );
     } else if (rfid) {
       const iguais = (linhasPorRfid.get(rfid) ?? []).filter((l) => l !== linha);
       if (iguais.length > 0) {

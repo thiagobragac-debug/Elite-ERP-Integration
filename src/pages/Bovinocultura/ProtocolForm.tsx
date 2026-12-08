@@ -1143,13 +1143,26 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                               }}
                             >
                               {buscandoAnimais && filteredAnimais.length === 0 && (
-                                <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', padding: '8px' }}>
+                                <div
+                                  style={{
+                                    fontSize: '12px',
+                                    color: 'hsl(var(--text-muted))',
+                                    padding: '8px',
+                                  }}
+                                >
                                   Buscando...
                                 </div>
                               )}
                               {!buscandoAnimais && filteredAnimais.length === 0 && (
-                                <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', padding: '8px' }}>
-                                  Nenhuma fêmea ativa disponível{termoBusca ? ' para essa busca' : ''}.
+                                <div
+                                  style={{
+                                    fontSize: '12px',
+                                    color: 'hsl(var(--text-muted))',
+                                    padding: '8px',
+                                  }}
+                                >
+                                  Nenhuma fêmea ativa disponível
+                                  {termoBusca ? ' para essa busca' : ''}.
                                 </div>
                               )}
                               {filteredAnimais.slice(0, 50).map((a) => {

@@ -167,7 +167,12 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
 
   // Gerar (ou atualizar) a conta a pagar de uma OS já lançada.
   const payableMutation = useMutation({
-    mutationFn: async (data: { id: string; fornecedorId: string; vencimento: string; metodo: string }) => {
+    mutationFn: async (data: {
+      id: string;
+      fornecedorId: string;
+      vencimento: string;
+      metodo: string;
+    }) => {
       const { error } = await supabase.rpc('gerar_conta_pagar_manutencao', {
         p_id: data.id,
         p_tenant_id: activeTenantId,

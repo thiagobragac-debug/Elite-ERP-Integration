@@ -249,7 +249,8 @@ export const BovinoculturaSettingsTab: React.FC<{
                 display: 'block',
               }}
             >
-              Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa aceita: 40 a 65%)
+              Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa
+              aceita: 40 a 65%)
             </span>
           </div>
         </div>
@@ -483,7 +484,9 @@ export const BovinoculturaSettingsTab: React.FC<{
                 max={12}
                 className="tauze-input"
                 value={formData.mesSecaInicio}
-                onChange={(e) => setFormData({ ...formData, mesSecaInicio: Number(e.target.value) })}
+                onChange={(e) =>
+                  setFormData({ ...formData, mesSecaInicio: Number(e.target.value) })
+                }
               />
             </div>
             <div className="tauze-input-group">
@@ -542,8 +545,8 @@ export const BovinoculturaSettingsTab: React.FC<{
             }}
           >
             Nos meses de seca, a lotação dos pastos, o selo de pressão e os alertas usam a
-            capacidade das águas multiplicada por este percentual. Padrão: abril a setembro, 60%.
-            Se a seca atravessar o ano (ex.: novembro a fevereiro), informe início 11 e fim 2.
+            capacidade das águas multiplicada por este percentual. Padrão: abril a setembro, 60%. Se
+            a seca atravessar o ano (ex.: novembro a fevereiro), informe início 11 e fim 2.
           </span>
         </div>
       </div>

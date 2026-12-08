@@ -14,7 +14,8 @@ const CATEGORIAS = ['A', 'B', 'C', 'D', 'E', 'AB', 'AC', 'AD', 'AE'];
 
 /** Cadastro de tratoristas e motoristas, com categoria e validade da CNH. */
 export const Operators: React.FC = () => {
-  const { operadores, loading, saveOperator, isSaving, toggleOperator, deleteOperator } = useOperators();
+  const { operadores, loading, saveOperator, isSaving, toggleOperator, deleteOperator } =
+    useOperators();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   const podeEscrever = can('frota', 'write');
@@ -53,8 +54,18 @@ export const Operators: React.FC = () => {
 
   return (
     <div className="operators">
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-        <div style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '12px',
+          marginBottom: '16px',
+        }}
+      >
+        <div
+          style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}
+        >
           Tratoristas e motoristas, com categoria e validade da CNH.
           {(vencidas > 0 || aVencer > 0) && (
             <strong style={{ color: vencidas > 0 ? '#dc2626' : '#b45309', marginLeft: '6px' }}>
@@ -66,7 +77,12 @@ export const Operators: React.FC = () => {
         </div>
         <div className="tauze-search-wrapper" style={{ minWidth: '200px' }}>
           <Search size={18} className="s-icon" />
-          <input className="tauze-search-input" placeholder="Buscar operador..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input
+            className="tauze-search-input"
+            placeholder="Buscar operador..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
         </div>
         {podeEscrever && (
           <button type="button" className="primary-btn" onClick={() => abrir(null)}>
@@ -92,7 +108,14 @@ export const Operators: React.FC = () => {
           {
             header: 'Operador',
             accessor: (o: Operador) => (
-              <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', opacity: o.ativo ? 1 : 0.55 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  textAlign: 'left',
+                  opacity: o.ativo ? 1 : 0.55,
+                }}
+              >
                 <span style={{ fontWeight: 800 }}>{o.nome}</span>
                 <span className="sub-meta" style={{ fontSize: '11px' }}>
                   {o.telefone || 'Sem telefone'}
@@ -117,7 +140,17 @@ export const Operators: React.FC = () => {
             accessor: (o: Operador) => {
               const s = SITUACAO_CNH[o.situacao_cnh];
               return (
-                <span style={{ fontSize: '11px', fontWeight: 700, color: s.cor, background: s.fundo, padding: '4px 10px', borderRadius: '20px', whiteSpace: 'nowrap' }}>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    color: s.cor,
+                    background: s.fundo,
+                    padding: '4px 10px',
+                    borderRadius: '20px',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
                   {s.rotulo}
                 </span>
               );
@@ -133,7 +166,11 @@ export const Operators: React.FC = () => {
               </button>
             )}
             {podeEscrever && (
-              <button className="action-dot" title={o.ativo ? 'Inativar' : 'Reativar'} onClick={() => toggleOperator({ id: o.id, ativo: !o.ativo })}>
+              <button
+                className="action-dot"
+                title={o.ativo ? 'Inativar' : 'Reativar'}
+                onClick={() => toggleOperator({ id: o.id, ativo: !o.ativo })}
+              >
                 {o.ativo ? <Pause size={18} /> : <Play size={18} />}
               </button>
             )}
@@ -211,27 +248,50 @@ const OperatorForm: React.FC<{
         <div className="tauze-input-grid grid-col-2">
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Nome</label>
-            <input className="tauze-input" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome completo" />
+            <input
+              className="tauze-input"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              placeholder="Nome completo"
+            />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Categoria da CNH</label>
             <SearchableSelect
               value={categoria}
               onChange={(v: any) => setCategoria(v)}
-              options={[{ value: '', label: 'Sem CNH' }, ...CATEGORIAS.map((c) => ({ value: c, label: c }))]}
+              options={[
+                { value: '', label: 'Sem CNH' },
+                ...CATEGORIAS.map((c) => ({ value: c, label: c })),
+              ]}
             />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Validade da CNH</label>
-            <input className="tauze-input" type="date" value={validade} onChange={(e) => setValidade(e.target.value)} />
+            <input
+              className="tauze-input"
+              type="date"
+              value={validade}
+              onChange={(e) => setValidade(e.target.value)}
+            />
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Telefone</label>
-            <input className="tauze-input" value={telefone} onChange={(e) => setTelefone(e.target.value)} placeholder="(00) 00000-0000" />
+            <input
+              className="tauze-input"
+              value={telefone}
+              onChange={(e) => setTelefone(e.target.value)}
+              placeholder="(00) 00000-0000"
+            />
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Observações</label>
-            <textarea className="tauze-input tauze-textarea" rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+            <textarea
+              className="tauze-input tauze-textarea"
+              rows={2}
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+            />
           </div>
         </div>
       </section>

@@ -80,13 +80,11 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
       if (params.instrument === 'put') {
         // Opção de Venda: Só ganha se o preço cair abaixo do Strike (Target)
         if (simulatedPriceBase < params.targetPrice) {
-          financialGainBRL =
-            (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
+          financialGainBRL = (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
         }
       } else if (params.instrument === 'future' || params.instrument === 'ndf') {
         // Mercado Futuro/Termo: Compensa exatamente a diferença (ganha na queda, perde na alta do físico)
-        financialGainBRL =
-          (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
+        financialGainBRL = (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
       }
 
       // 3. RESULTADO LÍQUIDO FINAL (Hedge Accounting)
@@ -132,7 +130,9 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
 
   // Mercado: boi e milho têm cotação CEPEA no banco; ao escolher o ativo, o preço base vem dela
   // (em reais) e continua editável. Soja e dólar não têm cotação gravada: ficam manuais.
-  const [cotacao, setCotacao] = useState<{ valor: number; data: string; indicador: string } | null>(null);
+  const [cotacao, setCotacao] = useState<{ valor: number; data: string; indicador: string } | null>(
+    null
+  );
   useEffect(() => {
     const indicador =
       params.asset === 'boi' ? 'boi_gordo_cepea' : params.asset === 'milho' ? 'milho_cepea' : null;
@@ -156,7 +156,12 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
         setCotacao({ valor, data: String(data.date), indicador });
         setParams((p) =>
           p.asset === params.asset
-            ? { ...p, currency: 'BRL', currentPrice: valor, targetPrice: Math.round(valor * 1.05 * 100) / 100 }
+            ? {
+                ...p,
+                currency: 'BRL',
+                currentPrice: valor,
+                targetPrice: Math.round(valor * 1.05 * 100) / 100,
+              }
             : p
         );
       });
@@ -240,8 +245,9 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
               />
               {cotacao ? (
                 <small style={{ color: 'hsl(var(--text-muted))', fontSize: '10px' }}>
-                  CEPEA de {formatDateBR(cotacao.data)}: R$ {cotacao.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}{' '}
-                  (preço base preenchido; edite se quiser)
+                  CEPEA de {formatDateBR(cotacao.data)}: R${' '}
+                  {cotacao.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (preço base
+                  preenchido; edite se quiser)
                 </small>
               ) : (
                 <small style={{ color: 'hsl(var(--text-muted))', fontSize: '10px' }}>
@@ -363,7 +369,15 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
               />
             </div>
             <div className="tauze-input-field">
-              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700 }}>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '11px',
+                  fontWeight: 700,
+                }}
+              >
                 <DollarSign size={12} color="hsl(var(--text-muted))" /> Moeda da cotação
               </label>
               <SearchableSelect
@@ -377,7 +391,15 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
             </div>
             {params.currency === 'USD' && (
               <div className="tauze-input-field">
-                <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700 }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    fontSize: '11px',
+                    fontWeight: 700,
+                  }}
+                >
                   <DollarSign size={12} color="hsl(var(--text-muted))" /> Câmbio (R$ por US$)
                 </label>
                 <input

@@ -299,7 +299,9 @@ export const QuotationMap: React.FC = () => {
         .from('mapas_cotacao')
         .insert([{ ...payload, ...insertPayload, solicitacao_id: solicitacaoId }]);
       if (error && (error.code === 'PGRST204' || /solicitacao_id/.test(error.message))) {
-        ({ error } = await supabase.from('mapas_cotacao').insert([{ ...payload, ...insertPayload }]));
+        ({ error } = await supabase
+          .from('mapas_cotacao')
+          .insert([{ ...payload, ...insertPayload }]));
       } else if (!error && solicitacaoId) {
         await supabase
           .from('solicitacoes_compra')
@@ -357,7 +359,9 @@ export const QuotationMap: React.FC = () => {
   const handleDelete = async (id: string) => {
     const alvo = quotations.find((q: any) => q.id === id);
     if (alvo?.pedido) {
-      toast.error(`Este mapa gerou o pedido #${alvo.pedido.numero}. Exclua ou cancele o pedido primeiro.`);
+      toast.error(
+        `Este mapa gerou o pedido #${alvo.pedido.numero}. Exclua ou cancele o pedido primeiro.`
+      );
       return;
     }
     const isConfirmed = await confirm({
@@ -535,12 +539,15 @@ export const QuotationMap: React.FC = () => {
     {
       header: 'Propostas',
       accessor: (item: any) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+        <div
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+        >
           <span
             className="status-pill info"
             style={{ fontSize: '10px', padding: '2px 8px', fontWeight: 800 }}
           >
-            {item.resumo.propostas.length} {item.resumo.propostas.length === 1 ? 'proposta' : 'propostas'}
+            {item.resumo.propostas.length}{' '}
+            {item.resumo.propostas.length === 1 ? 'proposta' : 'propostas'}
           </span>
         </div>
       ),
@@ -566,7 +573,12 @@ export const QuotationMap: React.FC = () => {
             </span>
             <span
               className="sub-meta"
-              style={{ color: '#94a3b8', fontSize: '9px', fontWeight: 700, textTransform: 'uppercase' }}
+              style={{
+                color: '#94a3b8',
+                fontSize: '9px',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+              }}
             >
               Prazo: {vencedor.prazo} {vencedor.prazo === 1 ? 'dia' : 'dias'}
             </span>
@@ -589,7 +601,9 @@ export const QuotationMap: React.FC = () => {
           );
         }
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+          <div
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
+          >
             <span
               className="status-pill active"
               style={{

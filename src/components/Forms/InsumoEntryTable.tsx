@@ -226,7 +226,11 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
             if (status === 'unmatched' && candidatos.length === 1) {
               status = 'weak';
             }
-            const escolhido = melhor ? melhor.product : candidatos.length === 1 ? candidatos[0] : null;
+            const escolhido = melhor
+              ? melhor.product
+              : candidatos.length === 1
+                ? candidatos[0]
+                : null;
             if (escolhido && status !== 'unmatched') {
               const interno = candidatos.find((c) => c.id === escolhido.id) || candidatos[0];
               updatedItems[itemIndex] = {

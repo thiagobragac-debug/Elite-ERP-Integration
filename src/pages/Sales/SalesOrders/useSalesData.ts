@@ -125,7 +125,10 @@ export function useSalesData({ activeTab, searchTerm, filterValues }: UseSalesDa
           ? supabase.from('parceiros').select('id, nome').in('id', clienteIds)
           : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
         produtoIds.length > 0
-          ? supabase.from('produtos').select('id, nome').in('id', produtoIds as string[])
+          ? supabase
+              .from('produtos')
+              .select('id, nome')
+              .in('id', produtoIds as string[])
           : Promise.resolve({ data: [] as { id: string; nome: string }[] }),
         supabase
           .from('pedidos_venda_itens')

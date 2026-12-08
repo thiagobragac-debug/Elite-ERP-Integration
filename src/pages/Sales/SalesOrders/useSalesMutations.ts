@@ -59,16 +59,16 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
 
       // Número: vazio = o servidor gera o próximo (PV-0001...) de forma atômica. Na edição,
       // vazio mantém o número atual; número digitado não pode repetir na empresa.
-      let numero = (data.orderNumber || "").trim();
+      let numero = (data.orderNumber || '').trim();
       if (selectedOrder) {
         if (!numero) {
-          numero = selectedOrder.numero_pedido || "";
+          numero = selectedOrder.numero_pedido || '';
         }
         const { data: repetidos } = await supabase
-          .from("pedidos_venda")
-          .select("id")
-          .eq("tenant_id", activeTenantId)
-          .eq("numero_pedido", numero);
+          .from('pedidos_venda')
+          .select('id')
+          .eq('tenant_id', activeTenantId)
+          .eq('numero_pedido', numero);
         if ((repetidos || []).some((r) => r.id !== selectedOrder.id)) {
           throw new Error(`Já existe um pedido com o número ${numero}.`);
         }
@@ -106,11 +106,11 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
           total: Math.round(totalDoItem(i) * 100) / 100,
         }));
 
-      const itensRpc = linhas("00000000-0000-0000-0000-000000000000").map(
+      const itensRpc = linhas('00000000-0000-0000-0000-000000000000').map(
         ({ tenant_id: _t, pedido_id: _p, ...resto }) => resto
       );
       if (selectedOrder) {
-        const { error } = await supabase.rpc("atualizar_pedido_venda", {
+        const { error } = await supabase.rpc('atualizar_pedido_venda', {
           p_id: selectedOrder.id,
           p_pedido: { ...payload, tenant_id: activeTenantId },
           p_itens: itensRpc,
@@ -118,7 +118,7 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
         if (error) throw error;
       } else {
         // Cabeçalho + itens numa transação só; o servidor confere número e limite de crédito.
-        const { error } = await supabase.rpc("criar_pedido_venda", {
+        const { error } = await supabase.rpc('criar_pedido_venda', {
           p_pedido: { ...payload, ...insertPayload },
           p_itens: itensRpc,
         });
@@ -132,7 +132,9 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
     },
     onError: (err: Error) => {
       console.error('[useSalesMutations] Erro ao salvar pedido:', err);
-      toast.error(`❌ Erro ao salvar pedido de venda: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`);
+      toast.error(
+        `❌ Erro ao salvar pedido de venda: ${err.message ? traduzErroVendas(err) : 'Erro desconhecido'}`
+      );
     },
   });
 

@@ -972,11 +972,12 @@ export function useUserManagementState() {
                 {p === 'all' ? 'Total' : p.replace('_', ' ')}
               </span>
             ))}
-          {!perfilTemAcessoTotal(item.permissoes) && modulosDoPerfil(item.permissoes).length > 3 && (
-            <span className="text-[10px] font-bold text-slate-400">
-              +{modulosDoPerfil(item.permissoes).length - 3}
-            </span>
-          )}
+          {!perfilTemAcessoTotal(item.permissoes) &&
+            modulosDoPerfil(item.permissoes).length > 3 && (
+              <span className="text-[10px] font-bold text-slate-400">
+                +{modulosDoPerfil(item.permissoes).length - 3}
+              </span>
+            )}
         </div>
       ),
     },

@@ -11,7 +11,14 @@ import { getTodayStr } from '../../utils/date';
  * será pago. O valor vem do próprio documento e é conferido pelo servidor.
  */
 
-export const FORMAS_PAGAMENTO = ['Boleto', 'PIX', 'Transferência', 'Cartão', 'Dinheiro', 'Faturado'];
+export const FORMAS_PAGAMENTO = [
+  'Boleto',
+  'PIX',
+  'Transferência',
+  'Cartão',
+  'Dinheiro',
+  'Faturado',
+];
 
 export interface DadosContaPagar {
   fornecedorId: string;
@@ -34,7 +41,10 @@ export const contaPagarInicial = (fornecedorId?: string | null): DadosContaPagar
 });
 
 /** Mensagem do que falta, ou null se está completo. */
-export function faltaNaContaPagar(d: DadosContaPagar, rotuloFornecedor = 'o fornecedor'): string | null {
+export function faltaNaContaPagar(
+  d: DadosContaPagar,
+  rotuloFornecedor = 'o fornecedor'
+): string | null {
   if (!d.fornecedorId) {
     return `Informe ${rotuloFornecedor} da conta a pagar.`;
   }
@@ -147,7 +157,9 @@ export const ResumoTitulo: React.FC<{
     return null;
   }
   const pago = String(titulo.status || '').toUpperCase() === 'PAGO';
-  const [a, m, d] = String(titulo.data_vencimento || '').slice(0, 10).split('-');
+  const [a, m, d] = String(titulo.data_vencimento || '')
+    .slice(0, 10)
+    .split('-');
   return (
     <span
       style={{

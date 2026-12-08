@@ -95,9 +95,19 @@ type Etapa = 0 | 1 | 2;
 // ─── Etapas ──────────────────────────────────────────────────────────────────
 
 const ETAPAS = [
-  { id: 0, icon: Tag,        nome: '1. Dados do Trato',       descricao: 'Data, dieta e depósito de origem' },
-  { id: 1, icon: Layers,     nome: '2. Distribuição por Lote', descricao: 'Quantidade consumida por lote/curral' },
-  { id: 2, icon: CheckCircle2, nome: '3. Revisão & Confirmação', descricao: 'Resumo de estoque e custo antes de confirmar' },
+  { id: 0, icon: Tag, nome: '1. Dados do Trato', descricao: 'Data, dieta e depósito de origem' },
+  {
+    id: 1,
+    icon: Layers,
+    nome: '2. Distribuição por Lote',
+    descricao: 'Quantidade consumida por lote/curral',
+  },
+  {
+    id: 2,
+    icon: CheckCircle2,
+    nome: '3. Revisão & Confirmação',
+    descricao: 'Resumo de estoque e custo antes de confirmar',
+  },
 ];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -120,7 +130,8 @@ function calcSugerido(lote: LoteData, dieta: Dieta | null): number | null {
   // O que se fornece no cocho é matéria natural: MS ÷ teor de MS da dieta.
   const pesoMedio = lote.peso_medio || 0;
   const msKg = (dieta.consumo_esperado / 100) * pesoMedio * lote.num_animais;
-  const msFrac = Number((dieta as any).percentual_ms) > 0 ? Number((dieta as any).percentual_ms) / 100 : 1;
+  const msFrac =
+    Number((dieta as any).percentual_ms) > 0 ? Number((dieta as any).percentual_ms) / 100 : 1;
   return msKg / msFrac;
 }
 
@@ -156,8 +167,14 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const submittingRef = useRef(false);
 
   // ─── Derived ───────────────────────────────────────────────────────────────
-  const selectedDieta = useMemo(() => dietas.find(d => String(d.id) === String(dietaId)) || null, [dietas, dietaId]);
-  const selectedDeposito = useMemo(() => depositos.find(d => String(d.id) === String(depositoId)) || null, [depositos, depositoId]);
+  const selectedDieta = useMemo(
+    () => dietas.find((d) => String(d.id) === String(dietaId)) || null,
+    [dietas, dietaId]
+  );
+  const selectedDeposito = useMemo(
+    () => depositos.find((d) => String(d.id) === String(depositoId)) || null,
+    [depositos, depositoId]
+  );
 
   // ─── Reset on open ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -174,7 +191,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     setDataTrato(hojeLocal());
     // eslint-disable-next-line react-hooks/immutability -- fetchData é declarada mais abaixo; só é chamada após a montagem
     fetchData();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   // ─── Saldo real por depósito (só ao chegar na revisão) ─────────────────────
@@ -184,11 +201,19 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   // para kg; se a RPC ainda não existir no banco, cai no total (marcado aprox.).
   useEffect(() => {
     if (!isOpen || etapa !== 2 || !selectedDieta || !depositoId) return;
-    const produtoIds = Array.from(new Set(
-      (selectedDieta.ingredientes || []).map((c: any) => c?.produto_id).filter(Boolean).map(String)
-    ));
+    const produtoIds = Array.from(
+      new Set(
+        (selectedDieta.ingredientes || [])
+          .map((c: any) => c?.produto_id)
+          .filter(Boolean)
+          .map(String)
+      )
+    );
     // eslint-disable-next-line react-hooks/set-state-in-effect -- limpa saldos quando a dieta não tem insumos
-    if (produtoIds.length === 0) { setSaldos({}); return; }
+    if (produtoIds.length === 0) {
+      setSaldos({});
+      return;
+    }
 
     let cancelled = false;
     (async () => {
@@ -209,7 +234,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           };
         });
       } else {
-        produtos.forEach(p => {
+        produtos.forEach((p) => {
           if (!produtoIds.includes(String(p.id))) return;
           const f = fatorKg(p.unidade_medida);
           next[String(p.id)] = {
@@ -222,20 +247,24 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       setSaldos(next);
       setLoadingSaldos(false);
     })();
-    return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, etapa, dietaId, depositoId]);
 
   // ─── Re-calculate suggestions when diet changes ────────────────────────────
   useEffect(() => {
     if (items.length === 0) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- recalcula sugestões quando a dieta muda
-    setItems(prev => prev.map(item => {
-      const lote = lotes.find(l => String(l.id) === String(item.lote_id));
-      const sugerido = lote ? calcSugerido(lote, selectedDieta) : null;
-      return { ...item, sugerido_kg: sugerido };
-    }));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    setItems((prev) =>
+      prev.map((item) => {
+        const lote = lotes.find((l) => String(l.id) === String(item.lote_id));
+        const sugerido = lote ? calcSugerido(lote, selectedDieta) : null;
+        return { ...item, sugerido_kg: sugerido };
+      })
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dietaId, selectedDieta]);
 
   // ─── Fetch all reference data ──────────────────────────────────────────────
@@ -244,29 +273,51 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     try {
       const [lotesRes, animaisRes, dietasRes, depRes, prodRes] = await Promise.all([
         applyFarmFilter(
-          supabase.from('lotes').select('id, nome, capacidade').eq('tenant_id', activeTenantId).eq('status', 'ATIVO')
+          supabase
+            .from('lotes')
+            .select('id, nome, capacidade')
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'ATIVO')
         ),
         // O PostgREST corta em 1000 linhas: com rebanho maior, lotes grandes apareciam
         // com menos animais (e o trato dividia o custo por um número errado).
         fetchAllRows<any>((a, b) =>
-          (applyFarmFilter(
-            supabase
-              .from('animais')
-              .select('id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual')
-              .eq('tenant_id', activeTenantId)
-              .ilike('status', 'ativo')
-              .is('deleted_at', null)
-              .order('id', { ascending: true }) as any
-          ) as any).range(a, b)
+          (
+            applyFarmFilter(
+              supabase
+                .from('animais')
+                .select('id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual')
+                .eq('tenant_id', activeTenantId)
+                .ilike('status', 'ativo')
+                .is('deleted_at', null)
+                .order('id', { ascending: true }) as any
+            ) as any
+          ).range(a, b)
         ).then((data) => ({ data, error: null })),
         applyFarmFilter(
-          supabase.from('dietas').select('id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante').eq('tenant_id', activeTenantId).eq('status', 'active').is('deleted_at', null)
+          supabase
+            .from('dietas')
+            .select(
+              'id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante'
+            )
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'active')
+            .is('deleted_at', null)
         ),
         applyFarmFilter(
-          supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId).eq('status', 'ativo').is('deleted_at', null)
+          supabase
+            .from('depositos')
+            .select('id, nome')
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'ativo')
+            .is('deleted_at', null)
         ),
         applyFarmFilter(
-          supabase.from('produtos').select('id, nome, estoque_atual, unidade, unidade_medida').eq('tenant_id', activeTenantId).is('deleted_at', null)
+          supabase
+            .from('produtos')
+            .select('id, nome, estoque_atual, unidade, unidade_medida')
+            .eq('tenant_id', activeTenantId)
+            .is('deleted_at', null)
         ),
       ]);
 
@@ -274,8 +325,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
       // Enrich lots with actual animal count and average weight from animais table
       const enrichedLotes: LoteData[] = (lotesRes.data || []).map((l: any) => {
-        const lotAnimais = animaisData.filter(a => String(a.lote_id) === String(l.id));
-        const weights = lotAnimais.map(a => Number(a.peso_atual || 0)).filter(w => w > 0);
+        const lotAnimais = animaisData.filter((a) => String(a.lote_id) === String(l.id));
+        const weights = lotAnimais.map((a) => Number(a.peso_atual || 0)).filter((w) => w > 0);
         return {
           id: l.id,
           nome: l.nome,
@@ -303,54 +354,64 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   // ─── CRUD lines ────────────────────────────────────────────────────────────
   const handleAddItem = () => {
-    setItems(prev => [
+    setItems((prev) => [
       ...prev,
-      { id: Date.now().toString(), lote_id: '', animal_id: '', quantidade_kg: '', sugerido_kg: null },
+      {
+        id: Date.now().toString(),
+        lote_id: '',
+        animal_id: '',
+        quantidade_kg: '',
+        sugerido_kg: null,
+      },
     ]);
   };
 
   const handleRemoveItem = (id: string) => {
-    setItems(prev => prev.filter(item => item.id !== id));
+    setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
   const updateItem = (id: string, field: string, value: any) => {
-    setItems(prev => prev.map(item => {
-      if (item.id !== id) return item;
-      const updated = { ...item, [field]: value };
-      if (field === 'lote_id') {
-        const lote = lotes.find(l => String(l.id) === String(value));
-        updated.sugerido_kg = lote ? calcSugerido(lote, selectedDieta) : null;
-      }
-      return updated;
-    }));
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) return item;
+        const updated = { ...item, [field]: value };
+        if (field === 'lote_id') {
+          const lote = lotes.find((l) => String(l.id) === String(value));
+          updated.sugerido_kg = lote ? calcSugerido(lote, selectedDieta) : null;
+        }
+        return updated;
+      })
+    );
   };
 
   // ─── Load all active lots ─────────────────────────────────────────────────
   const handleLoadAllLotes = () => {
-    const existing = new Set(items.map(i => i.lote_id));
-    const candidatos = lotes.filter(l => !existing.has(String(l.id)));
+    const existing = new Set(items.map((i) => i.lote_id));
+    const candidatos = lotes.filter((l) => !existing.has(String(l.id)));
     // Lote sem animais ativos não recebe trato (o servidor recusa): não carrega,
     // senão o usuário teria que apagar a linha à mão antes de conseguir avançar.
-    const toAdd = candidatos.filter(l => (l.num_animais ?? 0) > 0);
+    const toAdd = candidatos.filter((l) => (l.num_animais ?? 0) > 0);
     const vazios = candidatos.length - toAdd.length;
     if (vazios > 0) {
       toast(`${vazios} lote(s) sem animais ativos não foram carregados.`, { icon: 'ℹ️' });
     }
-    const newLines: FeedLine[] = toAdd.map(l => ({
+    const newLines: FeedLine[] = toAdd.map((l) => ({
       id: `${l.id}-${Date.now()}`,
       lote_id: String(l.id),
       animal_id: '',
       quantidade_kg: '',
       sugerido_kg: calcSugerido(l, selectedDieta),
     }));
-    setItems(prev => [...prev, ...newLines]);
+    setItems((prev) => [...prev, ...newLines]);
   };
 
   const handleFillAllSuggested = () => {
-    setItems(prev => prev.map(item => ({
-      ...item,
-      quantidade_kg: item.sugerido_kg != null ? item.sugerido_kg.toFixed(1) : item.quantidade_kg,
-    })));
+    setItems((prev) =>
+      prev.map((item) => ({
+        ...item,
+        quantidade_kg: item.sugerido_kg != null ? item.sugerido_kg.toFixed(1) : item.quantidade_kg,
+      }))
+    );
   };
 
   // ─── Stock breakdown for review ────────────────────────────────────────────
@@ -358,7 +419,10 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     if (!selectedDieta || items.length === 0) return [];
 
     const ingredientes = selectedDieta.ingredientes || [];
-    const totalProporcao = ingredientes.reduce((s: number, c: any) => s + Number(c.quantidade || 0), 0);
+    const totalProporcao = ingredientes.reduce(
+      (s: number, c: any) => s + Number(c.quantidade || 0),
+      0
+    );
     if (totalProporcao <= 0) return [];
 
     const totalKg = items.reduce((s, i) => s + (parseFloat(i.quantidade_kg) || 0), 0);
@@ -366,14 +430,16 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     return ingredientes.map((comp: any) => {
       const pctNormalizado = Number(comp.quantidade || 0) / totalProporcao;
       const qtdBaixar = pctNormalizado * totalKg;
-      const produto = produtos.find(p => String(p.id) === String(comp.produto_id));
+      const produto = produtos.find((p) => String(p.id) === String(comp.produto_id));
       const saldo = saldos[String(comp.produto_id)];
       const unidade = saldo?.unidade || produto?.unidade_medida || 'kg';
       // Sem saldo consultado ainda: cai no total do produto convertido p/ kg.
       const f = fatorKg(unidade);
       const saldoAtual: number | null = saldo
         ? saldo.saldoKg
-        : f == null ? null : Number(produto?.estoque_atual || 0) * f;
+        : f == null
+          ? null
+          : Number(produto?.estoque_atual || 0) * f;
       const semConversao = saldoAtual == null;
       const saldoApos = (saldoAtual ?? 0) - qtdBaixar;
       return {
@@ -390,16 +456,22 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     });
   }, [selectedDieta, items, produtos, saldos]);
 
-  const totalKg = useMemo(() => items.reduce((s, i) => s + (parseFloat(i.quantidade_kg) || 0), 0), [items]);
+  const totalKg = useMemo(
+    () => items.reduce((s, i) => s + (parseFloat(i.quantidade_kg) || 0), 0),
+    [items]
+  );
   const custoTotal = useMemo(() => {
     if (!selectedDieta?.custo_por_kg) return 0;
     return totalKg * Number(selectedDieta.custo_por_kg);
   }, [totalKg, selectedDieta]);
 
-  const hasStockIssue = useMemo(() => stockBreakdown.some(b => b.insufficiente), [stockBreakdown]);
+  const hasStockIssue = useMemo(
+    () => stockBreakdown.some((b) => b.insufficiente),
+    [stockBreakdown]
+  );
   // Insumo sem produto vinculado ou em unidade sem conversão p/ kg: o servidor recusa.
   const hasIngredientIssue = useMemo(
-    () => stockBreakdown.some(b => b.semConversao || b.semVinculo),
+    () => stockBreakdown.some((b) => b.semConversao || b.semVinculo),
     [stockBreakdown]
   );
   const dietaSemIngredientes = !!selectedDieta && stockBreakdown.length === 0 && items.length > 0;
@@ -420,23 +492,26 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     }
     if (step === 1) {
       if (items.length === 0) return 'Adicione pelo menos um lote/animal.';
-      const incomplete = items.some(i =>
-        (mode === 'LOTE' ? !i.lote_id : !i.animal_id) || !i.quantidade_kg || parseFloat(i.quantidade_kg) <= 0
+      const incomplete = items.some(
+        (i) =>
+          (mode === 'LOTE' ? !i.lote_id : !i.animal_id) ||
+          !i.quantidade_kg ||
+          parseFloat(i.quantidade_kg) <= 0
       );
       if (incomplete) return 'Preencha lote e quantidade em todas as linhas.';
-      const chaves = items.map(i => (mode === 'LOTE' ? i.lote_id : i.animal_id));
+      const chaves = items.map((i) => (mode === 'LOTE' ? i.lote_id : i.animal_id));
       if (new Set(chaves).size !== chaves.length) {
         return mode === 'LOTE'
           ? 'Há lote repetido na planilha. Some as quantidades em uma única linha.'
           : 'Há animal repetido na planilha.';
       }
       if (mode === 'LOTE') {
-        const vazio = items.find(i => {
-          const l = lotes.find(x => String(x.id) === String(i.lote_id));
+        const vazio = items.find((i) => {
+          const l = lotes.find((x) => String(x.id) === String(i.lote_id));
           return l && !l.num_animais;
         });
         if (vazio) {
-          const l = lotes.find(x => String(x.id) === String(vazio.lote_id));
+          const l = lotes.find((x) => String(x.id) === String(vazio.lote_id));
           return `O lote "${l?.nome}" não tem animais ativos. Remova a linha ou aloque animais antes do trato.`;
         }
       }
@@ -446,14 +521,17 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   const handleNext = () => {
     const err = validateStep(etapa);
-    if (err) { setStepError(err); return; }
+    if (err) {
+      setStepError(err);
+      return;
+    }
     setStepError(null);
-    setEtapa(s => Math.min(s + 1, 2) as Etapa);
+    setEtapa((s) => Math.min(s + 1, 2) as Etapa);
   };
 
   const handlePrev = () => {
     setStepError(null);
-    setEtapa(s => Math.max(s - 1, 0) as Etapa);
+    setEtapa((s) => Math.max(s - 1, 0) as Etapa);
   };
 
   // ─── Submit ────────────────────────────────────────────────────────────────
@@ -469,7 +547,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       return;
     }
     if (hasIngredientIssue || dietaSemIngredientes) {
-      toast.error('A dieta tem ingrediente sem produto vinculado ou em unidade sem conversão para kg. Corrija a dieta/produto.');
+      toast.error(
+        'A dieta tem ingrediente sem produto vinculado ou em unidade sem conversão para kg. Corrija a dieta/produto.'
+      );
       return;
     }
     if (loadingSaldos) {
@@ -481,11 +561,16 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     setLoading(true);
     try {
       const ingredientes = selectedDieta?.ingredientes || [];
-      const totalProporcao = ingredientes.reduce((s: number, c: any) => s + Number(c.quantidade || 0), 0);
+      const totalProporcao = ingredientes.reduce(
+        (s: number, c: any) => s + Number(c.quantidade || 0),
+        0
+      );
 
       const payloads = items
-        .filter(i => (mode === 'LOTE' ? i.lote_id : i.animal_id) && parseFloat(i.quantidade_kg) > 0)
-        .map(item => {
+        .filter(
+          (i) => (mode === 'LOTE' ? i.lote_id : i.animal_id) && parseFloat(i.quantidade_kg) > 0
+        )
+        .map((item) => {
           const insumos = ingredientes.map((comp: any) => {
             const pctNorm = totalProporcao > 0 ? Number(comp.quantidade) / totalProporcao : 0;
             const qtdInsumo = pctNorm * parseFloat(item.quantidade_kg);
@@ -538,9 +623,16 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       submitDisabled={etapa < 2}
     >
       <div style={{ display: 'flex', gap: '24px' }}>
-
         {/* ── Stepper Lateral ─────────────────────────────────────────────── */}
-        <div style={{ width: '210px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        <div
+          style={{
+            width: '210px',
+            flexShrink: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '8px',
+          }}
+        >
           {ETAPAS.map((et, idx) => {
             const isActive = etapa === idx;
             const isCompleted = etapaCompleta(idx as Etapa);
@@ -554,29 +646,63 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   for (let i = 0; i < idx; i++) {
                     if (!etapaCompleta(i as Etapa)) canGo = false;
                   }
-                  if (canGo) { setStepError(null); setEtapa(idx as Etapa); }
+                  if (canGo) {
+                    setStepError(null);
+                    setEtapa(idx as Etapa);
+                  }
                 }}
                 style={{
-                  display: 'flex', alignItems: 'center', gap: '12px',
-                  padding: '12px', borderRadius: '12px', border: 'none',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '12px',
+                  borderRadius: '12px',
+                  border: 'none',
                   background: isActive ? 'hsl(217 91% 50% / 0.15)' : 'transparent',
                   color: isActive ? 'hsl(217 91% 50%)' : 'hsl(var(--text-secondary))',
-                  cursor: 'pointer', textAlign: 'left',
-                  fontWeight: isActive ? 700 : 500, transition: 'all 0.2s',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  fontWeight: isActive ? 700 : 500,
+                  transition: 'all 0.2s',
                   boxShadow: isActive ? 'inset 3px 0 0 hsl(217 91% 50%)' : 'none',
                 }}
               >
-                <div style={{
-                  width: '32px', height: '32px', borderRadius: '8px',
-                  background: isCompleted ? 'hsl(217 91% 50%)' : isActive ? 'hsl(217 91% 50% / 0.3)' : 'hsl(var(--bg-main))',
-                  color: isCompleted ? '#fff' : isActive ? 'hsl(217 91% 50%)' : 'hsl(var(--text-muted))',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
+                <div
+                  style={{
+                    width: '32px',
+                    height: '32px',
+                    borderRadius: '8px',
+                    background: isCompleted
+                      ? 'hsl(217 91% 50%)'
+                      : isActive
+                        ? 'hsl(217 91% 50% / 0.3)'
+                        : 'hsl(var(--bg-main))',
+                    color: isCompleted
+                      ? '#fff'
+                      : isActive
+                        ? 'hsl(217 91% 50%)'
+                        : 'hsl(var(--text-muted))',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
                   {isCompleted ? <CheckCircle2 size={16} /> : <Icon size={16} />}
                 </div>
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                   <span style={{ fontSize: '13px' }}>{et.nome}</span>
-                  {isActive && <span style={{ fontSize: '10px', opacity: 0.8, marginTop: '2px', lineHeight: '1.2' }}>{et.descricao}</span>}
+                  {isActive && (
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        opacity: 0.8,
+                        marginTop: '2px',
+                        lineHeight: '1.2',
+                      }}
+                    >
+                      {et.descricao}
+                    </span>
+                  )}
                 </div>
                 {isActive && <ChevronRight size={16} opacity={0.5} />}
               </button>
@@ -585,11 +711,33 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         </div>
 
         {/* ── Conteúdo da Etapa ───────────────────────────────────────────── */}
-        <div style={{ flex: 1, minWidth: 0, background: 'hsl(var(--bg-card))', border: '1px solid hsl(var(--border))', borderRadius: '16px', padding: '24px' }}>
-
+        <div
+          style={{
+            flex: 1,
+            minWidth: 0,
+            background: 'hsl(var(--bg-card))',
+            border: '1px solid hsl(var(--border))',
+            borderRadius: '16px',
+            padding: '24px',
+          }}
+        >
           {/* Cabeçalho da etapa */}
-          <div style={{ marginBottom: '24px', paddingBottom: '16px', borderBottom: '1px solid hsl(var(--border))' }}>
-            <h3 style={{ margin: '0 0 4px 0', fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div
+            style={{
+              marginBottom: '24px',
+              paddingBottom: '16px',
+              borderBottom: '1px solid hsl(var(--border))',
+            }}
+          >
+            <h3
+              style={{
+                margin: '0 0 4px 0',
+                fontSize: '18px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+              }}
+            >
               {ETAPAS[etapa].nome}
             </h3>
             <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
@@ -604,7 +752,20 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}
-                style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px', padding: '10px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', color: '#b91c1c', fontSize: '13px', fontWeight: 600, overflow: 'hidden' }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  marginBottom: '16px',
+                  padding: '10px 14px',
+                  background: '#fef2f2',
+                  border: '1px solid #fecaca',
+                  borderRadius: '8px',
+                  color: '#b91c1c',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  overflow: 'hidden',
+                }}
               >
                 <AlertTriangle size={14} /> {stepError}
               </motion.div>
@@ -613,18 +774,30 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
           {/* ── ETAPA 1: Dados do Trato ─────────────────────────────────── */}
           {etapa === 0 && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group">
-                  <label className="tauze-label"><Wheat size={14} /> Data do Trato</label>
-                  <DateInput className="tauze-input" value={dataTrato} onChange={e => setDataTrato(e.target.value)} required />
+                  <label className="tauze-label">
+                    <Wheat size={14} /> Data do Trato
+                  </label>
+                  <DateInput
+                    className="tauze-input"
+                    value={dataTrato}
+                    onChange={(e) => setDataTrato(e.target.value)}
+                    required
+                  />
                 </div>
                 <div className="tauze-field-group">
-                  <label className="tauze-label"><Layers size={14} /> Dieta Fornecida</label>
+                  <label className="tauze-label">
+                    <Layers size={14} /> Dieta Fornecida
+                  </label>
                   <SearchableSelect
                     value={dietaId}
                     onChange={(val: any) => setDietaId(val)}
-                    options={dietas.map(d => ({
+                    options={dietas.map((d) => ({
                       value: d.id,
                       label: dietaBloqueadaNaData(d, dataTrato)
                         ? `${d.nome} (indisponível antes de ${fmtDataBR(d.data_vigencia)})`
@@ -633,33 +806,73 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     placeholder="Selecione a Dieta..."
                   />
                   {selectedDieta && (
-                    <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '20px', background: 'hsl(217 91% 50% / 0.12)', color: 'hsl(217 91% 50%)' }}>
+                    <div
+                      style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}
+                    >
+                      <span
+                        style={{
+                          fontSize: '10px',
+                          fontWeight: 700,
+                          padding: '2px 8px',
+                          borderRadius: '20px',
+                          background: 'hsl(217 91% 50% / 0.12)',
+                          color: 'hsl(217 91% 50%)',
+                        }}
+                      >
                         {selectedDieta.tipo}
                       </span>
                       {selectedDieta.custo_por_kg && (
-                        <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '20px', background: 'hsl(161 64% 39% / 0.12)', color: 'hsl(161 64% 39%)' }}>
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '20px',
+                            background: 'hsl(161 64% 39% / 0.12)',
+                            color: 'hsl(161 64% 39%)',
+                          }}
+                        >
                           R$ {Number(selectedDieta.custo_por_kg).toFixed(2)}/kg
                         </span>
                       )}
                       {selectedDieta.consumo_esperado && (
-                        <span style={{ fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '20px', background: 'hsl(38 92% 50% / 0.12)', color: 'hsl(38 92% 40%)' }}>
-                          {selectedDieta.tipo === 'Sal Mineral' ? `${selectedDieta.consumo_esperado}g/cab` : `${selectedDieta.consumo_esperado}% PV`}
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: 700,
+                            padding: '2px 8px',
+                            borderRadius: '20px',
+                            background: 'hsl(38 92% 50% / 0.12)',
+                            color: 'hsl(38 92% 40%)',
+                          }}
+                        >
+                          {selectedDieta.tipo === 'Sal Mineral'
+                            ? `${selectedDieta.consumo_esperado}g/cab`
+                            : `${selectedDieta.consumo_esperado}% PV`}
                         </span>
                       )}
                     </div>
                   )}
                 </div>
                 <div className="tauze-field-group">
-                  <label className="tauze-label"><Package size={14} /> Depósito de Origem (Baixa de Estoque)</label>
+                  <label className="tauze-label">
+                    <Package size={14} /> Depósito de Origem (Baixa de Estoque)
+                  </label>
                   <SearchableSelect
                     value={depositoId}
                     onChange={(val: any) => setDepositoId(val)}
-                    options={depositos.map(d => ({ value: d.id, label: d.nome }))}
+                    options={depositos.map((d) => ({ value: d.id, label: d.nome }))}
                     placeholder="Buscar depósito..."
                   />
                   {selectedDeposito && (
-                    <span style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginTop: '4px', display: 'block' }}>
+                    <span
+                      style={{
+                        fontSize: '10px',
+                        color: 'hsl(var(--text-muted))',
+                        marginTop: '4px',
+                        display: 'block',
+                      }}
+                    >
                       A baixa de estoque será realizada neste depósito.
                     </span>
                   )}
@@ -667,13 +880,15 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               </div>
 
               <div className="tauze-field-group">
-                <label className="tauze-label"><FileText size={14} /> Observações (opcional)</label>
+                <label className="tauze-label">
+                  <FileText size={14} /> Observações (opcional)
+                </label>
                 <textarea
                   className="tauze-input tauze-textarea"
                   rows={2}
                   placeholder="Ex: Troca de dieta por orientação veterinária, animais com baixo consumo voluntário..."
                   value={observacoes}
-                  onChange={e => setObservacoes(e.target.value)}
+                  onChange={(e) => setObservacoes(e.target.value)}
                   style={{ resize: 'vertical', minHeight: '64px', lineHeight: '1.5' }}
                 />
               </div>
@@ -682,12 +897,30 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
           {/* ── ETAPA 2: Distribuição por Lote ──────────────────────────── */}
           {etapa === 1 && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}
+            >
               {/* Controles */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-                <div style={{ display: 'flex', gap: '4px', background: 'hsl(var(--bg-main))', padding: '4px', borderRadius: '8px' }}>
-                  {(['LOTE', 'ANIMAL'] as const).map(m => (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: '12px',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '4px',
+                    background: 'hsl(var(--bg-main))',
+                    padding: '4px',
+                    borderRadius: '8px',
+                  }}
+                >
+                  {(['LOTE', 'ANIMAL'] as const).map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -696,7 +929,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                         if (items.length > 0) {
                           const isConfirmed = await confirm({
                             title: 'Atenção',
-                            description: 'Ao trocar o modo, os itens adicionados serão removidos. Continuar?',
+                            description:
+                              'Ao trocar o modo, os itens adicionados serão removidos. Continuar?',
                             confirmText: 'Sim, continuar',
                             cancelText: 'Cancelar',
                             variant: 'danger',
@@ -707,7 +941,10 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                         setItems([]);
                       }}
                       style={{
-                        padding: '6px 12px', fontSize: '12px', borderRadius: '6px', border: 'none',
+                        padding: '6px 12px',
+                        fontSize: '12px',
+                        borderRadius: '6px',
+                        border: 'none',
                         background: mode === m ? '#fff' : 'transparent',
                         color: mode === m ? '#000' : 'hsl(var(--text-muted))',
                         fontWeight: mode === m ? 600 : 400,
@@ -722,45 +959,150 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
                 <div style={{ display: 'flex', gap: '8px' }}>
                   {mode === 'LOTE' && selectedDieta?.consumo_esperado && items.length > 0 && (
-                    <button type="button" className="glass-btn secondary" style={{ fontSize: '11px', padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px' }} onClick={handleFillAllSuggested}>
+                    <button
+                      type="button"
+                      className="glass-btn secondary"
+                      style={{
+                        fontSize: '11px',
+                        padding: '6px 12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                      onClick={handleFillAllSuggested}
+                    >
                       <Download size={13} /> Preencher Sugeridos
                     </button>
                   )}
                   {mode === 'LOTE' && (
-                    <button type="button" className="glass-btn secondary" style={{ fontSize: '11px', padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px' }} onClick={handleLoadAllLotes} disabled={loadingLotes}>
-                      {loadingLotes ? <Loader2 size={13} className="spin" /> : <ListChecks size={13} />}
+                    <button
+                      type="button"
+                      className="glass-btn secondary"
+                      style={{
+                        fontSize: '11px',
+                        padding: '6px 12px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                      }}
+                      onClick={handleLoadAllLotes}
+                      disabled={loadingLotes}
+                    >
+                      {loadingLotes ? (
+                        <Loader2 size={13} className="spin" />
+                      ) : (
+                        <ListChecks size={13} />
+                      )}
                       Carregar Todos os Lotes
                     </button>
                   )}
-                  <button type="button" className="secondary-btn" style={{ fontSize: '11px', padding: '6px 12px' }} onClick={handleAddItem}>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    style={{ fontSize: '11px', padding: '6px 12px' }}
+                    onClick={handleAddItem}
+                  >
                     <Plus size={14} /> Adicionar Linha
                   </button>
                 </div>
               </div>
 
               {/* Tabela */}
-              <div style={{ overflowX: 'auto', border: '1px solid hsl(var(--border))', borderRadius: '12px' }}>
+              <div
+                style={{
+                  overflowX: 'auto',
+                  border: '1px solid hsl(var(--border))',
+                  borderRadius: '12px',
+                }}
+              >
                 <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '500px' }}>
                   <thead>
                     <tr style={{ background: 'hsl(var(--bg-main))' }}>
-                      <th style={{ padding: '10px 12px', textAlign: 'left', fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase' }}>
+                      <th
+                        style={{
+                          padding: '10px 12px',
+                          textAlign: 'left',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          color: 'hsl(var(--text-muted))',
+                          textTransform: 'uppercase',
+                        }}
+                      >
                         {mode === 'LOTE' ? 'Lote / Curral' : 'Animal'}
                       </th>
                       {mode === 'LOTE' && (
-                        <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', width: '90px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}><Users size={12} /> Cabeças</div>
+                        <th
+                          style={{
+                            padding: '10px 12px',
+                            textAlign: 'center',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            color: 'hsl(var(--text-muted))',
+                            textTransform: 'uppercase',
+                            width: '90px',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <Users size={12} /> Cabeças
+                          </div>
                         </th>
                       )}
                       {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
-                        <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: '11px', fontWeight: 700, color: 'hsl(217 91% 50%)', textTransform: 'uppercase', width: '110px' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}><Scale size={12} /> Sugerido</div>
+                        <th
+                          style={{
+                            padding: '10px 12px',
+                            textAlign: 'center',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            color: 'hsl(217 91% 50%)',
+                            textTransform: 'uppercase',
+                            width: '110px',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <Scale size={12} /> Sugerido
+                          </div>
                         </th>
                       )}
-                      <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', width: '140px' }}>
+                      <th
+                        style={{
+                          padding: '10px 12px',
+                          textAlign: 'center',
+                          fontSize: '11px',
+                          fontWeight: 700,
+                          color: 'hsl(var(--text-muted))',
+                          textTransform: 'uppercase',
+                          width: '140px',
+                        }}
+                      >
                         Realizado (kg)
                       </th>
                       {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
-                        <th style={{ padding: '10px 12px', textAlign: 'center', fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', width: '90px' }}>
+                        <th
+                          style={{
+                            padding: '10px 12px',
+                            textAlign: 'center',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            color: 'hsl(var(--text-muted))',
+                            textTransform: 'uppercase',
+                            width: '90px',
+                          }}
+                        >
                           Variação
                         </th>
                       )}
@@ -768,11 +1110,12 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     </tr>
                   </thead>
                   <tbody>
-                    {items.map(item => {
-                      const loteData = lotes.find(l => String(l.id) === String(item.lote_id));
+                    {items.map((item) => {
+                      const loteData = lotes.find((l) => String(l.id) === String(item.lote_id));
                       const realizado = parseFloat(item.quantidade_kg) || 0;
                       const sugerido = item.sugerido_kg;
-                      const variacao = sugerido && sugerido > 0 ? ((realizado - sugerido) / sugerido) * 100 : null;
+                      const variacao =
+                        sugerido && sugerido > 0 ? ((realizado - sugerido) / sugerido) * 100 : null;
                       const variacaoAlta = variacao !== null && Math.abs(variacao) > 15;
 
                       return (
@@ -782,7 +1125,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               <SearchableSelect
                                 value={item.lote_id}
                                 onChange={(val: any) => updateItem(item.id, 'lote_id', val)}
-                                options={lotes.map(l => ({ value: l.id, label: l.nome }))}
+                                options={lotes.map((l) => ({ value: l.id, label: l.nome }))}
                                 placeholder="Selecione o lote..."
                                 height="36px"
                               />
@@ -790,9 +1133,10 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               <SearchableSelect
                                 value={item.animal_id}
                                 onChange={(val: any) => updateItem(item.id, 'animal_id', val)}
-                                options={animais.map(a => ({
+                                options={animais.map((a) => ({
                                   value: a.id,
-                                  label: `Brinco: ${a.brinco}${a.brinco_eletronico ? ` (E: ${a.brinco_eletronico})` : ''} — ${a.raca || ''} ${a.categoria || ''}`.trim(),
+                                  label:
+                                    `Brinco: ${a.brinco}${a.brinco_eletronico ? ` (E: ${a.brinco_eletronico})` : ''} — ${a.raca || ''} ${a.categoria || ''}`.trim(),
                                 }))}
                                 placeholder="Busque por brinco, raça..."
                                 height="36px"
@@ -800,12 +1144,28 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             )}
                           </td>
                           {mode === 'LOTE' && (
-                            <td style={{ padding: '8px 12px', textAlign: 'center', fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
+                            <td
+                              style={{
+                                padding: '8px 12px',
+                                textAlign: 'center',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                color: 'hsl(var(--text-muted))',
+                              }}
+                            >
                               {loteData?.num_animais ?? '—'}
                             </td>
                           )}
                           {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
-                            <td style={{ padding: '8px 12px', textAlign: 'center', fontSize: '12px', fontWeight: 700, color: 'hsl(217 91% 50%)' }}>
+                            <td
+                              style={{
+                                padding: '8px 12px',
+                                textAlign: 'center',
+                                fontSize: '12px',
+                                fontWeight: 700,
+                                color: 'hsl(217 91% 50%)',
+                              }}
+                            >
                               {sugerido != null ? fmtKg(sugerido) : '—'}
                             </td>
                           )}
@@ -817,27 +1177,52 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               className="tauze-input"
                               style={{ height: '36px', textAlign: 'center' }}
                               value={item.quantidade_kg}
-                              onChange={e => updateItem(item.id, 'quantidade_kg', e.target.value)}
+                              onChange={(e) => updateItem(item.id, 'quantidade_kg', e.target.value)}
                               placeholder="0.0"
                             />
                           </td>
                           {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
                             <td style={{ padding: '8px 12px', textAlign: 'center' }}>
                               {variacao !== null && realizado > 0 ? (
-                                <span style={{
-                                  display: 'inline-flex', alignItems: 'center', gap: '3px',
-                                  fontSize: '11px', fontWeight: 800, padding: '2px 8px', borderRadius: '20px',
-                                  background: variacaoAlta ? '#fef2f2' : '#f0fdf4',
-                                  color: variacaoAlta ? '#b91c1c' : '#15803d',
-                                }}>
-                                  {variacao > 0 ? <TrendingUp size={11} /> : variacao < 0 ? <TrendingDown size={11} /> : <Minus size={11} />}
-                                  {variacao > 0 ? '+' : ''}{variacao.toFixed(0)}%
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '3px',
+                                    fontSize: '11px',
+                                    fontWeight: 800,
+                                    padding: '2px 8px',
+                                    borderRadius: '20px',
+                                    background: variacaoAlta ? '#fef2f2' : '#f0fdf4',
+                                    color: variacaoAlta ? '#b91c1c' : '#15803d',
+                                  }}
+                                >
+                                  {variacao > 0 ? (
+                                    <TrendingUp size={11} />
+                                  ) : variacao < 0 ? (
+                                    <TrendingDown size={11} />
+                                  ) : (
+                                    <Minus size={11} />
+                                  )}
+                                  {variacao > 0 ? '+' : ''}
+                                  {variacao.toFixed(0)}%
                                 </span>
-                              ) : '—'}
+                              ) : (
+                                '—'
+                              )}
                             </td>
                           )}
                           <td style={{ padding: '8px 12px', textAlign: 'center' }}>
-                            <button type="button" onClick={() => handleRemoveItem(item.id)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(item.id)}
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: '#ef4444',
+                                cursor: 'pointer',
+                              }}
+                            >
                               <Trash2 size={16} />
                             </button>
                           </td>
@@ -847,10 +1232,20 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     {items.length === 0 && (
                       <tr>
                         <td colSpan={7} style={{ padding: '32px', textAlign: 'center' }}>
-                          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', color: 'hsl(var(--text-muted))' }}>
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              gap: '8px',
+                              color: 'hsl(var(--text-muted))',
+                            }}
+                          >
                             <Wheat size={28} opacity={0.4} />
                             <span style={{ fontSize: '13px', fontWeight: 600 }}>
-                              {mode === 'LOTE' ? 'Nenhum lote adicionado' : 'Nenhum animal adicionado'}
+                              {mode === 'LOTE'
+                                ? 'Nenhum lote adicionado'
+                                : 'Nenhum animal adicionado'}
                             </span>
                             <span style={{ fontSize: '12px' }}>
                               {mode === 'LOTE'
@@ -864,14 +1259,46 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   </tbody>
                   {items.length > 0 && (
                     <tfoot>
-                      <tr style={{ borderTop: '2px solid hsl(var(--border))', background: 'hsl(var(--bg-main))' }}>
-                        <td colSpan={mode === 'LOTE' && selectedDieta?.consumo_esperado ? 3 : mode === 'LOTE' ? 2 : 1} style={{ padding: '10px 12px', fontSize: '12px', fontWeight: 800, color: 'hsl(var(--text-muted))' }}>
+                      <tr
+                        style={{
+                          borderTop: '2px solid hsl(var(--border))',
+                          background: 'hsl(var(--bg-main))',
+                        }}
+                      >
+                        <td
+                          colSpan={
+                            mode === 'LOTE' && selectedDieta?.consumo_esperado
+                              ? 3
+                              : mode === 'LOTE'
+                                ? 2
+                                : 1
+                          }
+                          style={{
+                            padding: '10px 12px',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            color: 'hsl(var(--text-muted))',
+                          }}
+                        >
                           TOTAL ({items.length}{' '}
                           {mode === 'LOTE'
-                            ? items.length === 1 ? 'lote' : 'lotes'
-                            : items.length === 1 ? 'animal' : 'animais'})
+                            ? items.length === 1
+                              ? 'lote'
+                              : 'lotes'
+                            : items.length === 1
+                              ? 'animal'
+                              : 'animais'}
+                          )
                         </td>
-                        <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '14px', fontWeight: 900, color: 'hsl(var(--text-main))' }}>
+                        <td
+                          style={{
+                            padding: '10px 12px',
+                            textAlign: 'center',
+                            fontSize: '14px',
+                            fontWeight: 900,
+                            color: 'hsl(var(--text-main))',
+                          }}
+                        >
                           {fmtKg(totalKg)}
                         </td>
                         {mode === 'LOTE' && selectedDieta?.consumo_esperado && <td />}
@@ -884,11 +1311,25 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
               {/* Custo estimado */}
               {totalKg > 0 && selectedDieta?.custo_por_kg && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', background: 'hsl(161 64% 39% / 0.08)', border: '1px solid hsl(161 64% 39% / 0.25)', borderRadius: '8px', fontSize: '13px', fontWeight: 700, color: 'hsl(161 64% 35%)' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 14px',
+                    background: 'hsl(161 64% 39% / 0.08)',
+                    border: '1px solid hsl(161 64% 39% / 0.25)',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    color: 'hsl(161 64% 35%)',
+                  }}
+                >
                   <Info size={14} />
                   Custo estimado deste trato: <strong>{fmtBrl(custoTotal)}</strong>
-                  &nbsp;&mdash;&nbsp;{fmtKg(totalKg)} × R$ {Number(selectedDieta.custo_por_kg).toFixed(2)}/kg
-                  &nbsp;(custo da formulação; o custo lançado usa o custo médio atual do estoque)
+                  &nbsp;&mdash;&nbsp;{fmtKg(totalKg)} × R${' '}
+                  {Number(selectedDieta.custo_por_kg).toFixed(2)}/kg &nbsp;(custo da formulação; o
+                  custo lançado usa o custo médio atual do estoque)
                 </div>
               )}
             </div>
@@ -896,38 +1337,114 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
           {/* ── ETAPA 3: Revisão & Confirmação ──────────────────────────── */}
           {etapa === 2 && (
-            <div className="animate-slide-up" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-
+            <div
+              className="animate-slide-up"
+              style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
+            >
               {/* KPIs de resumo */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
                 {[
-                  { label: mode === 'LOTE' ? 'Lotes Impactados' : 'Animais Tratados', value: items.length, color: 'hsl(217 91% 50%)' },
+                  {
+                    label: mode === 'LOTE' ? 'Lotes Impactados' : 'Animais Tratados',
+                    value: items.length,
+                    color: 'hsl(217 91% 50%)',
+                  },
                   { label: 'Total Tratado', value: fmtKg(totalKg), color: 'hsl(var(--text-main))' },
                   { label: 'Custo Estimado', value: fmtBrl(custoTotal), color: 'hsl(161 64% 35%)' },
                 ].map((kpi, i) => (
-                  <div key={i} style={{ padding: '14px', background: 'hsl(var(--bg-main))', border: '1px solid hsl(var(--border))', borderRadius: '10px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', marginBottom: '4px' }}>{kpi.label}</div>
-                    <div style={{ fontSize: '18px', fontWeight: 900, color: kpi.color }}>{kpi.value}</div>
+                  <div
+                    key={i}
+                    style={{
+                      padding: '14px',
+                      background: 'hsl(var(--bg-main))',
+                      border: '1px solid hsl(var(--border))',
+                      borderRadius: '10px',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: 'hsl(var(--text-muted))',
+                        textTransform: 'uppercase',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      {kpi.label}
+                    </div>
+                    <div style={{ fontSize: '18px', fontWeight: 900, color: kpi.color }}>
+                      {kpi.value}
+                    </div>
                   </div>
                 ))}
               </div>
 
               {/* Alerta de saldo insuficiente */}
               {hasStockIssue && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '14px', background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: '10px' }}>
-                  <AlertTriangle size={18} color="#b91c1c" style={{ flexShrink: 0, marginTop: '1px' }} />
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    padding: '14px',
+                    background: '#fef2f2',
+                    border: '1.5px solid #fecaca',
+                    borderRadius: '10px',
+                  }}
+                >
+                  <AlertTriangle
+                    size={18}
+                    color="#b91c1c"
+                    style={{ flexShrink: 0, marginTop: '1px' }}
+                  />
                   <div>
-                    <div style={{ fontWeight: 800, color: '#b91c1c', fontSize: '13px', marginBottom: '4px' }}>Saldo Insuficiente — Operação Bloqueada</div>
-                    <div style={{ fontSize: '12px', color: '#991b1b' }}>Um ou mais ingredientes não têm saldo suficiente no depósito selecionado. Ajuste as quantidades ou selecione outro depósito.</div>
+                    <div
+                      style={{
+                        fontWeight: 800,
+                        color: '#b91c1c',
+                        fontSize: '13px',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      Saldo Insuficiente — Operação Bloqueada
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#991b1b' }}>
+                      Um ou mais ingredientes não têm saldo suficiente no depósito selecionado.
+                      Ajuste as quantidades ou selecione outro depósito.
+                    </div>
                   </div>
                 </div>
               )}
 
               {(hasIngredientIssue || dietaSemIngredientes) && (
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', padding: '14px', background: '#fef2f2', border: '1.5px solid #fecaca', borderRadius: '10px' }}>
-                  <AlertTriangle size={18} color="#b91c1c" style={{ flexShrink: 0, marginTop: '1px' }} />
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    padding: '14px',
+                    background: '#fef2f2',
+                    border: '1.5px solid #fecaca',
+                    borderRadius: '10px',
+                  }}
+                >
+                  <AlertTriangle
+                    size={18}
+                    color="#b91c1c"
+                    style={{ flexShrink: 0, marginTop: '1px' }}
+                  />
                   <div>
-                    <div style={{ fontWeight: 800, color: '#b91c1c', fontSize: '13px', marginBottom: '4px' }}>Dieta não pode baixar estoque — Operação Bloqueada</div>
+                    <div
+                      style={{
+                        fontWeight: 800,
+                        color: '#b91c1c',
+                        fontSize: '13px',
+                        marginBottom: '4px',
+                      }}
+                    >
+                      Dieta não pode baixar estoque — Operação Bloqueada
+                    </div>
                     <div style={{ fontSize: '12px', color: '#991b1b' }}>
                       {dietaSemIngredientes
                         ? 'A dieta não possui ingredientes com quantidade informada.'
@@ -937,72 +1454,222 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 </div>
               )}
 
-              {stockBreakdown.some(b => b.aproximado) && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', fontSize: '12px', fontWeight: 600, color: '#92400e' }}>
-                  <Info size={14} /> Saldo aproximado: soma de todos os depósitos. O servidor confere o saldo do depósito escolhido ao confirmar.
+              {stockBreakdown.some((b) => b.aproximado) && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 14px',
+                    background: '#fffbeb',
+                    border: '1px solid #fde68a',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: 600,
+                    color: '#92400e',
+                  }}
+                >
+                  <Info size={14} /> Saldo aproximado: soma de todos os depósitos. O servidor
+                  confere o saldo do depósito escolhido ao confirmar.
                 </div>
               )}
 
               {/* Breakdown de ingredientes */}
               <div>
-                <div style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', marginBottom: '8px' }}>
+                <div
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    color: 'hsl(var(--text-muted))',
+                    textTransform: 'uppercase',
+                    marginBottom: '8px',
+                  }}
+                >
                   Baixa de Estoque por Ingrediente
                 </div>
-                <div style={{ border: '1px solid hsl(var(--border))', borderRadius: '10px', overflow: 'hidden' }}>
+                <div
+                  style={{
+                    border: '1px solid hsl(var(--border))',
+                    borderRadius: '10px',
+                    overflow: 'hidden',
+                  }}
+                >
                   <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ background: 'hsl(var(--bg-main))' }}>
                         {['Ingrediente', 'Baixa (kg)', 'Saldo Atual', 'Saldo Após'].map((h, i) => (
-                          <th key={i} style={{ padding: '10px 12px', textAlign: i === 0 ? 'left' : 'center', fontSize: '11px', fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase' }}>{h}</th>
+                          <th
+                            key={i}
+                            style={{
+                              padding: '10px 12px',
+                              textAlign: i === 0 ? 'left' : 'center',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              color: 'hsl(var(--text-muted))',
+                              textTransform: 'uppercase',
+                            }}
+                          >
+                            {h}
+                          </th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {stockBreakdown.length === 0 ? (
                         <tr>
-                          <td colSpan={4} style={{ padding: '20px', textAlign: 'center', fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                          <td
+                            colSpan={4}
+                            style={{
+                              padding: '20px',
+                              textAlign: 'center',
+                              fontSize: '12px',
+                              color: 'hsl(var(--text-muted))',
+                            }}
+                          >
                             A dieta selecionada não possui ingredientes cadastrados.
                           </td>
                         </tr>
-                      ) : stockBreakdown.map((b, i) => (
-                        <tr key={i} style={{ borderTop: '1px solid hsl(var(--border))', background: b.insufficiente ? '#fef2f2' : 'transparent' }}>
-                          <td style={{ padding: '10px 12px', fontSize: '13px', fontWeight: 700 }}>{b.nome}</td>
-                          <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', fontWeight: 700, color: '#ef4444' }}>−{fmtKg(b.qtdBaixar)}</td>
-                          <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-                            {loadingSaldos ? '…' : b.semConversao ? '—' : fmtKg(b.saldoAtual)}
-                          </td>
-                          <td style={{ padding: '10px 12px', textAlign: 'center', fontSize: '13px', fontWeight: 900, color: b.insufficiente || b.semConversao || b.semVinculo ? '#b91c1c' : 'hsl(161 64% 35%)' }}>
-                            {b.semVinculo ? (
-                              <span style={{ fontSize: '11px' }}>sem produto vinculado</span>
-                            ) : b.semConversao ? (
-                              <span style={{ fontSize: '11px' }}>unidade “{b.unidade}” sem conversão p/ kg</span>
-                            ) : b.insufficiente ? (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <AlertTriangle size={13} /> {fmtKg(b.saldoApos)} (negativo)
-                              </span>
-                            ) : fmtKg(b.saldoApos)}
-                          </td>
-                        </tr>
-                      ))}
+                      ) : (
+                        stockBreakdown.map((b, i) => (
+                          <tr
+                            key={i}
+                            style={{
+                              borderTop: '1px solid hsl(var(--border))',
+                              background: b.insufficiente ? '#fef2f2' : 'transparent',
+                            }}
+                          >
+                            <td style={{ padding: '10px 12px', fontSize: '13px', fontWeight: 700 }}>
+                              {b.nome}
+                            </td>
+                            <td
+                              style={{
+                                padding: '10px 12px',
+                                textAlign: 'center',
+                                fontSize: '13px',
+                                fontWeight: 700,
+                                color: '#ef4444',
+                              }}
+                            >
+                              −{fmtKg(b.qtdBaixar)}
+                            </td>
+                            <td
+                              style={{
+                                padding: '10px 12px',
+                                textAlign: 'center',
+                                fontSize: '13px',
+                                color: 'hsl(var(--text-muted))',
+                              }}
+                            >
+                              {loadingSaldos ? '…' : b.semConversao ? '—' : fmtKg(b.saldoAtual)}
+                            </td>
+                            <td
+                              style={{
+                                padding: '10px 12px',
+                                textAlign: 'center',
+                                fontSize: '13px',
+                                fontWeight: 900,
+                                color:
+                                  b.insufficiente || b.semConversao || b.semVinculo
+                                    ? '#b91c1c'
+                                    : 'hsl(161 64% 35%)',
+                              }}
+                            >
+                              {b.semVinculo ? (
+                                <span style={{ fontSize: '11px' }}>sem produto vinculado</span>
+                              ) : b.semConversao ? (
+                                <span style={{ fontSize: '11px' }}>
+                                  unidade “{b.unidade}” sem conversão p/ kg
+                                </span>
+                              ) : b.insufficiente ? (
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                  }}
+                                >
+                                  <AlertTriangle size={13} /> {fmtKg(b.saldoApos)} (negativo)
+                                </span>
+                              ) : (
+                                fmtKg(b.saldoApos)
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
                     </tbody>
                   </table>
                 </div>
               </div>
 
               {/* Dieta e depósito */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', fontSize: '12px' }}>
-                <div style={{ padding: '12px', background: 'hsl(var(--bg-main))', borderRadius: '8px', border: '1px solid hsl(var(--border))' }}>
-                  <div style={{ fontWeight: 700, color: 'hsl(var(--text-muted))', marginBottom: '4px', textTransform: 'uppercase', fontSize: '10px' }}>Dieta</div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gap: '12px',
+                  fontSize: '12px',
+                }}
+              >
+                <div
+                  style={{
+                    padding: '12px',
+                    background: 'hsl(var(--bg-main))',
+                    borderRadius: '8px',
+                    border: '1px solid hsl(var(--border))',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      color: 'hsl(var(--text-muted))',
+                      marginBottom: '4px',
+                      textTransform: 'uppercase',
+                      fontSize: '10px',
+                    }}
+                  >
+                    Dieta
+                  </div>
                   <div style={{ fontWeight: 800 }}>{selectedDieta?.nome || '—'}</div>
                 </div>
-                <div style={{ padding: '12px', background: 'hsl(var(--bg-main))', borderRadius: '8px', border: '1px solid hsl(var(--border))' }}>
-                  <div style={{ fontWeight: 700, color: 'hsl(var(--text-muted))', marginBottom: '4px', textTransform: 'uppercase', fontSize: '10px' }}>Depósito de Origem</div>
+                <div
+                  style={{
+                    padding: '12px',
+                    background: 'hsl(var(--bg-main))',
+                    borderRadius: '8px',
+                    border: '1px solid hsl(var(--border))',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      color: 'hsl(var(--text-muted))',
+                      marginBottom: '4px',
+                      textTransform: 'uppercase',
+                      fontSize: '10px',
+                    }}
+                  >
+                    Depósito de Origem
+                  </div>
                   <div style={{ fontWeight: 800 }}>{selectedDeposito?.nome || '—'}</div>
                 </div>
               </div>
 
               {!hasStockIssue && !hasIngredientIssue && !dietaSemIngredientes && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', background: 'hsl(161 64% 39% / 0.08)', border: '1px solid hsl(161 64% 39% / 0.25)', borderRadius: '8px', fontSize: '13px', fontWeight: 700, color: 'hsl(161 64% 35%)' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '10px 14px',
+                    background: 'hsl(161 64% 39% / 0.08)',
+                    border: '1px solid hsl(161 64% 39% / 0.25)',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    color: 'hsl(161 64% 35%)',
+                  }}
+                >
                   <CheckCircle2 size={14} />
                   Tudo certo! Clique em "Lançar Trato" para confirmar a operação e baixar o estoque.
                 </div>
@@ -1011,23 +1678,43 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           )}
 
           {/* ── Rodapé de Navegação ─────────────────────────────────────── */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '32px', paddingTop: '24px', borderTop: '1px solid hsl(var(--border))' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              marginTop: '32px',
+              paddingTop: '24px',
+              borderTop: '1px solid hsl(var(--border))',
+            }}
+          >
             <button
               type="button"
               className="glass-btn secondary"
               onClick={handlePrev}
-              style={{ opacity: etapa === 0 ? 0 : 1, pointerEvents: etapa === 0 ? 'none' : 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}
+              style={{
+                opacity: etapa === 0 ? 0 : 1,
+                pointerEvents: etapa === 0 ? 'none' : 'auto',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+              }}
             >
               <ArrowLeft size={16} /> ANTERIOR
             </button>
 
             {etapa < 2 ? (
-              <button type="button" className="primary-btn" onClick={handleNext} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                type="button"
+                className="primary-btn"
+                onClick={handleNext}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              >
                 PRÓXIMO <ArrowRight size={16} />
               </button>
-            ) : <div />}
+            ) : (
+              <div />
+            )}
           </div>
-
         </div>
       </div>
     </SidePanel>

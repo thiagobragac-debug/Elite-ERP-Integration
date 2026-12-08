@@ -63,10 +63,12 @@ export const pedidosVenda: ReportHandler = async (tenantId, fazendaId, page = 1,
     // Calcular conversão: faturados / total
     // Status reais de pedidos_venda: pending | delivered | canceled. Conversão = entregues sobre
     // os pedidos não cancelados da página carregada.
-    const ehCancelado = (st: any) => ['canceled', 'cancelled', 'cancelado'].includes(String(st || '').toLowerCase());
+    const ehCancelado = (st: any) =>
+      ['canceled', 'cancelled', 'cancelado'].includes(String(st || '').toLowerCase());
     const validos = vendas.filter((v: any) => !ehCancelado(v.status));
     const faturados = validos.filter((v: any) => v.status === 'delivered').length;
-    const conversao = validos.length > 0 ? `${((faturados / validos.length) * 100).toFixed(1)}%` : '---';
+    const conversao =
+      validos.length > 0 ? `${((faturados / validos.length) * 100).toFixed(1)}%` : '---';
 
     return {
       data: vendas.map((v: any) => ({
@@ -184,7 +186,10 @@ export const clientes: ReportHandler = async (tenantId, fazendaId, page = 1, pag
     const ltvPorCliente = new Map<string, number>();
     vendas.forEach((v: any) => {
       if (v.cliente_id) {
-        ltvPorCliente.set(v.cliente_id, (ltvPorCliente.get(v.cliente_id) || 0) + Number(v.valor_total || 0));
+        ltvPorCliente.set(
+          v.cliente_id,
+          (ltvPorCliente.get(v.cliente_id) || 0) + Number(v.valor_total || 0)
+        );
       }
     });
 

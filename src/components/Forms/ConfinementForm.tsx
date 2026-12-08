@@ -727,7 +727,15 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           Total Ganho Lote:{' '}
                           <strong>+{predicao.arrobasGanhosLote.toFixed(1)} @</strong>
                           <br />
-                          Receita do ganho (R$ {predicao.cotacaoArroba.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}/@{cotacaoCepea ? ` CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}` : ' fixa, sem cotação'}):{' '}
+                          Receita do ganho (R${' '}
+                          {predicao.cotacaoArroba.toLocaleString('pt-BR', {
+                            minimumFractionDigits: 2,
+                          })}
+                          /@
+                          {cotacaoCepea
+                            ? ` CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}`
+                            : ' fixa, sem cotação'}
+                          ):{' '}
                           <strong style={{ color: '#10b981' }}>
                             R${' '}
                             {predicao.receitaBruta.toLocaleString('pt-BR', {

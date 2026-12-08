@@ -83,11 +83,15 @@ export const FooterSection: React.FC = () => {
               alignItems: 'center',
               justifyContent: 'center',
               border: '1px solid rgba(var(--brand-rgb, 0,184,101), 0.2)',
-              overflow: 'hidden'
+              overflow: 'hidden',
             }}
           >
             {settings.logo_base64 ? (
-              <img src={settings.logo_base64} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+              <img
+                src={settings.logo_base64}
+                alt="Logo"
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+              />
             ) : (
               <TauzeLogo size={18} color="var(--brand)" />
             )}
@@ -113,7 +117,9 @@ export const FooterSection: React.FC = () => {
                 textDecoration: 'none',
                 transition: 'color 0.2s',
               }}
-              onMouseEnter={(e) => ((e.target as HTMLElement).style.color = 'rgb(var(--landing-text-main))')}
+              onMouseEnter={(e) =>
+                ((e.target as HTMLElement).style.color = 'rgb(var(--landing-text-main))')
+              }
               onMouseLeave={(e) =>
                 ((e.target as HTMLElement).style.color = 'var(--landing-glass-35)')
               }

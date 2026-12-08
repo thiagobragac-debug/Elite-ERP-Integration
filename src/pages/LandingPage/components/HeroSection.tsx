@@ -8,13 +8,13 @@ export const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
   color = 'rgb(var(--landing-brand))',
 }) => {
   const { settings } = useSystemSettings();
-  
+
   if (settings.logo_base64) {
     return (
-      <img 
-        src={settings.logo_base64} 
-        alt="Logo do Sistema" 
-        style={{ width: size, height: size, objectFit: 'contain' }} 
+      <img
+        src={settings.logo_base64}
+        alt="Logo do Sistema"
+        style={{ width: size, height: size, objectFit: 'contain' }}
       />
     );
   }
@@ -97,7 +97,16 @@ const FloatCard: React.FC<{
     >
       {label}
     </div>
-    <div style={{ fontSize: 24, fontWeight: 900, color: 'rgb(var(--landing-text-main))', marginBottom: 8 }}>{value}</div>
+    <div
+      style={{
+        fontSize: 24,
+        fontWeight: 900,
+        color: 'rgb(var(--landing-text-main))',
+        marginBottom: 8,
+      }}
+    >
+      {value}
+    </div>
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
       <MiniSparkline data={spark} color={color} />
       <span
@@ -124,7 +133,7 @@ interface HeroSectionProps {
 
 export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dark', setTheme }) => {
   const { settings } = useSystemSettings();
-  
+
   return (
     <>
       {/* ──── NAVBAR ──── */}
@@ -161,18 +170,27 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                 alignItems: 'center',
                 justifyContent: 'center',
                 border: '1px solid rgba(var(--brand-rgb, 0,184,101), 0.2)',
-                overflow: 'hidden'
+                overflow: 'hidden',
               }}
             >
               {settings.logo_base64 ? (
-                <img src={settings.logo_base64} alt="Logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                <img
+                  src={settings.logo_base64}
+                  alt="Logo"
+                  style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                />
               ) : (
                 <TauzeLogo size={22} color="var(--brand)" />
               )}
             </div>
             <div>
               <div
-                style={{ fontSize: 18, fontWeight: 900, letterSpacing: '-0.04em', color: 'rgb(var(--landing-text-main))' }}
+                style={{
+                  fontSize: 18,
+                  fontWeight: 900,
+                  letterSpacing: '-0.04em',
+                  color: 'rgb(var(--landing-text-main))',
+                }}
               >
                 {settings.system_name}
               </div>
@@ -222,7 +240,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                 title="Alternar Tema"
               >
                 {theme === 'dark' ? (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <circle cx="12" cy="12" r="5"></circle>
                     <line x1="12" y1="1" x2="12" y2="3"></line>
                     <line x1="12" y1="21" x2="12" y2="23"></line>
@@ -234,7 +261,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                     <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
                   </svg>
                 ) : (
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
                     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
                   </svg>
                 )}
@@ -273,7 +309,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
               left: '5%',
               width: 700,
               height: 700,
-              background: 'radial-gradient(circle, rgba(var(--landing-brand),0.12) 0%, transparent 65%)',
+              background:
+                'radial-gradient(circle, rgba(var(--landing-brand),0.12) 0%, transparent 65%)',
               animation: 'glow-pulse 6s ease-in-out infinite',
             }}
           />
@@ -338,7 +375,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                 }}
               />
               <span
-                style={{ fontSize: 11, fontWeight: 800, color: 'rgb(var(--landing-brand))', letterSpacing: '0.06em' }}
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: 'rgb(var(--landing-brand))',
+                  letterSpacing: '0.06em',
+                }}
               >
                 ERP RURAL NATIVO DO CAMPO
               </span>
@@ -494,7 +536,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                   width: 160,
                   height: 160,
                   borderRadius: '50%',
-                  background: 'radial-gradient(circle, rgba(var(--landing-brand),0.22) 0%, transparent 70%)',
+                  background:
+                    'radial-gradient(circle, rgba(var(--landing-brand),0.22) 0%, transparent 70%)',
                   animation: 'glow-pulse 3s ease-in-out infinite',
                 }}
               />
@@ -519,7 +562,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                     height: 10,
                     borderRadius: '50%',
                     background: 'rgb(var(--landing-brand))',
-                    boxShadow: '0 0 14px rgb(var(--landing-brand)), 0 0 30px rgba(var(--landing-brand),0.7)',
+                    boxShadow:
+                      '0 0 14px rgb(var(--landing-brand)), 0 0 30px rgba(var(--landing-brand),0.7)',
                   }}
                 />
               </div>
@@ -561,7 +605,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  boxShadow: '0 0 40px rgba(var(--landing-brand),0.3), inset 0 0 24px rgba(var(--landing-brand),0.06)',
+                  boxShadow:
+                    '0 0 40px rgba(var(--landing-brand),0.3), inset 0 0 24px rgba(var(--landing-brand),0.06)',
                   backdropFilter: 'blur(20px)',
                 }}
               >

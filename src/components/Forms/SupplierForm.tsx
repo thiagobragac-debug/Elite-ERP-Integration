@@ -290,7 +290,12 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
         } else if (activeTenantId) {
           const { data: nova } = await supabase
             .from('categorias_sistema')
-            .insert({ tenant_id: activeTenantId, modulo: 'compras', nome: nomeCategoria, is_active: true })
+            .insert({
+              tenant_id: activeTenantId,
+              modulo: 'compras',
+              nome: nomeCategoria,
+              is_active: true,
+            })
             .select('id')
             .single();
           categoriaId = nova?.id || null;
@@ -495,49 +500,68 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
 
       <div
         className="form-group full-width"
-        style={{ display: 'flex', flexDirection: 'column', gap: '16px', border: 'none', padding: 0, background: 'transparent' }}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '16px',
+          border: 'none',
+          padding: 0,
+          background: 'transparent',
+        }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <label style={{ fontWeight: 700, fontSize: '12px' }}>O que este fornecedor entrega</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-            {['Insumos', 'Animais', 'Serviços', 'Transporte', 'Corretor', 'Máquinas e peças', 'Outros'].map(
-              (tipo) => {
-                const ativo = formData.tipos_fornecimento.includes(tipo);
-                return (
-                  <button
-                    type="button"
-                    key={tipo}
-                    onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        tipos_fornecimento: prev.tipos_fornecimento.includes(tipo)
-                          ? prev.tipos_fornecimento.filter((t) => t !== tipo)
-                          : [...prev.tipos_fornecimento, tipo],
-                      }))
-                    }
-                    style={{
-                      padding: '6px 14px',
-                      borderRadius: '999px',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      border: ativo ? '1px solid hsl(var(--brand))' : '1px solid hsl(var(--border))',
-                      background: ativo ? 'hsl(var(--brand) / 0.1)' : 'transparent',
-                      color: ativo ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
-                    }}
-                  >
-                    {tipo}
-                  </button>
-                );
-              }
-            )}
+            {[
+              'Insumos',
+              'Animais',
+              'Serviços',
+              'Transporte',
+              'Corretor',
+              'Máquinas e peças',
+              'Outros',
+            ].map((tipo) => {
+              const ativo = formData.tipos_fornecimento.includes(tipo);
+              return (
+                <button
+                  type="button"
+                  key={tipo}
+                  onClick={() =>
+                    setFormData((prev) => ({
+                      ...prev,
+                      tipos_fornecimento: prev.tipos_fornecimento.includes(tipo)
+                        ? prev.tipos_fornecimento.filter((t) => t !== tipo)
+                        : [...prev.tipos_fornecimento, tipo],
+                    }))
+                  }
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: '999px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    border: ativo ? '1px solid hsl(var(--brand))' : '1px solid hsl(var(--border))',
+                    background: ativo ? 'hsl(var(--brand) / 0.1)' : 'transparent',
+                    color: ativo ? 'hsl(var(--brand))' : 'hsl(var(--text-muted))',
+                  }}
+                >
+                  {tipo}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {formData.cnpj.replace(/\D/g, '').length === 11 && (
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
             <label
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700 }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                fontSize: '13px',
+                fontWeight: 700,
+              }}
             >
               <input
                 type="checkbox"
@@ -560,7 +584,9 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
           <div>
-            <label style={{ fontWeight: 700, fontSize: '12px' }}>Condição de pagamento padrão</label>
+            <label style={{ fontWeight: 700, fontSize: '12px' }}>
+              Condição de pagamento padrão
+            </label>
             <SearchableSelect
               value={formData.condicao_pagamento}
               onChange={(val: any) => setFormData({ ...formData, condicao_pagamento: val })}
@@ -576,7 +602,9 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
             />
           </div>
           <div>
-            <label style={{ fontWeight: 700, fontSize: '12px' }}>Prazo de entrega padrão (dias)</label>
+            <label style={{ fontWeight: 700, fontSize: '12px' }}>
+              Prazo de entrega padrão (dias)
+            </label>
             <input
               className="tauze-input"
               type="number"

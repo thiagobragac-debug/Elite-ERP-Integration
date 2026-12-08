@@ -1708,7 +1708,11 @@ export const SupplierManagement: React.FC = () => {
               />
             )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-              <button type="button" className="glass-btn secondary" onClick={() => setMudancaStatus(null)}>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                onClick={() => setMudancaStatus(null)}
+              >
                 Voltar
               </button>
               <button

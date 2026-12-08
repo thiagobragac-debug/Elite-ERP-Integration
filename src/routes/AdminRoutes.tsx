@@ -43,14 +43,147 @@ export const adminRoutes = (
       </PermissionGuard>
     }
   >
-    <Route path="usuarios" element={<PermissionGuard permission="admin_users"><React.Suspense fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando usuários..." />}><UserManagement /></React.Suspense></PermissionGuard>} />
-    <Route path="perfil" element={<React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Carregando perfil..." />}><ProfilePage /></React.Suspense>} />
-    <Route path="config" element={<PermissionGuard permission="admin_config"><React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Carregando configurações..." />}><CompanyManagement /></React.Suspense></PermissionGuard>} />
-    <Route path="intelligence" element={<React.Suspense fallback={<LoadingSkeleton variant="card" fullScreen={true} message="Carregando hub de inteligência..." />}><AdminIntelligenceHub /></React.Suspense>} />
-    <Route path="configuracoes" element={<PermissionGuard permission="admin_config"><React.Suspense fallback={<LoadingSkeleton variant="form" fullScreen={true} message="Carregando configurações de módulos..." />}><ModuleSettings /></React.Suspense></PermissionGuard>} />
-    <Route path="assinatura" element={<PermissionGuard permission="admin_billing"><React.Suspense fallback={<LoadingSkeleton variant="card" fullScreen={true} message="Carregando assinatura..." />}><TenantBilling /></React.Suspense></PermissionGuard>} />
-    <Route path="auditoria" element={<PermissionGuard permission="admin_audit"><React.Suspense fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando auditoria..." />}><AuditLog /></React.Suspense></PermissionGuard>} />
-    <Route path="aprovacoes" element={<React.Suspense fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando aprovações..." />}><ApprovalCenter /></React.Suspense>} />
-    <Route path="sentry-test" element={<React.Suspense fallback={<LoadingSkeleton variant="card" fullScreen={true} message="Carregando teste de erros..." />}><SentryErrorTest /></React.Suspense>} />
+    <Route
+      path="usuarios"
+      element={
+        <PermissionGuard permission="admin_users">
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton variant="table" fullScreen={true} message="Carregando usuários..." />
+            }
+          >
+            <UserManagement />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="perfil"
+      element={
+        <React.Suspense
+          fallback={
+            <LoadingSkeleton variant="form" fullScreen={true} message="Carregando perfil..." />
+          }
+        >
+          <ProfilePage />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="config"
+      element={
+        <PermissionGuard permission="admin_config">
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="form"
+                fullScreen={true}
+                message="Carregando configurações..."
+              />
+            }
+          >
+            <CompanyManagement />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="intelligence"
+      element={
+        <React.Suspense
+          fallback={
+            <LoadingSkeleton
+              variant="card"
+              fullScreen={true}
+              message="Carregando hub de inteligência..."
+            />
+          }
+        >
+          <AdminIntelligenceHub />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="configuracoes"
+      element={
+        <PermissionGuard permission="admin_config">
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="form"
+                fullScreen={true}
+                message="Carregando configurações de módulos..."
+              />
+            }
+          >
+            <ModuleSettings />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="assinatura"
+      element={
+        <PermissionGuard permission="admin_billing">
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="card"
+                fullScreen={true}
+                message="Carregando assinatura..."
+              />
+            }
+          >
+            <TenantBilling />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="auditoria"
+      element={
+        <PermissionGuard permission="admin_audit">
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="table"
+                fullScreen={true}
+                message="Carregando auditoria..."
+              />
+            }
+          >
+            <AuditLog />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="aprovacoes"
+      element={
+        <React.Suspense
+          fallback={
+            <LoadingSkeleton variant="table" fullScreen={true} message="Carregando aprovações..." />
+          }
+        >
+          <ApprovalCenter />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="sentry-test"
+      element={
+        <React.Suspense
+          fallback={
+            <LoadingSkeleton
+              variant="card"
+              fullScreen={true}
+              message="Carregando teste de erros..."
+            />
+          }
+        >
+          <SentryErrorTest />
+        </React.Suspense>
+      }
+    />
   </Route>
 );

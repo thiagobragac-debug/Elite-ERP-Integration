@@ -33,7 +33,7 @@ export const OutputInvoiceFilterModal: React.FC<OutputInvoiceFilterModalProps> =
 
   const statusOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
-    { id: 'authorized', label: 'Registrada', icon: ShieldCheck },
+    { id: 'authorized', label: 'Registrada', icon: ShieldCheck },
   ];
 
   const handleClear = () => {

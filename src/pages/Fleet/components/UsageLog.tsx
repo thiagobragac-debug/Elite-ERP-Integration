@@ -80,8 +80,18 @@ export const UsageLog: React.FC = () => {
 
   return (
     <div className="usage-log">
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
-        <div style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '16px',
+          marginBottom: '16px',
+        }}
+      >
+        <div
+          style={{ flex: 1, minWidth: '240px', fontSize: '13px', color: 'hsl(var(--text-muted))' }}
+        >
           Registre o que cada máquina fez. O custo por hora da máquina no dia fica gravado no
           apontamento e é distribuído ao pasto ou ao lote.
           <strong style={{ color: 'hsl(var(--text-main))' }}>
@@ -113,7 +123,14 @@ export const UsageLog: React.FC = () => {
             overflow: 'hidden',
           }}
         >
-          <div style={{ padding: '10px 14px', fontWeight: 800, fontSize: '13px', background: 'hsl(var(--bg-main))' }}>
+          <div
+            style={{
+              padding: '10px 14px',
+              fontWeight: 800,
+              fontSize: '13px',
+              background: 'hsl(var(--bg-main))',
+            }}
+          >
             Custo de máquinas por pasto e lote
           </div>
           <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
@@ -128,12 +145,19 @@ export const UsageLog: React.FC = () => {
             </thead>
             <tbody>
               {rateioOrdenado.map((r, i) => (
-                <tr key={`${r.mes}-${r.destino_tipo}-${r.destino_id}-${i}`} style={{ borderTop: '1px solid hsl(var(--border))' }}>
+                <tr
+                  key={`${r.mes}-${r.destino_tipo}-${r.destino_id}-${i}`}
+                  style={{ borderTop: '1px solid hsl(var(--border))' }}
+                >
                   <td style={{ padding: '8px 14px' }}>{mesBR(String(r.mes))}</td>
                   <td>
                     <strong>{r.destino_nome}</strong>{' '}
                     <span style={{ color: 'hsl(var(--text-muted))' }}>
-                      {r.destino_tipo === 'LOTE' ? '(lote)' : r.destino_tipo === 'PASTO' ? '(pasto)' : ''}
+                      {r.destino_tipo === 'LOTE'
+                        ? '(lote)'
+                        : r.destino_tipo === 'PASTO'
+                          ? '(pasto)'
+                          : ''}
                     </span>
                   </td>
                   <td style={{ textAlign: 'right' }}>{r.horas ? num(Number(r.horas)) : '—'}</td>
@@ -180,7 +204,9 @@ export const UsageLog: React.FC = () => {
         columns={[
           {
             header: 'Data',
-            accessor: (a: Apontamento) => <span style={{ fontSize: '12px' }}>{formatDateBR(a.data)}</span>,
+            accessor: (a: Apontamento) => (
+              <span style={{ fontSize: '12px' }}>{formatDateBR(a.data)}</span>
+            ),
             align: 'center' as const,
           },
           {
@@ -188,7 +214,11 @@ export const UsageLog: React.FC = () => {
             accessor: (a: Apontamento) => (
               <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left' }}>
                 <span style={{ fontWeight: 800 }}>{a.maquinas?.nome || '—'}</span>
-                {a.operador && <span className="sub-meta" style={{ fontSize: '10px' }}>{a.operador}</span>}
+                {a.operador && (
+                  <span className="sub-meta" style={{ fontSize: '10px' }}>
+                    {a.operador}
+                  </span>
+                )}
               </div>
             ),
             align: 'left' as const,
@@ -221,11 +251,17 @@ export const UsageLog: React.FC = () => {
             header: 'Custo',
             accessor: (a: Apontamento) =>
               a.custo_total === null ? (
-                <span className="sub-meta" title="A máquina ainda não tem custo por hora calculado.">
+                <span
+                  className="sub-meta"
+                  title="A máquina ainda não tem custo por hora calculado."
+                >
                   sem custo
                 </span>
               ) : (
-                <span style={{ fontWeight: 700 }} title={`${brl(Number(a.custo_unitario))} por ${usaKm(a.maquinas?.tipo_medidor) ? 'km' : 'hora'}`}>
+                <span
+                  style={{ fontWeight: 700 }}
+                  title={`${brl(Number(a.custo_unitario))} por ${usaKm(a.maquinas?.tipo_medidor) ? 'km' : 'hora'}`}
+                >
                   {brl(Number(a.custo_total))}
                 </span>
               ),
@@ -278,7 +314,14 @@ interface UsageFormProps {
   onSubmit: (d: import('../hooks/useUsageLog').DadosApontamento) => void;
 }
 
-const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, onClose, onSubmit }) => {
+const UsageForm: React.FC<UsageFormProps> = ({
+  isOpen,
+  item,
+  opcoes,
+  isSaving,
+  onClose,
+  onSubmit,
+}) => {
   const { ativos: operadoresAtivos } = useOperators();
   const [maquinaId, setMaquinaId] = useState(item?.maquina_id || '');
   const [data, setData] = useState(item?.data || getTodayStr());
@@ -365,7 +408,13 @@ const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, o
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Data</label>
-            <input className="tauze-input" type="date" max={getTodayStr()} value={data} onChange={(e) => setData(e.target.value)} />
+            <input
+              className="tauze-input"
+              type="date"
+              max={getTodayStr()}
+              value={data}
+              onChange={(e) => setData(e.target.value)}
+            />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Uso ({un})</label>
@@ -394,7 +443,10 @@ const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, o
             <SearchableSelect
               value={pastoId}
               onChange={(v: any) => setPastoId(v)}
-              options={[{ value: '', label: 'Nenhum' }, ...opcoes.pastos.map((p) => ({ value: p.id, label: p.nome }))]}
+              options={[
+                { value: '', label: 'Nenhum' },
+                ...opcoes.pastos.map((p) => ({ value: p.id, label: p.nome })),
+              ]}
             />
           </div>
           <div className="tauze-field-group">
@@ -402,14 +454,18 @@ const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, o
             <SearchableSelect
               value={loteId}
               onChange={(v: any) => setLoteId(v)}
-              options={[{ value: '', label: 'Nenhum' }, ...opcoes.lotes.map((l) => ({ value: l.id, label: l.nome }))]}
+              options={[
+                { value: '', label: 'Nenhum' },
+                ...opcoes.lotes.map((l) => ({ value: l.id, label: l.nome })),
+              ]}
             />
           </div>
           <div
             className="tauze-field-hint"
             style={{ gridColumn: '1 / -1', fontSize: '12px', color: 'hsl(var(--text-muted))' }}
           >
-            Com lote e pasto juntos, o custo vai para o lote. Sem nenhum dos dois, fica como custo geral da frota.
+            Com lote e pasto juntos, o custo vai para o lote. Sem nenhum dos dois, fica como custo
+            geral da frota.
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Operador (opcional)</label>
@@ -422,14 +478,20 @@ const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, o
                   toast(aviso, { icon: '⚠️' });
                 }
               }}
-              options={[{ value: '', label: 'Nenhum' }, ...operadoresAtivos.map((o) => ({ value: o.nome, label: o.nome }))]}
+              options={[
+                { value: '', label: 'Nenhum' },
+                ...operadoresAtivos.map((o) => ({ value: o.nome, label: o.nome })),
+              ]}
               creatable={true}
               placeholder="Selecione ou digite..."
             />
           </div>
           {!item && (
             <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
-              <label className="tauze-label">Custo por {emKm ? 'km' : 'hora'} (R$) — só se a máquina ainda não tem custo calculado</label>
+              <label className="tauze-label">
+                Custo por {emKm ? 'km' : 'hora'} (R$) — só se a máquina ainda não tem custo
+                calculado
+              </label>
               <input
                 className="tauze-input"
                 type="number"
@@ -443,7 +505,12 @@ const UsageForm: React.FC<UsageFormProps> = ({ isOpen, item, opcoes, isSaving, o
           )}
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Observações</label>
-            <textarea className="tauze-input tauze-textarea" rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+            <textarea
+              className="tauze-input tauze-textarea"
+              rows={2}
+              value={observacao}
+              onChange={(e) => setObservacao(e.target.value)}
+            />
           </div>
         </div>
       </section>

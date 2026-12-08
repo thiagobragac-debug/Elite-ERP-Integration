@@ -64,7 +64,9 @@ describe('estação e capacidade', () => {
   });
 
   it('sem configuração mantém o padrão (abril a setembro, 60%)', () => {
-    expect(capacidadeDoMomentoUA({ area: 10, capacidade_ua: 2 }, {}, dia(2026, 8, 1))).toBeCloseTo(12);
+    expect(capacidadeDoMomentoUA({ area: 10, capacidade_ua: 2 }, {}, dia(2026, 8, 1))).toBeCloseTo(
+      12
+    );
   });
 });
 

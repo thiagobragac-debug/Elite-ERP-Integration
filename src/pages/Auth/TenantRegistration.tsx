@@ -181,7 +181,9 @@ export const TenantRegistration: React.FC = () => {
     setSuccessMessage(null);
 
     if (!acceptedTerms) {
-      setErrorMessage('Para criar a conta, leia e aceite os Termos de Uso e a Política de Privacidade.');
+      setErrorMessage(
+        'Para criar a conta, leia e aceite os Termos de Uso e a Política de Privacidade.'
+      );
       setIsLoading(false);
       return;
     }
@@ -192,7 +194,9 @@ export const TenantRegistration: React.FC = () => {
     const hasNumLetter = /[a-zA-Z]/.test(password) && /[0-9]/.test(password);
 
     if (!hasMin8Chars || !hasSpecialChar || !hasNumLetter) {
-      setErrorMessage("Política de Segurança: A senha deve conter no mínimo 8 caracteres, incluindo letras, números e caracteres especiais.");
+      setErrorMessage(
+        'Política de Segurança: A senha deve conter no mínimo 8 caracteres, incluindo letras, números e caracteres especiais.'
+      );
       setIsLoading(false);
       return;
     }
@@ -553,9 +557,15 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 marginBottom: 36,
               }}
             >
-              {requestedPlan 
-                ? <>Iniciando seu teste de 14 dias para o plano: <strong style={{ color: '#00b865' }}>{requestedPlan}</strong>. Sem cartão de crédito exigido.</>
-                : 'O ERP que o agronegócio merece. Acompanhe rebanho, frota e finanças, sem cartão de crédito exigido.'}
+              {requestedPlan ? (
+                <>
+                  Iniciando seu teste de 14 dias para o plano:{' '}
+                  <strong style={{ color: '#00b865' }}>{requestedPlan}</strong>. Sem cartão de
+                  crédito exigido.
+                </>
+              ) : (
+                'O ERP que o agronegócio merece. Acompanhe rebanho, frota e finanças, sem cartão de crédito exigido.'
+              )}
             </p>
           </motion.div>
 
@@ -923,11 +933,19 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               />
               <span>
                 Li e aceito os{' '}
-                <Link to="/termos" target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                <Link
+                  to="/termos"
+                  target="_blank"
+                  style={{ color: 'inherit', textDecoration: 'underline' }}
+                >
                   Termos de Uso
                 </Link>{' '}
                 e a{' '}
-                <Link to="/privacidade" target="_blank" style={{ color: 'inherit', textDecoration: 'underline' }}>
+                <Link
+                  to="/privacidade"
+                  target="_blank"
+                  style={{ color: 'inherit', textDecoration: 'underline' }}
+                >
                   Política de Privacidade
                 </Link>
                 .

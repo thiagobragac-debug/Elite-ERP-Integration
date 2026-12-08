@@ -21,7 +21,11 @@ type UnidadeTempo = 'dias' | 'meses';
 
 /** dias gravados → o que mostrar no formulário (múltiplo de 30 vira meses) */
 const separaTempo = (dias?: number | null): { valor: string; unidade: UnidadeTempo } =>
-  !dias ? { valor: '', unidade: 'meses' } : dias % 30 === 0 ? { valor: String(dias / 30), unidade: 'meses' } : { valor: String(dias), unidade: 'dias' };
+  !dias
+    ? { valor: '', unidade: 'meses' }
+    : dias % 30 === 0
+      ? { valor: String(dias / 30), unidade: 'meses' }
+      : { valor: String(dias), unidade: 'dias' };
 
 /**
  * Serviço do plano preventivo de uma máquina. A tela monta com `key`, então cada abertura parte
@@ -44,7 +48,9 @@ export const PlanItemForm: React.FC<PlanItemFormProps> = ({
   );
   const [tempo, setTempo] = useState<string>(tempoInicial.valor);
   const [unidadeTempo, setUnidadeTempo] = useState<UnidadeTempo>(tempoInicial.unidade);
-  const [ultimoMedidor, setUltimoMedidor] = useState<string>(item ? String(item.ultimo_medidor ?? 0) : '');
+  const [ultimoMedidor, setUltimoMedidor] = useState<string>(
+    item ? String(item.ultimo_medidor ?? 0) : ''
+  );
   const [ultimaData, setUltimaData] = useState<string>(item?.ultima_data || '');
 
   const maquina = maquinas.find((m) => m.id === maquinaId);

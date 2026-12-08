@@ -38,7 +38,10 @@ export const usePreventivePlan = () => {
   const { data: itens = [], isLoading: loading } = useQuery({
     queryKey: ['preventive_plan', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
-      let q = supabase.from('vw_frota_plano_preventivo').select('*').eq('tenant_id', activeTenantId);
+      let q = supabase
+        .from('vw_frota_plano_preventivo')
+        .select('*')
+        .eq('tenant_id', activeTenantId);
       q = applyFarmFilter(q);
       const { data, error } = await q;
       if (error) {
@@ -103,7 +106,8 @@ export const usePreventivePlan = () => {
       invalidar();
       toast.success(d.id ? 'Item do plano atualizado.' : 'Serviço incluído no plano preventivo.');
     },
-    onError: (err: any) => toast.error(`Não foi possível salvar o item do plano: ${mensagemErro(err)}`),
+    onError: (err: any) =>
+      toast.error(`Não foi possível salvar o item do plano: ${mensagemErro(err)}`),
   });
 
   const pauseMutation = useMutation({
@@ -198,7 +202,8 @@ export const usePreventivePlan = () => {
           : 'Esta máquina já tem todos os serviços do plano padrão.'
       );
     },
-    onError: (err: any) => toast.error(`Não foi possível aplicar o plano padrão: ${mensagemErro(err)}`),
+    onError: (err: any) =>
+      toast.error(`Não foi possível aplicar o plano padrão: ${mensagemErro(err)}`),
   });
 
   return {

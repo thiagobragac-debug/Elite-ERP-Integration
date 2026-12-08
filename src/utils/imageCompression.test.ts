@@ -1,6 +1,6 @@
 /**
  * Unit Tests for Image Compression Utility
- * 
+ *
  * Tests Requirement 18 (Image Optimization):
  * - Image type validation
  * - Dimension calculations
@@ -62,16 +62,12 @@ class MockHTMLCanvasElement {
     return null;
   }
 
-  toBlob(
-    callback: (blob: Blob | null) => void,
-    type?: string,
-    quality?: number
-  ) {
+  toBlob(callback: (blob: Blob | null) => void, type?: string, quality?: number) {
     // Create a mock blob with size based on quality
     const baseSize = this.width * this.height * 0.1; // Base size calculation
     const sizeWithQuality = Math.round(baseSize * (quality || 1));
     const blob = new Blob(['x'.repeat(sizeWithQuality)], { type: type || 'image/jpeg' });
-    
+
     setTimeout(() => callback(blob), 0);
   }
 }
@@ -81,12 +77,12 @@ beforeEach(() => {
   // Reset to default dimensions
   mockImageWidth = 1920;
   mockImageHeight = 1080;
-  
+
   global.Image = MockHTMLImageElement as any;
   global.HTMLCanvasElement = MockHTMLCanvasElement as any;
   global.URL.createObjectURL = vi.fn(() => 'mock-url');
   global.URL.revokeObjectURL = vi.fn();
-  
+
   // Mock document.createElement for canvas
   const originalCreateElement = document.createElement.bind(document);
   vi.spyOn(document, 'createElement').mockImplementation((tagName: string) => {
@@ -162,24 +158,22 @@ describe('formatFileSize', () => {
 describe('compressImage', () => {
   it('should reject non-image files', async () => {
     const file = new File(['test'], 'test.txt', { type: 'text/plain' });
-    
-    await expect(compressImage(file)).rejects.toThrow(
-      'File is not a supported image format'
-    );
+
+    await expect(compressImage(file)).rejects.toThrow('File is not a supported image format');
   });
 
   it('should compress an image and return result with metadata', async () => {
     const file = new File(['x'.repeat(1000000)], 'test.jpg', { type: 'image/jpeg' });
-    
+
     // Set mock dimensions for large image
     mockImageWidth = 3000;
     mockImageHeight = 2000;
-    
+
     const result = await compressImage(file, {
       maxSizeMB: 0.5,
       maxDimension: 1920,
     });
-    
+
     expect(result).toHaveProperty('blob');
     expect(result).toHaveProperty('originalSize');
     expect(result).toHaveProperty('compressedSize');
@@ -187,29 +181,29 @@ describe('compressImage', () => {
     expect(result).toHaveProperty('originalDimensions');
     expect(result).toHaveProperty('finalDimensions');
     expect(result).toHaveProperty('quality');
-    
+
     expect(result.originalSize).toBe(1000000);
     expect(result.blob).toBeInstanceOf(Blob);
   });
 
   it('should resize images exceeding max dimensions', async () => {
     const file = new File(['x'.repeat(100000)], 'large.jpg', { type: 'image/jpeg' });
-    
+
     // Set mock dimensions for large image
     mockImageWidth = 4000;
     mockImageHeight = 3000;
-    
+
     const result = await compressImage(file, {
       maxDimension: 1920,
     });
-    
+
     expect(result.originalDimensions.width).toBe(4000);
     expect(result.originalDimensions.height).toBe(3000);
-    
+
     // Should scale down to max 1920px (maintaining aspect ratio)
     expect(result.finalDimensions.width).toBeLessThanOrEqual(1920);
     expect(result.finalDimensions.height).toBeLessThanOrEqual(1920);
-    
+
     // Check aspect ratio is maintained
     const originalAspect = 4000 / 3000;
     const finalAspect = result.finalDimensions.width / result.finalDimensions.height;
@@ -218,15 +212,15 @@ describe('compressImage', () => {
 
   it('should not upscale small images', async () => {
     const file = new File(['x'.repeat(50000)], 'small.jpg', { type: 'image/jpeg' });
-    
+
     // Set mock dimensions for small image
     mockImageWidth = 800;
     mockImageHeight = 600;
-    
+
     const result = await compressImage(file, {
       maxDimension: 1920,
     });
-    
+
     expect(result.finalDimensions.width).toBe(800);
     expect(result.finalDimensions.height).toBe(600);
   });
@@ -234,15 +228,15 @@ describe('compressImage', () => {
   it('should call progress callback', async () => {
     const file = new File(['x'.repeat(100000)], 'test.jpg', { type: 'image/jpeg' });
     const onProgress = vi.fn();
-    
+
     // Use default dimensions
     mockImageWidth = 1920;
     mockImageHeight = 1080;
-    
+
     await compressImage(file, {
       onProgress,
     });
-    
+
     expect(onProgress).toHaveBeenCalled();
     expect(onProgress).toHaveBeenCalledWith(0); // Initial
     expect(onProgress).toHaveBeenCalledWith(100); // Final
@@ -250,17 +244,17 @@ describe('compressImage', () => {
 
   it('should use custom quality settings', async () => {
     const file = new File(['x'.repeat(100000)], 'test.jpg', { type: 'image/jpeg' });
-    
+
     // Use default dimensions
     mockImageWidth = 1920;
     mockImageHeight = 1080;
-    
+
     const result = await compressImage(file, {
       initialQuality: 0.8,
       minQuality: 0.5,
       qualityStep: 0.1,
     });
-    
+
     expect(result.quality).toBeGreaterThanOrEqual(0.5);
     expect(result.quality).toBeLessThanOrEqual(0.8);
   });
@@ -268,13 +262,13 @@ describe('compressImage', () => {
   it('should calculate compression ratio correctly', async () => {
     const originalSize = 1000000;
     const file = new File(['x'.repeat(originalSize)], 'test.jpg', { type: 'image/jpeg' });
-    
+
     // Use default dimensions
     mockImageWidth = 1920;
     mockImageHeight = 1080;
-    
+
     const result = await compressImage(file);
-    
+
     expect(result.compressionRatio).toBe(result.compressedSize / result.originalSize);
     expect(result.compressionRatio).toBeGreaterThan(0);
     expect(result.compressionRatio).toBeLessThanOrEqual(1);
@@ -282,30 +276,30 @@ describe('compressImage', () => {
 
   it('should handle portrait orientation', async () => {
     const file = new File(['x'.repeat(100000)], 'portrait.jpg', { type: 'image/jpeg' });
-    
+
     // Set mock dimensions for portrait image
     mockImageWidth = 1080;
     mockImageHeight = 1920;
-    
+
     const result = await compressImage(file, {
       maxDimension: 1920,
     });
-    
+
     expect(result.finalDimensions.width).toBe(1080);
     expect(result.finalDimensions.height).toBe(1920);
   });
 
   it('should handle landscape orientation', async () => {
     const file = new File(['x'.repeat(100000)], 'landscape.jpg', { type: 'image/jpeg' });
-    
+
     // Use default landscape dimensions
     mockImageWidth = 1920;
     mockImageHeight = 1080;
-    
+
     const result = await compressImage(file, {
       maxDimension: 1920,
     });
-    
+
     expect(result.finalDimensions.width).toBe(1920);
     expect(result.finalDimensions.height).toBe(1080);
   });
@@ -317,13 +311,13 @@ describe('compressImages', () => {
       new File(['x'.repeat(100000)], 'test1.jpg', { type: 'image/jpeg' }),
       new File(['x'.repeat(150000)], 'test2.jpg', { type: 'image/jpeg' }),
     ];
-    
+
     // Use default dimensions
     mockImageWidth = 1920;
     mockImageHeight = 1080;
-    
+
     const results = await compressImages(files);
-    
+
     expect(results).toHaveLength(2);
     expect(results[0]).toHaveProperty('blob');
     expect(results[1]).toHaveProperty('blob');
@@ -334,15 +328,15 @@ describe('compressImages', () => {
       new File(['x'.repeat(100000)], 'test1.jpg', { type: 'image/jpeg' }),
       new File(['x'.repeat(100000)], 'test2.jpg', { type: 'image/jpeg' }),
     ];
-    
+
     // Use default dimensions
     mockImageWidth = 1920;
     mockImageHeight = 1080;
-    
+
     const onFileProgress = vi.fn();
-    
+
     await compressImages(files, {}, onFileProgress);
-    
+
     // Should be called for both files
     expect(onFileProgress).toHaveBeenCalledWith(0, expect.any(Number));
     expect(onFileProgress).toHaveBeenCalledWith(1, expect.any(Number));
@@ -357,41 +351,41 @@ describe('compressImages', () => {
 describe('Edge Cases', () => {
   it('should handle very small images', async () => {
     const file = new File(['x'.repeat(1000)], 'tiny.jpg', { type: 'image/jpeg' });
-    
+
     // Set mock dimensions for tiny image
     mockImageWidth = 100;
     mockImageHeight = 100;
-    
+
     const result = await compressImage(file);
-    
+
     expect(result.finalDimensions.width).toBe(100);
     expect(result.finalDimensions.height).toBe(100);
   });
 
   it('should handle square images', async () => {
     const file = new File(['x'.repeat(100000)], 'square.jpg', { type: 'image/jpeg' });
-    
+
     // Set mock dimensions for square image
     mockImageWidth = 2000;
     mockImageHeight = 2000;
-    
+
     const result = await compressImage(file, {
       maxDimension: 1920,
     });
-    
+
     expect(result.finalDimensions.width).toBe(1920);
     expect(result.finalDimensions.height).toBe(1920);
   });
 
   it('should handle blob input (not just File)', async () => {
     const blob = new Blob(['x'.repeat(100000)], { type: 'image/jpeg' });
-    
+
     // Use default dimensions
     mockImageWidth = 1920;
     mockImageHeight = 1080;
-    
+
     const result = await compressImage(blob);
-    
+
     expect(result).toHaveProperty('blob');
     expect(result.blob).toBeInstanceOf(Blob);
   });

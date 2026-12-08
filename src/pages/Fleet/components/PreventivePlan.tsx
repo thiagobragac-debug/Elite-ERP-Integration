@@ -75,10 +75,7 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
   const [maquinaPadrao, setMaquinaPadrao] = useState('');
 
   // máquina baixada e item pausado não entram na contagem de avisos
-  const vivos = useMemo(
-    () => itens.filter((i) => i.maquina_status !== 'inactive'),
-    [itens]
-  );
+  const vivos = useMemo(() => itens.filter((i) => i.maquina_status !== 'inactive'), [itens]);
   const contagem = useMemo(() => {
     const c = { VENCIDA: 0, PROXIMA: 0, EM_DIA: 0 } as Record<SituacaoPlano, number>;
     vivos.filter((i) => i.ativo).forEach((i) => (c[i.situacao] += 1));
@@ -138,7 +135,12 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
   const chips: { id: Filtro; rotulo: string; n: number; cor: string }[] = [
     { id: 'TODAS', rotulo: 'Todos', n: vivos.length, cor: 'hsl(var(--text-muted))' },
     { id: 'VENCIDA', rotulo: 'Vencidas', n: contagem.VENCIDA, cor: SITUACAO_PLANO.VENCIDA.cor },
-    { id: 'PROXIMA', rotulo: 'Vencem em breve', n: contagem.PROXIMA, cor: SITUACAO_PLANO.PROXIMA.cor },
+    {
+      id: 'PROXIMA',
+      rotulo: 'Vencem em breve',
+      n: contagem.PROXIMA,
+      cor: SITUACAO_PLANO.PROXIMA.cor,
+    },
     { id: 'EM_DIA', rotulo: 'Em dia', n: contagem.EM_DIA, cor: SITUACAO_PLANO.EM_DIA.cor },
   ];
 
@@ -229,7 +231,9 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
           {
             header: 'Máquina',
             accessor: (i: ItemPlano) => (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
+              >
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   {i.maquina_nome}
                 </span>
@@ -243,7 +247,9 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
           {
             header: 'Serviço',
             accessor: (i: ItemPlano) => (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
+              <div
+                style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}
+              >
                 <span style={{ fontWeight: 700, fontSize: '13px' }}>{i.descricao}</span>
                 <span className="sub-meta" style={{ fontSize: '11px' }}>
                   {descreveIntervalo(i)}
@@ -274,7 +280,14 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
             accessor: (i: ItemPlano) => {
               const s = SITUACAO_PLANO[i.situacao];
               return (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '4px',
+                  }}
+                >
                   {i.ativo ? (
                     <span
                       style={{
@@ -344,7 +357,11 @@ export const PreventivePlan: React.FC<PreventivePlanProps> = ({
               </button>
             )}
             {podeExcluir && !i.revisao_base && (
-              <button className="action-dot delete" title="Retirar do plano" onClick={() => excluir(i)}>
+              <button
+                className="action-dot delete"
+                title="Retirar do plano"
+                onClick={() => excluir(i)}
+              >
                 <Trash2 size={18} />
               </button>
             )}

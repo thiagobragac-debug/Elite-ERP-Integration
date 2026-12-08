@@ -11,9 +11,11 @@ export const FloatingWhatsApp: React.FC<FloatingWhatsAppProps> = ({ phoneNumber 
 
   // Formata o número (garante que apenas dígitos existam, se por acaso houver)
   const cleanNumber = phoneNumber.replace(/\D/g, '');
-  
+
   // Mensagem padrão de saudação
-  const message = encodeURIComponent('Olá, vim pelo site e gostaria de saber mais sobre o sistema Tauze!');
+  const message = encodeURIComponent(
+    'Olá, vim pelo site e gostaria de saber mais sobre o sistema Tauze!'
+  );
   const whatsappUrl = `https://wa.me/${cleanNumber}?text=${message}`;
 
   return (

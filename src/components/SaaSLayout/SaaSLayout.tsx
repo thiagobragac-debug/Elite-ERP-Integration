@@ -31,7 +31,10 @@ export const SaaSLayout: React.FC<SaaSLayoutProps> = ({ children }) => {
       />
       <main className="main-content">
         {settings.broadcast_active && settings.broadcast_message && (
-          <div className="global-broadcast-banner" style={{ borderRadius: '12px', margin: '16px 24px 0 24px' }}>
+          <div
+            className="global-broadcast-banner"
+            style={{ borderRadius: '12px', margin: '16px 24px 0 24px' }}
+          >
             <div className="broadcast-content">
               <AlertTriangle size={16} className="animate-pulse" style={{ flexShrink: 0 }} />
               <span>{settings.broadcast_message}</span>

@@ -681,8 +681,7 @@ export const MovementManagement: React.FC = () => {
               gap: '4px',
             }}
           >
-            <Calendar size={12} />{' '}
-            {formatDateBR(item.data_movimentacao, 'N/A')}
+            <Calendar size={12} /> {formatDateBR(item.data_movimentacao, 'N/A')}
           </span>
           <span
             style={{

@@ -13,7 +13,9 @@ import {
   validarEntradaAnimais,
 } from './purchaseRules';
 
-const grid = (over: Partial<{ brinco: string; rfid: string; sexo: string; peso: string }> = {}) => ({
+const grid = (
+  over: Partial<{ brinco: string; rfid: string; sexo: string; peso: string }> = {}
+) => ({
   brinco: 'A1',
   rfid: '',
   sexo: 'M',
@@ -70,7 +72,9 @@ describe('validarEntradaAnimais', () => {
   });
 
   it('planilha na compra continua indisponível', () => {
-    expect(validarEntradaAnimais(entrada({ desm_mode: 'excel' }))?.mensagem).toContain('Importar rebanho');
+    expect(validarEntradaAnimais(entrada({ desm_mode: 'excel' }))?.mensagem).toContain(
+      'Importar rebanho'
+    );
   });
 
   it('grid: quantidade de linhas diferente da compra', () => {

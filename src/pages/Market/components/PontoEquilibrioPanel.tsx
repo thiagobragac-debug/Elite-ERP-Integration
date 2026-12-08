@@ -41,7 +41,13 @@ export const PontoEquilibrioPanel: React.FC = () => {
 
   const podeVer = can('financeiro', 'read');
   const { data: custeio, isError } = useQuery({
-    queryKey: ['mercado_ponto_equilibrio', activeTenantId, activeFarmId, isGlobalMode, rendimentoCarcacaPct],
+    queryKey: [
+      'mercado_ponto_equilibrio',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      rendimentoCarcacaPct,
+    ],
     enabled: podeVer && !!activeTenantId && (isGlobalMode || !!activeFarmId),
     staleTime: 10 * 60 * 1000,
     retry: 1,
@@ -132,8 +138,14 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const custoDia = lerNumeroBR(custoDiaTxt);
   const dias = lerNumeroBR(diasTxt);
   const entradaOk =
-    Number.isFinite(gmd) && gmd > 0 && gmd < 3 && Number.isFinite(custoDia) && custoDia >= 0 &&
-    Number.isFinite(dias) && dias > 0 && dias <= 365;
+    Number.isFinite(gmd) &&
+    gmd > 0 &&
+    gmd < 3 &&
+    Number.isFinite(custoDia) &&
+    custoDia >= 0 &&
+    Number.isFinite(dias) &&
+    dias > 0 &&
+    dias <= 365;
 
   const segurar =
     base && precoArroba && entradaOk
@@ -209,13 +221,14 @@ export const PontoEquilibrioPanel: React.FC = () => {
               </div>
               <div className="rtp-linha">
                 Em {num(dias, 0)} dias: {num(segurar.arrobasFinal)} @ · resultado{' '}
-                <strong>{sinal(segurar.margemFinalCabeca)}</strong> ({sinal(segurar.diferencaVsHoje)}{' '}
-                contra vender hoje)
+                <strong>{sinal(segurar.margemFinalCabeca)}</strong> (
+                {sinal(segurar.diferencaVsHoje)} contra vender hoje)
               </div>
               {segurar.precoMinimoParaSegurar !== null && (
                 <div className="rtp-fonte">
-                  Só compensa segurar com a @ acima de {formatarCotacao(segurar.precoMinimoParaSegurar)}.
-                  Preço da @ mantido constante; sem frete nem quebra no embarque.
+                  Só compensa segurar com a @ acima de{' '}
+                  {formatarCotacao(segurar.precoMinimoParaSegurar)}. Preço da @ mantido constante;
+                  sem frete nem quebra no embarque.
                 </div>
               )}
             </>
@@ -227,9 +240,16 @@ export const PontoEquilibrioPanel: React.FC = () => {
           {(gmdEditado === null && gmdSugerido !== null) ||
           (custoDiaEditado === null && custoDiaSugerido !== null) ? (
             <div className="rtp-fonte" style={{ marginTop: 8 }}>
-              {gmdEditado === null && gmdSugerido !== null && 'GMD das pesagens dos últimos 30 dias'}
-              {gmdEditado === null && gmdSugerido !== null && custoDiaEditado === null && custoDiaSugerido !== null && ' · '}
-              {custoDiaEditado === null && custoDiaSugerido !== null &&
+              {gmdEditado === null &&
+                gmdSugerido !== null &&
+                'GMD das pesagens dos últimos 30 dias'}
+              {gmdEditado === null &&
+                gmdSugerido !== null &&
+                custoDiaEditado === null &&
+                custoDiaSugerido !== null &&
+                ' · '}
+              {custoDiaEditado === null &&
+                custoDiaSugerido !== null &&
                 'custo/dia = nutrição registrada em 30 dias ÷ animais (sem sanidade, mão de obra e estrutura)'}
               . Edite para ajustar.
             </div>

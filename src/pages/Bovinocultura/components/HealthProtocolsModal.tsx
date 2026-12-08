@@ -48,11 +48,11 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   const [targetType, setTargetType] = useState<'ANIMAL' | 'LOTE'>('ANIMAL');
   const [targetId, setTargetId] = useState('');
   const [stepProdutos, setStepProdutos] = useState<Record<number, string>>({});
-  const [animalOptions, setAnimalOptions] = useState<{value: string, label: string}[]>([]);
-  const [loteOptions, setLoteOptions] = useState<{value: string, label: string}[]>([]);
+  const [animalOptions, setAnimalOptions] = useState<{ value: string; label: string }[]>([]);
+  const [loteOptions, setLoteOptions] = useState<{ value: string; label: string }[]>([]);
   const [loadingTargets, setLoadingTargets] = useState(false);
-  const [startDate, setStartDate] = useState(() =>
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
+  const [startDate, setStartDate] = useState(
+    () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
   );
 
   const [newProtocol, setNewProtocol] = useState({
@@ -122,10 +122,12 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       // Build query for system OR tenant protocols
       const { data, error } = await supabase
         .from('protocolo_sanitario_templates')
-        .select(`
+        .select(
+          `
           *,
           protocolo_sanitario_etapas (*)
-        `)
+        `
+        )
         .eq('status', 'ativo')
         .or(`is_sistema.eq.true,tenant_id.eq.${activeTenantId || activeFarm?.tenantId}`)
         .order('nome', { ascending: true });
@@ -134,21 +136,27 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
         throw error;
       }
 
-      const allProtocols = data ? data.map((p) => ({
-        ...p,
-        name: p.nome,
-        category: p.categoria,
-        description: p.descricao,
-        is_sistema: p.is_sistema,
-        steps: p.protocolo_sanitario_etapas ? p.protocolo_sanitario_etapas.sort((a: any, b: any) => a.dia_relativo - b.dia_relativo).map((step: any) => ({
-          ...step,
-          day: step.dia_relativo,
-          product: step.produto_nome || '',
-          produto_id: step.produto_id,
-          dose: step.dose,
-          via: step.via
-        })) : []
-      })) : [];
+      const allProtocols = data
+        ? data.map((p) => ({
+            ...p,
+            name: p.nome,
+            category: p.categoria,
+            description: p.descricao,
+            is_sistema: p.is_sistema,
+            steps: p.protocolo_sanitario_etapas
+              ? p.protocolo_sanitario_etapas
+                  .sort((a: any, b: any) => a.dia_relativo - b.dia_relativo)
+                  .map((step: any) => ({
+                    ...step,
+                    day: step.dia_relativo,
+                    product: step.produto_nome || '',
+                    produto_id: step.produto_id,
+                    dose: step.dose,
+                    via: step.via,
+                  }))
+              : [],
+          }))
+        : [];
 
       setProtocols(allProtocols);
     } catch (err) {
@@ -158,11 +166,13 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   };
 
   const fetchTargets = async () => {
-    if (!activeTenantId && !activeFarm?.tenantId) {return;}
+    if (!activeTenantId && !activeFarm?.tenantId) {
+      return;
+    }
     setLoadingTargets(true);
     try {
       const tenantId = activeTenantId || activeFarm?.tenantId;
-      
+
       // A tabela animais não tem `identificacao` (é `brinco`) e o status é gravado
       // em MAIÚSCULAS; animal em QUARENTENA também precisa receber protocolo.
       // fetchAllRows: o PostgREST corta em 1000 linhas e o rebanho passa disso.
@@ -228,7 +238,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     }
 
     try {
-      const protocol = protocols.find(p => p.id === id);
+      const protocol = protocols.find((p) => p.id === id);
       if (protocol && protocol.is_sistema) {
         return toast.error('Protocolos do sistema não podem ser excluídos.');
       }
@@ -308,7 +318,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
         throw error;
       }
       toast.success(
-        isEditingId && !isSystemCopy ? 'Protocolo atualizado com sucesso!' : 'Protocolo criado com sucesso!'
+        isEditingId && !isSystemCopy
+          ? 'Protocolo atualizado com sucesso!'
+          : 'Protocolo criado com sucesso!'
       );
 
       await fetchProtocols();
@@ -331,7 +343,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   // seus). Na aplicação o usuário vincula; sem vínculo a etapa é registrada mas NÃO
   // baixa estoque nem gera custo. Sugere o produto cujo nome casa com o da etapa.
   const sugestaoProduto = (step: any): string => {
-    const nome = String(step?.product || '').trim().toLowerCase();
+    const nome = String(step?.product || '')
+      .trim()
+      .toLowerCase();
     if (!nome) {
       return '';
     }
@@ -444,19 +458,24 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
             }}
           >
             {canWrite && (
-            <button
-              type="button"
-              className="primary-btn"
-              style={{ width: '100%', padding: '10px', fontSize: '11px', justifyContent: 'center' }}
-              onClick={() => {
-                setIsCreating(true);
-                setSelectedProtocol(null);
-                setIsApplying(false);
-                setIsEditingId(null);
-              }}
-            >
-              <Plus size={14} /> NOVO PROTOCOLO
-            </button>
+              <button
+                type="button"
+                className="primary-btn"
+                style={{
+                  width: '100%',
+                  padding: '10px',
+                  fontSize: '11px',
+                  justifyContent: 'center',
+                }}
+                onClick={() => {
+                  setIsCreating(true);
+                  setSelectedProtocol(null);
+                  setIsApplying(false);
+                  setIsEditingId(null);
+                }}
+              >
+                <Plus size={14} /> NOVO PROTOCOLO
+              </button>
             )}
           </div>
           <div
@@ -482,7 +501,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       width: '100%',
                       padding: '12px',
                       borderRadius: '12px',
-                      border: isActive ? '1px solid transparent' : '1px solid hsl(var(--border)/0.5)',
+                      border: isActive
+                        ? '1px solid transparent'
+                        : '1px solid hsl(var(--border)/0.5)',
                       background: isActive ? 'hsl(var(--brand)/0.15)' : 'rgba(255, 255, 255, 0.02)',
                       color: isActive ? 'hsl(var(--brand))' : 'hsl(var(--text-secondary))',
                       display: 'flex',
@@ -528,13 +549,15 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                           <span>{p.category || p.categoria}</span>
                           {p.is_sistema && (
-                            <span style={{ 
-                              background: 'var(--brand)', 
-                              color: 'white', 
-                              padding: '1px 4px', 
-                              borderRadius: '4px', 
-                              fontSize: '8px' 
-                            }}>
+                            <span
+                              style={{
+                                background: 'var(--brand)',
+                                color: 'white',
+                                padding: '1px 4px',
+                                borderRadius: '4px',
+                                fontSize: '8px',
+                              }}
+                            >
                               SISTEMA
                             </span>
                           )}
@@ -688,20 +711,33 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       >
                         Produto do estoque por etapa
                       </div>
-                      <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginBottom: '10px' }}>
-                        Etapas com produto baixam o estoque e geram custo quando realizadas. Sem produto, o
-                        manejo é só registrado.
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          color: 'hsl(var(--text-muted))',
+                          marginBottom: '10px',
+                        }}
+                      >
+                        Etapas com produto baixam o estoque e geram custo quando realizadas. Sem
+                        produto, o manejo é só registrado.
                       </div>
                       {selectedProtocol.steps.map((step: any, idx: number) =>
                         step.produto_id ? null : (
-                          <div key={`vinculo-${idx}`} className="tauze-field-group" style={{ marginBottom: '10px' }}>
+                          <div
+                            key={`vinculo-${idx}`}
+                            className="tauze-field-group"
+                            style={{ marginBottom: '10px' }}
+                          >
                             <label className="tauze-label">
-                              D{step.day} · {step.product || 'Etapa'} {step.dose ? `(${step.dose})` : ''}
+                              D{step.day} · {step.product || 'Etapa'}{' '}
+                              {step.dose ? `(${step.dose})` : ''}
                             </label>
                             <SearchableSelect
                               options={availableProducts}
                               value={produtoDaEtapa(step, idx)}
-                              onChange={(v: string) => setStepProdutos((prev) => ({ ...prev, [idx]: v }))}
+                              onChange={(v: string) =>
+                                setStepProdutos((prev) => ({ ...prev, [idx]: v }))
+                              }
                               placeholder="Sem baixa de estoque"
                             />
                           </div>
@@ -722,7 +758,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                     >
                       Projeção do Calendário Zootécnico
                     </div>
-                    
+
                     {smartSchedule.length === 0 ? (
                       <div
                         style={{
@@ -735,11 +771,20 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                           border: '1px dashed hsl(var(--border))',
                           borderRadius: '12px',
                           textAlign: 'center',
-                          opacity: 0.6
+                          opacity: 0.6,
                         }}
                       >
-                        <CalendarCheck size={24} style={{ color: 'hsl(var(--text-muted))', marginBottom: '8px' }} />
-                        <span style={{ fontSize: '12px', fontWeight: 600, color: 'hsl(var(--text-main))' }}>
+                        <CalendarCheck
+                          size={24}
+                          style={{ color: 'hsl(var(--text-muted))', marginBottom: '8px' }}
+                        />
+                        <span
+                          style={{
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            color: 'hsl(var(--text-main))',
+                          }}
+                        >
                           O calendário será gerado aqui
                         </span>
                         <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
@@ -814,8 +859,12 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                     style={{
                                       fontSize: '10px',
                                       fontWeight: 900,
-                                      background: step.isToday ? 'hsl(var(--brand)/0.2)' : 'hsl(var(--brand)/0.1)',
-                                      color: step.isToday ? 'hsl(var(--brand))' : 'hsl(var(--brand))',
+                                      background: step.isToday
+                                        ? 'hsl(var(--brand)/0.2)'
+                                        : 'hsl(var(--brand)/0.1)',
+                                      color: step.isToday
+                                        ? 'hsl(var(--brand))'
+                                        : 'hsl(var(--brand))',
                                       padding: '4px 10px',
                                       borderRadius: '12px',
                                       letterSpacing: '0.5px',
@@ -941,8 +990,6 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       />
                     </div>
                   </div>
-                  
-
 
                   <div style={{ marginTop: '12px' }}>
                     <div
@@ -1093,7 +1140,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                     const steps = [...newProtocol.steps];
                                     // Produto digitado à mão (fora do cadastro) NÃO é um id: o texto ia
                                     // para produto_id e o RPC falhava com "invalid input syntax for type uuid".
-                                    const doCadastro = availableProducts.find((p) => p.value === val);
+                                    const doCadastro = availableProducts.find(
+                                      (p) => p.value === val
+                                    );
                                     (steps[idx] as any).produto_id = doCadastro ? val : null;
                                     steps[idx].product = doCadastro?.label || val;
                                     setNewProtocol({ ...newProtocol, steps });
@@ -1182,7 +1231,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                     <textarea
                       className="tauze-input"
                       value={newProtocol.description || ''}
-                      onChange={(e) => setNewProtocol({ ...newProtocol, description: e.target.value })}
+                      onChange={(e) =>
+                        setNewProtocol({ ...newProtocol, description: e.target.value })
+                      }
                       placeholder="Descreva o objetivo deste protocolo (opcional)..."
                       rows={2}
                       style={{ resize: 'none' }}
@@ -1220,30 +1271,30 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                       {selectedProtocol.name}
                     </h3>
                     {canWrite && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNewProtocol({
-                          name: selectedProtocol.name || selectedProtocol.nome,
-                          category: selectedProtocol.category || selectedProtocol.categoria,
-                          description: selectedProtocol.description || '',
-                          steps: selectedProtocol.steps || [],
-                        });
-                        setIsEditingId(selectedProtocol.id);
-                        setIsCreating(true);
-                      }}
-                      className="glass-btn secondary"
-                      style={{
-                        padding: '6px 12px',
-                        fontSize: '11px',
-                        marginTop: '8px',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      {selectedProtocol.id.startsWith('def-')
-                        ? 'Copiar & Customizar'
-                        : 'Editar Protocolo'}
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewProtocol({
+                            name: selectedProtocol.name || selectedProtocol.nome,
+                            category: selectedProtocol.category || selectedProtocol.categoria,
+                            description: selectedProtocol.description || '',
+                            steps: selectedProtocol.steps || [],
+                          });
+                          setIsEditingId(selectedProtocol.id);
+                          setIsCreating(true);
+                        }}
+                        className="glass-btn secondary"
+                        style={{
+                          padding: '6px 12px',
+                          fontSize: '11px',
+                          marginTop: '8px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        {selectedProtocol.id.startsWith('def-')
+                          ? 'Copiar & Customizar'
+                          : 'Editar Protocolo'}
+                      </button>
                     )}
                   </div>
                   <div

@@ -94,9 +94,7 @@ export const TauzeMainChart: React.FC<TauzeMainChartProps> = ({
   const casas = rawMax <= 10 && rawMin >= -10 ? 1 : 0;
   const passo = Math.pow(10, casas);
   const domainMin =
-    casas > 0
-      ? Math.floor((rawMin - pad) * passo) / passo
-      : Math.max(0, Math.floor(rawMin - pad));
+    casas > 0 ? Math.floor((rawMin - pad) * passo) / passo : Math.max(0, Math.floor(rawMin - pad));
   const domainMax =
     casas > 0 ? Math.ceil((rawMax + pad * 0.5) * passo) / passo : Math.ceil(rawMax + pad * 0.5);
   const fmtTick = (v: number) => `${String(Number(Number(v).toFixed(2))).replace('.', ',')}${unit}`;

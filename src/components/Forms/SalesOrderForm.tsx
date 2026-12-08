@@ -108,8 +108,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       }
       setClients(
         (c.data || []).filter(
-          (x) =>
-            String(x.status || 'ATIVO').toUpperCase() === 'ATIVO' || x.id === formData.clientId
+          (x) => String(x.status || 'ATIVO').toUpperCase() === 'ATIVO' || x.id === formData.clientId
         )
       );
       setProducts(p.data || []);
@@ -152,7 +151,8 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
             nome: initialData.produto_nome || '',
             unidade: initialData.unidade || '',
             quantidade: qtd,
-            preco_unitario: qtd > 0 ? Math.round((Number(initialData.valor_total) / qtd) * 100) / 100 : 0,
+            preco_unitario:
+              qtd > 0 ? Math.round((Number(initialData.valor_total) / qtd) * 100) / 100 : 0,
             desconto: 0,
           },
         ];
@@ -191,13 +191,23 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
   // cadastrado ficam fora da conta e o aviso diz quantos são.
   const custoDe = (produtoId: string) => {
     const p = products.find((x) => String(x.id) === String(produtoId));
-    return Number(p?.custo_medio) > 0 ? Number(p.custo_medio) : Number(p?.preco_custo) > 0 ? Number(p.preco_custo) : 0;
+    return Number(p?.custo_medio) > 0
+      ? Number(p.custo_medio)
+      : Number(p?.preco_custo) > 0
+        ? Number(p.preco_custo)
+        : 0;
   };
   const itensComCusto = formData.items.filter((i) => i.produto_id && custoDe(i.produto_id) > 0);
-  const itensSemCusto = formData.items.filter((i) => i.produto_id && custoDe(i.produto_id) <= 0).length;
+  const itensSemCusto = formData.items.filter(
+    (i) => i.produto_id && custoDe(i.produto_id) <= 0
+  ).length;
   const receitaComCusto = itensComCusto.reduce((a, i) => a + totalItem(i), 0);
-  const custoTotal = itensComCusto.reduce((a, i) => a + custoDe(i.produto_id) * Number(i.quantidade), 0);
-  const margemLiquida = receitaComCusto - custoTotal - comissaoValor * (receitaComCusto / (total || 1));
+  const custoTotal = itensComCusto.reduce(
+    (a, i) => a + custoDe(i.produto_id) * Number(i.quantidade),
+    0
+  );
+  const margemLiquida =
+    receitaComCusto - custoTotal - comissaoValor * (receitaComCusto / (total || 1));
   const margemPct = receitaComCusto > 0 ? (margemLiquida / receitaComCusto) * 100 : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -355,7 +365,9 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               />
             </div>
             <div className="tauze-field-group">
-              {idx === 0 && <label className="tauze-label">Qtd {item.unidade && `(${item.unidade})`}</label>}
+              {idx === 0 && (
+                <label className="tauze-label">Qtd {item.unidade && `(${item.unidade})`}</label>
+              )}
               <input
                 className="tauze-input"
                 type="number"
@@ -429,7 +441,9 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
           <button
             type="button"
             className="glass-btn secondary"
-            onClick={() => setFormData((prev) => ({ ...prev, items: [...prev.items, itemVazio()] }))}
+            onClick={() =>
+              setFormData((prev) => ({ ...prev, items: [...prev.items, itemVazio()] }))
+            }
           >
             <Plus size={16} /> ADICIONAR ITEM
           </button>
@@ -533,7 +547,9 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               min="0"
               max="100"
               value={formData.comissao}
-              onChange={(e) => setFormData({ ...formData, comissao: parseFloat(e.target.value) || 0 })}
+              onChange={(e) =>
+                setFormData({ ...formData, comissao: parseFloat(e.target.value) || 0 })
+              }
             />
           </div>
           <div className="tauze-field-group">

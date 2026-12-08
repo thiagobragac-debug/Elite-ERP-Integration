@@ -72,7 +72,14 @@ export const EstacaoMontaPanel: React.FC = () => {
 
   // Eventos a partir do início da estação: coberturas dentro da janela e os toques depois delas.
   const { data: eventos = [], isLoading: carregandoEventos } = useQuery<EventoCobertura[]>({
-    queryKey: ['estacao_monta_eventos', activeTenantId, activeFarmId, isGlobalMode, estacao?.id, estacao?.data_inicio],
+    queryKey: [
+      'estacao_monta_eventos',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      estacao?.id,
+      estacao?.data_inicio,
+    ],
     enabled: !!activeTenantId && !!estacao,
     queryFn: async () => {
       const { data, error } = await applyFarmFilter(
@@ -304,7 +311,9 @@ export const EstacaoMontaPanel: React.FC = () => {
           <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
             {formatDateBR(estacao.data_inicio)} a {formatDateBR(estacao.data_fim)} ·{' '}
             <strong>{ind ? SITUACAO_ROTULO[ind.situacao] : '—'}</strong>
-            {estacao.meta_prenhez_pct !== null && <> · Meta de prenhez {pct(estacao.meta_prenhez_pct)}</>}
+            {estacao.meta_prenhez_pct !== null && (
+              <> · Meta de prenhez {pct(estacao.meta_prenhez_pct)}</>
+            )}
           </div>
           {carregandoEventos || !ind ? (
             <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
@@ -312,7 +321,11 @@ export const EstacaoMontaPanel: React.FC = () => {
             </p>
           ) : (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {cartao('Matrizes expostas', String(ind.expostas), 'Cobertas por IATF ou monta dentro da estação')}
+              {cartao(
+                'Matrizes expostas',
+                String(ind.expostas),
+                'Cobertas por IATF ou monta dentro da estação'
+              )}
               {cartao('Prenhas', String(ind.prenhas))}
               {cartao(
                 'Taxa de prenhez',
@@ -321,10 +334,26 @@ export const EstacaoMontaPanel: React.FC = () => {
                 true
               )}
               {cartao('Vazias', String(ind.vazias))}
-              {cartao('Aguardando toque', String(ind.aguardandoDiagnostico), 'Cobertas há menos de 30 dias')}
-              {cartao('Sem toque lançado', String(ind.semDiagnostico), 'Cobertas há mais de 30 dias e sem diagnóstico: lance o toque')}
-              {cartao('IATF', `${ind.iatf.prenhas}/${ind.iatf.expostas}`, 'Prenhas / expostas por IATF')}
-              {cartao('Monta natural', `${ind.monta.prenhas}/${ind.monta.expostas}`, 'Prenhas / expostas por monta natural')}
+              {cartao(
+                'Aguardando toque',
+                String(ind.aguardandoDiagnostico),
+                'Cobertas há menos de 30 dias'
+              )}
+              {cartao(
+                'Sem toque lançado',
+                String(ind.semDiagnostico),
+                'Cobertas há mais de 30 dias e sem diagnóstico: lance o toque'
+              )}
+              {cartao(
+                'IATF',
+                `${ind.iatf.prenhas}/${ind.iatf.expostas}`,
+                'Prenhas / expostas por IATF'
+              )}
+              {cartao(
+                'Monta natural',
+                `${ind.monta.prenhas}/${ind.monta.expostas}`,
+                'Prenhas / expostas por monta natural'
+              )}
             </div>
           )}
           {ind &&
@@ -336,7 +365,9 @@ export const EstacaoMontaPanel: React.FC = () => {
               </div>
             )}
           {estacao.observacoes && (
-            <div style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>{estacao.observacoes}</div>
+            <div style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+              {estacao.observacoes}
+            </div>
           )}
         </>
       )}

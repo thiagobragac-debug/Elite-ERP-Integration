@@ -212,9 +212,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                     Menor Custo Total
                   </h4>
                   <span style={{ fontSize: '14px', fontWeight: 900, color: '#10b981' }}>
-                    {minCost > 0
-                      ? brl(minCost)
-                      : '---'}
+                    {minCost > 0 ? brl(minCost) : '---'}
                   </span>
                 </div>
               </div>

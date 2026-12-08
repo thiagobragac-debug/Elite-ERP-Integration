@@ -205,7 +205,13 @@ export const MarketIntelligenceDashboard: React.FC = () => {
 
         <div
           className="page-actions"
-          style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}
+          style={{
+            display: 'flex',
+            gap: '12px',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            justifyContent: 'flex-end',
+          }}
         >
           <select
             value={indicator}
@@ -381,7 +387,9 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
-                    tickFormatter={(value) => `R$ ${Math.round(Number(value)).toLocaleString('pt-BR')}`}
+                    tickFormatter={(value) =>
+                      `R$ ${Math.round(Number(value)).toLocaleString('pt-BR')}`
+                    }
                     width={72}
                   />
                   <Tooltip

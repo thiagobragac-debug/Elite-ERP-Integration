@@ -236,8 +236,8 @@ export const RetentionPolicyModal: React.FC<RetentionPolicyModalProps> = ({
               lineHeight: 1.5,
             }}
           >
-            * Na Fase 3, o usuário terá acesso apenas ao módulo Bovinocultura em modo leitura. Na Fase 4,
-            qualquer acesso será redirecionado para o gateway de pagamento.
+            * Na Fase 3, o usuário terá acesso apenas ao módulo Bovinocultura em modo leitura. Na
+            Fase 4, qualquer acesso será redirecionado para o gateway de pagamento.
           </p>
         </div>
       </div>

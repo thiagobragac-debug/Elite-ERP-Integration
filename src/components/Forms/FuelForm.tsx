@@ -574,13 +574,14 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     }}
                     placeholder="Selecione o operador..."
                     // sem operador cadastrado, mantém a lista de usuários do sistema como antes
-                    options={(operadores.length > 0
-                      ? operadores.map((o) => ({ value: o.nome, label: o.nome }))
-                      : profiles.map((p) => ({
-                          value: p.full_name || p.id,
-                          label: p.full_name || p.id,
-                        }))
-                    )}
+                    options={
+                      operadores.length > 0
+                        ? operadores.map((o) => ({ value: o.nome, label: o.nome }))
+                        : profiles.map((p) => ({
+                            value: p.full_name || p.id,
+                            label: p.full_name || p.id,
+                          }))
+                    }
                   />
                 </div>
 
@@ -627,7 +628,9 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                           <input
                             type="checkbox"
                             checked={!!formData.a_prazo}
-                            onChange={(e) => setFormData({ ...formData, a_prazo: e.target.checked })}
+                            onChange={(e) =>
+                              setFormData({ ...formData, a_prazo: e.target.checked })
+                            }
                             style={{
                               width: '18px',
                               height: '18px',
@@ -641,12 +644,17 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                             </span>
                             <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
                               Deixe desmarcado se foi pago na hora. Marcado, o valor entra no
-                              Financeiro como &quot;Combustível&quot;, no centro de custo desta máquina.
+                              Financeiro como &quot;Combustível&quot;, no centro de custo desta
+                              máquina.
                             </span>
                           </span>
                         </label>
                         {formData.a_prazo && (
-                          <ContaPagarCampos valor={contaPagar} onChange={setContaPagar} semFornecedor />
+                          <ContaPagarCampos
+                            valor={contaPagar}
+                            onChange={setContaPagar}
+                            semFornecedor
+                          />
                         )}
                       </div>
                     )}

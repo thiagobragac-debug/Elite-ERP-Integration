@@ -21,7 +21,12 @@ export function useGlobalShortcuts(shortcuts: GlobalShortcut[], enabled: boolean
 
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.isContentEditable) return;
+      if (
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable
+      )
+        return;
 
       for (const shortcut of shortcuts) {
         const {
@@ -34,10 +39,10 @@ export function useGlobalShortcuts(shortcuts: GlobalShortcut[], enabled: boolean
 
         // Check if the key matches
         const keyMatches = event.key.toLowerCase() === key.toLowerCase();
-        
+
         // Check if modifier requirement is met
         const modifierMatches = requireModifier ? isModifierPressed(event) : true;
-        
+
         // Check if shift requirement is met
         const shiftMatches = requireShift ? event.shiftKey : !event.shiftKey;
 

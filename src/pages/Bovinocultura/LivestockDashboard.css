@@ -243,7 +243,9 @@
 /* Drill-down: cards e mini-cards navegáveis (mouse e teclado) */
 .livestock-dashboard .tauze-kpi-card[role='button'],
 .livestock-dashboard .mini-card[role='button'] {
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
+  transition:
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
 }
 .livestock-dashboard .tauze-kpi-card[role='button']:hover,
 .livestock-dashboard .mini-card[role='button']:hover {

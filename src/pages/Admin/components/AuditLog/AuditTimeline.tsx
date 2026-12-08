@@ -85,7 +85,8 @@ export const AuditTimeline: React.FC<AuditTimelineProps> = ({ logs, loading, onL
     <div className="premium-card audit-card" style={{ padding: '8px' }}>
       {logs.map((log, i) => {
         const actionConfig = getActionConfig(log.action);
-        const ModuleIcon = (MODULE_ICONS as Record<string, typeof FileText>)[log.table_name] || FileText;
+        const ModuleIcon =
+          (MODULE_ICONS as Record<string, typeof FileText>)[log.table_name] || FileText;
         const moduleLabel = MODULE_LABELS[log.table_name] || log.table_name;
 
         return (

@@ -122,8 +122,8 @@ export const RelacaoTrocaPanel: React.FC = () => {
               </div>
               {bezerrosPorBoi !== null && (
                 <div className="rtp-linha">
-                  1 boi de {num(peso, peso % 1 ? 1 : 0)} @ compra <strong>{num(bezerrosPorBoi)}</strong>{' '}
-                  bezerros
+                  1 boi de {num(peso, peso % 1 ? 1 : 0)} @ compra{' '}
+                  <strong>{num(bezerrosPorBoi)}</strong> bezerros
                 </div>
               )}
               <div className="rtp-barra" title={`Mín. ${num(r.minimo)} · máx. ${num(r.maximo)}`}>

@@ -24,11 +24,7 @@ export const normalizeBreedKey = (raca?: string | null): string =>
     .replace(/[^a-z]/g, '');
 
 export const isFemale = (sexo?: string | null): boolean => {
-  const s = (sexo || '')
-    .toUpperCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .trim();
+  const s = (sexo || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
   return s === 'F' || s === 'FEMEA';
 };
 
@@ -90,11 +86,7 @@ export const WEIGHT_LIMITS: Record<string, { min: number; max: number }> = {
 };
 
 export const getWeightLimits = (categoria?: string | null): { min: number; max: number } => {
-  const key = (categoria || '')
-    .toUpperCase()
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .trim();
+  const key = (categoria || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
   return WEIGHT_LIMITS[key] ?? WEIGHT_LIMITS.default;
 };
 
@@ -195,7 +187,9 @@ export const calcLiberacaoCarencia = (
  * Espelha public.parse_dose_numeric (SQL).
  */
 export const parseDoseNumeric = (raw: unknown): number => {
-  const m = String(raw ?? '').replace(',', '.').match(/\d+(?:\.\d+)?/);
+  const m = String(raw ?? '')
+    .replace(',', '.')
+    .match(/\d+(?:\.\d+)?/);
   const n = m ? Number(m[0]) : 0;
   return n > 0 ? n : 1;
 };
@@ -278,7 +272,13 @@ export const FILTRO_ANIMAL_PESAVEL = `status.is.null,status.not.in.(${STATUS_SEM
 
 /** Converte "450,5" ou "450.5" em número (aceita a vírgula decimal brasileira). */
 export const parsePeso = (raw: string | number | null | undefined): number =>
-  typeof raw === 'number' ? raw : parseFloat(String(raw ?? '').trim().replace(',', '.'));
+  typeof raw === 'number'
+    ? raw
+    : parseFloat(
+        String(raw ?? '')
+          .trim()
+          .replace(',', '.')
+      );
 
 // ── Chaves de armazenamento de preferências ─────────────────────────────────
 
@@ -337,7 +337,8 @@ export const metaAbateKg = (
   sexo?: string | null,
   pesoBoiGordo?: number | null
 ): number => {
-  const base = Number(pesoBoiGordo) > 0 ? Number(pesoBoiGordo) : SLAUGHTER_TARGET_BY_BREED.default.macho;
+  const base =
+    Number(pesoBoiGordo) > 0 ? Number(pesoBoiGordo) : SLAUGHTER_TARGET_BY_BREED.default.macho;
   if (!isFemale(sexo)) {
     return base;
   }
@@ -417,7 +418,11 @@ export const pesoAjustado205 = (
   idadeDias: number,
   pesoNascerKg?: number | null
 ): number | null => {
-  if (!(pesoNoDiaKg > 0) || !(idadeDias >= JANELA_DESMAMA_DIAS.min) || idadeDias > JANELA_DESMAMA_DIAS.max) {
+  if (
+    !(pesoNoDiaKg > 0) ||
+    !(idadeDias >= JANELA_DESMAMA_DIAS.min) ||
+    idadeDias > JANELA_DESMAMA_DIAS.max
+  ) {
     return null;
   }
   const nascer =

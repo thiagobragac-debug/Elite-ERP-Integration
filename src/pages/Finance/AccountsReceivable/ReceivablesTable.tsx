@@ -60,7 +60,7 @@ export function ReceivablesTable({
                 fontSize: '12px',
               }}
             >
-              {dueDate.toLocaleDateString("pt-BR")}
+              {dueDate.toLocaleDateString('pt-BR')}
             </span>
             {item.status === 'PENDENTE' && (
               <span

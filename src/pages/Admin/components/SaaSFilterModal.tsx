@@ -847,7 +847,17 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                           onClick={() => setFilters({ ...filters, addonType: t })}
                           style={getButtonStyle(filters.addonType === t, 'indigo')}
                         >
-                          {t === 'all' ? 'TODOS' : t === 'module' ? 'MÓDULO EXTRA' : t === 'users' ? 'USUÁRIOS' : t === 'animals' ? 'ANIMAIS' : t === 'storage_gb' ? 'ARMAZENAMENTO' : 'SERVIÇO'}
+                          {t === 'all'
+                            ? 'TODOS'
+                            : t === 'module'
+                              ? 'MÓDULO EXTRA'
+                              : t === 'users'
+                                ? 'USUÁRIOS'
+                                : t === 'animals'
+                                  ? 'ANIMAIS'
+                                  : t === 'storage_gb'
+                                    ? 'ARMAZENAMENTO'
+                                    : 'SERVIÇO'}
                         </button>
                       ))}
                     </div>

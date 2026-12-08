@@ -84,14 +84,19 @@ export const UserManagement: React.FC = () => {
 
   const { tenant } = useTenantCore();
   const usersLimit = tenant?.plan_details?.users_limit || 99999;
-  const activeUsersCount = usersList.filter(u => u.status === 'active' || u.status === 'Ativo').length;
+  const activeUsersCount = usersList.filter(
+    (u) => u.status === 'active' || u.status === 'Ativo'
+  ).length;
   const isUserLimitReached = activeTab === 'users' && activeUsersCount >= usersLimit;
 
   const handleAddClick = () => {
     if (activeTab === 'users') {
       if (isUserLimitReached) {
         import('react-hot-toast').then(({ toast }) => {
-          toast.error(`Limite de ${usersLimit} usuários atingido no seu Plano. Faça um Upgrade para adicionar mais membros.`, { duration: 5000 });
+          toast.error(
+            `Limite de ${usersLimit} usuários atingido no seu Plano. Faça um Upgrade para adicionar mais membros.`,
+            { duration: 5000 }
+          );
         });
         return;
       }
@@ -348,7 +353,9 @@ export const UserManagement: React.FC = () => {
             loading={loading}
             usersList={usersList}
             viewMode={viewMode}
-            setIsUserModalOpen={(open: boolean) => (open ? handleAddClick() : setIsUserModalOpen(false))}
+            setIsUserModalOpen={(open: boolean) =>
+              open ? handleAddClick() : setIsUserModalOpen(false)
+            }
             handleViewUserLogs={handleViewUserLogs}
             handleOpenEditUser={handleOpenEditUser}
             handleDeleteUser={handleDeleteUser}

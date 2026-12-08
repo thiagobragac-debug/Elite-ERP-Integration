@@ -52,9 +52,9 @@ describe('InventorySettings (NcmSettingsTab)', () => {
     return render(
       <QueryClientProvider client={queryClient}>
         <ConfirmProvider>
-        <MemoryRouter>
-          <NcmSettingsTab searchTerm="" triggerCreate={0} triggerImport={0} />
-        </MemoryRouter>
+          <MemoryRouter>
+            <NcmSettingsTab searchTerm="" triggerCreate={0} triggerImport={0} />
+          </MemoryRouter>
         </ConfirmProvider>
       </QueryClientProvider>
     );

@@ -32,10 +32,8 @@ export function getWebPPath(src: string): string {
 export function generateSrcSet(baseSrc: string, sizes: number[] = [1, 2, 3]): string {
   const ext = baseSrc.match(/\.(png|jpg|jpeg|webp)$/i)?.[0] || '';
   const base = baseSrc.replace(/\.(png|jpg|jpeg|webp)$/i, '');
-  
-  return sizes
-    .map(size => `${base}@${size}x${ext} ${size}x`)
-    .join(', ');
+
+  return sizes.map((size) => `${base}@${size}x${ext} ${size}x`).join(', ');
 }
 
 /**
@@ -47,13 +45,13 @@ export function preloadImage(src: string): void {
   link.rel = 'preload';
   link.as = 'image';
   link.href = src;
-  
+
   // Also preload WebP if available
   const webpSrc = getWebPPath(src);
   if (webpSrc !== src) {
     link.type = 'image/webp';
   }
-  
+
   document.head.appendChild(link);
 }
 
@@ -68,7 +66,7 @@ export function setupLazyLoading(): void {
         if (entry.isIntersecting) {
           const img = entry.target as HTMLImageElement;
           const src = img.dataset.src;
-          
+
           if (src) {
             img.src = src;
             img.removeAttribute('data-src');
@@ -155,9 +153,9 @@ export function getSupportedImageFormat(): 'webp' | 'jpeg' {
   const canvas = document.createElement('canvas');
   canvas.width = 1;
   canvas.height = 1;
-  
+
   // Check WebP support
   const supportsWebP = canvas.toDataURL('image/webp').indexOf('data:image/webp') === 0;
-  
+
   return supportsWebP ? 'webp' : 'jpeg';
 }

@@ -63,7 +63,7 @@ export const LCDPRTerceiros: React.FC<Props> = ({
   // Imóvel selecionado: o escolhido na lista; senão o da fazenda ativa; senão o primeiro.
   const fazendaId = fazendas.some((f) => f.id === escolhida)
     ? escolhida
-    : (fazendas.find((f) => f.id === fazendaAtivaId) ?? fazendas[0])?.id ?? '';
+    : ((fazendas.find((f) => f.id === fazendaAtivaId) ?? fazendas[0])?.id ?? '');
 
   const fazenda = fazendas.find((f) => f.id === fazendaId) ?? null;
   const doImovel = useMemo(
@@ -77,7 +77,8 @@ export const LCDPRTerceiros: React.FC<Props> = ({
   const exigeTerceiros =
     !!fazenda && (Number(fazenda.tipo_exploracao ?? 1) !== 1 || soma.declarante < 100);
 
-  const invalidar = () => queryClient.invalidateQueries({ queryKey: ['lcdpr_terceiros', tenantId] });
+  const invalidar = () =>
+    queryClient.invalidateQueries({ queryKey: ['lcdpr_terceiros', tenantId] });
 
   const salvar = useMutation({
     mutationFn: async () => {
@@ -269,8 +270,8 @@ export const LCDPRTerceiros: React.FC<Props> = ({
             }}
           >
             <AlertCircle size={15} />
-            Declarante + terceiros somam {fmtPerc(soma.total)}; o esperado é 100% (o arquivo sai
-            com aviso).
+            Declarante + terceiros somam {fmtPerc(soma.total)}; o esperado é 100% (o arquivo sai com
+            aviso).
           </div>
         )}
         {exigeTerceiros && doImovel.length === 0 && (
@@ -286,8 +287,8 @@ export const LCDPRTerceiros: React.FC<Props> = ({
             }}
           >
             <AlertCircle size={15} />
-            Este imóvel exige terceiros no 0045 (exploração não individual ou participação menor
-            que 100%), e nenhum foi cadastrado.
+            Este imóvel exige terceiros no 0045 (exploração não individual ou participação menor que
+            100%), e nenhum foi cadastrado.
           </div>
         )}
       </div>

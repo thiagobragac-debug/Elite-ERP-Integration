@@ -36,8 +36,7 @@ export function embutirObjeto(clausulas: string, objeto: ObjetoContrato): string
     return texto;
   }
   const volume = objeto.quantidade > 0 ? `${fmt(objeto.quantidade)} ${objeto.unidade}` : '';
-  const preco =
-    objeto.preco > 0 ? `a ${objeto.moeda} ${fmt(objeto.preco)}/${objeto.unidade}` : '';
+  const preco = objeto.preco > 0 ? `a ${objeto.moeda} ${fmt(objeto.preco)}/${objeto.unidade}` : '';
   const linha = `Objeto: ${[objeto.produto.trim(), volume, preco].filter(Boolean).join(' • ')} (${ROTULO_MECANISMO[objeto.mecanismo]})`;
   return [linha, texto, `[[objeto:${JSON.stringify(objeto)}]]`].filter(Boolean).join('\n');
 }
@@ -93,7 +92,9 @@ export function objetoDoContrato(row: LinhaContrato): ObjetoContrato | null {
       unidade: row.unidade || 'UN',
       preco: Number(row.preco_unitario) || 0,
       moeda: row.moeda === 'USD' ? 'USD' : 'BRL',
-      mecanismo: (['fixed', 'to_fix', 'exchange'] as const).find((m) => m === row.mecanismo_preco) || 'fixed',
+      mecanismo:
+        (['fixed', 'to_fix', 'exchange'] as const).find((m) => m === row.mecanismo_preco) ||
+        'fixed',
     };
   }
   return extrairObjeto(row.descricao).objeto;

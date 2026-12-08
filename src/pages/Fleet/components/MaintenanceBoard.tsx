@@ -233,9 +233,7 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
                     >
                       {rotuloTipoOS(item.tipo)}
                     </span>
-                    <span className="card-date">
-                      {formatDateBR(item.data_inicio)}
-                    </span>
+                    <span className="card-date">{formatDateBR(item.data_inicio)}</span>
                   </div>
 
                   <h4 className="card-title">{item.maquinas?.nome || 'Máquina Desconhecida'}</h4>

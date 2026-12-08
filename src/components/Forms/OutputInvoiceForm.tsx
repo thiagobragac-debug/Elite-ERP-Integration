@@ -168,7 +168,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       const [rom, usados] = await Promise.all([
         supabase
           .from('romaneios')
-          .select('id, codigo, comprador, animais_qtd, valor_bruto, valor_funrural, valor_liquido, acerto_data')
+          .select(
+            'id, codigo, comprador, animais_qtd, valor_bruto, valor_funrural, valor_liquido, acerto_data'
+          )
           .eq('tenant_id', activeTenantId)
           .not('acerto_data', 'is', null)
           .order('acerto_data', { ascending: false })
@@ -243,7 +245,10 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
         despesa_adicional: 0,
         desconto: Number(i.desconto) || 0,
         deposito_id: '',
-        total: Math.max(0, Number(i.quantidade) * Number(i.preco_unitario) - Number(i.desconto || 0)),
+        total: Math.max(
+          0,
+          Number(i.quantidade) * Number(i.preco_unitario) - Number(i.desconto || 0)
+        ),
         match_status: 'manual',
         tipo: info[i.produto_id]?.tipo,
         is_storable: info[i.produto_id]?.is_storable,
@@ -639,7 +644,9 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 options={[
                   {
                     value: '',
-                    label: formData.client_id ? 'Sem vínculo (emissão avulsa)' : 'Escolha o parceiro primeiro',
+                    label: formData.client_id
+                      ? 'Sem vínculo (emissão avulsa)'
+                      : 'Escolha o parceiro primeiro',
                   },
                   ...pedidosCliente.map((p) => ({
                     value: String(p.id),
@@ -728,7 +735,6 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                 ]}
               />
             </div>
-
           </div>
 
           {/* CONTROLE DO SISTEMA (VALOR TOTAL) MOVIDO PARA O PASSO 04 */}

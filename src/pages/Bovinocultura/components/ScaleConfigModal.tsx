@@ -14,7 +14,11 @@ import {
   Copy,
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
-import { useScale, type ScaleBrand, type ScaleConnectionType } from '../../../contexts/ScaleContext';
+import {
+  useScale,
+  type ScaleBrand,
+  type ScaleConnectionType,
+} from '../../../contexts/ScaleContext';
 import './ScaleConfigModal.css';
 
 interface ScaleConfigModalProps {
@@ -36,8 +40,18 @@ function lerBaudSalvo(): string {
 }
 
 export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
-  const { state, setBrand, setConnectionType, connectBluetooth, connectSerial, disconnect } = useScale();
-  const { status, brand, connectionType, deviceName, currentWeight, stableWeight, rawLog, errorMessage } = state;
+  const { state, setBrand, setConnectionType, connectBluetooth, connectSerial, disconnect } =
+    useScale();
+  const {
+    status,
+    brand,
+    connectionType,
+    deviceName,
+    currentWeight,
+    stableWeight,
+    rawLog,
+    errorMessage,
+  } = state;
 
   const terminalRef = useRef<HTMLDivElement>(null);
   const [baudRate, setBaudRate] = useState<string>(lerBaudSalvo);
@@ -72,9 +86,14 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
 
   // Tipo escolhido sem suporte no navegador (ex.: preferência salva em outro navegador)
   const tipoSemSuporte =
-    (connectionType === 'BLUETOOTH' && !BT_SUPPORT) || (connectionType === 'USB' && !SERIAL_SUPPORT);
+    (connectionType === 'BLUETOOTH' && !BT_SUPPORT) ||
+    (connectionType === 'USB' && !SERIAL_SUPPORT);
 
-  const submitLabel = isConnecting ? 'Conectando...' : isConnected ? 'Concluir' : 'Conectar Balança';
+  const submitLabel = isConnecting
+    ? 'Conectando...'
+    : isConnected
+      ? 'Concluir'
+      : 'Conectar Balança';
 
   return (
     <SidePanel
@@ -99,10 +118,18 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
       size="medium"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-
         {/* ── Marca / Fabricante ──────────────────────────────── */}
         <div>
-          <p style={{ fontSize: 12, fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+          <p
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: 'hsl(var(--text-muted))',
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              marginBottom: 10,
+            }}
+          >
             Marca / Fabricante do Equipamento
           </p>
           <div style={{ display: 'flex', gap: 8 }}>
@@ -122,13 +149,22 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
 
         {/* ── Tipo de Comunicação ─────────────────────────────── */}
         <div>
-          <p style={{ fontSize: 12, fontWeight: 700, color: 'hsl(var(--text-muted))', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 10 }}>
+          <p
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: 'hsl(var(--text-muted))',
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              marginBottom: 10,
+            }}
+          >
             Tipo de Comunicação
           </p>
           <div style={{ display: 'flex', gap: 12 }}>
             {/* Bluetooth */}
             <button
-                type="button"
+              type="button"
               className={`scale-conn-btn ${connectionType === 'BLUETOOTH' ? 'active' : ''}`}
               onClick={() => setConnectionType('BLUETOOTH')}
               disabled={isDisabled || !BT_SUPPORT}
@@ -141,7 +177,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
 
             {/* Wi-Fi — Em breve */}
             <button
-                type="button"
+              type="button"
               className="scale-conn-btn"
               disabled
               title="Integração Wi-Fi disponível em breve"
@@ -153,7 +189,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
 
             {/* USB */}
             <button
-                type="button"
+              type="button"
               className={`scale-conn-btn ${connectionType === 'USB' ? 'active' : ''}`}
               onClick={() => setConnectionType('USB')}
               disabled={isDisabled || !SERIAL_SUPPORT}
@@ -168,25 +204,50 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
 
         {/* ── Campos por tipo ─────────────────────────────────── */}
         {connectionType === 'BLUETOOTH' && !isConnected && (
-          <div style={{ padding: 14, background: 'hsl(var(--bg-secondary))', borderRadius: 12, border: '1px solid hsl(var(--border))' }}>
-            <p style={{ fontSize: 12, fontWeight: 700, color: 'hsl(var(--text-muted))', marginBottom: 6 }}>
+          <div
+            style={{
+              padding: 14,
+              background: 'hsl(var(--bg-secondary))',
+              borderRadius: 12,
+              border: '1px solid hsl(var(--border))',
+            }}
+          >
+            <p
+              style={{
+                fontSize: 12,
+                fontWeight: 700,
+                color: 'hsl(var(--text-muted))',
+                marginBottom: 6,
+              }}
+            >
               Dispositivo selecionado
             </p>
             {deviceName ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <CheckCircle2 size={16} color="hsl(142 76% 45%)" />
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'hsl(var(--text-main))' }}>{deviceName}</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: 'hsl(var(--text-main))' }}>
+                  {deviceName}
+                </span>
               </div>
             ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'hsl(var(--text-muted))' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  color: 'hsl(var(--text-muted))',
+                }}
+              >
                 <Bluetooth size={14} />
-                <span style={{ fontSize: 13 }}>Nenhum dispositivo selecionado — clique em "Conectar Balança"</span>
+                <span style={{ fontSize: 13 }}>
+                  Nenhum dispositivo selecionado — clique em "Conectar Balança"
+                </span>
               </div>
             )}
             {brand !== 'OUTRO' && brand !== 'COIMMA' && (
               <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 8 }}>
-                A lista do navegador mostra só aparelhos {brand}. Não apareceu o seu? Escolha a marca{' '}
-                <strong>OUTRO</strong> para listar todos os dispositivos Bluetooth.
+                A lista do navegador mostra só aparelhos {brand}. Não apareceu o seu? Escolha a
+                marca <strong>OUTRO</strong> para listar todos os dispositivos Bluetooth.
               </p>
             )}
           </div>
@@ -206,13 +267,24 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 disabled={isDisabled}
               >
                 {BAUD_RATES.map((r) => (
-                  <option key={r} value={r}>{r} baud</option>
+                  <option key={r} value={r}>
+                    {r} baud
+                  </option>
                 ))}
               </select>
             </div>
             <div className="scale-input-group">
               <label className="scale-input-label">Protocolo</label>
-              <div style={{ padding: '8px 12px', background: 'hsl(var(--bg-secondary))', borderRadius: 8, border: '1px solid hsl(var(--border))', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+              <div
+                style={{
+                  padding: '8px 12px',
+                  background: 'hsl(var(--bg-secondary))',
+                  borderRadius: 8,
+                  border: '1px solid hsl(var(--border))',
+                  fontSize: 12,
+                  color: 'hsl(var(--text-muted))',
+                }}
+              >
                 8 bits, sem paridade, 1 stop (8N1 fixo)
               </div>
             </div>
@@ -223,7 +295,10 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
         {status === 'IDLE' && !deviceName && connectionType === 'USB' && (
           <div className="scale-status-panel">
             <Cpu size={18} style={{ flexShrink: 0 }} />
-            <span>Escolha o baud rate da balança e clique em "Conectar Balança" para selecionar a porta USB.</span>
+            <span>
+              Escolha o baud rate da balança e clique em "Conectar Balança" para selecionar a porta
+              USB.
+            </span>
           </div>
         )}
 
@@ -258,7 +333,16 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               <button
                 type="button"
                 onClick={disconnect}
-                style={{ padding: '4px 12px', background: 'hsl(0 84% 60% / 0.15)', border: '1px solid hsl(0 84% 60% / 0.4)', borderRadius: 8, color: 'hsl(0 84% 60%)', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
+                style={{
+                  padding: '4px 12px',
+                  background: 'hsl(0 84% 60% / 0.15)',
+                  border: '1px solid hsl(0 84% 60% / 0.4)',
+                  borderRadius: 8,
+                  color: 'hsl(0 84% 60%)',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
               >
                 <X size={12} style={{ display: 'inline', marginRight: 4 }} />
                 DESCONECTAR
@@ -276,10 +360,15 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                     fontSize: 11,
                     fontWeight: 700,
                     marginLeft: 'auto',
-                    color: stableWeight !== null && stableWeight === currentWeight ? 'hsl(142 76% 45%)' : 'hsl(var(--text-muted))',
+                    color:
+                      stableWeight !== null && stableWeight === currentWeight
+                        ? 'hsl(142 76% 45%)'
+                        : 'hsl(var(--text-muted))',
                   }}
                 >
-                  {stableWeight !== null && stableWeight === currentWeight ? '✓ Peso estável' : 'Medindo… aguardando estabilizar'}
+                  {stableWeight !== null && stableWeight === currentWeight
+                    ? '✓ Peso estável'
+                    : 'Medindo… aguardando estabilizar'}
                 </span>
               </div>
             )}
@@ -289,14 +378,21 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               <div className="scale-terminal-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <Terminal size={14} color="hsl(120 50% 55%)" />
-                  <span style={{ fontSize: 11, fontWeight: 700, color: 'hsl(120 50% 55%)' }}>Raw Data Console</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: 'hsl(120 50% 55%)' }}>
+                    Raw Data Console
+                  </span>
                   <span className="scale-live-badge">LIVE</span>
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button
-                type="button"
+                    type="button"
                     onClick={handleCopyLogs}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'hsl(120 30% 40%)' }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      cursor: 'pointer',
+                      color: 'hsl(120 30% 40%)',
+                    }}
                     title="Copiar logs"
                   >
                     <Copy size={13} />
@@ -310,7 +406,13 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
                 {rawLog.map((line, i) => (
                   <div
                     key={i}
-                    className={line.includes('PESO') ? 'scale-log-weight' : line.includes('ERRO') ? 'scale-log-error' : ''}
+                    className={
+                      line.includes('PESO')
+                        ? 'scale-log-weight'
+                        : line.includes('ERRO')
+                          ? 'scale-log-error'
+                          : ''
+                    }
                   >
                     {line}
                   </div>
@@ -321,21 +423,41 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
         )}
 
         {/* ── Nota de compatibilidade ─────────────────────────── */}
-        <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', display: 'flex', alignItems: 'flex-start', gap: 6, padding: '8px 12px', background: 'hsl(var(--bg-secondary))', borderRadius: 8 }}>
+        <div
+          style={{
+            fontSize: 11,
+            color: 'hsl(var(--text-muted))',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 6,
+            padding: '8px 12px',
+            background: 'hsl(var(--bg-secondary))',
+            borderRadius: 8,
+          }}
+        >
           <AlertCircle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>
             {!BT_SUPPORT || !SERIAL_SUPPORT ? (
               <>
-                Este navegador não oferece {!BT_SUPPORT && !SERIAL_SUPPORT ? 'Bluetooth nem Serial' : !BT_SUPPORT ? 'Bluetooth' : 'Serial'}.
-                Use <strong>Chrome</strong> ou <strong>Edge</strong> no desktop, em endereço seguro (https). Firefox e Safari/iOS não suportam.
+                Este navegador não oferece{' '}
+                {!BT_SUPPORT && !SERIAL_SUPPORT
+                  ? 'Bluetooth nem Serial'
+                  : !BT_SUPPORT
+                    ? 'Bluetooth'
+                    : 'Serial'}
+                . Use <strong>Chrome</strong> ou <strong>Edge</strong> no desktop, em endereço
+                seguro (https). Firefox e Safari/iOS não suportam.
               </>
             ) : (
-              <>Conexão feita pelo navegador (Chrome/Edge), sem instalar nada. O peso só é lançado na pesagem quando estabiliza.</>
+              <>
+                Conexão feita pelo navegador (Chrome/Edge), sem instalar nada. O peso só é lançado
+                na pesagem quando estabiliza.
+              </>
             )}
-            {connectionType === 'USB' && ' Para USB, o driver USB-Serial da balança precisa estar instalado no computador.'}
+            {connectionType === 'USB' &&
+              ' Para USB, o driver USB-Serial da balança precisa estar instalado no computador.'}
           </span>
         </div>
-
       </div>
     </SidePanel>
   );

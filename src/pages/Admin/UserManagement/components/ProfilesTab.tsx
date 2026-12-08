@@ -72,11 +72,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
           )}
         />
       ) : (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          className="user-cards-grid"
-        >
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="user-cards-grid">
           {(() => {
             if (filteredProfiles.length === 0) {
               return (
@@ -270,10 +266,7 @@ export const ProfilesTab: React.FC<ProfilesTabProps> = ({
               </motion.div>
             ));
           })()}
-          <button
-            className="add-user-card-premium"
-            onClick={() => setIsProfileModalOpen(true)}
-          >
+          <button className="add-user-card-premium" onClick={() => setIsProfileModalOpen(true)}>
             <Plus size={32} />
             <span>NOVO PERFIL</span>
           </button>

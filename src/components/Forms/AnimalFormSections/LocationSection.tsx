@@ -123,7 +123,8 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
             ...pastos.map((p) => ({
               value: String(p.id),
               label:
-                String(p.id) !== String(pastoOriginalId ?? '') && motivoPastoBloqueado(p, carenciaAdubacaoDias)
+                String(p.id) !== String(pastoOriginalId ?? '') &&
+                motivoPastoBloqueado(p, carenciaAdubacaoDias)
                   ? `${p.nome} (bloqueado)`
                   : p.nome,
             })),

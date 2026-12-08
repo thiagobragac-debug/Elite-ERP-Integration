@@ -444,7 +444,9 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     mesSecaInicio: Math.round(numEntre(c.mesSecaInicio, 1, 12, MES_SECA_INICIO_PADRAO)),
     mesSecaFim: Math.round(numEntre(c.mesSecaFim, 1, 12, MES_SECA_FIM_PADRAO)),
     capacidadeSecaPct: numEntre(c.capacidadeSecaPct, 20, 100, CAPACIDADE_SECA_PCT_PADRAO),
-    carenciaAdubacaoDias: Math.round(numEntre(c.carenciaAdubacaoDias, 0, 180, CARENCIA_QUIMICA_DIAS)),
+    carenciaAdubacaoDias: Math.round(
+      numEntre(c.carenciaAdubacaoDias, 0, 180, CARENCIA_QUIMICA_DIAS)
+    ),
   };
 }
 

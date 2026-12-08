@@ -118,7 +118,10 @@ export const TenantForm: React.FC<TenantFormProps> = ({
     <SidePanel
       isOpen={isOpen}
       onClose={onClose}
-      onCancel={() => { clearDraft(); onClose(); }}
+      onCancel={() => {
+        clearDraft();
+        onClose();
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const finalData = {
@@ -499,11 +502,23 @@ export const TenantForm: React.FC<TenantFormProps> = ({
             <h4 className="tauze-section-title">IDs de Integração Financeira</h4>
           </div>
           <p style={{ margin: '0 0 16px', fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
-            Estes IDs são preenchidos automaticamente pelo sistema ao criar a primeira assinatura. Você pode também informá-los manualmente para vincular um cliente já existente nos gateways.
+            Estes IDs são preenchidos automaticamente pelo sistema ao criar a primeira assinatura.
+            Você pode também informá-los manualmente para vincular um cliente já existente nos
+            gateways.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
             <div className="tauze-field-group">
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))', display: 'block', marginBottom: '8px' }}>STRIPE CUSTOMER ID</label>
+              <label
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--text-muted))',
+                  display: 'block',
+                  marginBottom: '8px',
+                }}
+              >
+                STRIPE CUSTOMER ID
+              </label>
               <input
                 className="tauze-input"
                 type="text"
@@ -514,7 +529,17 @@ export const TenantForm: React.FC<TenantFormProps> = ({
               />
             </div>
             <div className="tauze-field-group">
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))', display: 'block', marginBottom: '8px' }}>ASAAS CUSTOMER ID</label>
+              <label
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--text-muted))',
+                  display: 'block',
+                  marginBottom: '8px',
+                }}
+              >
+                ASAAS CUSTOMER ID
+              </label>
               <input
                 className="tauze-input"
                 type="text"
@@ -525,7 +550,17 @@ export const TenantForm: React.FC<TenantFormProps> = ({
               />
             </div>
             <div className="tauze-field-group">
-              <label style={{ fontSize: '11px', fontWeight: 800, color: 'hsl(var(--text-muted))', display: 'block', marginBottom: '8px' }}>PAGAR.ME CUSTOMER ID</label>
+              <label
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  color: 'hsl(var(--text-muted))',
+                  display: 'block',
+                  marginBottom: '8px',
+                }}
+              >
+                PAGAR.ME CUSTOMER ID
+              </label>
               <input
                 className="tauze-input"
                 type="text"

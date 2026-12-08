@@ -216,7 +216,9 @@
     scrollbar-width: none;
   }
 
-  body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0']::-webkit-scrollbar {
+  body
+    .tauze-sidepanel-content
+    div[style*='width: 220px'][style*='flex-shrink: 0']::-webkit-scrollbar {
     display: none;
   }
 
@@ -229,7 +231,12 @@
   }
 
   /* a descrição do passo ativo e a seta só ocupam espaço aqui */
-  body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0'] > button > div:nth-child(2) > span:nth-child(2),
+  body
+    .tauze-sidepanel-content
+    div[style*='width: 220px'][style*='flex-shrink: 0']
+    > button
+    > div:nth-child(2)
+    > span:nth-child(2),
   body .tauze-sidepanel-content div[style*='width: 220px'][style*='flex-shrink: 0'] > button > svg {
     display: none;
   }
@@ -414,4 +421,3 @@
     min-width: 0;
   }
 }
-

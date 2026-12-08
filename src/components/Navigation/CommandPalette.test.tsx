@@ -61,9 +61,9 @@ describe('CommandPalette', () => {
     it('should find commands with exact match', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       await userEvent.type(searchInput, 'Bovinocultura');
-      
+
       await waitFor(() => {
         expect(screen.getByText('Abrir Bovinocultura')).toBeInTheDocument();
       });
@@ -72,10 +72,10 @@ describe('CommandPalette', () => {
     it('should find commands with fuzzy match - partial text', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       // Type "pcr" which should fuzzy match "Bovinocultura"
       await userEvent.type(searchInput, 'pcr');
-      
+
       await waitFor(() => {
         const results = screen.queryAllByText(/bovinocultura/i);
         expect(results.length).toBeGreaterThan(0);
@@ -85,10 +85,10 @@ describe('CommandPalette', () => {
     it('should find commands by keywords', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       // Search for "animais" which is a keyword for Bovinocultura
       await userEvent.type(searchInput, 'animais');
-      
+
       await waitFor(() => {
         // Check that Bovinocultura-related results are found
         const results = document.querySelectorAll('.command-item');
@@ -99,10 +99,10 @@ describe('CommandPalette', () => {
     it('should handle typos with fuzzy matching', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       // Type "finaceiro" (typo) which should still match "Financeiro"
       await userEvent.type(searchInput, 'finaceiro');
-      
+
       await waitFor(() => {
         const results = screen.queryAllByText(/financeiro/i);
         expect(results.length).toBeGreaterThan(0);
@@ -112,9 +112,9 @@ describe('CommandPalette', () => {
     it('should show no results message when nothing matches', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       await userEvent.type(searchInput, 'xyzabc123nonexistent');
-      
+
       await waitFor(() => {
         expect(screen.getByText(/nenhum comando encontrado/i)).toBeInTheDocument();
       });
@@ -124,9 +124,9 @@ describe('CommandPalette', () => {
   describe('Keyboard Navigation', () => {
     it('should close palette on Escape key', async () => {
       renderCommandPalette();
-      
+
       fireEvent.keyDown(window, { key: 'Escape' });
-      
+
       await waitFor(() => {
         expect(mockOnClose).toHaveBeenCalled();
       });
@@ -135,11 +135,11 @@ describe('CommandPalette', () => {
     it('should navigate down with ArrowDown key', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       await userEvent.type(searchInput, 'dashboard');
-      
+
       fireEvent.keyDown(window, { key: 'ArrowDown' });
-      
+
       // Check that items exist
       const items = document.querySelectorAll('.command-item');
       expect(items.length).toBeGreaterThan(1);
@@ -148,12 +148,12 @@ describe('CommandPalette', () => {
     it('should navigate up with ArrowUp key', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       await userEvent.type(searchInput, 'dashboard');
-      
+
       fireEvent.keyDown(window, { key: 'ArrowDown' });
       fireEvent.keyDown(window, { key: 'ArrowUp' });
-      
+
       // Check that items exist
       const items = document.querySelectorAll('.command-item');
       expect(items.length).toBeGreaterThan(0);
@@ -163,7 +163,7 @@ describe('CommandPalette', () => {
   describe('Keyboard Shortcuts Display', () => {
     it('should display keyboard shortcuts for commands', () => {
       renderCommandPalette();
-      
+
       // Check for some known shortcuts
       const shortcutsText = document.body.textContent;
       expect(shortcutsText).toMatch(/Ctrl\+1|⌘\+1/);
@@ -171,7 +171,7 @@ describe('CommandPalette', () => {
 
     it('should format shortcuts based on platform', () => {
       renderCommandPalette();
-      
+
       // The shortcut should be displayed (either ⌘ or Ctrl based on platform)
       const items = document.querySelectorAll('.command-item');
       expect(items.length).toBeGreaterThan(0);
@@ -182,12 +182,12 @@ describe('CommandPalette', () => {
     it('should execute navigation when selecting a command', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       await userEvent.type(searchInput, 'Dashboard');
-      
+
       const dashboardCommand = screen.getByText('Ir para Dashboard');
       await userEvent.click(dashboardCommand);
-      
+
       await waitFor(() => {
         expect(mockOnClose).toHaveBeenCalled();
       });
@@ -196,12 +196,12 @@ describe('CommandPalette', () => {
     it('should handle theme toggle action', async () => {
       renderCommandPalette();
       const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
-      
+
       await userEvent.type(searchInput, 'modo escuro');
-      
+
       const themeCommand = screen.getByText(/modo escuro\/claro/i);
       await userEvent.click(themeCommand);
-      
+
       await waitFor(() => {
         expect(mockOnClose).toHaveBeenCalled();
       });
@@ -213,12 +213,12 @@ describe('CommandPalette', () => {
       // Mock console.error to prevent error output in tests
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
       const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-      
+
       renderCommandPalette();
-      
+
       // Trigger an action that might fail
       // Note: In real implementation, we'd need to mock the action to throw
-      
+
       consoleErrorSpy.mockRestore();
       alertSpy.mockRestore();
     });

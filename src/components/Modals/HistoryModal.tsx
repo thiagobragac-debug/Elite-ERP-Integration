@@ -110,24 +110,57 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                   <div key={item.id} style={{ display: 'flex', gap: '16px', position: 'relative' }}>
                     {/* Timeline Line */}
                     {idx !== monthItems.length - 1 && (
-                      <div style={{ position: 'absolute', left: '23px', top: '48px', bottom: '-12px', width: '2px', background: 'hsl(var(--border))' }} />
+                      <div
+                        style={{
+                          position: 'absolute',
+                          left: '23px',
+                          top: '48px',
+                          bottom: '-12px',
+                          width: '2px',
+                          background: 'hsl(var(--border))',
+                        }}
+                      />
                     )}
-                    
+
                     {/* Timeline Icon Node */}
-                    <div style={{
-                      width: '48px',
-                      height: '48px',
-                      borderRadius: '50%',
-                      background: item.type === 'fuel' ? 'rgba(59, 130, 246, 0.1)' : item.type === 'maintenance' ? 'rgba(245, 158, 11, 0.1)' : item.type === 'telemetry' ? 'rgba(239, 68, 68, 0.1)' : 'hsl(var(--bg-card))',
-                      border: `1px solid ${item.type === 'fuel' ? '#3b82f6' : item.type === 'maintenance' ? '#f59e0b' : item.type === 'telemetry' ? '#ef4444' : 'hsl(var(--border))'}`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: item.type === 'fuel' ? '#3b82f6' : item.type === 'maintenance' ? '#f59e0b' : item.type === 'telemetry' ? '#ef4444' : 'hsl(var(--text-muted))',
-                      flexShrink: 0,
-                      zIndex: 1,
-                    }}>
-                      {item.type === 'fuel' ? <Fuel size={20} /> : item.type === 'maintenance' ? <Wrench size={20} /> : item.type === 'telemetry' ? <Bell size={20} /> : <Activity size={20} />}
+                    <div
+                      style={{
+                        width: '48px',
+                        height: '48px',
+                        borderRadius: '50%',
+                        background:
+                          item.type === 'fuel'
+                            ? 'rgba(59, 130, 246, 0.1)'
+                            : item.type === 'maintenance'
+                              ? 'rgba(245, 158, 11, 0.1)'
+                              : item.type === 'telemetry'
+                                ? 'rgba(239, 68, 68, 0.1)'
+                                : 'hsl(var(--bg-card))',
+                        border: `1px solid ${item.type === 'fuel' ? '#3b82f6' : item.type === 'maintenance' ? '#f59e0b' : item.type === 'telemetry' ? '#ef4444' : 'hsl(var(--border))'}`,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color:
+                          item.type === 'fuel'
+                            ? '#3b82f6'
+                            : item.type === 'maintenance'
+                              ? '#f59e0b'
+                              : item.type === 'telemetry'
+                                ? '#ef4444'
+                                : 'hsl(var(--text-muted))',
+                        flexShrink: 0,
+                        zIndex: 1,
+                      }}
+                    >
+                      {item.type === 'fuel' ? (
+                        <Fuel size={20} />
+                      ) : item.type === 'maintenance' ? (
+                        <Wrench size={20} />
+                      ) : item.type === 'telemetry' ? (
+                        <Bell size={20} />
+                      ) : (
+                        <Activity size={20} />
+                      )}
                     </div>
 
                     <motion.div
@@ -160,106 +193,106 @@ export const HistoryModal: React.FC<HistoryModalProps> = ({
                         <Calendar size={12} />
                         <span>{asDate(item.date).toLocaleDateString()}</span>
                       </div>
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        gap: '16px',
-                      }}
-                    >
-                      <div style={{ flex: 1 }}>
-                        <h3
-                          style={{
-                            fontSize: '14px',
-                            fontWeight: 800,
-                            color: 'hsl(var(--text-main))',
-                            marginBottom: '2px',
-                          }}
-                        >
-                          {item.title}
-                        </h3>
-                        <p
-                          style={{
-                            fontSize: '12px',
-                            fontWeight: 500,
-                            color: 'hsl(var(--text-muted))',
-                          }}
-                        >
-                          {item.subtitle}
-                        </p>
-                        {item.userName && (
-                          <div
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: '16px',
+                        }}
+                      >
+                        <div style={{ flex: 1 }}>
+                          <h3
                             style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '6px',
-                              marginTop: '8px',
+                              fontSize: '14px',
+                              fontWeight: 800,
+                              color: 'hsl(var(--text-main))',
+                              marginBottom: '2px',
                             }}
                           >
-                            {item.userAvatar ? (
-                              <img
-                                src={item.userAvatar}
-                                alt={item.userName}
-                                style={{
-                                  width: '16px',
-                                  height: '16px',
-                                  borderRadius: '50%',
-                                  objectFit: 'cover',
-                                }}
-                              />
-                            ) : (
-                              <div
-                                style={{
-                                  width: '16px',
-                                  height: '16px',
-                                  borderRadius: '50%',
-                                  background: 'hsl(var(--brand)/0.2)',
-                                  color: 'hsl(var(--brand))',
-                                  fontSize: '9px',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontWeight: 900,
-                                }}
-                              >
-                                {item.userName.charAt(0)}
-                              </div>
-                            )}
-                            <span
+                            {item.title}
+                          </h3>
+                          <p
+                            style={{
+                              fontSize: '12px',
+                              fontWeight: 500,
+                              color: 'hsl(var(--text-muted))',
+                            }}
+                          >
+                            {item.subtitle}
+                          </p>
+                          {item.userName && (
+                            <div
                               style={{
-                                fontSize: '10px',
-                                color: 'hsl(var(--text-muted))',
-                                fontWeight: 700,
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                marginTop: '8px',
                               }}
                             >
-                              {item.userName}
-                            </span>
+                              {item.userAvatar ? (
+                                <img
+                                  src={item.userAvatar}
+                                  alt={item.userName}
+                                  style={{
+                                    width: '16px',
+                                    height: '16px',
+                                    borderRadius: '50%',
+                                    objectFit: 'cover',
+                                  }}
+                                />
+                              ) : (
+                                <div
+                                  style={{
+                                    width: '16px',
+                                    height: '16px',
+                                    borderRadius: '50%',
+                                    background: 'hsl(var(--brand)/0.2)',
+                                    color: 'hsl(var(--brand))',
+                                    fontSize: '9px',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    fontWeight: 900,
+                                  }}
+                                >
+                                  {item.userName.charAt(0)}
+                                </div>
+                              )}
+                              <span
+                                style={{
+                                  fontSize: '10px',
+                                  color: 'hsl(var(--text-muted))',
+                                  fontWeight: 700,
+                                }}
+                              >
+                                {item.userName}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        {item.value && (
+                          <div
+                            style={{
+                              fontSize: '14px',
+                              fontWeight: 900,
+                              padding: '6px 14px',
+                              borderRadius: '10px',
+                              background: 'hsl(var(--bg-card))',
+                              border: '1px solid hsl(var(--border))',
+                              color:
+                                item.status === 'success'
+                                  ? '#16a34a'
+                                  : item.status === 'warning'
+                                    ? '#f59e0b'
+                                    : 'hsl(var(--text-main))',
+                            }}
+                          >
+                            {item.value}
                           </div>
                         )}
                       </div>
-                      {item.value && (
-                        <div
-                          style={{
-                            fontSize: '14px',
-                            fontWeight: 900,
-                            padding: '6px 14px',
-                            borderRadius: '10px',
-                            background: 'hsl(var(--bg-card))',
-                            border: '1px solid hsl(var(--border))',
-                            color:
-                              item.status === 'success'
-                                ? '#16a34a'
-                                : item.status === 'warning'
-                                  ? '#f59e0b'
-                                  : 'hsl(var(--text-main))',
-                          }}
-                        >
-                          {item.value}
-                        </div>
-                      )}
-                    </div>
-                  </motion.div>
+                    </motion.div>
                   </div>
                 ))}
               </div>

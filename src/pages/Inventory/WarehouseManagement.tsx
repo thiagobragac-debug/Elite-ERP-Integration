@@ -371,7 +371,10 @@ export const WarehouseManagement: React.FC = () => {
         .select('id')
         .eq('tenant_id', activeTenantId)
         .is('deleted_at', null)
-        .ilike('nome', nome.replace(/[%_]/g, (c) => '\\' + c))
+        .ilike(
+          'nome',
+          nome.replace(/[%_]/g, (c) => '\\' + c)
+        )
         .limit(1);
       if (fazendaDoDeposito) {
         dup = dup.eq('fazenda_id', fazendaDoDeposito);
@@ -396,7 +399,9 @@ export const WarehouseManagement: React.FC = () => {
       categorias_permitidas: selectedCats.length > 0 ? selectedCats : null,
       responsavel_tecnico: tipo === 'Defensivos' ? responsavelTecnico : null,
       possui_termometria:
-        tipo === 'Silo' || tipo === 'Câmara Fria' ? formData.get('possui_termometria') === 'on' : false,
+        tipo === 'Silo' || tipo === 'Câmara Fria'
+          ? formData.get('possui_termometria') === 'on'
+          : false,
       custo_operacional: tipo === 'Silo' || tipo === 'Câmara Fria' ? custoOperacional : null,
       tenant_id: activeTenantId,
     };

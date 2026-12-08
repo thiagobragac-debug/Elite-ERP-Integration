@@ -40,7 +40,6 @@ import { BroadcastPage } from './SaaSAdminPanel/components/BroadcastPage';
 import './SaaSAdminPanel/SaaSAdminPanel.css';
 
 export const SaaSAdminPanel: React.FC = () => {
-
   const saasState = useSaaSAdminState();
   const {
     activeTab,
@@ -48,7 +47,7 @@ export const SaaSAdminPanel: React.FC = () => {
     handleTabChange,
     handleExport,
     user,
-    
+
     // Modal states & controls
     isTenantModalOpen,
     setIsTenantModalOpen,
@@ -68,7 +67,7 @@ export const SaaSAdminPanel: React.FC = () => {
     setIsRetentionModalOpen,
     isAuditDrawerOpen,
     setIsAuditDrawerOpen,
-    
+
     // Data & Handlers
     plansList,
     selectedTenant,
@@ -134,10 +133,7 @@ export const SaaSAdminPanel: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Administração', href: '/saas' },
-              { label: currentTab.title },
-            ]}
+            paths={[{ label: 'Administração', href: '/saas' }, { label: currentTab.title }]}
           />
           <h1 className="page-title">{currentTab.title}</h1>
           <p className="page-subtitle">{currentTab.subtitle}</p>
@@ -145,7 +141,6 @@ export const SaaSAdminPanel: React.FC = () => {
 
         {/* Global SaaS Quick Actions */}
         <div className="page-actions">
-          
           {activeTab === 'tenants' && (
             <button
               className="primary-btn"
@@ -186,10 +181,7 @@ export const SaaSAdminPanel: React.FC = () => {
           )}
 
           {activeTab === 'billing' && (
-            <button
-              className="primary-btn"
-              onClick={() => setIsChargeModalOpen(true)}
-            >
+            <button className="primary-btn" onClick={() => setIsChargeModalOpen(true)}>
               <Plus size={16} />
               <span>GERAR COBRANÇA</span>
             </button>
@@ -207,7 +199,7 @@ export const SaaSAdminPanel: React.FC = () => {
         </div>
       </header>
 
-      <main 
+      <main
         className="saas-panel-main-content"
         style={{ paddingBottom: !saasState.isAuditDrawerOpen ? '80px' : '0' }}
       >
@@ -224,7 +216,14 @@ export const SaaSAdminPanel: React.FC = () => {
           {activeTab === 'login-settings' && <LoginSettingsPage key="login-settings" />}
           {activeTab === 'broadcast' && <BroadcastPage key="broadcast" />}
           {activeTab === 'health' && <HealthTab key="health" {...saasState} />}
-          {activeTab === 'leads' && <LeadsTab key="leads" {...saasState} viewMode={saasState.leadsViewMode} setViewMode={saasState.setLeadsViewMode} />}
+          {activeTab === 'leads' && (
+            <LeadsTab
+              key="leads"
+              {...saasState}
+              viewMode={saasState.leadsViewMode}
+              setViewMode={saasState.setLeadsViewMode}
+            />
+          )}
           {activeTab === 'analytics' && <AnalyticsTab key="analytics" {...saasState} />}
         </AnimatePresence>
 
@@ -333,7 +332,8 @@ export const SaaSAdminPanel: React.FC = () => {
             width: '56px',
             height: '56px',
             borderRadius: '50%',
-            background: 'linear-gradient(135deg, hsl(var(--brand)) 0%, hsl(var(--brand) / 0.85) 100%)',
+            background:
+              'linear-gradient(135deg, hsl(var(--brand)) 0%, hsl(var(--brand) / 0.85) 100%)',
             border: '1px solid hsl(var(--border) / 0.3)',
             boxShadow: '0 8px 32px rgba(99, 102, 241, 0.45)',
             color: 'white',
