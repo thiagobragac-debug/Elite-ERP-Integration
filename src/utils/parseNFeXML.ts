@@ -75,6 +75,20 @@ export interface NFeImpostos {
   vCOFINS: number;
   vCBS?: number;
   vIBS?: number;
+  /** Grupo IBSCBS do item (reforma tributária), quando o XML traz. */
+  ibsCbs?: NFeIbsCbsItem;
+}
+
+export interface NFeIbsCbsItem {
+  CST?: string;
+  cClassTrib?: string;
+  vBC?: number;
+  pIBSUF?: number;
+  vIBSUF?: number;
+  pIBSMun?: number;
+  vIBSMun?: number;
+  pCBS?: number;
+  vCBS?: number;
 }
 
 /**
@@ -406,10 +420,42 @@ function parseNfeDoc(doc: Document): NFeParsed {
         vPIS: getTagFloatSafe(imposto, 'vPIS'),
         vCOFINS: getTagFloatSafe(imposto, 'vCOFINS'),
       };
+      // Grupo IBSCBS completo do item (CST, classificação, base, alíquotas e valores por ente).
+      const gIbs = getElementsByTagSafe(imposto, 'IBSCBS')[0];
+      let ibsCbs: NFeIbsCbsItem | undefined;
+      if (gIbs) {
+        const num = (parent: Element, tag: string) => {
+          const x = getTagFloatSafe(parent, tag);
+          return x || undefined;
+        };
+        const uf = getElementsByTagSafe(gIbs, 'gIBSUF')[0];
+        const mun = getElementsByTagSafe(gIbs, 'gIBSMun')[0];
+        const cbs = getElementsByTagSafe(gIbs, 'gCBS')[0];
+        ibsCbs = {
+          CST: getTagTextSafe(gIbs, 'CST') || undefined,
+          cClassTrib: getTagTextSafe(gIbs, 'cClassTrib') || undefined,
+          vBC: num(gIbs, 'vBC'),
+          pIBSUF: uf ? num(uf, 'pIBSUF') : undefined,
+          vIBSUF: uf ? num(uf, 'vIBSUF') : undefined,
+          pIBSMun: mun ? num(mun, 'pIBSMun') : undefined,
+          vIBSMun: mun ? num(mun, 'vIBSMun') : undefined,
+          pCBS: cbs ? num(cbs, 'pCBS') : undefined,
+          vCBS: cbs ? num(cbs, 'vCBS') : undefined,
+        };
+        ibsCbs = Object.fromEntries(Object.entries(ibsCbs).filter(([, v]) => v !== undefined)) as NFeIbsCbsItem;
+        if (Object.keys(ibsCbs).length === 0) {
+          ibsCbs = undefined;
+        }
+      }
       const vCBS = getTagFloatSafe(imposto, 'vCBS');
       const vIBS = getTagFloatSafe(imposto, 'vIBS');
-      if (Object.values(v).some((x) => x > 0) || vCBS > 0 || vIBS > 0) {
-        impostosItem = { ...v, ...(vCBS > 0 ? { vCBS } : {}), ...(vIBS > 0 ? { vIBS } : {}) };
+      if (Object.values(v).some((x) => x > 0) || vCBS > 0 || vIBS > 0 || ibsCbs) {
+        impostosItem = {
+          ...v,
+          ...(vCBS > 0 ? { vCBS } : {}),
+          ...(vIBS > 0 ? { vIBS } : {}),
+          ...(ibsCbs ? { ibsCbs } : {}),
+        };
       }
     }
 

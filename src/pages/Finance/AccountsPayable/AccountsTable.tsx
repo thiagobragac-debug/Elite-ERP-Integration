@@ -4,7 +4,16 @@
  */
 
 import React from 'react';
-import { Check, FileText, Edit3, Trash2, Building2, CreditCard, Undo2 } from 'lucide-react';
+import {
+  Check,
+  FileText,
+  Edit3,
+  Trash2,
+  Building2,
+  CreditCard,
+  Undo2,
+  Paperclip,
+} from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { formatDateBR } from '../../../utils/date';
@@ -22,6 +31,7 @@ interface AccountsTableProps {
   onSelectionChange: (ids: (string | number)[]) => void;
   onMarkAsPaid: (id: string) => void;
   onReverse: (bill: Account) => void;
+  onAttach: (bill: Account) => void;
   onViewDetails: (bill: Account) => void;
   onEdit: (bill: Account) => void;
   onDelete: (id: string) => void;
@@ -39,6 +49,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   onSelectionChange,
   onMarkAsPaid,
   onReverse,
+  onAttach,
   onViewDetails,
   onEdit,
   onDelete,
@@ -257,6 +268,9 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
           )}
           <button className="action-dot info" onClick={() => onViewDetails(item)} title="Dossiê">
             <FileText size={18} />
+          </button>
+          <button className="action-dot info" onClick={() => onAttach(item)} title="Anexos">
+            <Paperclip size={18} />
           </button>
           {estaEmAberto(item.status) && (
             <button className="action-dot edit" onClick={() => onEdit(item)} title="Editar">

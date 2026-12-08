@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { CreditCard, Plus, Calendar, CheckCircle2, FileText, Zap as ZapIcon } from 'lucide-react';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { AnexosTituloPanel } from '../../../components/Modals/AnexosTituloPanel';
 import { EstornoBaixaModal } from '../../../components/Modals/EstornoBaixaModal';
 import { carregarDossieTitulo } from '../titulos';
 import { listarTitulosParaExportar } from '../../../hooks/report-handlers/financeiroTitulos';
@@ -52,6 +53,7 @@ export const AccountsPayable: React.FC = () => {
   const [isBatchModalOpen, setIsBatchModalOpen] = useState(false);
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [billToReverse, setBillToReverse] = useState<Account | null>(null);
+  const [billToAttach, setBillToAttach] = useState<Account | null>(null);
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -303,6 +305,7 @@ export const AccountsPayable: React.FC = () => {
           onSelectionChange={setSelectedItems}
           onMarkAsPaid={handleMarkAsPaid}
           onReverse={setBillToReverse}
+          onAttach={setBillToAttach}
           onViewDetails={handleViewDetails}
           onEdit={handleOpenEdit}
           onDelete={handleDelete}
@@ -337,6 +340,12 @@ export const AccountsPayable: React.FC = () => {
         actionId={formActionId}
         selectedBill={selectedBill}
         onSubmit={handleSubmit}
+      />
+
+      <AnexosTituloPanel
+        tipo="payable"
+        titulo={billToAttach}
+        onClose={() => setBillToAttach(null)}
       />
 
       <EstornoBaixaModal

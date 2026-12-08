@@ -83,6 +83,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       cst_icms: '',
       cst_ibs_cbs: '',
       c_class_trib: '',
+      reforma_enquadramento: '',
       marca: '',
       localizacao: '',
       is_purchasable: true,
@@ -293,6 +294,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         cst_icms: initialData.cst_icms || '',
         cst_ibs_cbs: initialData.cst_ibs_cbs || '',
         c_class_trib: initialData.c_class_trib || '',
+        reforma_enquadramento: initialData.reforma_enquadramento || '',
         marca: initialData.marca || '',
         localizacao: initialData.localizacao || '',
         is_purchasable:
@@ -642,6 +644,21 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   setFormData({ ...formData, c_class_trib: e.target.value.replace(/\D/g, '') })
                 }
               />
+              <label className="tauze-label" style={{ marginTop: 10 }}>
+                <Hash size={14} /> Enquadramento na reforma (LC 214/2025)
+              </label>
+              <select
+                className="tauze-input"
+                value={formData.reforma_enquadramento}
+                onChange={(e) => setFormData({ ...formData, reforma_enquadramento: e.target.value })}
+              >
+                <option value="">Não definido (confirmar com o contador)</option>
+                <option value="padrao">Alíquota padrão</option>
+                <option value="insumo_agropecuario">Insumo agropecuário (redução de 60%)</option>
+                <option value="reducao_60">Outra redução de 60%</option>
+                <option value="cesta_basica">Cesta básica nacional (alíquota zero)</option>
+                <option value="isento">Isento / imune</option>
+              </select>
               {!formData.c_class_trib && !formData.cst_ibs_cbs && (
                 <small style={{ color: 'hsl(var(--text-muted))', fontSize: 11 }}>
                   Sem classificação IBS/CBS: confirme com o contador (tabela oficial de cClassTrib

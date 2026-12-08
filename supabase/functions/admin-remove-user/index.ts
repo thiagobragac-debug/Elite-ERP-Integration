@@ -44,7 +44,12 @@ serve(async (req) => {
       admin.from('profiles').select('tenant_id, role').eq('id', u.user.id).maybeSingle(),
       admin.from('profiles').select('tenant_id, role').eq('id', alvoId).maybeSingle(),
     ]);
-    if (!chamador?.tenant_id || !alvo || alvo.tenant_id !== chamador.tenant_id) {
+    // SAAS_ADMIN operando a empresa de um cliente (impersonação) remove usuário DAQUELA empresa.
+    const tenantAlvo =
+      String(chamador?.role ?? '').toUpperCase() === 'SAAS_ADMIN' && typeof body?.tenant_id === 'string' && body.tenant_id
+        ? body.tenant_id
+        : chamador?.tenant_id;
+    if (!tenantAlvo || !alvo || alvo.tenant_id !== tenantAlvo) {
       return json({ error: 'Usuário não encontrado nesta organização.' }, 404);
     }
     const papelAlvo = String(alvo.role ?? '').toUpperCase();
@@ -55,7 +60,7 @@ serve(async (req) => {
     }
 
     // Sem o cadastro o login ficaria sem organização; apaga o cadastro primeiro e depois o login.
-    const { error: perfErr } = await admin.from('profiles').delete().eq('id', alvoId).eq('tenant_id', chamador.tenant_id);
+    const { error: perfErr } = await admin.from('profiles').delete().eq('id', alvoId).eq('tenant_id', tenantAlvo);
     if (perfErr) return json({ error: perfErr.message }, 400);
 
     const { error: authErr } = await admin.auth.admin.deleteUser(alvoId);

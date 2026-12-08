@@ -749,6 +749,10 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 </label>
                 <a
                   href="#"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void handleEsqueciSenha();
+                  }}
                   style={{
                     fontSize: 12,
                     color: '#00b865',
@@ -812,23 +816,6 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                 <span>⚠</span> {errorMessage}
               </motion.div>
             )}
-
-            <button
-              type="button"
-              onClick={handleEsqueciSenha}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#00b865',
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: 'pointer',
-                textAlign: 'right',
-                padding: 0,
-              }}
-            >
-              Esqueci minha senha
-            </button>
 
             {/* Submit */}
             <button
