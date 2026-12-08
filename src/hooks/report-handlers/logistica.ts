@@ -285,7 +285,9 @@ export const suprimentosInventario: ReportHandler = async (
   ];
 
   try {
-    const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
+    // O cadastro de insumos é da empresa: listar por produtos.fazenda_id omitia insumos cadastrados em
+    // outra fazenda mas estocados nesta, e produtos.estoque_atual soma todas as fazendas.
+    const scope = { tenant_id: tenantId };
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
@@ -295,6 +297,9 @@ export const suprimentosInventario: ReportHandler = async (
           .from('produtos')
           .select('*', { count: 'exact' })
           .match(scope)
+          .is('deleted_at', null)
+          .eq('is_storable', true)
+          .order('nome', { ascending: true })
           .range(from, to) as unknown as Promise<any>
       ),
       withTimeout(
@@ -320,17 +325,37 @@ export const suprimentosInventario: ReportHandler = async (
       throw invRes.error;
     }
 
-    const produtos = invRes.data || [];
+    let produtos = invRes.data || [];
+    if (fazendaId && produtos.length > 0) {
+      const { data: saldos } = await supabase
+        .from('saldos_estoque')
+        .select('produto_id, quantidade, depositos!inner ( fazenda_id )')
+        .eq('tenant_id', tenantId)
+        .eq('depositos.fazenda_id', fazendaId)
+        .in(
+          'produto_id',
+          produtos.map((p: any) => p.id)
+        );
+      const porProduto: Record<string, number> = {};
+      (saldos || []).forEach((s: any) => {
+        porProduto[s.produto_id] = (porProduto[s.produto_id] || 0) + Number(s.quantidade || 0);
+      });
+      produtos = produtos.map((p: any) => ({ ...p, estoque_atual: porProduto[p.id] || 0 }));
+    }
     const _lastEstDate = latestDate(produtos, 'updated_at') || latestDate(produtos, 'created_at');
 
     // Calcular patrimônio real a partir dos produtos retornados
     const patrimonioCalculado = produtos.reduce((acc: number, p: any) => {
       return acc + Number(p.estoque_atual || 0) * Number(p.custo_medio || 0);
     }, 0);
-    const patrimonioTotal = Number(summaryRes.data?.total_patrimonio || patrimonioCalculado || 0);
+    const patrimonioTotal = dash
+      ? capitalGiro
+      : Number(summaryRes.data?.total_patrimonio || patrimonioCalculado || 0);
 
     const itensFalta = produtos.filter(
-      (p: any) => Number(p.estoque_atual || 0) <= Number(p.estoque_minimo || 0)
+      (p: any) =>
+        Number(p.estoque_minimo || 0) > 0 &&
+        Number(p.estoque_atual || 0) <= Number(p.estoque_minimo || 0)
     ).length;
     const acuracidade = summaryRes.data?.acuracidade;
     const acuracidadeText = acuracidade ? `${acuracidade}%` : '---';
