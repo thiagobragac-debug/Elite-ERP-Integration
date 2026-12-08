@@ -289,7 +289,7 @@ export const suprimentosInventario: ReportHandler = async (
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
-    const [invRes, summaryRes] = await Promise.all([
+    const [invRes, summaryRes, dashRes] = await Promise.all([
       withTimeout(
         supabase
           .from('produtos')
@@ -303,7 +303,18 @@ export const suprimentosInventario: ReportHandler = async (
           p_fazenda_id: fazendaId,
         }) as unknown as Promise<any>
       ),
+      // Mesmo cálculo do painel do Estoque: consumo dos últimos 90 dias anualizado / capital atual.
+      withTimeout(
+        supabase.rpc('get_inventory_dashboard_stats', {
+          p_tenant_id: tenantId,
+          p_fazenda_id: fazendaId,
+        }) as unknown as Promise<any>
+      ).catch(() => ({ data: null, error: true })),
     ]);
+    const dash = dashRes?.data as { giro_anual?: number; capital_imobilizado?: number } | null;
+    const capitalGiro = Number(dash?.capital_imobilizado || 0);
+    const giroAnual = Number(dash?.giro_anual || 0);
+    const temGiro = !!dash && capitalGiro > 0;
 
     if (invRes.error) {
       throw invRes.error;
@@ -389,7 +400,7 @@ export const suprimentosInventario: ReportHandler = async (
         },
         {
           label: 'Giro de Estoque',
-          subtitle: `Período: ${monthYearBR()}`,
+          subtitle: 'Consumo dos últimos 90 dias anualizado',
           sparkline:
             produtos.length > 0
               ? produtos.map((p: any, i: number) => ({
@@ -397,9 +408,15 @@ export const suprimentosInventario: ReportHandler = async (
                   label: `I${i + 1}`,
                 }))
               : [],
-          value: '---',
-          change: 'Integração pendente',
-          trend: 'neutral' as const,
+          value: temGiro ? `${giroAnual.toFixed(1)}x` : '---',
+          change: !dash
+            ? 'Indisponível agora'
+            : !temGiro
+              ? 'Sem estoque valorizado'
+              : giroAnual > 0
+                ? `Estoque gira a cada ${Math.max(1, Math.round(365 / giroAnual))} dia(s)`
+                : 'Sem consumo em 90 dias',
+          trend: temGiro && giroAnual >= 1 ? ('up' as const) : ('neutral' as const),
         },
       ],
       totalCount: invRes.count || 0,
