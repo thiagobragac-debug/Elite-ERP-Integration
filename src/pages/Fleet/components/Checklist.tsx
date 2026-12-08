@@ -1,6 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Check, ClipboardCheck, Eye, Plus, Search, Trash2, WifiOff } from 'lucide-react';
+import {
+  AlertTriangle,
+  Check,
+  ClipboardCheck,
+  Eye,
+  Plus,
+  Search,
+  Trash2,
+  WifiOff,
+} from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -46,7 +55,9 @@ export const Checklist: React.FC = () => {
     const t = busca.trim().toLowerCase();
     return checklists.filter(
       (c) =>
-        !t || c.maquina_nome.toLowerCase().includes(t) || (c.operador || '').toLowerCase().includes(t)
+        !t ||
+        c.maquina_nome.toLowerCase().includes(t) ||
+        (c.operador || '').toLowerCase().includes(t)
     );
   }, [checklists, busca]);
   const hoje = new Date().toISOString().slice(0, 10);
@@ -223,7 +234,7 @@ export const Checklist: React.FC = () => {
         title={ver ? `Checklist · ${ver.maquina_nome}` : 'Checklist'}
         subtitle={ver ? `${formatDateBR(ver.data)}${ver.operador ? ` · ${ver.operador}` : ''}` : ''}
         icon={ClipboardCheck}
-        hideFooter
+        isReadOnly
       >
         {ver && (
           <section className="tauze-form-section" style={{ marginBottom: 0 }}>
@@ -254,7 +265,9 @@ export const Checklist: React.FC = () => {
                 </div>
               </div>
             ))}
-            {ver.observacao && <p style={{ marginTop: '12px', fontSize: '13px' }}>{ver.observacao}</p>}
+            {ver.observacao && (
+              <p style={{ marginTop: '12px', fontSize: '13px' }}>{ver.observacao}</p>
+            )}
           </section>
         )}
       </SidePanel>
@@ -465,7 +478,8 @@ const ChecklistForm: React.FC<{
               fontSize: '13px',
               fontWeight: 700,
               color: criticos.length > 0 ? '#dc2626' : '#b45309',
-              background: criticos.length > 0 ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.14)',
+              background:
+                criticos.length > 0 ? 'rgba(239, 68, 68, 0.12)' : 'rgba(245, 158, 11, 0.14)',
             }}
           >
             {criticos.length > 0
