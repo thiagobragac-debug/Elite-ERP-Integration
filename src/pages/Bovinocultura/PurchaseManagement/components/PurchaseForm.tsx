@@ -263,6 +263,9 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
   const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
   const [activeEtapa, setActiveEtapa] = useState('negociacao');
+  // Entrada rápida: as quatro seções numa tela só, sem avançar etapa. O salvar é o mesmo (handleSubmit).
+  const [modoRapido, setModoRapido] = useState(false);
+  const mostra = (id: string) => modoRapido || activeEtapa === id;
   const [saving, setSaving] = useState(false);
   // Painel estreito (celular): o stepper passa para cima do formulário em vez de ocupar 220px ao lado.
   const [estreito, setEstreito] = useState(false);
@@ -785,7 +788,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   const isDestinoDone = !!formData.fazenda_destino_id;
 
   const etapaIndex = ETAPAS.findIndex((e) => e.id === activeEtapa);
-  const isLastEtapa = etapaIndex === ETAPAS.length - 1;
+  const isLastEtapa = modoRapido || etapaIndex === ETAPAS.length - 1;
 
   const handleNext = () => {
     if (isLastEtapa) {
@@ -1193,7 +1196,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             gap: '8px',
           }}
         >
-          {ETAPAS.map((et) => {
+          {!modoRapido && ETAPAS.map((et) => {
             const isActive = activeEtapa === et.id;
             const isCompleted =
               et.id === 'negociacao'
@@ -1251,6 +1254,27 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
               </button>
             );
           })}
+
+          {!initialData && (
+            <button
+              type="button"
+              data-testid="alternar-entrada-rapida"
+              onClick={() => setModoRapido((v) => !v)}
+              style={{
+                padding: '10px 12px',
+                borderRadius: '12px',
+                border: '1px dashed hsl(var(--border))',
+                background: modoRapido ? 'hsl(var(--primary) / 0.1)' : 'transparent',
+                color: 'hsl(var(--text-muted))',
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: 600,
+                width: estreito ? '100%' : undefined,
+              }}
+            >
+              {modoRapido ? '← Voltar ao passo a passo' : '⚡ Entrada rápida (tela única)'}
+            </button>
+          )}
 
           {/* ── Painel de métricas em tempo real ── */}
           {(custoCabeca || custoArroba) && (
@@ -1342,7 +1366,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 1 — Documento & Origem
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'negociacao' && (
+          {mostra('negociacao') && (
             <div
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
@@ -1787,7 +1811,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 2 — Peso & Financeiro
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'financeiro' && (
+          {mostra('financeiro') && (
             <fieldset
               disabled={lockFin}
               className="animate-slide-up"
@@ -2272,7 +2296,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 3 — Destino & Logística
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'destino' && (
+          {mostra('destino') && (
             <div
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
@@ -2714,7 +2738,7 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           {/* ══════════════════════════════════════════════════
               ETAPA 4 — Entrada dos Animais (Desmembramento)
           ══════════════════════════════════════════════════ */}
-          {activeEtapa === 'desmembramento' && (
+          {mostra('desmembramento') && (
             <div
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
