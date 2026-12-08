@@ -1,17 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  arrobasCarcaca,
-  classifyVariation,
-  computeGmd,
-  getCarcassYield,
-  getSlaughterTarget,
-  getWeightLimits,
-  gmdLevel,
-  isFemale,
-  isGmdImplausivel,
-  normalizeBreedKey,
-  projectDaysToTarget,
-} from './zootecnia';
+import { arrobasCarcaca, classifyVariation, computeGmd, getCarcassYield, getSlaughterTarget, getWeightLimits, gmdLevel, isFemale, isGmdImplausivel, normalizeBreedKey, projectDaysToTarget, fatorKg, custoPorKg } from './zootecnia';
 
 describe('zootecnia', () => {
   it('normaliza raça com acento e espaços', () => {
@@ -166,5 +154,21 @@ describe('arrobas produzidas no confinamento', () => {
     expect(pesoAjustado205(0, 200, 30)).toBeNull();
     // nascer maior que o peso do dia é dado ruim: cai no padrão; padrão ≥ peso → null
     expect(pesoAjustado205(25, 200, 40)).toBeNull();
+  });
+});
+
+describe('conversão para kg com peso por unidade', () => {
+  it('massa converte como antes e ignora o peso', () => {
+    expect(fatorKg('kg', 25)).toBe(1);
+    expect(fatorKg('ton')).toBe(1000);
+  });
+  it('saco com peso informado usa o peso; sem peso não converte', () => {
+    expect(fatorKg('saco', 25)).toBe(25);
+    expect(fatorKg('saco')).toBeNull();
+    expect(fatorKg('saco', 0)).toBeNull();
+  });
+  it('custo por kg do saco = custo do saco / peso', () => {
+    expect(custoPorKg(50, 'saco', 25)).toBe(2);
+    expect(custoPorKg(50, 'saco')).toBeNull();
   });
 });

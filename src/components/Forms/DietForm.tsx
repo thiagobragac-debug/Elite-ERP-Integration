@@ -155,7 +155,7 @@ export const DietForm: React.FC<DietFormProps> = ({
         // sem conversão para kg (saco, litro) fica com o custo informado, como antes.
         const custoPonderado = ingredients.reduce(
           (s, i) =>
-            s + (custoPorKg(i.custo_medio, i.unidade) ?? (i.custo_medio || 0)) * (Number(i.quantidade) || 0),
+            s + (custoPorKg(i.custo_medio, i.unidade, i.peso_unitario_kg) ?? (i.custo_medio || 0)) * (Number(i.quantidade) || 0),
           0
         ) / totalQty;
         // eslint-disable-next-line react-hooks/set-state-in-effect -- custo derivado dos ingredientes (campo editável)

@@ -334,6 +334,12 @@ export const InventoryManagement: React.FC = () => {
         nome: String(data.nome || '').trim(),
         categoria_id: data.categoria_id || null,
         unidade: data.unidade,
+        peso_unitario_kg:
+          data.tipo === 'servico' || ['kg', 'ton', 'g'].includes(String(data.unidade).toLowerCase())
+            ? null
+            : Number(data.peso_unitario_kg) > 0
+              ? Number(data.peso_unitario_kg)
+              : null,
         estoque_minimo: data.tipo === 'servico' ? 0 : Number(data.estoque_minimo) || 0,
         custo_padrao: custoPadrao,
         is_purchasable: data.is_purchasable,
@@ -358,6 +364,9 @@ export const InventoryManagement: React.FC = () => {
 
       if (!campos.nome) {
         throw new Error('Informe o nome do item.');
+      }
+      if (String(data.peso_unitario_kg ?? '') !== '' && Number(data.peso_unitario_kg) <= 0) {
+        throw new Error('O peso por unidade deve ser maior que zero (ou deixe em branco).');
       }
       if (campos.estoque_minimo < 0 || campos.custo_padrao < 0) {
         throw new Error('Estoque mínimo e custo padrão não podem ser negativos.');

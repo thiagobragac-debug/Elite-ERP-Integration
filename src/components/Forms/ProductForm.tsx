@@ -65,6 +65,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       categoria_id: '',
       subcategoria_id: '',
       unidade: 'un',
+      peso_unitario_kg: '',
       estoque_minimo: '0',
       estoque_atual: '0',
       deposito_inicial_id: '',
@@ -270,6 +271,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         categoria: initialData.categoria || '',
         subcategoria_id: initialData.subcategoria_id || '',
         unidade: initialData.unidade || 'un',
+        peso_unitario_kg: initialData.peso_unitario_kg?.toString() || '',
         estoque_minimo: initialData.estoque_minimo?.toString() || '0',
         estoque_atual: initialData.estoque_atual?.toString() || '0',
         deposito_inicial_id: '',
@@ -790,6 +792,30 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   </span>
                 )}
               </div>
+
+              {!['kg', 'ton', 'g'].includes(String(formData.unidade).toLowerCase()) &&
+                formData.tipo !== 'servico' && (
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <Layers size={14} /> Peso por {formData.unidade} (kg)
+                    </label>
+                    <input
+                      type="number"
+                      className="tauze-input"
+                      placeholder="Ex: 25"
+                      value={formData.peso_unitario_kg}
+                      onChange={(e) =>
+                        setFormData({ ...formData, peso_unitario_kg: e.target.value })
+                      }
+                      min="0"
+                      step="0.001"
+                    />
+                    <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>
+                      Opcional. Necessário para usar este insumo em dieta e trato: o sistema converte
+                      os kg do trato em {formData.unidade} do estoque.
+                    </span>
+                  </div>
+                )}
             </div>
           </section>
 

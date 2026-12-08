@@ -293,7 +293,7 @@ export const arrobaPriceStorageKey = (tenantId?: string | null) =>
  * do produto (kg, g, tonelada) e a nutrição trabalha em kg. Devolve null quando a unidade
  * não é de massa (saco, litro, dose...): nesse caso não existe conversão segura.
  */
-export const fatorKg = (unidade?: string | null): number | null => {
+export const fatorKg = (unidade?: string | null, pesoUnitarioKg?: number | null): number | null => {
   const u = (unidade || '').trim().toUpperCase();
   if (u === '' || ['KG', 'KGS', 'QUILO', 'QUILOS'].includes(u)) {
     return 1;
@@ -304,7 +304,9 @@ export const fatorKg = (unidade?: string | null): number | null => {
   if (['T', 'TON', 'TONELADA', 'TONELADAS'].includes(u)) {
     return 1000;
   }
-  return null;
+  // Unidade que não é de massa (saco, un...) com o peso por unidade informado no cadastro.
+  const peso = Number(pesoUnitarioKg);
+  return Number.isFinite(peso) && peso > 0 ? peso : null;
 };
 
 /**
@@ -313,9 +315,10 @@ export const fatorKg = (unidade?: string | null): number | null => {
  */
 export const custoPorKg = (
   custoPorUnidade: number | null | undefined,
-  unidade?: string | null
+  unidade?: string | null,
+  pesoUnitarioKg?: number | null
 ): number | null => {
-  const f = fatorKg(unidade);
+  const f = fatorKg(unidade, pesoUnitarioKg);
   if (f == null) {
     return null;
   }

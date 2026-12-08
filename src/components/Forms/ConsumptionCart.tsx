@@ -15,6 +15,7 @@ export interface ConsumptionItem {
   unidade: string;
   custo_medio: number;
   custo_padrao?: number; // referência do cadastro do insumo
+  peso_unitario_kg?: number | null; // kg por unidade do estoque (saco, un...), quando informado
   deposito_id: string;
 
   // Specific for Health/Sanidade
@@ -204,7 +205,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .from('produtos')
         .select(
           `
-          id, nome, unidade, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
+          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
           categorias_sistema!produtos_categoria_id_fkey(nome)
         `
         )
@@ -323,6 +324,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       unidade: product.unidade || 'UN',
       custo_medio: custoRef,
       custo_padrao: product.custo_padrao || 0,
+      peso_unitario_kg: product.peso_unitario_kg ?? null,
       ...(showHealthFields && {
         carencia_abate_dias: product.carencia_abate_dias || 0,
         carencia_leite_dias: product.carencia_leite_dias || 0,
