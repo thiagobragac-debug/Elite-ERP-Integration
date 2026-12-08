@@ -121,13 +121,22 @@ export const LgpdTitularModal: React.FC<{
       return;
     }
     setOcupado(true);
-    const { error } = await (supabase as any).rpc('lgpd_anonimizar_parceiro', {
+    const { data, error } = await (supabase as any).rpc('lgpd_anonimizar_parceiro', {
       p_parceiro_id: titular.id,
       p_motivo: 'Solicitação do titular (LGPD, art. 18)',
     });
     setOcupado(false);
     if (error) {
       toast.error(error.message || 'Não foi possível anonimizar.');
+      return;
+    }
+    if (data?.agendado) {
+      const quando = new Date(`${data.liberar_em}T12:00:00`).toLocaleDateString('pt-BR');
+      toast.success(
+        `Guarda legal do rastreamento (SISBOV, 5 anos): a anonimização ficou agendada para ${quando}.`,
+        { duration: 8000 }
+      );
+      onClose();
       return;
     }
     toast.success('Titular anonimizado.');
@@ -254,7 +263,9 @@ export const LgpdTitularModal: React.FC<{
             </section>
             <p style={{ fontSize: 12, color: 'hsl(var(--muted-foreground))' }}>
               A anonimização é recusada se houver conta a pagar ou a receber em aberto com este
-              titular.
+              titular. Se o titular vendeu animais rastreados (brinco eletrônico), os dados ficam
+              guardados por 5 anos após a baixa do último animal (IN MAPA 51/2018) e a anonimização
+              é agendada para depois desse prazo.
             </p>
           </>
         )}
