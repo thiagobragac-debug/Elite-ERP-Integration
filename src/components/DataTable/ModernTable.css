@@ -213,6 +213,25 @@
   width: 100px;
 }
 
+/* A coluna de ações fica sempre visível: em telas estreitas a tabela rola na horizontal e as
+   ações (até 5–6 botões) ficavam escondidas à direita. Fundo opaco para o conteúdo não aparecer por baixo. */
+.modern-table th.actions-th,
+.modern-table td.actions-cell {
+  position: sticky;
+  right: 0;
+  background: hsl(var(--bg-card));
+  box-shadow: -8px 0 8px -8px hsl(var(--border) / 0.8);
+  white-space: nowrap;
+}
+
+.modern-table th.actions-th {
+  z-index: 11;
+}
+
+.modern-table td.actions-cell {
+  z-index: 5;
+}
+
 .align-left {
   text-align: left !important;
 }
@@ -237,6 +256,7 @@
 .actions-wrapper {
   display: flex;
   justify-content: center;
+  flex-wrap: nowrap;
   gap: 8px;
 }
 
