@@ -4,6 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTenantCore } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { UpgradeRequired } from '../Feedback/UpgradeRequired';
+import { planoTemModulo } from '../../utils/planModules';
 import toast from 'react-hot-toast';
 
 interface PermissionGuardProps {
@@ -113,9 +114,9 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
 
   if (tenant && tenant.plano !== 'BETA_FREE' && Array.isArray(planModules)) {
     if (mappedSubModule) {
-      hasPlanPermission = planModules.includes(mappedSubModule);
+      hasPlanPermission = planoTemModulo(planModules, mappedSubModule);
     } else {
-      hasPlanPermission = planModules.includes(mappedMainModule);
+      hasPlanPermission = planoTemModulo(planModules, mappedMainModule);
     }
   }
 

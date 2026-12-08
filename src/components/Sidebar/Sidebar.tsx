@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { planoTemModulo } from '../../utils/planModules';
 import {
   LayoutDashboard,
   Settings,
@@ -365,9 +366,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           return true;
         }
         if (subModuleName) {
-          return planModules.includes(`${moduleName}:${subModuleName}`);
+          return planoTemModulo(planModules, `${moduleName}:${subModuleName}`);
         }
-        return planModules.includes(moduleName);
+        return planoTemModulo(planModules, moduleName);
       };
 
       return menuItems
