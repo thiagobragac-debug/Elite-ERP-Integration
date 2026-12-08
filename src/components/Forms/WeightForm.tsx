@@ -216,6 +216,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
             .from('animais')
             .select('id, brinco, peso_inicial, peso_atual, created_at, raca, categoria, sexo, data_nascimento')
             .eq('tenant_id', activeTenantId)
+            // Animais exclu?dos (soft-delete) n?o podem receber pesagem.
+            .is('deleted_at', null)
             .or(FILTRO_ANIMAL_PESAVEL)
             .order('brinco', { ascending: true })
             .order('id', { ascending: true });
