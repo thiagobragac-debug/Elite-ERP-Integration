@@ -96,7 +96,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
         .order('nome'),
       supabase
         .from('produtos')
-        .select('id, nome, unidade_medida')
+        .select('id, nome, unidade_medida, custo_medio, preco_custo')
         .eq('tenant_id', activeTenantId)
         .eq('is_sellable', true)
         .eq('is_active', true)
@@ -186,6 +186,19 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
 
   const total = formData.items.reduce((a, i) => a + totalItem(i), 0);
   const comissaoValor = total * ((Number(formData.comissao) || 0) / 100);
+
+  // Margem real: custo médio do estoque (ou preço de custo) x preço de venda. Itens sem custo
+  // cadastrado ficam fora da conta e o aviso diz quantos são.
+  const custoDe = (produtoId: string) => {
+    const p = products.find((x) => String(x.id) === String(produtoId));
+    return Number(p?.custo_medio) > 0 ? Number(p.custo_medio) : Number(p?.preco_custo) > 0 ? Number(p.preco_custo) : 0;
+  };
+  const itensComCusto = formData.items.filter((i) => i.produto_id && custoDe(i.produto_id) > 0);
+  const itensSemCusto = formData.items.filter((i) => i.produto_id && custoDe(i.produto_id) <= 0).length;
+  const receitaComCusto = itensComCusto.reduce((a, i) => a + totalItem(i), 0);
+  const custoTotal = itensComCusto.reduce((a, i) => a + custoDe(i.produto_id) * Number(i.quantidade), 0);
+  const margemLiquida = receitaComCusto - custoTotal - comissaoValor * (receitaComCusto / (total || 1));
+  const margemPct = receitaComCusto > 0 ? (margemLiquida / receitaComCusto) * 100 : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -427,6 +440,20 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
             <div style={{ fontSize: '20px', fontWeight: 900, color: 'hsl(var(--success))' }}>
               {brl(total)}
             </div>
+            {margemPct !== null && (
+              <div
+                style={{
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  marginTop: '4px',
+                  color: margemPct < 0 ? 'hsl(var(--danger))' : 'hsl(var(--text-muted))',
+                }}
+              >
+                Custo {brl(custoTotal)} • margem {brl(margemLiquida)} ({margemPct.toFixed(1)}%)
+                {comissaoValor > 0 ? ' já descontada a comissão' : ''}
+                {itensSemCusto > 0 ? ` • ${itensSemCusto} item(ns) sem custo cadastrado` : ''}
+              </div>
+            )}
           </div>
         </div>
       </section>

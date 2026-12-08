@@ -101,7 +101,7 @@ export const ContractFilterModal: React.FC<ContractFilterModalProps> = ({
               Modalidade de Preço <DollarSign size={14} />
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-              {['all', 'PREÇO FIXO', 'A FIXAR'].map((t) => (
+              {['all', 'PREÇO FIXO', 'A FIXAR', 'REF. BOLSA'].map((t) => (
                 <button
                   key={t}
                   style={{

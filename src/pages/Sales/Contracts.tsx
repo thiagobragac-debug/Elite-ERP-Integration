@@ -61,6 +61,7 @@ import {
   Trash2,
   Edit3,
   Target,
+  Layers,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -71,6 +72,7 @@ import { ContractForm } from '../../components/Forms/ContractForm';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { ContractExecutionModal } from './components/ContractExecutionModal';
 import { HedgeSimulationModal } from './components/HedgeSimulationModal';
 import { ContractFilterModal } from './components/ContractFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -105,6 +107,7 @@ export const Contracts: React.FC = () => {
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
+  const [executionContract, setExecutionContract] = useState<any | null>(null);
   const [isHedgeModalOpen, setIsHedgeModalOpen] = usePersistentState(
     'Contracts_isHedgeModalOpen',
     false
@@ -169,14 +172,19 @@ export const Contracts: React.FC = () => {
       // Data already includes parceiros via JOIN - no need for separate query
       return data.map((c: any) => {
         const objeto = objetoDoContrato(c);
-        const isFixed = Number(c.valor_total) > 0;
+        // Preço fixo vem do mecanismo gravado; contrato antigo (sem objeto) cai no valor > 0.
+        const isFixed = objeto ? objeto.mecanismo === 'fixed' : Number(c.valor_total) > 0;
         const parceiroNome = c.parceiros?.nome || 'N/A';
         return {
           ...c,
           parceiros: { nome: parceiroNome },
           objeto,
           isFixed,
-          priceType: isFixed ? 'PREÇO FIXO' : 'A FIXAR',
+          priceType: isFixed
+            ? 'PREÇO FIXO'
+            : objeto?.mecanismo === 'exchange'
+              ? 'REF. BOLSA'
+              : 'A FIXAR',
         };
       });
     },
@@ -791,6 +799,13 @@ export const Contracts: React.FC = () => {
           hideHeader={true}
           actions={(item) => (
             <div className="modern-actions">
+              <button
+                className="action-dot info"
+                onClick={() => setExecutionContract(item)}
+                title="Execução: entregas e fixações"
+              >
+                <Layers size={18} />
+              </button>
               {podeEscrever && (
                 <button
                   className="action-dot edit"
@@ -823,6 +838,14 @@ export const Contracts: React.FC = () => {
       />
 
       <HedgeSimulationModal isOpen={isHedgeModalOpen} onClose={() => setIsHedgeModalOpen(false)} />
+
+      <ContractExecutionModal
+        isOpen={!!executionContract}
+        onClose={() => setExecutionContract(null)}
+        contrato={executionContract}
+        podeEscrever={podeEscrever}
+        podeExcluir={podeExcluir}
+      />
     </div>
   );
 };

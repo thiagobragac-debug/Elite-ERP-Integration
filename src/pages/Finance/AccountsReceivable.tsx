@@ -45,6 +45,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { parseLocalDate } from '../../utils/date';
 
 export const AccountsReceivable: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, canCreate, insertPayload } = useFarmFilter();
@@ -219,8 +220,8 @@ export const AccountsReceivable: React.FC = () => {
         (amount >= (filterValues.minAmount || 0) && amount <= (filterValues.maxAmount || 1000000));
       const matchesDate =
         (!filterValues.dateStart ||
-          new Date(i.data_vencimento) >= new Date(filterValues.dateStart)) &&
-        (!filterValues.dateEnd || new Date(i.data_vencimento) <= new Date(filterValues.dateEnd));
+          parseLocalDate(i.data_vencimento) >= parseLocalDate(filterValues.dateStart)) &&
+        (!filterValues.dateEnd || parseLocalDate(i.data_vencimento) <= parseLocalDate(filterValues.dateEnd));
       return matchesSearch && matchesTab && matchesStatus && matchesAmount && matchesDate;
     });
 
@@ -299,7 +300,7 @@ export const AccountsReceivable: React.FC = () => {
     {
       header: 'Vencimento',
       accessor: (item: any) => {
-        const dueDate = new Date(item.data_vencimento);
+        const dueDate = parseLocalDate(item.data_vencimento);
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const diffTime = dueDate.getTime() - today.getTime();
@@ -315,7 +316,7 @@ export const AccountsReceivable: React.FC = () => {
                 fontSize: '12px',
               }}
             >
-              {dueDate.toLocaleDateString()}
+              {dueDate.toLocaleDateString("pt-BR")}
             </span>
             {item.status === 'PENDENTE' && (
               <span
@@ -431,7 +432,7 @@ export const AccountsReceivable: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span
-            className={`status-pill ${item.status === 'RECEBIDO' ? 'active' : item.status === 'ATRASADO' ? 'danger' : 'warning'}`}
+            className={`status-pill ${item.status === 'RECEBIDO' ? 'active' : item.status === 'ATRASADO' ? 'danger' : item.status === 'CANCELADO' ? 'pending' : 'warning'}`}
           >
             {item.status}
           </span>
@@ -622,10 +623,10 @@ export const AccountsReceivable: React.FC = () => {
           onPageChange={setPage}
           itemsPerPage={pageSize}
           selectable={true}
-          isSelectable={(item) => item.status !== 'RECEBIDO'}
+          isSelectable={(item) => item.status !== 'RECEBIDO' && item.status !== 'CANCELADO'}
           selectedItems={selectedItems}
           onSelectionChange={(ids) => {
-            const selectableIds = invoices.filter((i) => i.status !== 'RECEBIDO').map((i) => i.id);
+            const selectableIds = invoices.filter((i) => i.status !== 'RECEBIDO' && i.status !== 'CANCELADO').map((i) => i.id);
             const onlySelectableSelected = ids.filter((id) => selectableIds.includes(id as string));
             setSelectedItems(onlySelectableSelected);
           }}

@@ -61,6 +61,8 @@ import {
   MoreVertical,
   ShieldCheck,
   Trash2,
+  Ban,
+  Printer,
   History,
   Filter,
   Activity,
@@ -248,7 +250,9 @@ export const Invoices: React.FC = () => {
     // Indicadores do MÊS ATUAL (o rótulo do cartão diz "Mês Atual"; antes somava as 500 notas).
     const hoje = new Date();
     const prefixoMes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
-    const doMes = invoices.filter((d: any) => String(d.data_emissao || '').startsWith(prefixoMes));
+    const doMes = invoices.filter(
+      (d: any) => d.status !== 'canceled' && String(d.data_emissao || '').startsWith(prefixoMes)
+    );
     const totalValor = doMes.reduce((acc: number, curr: any) => acc + Number(curr.valor_total || 0), 0);
     const totalRetencoes = doMes.reduce((acc: number, curr: any) => acc + Number(curr.retencoes || 0), 0);
     const semFinanceiro = doMes.filter((d: any) => !d.hasFinancialLink).length;
@@ -331,24 +335,10 @@ export const Invoices: React.FC = () => {
 
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
-      // O formulário traz "Gerado pela SEFAZ" como número padrão. Sem integração que o
-      // substitua, gravar o texto repetiria o mesmo número em toda nota (a 2ª venda ao mesmo
-      // cliente caía na trava de duplicidade). Gera um número interno sequencial.
+      // O formulário traz "Gerado pela SEFAZ"/"Automático" como número padrão: vazio = o servidor
+      // gera o próximo número da empresa (sequência atômica, sem repetir entre usuários).
       const numeroPadrao = (n?: string) => !n || n.trim() === '' || n === 'Gerado pela SEFAZ' || n === 'Automático';
-      let numeroNota: string = data.invoice_number;
-      if (numeroPadrao(numeroNota)) {
-        const { data: recentes } = await supabase
-          .from('notas_saida')
-          .select('numero_nota')
-          .eq('tenant_id', activeFarmId ? activeTenantId : insertPayload.tenant_id)
-          .order('created_at', { ascending: false })
-          .limit(500);
-        const maior = (recentes || []).reduce((acc, r) => {
-          const n = /^\d{1,9}$/.test(r.numero_nota || '') ? Number(r.numero_nota) : 0;
-          return Math.max(acc, n);
-        }, 0);
-        numeroNota = String(maior + 1);
-      }
+      const numeroNota: string = numeroPadrao(data.invoice_number) ? "" : data.invoice_number.trim();
 
       const payload = {
         numero_nota: numeroNota,
@@ -382,13 +372,14 @@ export const Invoices: React.FC = () => {
         modelo_fiscal: data.modelo_fiscal,
         pedido_id: data.sales_order_id || null,
         romaneio_id: data.romaneio_id || null,
+        contrato_id: data.contrato_id || null,
       };
       // Venda de animais: valor e Funrural vêm do ACERTO do romaneio (servidor), não da digitação.
       let romaneio: any = null;
       if (data.romaneio_id) {
         const { data: rom, error: romErr } = await supabase
           .from('romaneios')
-          .select('id, codigo, valor_bruto, valor_funrural, valor_liquido, acerto_data')
+          .select('id, codigo, valor_bruto, valor_funrural, valor_liquido, acerto_data, gta_numero')
           .eq('id', data.romaneio_id)
           .eq('tenant_id', activeTenantId)
           .single();
@@ -397,6 +388,9 @@ export const Invoices: React.FC = () => {
         }
         if (!rom.acerto_data || !(Number(rom.valor_bruto) > 0)) {
           throw new Error('O romaneio ainda não tem acerto com valor: faça o acerto antes de emitir a nota.');
+        }
+        if (!String(rom.gta_numero || '').trim()) {
+          throw new Error(`O romaneio ${rom.codigo} não tem GTA: informe o número da GTA no romaneio antes de emitir a nota.`);
         }
         const { count: jaTem } = await supabase
           .from('notas_saida')
@@ -415,23 +409,6 @@ export const Invoices: React.FC = () => {
         });
       }
 
-      // Validate for duplicate invoice
-      const { data: existing } = await supabase
-        .from('notas_saida')
-        .select('id')
-        .eq('tenant_id', activeFarmId ? activeTenantId : insertPayload.tenant_id)
-        .eq('cliente_id', payload.cliente_id)
-        .eq('numero_nota', payload.numero_nota)
-        .eq('serie', payload.serie || '')
-        .eq('modelo_fiscal', payload.modelo_fiscal || '');
-
-      if (existing && existing.length > 0) {
-        if (existing.length > 0) {
-          throw new Error(
-            `Já existe uma Nota Fiscal cadastrada com o Número ${payload.numero_nota}, Série ${payload.serie || 's/n'} e Modelo ${payload.modelo_fiscal} para este Cliente. Valores duplicados não são permitidos.`
-          );
-        }
-      }
 
       // Get client name for analytics
       let clientName = 'N/A';
@@ -456,188 +433,61 @@ export const Invoices: React.FC = () => {
         throw new Error('Informe o depósito de saída de todos os itens de estoque antes de emitir a nota.');
       }
 
-      const { data: notaCriada, error } = await supabase
-        .from('notas_saida')
-        .insert([{ ...payload, ...insertPayload }])
-        .select('id')
-        .single();
-      if (error) {
-        throw error;
-      }
+      // Tudo em UMA transação no servidor: nota + itens + baixa de estoque + títulos (+ pedido
+      // entregue). Falhou em qualquer ponto, nada fica gravado. O servidor também confere
+      // número duplicado e limite de crédito.
+      const tenantNota = activeFarmId ? activeTenantId : insertPayload.tenant_id;
+      const fazendaNota = activeFarmId ? activeFarmId : insertPayload.fazenda_id;
 
-      if (romaneio) {
-        // O romaneio já gerou o título a receber no acerto: a nota só se liga a ele (sem duplicar).
-        const { error: ligaErr } = await supabase
-          .from('contas_receber')
-          .update({ nota_saida_id: notaCriada.id })
-          .eq('tenant_id', activeTenantId)
-          .eq('romaneio_id', romaneio.id);
-        if (ligaErr) {
-          await supabase.from('notas_saida').delete().eq('id', notaCriada.id);
-          throw new Error(`Não foi possível ligar a nota ao título do romaneio (${ligaErr.message}).`);
-        }
-        return { isUpdate: false, payload, clientName };
-      }
-
-      // Itens da nota (antes só viravam baixa de estoque e se perdiam).
-      const itensNota = (data.itens || [])
-        .filter((item: any) => item.produto_id && item.quantidade > 0)
-        .map((item: any) => ({
-          tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-          nota_id: notaCriada.id,
-          produto_id: item.produto_id,
-          deposito_id: item.deposito_id || null,
-          descricao: item.nome || null,
-          ncm: item.xml_ncm || null,
-          quantidade: Number(item.quantidade),
-          unidade: item.unidade || null,
-          preco_unitario: Number(item.preco_unitario || 0),
-          desconto: Number(item.desconto || 0),
-          despesa_adicional: Number(item.despesa_adicional || 0),
-          total: Number(item.total || 0),
-        }));
-      if (itensNota.length > 0) {
-        const { error: itensError } = await supabase.from('notas_saida_itens').insert(itensNota);
-        if (itensError) {
-          await supabase.from('notas_saida').delete().eq('id', notaCriada.id);
-          throw new Error(
-            `Não foi possível gravar os itens da nota (${itensError.message}). A nota não foi registrada.`
-          );
-        }
-      }
-
-      // Gerar Movimentações de Estoque (Saída)
-      if (data.itens && data.itens.length > 0) {
-        const movimentacoes = data.itens
-          .filter((item: any) => item.produto_id && item.quantidade > 0 && item.is_storable)
+      let itensRpc: any[] = [];
+      let titulosRpc: any[] = [];
+      if (!romaneio) {
+        itensRpc = (data.itens || [])
+          .filter((item: any) => item.produto_id && item.quantidade > 0)
           .map((item: any) => ({
-            tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-            fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
             produto_id: item.produto_id,
-            tipo: 'SAIDA',
-            quantidade: item.embalagem_fator
-              ? item.quantidade * item.embalagem_fator
-              : item.quantidade,
-            data_movimentacao: payload.data_emissao,
-            // O sufixo com o id da nota deixa a origem única: o número padrão do formulário
-            // ("Gerado pela SEFAZ") se repete entre notas e o estorno pegaria vendas alheias.
-            origem_destino: `Nota Fiscal Saída ${payload.numero_nota} #${String(notaCriada?.id ?? '').slice(0, 8)}`,
-            responsavel: 'Sistema',
             deposito_id: item.deposito_id || null,
-            custo_unitario: item.embalagem_fator
-              ? item.preco_unitario / item.embalagem_fator
-              : item.preco_unitario || 0,
-            origem: 'VENDA',
+            descricao: item.nome || null,
+            ncm: item.xml_ncm || null,
+            quantidade: Number(item.quantidade),
+            unidade: item.unidade || null,
+            preco_unitario: Number(item.preco_unitario || 0),
+            desconto: Number(item.desconto || 0),
+            despesa_adicional: Number(item.despesa_adicional || 0),
+            total: Number(item.total || 0),
+            is_storable: !!item.is_storable,
+            embalagem_fator: item.embalagem_fator || null,
           }));
-
-        if (movimentacoes.length > 0) {
-          const { error: movError } = await supabase
-            .from('movimentacoes_estoque')
-            .insert(movimentacoes);
-          if (movError) {
-            // Sem a baixa de estoque a nota não pode existir (ex.: saldo insuficiente):
-            // desfaz o cabeçalho e CONFERE que ele saiu (RLS sem permissão apaga 0 linhas sem erro).
-            if (notaCriada?.id) {
-              const { data: apagadas } = await supabase
-                .from('notas_saida')
-                .delete()
-                .eq('id', notaCriada.id)
-                .select('id');
-              if (!apagadas || apagadas.length === 0) {
-                throw new Error(
-                  `${movError.message} — e a nota ${payload.numero_nota} ficou registrada sem baixa de estoque; exclua-a manualmente.`
-                );
-              }
-            }
-            throw movError;
+        if (data.generate_financial) {
+          if (data.payment_condition === 'vista') {
+            titulosRpc.push({
+              descricao: 'Parcela Única (À Vista)',
+              valor_total: data.valor_liquido || payload.valor_total,
+              data_vencimento: payload.data_emissao,
+              metodo_recebimento: data.payment_method || 'Boleto',
+            });
+          } else if (data.installmentsList && data.installmentsList.length > 0) {
+            titulosRpc = data.installmentsList.map((inst: any) => ({
+              descricao: `Parcela ${inst.id}`,
+              valor_total: inst.value,
+              data_vencimento: inst.dueDate,
+              metodo_recebimento: data.payment_method || 'Boleto',
+            }));
           }
         }
       }
 
-      // Gerar Contas a Receber
-      if (data.generate_financial) {
-        let contasReceber: any[] = [];
-
-        if (data.payment_condition === 'vista') {
-          contasReceber.push({
-            tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-            fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
-            cliente_id: payload.cliente_id,
-            descricao: `NF Saída ${payload.numero_nota} - Parcela Única (À Vista)`,
-            nota_saida_id: notaCriada.id,
-            valor_total: data.valor_liquido || payload.valor_total,
-            data_vencimento: payload.data_emissao,
-            status: 'PENDENTE',
-            metodo_recebimento: data.payment_method || 'Boleto',
-          });
-        } else if (data.installmentsList && data.installmentsList.length > 0) {
-          contasReceber = data.installmentsList.map((inst: any) => ({
-            tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-            fazenda_id: activeFarmId ? activeFarmId : insertPayload.fazenda_id,
-            cliente_id: payload.cliente_id,
-            nota_saida_id: notaCriada.id,
-            descricao: `NF Saída ${payload.numero_nota} - Parcela ${inst.id}`,
-            valor_total: inst.value,
-            data_vencimento: inst.dueDate,
-            status: 'PENDENTE',
-            metodo_recebimento: data.payment_method || 'Boleto',
-          }));
-        }
-
-        if (contasReceber.length > 0) {
-          const { error: finError } = await supabase.from('contas_receber').insert(contasReceber);
-          if (finError) {
-            // Nota sem título a receber não pode existir: devolve o estoque e apaga a nota.
-            let desfeita = false;
-            try {
-              const { error: estErr } = await supabase.rpc('estornar_movimentacoes_por_origem', {
-                p_tenant_id: activeFarmId ? activeTenantId : insertPayload.tenant_id,
-                p_origem_destino: `Nota Fiscal Saída ${payload.numero_nota} #${String(notaCriada?.id ?? '').slice(0, 8)}`,
-                p_tipo: 'SAIDA',
-              });
-              if (!estErr && notaCriada?.id) {
-                const { data: apagadas } = await supabase
-                  .from('notas_saida')
-                  .delete()
-                  .eq('id', notaCriada.id)
-                  .select('id');
-                desfeita = !!apagadas && apagadas.length > 0;
-              }
-            } catch {
-              desfeita = false;
-            }
-            throw new Error(
-              desfeita
-                ? `Não foi possível gerar o contas a receber (${finError.message}). A nota foi desfeita e o estoque devolvido.`
-                : `Não foi possível gerar o contas a receber (${finError.message}) e a nota ${payload.numero_nota} ficou registrada sem título: exclua-a e lance de novo.`
-            );
-          }
-        }
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('registrar_nota_saida', {
+        p_nota: { ...payload, tenant_id: tenantNota, fazenda_id: fazendaNota },
+        p_itens: itensRpc,
+        p_titulos: titulosRpc,
+      });
+      if (rpcErr) {
+        throw rpcErr;
       }
+      payload.numero_nota = rpcRes?.numero_nota || payload.numero_nota;
+      const pedidoNaoAtualizado = !!payload.pedido_id && rpcRes?.pedido_atualizado === false;
 
-      // Nota registrada para um pedido: o pedido passa a entregue.
-      let pedidoNaoAtualizado = false;
-      if (payload.pedido_id) {
-        const { data: atualizados, error: pedErr } = await supabase
-          .from('pedidos_venda')
-          .update({ status: 'delivered' })
-          .eq('id', payload.pedido_id)
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'pending')
-          .select('id');
-        if (pedErr) {
-          pedidoNaoAtualizado = true;
-        } else if (!atualizados || atualizados.length === 0) {
-          // 0 linhas: ou o pedido já não estava pendente, ou o RLS barrou (sem permissão
-          // de escrita em pedidos). Só avisa no segundo caso.
-          const { data: atual } = await supabase
-            .from('pedidos_venda')
-            .select('status')
-            .eq('id', payload.pedido_id)
-            .maybeSingle();
-          pedidoNaoAtualizado = atual?.status === 'pending';
-        }
-      }
 
       return { isUpdate: false, payload, clientName, pedidoNaoAtualizado };
     },
@@ -848,6 +698,85 @@ export const Invoices: React.FC = () => {
       return;
     }
     deleteMutation.mutate(id);
+  };
+
+  // Cancelamento INTERNO (sem SEFAZ): estorna estoque, cancela títulos pendentes, registra o
+  // evento e devolve o pedido para pendente. Feito numa transação no servidor.
+  const [cancelTarget, setCancelTarget] = React.useState<any | null>(null);
+  const [cancelMotivo, setCancelMotivo] = React.useState('');
+
+  const cancelMutation = useMutation({
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
+      const { error } = await supabase.rpc('cancelar_nota_saida', { p_nota_id: id, p_motivo: motivo });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['pedidos-venda'] });
+      queryClient.invalidateQueries({ queryKey: ['contas_receber'] });
+      setCancelTarget(null);
+      setCancelMotivo('');
+      toast.success('Nota cancelada: estoque devolvido e títulos pendentes cancelados.');
+    },
+    onError: (err: any) => toast.error(`❌ ${err.message || 'Não foi possível cancelar a nota.'}`),
+  });
+
+  const handleAbrirCancelamento = (inv: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para esta ação em Vendas.');
+      return;
+    }
+    setCancelMotivo('');
+    setCancelTarget(inv);
+  };
+
+  // Espelho para impressão (documento interno, SEM valor fiscal).
+  const handleImprimir = async (inv: any) => {
+    const [{ data: itens }, { data: titulos }] = await Promise.all([
+      supabase
+        .from('notas_saida_itens')
+        .select('descricao, quantidade, unidade, preco_unitario, desconto, total')
+        .eq('nota_id', inv.id)
+        .order('created_at'),
+      supabase
+        .from('contas_receber')
+        .select('descricao, valor_total, data_vencimento, status')
+        .eq('nota_saida_id', inv.id)
+        .order('data_vencimento'),
+    ]);
+    const brl = (v: any) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const esc = (v: any) =>
+      String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
+    const linhasItens = (itens || [])
+      .map(
+        (i: any) =>
+          `<tr><td>${esc(i.descricao)}</td><td>${esc(i.quantidade)} ${esc(i.unidade)}</td><td>${brl(i.preco_unitario)}</td><td>${brl(i.total)}</td></tr>`
+      )
+      .join('');
+    const linhasTitulos = (titulos || [])
+      .map(
+        (t: any) =>
+          `<tr><td>${esc(t.descricao)}</td><td>${esc(formatDateBR(t.data_vencimento))}</td><td>${brl(t.valor_total)}</td><td>${esc(t.status)}</td></tr>`
+      )
+      .join('');
+    const w = window.open('', '_blank', 'width=900,height=700');
+    if (!w) {
+      toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups para este site.');
+      return;
+    }
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Nota ${esc(inv.numero_nota)}</title>
+<style>body{font-family:Arial,sans-serif;padding:24px;color:#111}h1{font-size:18px;margin:0}table{width:100%;border-collapse:collapse;margin:12px 0}
+td,th{border:1px solid #ccc;padding:6px;font-size:12px;text-align:left}.aviso{margin-top:16px;font-size:11px;color:#a00;font-weight:bold}</style></head><body>
+<h1>Nota de saída ${esc(inv.numero_nota)}${inv.serie ? ' • série ' + esc(inv.serie) : ''}${inv.status === 'canceled' ? ' (CANCELADA)' : ''}</h1>
+<p>Cliente: ${esc(inv.parceiros?.nome || '-')}<br>Emissão: ${esc(formatDateBR(inv.data_emissao))} • Natureza: ${esc(inv.natureza_operacao || '-')}<br>
+Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
+<h3>Itens</h3><table><tr><th>Descrição</th><th>Qtd</th><th>Preço</th><th>Total</th></tr>${linhasItens || '<tr><td colspan="4">Sem itens gravados (venda de animais pelo romaneio)</td></tr>'}</table>
+<h3>Títulos a receber</h3><table><tr><th>Descrição</th><th>Vencimento</th><th>Valor</th><th>Situação</th></tr>${linhasTitulos || '<tr><td colspan="4">Sem títulos</td></tr>'}</table>
+<p class="aviso">DOCUMENTO INTERNO — SEM VALOR FISCAL. Não substitui a NF-e.</p>
+<script>window.onload=function(){window.print()}</script></body></html>`);
+    w.document.close();
   };
 
   const handleViewDetails = async (inv: any) => {
@@ -1283,6 +1212,22 @@ export const Invoices: React.FC = () => {
               >
                 <History size={18} />
               </button>
+              <button
+                className="action-dot info"
+                onClick={() => handleImprimir(item)}
+                title="Imprimir espelho (sem valor fiscal)"
+              >
+                <Printer size={18} />
+              </button>
+              {podeEscrever && item.status !== 'canceled' && (
+                <button
+                  className="action-dot delete"
+                  onClick={() => handleAbrirCancelamento(item)}
+                  title="Cancelar nota"
+                >
+                  <Ban size={18} />
+                </button>
+              )}
               {podeExcluir && (
                 <button
                   className="action-dot delete"
@@ -1296,6 +1241,44 @@ export const Invoices: React.FC = () => {
           )}
         />
       </div>
+
+      {cancelTarget && (
+        <div
+          style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.5)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          onClick={() => setCancelTarget(null)}
+        >
+          <div
+            style={{ background: 'hsl(var(--bg-card, 0 0% 100%))', borderRadius: 12, padding: 24, width: 440, maxWidth: '92vw' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Cancelar nota {cancelTarget.numero_nota}</h3>
+            <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+              O estoque vendido volta, os títulos pendentes são cancelados e o pedido de origem volta a pendente. A nota
+              fica na aba Canceladas, com o motivo registrado.
+            </p>
+            <textarea
+              autoFocus
+              rows={3}
+              placeholder="Motivo do cancelamento (mínimo 5 caracteres)"
+              value={cancelMotivo}
+              onChange={(e) => setCancelMotivo(e.target.value)}
+              style={{ width: '100%', padding: 8, borderRadius: 8, border: '1px solid hsl(var(--border))' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+              <button className="secondary-btn" onClick={() => setCancelTarget(null)}>
+                Voltar
+              </button>
+              <button
+                className="primary-btn"
+                disabled={cancelMutation.isPending || cancelMotivo.trim().length < 5}
+                onClick={() => cancelMutation.mutate({ id: cancelTarget.id, motivo: cancelMotivo.trim() })}
+              >
+                {cancelMutation.isPending ? 'Cancelando...' : 'Cancelar nota'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <OutputInvoiceForm
         isOpen={isModalOpen}

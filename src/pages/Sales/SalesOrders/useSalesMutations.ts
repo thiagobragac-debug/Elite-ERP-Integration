@@ -56,35 +56,26 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
         throw new Error('A comissão deve estar entre 0% e 100%.');
       }
 
-      // Número: se vazio, sequencial PV-0001... por empresa (maior sufixo + 1).
-      let numero = (data.orderNumber || '').trim();
-      if (!numero) {
-        const { data: recentes } = await supabase
-          .from('pedidos_venda')
-          .select('numero_pedido')
-          .eq('tenant_id', activeTenantId)
-          .ilike('numero_pedido', 'PV-%')
-          .limit(2000);
-        const maior = (recentes || []).reduce((acc, r) => {
-          const m = /^PV-(\d{1,9})$/.exec(r.numero_pedido || '');
-          return m ? Math.max(acc, Number(m[1])) : acc;
-        }, 0);
-        numero = `PV-${String(maior + 1).padStart(4, '0')}`;
-      }
-
-      // Número repetido na empresa: bloqueia (o banco não tem índice único).
-      const { data: repetidos } = await supabase
-        .from('pedidos_venda')
-        .select('id')
-        .eq('tenant_id', activeTenantId)
-        .eq('numero_pedido', numero);
-      if ((repetidos || []).some((r) => r.id !== selectedOrder?.id)) {
-        throw new Error(`Já existe um pedido com o número ${numero}.`);
+      // Número: vazio = o servidor gera o próximo (PV-0001...) de forma atômica. Na edição,
+      // vazio mantém o número atual; número digitado não pode repetir na empresa.
+      let numero = (data.orderNumber || "").trim();
+      if (selectedOrder) {
+        if (!numero) {
+          numero = selectedOrder.numero_pedido || "";
+        }
+        const { data: repetidos } = await supabase
+          .from("pedidos_venda")
+          .select("id")
+          .eq("tenant_id", activeTenantId)
+          .eq("numero_pedido", numero);
+        if ((repetidos || []).some((r) => r.id !== selectedOrder.id)) {
+          throw new Error(`Já existe um pedido com o número ${numero}.`);
+        }
       }
 
       const unico = itens.length === 1 ? itens[0] : null;
       const payload = {
-        numero_pedido: numero,
+        numero_pedido: numero || null,
         cliente_id: data.clientId,
         // Compatibilidade com telas antigas: produto/quantidade só quando há um único item.
         produto_id: unico ? unico.produto_id : null,
@@ -114,55 +105,23 @@ export function useSalesMutations({ selectedOrder, onSaveSuccess }: UseSalesMuta
           total: Math.round(totalDoItem(i) * 100) / 100,
         }));
 
+      const itensRpc = linhas("00000000-0000-0000-0000-000000000000").map(
+        ({ tenant_id: _t, pedido_id: _p, ...resto }) => resto
+      );
       if (selectedOrder) {
-        const { data: atualizados, error } = await supabase
-          .from('pedidos_venda')
-          .update({ ...payload, updated_at: new Date().toISOString() })
-          .eq('id', selectedOrder.id)
-          .eq('tenant_id', activeTenantId)
-          .select('id');
+        const { error } = await supabase.rpc("atualizar_pedido_venda", {
+          p_id: selectedOrder.id,
+          p_pedido: { ...payload, tenant_id: activeTenantId },
+          p_itens: itensRpc,
+        });
         if (error) throw error;
-        if (!atualizados || atualizados.length === 0) {
-          throw new Error(
-            'O pedido não foi alterado: seu perfil não tem permissão de edição em Vendas.'
-          );
-        }
-        // Itens: troca o conjunto inteiro (apaga e regrava).
-        const { error: delErr } = await supabase
-          .from('pedidos_venda_itens')
-          .delete()
-          .eq('pedido_id', selectedOrder.id)
-          .eq('tenant_id', activeTenantId);
-        if (delErr) throw delErr;
-        const { error: insErr } = await supabase
-          .from('pedidos_venda_itens')
-          .insert(linhas(selectedOrder.id));
-        if (insErr) {
-          throw new Error(
-            `Pedido atualizado, mas os itens não foram regravados (${insErr.message}). Abra o pedido e salve de novo.`
-          );
-        }
       } else {
-        const { data: criado, error } = await supabase
-          .from('pedidos_venda')
-          .insert([{ ...payload, ...insertPayload }])
-          .select('id')
-          .single();
+        // Cabeçalho + itens numa transação só; o servidor confere número e limite de crédito.
+        const { error } = await supabase.rpc("criar_pedido_venda", {
+          p_pedido: { ...payload, ...insertPayload },
+          p_itens: itensRpc,
+        });
         if (error) throw error;
-        const { error: insErr } = await supabase
-          .from('pedidos_venda_itens')
-          .insert(linhas(criado.id));
-        if (insErr) {
-          // Pedido sem itens não pode existir: desfaz o cabeçalho.
-          await supabase
-            .from('pedidos_venda')
-            .delete()
-            .eq('id', criado.id)
-            .eq('tenant_id', activeTenantId);
-          throw new Error(
-            `Não foi possível gravar os itens (${insErr.message}). O pedido não foi criado.`
-          );
-        }
       }
     },
     onSuccess: () => {

@@ -54,6 +54,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     initialState: {
       company_id: activeCompany?.id || '',
       sales_order_id: '',
+      contrato_id: '',
       romaneio_id: '',
       invoice_number: 'Automático',
       series: '1',
@@ -90,6 +91,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
   const [clients, setClients] = useState<any[]>([]);
   const [pedidosCliente, setPedidosCliente] = useState<any[]>([]);
+  const [contratosCliente, setContratosCliente] = useState<any[]>([]);
   const [romaneios, setRomaneios] = useState<any[]>([]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -118,7 +120,10 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
 
   useEffect(() => {
     if (!isOpen || !activeTenantId || !formData.client_id) {
-      queueMicrotask(() => setPedidosCliente([]));
+      queueMicrotask(() => {
+        setPedidosCliente([]);
+        setContratosCliente([]);
+      });
       return;
     }
     let cancelado = false;
@@ -133,6 +138,19 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       .then(({ data }) => {
         if (!cancelado) {
           setPedidosCliente(data || []);
+        }
+      });
+    supabase
+      .from('contratos')
+      .select('id, numero_contrato, produto_nome, quantidade, unidade, status')
+      .eq('tenant_id', activeTenantId)
+      .eq('cliente_id', formData.client_id)
+      .eq('status', 'active')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .then(({ data }) => {
+        if (!cancelado) {
+          setContratosCliente(data || []);
         }
       });
     return () => {
@@ -625,6 +643,26 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
                   ...pedidosCliente.map((p) => ({
                     value: String(p.id),
                     label: `${p.numero_pedido} • ${Number(p.valor_total).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} • ${p.status === 'delivered' ? 'entregue' : 'pendente'}`,
+                  })),
+                ]}
+              />
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <FileText size={14} /> Contrato (opcional — abate o saldo a entregar)
+              </label>
+              <SearchableSelect
+                value={formData.contrato_id || ''}
+                onChange={(val: any) => setFormData({ ...formData, contrato_id: val })}
+                options={[
+                  {
+                    value: '',
+                    label: formData.client_id ? 'Sem contrato' : 'Escolha o parceiro primeiro',
+                  },
+                  ...contratosCliente.map((c) => ({
+                    value: String(c.id),
+                    label: `${c.numero_contrato || String(c.id).slice(0, 8).toUpperCase()} • ${c.produto_nome || 'contrato'}${c.quantidade ? ` • ${Number(c.quantidade).toLocaleString('pt-BR')} ${c.unidade || ''}` : ''}`,
                   })),
                 ]}
               />

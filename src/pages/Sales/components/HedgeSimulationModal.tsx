@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
+import { supabase } from '../../../lib/supabase';
+import { formatDateBR } from '../../../utils/date';
 
 interface HedgeSimulationModalProps {
   isOpen: boolean;
@@ -128,6 +130,41 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
     queueMicrotask(() => calculateSimulation());
   }, [calculateSimulation]);
 
+  // Mercado: boi e milho têm cotação CEPEA no banco; ao escolher o ativo, o preço base vem dela
+  // (em reais) e continua editável. Soja e dólar não têm cotação gravada: ficam manuais.
+  const [cotacao, setCotacao] = useState<{ valor: number; data: string; indicador: string } | null>(null);
+  useEffect(() => {
+    const indicador =
+      params.asset === 'boi' ? 'boi_gordo_cepea' : params.asset === 'milho' ? 'milho_cepea' : null;
+    if (!isOpen || !indicador) {
+      queueMicrotask(() => setCotacao(null));
+      return;
+    }
+    let cancelado = false;
+    supabase
+      .from('market_quotes')
+      .select('value, date')
+      .eq('indicator', indicador)
+      .order('date', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelado || !data) {
+          return;
+        }
+        const valor = Number(data.value);
+        setCotacao({ valor, data: String(data.date), indicador });
+        setParams((p) =>
+          p.asset === params.asset
+            ? { ...p, currency: 'BRL', currentPrice: valor, targetPrice: Math.round(valor * 1.05 * 100) / 100 }
+            : p
+        );
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, params.asset]);
+
   return (
     <SidePanel
       isOpen={isOpen}
@@ -201,6 +238,16 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
                   { value: 'dolar', label: 'Dólar (USD/BRL)' },
                 ]}
               />
+              {cotacao ? (
+                <small style={{ color: 'hsl(var(--text-muted))', fontSize: '10px' }}>
+                  CEPEA de {formatDateBR(cotacao.data)}: R$ {cotacao.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}{' '}
+                  (preço base preenchido; edite se quiser)
+                </small>
+              ) : (
+                <small style={{ color: 'hsl(var(--text-muted))', fontSize: '10px' }}>
+                  Sem cotação gravada para este ativo: informe o preço manualmente.
+                </small>
+              )}
             </div>
 
             <div className="tauze-input-field">

@@ -396,6 +396,10 @@ export const ClientManagement: React.FC = () => {
         estado: formData.estado,
         pais: formData.pais,
         status: formData.status,
+        limite_credito:
+          formData.limite_credito === '' || formData.limite_credito === undefined
+            ? null
+            : Math.max(0, Number(formData.limite_credito) || 0),
         // latitude/longitude não existem em `parceiros`: enviá-las fazia o salvamento falhar.
       };
 
@@ -668,9 +672,17 @@ export const ClientManagement: React.FC = () => {
           id: 'resumo',
           date: new Date().toISOString(),
           title: 'Situação financeira',
-          subtitle: `Faturado ${brl(client.ltv)} • em aberto ${brl(client.emAberto)} • ${client.rating}`,
+          subtitle: `Faturado ${brl(client.ltv)} • em aberto ${brl(client.emAberto)} • ${client.rating}${
+            client.limite_credito != null
+              ? ` • limite ${brl(client.limite_credito)} (${Math.round((Number(client.emAberto || 0) / Math.max(Number(client.limite_credito), 0.01)) * 100)}% usado)`
+              : ' • sem limite de crédito'
+          }`,
           value: client.rating,
-          status: client.rating === 'INADIMPLENTE' ? 'warning' : 'success',
+          status:
+            client.rating === 'INADIMPLENTE' ||
+            (client.limite_credito != null && Number(client.emAberto || 0) > Number(client.limite_credito))
+              ? 'warning'
+              : 'success',
         },
         ...(titulos || []).map((t: any) => ({
           id: t.id,

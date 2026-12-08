@@ -49,3 +49,12 @@ export const getLocalDateStr = (dateInput?: Date | string | null): string => {
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
+
+/**
+ * Lê 'AAAA-MM-DD' (coluna DATE) como meia-noite LOCAL. `new Date('2026-12-07')` é UTC
+ * e vira 06/12 no fuso do Brasil, o que também desloca cálculos de dias em atraso.
+ */
+export const parseLocalDate = (input?: string | null): Date => {
+  const m = typeof input === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(input) : null;
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(input as string);
+};

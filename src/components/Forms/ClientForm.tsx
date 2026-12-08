@@ -63,6 +63,7 @@ export const ClientForm: React.FC<ClientFormProps> = ({
     estado: '',
     pais: 'Brasil',
     status: 'ATIVO',
+    limite_credito: '',
     is_global: true,
     fazendas_vinculadas: [] as string[],
     latitude: null as number | null,
@@ -173,6 +174,10 @@ export const ClientForm: React.FC<ClientFormProps> = ({
       estado: initialData.estado || '',
       pais: initialData.pais || 'Brasil',
       status: initialData.status || 'ATIVO',
+      limite_credito:
+        initialData.limite_credito === null || initialData.limite_credito === undefined
+          ? ''
+          : String(initialData.limite_credito),
       is_global: initialData.is_global !== undefined ? initialData.is_global : true,
       fazendas_vinculadas: initialData.fazendas_vinculadas || [],
       latitude: initialData.latitude || null,
@@ -811,6 +816,23 @@ export const ClientForm: React.FC<ClientFormProps> = ({
                 { value: 'BLOQUEADO', label: 'Bloqueado (não deve receber vendas)' },
               ]}
             />
+          </div>
+
+          <div className="form-group full-width" style={{ marginBottom: 0 }}>
+            <label>
+              <CreditCard size={14} /> Limite de crédito (R$)
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Vazio = sem limite"
+              value={formData.limite_credito}
+              onChange={(e) => setFormData({ ...formData, limite_credito: e.target.value })}
+            />
+            <small style={{ color: 'hsl(var(--text-muted))' }}>
+              Vendas a prazo são barradas quando os títulos em aberto mais a nova venda passam deste valor.
+            </small>
           </div>
         </div>
 
