@@ -125,7 +125,9 @@ describe('smoke: todas as telas montam', () => {
         </QueryClientProvider>
       );
       await waitFor(() => expect(true).toBe(true));
-      await new Promise((r) => setTimeout(r, 30));
+      await new Promise<void>((r) => {
+        setTimeout(r, 30);
+      });
     } catch (e) {
       lancou = e;
     } finally {
