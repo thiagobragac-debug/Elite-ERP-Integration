@@ -1011,7 +1011,9 @@ export default function RomaneioManagement() {
               icon={Truck}
               title="Nenhum romaneio encontrado"
               description="Não encontramos resultados para a sua busca ou não há embarques registrados."
-              actionLabel={can('bovinocultura_romaneios', 'write') ? 'Criar Novo Embarque' : undefined}
+              actionLabel={
+                can('bovinocultura_romaneios', 'write') ? 'Criar Novo Embarque' : undefined
+              }
               onAction={
                 can('bovinocultura_romaneios', 'write')
                   ? () => {

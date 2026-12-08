@@ -57,7 +57,11 @@ export const RebanhoPeriodTab: React.FC = () => {
     queryKey: ['periodos_rebanho', tenant?.id, ano, fazendaId],
     enabled: !!tenant?.id,
     queryFn: async () => {
-      let q = supabase.from('periodos_rebanho').select('*').eq('tenant_id', tenant.id).eq('ano', ano);
+      let q = supabase
+        .from('periodos_rebanho')
+        .select('*')
+        .eq('tenant_id', tenant.id)
+        .eq('ano', ano);
       q = fazendaId ? q.eq('fazenda_id', fazendaId) : q.is('fazenda_id', null);
       const { data, error } = await q;
       if (error) {
@@ -128,14 +132,26 @@ export const RebanhoPeriodTab: React.FC = () => {
         <h3 style={{ margin: 0 }}>Fechamento mensal do rebanho</h3>
       </div>
       <p style={{ margin: '0 0 16px', fontSize: 13, opacity: 0.75, maxWidth: 720 }}>
-        Trava pesagens, manejos sanitários e eventos reprodutivos de um mês já conferido. Fica registrado
-        quem fechou, quando, o resumo do rebanho naquele momento e, se reabrir, o motivo.
+        Trava pesagens, manejos sanitários e eventos reprodutivos de um mês já conferido. Fica
+        registrado quem fechou, quando, o resumo do rebanho naquele momento e, se reabrir, o motivo.
       </p>
 
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 16, flexWrap: 'wrap' }}>
+      <div
+        style={{
+          display: 'flex',
+          gap: 12,
+          alignItems: 'center',
+          marginBottom: 16,
+          flexWrap: 'wrap',
+        }}
+      >
         <label style={{ fontSize: 12, fontWeight: 700 }}>
           Ano{' '}
-          <select className="tauze-input" value={ano} onChange={(e) => setAno(Number(e.target.value))}>
+          <select
+            className="tauze-input"
+            value={ano}
+            onChange={(e) => setAno(Number(e.target.value))}
+          >
             {anos.map((a) => (
               <option key={a} value={a}>
                 {a}
@@ -145,7 +161,11 @@ export const RebanhoPeriodTab: React.FC = () => {
         </label>
         <label style={{ fontSize: 12, fontWeight: 700 }}>
           Fazenda{' '}
-          <select className="tauze-input" value={fazendaId} onChange={(e) => setFazendaId(e.target.value)}>
+          <select
+            className="tauze-input"
+            value={fazendaId}
+            onChange={(e) => setFazendaId(e.target.value)}
+          >
             <option value="">Todas as fazendas</option>
             {(farms || []).map((f: any) => (
               <option key={f.id} value={f.id}>
@@ -190,7 +210,9 @@ export const RebanhoPeriodTab: React.FC = () => {
                     )}
                   </td>
                   <td style={{ padding: 10 }}>
-                    {fechado && p?.fechado_em ? new Date(p.fechado_em).toLocaleDateString('pt-BR') : '-'}
+                    {fechado && p?.fechado_em
+                      ? new Date(p.fechado_em).toLocaleDateString('pt-BR')
+                      : '-'}
                   </td>
                   <td style={{ padding: 10, fontSize: 12 }}>
                     {fechado
