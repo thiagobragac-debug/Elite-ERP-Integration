@@ -37,6 +37,7 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import { BatchReproModal } from './components/BatchReproModal';
 import { ReproductionFilterModal } from './components/ReproductionFilterModal';
 import { ReproductionAlerts } from './components/ReproductionAlerts';
+import { EstacaoMontaPanel } from './components/EstacaoMontaPanel';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
@@ -802,6 +803,8 @@ export const ReproductionManagement: React.FC = () => {
       </div>
 
       {!loading && <ReproductionAlerts alertas={(meta as any)?.alertasRepro} />}
+
+      {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
 
       {/* Controls Row — 3 abas principais + busca + filtro */}
       <div className="tauze-controls-row">
