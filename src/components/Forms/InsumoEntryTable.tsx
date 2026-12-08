@@ -44,6 +44,7 @@ export interface InsumoItem {
   xml_product_code?: string;
   xml_product_name?: string;
   xml_ncm?: string;
+  xml_impostos?: Record<string, number>;
   match_status: MatchStatus;
   match_score?: number;
   match_source?: 'de_para' | 'fuzzy' | 'ncm';

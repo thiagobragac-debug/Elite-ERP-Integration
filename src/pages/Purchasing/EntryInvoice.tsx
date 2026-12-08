@@ -408,6 +408,7 @@ export const EntryInvoice: React.FC = () => {
           deposito_id: item.deposito_id || null,
           lote: item.lote || null,
           data_validade: item.data_validade || null,
+          impostos_xml: item.xml_impostos || null,
         }));
 
         let contas: any[] = [];

@@ -15,6 +15,8 @@ export interface NFeItem {
   vUnCom: number;
   vProd: number;
   cEAN?: string;
+  // Impostos destacados neste item (<det><imposto>); ausente se o item não traz valores.
+  impostos?: NFeImpostos;
 }
 
 export interface NFeParsed {
@@ -393,7 +395,25 @@ function parseNfeDoc(doc: Document): NFeParsed {
       continue;
     }
 
-    itens.push({ nItem, cProd, xProd, NCM, CFOP, uCom, qCom, vUnCom, vProd, cEAN });
+    // Valores de imposto do item (os grupos ICMS/IPI/PIS/COFINS têm tags com nomes iguais aos do total).
+    const imposto = getElementsByTagSafe(det, 'imposto')[0];
+    let impostosItem: NFeImpostos | undefined;
+    if (imposto) {
+      const v = {
+        vICMS: getTagFloatSafe(imposto, 'vICMS'),
+        vST: getTagFloatSafe(imposto, 'vICMSST') || getTagFloatSafe(imposto, 'vST'),
+        vIPI: getTagFloatSafe(imposto, 'vIPI'),
+        vPIS: getTagFloatSafe(imposto, 'vPIS'),
+        vCOFINS: getTagFloatSafe(imposto, 'vCOFINS'),
+      };
+      const vCBS = getTagFloatSafe(imposto, 'vCBS');
+      const vIBS = getTagFloatSafe(imposto, 'vIBS');
+      if (Object.values(v).some((x) => x > 0) || vCBS > 0 || vIBS > 0) {
+        impostosItem = { ...v, ...(vCBS > 0 ? { vCBS } : {}), ...(vIBS > 0 ? { vIBS } : {}) };
+      }
+    }
+
+    itens.push({ nItem, cProd, xProd, NCM, CFOP, uCom, qCom, vUnCom, vProd, cEAN, impostos: impostosItem });
   }
 
   const infAdic = getTagTextSafe(doc, 'infCpl') || getTagTextSafe(doc, 'infAdFisco') || undefined;

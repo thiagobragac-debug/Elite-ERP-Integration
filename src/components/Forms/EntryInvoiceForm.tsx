@@ -633,6 +633,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           xml_product_code: item.cProd,
           xml_product_name: item.xProd,
           xml_ncm: item.NCM,
+          xml_impostos: item.impostos,
           match_status: 'unmatched' as const,
         }));
 
