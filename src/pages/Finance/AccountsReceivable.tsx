@@ -19,6 +19,7 @@ import {
   Check,
   Edit3,
   Undo2,
+  Paperclip,
   Filter,
   AlertTriangle,
   TrendingDown,
@@ -47,6 +48,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { parseLocalDate, formatDateBR } from '../../utils/date';
+import { AnexosTituloPanel } from '../../components/Modals/AnexosTituloPanel';
 import { EstornoBaixaModal } from '../../components/Modals/EstornoBaixaModal';
 import {
   salvarTitulo,
@@ -80,6 +82,7 @@ export const AccountsReceivable: React.FC = () => {
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [invoiceToReverse, setInvoiceToReverse] = useState<any>(null);
+  const [invoiceToAttach, setInvoiceToAttach] = useState<any>(null);
   /** ids que a janela de baixa está liquidando (um título ou a seleção em lote) */
   const [baixaIds, setBaixaIds] = useState<string[]>([]);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
@@ -677,6 +680,13 @@ export const AccountsReceivable: React.FC = () => {
               >
                 <FileText size={18} />
               </button>
+              <button
+                className="action-dot info"
+                onClick={() => setInvoiceToAttach(item)}
+                title="Anexos"
+              >
+                <Paperclip size={18} />
+              </button>
               {estaEmAberto(item.status) && (
                 <button
                   className="action-dot edit"
@@ -767,6 +777,12 @@ export const AccountsReceivable: React.FC = () => {
             ? invoices.find((i) => i.id === baixaIds[0])?.descricao
             : `${baixaIds.length} títulos selecionados.`
         }
+      />
+
+      <AnexosTituloPanel
+        tipo="receivable"
+        titulo={invoiceToAttach}
+        onClose={() => setInvoiceToAttach(null)}
       />
 
       <EstornoBaixaModal
