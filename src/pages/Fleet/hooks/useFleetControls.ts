@@ -762,3 +762,84 @@ export const useChecklists = () => {
     novoIdChecklist: novoId,
   };
 };
+
+/* ───────────────────── modelo de checklist por cliente e tipo de máquina ───────────────────── */
+
+export interface ModeloChecklist {
+  id: string;
+  tipo_maquina: string;
+  itens: { item: string; critico: boolean }[];
+}
+
+export const useModelosChecklist = () => {
+  const { activeTenantId } = useFarmFilter();
+  const queryClient = useQueryClient();
+
+  const { data: modelos = [] } = useQuery({
+    queryKey: ['frota_checklist_modelos', activeTenantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('frota_checklist_modelos')
+        .select('id, tipo_maquina, itens')
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
+      return (data || []) as ModeloChecklist[];
+    },
+    enabled: !!activeTenantId,
+  });
+
+  const invalidar = () => queryClient.invalidateQueries({ queryKey: ['frota_checklist_modelos'] });
+
+  /** Itens que o cliente definiu para o tipo; sem modelo, o padrão embutido. */
+  const itensDoTipo = (tipo: string | null | undefined): ItemChecklist[] => {
+    const m = modelos.find((x) => x.tipo_maquina === (tipo || ''));
+    return m ? m.itens.map((i) => item(i.item, !!i.critico)) : checklistPadrao(tipo);
+  };
+
+  const salvar = useMutation({
+    mutationFn: async (d: {
+      tipo_maquina: string;
+      itens: { item: string; critico: boolean }[];
+    }) => {
+      const { error } = await supabase
+        .from('frota_checklist_modelos')
+        .upsert([{ tenant_id: activeTenantId, ...d }], { onConflict: 'tenant_id,tipo_maquina' });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      invalidar();
+      toast.success('Modelo salvo.');
+    },
+    onError: (err: any) => toast.error(`Não foi possível salvar o modelo: ${mensagemErro(err)}`),
+  });
+
+  const restaurar = useMutation({
+    mutationFn: async (tipo: string) => {
+      const { error } = await supabase
+        .from('frota_checklist_modelos')
+        .delete()
+        .eq('tenant_id', activeTenantId)
+        .eq('tipo_maquina', tipo);
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      invalidar();
+      toast.success('Modelo padrão restaurado.');
+    },
+    onError: (err: any) => toast.error(`Não foi possível restaurar: ${mensagemErro(err)}`),
+  });
+
+  return {
+    modelos,
+    itensDoTipo,
+    salvarModelo: salvar.mutate,
+    salvandoModelo: salvar.isPending,
+    restaurarModelo: restaurar.mutate,
+  };
+};

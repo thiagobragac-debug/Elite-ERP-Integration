@@ -5,6 +5,7 @@ import {
   Check,
   ClipboardCheck,
   Eye,
+  ListChecks,
   Plus,
   Search,
   Trash2,
@@ -23,6 +24,7 @@ import {
   checklistPadrao,
   useChecklists,
   useMaquinasOpcoes,
+  useModelosChecklist,
   type Checklist as ChecklistRegistro,
   type ItemChecklist,
 } from '../hooks/useFleetControls';
@@ -41,6 +43,9 @@ export const Checklist: React.FC = () => {
   } = useChecklists();
   const { maquinas } = useMaquinasOpcoes();
   const { ativos: operadores } = useOperators();
+  const { modelos, itensDoTipo, salvarModelo, salvandoModelo, restaurarModelo } =
+    useModelosChecklist();
+  const [editorAberto, setEditorAberto] = useState(false);
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   const podeEscrever = can('frota', 'write');
@@ -139,6 +144,11 @@ export const Checklist: React.FC = () => {
           />
         </div>
         {podeEscrever && (
+          <button type="button" className="secondary-btn" onClick={() => setEditorAberto(true)}>
+            <ListChecks size={16} /> Modelos
+          </button>
+        )}
+        {podeEscrever && (
           <button type="button" className="primary-btn" onClick={abrir}>
             <Plus size={16} /> Novo checklist
           </button>
@@ -223,9 +233,21 @@ export const Checklist: React.FC = () => {
         isSaving={isSaving}
         maquinas={maquinas}
         operadores={operadores.map((o) => o.nome)}
+        itensDoTipo={itensDoTipo}
         novoId={novoIdChecklist}
         onClose={() => setAberto(false)}
         onSubmit={(d) => saveChecklist(d, { onSuccess: () => setAberto(false) })}
+      />
+
+      <ModeloEditor
+        isOpen={editorAberto}
+        isSaving={salvandoModelo}
+        tipos={Array.from(new Set(maquinas.map((m) => m.tipo || '').filter(Boolean)))}
+        modelos={modelos}
+        padrao={checklistPadrao}
+        onClose={() => setEditorAberto(false)}
+        onSave={salvarModelo}
+        onRestore={restaurarModelo}
       />
 
       <SidePanel
@@ -234,7 +256,7 @@ export const Checklist: React.FC = () => {
         title={ver ? `Checklist · ${ver.maquina_nome}` : 'Checklist'}
         subtitle={ver ? `${formatDateBR(ver.data)}${ver.operador ? ` · ${ver.operador}` : ''}` : ''}
         icon={ClipboardCheck}
-        isReadOnly
+        hideFooter
       >
         {ver && (
           <section className="tauze-form-section" style={{ marginBottom: 0 }}>
@@ -280,10 +302,11 @@ const ChecklistForm: React.FC<{
   isSaving: boolean;
   maquinas: { id: string; nome: string; tipo: string | null; placa: string | null }[];
   operadores: string[];
+  itensDoTipo: (tipo: string | null | undefined) => ItemChecklist[];
   novoId: () => string;
   onClose: () => void;
   onSubmit: (d: import('../hooks/useFleetControls').DadosChecklist) => void;
-}> = ({ isOpen, isSaving, maquinas, operadores, novoId, onClose, onSubmit }) => {
+}> = ({ isOpen, isSaving, maquinas, operadores, itensDoTipo, novoId, onClose, onSubmit }) => {
   const hoje = new Date().toISOString().slice(0, 10);
   const [maquina, setMaquina] = useState('');
   const [data, setData] = useState(hoje);
@@ -297,7 +320,7 @@ const ChecklistForm: React.FC<{
   const escolher = (mid: string) => {
     setMaquina(mid);
     const m = maquinas.find((x) => x.id === mid);
-    setItens(checklistPadrao(m?.tipo));
+    setItens(itensDoTipo(m?.tipo));
   };
 
   const marcar = (idx: number, patch: Partial<ItemChecklist>) =>
@@ -497,6 +520,152 @@ const ChecklistForm: React.FC<{
             onChange={(e) => setObservacao(e.target.value)}
           />
         </div>
+      </section>
+    </SidePanel>
+  );
+};
+
+/** Cada cliente define os itens do checklist por tipo de máquina; sem modelo vale o padrão. */
+const ModeloEditor: React.FC<{
+  isOpen: boolean;
+  isSaving: boolean;
+  tipos: string[];
+  modelos: { tipo_maquina: string; itens: { item: string; critico: boolean }[] }[];
+  padrao: (tipo: string) => ItemChecklist[];
+  onClose: () => void;
+  onSave: (d: { tipo_maquina: string; itens: { item: string; critico: boolean }[] }) => void;
+  onRestore: (tipo: string) => void;
+}> = ({ isOpen, isSaving, tipos, modelos, padrao, onClose, onSave, onRestore }) => {
+  const [tipo, setTipo] = useState('');
+  const [itens, setItens] = useState<{ item: string; critico: boolean }[]>([]);
+  const [novo, setNovo] = useState('');
+
+  const carregar = (t: string) => {
+    setTipo(t);
+    const m = modelos.find((x) => x.tipo_maquina === t);
+    setItens(
+      m
+        ? m.itens.map((i) => ({ item: i.item, critico: !!i.critico }))
+        : padrao(t).map((i) => ({ item: i.item, critico: i.critico }))
+    );
+  };
+
+  const personalizado = modelos.some((m) => m.tipo_maquina === tipo);
+
+  const adicionar = () => {
+    const t = novo.trim();
+    if (!t) {
+      return;
+    }
+    setItens((l) => [...l, { item: t, critico: false }]);
+    setNovo('');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!tipo) {
+      toast.error('Escolha o tipo de máquina.');
+      return;
+    }
+    if (itens.length === 0) {
+      toast.error('O modelo precisa de pelo menos um item.');
+      return;
+    }
+    onSave({ tipo_maquina: tipo, itens });
+  };
+
+  return (
+    <SidePanel
+      isOpen={isOpen}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+      title="Modelos de checklist"
+      subtitle="Defina os itens de cada tipo de máquina. Item crítico reprovado abre uma OS sozinho."
+      icon={ListChecks}
+      loading={isSaving}
+      submitLabel="Salvar modelo"
+      iconSubmit={Check}
+    >
+      <section className="tauze-form-section" style={{ marginBottom: 0 }}>
+        <div className="tauze-field-group">
+          <label className="tauze-label">Tipo de máquina</label>
+          <SearchableSelect
+            value={tipo}
+            onChange={(v: any) => carregar(v)}
+            options={tipos.map((t) => ({ value: t, label: t }))}
+            placeholder="Selecione o tipo..."
+          />
+        </div>
+        {tipo && (
+          <div style={{ marginTop: '12px' }}>
+            {itens.map((i, idx) => (
+              <div
+                key={`${i.item}-${idx}`}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '8px 0',
+                  borderBottom: '1px solid hsl(var(--border) / 0.5)',
+                }}
+              >
+                <span style={{ flex: 1, fontWeight: 600, fontSize: '14px' }}>{i.item}</span>
+                <label
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={i.critico}
+                    onChange={(e) =>
+                      setItens((l) =>
+                        l.map((x, n) => (n === idx ? { ...x, critico: e.target.checked } : x))
+                      )
+                    }
+                  />
+                  Crítico
+                </label>
+                <button
+                  type="button"
+                  className="action-dot delete"
+                  title="Remover item"
+                  onClick={() => setItens((l) => l.filter((_, n) => n !== idx))}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: '8px', marginTop: '10px' }}>
+              <input
+                className="tauze-input"
+                placeholder="Novo item (ex.: Nível do óleo hidráulico)"
+                value={novo}
+                onChange={(e) => setNovo(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    adicionar();
+                  }
+                }}
+              />
+              <button type="button" className="secondary-btn" onClick={adicionar}>
+                Adicionar
+              </button>
+            </div>
+            {personalizado && (
+              <button
+                type="button"
+                className="secondary-btn"
+                style={{ marginTop: '12px' }}
+                onClick={() => {
+                  onRestore(tipo);
+                  setItens(padrao(tipo).map((i) => ({ item: i.item, critico: i.critico })));
+                }}
+              >
+                Restaurar modelo padrão
+              </button>
+            )}
+          </div>
+        )}
       </section>
     </SidePanel>
   );
