@@ -126,8 +126,58 @@ export const CashFlow: React.FC = () => {
     };
   }, [incluirVendas, activeTenantId, activeFarmId]);
 
+  // Parcelas programadas nos contratos de venda (cronograma): previsão, não título a receber.
+  const [incluirContratos, setIncluirContratos] = useState(false);
+  const [parcelasContratos, setParcelasContratos] = useState<any[]>([]);
+  useEffect(() => {
+    if (!incluirContratos || !activeTenantId) {
+      queueMicrotask(() => setParcelasContratos([]));
+      return;
+    }
+    let ativo = true;
+    let consulta = supabase
+      .from('contratos_cronograma')
+      .select('id, data_prevista, valor, observacao, contratos(numero_contrato, fazenda_id)')
+      .eq('tenant_id', activeTenantId)
+      .eq('status', 'PREVISTA')
+      .order('data_prevista');
+    consulta = consulta.limit(500);
+    consulta.then(({ data, error }) => {
+      if (!ativo) {
+        return;
+      }
+      if (error) {
+        toast.error('Não foi possível carregar as parcelas dos contratos.');
+        return;
+      }
+      const linhas = ((data as any[]) || []).filter(
+        (p) => !activeFarmId || !p.contratos?.fazenda_id || p.contratos.fazenda_id === activeFarmId
+      );
+      if (linhas.length === 0) {
+        toast('Nenhuma parcela programada nos contratos.', { icon: 'ℹ️' });
+      }
+      setParcelasContratos(linhas);
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [incluirContratos, activeTenantId, activeFarmId]);
+
   const transactions = [
     ...((rawTransactions || []) as unknown as Transaction[]),
+    ...parcelasContratos.map(
+      (p) =>
+        ({
+          id: `contrato-${p.id}`,
+          description: `Parcela prevista — contrato ${p.contratos?.numero_contrato || ''}${p.observacao ? ` (${p.observacao})` : ''}`,
+          category: 'Contrato de venda (previsão)',
+          amount: Number(p.valor),
+          date: p.data_prevista,
+          type: 'inflow',
+          status: 'pending',
+          estimated: true,
+        }) as unknown as Transaction
+    ),
     ...vendasPrevistas.map(
       (v) =>
         ({
@@ -632,6 +682,14 @@ export const CashFlow: React.FC = () => {
           >
             <Sparkles size={18} />{' '}
             {incluirVendas ? 'OCULTAR VENDAS PREVISTAS' : 'VENDAS PREVISTAS DOS LOTES'}
+          </button>
+          <button
+            className="glass-btn secondary"
+            onClick={() => setIncluirContratos(!incluirContratos)}
+            title="Parcelas programadas no cronograma dos contratos de venda. Previsão: o título a receber nasce na nota de saída."
+          >
+            <Sparkles size={18} />{' '}
+            {incluirContratos ? 'OCULTAR PARCELAS DE CONTRATOS' : 'PARCELAS DOS CONTRATOS'}
           </button>
         </div>
       </header>
