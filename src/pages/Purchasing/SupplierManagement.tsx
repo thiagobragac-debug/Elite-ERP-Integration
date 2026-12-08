@@ -92,11 +92,16 @@ import { useViewMode } from '../../hooks/useViewMode';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import './SupplierManagement.css';
 import toast from 'react-hot-toast';
+import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 
 export const SupplierManagement: React.FC = () => {
+  // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
+  const { can } = usePermissions();
+  const podeEscrever = can('compras', 'write');
+  const podeExcluir = can('compras', 'delete');
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -383,11 +388,19 @@ export const SupplierManagement: React.FC = () => {
         ];
 
   const handleOpenCreate = () => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar em Compras.');
+      return;
+    }
     setSelectedSupplier(null);
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (sup: any) => {
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para editar em Compras.');
+      return;
+    }
     setSelectedSupplier(sup);
     setIsModalOpen(true);
   };
@@ -541,6 +554,10 @@ export const SupplierManagement: React.FC = () => {
   });
 
   const handleDelete = async (id: string) => {
+    if (!podeExcluir) {
+      toast.error('Seu perfil não tem permissão para excluir em Compras.');
+      return;
+    }
     const isConfirmed = await confirm({
       title: 'Excluir cadastro?',
       description:
@@ -601,6 +618,10 @@ export const SupplierManagement: React.FC = () => {
     if (!mudancaStatus) {
       return;
     }
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para alterar o status do fornecedor.');
+      return;
+    }
     if (mudancaStatus.novo !== 'ATIVO' && motivoStatus.trim().length < 3) {
       toast.error('Informe o motivo.');
       return;
@@ -612,7 +633,8 @@ export const SupplierManagement: React.FC = () => {
     });
   };
 
-  const botoesStatus = (sup: any, classe: 'action-dot' | 'action-icon-btn', tam: number) => (
+  const botoesStatus = (sup: any, classe: 'action-dot' | 'action-icon-btn', tam: number) =>
+    !podeEscrever ? null : (
     <>
       {sup.status === 'ATIVO' ? (
         <>
@@ -939,10 +961,12 @@ export const SupplierManagement: React.FC = () => {
             <Globe size={18} />
             MAPA DE REDE
           </button>
+          {podeEscrever && (
           <button className="primary-btn" onClick={handleOpenCreate}>
             <Plus size={18} />
             NOVO FORNECEDOR
           </button>
+          )}
         </div>
       </header>
 
@@ -1091,7 +1115,7 @@ export const SupplierManagement: React.FC = () => {
                       : 'Não há fornecedores com pendências de cadastro no momento.'
                   }
                   actionLabel="Novo Fornecedor"
-                  onAction={handleOpenCreate}
+                  onAction={podeEscrever ? handleOpenCreate : undefined}
                   icon={Building2}
                 />
               ) : (
@@ -1112,6 +1136,7 @@ export const SupplierManagement: React.FC = () => {
                   <History size={18} />
                 </button>
                 {botoesStatus(item, 'action-dot', 18)}
+                {podeEscrever && (
                 <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}
@@ -1119,6 +1144,8 @@ export const SupplierManagement: React.FC = () => {
                 >
                   <Edit3 size={18} />
                 </button>
+                )}
+                {podeExcluir && (
                 <button
                   className="action-dot delete"
                   onClick={() => handleDelete(item.id)}
@@ -1126,6 +1153,7 @@ export const SupplierManagement: React.FC = () => {
                 >
                   <Trash2 size={18} />
                 </button>
+                )}
               </div>
             )}
           />
@@ -1197,7 +1225,7 @@ export const SupplierManagement: React.FC = () => {
                       : 'Não há fornecedores com pendências de cadastro no momento.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {!searchTerm && (
+                {!searchTerm && podeEscrever && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1245,6 +1273,7 @@ export const SupplierManagement: React.FC = () => {
                         <History size={14} />
                       </button>
                       {botoesStatus(sup, 'action-icon-btn', 14)}
+                      {podeEscrever && (
                       <button
                         className="action-icon-btn edit"
                         onClick={() => handleOpenEdit(sup)}
@@ -1252,6 +1281,8 @@ export const SupplierManagement: React.FC = () => {
                       >
                         <Edit3 size={14} />
                       </button>
+                      )}
+                      {podeExcluir && (
                       <button
                         className="action-icon-btn delete"
                         onClick={() => handleDelete(sup.id)}
@@ -1259,6 +1290,7 @@ export const SupplierManagement: React.FC = () => {
                       >
                         <Trash2 size={14} />
                       </button>
+                      )}
                     </div>
                   </div>
 
@@ -1417,10 +1449,12 @@ export const SupplierManagement: React.FC = () => {
                 </motion.div>
               ))
             )}
+            {podeEscrever && (
             <button className="add-supplier-card-premium" onClick={handleOpenCreate}>
               <Plus size={32} />
               <span>NOVO FORNECEDOR</span>
             </button>
+            )}
           </motion.div>
         )}
       </div>

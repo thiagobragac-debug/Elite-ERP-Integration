@@ -89,6 +89,7 @@ export const QuotationMap: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('compras', 'write');
   const podeExcluir = can('compras', 'delete');
+  const podeAprovar = can('compras', 'approve');
   const { activeTenantId } = useTenant();
   const { confirm } = useConfirm();
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, canCreate, insertPayload } =
@@ -454,7 +455,7 @@ export const QuotationMap: React.FC = () => {
   });
 
   const handleApproveSupplier = async (quotationId: string, chosenSupplier: any) => {
-    if (!podeEscrever) {
+    if (!podeAprovar) {
       toast.error('Seu perfil não tem permissão para aprovar cotações.');
       return;
     }
@@ -901,6 +902,7 @@ export const QuotationMap: React.FC = () => {
         onClose={() => setIsMatrixOpen(false)}
         quotation={selectedMatrixQuotation}
         onApprove={handleApproveSupplier}
+        podeAprovar={podeAprovar}
       />
     </div>
   );

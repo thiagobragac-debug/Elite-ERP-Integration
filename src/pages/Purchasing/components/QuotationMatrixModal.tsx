@@ -36,6 +36,8 @@ interface QuotationMatrixModalProps {
   onClose: () => void;
   quotation: any;
   onApprove: (quotationId: string, supplier: any) => Promise<void>;
+  /** Sem permissão de aprovar, o botão de contratar fica desabilitado. */
+  podeAprovar?: boolean;
 }
 
 export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
@@ -43,6 +45,7 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
   onClose,
   quotation,
   onApprove,
+  podeAprovar = true,
 }) => {
   const [suppliers, setSuppliers] = useState<Record<string, string>>({});
   const [statusFornecedor, setStatusFornecedor] = useState<Record<string, string>>({});
@@ -486,8 +489,12 @@ export const QuotationMatrixModal: React.FC<QuotationMatrixModalProps> = ({
                             <button
                               type="button"
                               className="primary-btn"
-                              disabled={approvingId !== null || !!motivoBloqueio}
-                              title={motivoBloqueio || 'Contratar este fornecedor'}
+                              disabled={approvingId !== null || !!motivoBloqueio || !podeAprovar}
+                              title={
+                                !podeAprovar
+                                  ? 'Seu perfil não pode aprovar cotações'
+                                  : motivoBloqueio || 'Contratar este fornecedor'
+                              }
                               onClick={() => handleSelectWinner(bid, index)}
                               style={{
                                 padding: '6px 12px',

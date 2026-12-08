@@ -90,6 +90,7 @@ export const PurchaseRequest: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('compras', 'write');
   const podeExcluir = can('compras', 'delete');
+  const podeAprovar = can('compras', 'approve');
   const { activeTenantId } = useTenant();
   const { confirm } = useConfirm();
   const { activeFarm, isGlobalMode, activeFarmId, applyFarmFilter, canCreate, insertPayload } =
@@ -541,6 +542,10 @@ export const PurchaseRequest: React.FC = () => {
     if (!decisao) {
       return;
     }
+    if (!podeAprovar) {
+      toast.error('Seu perfil não tem permissão para aprovar ou recusar solicitações.');
+      return;
+    }
     if (decisao.tipo === 'rejected' && motivoDecisao.trim().length < 3) {
       toast.error('Informe o motivo da recusa.');
       return;
@@ -971,7 +976,7 @@ export const PurchaseRequest: React.FC = () => {
           hideHeader={true}
           actions={(item) => (
             <div className="modern-actions">
-              {item.status === 'pending' && (
+              {item.status === 'pending' && podeAprovar && (
                 <>
                   <button
                     className="action-dot info"
