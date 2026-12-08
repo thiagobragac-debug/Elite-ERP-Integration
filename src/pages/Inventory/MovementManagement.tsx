@@ -851,6 +851,7 @@ export const MovementManagement: React.FC = () => {
 
       <div className="management-content">
         <ModernTable
+          mobileCards
           emptyState={
             !searchTerm &&
             filterValues.type === 'all' &&

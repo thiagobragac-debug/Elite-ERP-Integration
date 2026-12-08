@@ -1324,6 +1324,7 @@ export const InventoryManagement: React.FC = () => {
       <div className="management-content">
         {viewMode === 'list' ? (
           <ModernTable
+            mobileCards
             emptyState={
               !searchTerm && filterValues.categoria === 'all' ? (
                 <EmptyState

@@ -306,6 +306,7 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
           >
             {activeTab === 'stock' ? (
               <ModernTable
+                mobileCards
                 emptyState={
                   <EmptyState
                     title="Nenhum registro encontrado"
@@ -320,6 +321,7 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
               />
             ) : (
               <ModernTable
+                mobileCards
                 emptyState={
                   <EmptyState
                     title="Nenhum registro encontrado"

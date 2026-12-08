@@ -285,6 +285,7 @@ export const NcmSettingsTab: React.FC<{
     <div className="tab-content-wrapper animate-slide-up">
       <main className="hub-content" style={{ padding: 0 }}>
         <ModernTable
+          mobileCards
           emptyState={
             ncms.length === 0 ? (
               <EmptyState

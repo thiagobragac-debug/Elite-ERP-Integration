@@ -824,6 +824,7 @@ export const WarehouseManagement: React.FC = () => {
       <div className="management-content">
         {viewMode === 'list' ? (
           <ModernTable
+            mobileCards
             emptyState={
               warehouses.length === 0 ? (
                 <EmptyState

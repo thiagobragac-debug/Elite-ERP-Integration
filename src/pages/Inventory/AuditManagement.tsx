@@ -742,6 +742,7 @@ export const AuditManagement: React.FC = () => {
 
       <div className="management-content">
         <ModernTable
+          mobileCards
           emptyState={
             !searchTerm &&
             filterValues.status === 'all' &&

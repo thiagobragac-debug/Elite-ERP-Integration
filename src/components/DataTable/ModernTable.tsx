@@ -30,6 +30,8 @@ interface ModernTableProps<T> {
   itemsPerPage?: number;
   onlyPagination?: boolean;
   emptyState?: React.ReactNode;
+  /** No celular, cada linha vira um cartão com "rótulo: valor" em vez de rolar a tabela de lado. */
+  mobileCards?: boolean;
 }
 
 import { EmptyState } from '../Feedback/EmptyState';
@@ -55,6 +57,7 @@ function ModernTableComponent<T extends { id: string | number }>({
   itemsPerPage = 10,
   onlyPagination = false,
   emptyState,
+  mobileCards = false,
 }: ModernTableProps<T>) {
   const [searchTerm, setSearchTerm] = useState('');
   const [internalPage, setInternalPage] = useState(1);
@@ -214,7 +217,7 @@ function ModernTableComponent<T extends { id: string | number }>({
       )}
 
       <div className="table-wrapper">
-        <table className="modern-table">
+        <table className={`modern-table${mobileCards ? ' mobile-cards' : ''}`}>
           <thead>
             <tr>
               {selectable && (
@@ -289,7 +292,7 @@ function ModernTableComponent<T extends { id: string | number }>({
                       </td>
                     )}
                     {columns.map((col, j) => (
-                      <td key={j} className={`align-${col.align || 'left'}`}>
+                      <td key={j} className={`align-${col.align || 'left'}`} data-label={col.header}>
                         {renderValue(item, col)}
                       </td>
                     ))}

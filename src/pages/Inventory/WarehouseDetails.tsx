@@ -364,6 +364,7 @@ export const WarehouseDetails: React.FC = () => {
               </div>
             </div>
             <ModernTable
+              mobileCards
               emptyState={
                 <EmptyState
                   title="Nenhum registro encontrado"
@@ -405,6 +406,7 @@ export const WarehouseDetails: React.FC = () => {
               </div>
             </div>
             <ModernTable
+              mobileCards
               emptyState={
                 <EmptyState
                   title="Nenhum registro encontrado"
