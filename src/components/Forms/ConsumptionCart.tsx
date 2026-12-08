@@ -233,7 +233,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
           .select('id')
           .eq('tenant_id', activeTenantId)
           .eq('modulo', 'estoque')
-          .in('modulo_vinculado', allowedModules);
+          // Categoria sem módulo vinculado (criada pelo cadastro do insumo) vale como "geral":
+          // `.in()` sozinho descartava NULL e o produto sumia do carrinho de Sanidade/Nutrição/Frota.
+          .or(
+            `modulo_vinculado.is.null,modulo_vinculado.in.(${allowedModules.join(',')})`
+          );
 
         if (catData && catData.length > 0) {
           pQuery = pQuery.in(

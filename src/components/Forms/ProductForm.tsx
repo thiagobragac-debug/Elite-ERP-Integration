@@ -192,6 +192,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
             .insert({
               tenant_id: tenant.id,
               modulo: 'estoque',
+              // "geral" aparece em todos os carrinhos de consumo; sem isso o insumo da categoria
+              // nova não era encontrado na Sanidade, na Nutrição nem na Frota.
+              modulo_vinculado: 'geral',
               nome: val.trim(),
               is_active: true,
               tipo_item: formData.tipo,
