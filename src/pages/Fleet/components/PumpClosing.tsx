@@ -15,7 +15,8 @@ import {
   type FechamentoBomba,
 } from '../hooks/useFleetControls';
 
-const litros = (n: number) => `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L`;
+const litros = (n: number) =>
+  `${Number(n).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} L`;
 
 const somaDia = (iso: string, dias: number) => {
   const d = new Date(`${iso}T12:00:00`);
@@ -155,7 +156,9 @@ export const PumpClosing: React.FC = () => {
                   <span style={{ fontWeight: 700 }}>
                     {f.diferenca > 0 ? '+' : ''}
                     {litros(f.diferenca)}
-                    {f.diferenca_pct !== null ? ` (${Number(f.diferenca_pct).toLocaleString('pt-BR')}%)` : ''}
+                    {f.diferenca_pct !== null
+                      ? ` (${Number(f.diferenca_pct).toLocaleString('pt-BR')}%)`
+                      : ''}
                   </span>
                   <span
                     style={{

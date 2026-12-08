@@ -146,7 +146,16 @@ export const FleetManagement: React.FC = () => {
   const podeExcluir = can('frota', 'delete');
   const [searchParams, setSearchParams] = useSearchParams();
   const abaParam = searchParams.get('aba');
-  const ABAS = ['maquinas', 'uso', 'fretes', 'operadores', 'documentos', 'pneus', 'bomba', 'checklist'] as const;
+  const ABAS = [
+    'maquinas',
+    'uso',
+    'fretes',
+    'operadores',
+    'documentos',
+    'pneus',
+    'bomba',
+    'checklist',
+  ] as const;
   type Aba = (typeof ABAS)[number];
   const aba: Aba = ABAS.find((x) => x === abaParam) ?? 'maquinas';
   const setAba = (a: Aba) =>

@@ -141,8 +141,9 @@ export const Tires: React.FC = () => {
               <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'center' }}>
                 <span style={{ fontWeight: 700 }}>{p.marca || '—'}</span>
                 <span className="sub-meta" style={{ fontSize: '11px' }}>
-                  {[p.medida, p.numero_fogo && `fogo ${p.numero_fogo}`].filter(Boolean).join(' · ') ||
-                    '—'}
+                  {[p.medida, p.numero_fogo && `fogo ${p.numero_fogo}`]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
                 </span>
               </div>
             ),
@@ -160,7 +161,9 @@ export const Tires: React.FC = () => {
                     {p.vida_util_prevista ? ` de ${num(p.vida_util_prevista)}` : ''}
                   </span>
                   <span className="sub-meta" style={{ fontSize: '11px' }}>
-                    {p.pct_vida !== null ? `${num(p.pct_vida)}% da vida útil` : 'sem meta de vida útil'}
+                    {p.pct_vida !== null
+                      ? `${num(p.pct_vida)}% da vida útil`
+                      : 'sem meta de vida útil'}
                     {p.data_instalacao ? ` · desde ${formatDateBR(p.data_instalacao)}` : ''}
                   </span>
                 </div>
@@ -325,7 +328,11 @@ const TireForm: React.FC<{
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Marca</label>
-            <input className="tauze-input" value={marca} onChange={(e) => setMarca(e.target.value)} />
+            <input
+              className="tauze-input"
+              value={marca}
+              onChange={(e) => setMarca(e.target.value)}
+            />
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Medida</label>

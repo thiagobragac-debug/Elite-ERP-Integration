@@ -176,10 +176,13 @@ export const useDocuments = () => {
     onSuccess: (_r, v) => {
       invalidar();
       toast.success(
-        v.ativo ? 'Documento reativado.' : 'Documento arquivado: sai dos avisos e fica no histórico.'
+        v.ativo
+          ? 'Documento reativado.'
+          : 'Documento arquivado: sai dos avisos e fica no histórico.'
       );
     },
-    onError: (err: any) => toast.error(`Não foi possível alterar o documento: ${mensagemErro(err)}`),
+    onError: (err: any) =>
+      toast.error(`Não foi possível alterar o documento: ${mensagemErro(err)}`),
   });
 
   const excluir = useMutation({
@@ -197,7 +200,8 @@ export const useDocuments = () => {
       invalidar();
       toast.success('Documento excluído.');
     },
-    onError: (err: any) => toast.error(`Não foi possível excluir o documento: ${mensagemErro(err)}`),
+    onError: (err: any) =>
+      toast.error(`Não foi possível excluir o documento: ${mensagemErro(err)}`),
   });
 
   return {
@@ -725,7 +729,8 @@ export const useChecklists = () => {
           : 'Checklist registrado.'
       );
     },
-    onError: (err: any) => toast.error(`Não foi possível registrar o checklist: ${mensagemErro(err)}`),
+    onError: (err: any) =>
+      toast.error(`Não foi possível registrar o checklist: ${mensagemErro(err)}`),
   });
 
   const excluir = useMutation({
