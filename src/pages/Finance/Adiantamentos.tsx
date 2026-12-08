@@ -61,6 +61,7 @@ export const Adiantamentos: React.FC = () => {
   const { data: lista = [], isLoading } = useQuery({
     queryKey: ['adiantamentos', activeTenantId, aba],
     enabled: !!activeTenantId,
+    staleTime: 0,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('adiantamentos')
