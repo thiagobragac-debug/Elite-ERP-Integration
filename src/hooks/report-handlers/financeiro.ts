@@ -13,12 +13,21 @@ import {
   fmtBRL as fmt,
 } from '../../utils/report-utils';
 import { formatDateBR } from '../../utils/date';
+import { hojeBrasilia, somarDias } from '../../utils/fluxoCaixaProjecao';
 
 /**
  * Financeiro: Fluxo de Caixa
- * Combina contas_pagar + contas_receber com KPIs via RPC
+ * Lista COMPLETA do período (RPC financeiro_fluxo_caixa): realizado pelo extrato + todos os títulos em aberto
+ * até o fim do período, inclusive os vencidos. Período padrão: hoje − 30 a hoje + 90 (filters.inicio / fim).
+ * O saldo projetado é calculado na tela sobre essa lista inteira (utils/fluxoCaixaProjecao.ts).
  */
-export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, pageSize = 50) => {
+export const fluxoCaixa: ReportHandler = async (
+  tenantId,
+  fazendaId,
+  _page = 1,
+  _pageSize = 50,
+  filters
+) => {
   const columns = [
     { header: 'Descrição', accessor: 'description' },
     { header: 'Categoria', accessor: 'category' },
@@ -35,36 +44,23 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
   ];
 
   try {
-    const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
-    const from = (page - 1) * pageSize;
-    const to = from + pageSize - 1;
-    const today = new Date().toISOString().split('T')[0];
+    const today = hojeBrasilia();
+    const inicio = (filters?.inicio as string) || somarDias(today, -30);
+    const fim = (filters?.fim as string) || somarDias(today, 90);
 
-    const [bankRes, payRes, recRes, flowStatsRes, cpvRes] = await Promise.all([
+    const [bankRes, linhasRes, flowStatsRes, cpvRes] = await Promise.all([
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {
           p_tenant_id: tenantId,
           p_fazenda_id: fazendaId,
         }) as unknown as Promise<any>
       ),
-      // para paginar o livro caixa (as duas listas juntas) busca-se do início até o fim da página
       withTimeout(
-        supabase
-          .from('contas_pagar')
-          .select('*, categorias_sistema(nome)', { count: 'exact' })
-          .match(scope)
-          .neq('status', 'CANCELADO')
-          .order('data_vencimento', { ascending: false })
-          .range(0, to) as unknown as Promise<any>
-      ),
-      withTimeout(
-        supabase
-          .from('contas_receber')
-          .select('*, categorias_sistema(nome)', { count: 'exact' })
-          .match(scope)
-          .neq('status', 'CANCELADO')
-          .order('data_vencimento', { ascending: false })
-          .range(0, to) as unknown as Promise<any>
+        supabase.rpc('financeiro_fluxo_caixa', {
+          p_inicio: inicio,
+          p_fim: fim,
+          p_fazenda: fazendaId || null,
+        }) as unknown as Promise<any>
       ),
       withTimeout(
         supabase.rpc('calculate_cash_flow_summary', {
@@ -84,12 +80,12 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
       ).catch(() => ({ data: null })),
     ]);
 
-    if (payRes.error) {
-      throw payRes.error;
+    if (linhasRes.error) {
+      throw linhasRes.error;
     }
-    if (recRes.error) {
-      throw recRes.error;
-    }
+    const linhas: any[] = Array.isArray(linhasRes.data) ? linhasRes.data : [];
+    const previstoPagar = linhas.filter((l) => l.status === 'pending' && l.type === 'outflow');
+    const previstoReceber = linhas.filter((l) => l.status === 'pending' && l.type === 'inflow');
 
     const totalBalance = Number(bankRes.data?.total_balance || bankRes.data?.saldo_total || 0);
     const inMonth = Number(flowStatsRes.data?.inMonth || 0);
@@ -99,41 +95,15 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
     // Runway: meses de fôlego com base no burn rate mensal
     const runway = outMonth > 0 ? (totalBalance / outMonth).toFixed(1) : '---';
 
-    const todas = [
-      ...(payRes.data || []).map((p: any) => ({
-        ...p,
-        date: p.data_vencimento,
-        amount: Number((p.status === 'PAGO' ? p.valor_baixado : null) ?? p.valor_total ?? 0),
-        type: 'outflow',
-        category: p.categorias_sistema?.nome || 'Sem categoria',
-        description: p.descricao || '---',
-        status: p.status === 'PAGO' ? 'paid' : 'pending',
-        entity: 'contas_pagar',
-      })),
-      ...(recRes.data || []).map((r: any) => ({
-        ...r,
-        date: r.data_vencimento,
-        amount: Number((r.status === 'RECEBIDO' ? r.valor_baixado : null) ?? r.valor_total ?? 0),
-        type: 'inflow',
-        category: r.categorias_sistema?.nome || 'Sem categoria',
-        description: r.descricao || '---',
-        status: r.status === 'RECEBIDO' ? 'paid' : 'pending',
-        entity: 'contas_receber',
-      })),
-    ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-    const pageTx = todas.slice(from, from + pageSize);
-
-    // Vencidos (em aberto com vencimento anterior a hoje) nos dados carregados
-    const vencidosPagar = (payRes.data || []).filter(
-      (p: any) => p.status === 'PENDENTE' && p.data_vencimento && p.data_vencimento < today
-    ).length;
+    // Vencidos: títulos a pagar em aberto com vencimento anterior a hoje (lista completa, não só uma página)
+    const vencidosPagar = previstoPagar.filter((p) => p.atrasado).length;
 
     const cpvMes = cpvRes?.data?.[0] || null;
-    const spPagar = buildSparkline(payRes.data || [], 'data_vencimento', 'valor_total');
-    const spReceber = buildSparkline(recRes.data || [], 'data_vencimento', 'valor_total');
+    const spPagar = buildSparkline(previstoPagar, 'data_vencimento', 'valor_total');
+    const spReceber = buildSparkline(previstoReceber, 'data_vencimento', 'valor_total');
 
     return {
-      data: pageTx,
+      data: linhas,
       columns,
       stats: [
         {
@@ -204,8 +174,8 @@ export const fluxoCaixa: ReportHandler = async (tenantId, fazendaId, page = 1, p
           progress: inMonth > 0 ? 100 : 0,
         },
       ],
-      totalCount: (payRes.count || 0) + (recRes.count || 0),
-      meta: { saldoContas: totalBalance },
+      totalCount: linhas.length,
+      meta: { saldoContas: totalBalance, inicio, fim },
     };
   } catch (error: any) {
     console.error('Error:', error);

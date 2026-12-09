@@ -115,10 +115,17 @@ export function traduzirErroFinanceiro(err: unknown): string {
   const msg = String((err as any)?.message ?? err ?? '');
   const code = String((err as any)?.code ?? '');
   if (msg.includes('PERIOD_CLOSED')) {
-    return 'O período contábil dessa data está fechado. Reabra o período em Administração para alterar.';
+    // O servidor já diz o mês ("o mês 11/2026 está fechado..."); sem texto, usa a frase geral.
+    const mes = /o mês (\d{2}\/\d{4}) está fechado/.exec(msg)?.[1];
+    return mes
+      ? `O mês ${mes} está fechado. Reabra o período em Administração para lançar ou alterar este título.`
+      : 'O período contábil dessa data está fechado. Reabra o período em Administração para alterar.';
   }
   if (msg.includes('AUTO_LOCKED')) {
-    return 'O período desse vencimento foi bloqueado automaticamente. Reabra o período em Administração.';
+    return 'O período dessa data foi bloqueado automaticamente. Reabra o período em Administração.';
+  }
+  if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
+    return 'Este título tem adiantamento compensado. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
   if (msg.includes('TITULO_BAIXADO')) {
     return 'Este título já foi baixado. Estorne a baixa antes de alterar ou excluir.';
@@ -308,7 +315,7 @@ export async function carregarDossieTitulo(tipo: TipoTitulo, t: any): Promise<It
       [t.documento && `Doc. ${t.documento}`, t.centro_custo && `Centro de custo: ${t.centro_custo}`]
         .filter(Boolean)
         .join(' · ') || 'Sem documento informado',
-    value: brl(Number(t.valor_total || 0)),
+    value: brl(Number(t.valor_original ?? t.valor_total ?? 0)),
     status: 'info',
   });
   itens.push({

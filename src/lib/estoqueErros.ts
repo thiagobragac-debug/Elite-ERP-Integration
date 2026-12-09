@@ -45,7 +45,10 @@ export function traduzErroEstoque(mensagem?: string): string {
     return 'tipo de movimentação inválido.';
   }
   if (m.includes('PERIOD_CLOSED') || m.includes('AUTO_LOCKED')) {
-    return 'o período contábil dessa data está fechado.';
+    return 'o período contábil dessa data está fechado. Reabra o período em Administração para lançar ou alterar.';
+  }
+  if (m.includes('TITULO_COM_ADIANTAMENTO') || m.includes('NOTA_COM_COMPENSACAO')) {
+    return 'há adiantamento compensado neste título. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
   // Demais regras do servidor: "CODIGO_DA_REGRA: mensagem" -> só a mensagem.
   const regraGenerica = /^(?:[A-Z]+_)+[A-Z]+: (.*)$/s.exec(m);

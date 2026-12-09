@@ -8,7 +8,9 @@ import { fmtBRL as fmt, withTimeout } from '../../utils/report-utils';
  * Regras:
  *  - Competência = data de emissão do título; sem emissão, a data em que foi lançado.
  *    (Baixa/pagamento NÃO muda o período: é o que separa a DRE do fluxo de caixa.)
- *  - Valor = valor do título (valor_total), sem juros/multa da baixa. Cancelados ficam fora.
+ *  - Valor = valor ORIGINAL do título (valor_original; sem ele, valor_total), sem juros/multa da baixa.
+ *    Compensar adiantamento reduz só o saldo (valor_total), nunca a receita/despesa da competência (INT-03).
+ *    Cancelados ficam fora.
  *  - Amortização de financiamento não é despesa e fica fora (contas a pagar com financiamento_id).
  *  - NÃO soma o rateio de maquinário/frete da Frota: o custo das OS, do posto e das transportadoras
  *    já entra pelas contas a pagar, e somar o rateio contaria duas vezes. O CPV gerencial dos animais
@@ -17,6 +19,7 @@ import { fmtBRL as fmt, withTimeout } from '../../utils/report-utils';
 
 export interface TituloDre {
   valor_total: number | string | null;
+  valor_original?: number | string | null;
   status?: string | null;
   data_emissao?: string | null;
   created_at?: string | null;
@@ -60,7 +63,7 @@ const agrupar = (titulos: TituloDre[], inicio: string, fim: string) => {
     if (!comp || comp < inicio || comp > fim) {
       continue;
     }
-    const v = Number(t.valor_total || 0);
+    const v = Number(t.valor_original ?? t.valor_total ?? 0);
     if (!Number.isFinite(v) || v === 0) {
       continue;
     }
@@ -130,8 +133,9 @@ export const dreCompetencia: ReportHandler = async (tenantId, fazendaId) => {
     const fim = new Date().toISOString().slice(0, 10);
     const escopo = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const colsPagar =
-      'valor_total,status,data_emissao,created_at,financiamento_id,categorias_sistema(nome)';
-    const colsReceber = 'valor_total,status,data_emissao,created_at,categorias_sistema(nome)';
+      'valor_total,valor_original,status,data_emissao,created_at,financiamento_id,categorias_sistema(nome)';
+    const colsReceber =
+      'valor_total,valor_original,status,data_emissao,created_at,categorias_sistema(nome)';
 
     const [recRes, pagRes, cpvRes] = await Promise.all([
       withTimeout(

@@ -40,6 +40,12 @@ import {
 import { liberarQuarentenaVencida } from './utils/quarentena';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 
+/** Título da compra com adiantamento compensado: diz o que fazer em vez do texto técnico do banco. */
+const mensagemErroCompraAdiantamento = (err: any): string =>
+  String(err?.message || '').includes('TITULO_COM_ADIANTAMENTO')
+    ? 'Há adiantamento compensado nas parcelas desta compra. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.'
+    : String(err?.message || err);
+
 type TabKey = 'TODOS' | 'PENDENTE' | 'EM_TRANSITO' | 'CONCLUIDO' | 'CANCELADO';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -514,7 +520,7 @@ export const PurchaseManagement: React.FC = () => {
       invalidate();
       toast.success('✅ Compra excluída.');
     } catch (err: any) {
-      toast.error(`❌ ${err.message}`, { duration: 8000 });
+      toast.error(`❌ ${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
     } finally {
       setBusyId(null);
     }
@@ -575,7 +581,7 @@ export const PurchaseManagement: React.FC = () => {
       // (a conclusão sai antes, pelo modal de chegada: ver confirmarChegada)
       toast.success(novo === 'EM_TRANSITO' ? '🚚 Embarque registrado.' : 'Compra cancelada.');
     } catch (err: any) {
-      toast.error(`❌ ${err.message}`, { duration: 8000 });
+      toast.error(`❌ ${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
     } finally {
       setBusyId(null);
     }
@@ -614,7 +620,7 @@ export const PurchaseManagement: React.FC = () => {
       );
       setChegadaItem(null);
     } catch (err: any) {
-      toast.error(`❌ ${err.message}`, { duration: 8000 });
+      toast.error(`❌ ${mensagemErroCompraAdiantamento(err)}`, { duration: 8000 });
     } finally {
       setBusyId(null);
     }

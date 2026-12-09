@@ -84,6 +84,14 @@ describe('traduzirErroFinanceiro', () => {
   it('traduz os erros do servidor', () => {
     expect(traduzirErroFinanceiro({ message: 'PERIOD_CLOSED' })).toMatch(/período contábil/);
     expect(traduzirErroFinanceiro({ message: 'TITULO_BAIXADO: x' })).toMatch(/Estorne/);
+    expect(
+      traduzirErroFinanceiro({
+        message: 'PERIOD_CLOSED: o mês 11/2026 está fechado. Reabra o período em Administração.',
+      })
+    ).toMatch(/mês 11\/2026 está fechado/);
+    expect(traduzirErroFinanceiro({ message: 'TITULO_COM_ADIANTAMENTO: x' })).toMatch(
+      /Estorne a compensação/
+    );
     expect(traduzirErroFinanceiro({ code: '42501', message: 'x' })).toMatch(/permissão/);
     expect(
       traduzirErroFinanceiro({ message: 'O título "X" está pago e não pode ser baixado.' })

@@ -50,6 +50,13 @@ import { salvarTitulo, carregarDossieTitulo, type TituloFormData } from './titul
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { LivroCaixaPanel } from './components/LivroCaixaPanel';
+import {
+  calcularSaldoProjetado,
+  hojeBrasilia,
+  resumirPorPeriodo,
+  somarDias,
+  type Agrupamento,
+} from '../../utils/fluxoCaixaProjecao';
 
 interface Transaction {
   id: string;
@@ -59,12 +66,24 @@ interface Transaction {
   date: string;
   type: 'inflow' | 'outflow';
   status: 'paid' | 'pending';
+  /** Título vencido: pesa no saldo na data de hoje, mas mostra o vencimento real. */
+  atrasado?: boolean;
+  ordem?: string | null;
+  /** Título de origem (linhas do extrato sem título, como adiantamento, não têm). */
+  titulo_id?: string | null;
+  estimated?: boolean;
 }
 
 export const CashFlow: React.FC = () => {
   const queryClient = useQueryClient();
   const { activeTenantId } = useTenant();
   const { canCreate, insertPayload } = useFarmFilter();
+  // Período da lista: padrão hoje − 30 a hoje + 90. O servidor devolve TODOS os títulos em aberto até o fim
+  // do período (inclusive os vencidos) e o realizado do extrato dentro dele.
+  const [periodoInicio, setPeriodoInicio] = useState(() => somarDias(hojeBrasilia(), -30));
+  const [periodoFim, setPeriodoFim] = useState(() => somarDias(hojeBrasilia(), 90));
+  const [agrupamento, setAgrupamento] = useState<Agrupamento>('semana');
+  const periodoValido = !!periodoInicio && !!periodoFim && periodoFim >= periodoInicio;
   const {
     data: rawTransactions,
     stats: reportStats,
@@ -72,7 +91,9 @@ export const CashFlow: React.FC = () => {
     loading,
     error,
     refresh,
-  } = useReportData('fluxo-caixa');
+  } = useReportData('fluxo-caixa', {
+    filters: periodoValido ? { inicio: periodoInicio, fim: periodoFim } : {},
+  });
 
   // Mutation: Insert cash inflow/outflow transaction
   const insertTransactionMutation = useMutation({
@@ -371,7 +392,10 @@ export const CashFlow: React.FC = () => {
     setIsHistoryModalOpen(true);
     try {
       setHistoryItems(
-        await carregarDossieTitulo(tx.type === 'inflow' ? 'receivable' : 'payable', tx)
+        await carregarDossieTitulo(tx.type === 'inflow' ? 'receivable' : 'payable', {
+          ...tx,
+          id: tx.titulo_id || tx.id,
+        })
       );
     } catch (err) {
       console.error('[CashFlow] Erro ao carregar o dossiê:', err);
@@ -421,14 +445,14 @@ export const CashFlow: React.FC = () => {
                 style={{
                   marginLeft: '6px',
                   fontSize: '10px',
-                  color: '#f59e0b',
-                  background: '#fef3c7',
+                  color: item.atrasado ? '#b91c1c' : '#f59e0b',
+                  background: item.atrasado ? '#fee2e2' : '#fef3c7',
                   padding: '2px 4px',
                   borderRadius: '4px',
                   fontStyle: 'normal',
                 }}
               >
-                A REALIZAR
+                {item.atrasado ? 'ATRASADO' : 'A REALIZAR'}
               </span>
             )}
           </span>
@@ -575,9 +599,14 @@ export const CashFlow: React.FC = () => {
     },
   ];
 
-  // Filtra, ordena e calcula Running Balance
-  const filteredAndCalculatedTransactions = () => {
-    const list = transactions.filter((t) => {
+  // Saldo projetado: calculado sobre a lista COMPLETA do período (parte do saldo real das contas e soma o que
+  // ainda vai acontecer, em ordem de data; vencido pesa hoje). Busca e filtros só escondem linhas depois disso.
+  const saldoContas = Number((meta as any)?.saldoContas || 0);
+  const transacoesComSaldo = calcularSaldoProjetado(transactions, saldoContas);
+  const resumoPeriodos = resumirPorPeriodo(transactions, saldoContas, agrupamento);
+
+  const filteredAndCalculatedTransactions = () =>
+    transacoesComSaldo.filter((t) => {
       const matchesSearch = (t.description || '').toLowerCase().includes(searchTerm.toLowerCase());
       const matchesTab =
         activeTab === 'ALL' ||
@@ -608,22 +637,6 @@ export const CashFlow: React.FC = () => {
         matchesDateEnd
       );
     });
-
-    // Ordenação cronológica
-    list.sort((a, b) => String(a.date).localeCompare(String(b.date)));
-
-    // Saldo projetado: parte do saldo REAL das contas e soma só o que ainda vai acontecer
-    // (a realizar), em ordem de vencimento. O que já foi realizado já está no saldo da conta.
-    let currentBalance = Number((meta as any)?.saldoContas || 0);
-
-    return list.map((t) => {
-      if (t.status === 'paid') {
-        return { ...t, runningBalance: null };
-      }
-      currentBalance += t.type === 'inflow' ? t.amount : -t.amount;
-      return { ...t, runningBalance: currentBalance };
-    });
-  };
 
   const calculatedData = filteredAndCalculatedTransactions();
 
@@ -738,6 +751,112 @@ export const CashFlow: React.FC = () => {
       </div>
 
       <div className="operational-view-content animate-slide-up" style={{ animationDelay: '0.1s' }}>
+        <div
+          className="tauze-controls-row"
+          style={{ alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}
+        >
+          <span style={{ fontSize: 12, fontWeight: 700, color: '#64748b' }}>Período</span>
+          <input
+            type="date"
+            aria-label="Início do período"
+            value={periodoInicio}
+            max={periodoFim || undefined}
+            onChange={(e) => setPeriodoInicio(e.target.value)}
+            className="tauze-search-input"
+            style={{ width: 160, paddingLeft: 12 }}
+          />
+          <span style={{ fontSize: 12, color: '#94a3b8' }}>até</span>
+          <input
+            type="date"
+            aria-label="Fim do período"
+            value={periodoFim}
+            min={periodoInicio || undefined}
+            onChange={(e) => setPeriodoFim(e.target.value)}
+            className="tauze-search-input"
+            style={{ width: 160, paddingLeft: 12 }}
+          />
+          {!periodoValido && (
+            <span style={{ fontSize: 12, color: '#b91c1c' }}>
+              A data final não pode ser anterior à inicial.
+            </span>
+          )}
+          <span style={{ fontSize: 11, color: '#94a3b8' }}>
+            {transactions.length} lançamento(s) no período, com todos os títulos em aberto até a
+            data final (vencidos inclusive).
+          </span>
+        </div>
+
+        {resumoPeriodos.length > 0 && (
+          <div
+            className="summary-box"
+            style={{ marginBottom: 16, padding: 16 }}
+            data-testid="fluxo-resumo-periodos"
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
+              <strong style={{ fontSize: 13 }}>
+                Previsto por {agrupamento === 'semana' ? 'semana' : 'mês'}
+              </strong>
+              <div className="tauze-tab-group secondary" style={{ padding: 2 }}>
+                {(['semana', 'mes'] as Agrupamento[]).map((a) => (
+                  <button
+                    key={a}
+                    className={`tauze-tab-item ${agrupamento === a ? 'active' : ''}`}
+                    onClick={() => setAgrupamento(a)}
+                    style={{ fontSize: 10, padding: '4px 10px' }}
+                  >
+                    {a === 'semana' ? 'Semana' : 'Mês'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'right', color: '#64748b' }}>
+                    <th style={{ textAlign: 'left', padding: '4px 8px' }}>
+                      {agrupamento === 'semana' ? 'Semana de' : 'Mês'}
+                    </th>
+                    <th style={{ padding: '4px 8px' }}>Entradas previstas</th>
+                    <th style={{ padding: '4px 8px' }}>Saídas previstas</th>
+                    <th style={{ padding: '4px 8px' }}>Saldo no fim</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {resumoPeriodos.map((p) => (
+                    <tr
+                      key={p.inicio}
+                      style={{
+                        textAlign: 'right',
+                        background: p.primeiroNegativo ? '#fee2e2' : undefined,
+                        fontWeight: p.primeiroNegativo ? 800 : 500,
+                      }}
+                    >
+                      <td style={{ textAlign: 'left', padding: '4px 8px' }}>
+                        {agrupamento === 'semana'
+                          ? formatDateBR(p.inicio)
+                          : `${p.inicio.slice(5, 7)}/${p.inicio.slice(0, 4)}`}
+                        {p.primeiroNegativo && ' — o saldo fica negativo aqui'}
+                      </td>
+                      <td style={{ padding: '4px 8px', color: '#059669' }}>
+                        {p.entradas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </td>
+                      <td style={{ padding: '4px 8px', color: '#e11d48' }}>
+                        {p.saidas.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+                      </td>
+                      <td style={{ padding: '4px 8px', color: p.negativo ? '#dc2626' : '#1e293b' }}>
+                        {p.saldoFinal.toLocaleString('pt-BR', {
+                          style: 'currency',
+                          currency: 'BRL',
+                        })}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         <div className="tauze-controls-row">
           <div className="tauze-tab-group">
             <button
@@ -874,6 +993,12 @@ export const CashFlow: React.FC = () => {
             actions={(item) =>
               (item as any).estimated ? (
                 <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>ESTIMADO</span>
+              ) : !(item as any).titulo_id ? (
+                <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>
+                  {String((item as any).origem || '') === 'ADIANTAMENTO'
+                    ? 'ADIANTAMENTO'
+                    : 'EXTRATO'}
+                </span>
               ) : (
                 <div className="modern-actions">
                   <button

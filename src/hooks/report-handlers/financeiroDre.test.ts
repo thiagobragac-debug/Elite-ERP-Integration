@@ -37,6 +37,32 @@ describe('DRE gerencial por competência', () => {
     expect(dre.linhas[dre.linhas.length - 1].linha).toBe('(=) RESULTADO DO PERÍODO');
   });
 
+  it('adiantamento compensado não reduz a receita: soma o valor original (INT-03)', () => {
+    // Venda de R$ 100 com R$ 30 compensados e R$ 70 recebidos: valor_total (saldo) = 70, valor_original = 100.
+    const dre = montarDre(
+      [
+        {
+          valor_total: 70,
+          valor_original: 100,
+          status: 'RECEBIDO',
+          data_emissao: '2026-03-01',
+          categorias_sistema: cat('Venda de gado'),
+        },
+        // Título antigo, sem valor_original (NULL = igual ao valor_total)
+        {
+          valor_total: 50,
+          valor_original: null,
+          data_emissao: '2026-03-02',
+          categorias_sistema: cat('Venda de gado'),
+        },
+      ],
+      [],
+      inicio,
+      fim
+    );
+    expect(dre.receita).toBe(150);
+  });
+
   it('a baixa não muda o período: conta pelo título, pago ou não', () => {
     const dre = montarDre(
       [],

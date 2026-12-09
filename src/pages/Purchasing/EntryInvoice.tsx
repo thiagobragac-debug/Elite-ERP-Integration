@@ -552,7 +552,12 @@ export const EntryInvoice: React.FC = () => {
       toast.success('Nota fiscal excluída!');
     },
     onError: (err: any) => {
-      toast.error(`Erro ao excluir nota fiscal: ${err.message}`);
+      const msg = String(err?.message || '');
+      toast.error(
+        msg.includes('NOTA_COM_COMPENSACAO')
+          ? 'Há adiantamento compensado nas parcelas desta nota. Estorne a compensação em Financeiro > Adiantamentos antes de excluir.'
+          : `Erro ao excluir nota fiscal: ${msg}`
+      );
     },
   });
 

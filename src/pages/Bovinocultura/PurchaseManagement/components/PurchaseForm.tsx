@@ -239,7 +239,10 @@ const mensagemErroCompra = (err: any): string => {
     return 'Já existe no rebanho um animal com um dos brincos informados.';
   }
   if (msg.includes('PERIOD_CLOSED')) {
-    return 'O período contábil do vencimento de alguma parcela está fechado. Escolha um vencimento em período aberto.';
+    return 'O período contábil da data da compra está fechado. Reabra o período em Administração ou use uma data em período aberto.';
+  }
+  if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
+    return 'Há adiantamento compensado nas parcelas desta compra. Estorne a compensação em Financeiro > Adiantamentos antes de cancelar.';
   }
   if (/limite de \d+ animais do plano seria ultrapassado/i.test(msg)) {
     // A mensagem do servidor já diz quantas vagas restam.

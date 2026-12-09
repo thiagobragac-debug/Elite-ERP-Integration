@@ -172,7 +172,7 @@ export const ClientManagement: React.FC = () => {
       // Antes somava pedidos de venda (inclusive cancelados) e inventava rating por faixa de valor.
       const { data: titulos, error: salesError } = await supabase
         .from('contas_receber')
-        .select('cliente_id, valor_total, status, data_vencimento, created_at')
+        .select('cliente_id, valor_total, valor_original, status, data_vencimento, created_at')
         .eq('tenant_id', tenantId)
         .limit(10000);
 
@@ -198,7 +198,8 @@ export const ClientManagement: React.FC = () => {
 
       const enrichedClients = (clientData || []).map((client) => {
         const meus = validos.filter((t) => t.cliente_id === client.id);
-        const ltv = meus.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
+        // Faturamento = valor original da venda; a parte já compensada por adiantamento não some.
+        const ltv = meus.reduce((acc, t) => acc + Number(t.valor_original ?? t.valor_total ?? 0), 0);
         const abertos = meus.filter((t) => String(t.status || '').toUpperCase() === 'PENDENTE');
         const emAberto = abertos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
         const adiantamento = (adiant || [])
@@ -237,7 +238,10 @@ export const ClientManagement: React.FC = () => {
         };
       });
 
-      const totalSales = validos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
+      const totalSales = validos.reduce(
+        (acc, t) => acc + Number(t.valor_original ?? t.valor_total ?? 0),
+        0
+      );
 
       return { enrichedClients, totalSales };
     },
