@@ -289,6 +289,15 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     if (newProtocol.steps.some((st: any) => !String(st.product || '').trim() && !st.produto_id)) {
       return toast.error('Todas as etapas precisam de um produto');
     }
+    // Etapa com produto e sem dose: ao confirmar o manejo agendado o estoque baixaria 1 unidade por animal.
+    const semDose = newProtocol.steps.find(
+      (st: any) => (String(st.product || '').trim() || st.produto_id) && !/d/.test(String(st.dose || ''))
+    );
+    if (semDose) {
+      return toast.error(
+        `Informe a dose da etapa do dia ${semDose.day} (ex.: 5 ml, 1 ml/50 kg): sem ela o estoque não baixa certo.`
+      );
+    }
 
     // Sort steps by day to ensure logical ordering
     const sortedSteps = [...newProtocol.steps].sort((a, b) => a.day - b.day);

@@ -88,6 +88,11 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+  // Manejo já realizado: o estoque, o custo e a carência já foram lançados com este produto, dose e
+  // alvo. Trocar qualquer um deles na edição desencontraria tudo (SAN-01) — o servidor também recusa.
+  const travadoRealizado = !!initialData && initialData.status === 'REALIZADO';
+  const AVISO_TRAVADO =
+    'Para trocar produto, dose ou alvo: exclua o manejo (o estoque é estornado) e lance de novo.';
 
   const [animals, setAnimals] = useState<any[]>([]);
   const [lots, setLots] = useState<any[]>([]);
@@ -454,6 +459,21 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     if (!isAplicacaoDone) {
       showValidationAlert(
         '⚠️  Por favor, adicione ao menos um fármaco ou insumo na etapa de Aplicação.'
+      );
+      setActiveEtapa('aplicacao');
+      return;
+    }
+
+    // Confirmar um manejo agendado (ou editar o produto de um pendente) com produto do estoque e sem
+    // dose: o servidor assumiria 1 unidade por animal. Peça a dose antes (SAN-02).
+    if (
+      initialData &&
+      formData.status === 'REALIZADO' &&
+      formData.produto_id &&
+      !/[0-9]/.test(String(formData.dose || ''))
+    ) {
+      showValidationAlert(
+        `⚠️ Informe a dose de "${formData.produto}" para confirmar: sem ela o sistema baixaria 1 unidade do estoque por animal.`
       );
       setActiveEtapa('aplicacao');
       return;
@@ -903,6 +923,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <button
                         type="button"
                         onClick={clearAnimal}
+                        disabled={travadoRealizado}
                         style={{
                           background: 'none',
                           border: 'none',
@@ -915,7 +936,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                           justifyContent: 'center',
                           flexShrink: 0,
                         }}
-                        title="Remover animal"
+                        title={travadoRealizado ? AVISO_TRAVADO : 'Remover animal'}
                       >
                         <X size={14} />
                       </button>
@@ -1153,6 +1174,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       <button
                         type="button"
                         onClick={clearLote}
+                        disabled={travadoRealizado}
                         style={{
                           background: 'none',
                           border: 'none',
@@ -1165,7 +1187,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                           justifyContent: 'center',
                           flexShrink: 0,
                         }}
-                        title="Remover lote"
+                        title={travadoRealizado ? AVISO_TRAVADO : 'Remover lote'}
                       >
                         <X size={14} />
                       </button>
@@ -1390,11 +1412,13 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         type="text"
                         placeholder="Buscar no estoque..."
                         value={formData.produto}
+                        disabled={travadoRealizado}
+                        title={travadoRealizado ? AVISO_TRAVADO : undefined}
                         onChange={(e) => {
                           setFormData({ ...formData, produto: e.target.value, produto_id: '' });
                           setShowProductDropdown(true);
                         }}
-                        onFocus={() => setShowProductDropdown(true)}
+                        onFocus={() => !travadoRealizado && setShowProductDropdown(true)}
                         style={{
                           borderColor:
                             formData.produto && !formData.produto_id ? '#f59e0b' : undefined,
@@ -1418,7 +1442,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                           {`R$${Number(availableProducts.find((p) => p.id === formData.produto_id)?.custo_medio || 0).toFixed(2)}/un`}
                         </div>
                       )}
-                      {showProductDropdown && (
+                      {showProductDropdown && !travadoRealizado && (
                         <div
                           className="autocomplete-dropdown animate-fade-in"
                           style={{
@@ -1532,9 +1556,24 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       type="text"
                       placeholder="Ex: 2ml"
                       value={formData.dose}
+                      disabled={travadoRealizado}
+                      title={travadoRealizado ? AVISO_TRAVADO : undefined}
                       onChange={(e) => setFormData({ ...formData, dose: e.target.value })}
                     />
                   </div>
+
+                  {travadoRealizado && (
+                    <div
+                      style={{
+                        gridColumn: '1 / -1',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: 'hsl(var(--text-muted))',
+                      }}
+                    >
+                      {AVISO_TRAVADO}
+                    </div>
+                  )}
 
                   <div className="tauze-field-group">
                     <label className="tauze-label">

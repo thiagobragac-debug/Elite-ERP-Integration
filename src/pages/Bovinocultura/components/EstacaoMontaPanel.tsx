@@ -8,7 +8,13 @@ import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePersistentState } from '../../../hooks/usePersistentState';
-import { indicadoresEstacao, type EventoCobertura } from '../../../utils/reproducao';
+import {
+  DIAS_TOQUE_APOS_FIM_ESTACAO,
+  indicadoresEstacao,
+  type EventoCobertura,
+} from '../../../utils/reproducao';
+import { fetchAllRows } from '../../../utils/supabasePaging';
+import { addDaysISO } from '../../../utils/zootecnia';
 import { formatDateBR } from '../../../utils/date';
 
 interface Estacao {
@@ -70,7 +76,9 @@ export const EstacaoMontaPanel: React.FC = () => {
     [estacoes, escolhidaId]
   );
 
-  // Eventos a partir do início da estação: coberturas dentro da janela e os toques depois delas.
+  // Eventos da janela da estação e dos toques até 150 dias depois do fim. Em blocos de 1.000
+  // (o PostgREST corta a resposta nesse número sem avisar) e com teto de data, para que o toque
+  // de uma estação seguinte não entre na conta de uma estação encerrada.
   const { data: eventos = [], isLoading: carregandoEventos } = useQuery<EventoCobertura[]>({
     queryKey: [
       'estacao_monta_eventos',
@@ -79,21 +87,28 @@ export const EstacaoMontaPanel: React.FC = () => {
       isGlobalMode,
       estacao?.id,
       estacao?.data_inicio,
+      estacao?.data_fim,
     ],
     enabled: !!activeTenantId && !!estacao,
     queryFn: async () => {
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('eventos_reprodutivos')
-          .select('animal_id, tipo_evento, resultado, data_evento, status')
-          .is('deleted_at', null)
-          .in('tipo_evento', ['IATF', 'Monta', 'Palpação'])
-          .gte('data_evento', estacao!.data_inicio)
+      const limite =
+        addDaysISO(estacao!.data_fim, DIAS_TOQUE_APOS_FIM_ESTACAO) ?? estacao!.data_fim;
+      return fetchAllRows<EventoCobertura>((de, ate) =>
+        applyFarmFilter(
+          supabase
+            .from('eventos_reprodutivos')
+            .select(
+              'animal_id, tipo_evento, resultado, data_evento, status, dias_gestacao, data_cobertura'
+            )
+            .is('deleted_at', null)
+            .in('tipo_evento', ['IATF', 'Monta', 'Palpação'])
+            .gte('data_evento', estacao!.data_inicio)
+            .lte('data_evento', limite)
+            .order('data_evento', { ascending: true })
+            .order('id', { ascending: true })
+            .range(de, ate)
+        )
       );
-      if (error) {
-        throw error;
-      }
-      return (data ?? []) as EventoCobertura[];
     },
   });
 

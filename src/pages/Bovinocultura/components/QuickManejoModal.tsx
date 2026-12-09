@@ -276,7 +276,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       return;
     }
     // Sem dose o estoque baixava 1 unidade POR ANIMAL (300 cabeças = 300 frascos).
-    if (healthData.status !== 'PENDENTE' && !/\d/.test(healthData.dose || '')) {
+    // Vale também para o agendado: a confirmação depois usa esta mesma dose (SAN-02).
+    if (!/\d/.test(healthData.dose || '')) {
       setErrorMsg('Informe a dose por animal (ex.: 5 ml, 1 ml/50 kg).');
       return;
     }

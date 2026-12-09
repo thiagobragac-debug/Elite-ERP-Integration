@@ -572,7 +572,17 @@ export const HealthManagement: React.FC = () => {
     mutationFn: async (payload: any) => {
       if (selectedEvent) {
         const updatePayload = Array.isArray(payload) ? { ...payload[0] } : { ...payload };
-        delete updatePayload.produto_id;
+        // produto e produto_id vão JUNTOS: antes o id era apagado e a linha mostrava o produto novo
+        // com a baixa de estoque e a carência do antigo. O servidor também confere (trigger).
+        const produtoMudou =
+          String(updatePayload.produto || '').trim() !== String(selectedEvent.produto || '').trim();
+        if (produtoMudou && String(updatePayload.produto || '').trim() && !updatePayload.produto_id) {
+          throw new Error('Selecione o produto na lista do estoque.');
+        }
+        if (!updatePayload.produto_id) {
+          // manejo antigo sem produto do estoque: não mexe no vínculo.
+          delete updatePayload.produto_id;
+        }
         // O formulário de edição não tem campo de custo: sem isto o UPDATE gravava
         // custo = 0 por cima do custo do registro a cada edição.
         delete updatePayload.custo;
@@ -602,6 +612,27 @@ export const HealthManagement: React.FC = () => {
           .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
+        }
+
+        // VIVO-04: o servidor move a data de aplicação e o reforço PENDENTE junto com a data do
+        // manejo; reforço que já foi realizado não é mexido — avisa para o usuário conferir.
+        const dataMudou =
+          !!updatePayload.data_manejo && updatePayload.data_manejo !== selectedEvent.data_manejo;
+        if (dataMudou && selectedEvent.tipo === 'vacina') {
+          const { data: reforcos } = await supabase
+            .from('sanidade')
+            .select('id')
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'REALIZADO')
+            .is('deleted_at', null)
+            .like('observacao', `Reforço agendado (D+%) do manejo de ${fmtDia(selectedEvent.data_manejo)}`)
+            .limit(1);
+          if ((reforcos?.length ?? 0) > 0) {
+            toast(
+              'O reforço deste manejo já foi realizado e não foi alterado. Confira a data dele na lista.',
+              { icon: 'ℹ️', duration: 7000 }
+            );
+          }
         }
 
         if (isConfirming) {

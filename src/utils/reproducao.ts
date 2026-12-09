@@ -300,6 +300,8 @@ export interface EventoCobertura {
   resultado?: string | null;
   data_evento?: string | null;
   status?: string | null;
+  dias_gestacao?: number | null;
+  data_cobertura?: string | null;
 }
 
 export interface TaxaPrenhezExpostas {
@@ -394,11 +396,17 @@ export interface IndicadoresEstacao {
   monta: { expostas: number; prenhas: number };
 }
 
+/** Dias depois do fim da estação em que um toque ainda é diagnóstico dela (consultas devem trazer até aqui). */
+export const DIAS_TOQUE_APOS_FIM_ESTACAO = 150;
+
 /**
  * Indicadores de UMA estação de monta, a partir dos eventos reprodutivos que caem na sua janela.
  * - Exposta: tem IATF/Monta (status concluído ou vazio) com data entre início e fim da estação.
  *   Se houver mais de uma cobertura na janela, vale a última (é a que define a prenhez).
- * - Prenha/vazia: último toque conclusivo (Prenha/Vazia) em data ≥ à da cobertura.
+ * - Prenha/vazia: último toque conclusivo (Prenha/Vazia) DEPOIS da cobertura (no mesmo dia não
+ *   conta) e até o teto da estação: o menor entre fim + 150 dias e o dia anterior à próxima
+ *   cobertura da matriz depois do fim da estação. Assim, o toque de uma estação seguinte nunca
+ *   muda a taxa de uma estação encerrada.
  * - Aguardando: sem toque conclusivo e coberta há menos de `diasMinimos` dias.
  */
 export function indicadoresEstacao(
@@ -425,21 +433,44 @@ export function indicadoresEstacao(
   }
   base.situacao = hoje < ini ? 'FUTURA' : hoje <= fim ? 'EM_ANDAMENTO' : 'ENCERRADA';
 
+  const tetoFixo = new Date(fim.getTime());
+  tetoFixo.setDate(tetoFixo.getDate() + DIAS_TOQUE_APOS_FIM_ESTACAO);
+
+  // Uma passada só: separa por matriz a última cobertura da janela, a próxima cobertura depois
+  // do fim e os toques conclusivos (a estação de uma fazenda grande passa de mil eventos).
   const ultima = new Map<string, { data: Date; metodo: 'IATF' | 'Monta' }>();
+  const proxima = new Map<string, Date>();
+  const toques = new Map<string, { data: Date; resultado: 'Prenha' | 'Vazia' }[]>();
   for (const e of eventos) {
-    if (!e.animal_id || (e.tipo_evento !== 'IATF' && e.tipo_evento !== 'Monta')) {
-      continue;
-    }
-    if (e.status && e.status !== 'completed') {
+    if (!e.animal_id) {
       continue;
     }
     const d = parseLocalDate(e.data_evento);
-    if (!d || d < ini || d > fim) {
+    if (!d) {
       continue;
     }
-    const atual = ultima.get(e.animal_id);
-    if (!atual || d > atual.data) {
-      ultima.set(e.animal_id, { data: d, metodo: e.tipo_evento });
+    if (e.tipo_evento === 'IATF' || e.tipo_evento === 'Monta') {
+      if (e.status && e.status !== 'completed') {
+        continue;
+      }
+      if (d >= ini && d <= fim) {
+        const atual = ultima.get(e.animal_id);
+        if (!atual || d > atual.data) {
+          ultima.set(e.animal_id, { data: d, metodo: e.tipo_evento });
+        }
+      } else if (d > fim) {
+        const prox = proxima.get(e.animal_id);
+        if (!prox || d < prox) {
+          proxima.set(e.animal_id, d);
+        }
+      }
+    } else if (
+      e.tipo_evento === 'Palpação' &&
+      (e.resultado === 'Prenha' || e.resultado === 'Vazia')
+    ) {
+      const lista = toques.get(e.animal_id) ?? [];
+      lista.push({ data: d, resultado: e.resultado });
+      toques.set(e.animal_id, lista);
     }
   }
 
@@ -447,17 +478,19 @@ export function indicadoresEstacao(
   limiteRecente.setDate(limiteRecente.getDate() - diasMinimos);
 
   for (const [animalId, cob] of ultima) {
+    let teto = tetoFixo;
+    const prox = proxima.get(animalId);
+    if (prox) {
+      const antesDaProxima = new Date(prox.getTime());
+      antesDaProxima.setDate(antesDaProxima.getDate() - 1);
+      if (antesDaProxima < teto) {
+        teto = antesDaProxima;
+      }
+    }
     let toque: { data: Date; resultado: 'Prenha' | 'Vazia' } | null = null;
-    for (const e of eventos) {
-      if (e.animal_id !== animalId || e.tipo_evento !== 'Palpação') {
-        continue;
-      }
-      if (e.resultado !== 'Prenha' && e.resultado !== 'Vazia') {
-        continue;
-      }
-      const d = parseLocalDate(e.data_evento);
-      if (d && d >= cob.data && (!toque || d >= toque.data)) {
-        toque = { data: d, resultado: e.resultado };
+    for (const t of toques.get(animalId) ?? []) {
+      if (t.data > cob.data && t.data <= teto && (!toque || t.data >= toque.data)) {
+        toque = t;
       }
     }
     const grupo = cob.metodo === 'IATF' ? base.iatf : base.monta;
