@@ -213,7 +213,6 @@ export const useSaaSAdminTenants = (
             console.error('Erro ao clonar dados do template master:', cloneError);
           } else {
             await supabase.from('audit_logs').delete().eq('tenant_id', newTenant.id);
-            await supabase.from('saas_audit_logs').delete().eq('tenant_id', newTenant.id);
             await supabase.from('tenants').update({ is_template: false }).eq('id', newTenant.id);
           }
         }
@@ -257,7 +256,13 @@ export const useSaaSAdminTenants = (
       prev.map((t) => (t.id === tenant.id ? { ...t, status: newStatus } : t))
     );
     try {
-      await supabase.from('tenants').update({ status: newStatus }).eq('id', tenant.id);
+      const { error: statusError } = await supabase
+        .from('tenants')
+        .update({ status: newStatus })
+        .eq('id', tenant.id);
+      if (statusError) {
+        throw statusError;
+      }
       try {
         await supabase.rpc('admin_set_tenant_ban', {
           target_tenant_id: tenant.id,
@@ -334,7 +339,6 @@ export const useSaaSAdminTenants = (
           toast.error(`Erro ao criar base/clonar: ${cloneError.message}`);
         } else {
           await supabase.from('audit_logs').delete().eq('tenant_id', newTenant.id);
-          await supabase.from('saas_audit_logs').delete().eq('tenant_id', newTenant.id);
           await supabase.from('tenants').update({ is_template: false }).eq('id', newTenant.id);
         }
       }
