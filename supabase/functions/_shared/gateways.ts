@@ -106,6 +106,21 @@ async function lerJson(res: Response): Promise<any> {
 
 // ─── Asaas ──────────────────────────────────────────────────────────────────────
 
+/**
+ * URL da API do Asaas a partir do que estiver em ASAAS_API_URL. Aceita:
+ *  • já com versão:      https://api-sandbox.asaas.com/v3  (usa como está)
+ *  • host de API:        https://api-sandbox.asaas.com  /  https://api.asaas.com  (+ /v3)
+ *  • host legado:        https://sandbox.asaas.com  /  https://www.asaas.com      (+ /api/v3)
+ */
+export function baseApiAsaas(url: string): string {
+  const limpa = String(url ?? '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (/\/v3$/.test(limpa)) return limpa;
+  const host = limpa.replace(/^https?:\/\//, '').split('/')[0];
+  return host.startsWith('api') ? `${limpa}/v3` : `${limpa}/api/v3`;
+}
+
 const BILLING_ASAAS: Record<Forma, string> = {
   pix: 'PIX',
   boleto: 'BOLETO',
@@ -113,7 +128,7 @@ const BILLING_ASAAS: Record<Forma, string> = {
 };
 
 export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fetch): Adaptador {
-  const base = `${cfg.asaasUrl.replace(/\/$/, '')}/api/v3`;
+  const base = baseApiAsaas(cfg.asaasUrl);
   const chamar = async (metodo: string, caminho: string, corpo?: unknown) => {
     const res = await fetchImpl(`${base}${caminho}`, {
       method: metodo,

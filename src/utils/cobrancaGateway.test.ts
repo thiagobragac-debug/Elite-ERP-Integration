@@ -18,6 +18,7 @@ import {
 import {
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
+  baseApiAsaas,
   ErroCobranca,
   iniciarCobranca,
   montarPayloadLinkPagarme,
@@ -512,6 +513,16 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
         (c) => String(c[0]).endsWith('/subscriptions/sub_9') && (c[1] as any).method === 'DELETE'
       )
     ).toBe(true);
+  });
+
+  it('Asaas: a URL base aceita host legado, host de API e URL já com /v3 (achado na validação ao vivo)', () => {
+    expect(baseApiAsaas('https://sandbox.asaas.com')).toBe('https://sandbox.asaas.com/api/v3');
+    expect(baseApiAsaas('https://www.asaas.com/')).toBe('https://www.asaas.com/api/v3');
+    expect(baseApiAsaas('https://api-sandbox.asaas.com')).toBe('https://api-sandbox.asaas.com/v3');
+    expect(baseApiAsaas('https://api.asaas.com/v3')).toBe('https://api.asaas.com/v3');
+    expect(baseApiAsaas('https://api-sandbox.asaas.com/v3/')).toBe(
+      'https://api-sandbox.asaas.com/v3'
+    );
   });
 
   it('Asaas/Pagar.me: lê o CPF/CNPJ da coluna real `document` de tenants (achado na validação ao vivo)', async () => {
