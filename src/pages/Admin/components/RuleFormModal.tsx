@@ -15,6 +15,7 @@ import {
   Info,
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
+import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 
@@ -48,6 +49,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
     module: '',
     stages: 1,
     active: true,
+    permite_autoaprovacao: false,
   });
 
   const [conditions, setConditions] = useState<RuleCondition[]>([{ id: '1', min: '', max: '' }]);
@@ -69,6 +71,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
         module: initialData.module || '',
         stages: initialData.stages || 1,
         active: initialData.active ?? true,
+        permite_autoaprovacao: !!initialData.permite_autoaprovacao,
       });
       // Carrega a faixa e os aprovadores gravados (antes vinha uma faixa fictícia 0–10000).
       setConditions([
@@ -90,6 +93,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
         module: '',
         stages: 1,
         active: true,
+        permite_autoaprovacao: false,
       });
       setConditions([{ id: '1', min: '', max: '' }]);
       setApprovers([{ level: 1, profile: '', slaHours: 48 }]);
@@ -169,6 +173,16 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    const faixaInvertida = conditions.some((c) => {
+      const min = Number(c.min);
+      const max = Number(c.max);
+      return c.min && c.max && Number.isFinite(min) && Number.isFinite(max) && min > max;
+    });
+    if (faixaInvertida) {
+      toast.error('O valor mínimo da faixa não pode ser maior que o máximo.');
+      return;
+    }
+
     // Build a readable condition string for the UI demo based on the first condition
     let conditionStr = 'Sem condição';
     if (conditions[0]) {
@@ -221,7 +235,7 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
       maxSLA += a.slaHours || 0;
     });
 
-    return `Qualquer documento de "${moduleName}" que seja emitido com valor ${valString}, entrará num fluxo mandatório de ${levels} nível(is). O prazo máximo (SLA total) para aprovação final será de ${maxSLA}h.`;
+    return `Qualquer documento de "${moduleName}" que seja emitido com valor ${valString}, entrará num fluxo mandatório de ${levels} nível(is). O prazo esperado para a aprovação final é de ${maxSLA}h. Quem lançou o documento não aprova, e cada etapa precisa de uma pessoa diferente.`;
   }, [formData.module, formData.stages, conditions, approvers]);
 
   return (
@@ -253,8 +267,16 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                 <option value="">Selecione o módulo...</option>
                 <option value="Contas a Pagar">Contas a Pagar</option>
                 <option value="Pedidos de Compra">Pedidos de Compra</option>
-                <option value="Contratos de Venda">Contratos de Venda</option>
-                <option value="Adiantamentos">Adiantamentos</option>
+                {formData.module === 'Contratos de Venda' && (
+                  <option value="Contratos de Venda" disabled>
+                    Contratos de Venda (a alçada é definida em Vendas)
+                  </option>
+                )}
+                {formData.module === 'Adiantamentos' && (
+                  <option value="Adiantamentos" disabled>
+                    Adiantamentos (ainda sem alçada no sistema)
+                  </option>
+                )}
               </select>
             </div>
 
@@ -525,8 +547,31 @@ export const RuleFormModal: React.FC<RuleFormModalProps> = ({
                   display: 'block',
                 }}
               >
-                A solicitação só passará para a próxima etapa se a anterior aprovar no prazo do SLA.
+                O prazo é o esperado para cada etapa: a Central mostra quando atrasa, mas não aprova
+                nem pula etapa sozinha. A regra vale no servidor, em qualquer tela que gere o
+                documento.
               </span>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  marginTop: 12,
+                  fontSize: 12,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={!!formData.permite_autoaprovacao}
+                  onChange={(e) =>
+                    setFormData({ ...formData, permite_autoaprovacao: e.target.checked })
+                  }
+                />
+                <span>
+                  Quem lança o documento também pode aprová-lo. Use só em fazenda com uma pessoa
+                  decidindo tudo: o controle de dois olhos deixa de valer para esta regra.
+                </span>
+              </label>
             </div>
           </div>
         </div>

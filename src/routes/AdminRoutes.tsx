@@ -1,7 +1,8 @@
 import React from 'react';
-import { Route, Outlet } from 'react-router-dom';
+import { Route, Outlet, Navigate } from 'react-router-dom';
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
+import { ApprovalGuard } from '../components/Guards/ApprovalGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
 
 const UserManagement = React.lazy(() =>
@@ -33,6 +34,29 @@ const ApprovalCenter = React.lazy(() =>
 );
 const SentryErrorTest = React.lazy(() =>
   import('../pages/Admin/SentryErrorTest').then((m) => ({ default: m.default }))
+);
+
+export const aprovacoesRoute = (
+  <Route
+    path="aprovacoes"
+    element={
+      <ApprovalGuard>
+        <ModuleErrorBoundary moduleName="Aprovações">
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="table"
+                fullScreen={true}
+                message="Carregando aprovações..."
+              />
+            }
+          >
+            <ApprovalCenter />
+          </React.Suspense>
+        </ModuleErrorBoundary>
+      </ApprovalGuard>
+    }
+  />
 );
 
 export const adminRoutes = (
@@ -178,18 +202,8 @@ export const adminRoutes = (
         </PermissionGuard>
       }
     />
-    <Route
-      path="aprovacoes"
-      element={
-        <React.Suspense
-          fallback={
-            <LoadingSkeleton variant="table" fullScreen={true} message="Carregando aprovações..." />
-          }
-        >
-          <ApprovalCenter />
-        </React.Suspense>
-      }
-    />
+    {/* A Central saiu de /admin: quem só aprova (sem acesso à Administração) precisa chegar a ela. */}
+    <Route path="aprovacoes" element={<Navigate to="/aprovacoes" replace />} />
     <Route
       path="sentry-test"
       element={
