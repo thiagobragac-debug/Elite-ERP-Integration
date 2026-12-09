@@ -12,6 +12,7 @@ import {
   ROTEAMENTO_PADRAO,
   roteamentoDeConfiguracao,
   tokenAsaasValido,
+  chaveCombinaComAmbiente,
   vencimentoPadrao,
   type GatewayId,
 } from '../../supabase/functions/_shared/cobranca.ts';
@@ -513,6 +514,19 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
         (c) => String(c[0]).endsWith('/subscriptions/sub_9') && (c[1] as any).method === 'DELETE'
       )
     ).toBe(true);
+  });
+
+  it('chave x ambiente: sandbox só com chave de teste, produção só com chave live (falha fechada)', () => {
+    expect(chaveCombinaComAmbiente('pagarme', 'test', 'sk_test_abc')).toBe(true);
+    expect(chaveCombinaComAmbiente('pagarme', 'test', 'sk_abc')).toBe(false);
+    expect(chaveCombinaComAmbiente('pagarme', 'production', 'sk_abc')).toBe(true);
+    expect(chaveCombinaComAmbiente('pagarme', 'production', 'sk_test_abc')).toBe(false);
+    expect(chaveCombinaComAmbiente('asaas', 'test', '$aact_hmlg_000abc')).toBe(true);
+    expect(chaveCombinaComAmbiente('asaas', 'test', '$aact_prod_000abc')).toBe(false);
+    expect(chaveCombinaComAmbiente('asaas', 'production', '$aact_prod_000abc')).toBe(true);
+    expect(chaveCombinaComAmbiente('asaas', 'production', '$aact_hmlg_000abc')).toBe(false);
+    expect(chaveCombinaComAmbiente('asaas', undefined, '$aact_hmlg_000abc')).toBe(false);
+    expect(chaveCombinaComAmbiente('pagarme', 'test', '')).toBe(false);
   });
 
   it('Asaas: a URL base aceita host legado, host de API e URL já com /v3 (achado na validação ao vivo)', () => {

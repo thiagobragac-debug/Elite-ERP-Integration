@@ -4,6 +4,7 @@
 // Chaves de API NUNCA vêm do banco nem do navegador: só de `supabase secrets` (variáveis de ambiente).
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import {
+  chaveCombinaComAmbiente,
   normalizarForma,
   planoPodeSerContratado,
   roteamentoDeConfiguracao,
@@ -131,8 +132,9 @@ export async function montarDeps(
     .maybeSingle();
   const { data: ligados } = await supabase
     .from('saas_gateway_settings')
-    .select('gateway_name, is_active');
-  const adaptadores = adaptadoresDoAmbiente();
+    .select('gateway_name, is_active, environment');
+  const cfg = configGatewaysDoAmbiente();
+  const adaptadores = adaptadoresDoAmbiente(cfg);
   const disponiveis = new Set<GatewayId>();
   for (const g of ligados ?? []) {
     if (
@@ -140,7 +142,14 @@ export async function montarDeps(
       (g.gateway_name === 'asaas' || g.gateway_name === 'pagarme') &&
       adaptadores[g.gateway_name as GatewayId]
     ) {
-      disponiveis.add(g.gateway_name as GatewayId);
+      const id = g.gateway_name as GatewayId;
+      const chave = id === 'asaas' ? cfg.asaasKey : cfg.pagarmeKey;
+      // Tela em "Sandbox" com chave de produção (ou o contrário): não cobra, para não gerar cobrança na conta errada.
+      if (!chaveCombinaComAmbiente(id, g.environment, chave)) {
+        console.error('GATEWAY_CHAVE_AMBIENTE_INCOERENTE', id, g.environment);
+        continue;
+      }
+      disponiveis.add(id);
     }
   }
   return {

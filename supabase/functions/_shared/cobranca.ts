@@ -123,6 +123,30 @@ export function planoPodeSerContratado(plano: PlanoCobravel, ehSaasAdmin: boolea
 // ─── Assinatura de webhook ──────────────────────────────────────────────────────
 
 /** Comparação em tempo constante (não vaza onde o texto difere). */
+/**
+ * A chave guardada nos segredos combina com o ambiente escolhido na tela? Evita cobrar na conta REAL com a tela em
+ * "Sandbox" (achado na validação ao vivo: um link de teste nasceu na conta de produção do Pagar.me).
+ *  • Pagar.me: chave de teste começa com `sk_test_`; a de produção é `sk_…` sem `test`.
+ *  • Asaas: chave de sandbox contém `_hmlg_`; a de produção contém `_prod_`.
+ * Ambiente desconhecido → recusa (falha fechada).
+ */
+export function chaveCombinaComAmbiente(
+  gateway: GatewayId,
+  ambiente: string | null | undefined,
+  chave: string
+): boolean {
+  const teste = ambiente === 'test' || ambiente === 'sandbox';
+  const producao = ambiente === 'production';
+  if (!chave || (!teste && !producao)) return false;
+  if (gateway === 'pagarme') {
+    const ehTeste = chave.startsWith('sk_test_');
+    return teste ? ehTeste : chave.startsWith('sk_') && !ehTeste;
+  }
+  const ehSandbox = chave.includes('_hmlg_');
+  const ehProd = chave.includes('_prod_');
+  return teste ? ehSandbox : ehProd;
+}
+
 export function igualEmTempoConstante(a: string, b: string): boolean {
   const ea = new TextEncoder().encode(a);
   const eb = new TextEncoder().encode(b);
