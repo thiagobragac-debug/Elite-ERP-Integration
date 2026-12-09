@@ -1,6 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { normalizarForma } from '../_shared/cobranca.ts';
-import { ErroCobranca, pagarFatura } from '../_shared/gateways.ts';
+import { ErroCobranca, normalizarEndereco, pagarFatura } from '../_shared/gateways.ts';
 import { clienteServico, corsHeaders, montarDeps, respostaJson } from '../_shared/cobranca-edge.ts';
 import { exigirAdminDoTenant } from '../_shared/exigir-admin-tenant.ts';
 
@@ -47,7 +47,8 @@ serve(async (req) => {
       cardToken,
       typeof corpo?.telefone === 'string'
         ? corpo.telefone.replace(/\D/g, '').slice(0, 13)
-        : undefined
+        : undefined,
+      normalizarEndereco(corpo?.endereco) ?? undefined
     );
     return respostaJson({ fatura_id: fatura.id, transparent_data: r.dados });
   } catch (e) {

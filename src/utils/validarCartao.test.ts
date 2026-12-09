@@ -8,6 +8,12 @@ const bom = {
   validade: '12/30',
   cvv: '123',
   telefone: '(11) 99999-8888',
+  cep: '01310-100',
+  rua: 'Avenida Paulista',
+  numero_end: '1000',
+  bairro: 'Bela Vista',
+  cidade: 'São Paulo',
+  uf: 'SP',
 };
 
 describe('validarCartao — erros de digitação aparecem na hora, em português', () => {
@@ -24,6 +30,10 @@ describe('validarCartao — erros de digitação aparecem na hora, em português
     [{ validade: '11/26' }, /vencido/],
     [{ cvv: '12' }, /segurança/],
     [{ telefone: '99999' }, /celular com DDD/],
+    [{ cep: '0131' }, /CEP/],
+    [{ numero_end: '' }, /número do endereço/],
+    [{ rua: '' }, /Complete o endereço/],
+    [{ uf: 'S' }, /Complete o endereço/],
   ])('%j é recusado antes de enviar', (troca, esperado) => {
     expect(validarCartao({ ...bom, ...troca }, hoje)).toMatch(esperado);
   });

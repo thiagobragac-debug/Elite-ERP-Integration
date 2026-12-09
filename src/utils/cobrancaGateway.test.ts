@@ -24,6 +24,7 @@ import {
   baseApiAsaas,
   ErroCobranca,
   iniciarCobranca,
+  normalizarEndereco,
   pagarFatura,
   type Adaptador,
   type DepsCobranca,
@@ -32,6 +33,14 @@ import {
 } from '../../supabase/functions/_shared/gateways.ts';
 
 const ambos = new Set<GatewayId>(['asaas', 'pagarme']);
+const ENDERECO_TESTE = {
+  cep: '01310100',
+  rua: 'Avenida Paulista',
+  numero: '1000',
+  bairro: 'Bela Vista',
+  cidade: 'São Paulo',
+  uf: 'SP',
+};
 
 describe('roteamento por forma com gateway reserva (D-01)', () => {
   it('ninguém sai do site: Pix e boleto só no Asaas, cartão só no Pagar.me (a reserva não pode mandar o cliente para outra página)', () => {
@@ -611,6 +620,7 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
       forma: 'cartao',
       cardToken: 'token_abc123XYZ',
       telefone: '11999998888',
+      endereco: ENDERECO_TESTE,
     });
     const enviado = JSON.stringify((g.mock.calls as any[])[0]?.[1]?.body ?? '');
     expect(enviado).toContain('52998224725');
@@ -833,6 +843,7 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
     faturaId: 'f1',
     cardToken: 'token_abc123XYZ',
     telefone: '(11) 99999-8888',
+    endereco: ENDERECO_TESTE,
   };
 
   it('pedido avulso: só o card_token vai ao Pagar.me; nenhum dado de cartão; ids e situação voltam', async () => {
@@ -847,6 +858,13 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
     expect(init.body).not.toMatch(/card_number|cvv|holder_name|exp_month/i);
     const corpo = JSON.parse(init.body);
     expect(corpo.payments[0].credit_card.card_token).toBe('token_abc123XYZ');
+    expect(corpo.payments[0].credit_card.card.billing_address).toEqual({
+      line_1: '1000, Avenida Paulista, Bela Vista',
+      zip_code: '01310100',
+      city: 'São Paulo',
+      state: 'SP',
+      country: 'BR',
+    });
     expect(corpo.items[0].amount).toBe(19700);
     expect(corpo.metadata.invoice_id).toBe('f1');
     expect(r.paymentIds).toEqual({ pagarme_order: 'or_1', pagarme_charge: 'ch_1' });
@@ -892,7 +910,9 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
         } as any,
         null,
         new Date(Date.UTC(2026, 11, 9)),
-        'token_abc123XYZ'
+        'token_abc123XYZ',
+        '11999998888',
+        ENDERECO_TESTE
       )
     ).rejects.toMatchObject({
       status: 402,
@@ -1011,7 +1031,9 @@ describe('pagarFatura com cartão — token do navegador', () => {
         { ...fatura, gateway_payment_ids: { pagarme_order: 'or_1' } } as any,
         null,
         hoje,
-        'token_abc123XYZ'
+        'token_abc123XYZ',
+        '11999998888',
+        ENDERECO_TESTE
       )
     ).rejects.toMatchObject({ status: 409 });
     expect(cobrarCartao).not.toHaveBeenCalled();
@@ -1089,8 +1111,52 @@ describe('mensagens de erro do cartão para o cliente (sem texto cru do gateway)
         fatura as any,
         null,
         new Date(Date.UTC(2026, 11, 9)),
-        'token_abc123XYZ'
+        'token_abc123XYZ',
+        '11999998888',
+        ENDERECO_TESTE
       )
     ).rejects.toMatchObject({ status: 402, message: expect.stringContaining('celular com DDD') });
+  });
+});
+
+describe('endereço de cobrança do cartão (exigido pelo Pagar.me com card_token)', () => {
+  it('pedido avulso sem endereço → 422 pedindo CEP e número, sem chamar o gateway', async () => {
+    const f = vi.fn();
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    await expect(
+      a.cobrarCartao!(
+        { id: 't1', documento: '12345678909', gateway_ids: { pagarme: { customerId: 'cus_1' } } },
+        {
+          modo: 'avulsa',
+          forma: 'cartao',
+          valor: 10,
+          descricao: 'x',
+          vencimento: '2026-12-12',
+          diaCobranca: 1,
+          faturaId: 'f1',
+          cardToken: 'token_abc123XYZ',
+        }
+      )
+    ).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining('endereço de cobrança'),
+    });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('normalizarEndereco aceita o completo e recusa CEP curto, UF inválida ou campo vazio', () => {
+    expect(normalizarEndereco({ ...ENDERECO_TESTE, cep: '01310-100', uf: 'sp' })).toEqual(
+      ENDERECO_TESTE
+    );
+    expect(normalizarEndereco({ ...ENDERECO_TESTE, cep: '0131' })).toBeNull();
+    expect(normalizarEndereco({ ...ENDERECO_TESTE, uf: 'S' })).toBeNull();
+    expect(normalizarEndereco({ ...ENDERECO_TESTE, numero: '' })).toBeNull();
+    expect(normalizarEndereco(undefined)).toBeNull();
+  });
+
+  it('o erro "billing" do Pagar.me vira pedido de endereço, não texto técnico', () => {
+    expect(mensagemDeRecusa('validation_error | billing | "value" is required')).toMatch(
+      /endereço de cobrança/
+    );
   });
 });

@@ -51,6 +51,31 @@ export interface TenantCobranca {
 const documentoDe = (tenant: TenantCobranca): string =>
   soDigitos(tenant.document ?? tenant.documento);
 
+export interface EnderecoCobranca {
+  cep: string;
+  rua: string;
+  numero: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
+}
+
+/** Valida e normaliza o endereço vindo do navegador; devolve null se faltar algo. */
+export function normalizarEndereco(e: any): EnderecoCobranca | null {
+  const t = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+  const out: EnderecoCobranca = {
+    cep: soDigitos(e?.cep),
+    rua: t(e?.rua, 80),
+    numero: t(e?.numero, 10),
+    bairro: t(e?.bairro, 60),
+    cidade: t(e?.cidade, 60),
+    uf: t(e?.uf, 2).toUpperCase(),
+  };
+  if (out.cep.length !== 8 || !out.rua || !out.numero || !out.bairro || !out.cidade) return null;
+  if (!/^[A-Z]{2}$/.test(out.uf)) return null;
+  return out;
+}
+
 export interface PedidoCobranca {
   modo: 'assinatura' | 'avulsa';
   forma: Forma;
@@ -63,6 +88,8 @@ export interface PedidoCobranca {
   cardToken?: string;
   /** Cartão: celular com DDD (o Pagar.me exige ao criar o cliente). Só dígitos. */
   telefone?: string;
+  /** Cartão: endereço de cobrança (o Pagar.me não tokeniza o endereço; precisa ir junto no pedido). */
+  endereco?: EnderecoCobranca;
 }
 
 /** O que a tela precisa para mostrar o pagamento. Tudo acontece dentro do sistema (sem sair do site). */
@@ -374,6 +401,10 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
         };
       }
 
+      const end = pedido.endereco;
+      if (!end) {
+        throw new ErroCobranca('Informe o endereço de cobrança do cartão (CEP e número).', 422);
+      }
       const ordem = await chamar('POST', '/orders', {
         code: pedido.faturaId,
         items: [{ amount: centavos, description: pedido.descricao, quantity: 1, code: 'fatura' }],
@@ -384,6 +415,16 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
               installments: 1,
               statement_descriptor: 'TAUZE',
               card_token: pedido.cardToken,
+              // O endereço de cobrança não é tokenizado: vai junto no pedido (exigido pelo Pagar.me).
+              card: {
+                billing_address: {
+                  line_1: `${end.numero}, ${end.rua}, ${end.bairro}`,
+                  zip_code: end.cep,
+                  city: end.cidade,
+                  state: end.uf,
+                  country: 'BR',
+                },
+              },
             },
           },
         ],
@@ -579,7 +620,8 @@ async function pagarComCartao(
   fatura: FaturaParaPagar,
   cardToken: string | null,
   hoje: Date,
-  telefone?: string
+  telefone?: string,
+  endereco?: EnderecoCobranca
 ): Promise<{ gateway: GatewayId; forma: Forma; dados: DadosPagamento }> {
   const adaptador = deps.adaptadores.pagarme;
   if (!adaptador?.cobrarCartao || !deps.disponiveis.has('pagarme') || !deps.chavePublicaPagarme) {
@@ -625,6 +667,7 @@ async function pagarComCartao(
       faturaId: fatura.id,
       cardToken,
       telefone,
+      endereco,
     });
   } catch (e) {
     if (e instanceof ErroCobranca) throw e;
@@ -794,7 +837,8 @@ export async function pagarFatura(
   formaEscolhida: Forma | null,
   hoje: Date,
   cardToken: string | null = null,
-  telefone?: string
+  telefone?: string,
+  endereco?: EnderecoCobranca
 ): Promise<{ gateway: GatewayId; forma: Forma; dados: DadosPagamento }> {
   if (fatura.status !== 'pendente' && fatura.status !== 'atrasado') {
     throw new ErroCobranca('Esta fatura não está em aberto.', 409);
@@ -805,7 +849,7 @@ export async function pagarFatura(
     fatura.forma === 'cartao' ||
     (!fatura.forma && Object.keys(ids).length === 0 && formaEscolhida === 'cartao')
   ) {
-    return pagarComCartao(deps, tenant, fatura, cardToken, hoje, telefone);
+    return pagarComCartao(deps, tenant, fatura, cardToken, hoje, telefone, endereco);
   }
   const gatewayDaFatura =
     fatura.gateway === 'asaas' || fatura.gateway === 'pagarme' ? fatura.gateway : null;

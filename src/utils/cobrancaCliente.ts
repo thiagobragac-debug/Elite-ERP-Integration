@@ -21,6 +21,40 @@ export interface DadosPagamento {
   situacao?: 'processando' | 'pago';
 }
 
+export interface EnderecoDigitado {
+  cep: string;
+  rua: string;
+  numero: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
+}
+
+/** Preenche rua/bairro/cidade/UF a partir do CEP (ViaCEP, consulta pública). Null se não achar. */
+export async function buscarCep(
+  cep: string
+): Promise<Pick<EnderecoDigitado, 'rua' | 'bairro' | 'cidade' | 'uf'> | null> {
+  const d = cep.replace(/\D/g, '');
+  if (d.length !== 8) {
+    return null;
+  }
+  try {
+    const res = await fetch(`https://viacep.com.br/ws/${d}/json/`);
+    const j = await res.json();
+    if (!res.ok || j?.erro) {
+      return null;
+    }
+    return {
+      rua: String(j.logradouro ?? ''),
+      bairro: String(j.bairro ?? ''),
+      cidade: String(j.localidade ?? ''),
+      uf: String(j.uf ?? ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
 export interface DadosCartao {
   numero: string;
   nome: string;
@@ -121,11 +155,12 @@ export const pagarFaturaExistente = (
   invoiceId: string,
   forma?: FormaPagamento,
   cardToken?: string,
-  telefone?: string
+  telefone?: string,
+  endereco?: EnderecoDigitado
 ) =>
   invocar(
     'saas-pay-invoice',
-    { invoice_id: invoiceId, forma, card_token: cardToken, telefone },
+    { invoice_id: invoiceId, forma, card_token: cardToken, telefone, endereco },
     'Não foi possível abrir o pagamento agora. Tente de novo em instantes.'
   );
 

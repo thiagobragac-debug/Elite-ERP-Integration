@@ -7,6 +7,12 @@ export interface CartaoDigitado {
   validade: string; // MM/AA
   cvv: string;
   telefone: string;
+  cep: string;
+  rua: string;
+  numero_end: string;
+  bairro: string;
+  cidade: string;
+  uf: string;
 }
 
 /** Algoritmo de Luhn: pega número de cartão digitado errado. */
@@ -54,6 +60,15 @@ export function validarCartao(c: CartaoDigitado, hoje: Date = new Date()): strin
   const fone = c.telefone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
   if (fone.length !== 10 && fone.length !== 11) {
     return 'Informe o celular com DDD, por exemplo (11) 99999-8888.';
+  }
+  if (c.cep.replace(/\D/g, '').length !== 8) {
+    return 'CEP inválido. São 8 dígitos.';
+  }
+  if (!c.numero_end.trim()) {
+    return 'Informe o número do endereço de cobrança.';
+  }
+  if (!c.rua.trim() || !c.bairro.trim() || !c.cidade.trim() || !/^[A-Za-z]{2}$/.test(c.uf.trim())) {
+    return 'Complete o endereço de cobrança (rua, bairro, cidade e UF).';
   }
   return null;
 }

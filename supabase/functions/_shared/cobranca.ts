@@ -350,6 +350,8 @@ export function normalizarEventoStripe(p: Obj): EventoNormalizado | null {
  */
 export function mensagemDeRecusa(bruto: unknown): string {
   const t = String(bruto ?? '').toLowerCase();
+  if (/billing|address|endere[cç]o/.test(t))
+    return 'Informe o endereço de cobrança do cartão (CEP e número).';
   if (/phone|telefone|celular/.test(t))
     return 'Informe o celular com DDD para concluir o pagamento.';
   if (/cpf|cnpj|document/.test(t))

@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { X, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
+  buscarCep,
   gerarTokenDeCartao,
   mensagemDoErro,
   pagarFaturaExistente,
@@ -110,7 +111,24 @@ const CheckoutConteudo = ({
     validade: '',
     cvv: '',
     telefone: '',
+    cep: '',
+    rua: '',
+    numero_end: '',
+    bairro: '',
+    cidade: '',
+    uf: '',
   });
+
+  // Ao completar o CEP, preenche rua/bairro/cidade/UF (o cliente só confere e informa o número).
+  const digitouCep = (valor: string) => {
+    const cep = valor.replace(/\D/g, '').slice(0, 8);
+    setCartao((c) => ({ ...c, cep }));
+    if (cep.length === 8) {
+      void buscarCep(cep).then((r) => {
+        if (r) setCartao((c) => (c.cep === cep ? { ...c, ...r } : c));
+      });
+    }
+  };
 
   // Depois de enviar o cartão, acompanha a fatura até o webhook marcá-la como paga.
   useEffect(() => {
@@ -155,9 +173,28 @@ const CheckoutConteudo = ({
         ano: ano ?? '',
         cvv: cartao.cvv,
       });
-      await pagarFaturaExistente(faturaId, 'cartao', token, cartao.telefone);
+      await pagarFaturaExistente(faturaId, 'cartao', token, cartao.telefone, {
+        cep: cartao.cep,
+        rua: cartao.rua,
+        numero: cartao.numero_end,
+        bairro: cartao.bairro,
+        cidade: cartao.cidade,
+        uf: cartao.uf,
+      });
       // Cobrança aceita: os dados digitados saem da memória da tela.
-      setCartao({ numero: '', nome: '', validade: '', cvv: '', telefone: '' });
+      setCartao({
+        numero: '',
+        nome: '',
+        validade: '',
+        cvv: '',
+        telefone: '',
+        cep: '',
+        rua: '',
+        numero_end: '',
+        bairro: '',
+        cidade: '',
+        uf: '',
+      });
       setEtapa('processando');
     } catch (err: any) {
       setErro(
@@ -408,6 +445,84 @@ const CheckoutConteudo = ({
                 style={entrada}
                 required
               />
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  color: 'hsl(var(--text-secondary))',
+                }}
+              >
+                Endereço de cobrança do cartão
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  aria-label="CEP"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  placeholder="CEP"
+                  value={cartao.cep}
+                  onChange={(e) => digitouCep(e.target.value)}
+                  style={entrada}
+                  required
+                />
+                <input
+                  aria-label="Número do endereço"
+                  autoComplete="off"
+                  placeholder="Número"
+                  value={cartao.numero_end}
+                  onChange={(e) =>
+                    setCartao({ ...cartao, numero_end: e.target.value.slice(0, 10) })
+                  }
+                  style={entrada}
+                  required
+                />
+              </div>
+              <input
+                aria-label="Rua"
+                autoComplete="address-line1"
+                placeholder="Rua"
+                value={cartao.rua}
+                onChange={(e) => setCartao({ ...cartao, rua: e.target.value.slice(0, 80) })}
+                style={entrada}
+                required
+              />
+              <input
+                aria-label="Bairro"
+                placeholder="Bairro"
+                value={cartao.bairro}
+                onChange={(e) => setCartao({ ...cartao, bairro: e.target.value.slice(0, 60) })}
+                style={entrada}
+                required
+              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  aria-label="Cidade"
+                  autoComplete="address-level2"
+                  placeholder="Cidade"
+                  value={cartao.cidade}
+                  onChange={(e) => setCartao({ ...cartao, cidade: e.target.value.slice(0, 60) })}
+                  style={{ ...entrada, flex: 3 }}
+                  required
+                />
+                <input
+                  aria-label="UF"
+                  autoComplete="address-level1"
+                  placeholder="UF"
+                  value={cartao.uf}
+                  onChange={(e) =>
+                    setCartao({
+                      ...cartao,
+                      uf: e.target.value
+                        .replace(/[^A-Za-z]/g, '')
+                        .slice(0, 2)
+                        .toUpperCase(),
+                    })
+                  }
+                  style={{ ...entrada, flex: 1 }}
+                  required
+                />
+              </div>
               {erro && (
                 <p role="alert" style={{ margin: 0, fontSize: 12, color: '#ef4444' }}>
                   {erro}
