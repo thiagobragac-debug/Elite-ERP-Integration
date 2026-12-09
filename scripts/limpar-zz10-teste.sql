@@ -6,7 +6,9 @@
 -- COMO USAR: roda em transação e termina em ROLLBACK (simulação). Confira os NOTICE e, se as contagens
 -- estiverem certas, troque o ROLLBACK final por COMMIT.
 --   npx supabase db query --linked -f scripts/limpar-zz10-teste.sql
--- Não foi executado: gatilhos de bloqueio (período fechado, estoque) podem exigir ajuste.
+-- Não foi executado. ATENÇÃO: o razão de estoque (movimentacoes_estoque) é imutável (gatilhos bloqueiam UPDATE/DELETE),
+-- então o DELETE das movimentações ZZ10 deve falhar; sem poder desligar os gatilhos, deixe esses lançamentos (estoque
+-- de produtos ZZ10, a R$ 2 e R$ 5/8) e apague só o resto, ou peça ao dono para rodar com gatilhos desativados.
 
 BEGIN;
 

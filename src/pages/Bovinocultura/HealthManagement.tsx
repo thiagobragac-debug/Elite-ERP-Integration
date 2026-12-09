@@ -28,6 +28,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { HealthForm } from '../../components/Forms/HealthForm';
@@ -682,7 +683,7 @@ export const HealthManagement: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar registro sanitário: ${err.message}`);
+      toast.error(`❌ Erro ao salvar registro sanitário: ${traduzErroEstoque(err.message)}`);
     },
   });
 
