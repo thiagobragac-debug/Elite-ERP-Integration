@@ -22,7 +22,7 @@ const OPCOES: Array<{ forma: FormaPagamento; icone: React.ReactNode; texto: stri
   {
     forma: 'cartao',
     icone: <CreditCard size={20} />,
-    texto: 'Cobrança todo mês no cartão, na página segura do banco emissor.',
+    texto: 'Cobrança todo mês no cartão. Você informa os dados aqui mesmo, sem sair do sistema.',
   },
 ];
 
@@ -34,7 +34,9 @@ export const EscolherFormaPagamentoModal: React.FC<Props> = ({
   onEscolher,
   onClose,
 }) => {
-  if (!isOpen) return null;
+  if (!isOpen) {
+    return null;
+  }
   return createPortal(
     <div
       role="dialog"
