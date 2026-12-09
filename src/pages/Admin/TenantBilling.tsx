@@ -55,6 +55,8 @@ export const TenantBilling: React.FC = () => {
   const [isEmbeddedCheckoutOpen, setIsEmbeddedCheckoutOpen] = useState(false);
   const [transparentData, setTransparentData] = useState<any>(null);
   const [checkoutAmount, setCheckoutAmount] = useState(0);
+  const [checkoutFaturaId, setCheckoutFaturaId] = useState<string | null>(null);
+  const [recarregar, setRecarregar] = useState(0);
   // Escolha da forma de pagamento (troca de plano ou fatura lançada à mão)
   const [planoEscolhido, setPlanoEscolhido] = useState<any>(null);
   const [faturaEscolhida, setFaturaEscolhida] = useState<any>(null);
@@ -102,20 +104,18 @@ export const TenantBilling: React.FC = () => {
 
   // SAAS-07: reabre o pagamento da MESMA fatura (não cria outra). Fatura lançada à mão, sem cobrança no gateway,
   // pergunta antes a forma de pagamento.
+  // Nenhum pagamento leva o cliente para outro site: Pix/boleto e o formulário de cartão abrem no modal.
   const handlePayInvoice = async (item: any) => {
-    if (!faturaTemCobrancaNoGateway(item)) {
-      const link = item.payment_link || item.boleto_url;
-      if (link) {
-        window.open(link, '_blank', 'noopener,noreferrer');
-      } else {
-        setFaturaEscolhida(item);
-      }
+    // Cartão ainda não pago: reabre o formulário. Sem cobrança no gateway e sem forma definida: pergunta a forma.
+    if (!faturaTemCobrancaNoGateway(item) && item.forma !== 'cartao') {
+      setFaturaEscolhida(item);
       return;
     }
     setGerandoCobranca(true);
     try {
       const { dados } = await pagarFaturaExistente(item.id);
       setTransparentData(dados);
+      setCheckoutFaturaId(item.id);
       setCheckoutAmount(Number(item.amount));
       setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
@@ -138,10 +138,11 @@ export const TenantBilling: React.FC = () => {
     try {
       const alvoFatura = faturaEscolhida;
       const alvoPlano = planoEscolhido;
-      const { dados } = alvoFatura
-        ? await pagarFaturaExistente(alvoFatura.id, forma)
+      const { dados, faturaId } = alvoFatura
+        ? { ...(await pagarFaturaExistente(alvoFatura.id, forma)), faturaId: alvoFatura.id }
         : await solicitarTrocaDePlano(tenant.id, alvoPlano.id, forma);
       setTransparentData(dados);
+      setCheckoutFaturaId(alvoFatura ? alvoFatura.id : faturaId);
       setCheckoutAmount(Number(alvoFatura ? alvoFatura.amount : alvoPlano.price));
       setPlanoEscolhido(null);
       setFaturaEscolhida(null);
@@ -333,7 +334,7 @@ export const TenantBilling: React.FC = () => {
       }
     };
     fetchBillingData();
-  }, [tenant?.id, page, searchQuery, statusFilter, filterValues]);
+  }, [tenant?.id, page, searchQuery, statusFilter, filterValues, recarregar]);
 
   const invoiceColumns = [
     {
@@ -1227,6 +1228,8 @@ export const TenantBilling: React.FC = () => {
         onClose={() => setIsEmbeddedCheckoutOpen(false)}
         transparentData={transparentData}
         amount={checkoutAmount}
+        faturaId={checkoutFaturaId}
+        onPago={() => setRecarregar((n) => n + 1)}
       />
 
       <style>{`

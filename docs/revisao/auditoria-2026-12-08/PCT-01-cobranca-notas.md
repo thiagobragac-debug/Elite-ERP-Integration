@@ -79,3 +79,18 @@ Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); 
 - Planos têm `asaas_plan_id`/`pagarme_plan_id` vazios; esta implementação cria a cobrança pelo valor, não por plano do gateway.
 - Quando o plano muda por pagamento, o valor da assinatura nasce já no valor novo (nova assinatura) e a antiga é cancelada;
   add-on contratado depois não ajusta a assinatura do gateway (SAAS-08, PCT-02).
+
+## Regra do dono: ninguém sai do site para pagar (09/12/2026)
+
+- **Pix e boleto**: Asaas. QR Code e linha digitável aparecem no modal (o PDF do boleto é só documento, não página de pagamento).
+- **Cartão**: Pagar.me, formulário no modal. O navegador troca os dados por um `card_token` direto no Pagar.me
+  (`POST /core/v5/tokens?appId=<chave pública>`); a Edge Function recebe **só o token** (`saas-pay-invoice`, campo
+  `card_token`) e cria o pedido (avulso) ou a assinatura (troca de plano / assinatura). O número do cartão não passa
+  pelo servidor nem é guardado. O plano/validade só mudam quando o webhook confirmar o pagamento.
+- `FORMAS_NO_SITE` (`_shared/cobranca.ts`) filtra o roteamento: não existe mais "reserva" de outro gateway para a mesma
+  forma (a reserva mandaria o cliente para uma página hospedada). A tela do dono mostra um gateway por forma.
+- **Segredo novo (Edge Function)**: `PAGARME_PUBLIC_KEY` (chave pública `pk_test_…`/`pk_…`), conferida contra o ambiente
+  escolhido na tela (mesma trava da chave secreta). Sem ela o cartão responde 503 "indisponível, use Pix ou boleto".
+- Faturas antigas com link externo (`payment_link`) não abrem mais em outra aba: pedem a forma de pagamento de novo.
+- Pendente de validação no sandbox do Pagar.me: assinatura recorrente (`billing_day`, `billing_type: prepaid`) e o
+  casamento dos eventos (`order.paid`, `charge.paid`, `invoice.paid`) com a fatura.

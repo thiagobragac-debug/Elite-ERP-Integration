@@ -152,11 +152,20 @@ export async function montarDeps(
       disponiveis.add(id);
     }
   }
+  // Chave pública do Pagar.me (pk_…) para o formulário de cartão tokenizar direto no gateway; só vale se
+  // combinar com o ambiente escolhido na tela (mesma trava da chave secreta).
+  const ambientePagarme = (ligados ?? []).find(
+    (g: any) => g.gateway_name === 'pagarme'
+  )?.environment;
+  const publica = Deno.env.get('PAGARME_PUBLIC_KEY') ?? '';
+  const chavePublicaPagarme =
+    publica && chaveCombinaComAmbiente('pagarme', ambientePagarme, publica) ? publica : undefined;
   return {
     porta: portaSupabase(supabase),
     adaptadores,
     roteamento: roteamentoDeConfiguracao(linha),
     disponiveis,
+    chavePublicaPagarme,
   };
 }
 

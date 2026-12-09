@@ -58,9 +58,11 @@ export interface PedidoCobranca {
   vencimento: string; // AAAA-MM-DD
   diaCobranca: number;
   faturaId: string;
+  /** Cartão: token gerado pelo navegador direto no Pagar.me (nunca o número do cartão). */
+  cardToken?: string;
 }
 
-/** O que a tela precisa para mostrar o pagamento. Cartão → só checkoutUrl (página do gateway). */
+/** O que a tela precisa para mostrar o pagamento. Tudo acontece dentro do sistema (sem sair do site). */
 export interface DadosPagamento {
   type: Forma;
   gateway: GatewayId;
@@ -68,7 +70,13 @@ export interface DadosPagamento {
   qrCodeBase64?: string;
   boletoBarcode?: string;
   boletoPdf?: string;
+  /** Só faturas antigas (função anterior) ainda podem ter link externo. */
   checkoutUrl?: string;
+  /** Cartão: a tela deve mostrar o formulário e tokenizar com esta chave pública. */
+  requerCartao?: boolean;
+  chavePublica?: string;
+  /** Cartão: resultado imediato da cobrança; o plano só muda quando o webhook confirmar. */
+  situacao?: 'processando' | 'pago';
 }
 
 export interface ResultadoCobranca {
@@ -89,6 +97,10 @@ export interface Adaptador {
     forma: Forma
   ): Promise<DadosPagamento | null>;
   cancelarAssinatura(subscriptionId: string): Promise<void>;
+  /** Só o Pagar.me: cobra o cartão com o token do navegador. */
+  cobrarCartao?(tenant: TenantCobranca, pedido: PedidoCobranca): Promise<ResultadoCobranca>;
+  /** Só o Pagar.me: tentativa anterior de cartão ainda vale? (evita cobrar duas vezes) */
+  situacaoCartao?(ids: Record<string, string>): Promise<'em_andamento' | 'falhou' | null>;
 }
 
 type FetchFn = typeof fetch;
@@ -160,10 +172,6 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
       ]);
       dados.boletoBarcode = linha.identificationField;
       dados.boletoPdf = pag.bankSlipUrl;
-    } else {
-      // Cartão: a própria fatura do Asaas (página hospedada) recebe os dados do cartão.
-      const pag = await chamar('GET', `/payments/${paymentId}`);
-      dados.checkoutUrl = pag.invoiceUrl;
     }
     return dados;
   };
@@ -172,6 +180,9 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
     id: 'asaas',
 
     async criarCobranca(tenant, pedido) {
+      if (pedido.forma === 'cartao') {
+        throw new ErroCobranca('O cartão é cobrado pelo Pagar.me, dentro do sistema.', 422);
+      }
       const documento = documentoDe(tenant);
       if (documento.length !== 11 && documento.length !== 14) {
         throw new ErroCobranca('Cadastre o CPF ou CNPJ da fazenda antes de gerar a cobrança.', 422);
@@ -254,78 +265,14 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
   };
 }
 
-// ─── Pagar.me ───────────────────────────────────────────────────────────────────
-
-const METODOS_PAGARME: Record<Forma, string> = {
-  pix: 'pix',
-  boleto: 'boleto',
-  cartao: 'credit_card',
-};
+// ─── Pagar.me (cartão, dentro do sistema) ──────────────────────────────────────
 
 /**
- * Corpo do link de pagamento hospedado do Pagar.me (checkout/tokenização na página deles).
- * ATENÇÃO — confirmar no sandbox antes de ligar em produção: os nomes de campo da recorrência
- * (`type: 'subscription'`, `cart_settings.recurrences`, `billing_day`) seguem a documentação v5, mas não
- * foram exercitados contra a API real nesta sessão (faltou chave de sandbox).
+ * O número do cartão NUNCA chega ao nosso servidor: o navegador troca os dados por um `card_token` direto com o
+ * Pagar.me (chave pública) e o servidor só cobra com o token. Pix e boleto são do Asaas; aqui só cartão.
+ * ATENÇÃO — confirmar no sandbox: `billing_day`/`prepaid` da assinatura e o casamento dos eventos
+ * (`charge.paid`, `invoice.paid`) com a fatura.
  */
-export function montarPayloadLinkPagarme(
-  tenant: TenantCobranca,
-  pedido: PedidoCobranca
-): Record<string, unknown> {
-  const centavos = emCentavos(pedido.valor);
-  const base: Record<string, any> = {
-    is_building: false,
-    name: pedido.descricao,
-    type: pedido.modo === 'assinatura' ? 'subscription' : 'order',
-    payment_settings: {
-      accepted_payment_methods: [METODOS_PAGARME[pedido.forma]],
-      ...(pedido.forma === 'cartao'
-        ? {
-            credit_card_settings: {
-              operation_type: 'auth_and_capture',
-              installments: [{ number: 1, total: centavos }],
-            },
-          }
-        : {}),
-    },
-    customer_settings: {
-      customer: {
-        name: tenant.nome || 'Cliente Tauze',
-        email: tenant.email || undefined,
-        document: documentoDe(tenant) || undefined,
-        type: documentoDe(tenant).length === 14 ? 'company' : 'individual',
-      },
-    },
-    metadata: { invoice_id: pedido.faturaId, tenant_id: tenant.id },
-  };
-  if (pedido.modo === 'assinatura') {
-    base.cart_settings = {
-      recurrences: [
-        {
-          description: pedido.descricao,
-          amount: centavos,
-          interval: 'month',
-          interval_count: 1,
-          // Pagar.me não aceita dia de cobrança acima de 28.
-          billing_day: Math.min(pedido.diaCobranca, 28),
-        },
-      ],
-    };
-  } else {
-    base.cart_settings = {
-      items: [
-        {
-          name: pedido.descricao,
-          description: pedido.descricao,
-          amount: centavos,
-          default_quantity: 1,
-        },
-      ],
-    };
-  }
-  return base;
-}
-
 export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = fetch): Adaptador {
   const base = cfg.pagarmeUrl.replace(/\/$/, '');
   const auth = `Basic ${btoa(`${cfg.pagarmeKey}:`)}`;
@@ -343,27 +290,135 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     return obj;
   };
 
+  const clienteDe = (tenant: TenantCobranca) => {
+    const doc = documentoDe(tenant);
+    if (doc.length !== 11 && doc.length !== 14) {
+      throw new ErroCobranca('Cadastre o CPF ou CNPJ da fazenda antes de pagar.', 422);
+    }
+    const salvo = tenant.gateway_ids?.pagarme?.customerId;
+    if (salvo) return { customer_id: salvo };
+    return {
+      customer: {
+        name: tenant.nome || 'Cliente Tauze',
+        email: tenant.email || undefined,
+        document: doc,
+        document_type: doc.length === 14 ? 'CNPJ' : 'CPF',
+        type: doc.length === 14 ? 'company' : 'individual',
+        code: tenant.id,
+      },
+    };
+  };
+
   return {
     id: 'pagarme',
 
-    async criarCobranca(tenant, pedido) {
-      const link = await chamar('POST', '/paymentlinks', montarPayloadLinkPagarme(tenant, pedido));
-      if (!link?.id || !link?.url) throw new Error('O Pagar.me não devolveu o link de pagamento.');
+    async criarCobranca() {
+      throw new ErroCobranca('O Pagar.me cobra só cartão, dentro do sistema.', 422);
+    },
+
+    async cobrarCartao(tenant, pedido) {
+      if (!pedido.cardToken) throw new ErroCobranca('Dados do cartão não informados.', 400);
+      const centavos = emCentavos(pedido.valor);
+      const cliente = clienteDe(tenant);
+      const metadata = { invoice_id: pedido.faturaId, tenant_id: tenant.id };
+
+      if (pedido.modo === 'assinatura') {
+        const sub = await chamar('POST', '/subscriptions', {
+          code: pedido.faturaId,
+          payment_method: 'credit_card',
+          currency: 'BRL',
+          interval: 'month',
+          interval_count: 1,
+          billing_type: 'prepaid',
+          // Pagar.me não aceita dia de cobrança acima de 28.
+          billing_day: Math.min(pedido.diaCobranca, 28),
+          installments: 1,
+          statement_descriptor: 'TAUZE',
+          card_token: pedido.cardToken,
+          items: [
+            {
+              description: pedido.descricao,
+              quantity: 1,
+              pricing_scheme: { scheme_type: 'unit', price: centavos },
+            },
+          ],
+          metadata,
+          ...cliente,
+        });
+        if (!sub?.id) throw new Error('O Pagar.me não devolveu a assinatura.');
+        const atual = await chamar('GET', `/subscriptions/${sub.id}`).catch(() => sub);
+        if (atual?.status === 'failed' || atual?.status === 'canceled') {
+          await chamar('DELETE', `/subscriptions/${sub.id}`).catch(() => null);
+          throw new ErroCobranca(
+            'O cartão foi recusado. Confira os dados ou use outro cartão.',
+            402
+          );
+        }
+        return {
+          gateway: 'pagarme',
+          forma: 'cartao',
+          paymentIds: { pagarme_subscription: sub.id },
+          customerId: sub.customer?.id ?? null,
+          subscriptionId: sub.id,
+          dados: { type: 'cartao', gateway: 'pagarme', situacao: 'processando' },
+        };
+      }
+
+      const ordem = await chamar('POST', '/orders', {
+        code: pedido.faturaId,
+        items: [{ amount: centavos, description: pedido.descricao, quantity: 1, code: 'fatura' }],
+        payments: [
+          {
+            payment_method: 'credit_card',
+            credit_card: {
+              installments: 1,
+              statement_descriptor: 'TAUZE',
+              card_token: pedido.cardToken,
+            },
+          },
+        ],
+        metadata,
+        ...cliente,
+      });
+      const cobranca = ordem?.charges?.[0];
+      if (ordem?.status === 'failed' || cobranca?.status === 'failed') {
+        const motivoRecusa =
+          cobranca?.last_transaction?.acquirer_message ??
+          cobranca?.last_transaction?.gateway_response?.errors?.[0]?.message ??
+          'não autorizado pelo emissor';
+        throw new ErroCobranca(`Cartão recusado: ${motivoRecusa}.`, 402);
+      }
+      if (!ordem?.id) throw new Error('O Pagar.me não devolveu o pedido.');
       return {
         gateway: 'pagarme',
-        forma: pedido.forma,
-        paymentIds: { pagarme_link: link.id },
-        customerId: null, // o cliente nasce na página hospedada; o webhook devolve o id e o banco guarda
+        forma: 'cartao',
+        paymentIds: {
+          pagarme_order: ordem.id,
+          ...(cobranca?.id ? { pagarme_charge: cobranca.id } : {}),
+        },
+        customerId: ordem.customer?.id ?? null,
         subscriptionId: null,
-        dados: { type: pedido.forma, gateway: 'pagarme', checkoutUrl: link.url },
+        dados: {
+          type: 'cartao',
+          gateway: 'pagarme',
+          situacao: ordem.status === 'paid' ? 'pago' : 'processando',
+        },
       };
     },
 
-    async consultarCobranca(paymentIds, forma) {
-      const id = paymentIds.pagarme_link;
-      if (!id) return null;
-      const link = await chamar('GET', `/paymentlinks/${id}`);
-      return { type: forma, gateway: 'pagarme', checkoutUrl: link.url };
+    async situacaoCartao(ids) {
+      const caminho = ids.pagarme_subscription
+        ? `/subscriptions/${ids.pagarme_subscription}`
+        : ids.pagarme_order
+          ? `/orders/${ids.pagarme_order}`
+          : null;
+      if (!caminho) return null;
+      const obj = await chamar('GET', caminho);
+      return ['failed', 'canceled'].includes(String(obj?.status)) ? 'falhou' : 'em_andamento';
+    },
+
+    async consultarCobranca() {
+      return null;
     },
 
     async cancelarAssinatura(subscriptionId) {
@@ -406,6 +461,8 @@ export interface DepsCobranca {
   roteamento: Roteamento;
   /** Gateways ligados no painel E com chave configurada. */
   disponiveis: ReadonlySet<GatewayId>;
+  /** Chave pública do Pagar.me (pk_…), já conferida com o ambiente; sem ela o cartão fica indisponível. */
+  chavePublicaPagarme?: string;
 }
 
 export interface ResultadoInicio {
@@ -420,6 +477,157 @@ export interface ResultadoInicio {
 /** Descrição curta e segura do erro do gateway para guardar em notes. */
 const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
 
+/** Faturas abertas anteriores do mesmo tipo deixam de valer (e suas assinaturas não cobram à toa). */
+async function substituirFaturasAbertas(
+  deps: DepsCobranca,
+  tenant: TenantCobranca,
+  faturaAtualId: string
+) {
+  // Limpeza de melhor esforço: a cobrança nova já está valendo, então falha aqui não derruba a resposta.
+  try {
+    const antigas = await deps.porta.faturasAbertas(
+      tenant.id,
+      ['troca_plano', 'assinatura'],
+      faturaAtualId
+    );
+    for (const a of antigas) {
+      await deps.porta.atualizarFatura(a.id, {
+        status: 'cancelado',
+        notes: 'Substituída por uma nova cobrança do cliente.',
+        updated_at: new Date().toISOString(),
+      });
+      const ids = a.gateway_payment_ids ?? {};
+      for (const [chave, valor] of Object.entries(ids)) {
+        const dono =
+          chave === 'asaas_subscription'
+            ? 'asaas'
+            : chave === 'pagarme_subscription'
+              ? 'pagarme'
+              : null;
+        if (!dono || !deps.adaptadores[dono]) continue;
+        // Nunca derruba a assinatura que está valendo (paga); só as que nasceram de cobrança não paga.
+        if (valor === tenant.gateway_ids?.assinatura?.subscriptionId) continue;
+        try {
+          await deps.adaptadores[dono]!.cancelarAssinatura(valor);
+        } catch (e) {
+          console.error(
+            'Não consegui cancelar a assinatura antiga no gateway:',
+            dono,
+            valor,
+            motivo(e)
+          );
+        }
+      }
+    }
+  } catch (e) {
+    console.error('Não consegui limpar as faturas abertas anteriores:', motivo(e));
+  }
+}
+
+/** Cartão: registra a fatura pendente e devolve o formulário (sem cobrar). A cobrança sai quando o token chegar. */
+async function iniciarCartao(deps: DepsCobranca, p: PedidoDeInicio): Promise<ResultadoInicio> {
+  if (!deps.chavePublicaPagarme || !deps.adaptadores.pagarme?.cobrarCartao) {
+    throw new ErroCobranca(
+      'O pagamento com cartão está indisponível no momento. Use Pix ou boleto.',
+      503
+    );
+  }
+  const fatura = await deps.porta.criarFatura({
+    tenant_id: p.tenant.id,
+    plan_name: p.plano.name,
+    amount: p.valor,
+    status: 'pendente',
+    due_date: p.vencimento,
+    gateway: 'pagarme',
+    forma: 'cartao',
+    kind: p.kind,
+    target_plan_id: p.plano.id,
+    gateway_payment_ids: {},
+    notes: p.nota,
+  });
+  if (p.kind === 'troca_plano') await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
+  await substituirFaturasAbertas(deps, p.tenant, fatura.id);
+  return {
+    faturaId: fatura.id,
+    gateway: 'pagarme',
+    forma: 'cartao',
+    dados: {
+      type: 'cartao',
+      gateway: 'pagarme',
+      requerCartao: true,
+      chavePublica: deps.chavePublicaPagarme,
+    },
+    tentativas: [],
+  };
+}
+
+/** "Pagar agora" no cartão: sem token devolve o formulário; com token cobra no Pagar.me. */
+async function pagarComCartao(
+  deps: DepsCobranca,
+  tenant: TenantCobranca,
+  fatura: FaturaParaPagar,
+  cardToken: string | null,
+  hoje: Date
+): Promise<{ gateway: GatewayId; forma: Forma; dados: DadosPagamento }> {
+  const adaptador = deps.adaptadores.pagarme;
+  if (!adaptador?.cobrarCartao || !deps.disponiveis.has('pagarme') || !deps.chavePublicaPagarme) {
+    throw new ErroCobranca(
+      'O pagamento com cartão está indisponível no momento. Use Pix ou boleto.',
+      503
+    );
+  }
+  if (!cardToken) {
+    return {
+      gateway: 'pagarme',
+      forma: 'cartao',
+      dados: {
+        type: 'cartao',
+        gateway: 'pagarme',
+        requerCartao: true,
+        chavePublica: deps.chavePublicaPagarme,
+      },
+    };
+  }
+  // Não cobra duas vezes: se já há tentativa em andamento (ou paga, aguardando o webhook), espera.
+  const ids = fatura.gateway_payment_ids ?? {};
+  if (Object.keys(ids).length > 0 && adaptador.situacaoCartao) {
+    if ((await adaptador.situacaoCartao(ids)) === 'em_andamento') {
+      throw new ErroCobranca(
+        'Já existe um pagamento desta fatura em processamento. Aguarde a confirmação antes de tentar de novo.',
+        409
+      );
+    }
+  }
+  const recorrente = fatura.kind === 'assinatura' || fatura.kind === 'troca_plano';
+  let r: ResultadoCobranca;
+  try {
+    r = await adaptador.cobrarCartao(tenant, {
+      modo: recorrente ? 'assinatura' : 'avulsa',
+      forma: 'cartao',
+      valor: Number(fatura.amount),
+      descricao: recorrente
+        ? `Assinatura Tauze — ${fatura.plan_name}`
+        : `Tauze — ${fatura.plan_name}`,
+      vencimento: hoje.toISOString().slice(0, 10),
+      diaCobranca: diaDeCobranca('pagarme', hoje),
+      faturaId: fatura.id,
+      cardToken,
+    });
+  } catch (e) {
+    if (e instanceof ErroCobranca) throw e;
+    throw new ErroCobranca(motivo(e), 402);
+  }
+  await deps.porta.atualizarFatura(fatura.id, {
+    gateway: 'pagarme',
+    forma: 'cartao',
+    gateway_payment_ids: r.paymentIds,
+    payment_id: Object.values(r.paymentIds)[0] ?? null,
+    updated_at: new Date().toISOString(),
+  });
+  if (r.customerId) await deps.porta.guardarCliente(tenant.id, 'pagarme', r.customerId);
+  return { gateway: 'pagarme', forma: 'cartao', dados: r.dados };
+}
+
 export async function iniciarCobranca(
   deps: DepsCobranca,
   p: PedidoDeInicio
@@ -431,6 +639,8 @@ export async function iniciarCobranca(
       503
     );
   }
+
+  if (p.forma === 'cartao') return iniciarCartao(deps, p);
 
   // 1) Fatura primeiro, como pendente.
   const fatura = await deps.porta.criarFatura({
@@ -506,46 +716,8 @@ export async function iniciarCobranca(
       throw new ErroCobranca('Não foi possível registrar a cobrança agora. Tente de novo.', 500);
     }
 
-    // 3) Faturas abertas anteriores do mesmo tipo deixam de valer (e suas assinaturas não cobram à toa).
-    // Limpeza de melhor esforço: a cobrança nova já está valendo, então falha aqui não derruba a resposta.
-    try {
-      const antigas = await deps.porta.faturasAbertas(
-        p.tenant.id,
-        ['troca_plano', 'assinatura'],
-        fatura.id
-      );
-      for (const a of antigas) {
-        await deps.porta.atualizarFatura(a.id, {
-          status: 'cancelado',
-          notes: 'Substituída por uma nova cobrança do cliente.',
-          updated_at: new Date().toISOString(),
-        });
-        const ids = a.gateway_payment_ids ?? {};
-        for (const [chave, valor] of Object.entries(ids)) {
-          const dono =
-            chave === 'asaas_subscription'
-              ? 'asaas'
-              : chave === 'pagarme_subscription'
-                ? 'pagarme'
-                : null;
-          if (!dono || !deps.adaptadores[dono]) continue;
-          // Nunca derruba a assinatura que está valendo (paga); só as que nasceram de cobrança não paga.
-          if (valor === p.tenant.gateway_ids?.assinatura?.subscriptionId) continue;
-          try {
-            await deps.adaptadores[dono]!.cancelarAssinatura(valor);
-          } catch (e) {
-            console.error(
-              'Não consegui cancelar a assinatura antiga no gateway:',
-              dono,
-              valor,
-              motivo(e)
-            );
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Não consegui limpar as faturas abertas anteriores:', motivo(e));
-    }
+    // 3) Faturas abertas anteriores deixam de valer.
+    await substituirFaturasAbertas(deps, p.tenant, fatura.id);
     return {
       faturaId: fatura.id,
       gateway: r.gateway,
@@ -598,12 +770,20 @@ export async function pagarFatura(
   tenant: TenantCobranca,
   fatura: FaturaParaPagar,
   formaEscolhida: Forma | null,
-  hoje: Date
+  hoje: Date,
+  cardToken: string | null = null
 ): Promise<{ gateway: GatewayId; forma: Forma; dados: DadosPagamento }> {
   if (fatura.status !== 'pendente' && fatura.status !== 'atrasado') {
     throw new ErroCobranca('Esta fatura não está em aberto.', 409);
   }
   const ids = fatura.gateway_payment_ids ?? {};
+  // Cartão é sempre dentro do sistema (formulário + token), nunca uma página externa.
+  if (
+    fatura.forma === 'cartao' ||
+    (!fatura.forma && Object.keys(ids).length === 0 && formaEscolhida === 'cartao')
+  ) {
+    return pagarComCartao(deps, tenant, fatura, cardToken, hoje);
+  }
   const gatewayDaFatura =
     fatura.gateway === 'asaas' || fatura.gateway === 'pagarme' ? fatura.gateway : null;
   const formaDaFatura = (fatura.forma as Forma | null) ?? null;

@@ -1,13 +1,43 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
-import { X, ExternalLink, ShieldCheck } from 'lucide-react';
+import { X, ShieldCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
-import type { DadosPagamento } from '../../../utils/cobrancaCliente';
+import {
+  gerarTokenDeCartao,
+  mensagemDoErro,
+  pagarFaturaExistente,
+  statusDaFatura,
+  type DadosPagamento,
+} from '../../../utils/cobrancaCliente';
 
-// SAAS-04: este modal NÃO tem mais campos de cartão. O cartão é digitado na página hospedada do gateway
-// (fatura do Asaas / link do Pagar.me): o número nunca passa pelo navegador da Tauze nem pelo nosso servidor.
-// Pix e boleto mostram o que o gateway devolveu.
+// Regra do dono: ninguém sai do site para pagar. Pix e boleto aparecem aqui (QR Code / linha digitável) e o
+// cartão é digitado no formulário abaixo, que troca os dados por um token DIRETO com o Pagar.me — o número do
+// cartão nunca passa pelo servidor da Tauze nem fica guardado.
+
+const entrada: React.CSSProperties = {
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: '12px 14px',
+  borderRadius: 8,
+  border: '1px solid hsl(var(--border))',
+  background: 'hsl(var(--bg-card))',
+  fontSize: 14,
+  color: 'hsl(var(--text-main))',
+};
+
+const formatarNumero = (v: string) =>
+  v
+    .replace(/\D/g, '')
+    .slice(0, 19)
+    .replace(/(.{4})/g, '$1 ')
+    .trim();
+const formatarValidade = (v: string) => {
+  const n = v.replace(/\D/g, '').slice(0, 4);
+  return n.length > 2 ? `${n.slice(0, 2)}/${n.slice(2)}` : n;
+};
+
+type Etapa = 'form' | 'enviando' | 'processando' | 'pago';
 
 const caixa: React.CSSProperties = {
   width: '100%',
@@ -54,17 +84,79 @@ const botaoVerde: React.CSSProperties = {
   gap: 8,
 };
 
-export const EmbeddedCheckoutModal = ({
+const CheckoutConteudo = ({
   isOpen,
   onClose,
   transparentData,
   amount,
+  faturaId,
+  onPago,
 }: {
   isOpen: boolean;
   onClose: () => void;
   transparentData: DadosPagamento | null;
   amount: number;
+  /** Fatura que está sendo paga (necessária para o cartão e para acompanhar a confirmação). */
+  faturaId?: string | null;
+  /** Chamado quando a fatura aparece como paga (a tela recarrega os dados). */
+  onPago?: () => void;
 }) => {
+  const [etapa, setEtapa] = useState<Etapa>('form');
+  const [erro, setErro] = useState('');
+  const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '' });
+
+  // Depois de enviar o cartão, acompanha a fatura até o webhook marcá-la como paga.
+  useEffect(() => {
+    if (!isOpen || etapa !== 'processando' || !faturaId) return;
+    let ativo = true;
+    let tentativas = 0;
+    const id = window.setInterval(async () => {
+      tentativas += 1;
+      const status = await statusDaFatura(faturaId).catch(() => null);
+      if (!ativo) return;
+      if (status === 'pago') {
+        setEtapa('pago');
+        onPago?.();
+      } else if (status === 'cancelado' || tentativas >= 45) {
+        window.clearInterval(id);
+        if (status === 'cancelado')
+          setErro('O pagamento não foi concluído. Gere uma nova cobrança.');
+      }
+    }, 4000);
+    return () => {
+      ativo = false;
+      window.clearInterval(id);
+    };
+  }, [isOpen, etapa, faturaId, onPago]);
+
+  const pagarComCartao = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!faturaId || !transparentData?.chavePublica) return;
+    setErro('');
+    setEtapa('enviando');
+    try {
+      const [mes, ano] = cartao.validade.split('/');
+      const token = await gerarTokenDeCartao(transparentData.chavePublica, {
+        numero: cartao.numero,
+        nome: cartao.nome,
+        mes: mes ?? '',
+        ano: ano ?? '',
+        cvv: cartao.cvv,
+      });
+      // Os dados digitados saem da memória da tela assim que viram token.
+      setCartao({ numero: '', nome: '', validade: '', cvv: '' });
+      await pagarFaturaExistente(faturaId, 'cartao', token);
+      setEtapa('processando');
+    } catch (err: any) {
+      setErro(
+        err instanceof Error
+          ? err.message
+          : await mensagemDoErro(err, 'Não foi possível processar o cartão.')
+      );
+      setEtapa('form');
+    }
+  };
+
   const copiar = (texto: string, msg: string) => {
     navigator.clipboard.writeText(texto);
     toast.success(msg);
@@ -231,32 +323,114 @@ export const EmbeddedCheckoutModal = ({
             </div>
           )}
 
-          {d.checkoutUrl && (
-            <div style={{ ...caixa, gap: 12 }}>
-              <ShieldCheck size={32} color="#10b981" />
+          {d.requerCartao && d.chavePublica && etapa !== 'processando' && etapa !== 'pago' && (
+            <form
+              onSubmit={pagarComCartao}
+              style={{ ...caixa, alignItems: 'stretch', gap: 12 }}
+              autoComplete="off"
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ShieldCheck size={20} color="#10b981" />
+                <p style={{ margin: 0, fontSize: 12, color: 'hsl(var(--text-secondary))' }}>
+                  Pagamento seguro. Os dados do cartão vão direto ao processador de pagamento; a
+                  Tauze não recebe nem guarda o número do cartão.
+                </p>
+              </div>
+              <input
+                aria-label="Número do cartão"
+                inputMode="numeric"
+                autoComplete="cc-number"
+                placeholder="Número do cartão"
+                value={cartao.numero}
+                onChange={(e) => setCartao({ ...cartao, numero: formatarNumero(e.target.value) })}
+                style={entrada}
+                required
+              />
+              <input
+                aria-label="Nome impresso no cartão"
+                autoComplete="cc-name"
+                placeholder="Nome impresso no cartão"
+                value={cartao.nome}
+                onChange={(e) => setCartao({ ...cartao, nome: e.target.value })}
+                style={entrada}
+                required
+              />
+              <div style={{ display: 'flex', gap: 8 }}>
+                <input
+                  aria-label="Validade (MM/AA)"
+                  inputMode="numeric"
+                  autoComplete="cc-exp"
+                  placeholder="MM/AA"
+                  value={cartao.validade}
+                  onChange={(e) =>
+                    setCartao({ ...cartao, validade: formatarValidade(e.target.value) })
+                  }
+                  style={entrada}
+                  required
+                />
+                <input
+                  aria-label="Código de segurança"
+                  inputMode="numeric"
+                  autoComplete="cc-csc"
+                  placeholder="CVV"
+                  value={cartao.cvv}
+                  onChange={(e) =>
+                    setCartao({ ...cartao, cvv: e.target.value.replace(/\D/g, '').slice(0, 4) })
+                  }
+                  style={entrada}
+                  required
+                />
+              </div>
+              {erro && (
+                <p role="alert" style={{ margin: 0, fontSize: 12, color: '#ef4444' }}>
+                  {erro}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={etapa === 'enviando'}
+                style={{ ...botaoVerde, opacity: etapa === 'enviando' ? 0.7 : 1 }}
+              >
+                {etapa === 'enviando'
+                  ? 'Processando...'
+                  : `Pagar R$ ${Number(amount).toFixed(2).replace('.', ',')}`}
+              </button>
+            </form>
+          )}
+
+          {etapa === 'processando' && (
+            <div style={{ ...caixa, gap: 8 }}>
+              <p
+                style={{ margin: 0, fontSize: 14, fontWeight: 700, color: 'hsl(var(--text-main))' }}
+              >
+                Pagamento enviado. Aguardando a confirmação do banco...
+              </p>
               <p
                 style={{
                   margin: 0,
-                  fontSize: 13,
+                  fontSize: 12,
                   textAlign: 'center',
-                  color: 'hsl(var(--text-main))',
+                  color: 'hsl(var(--text-secondary))',
                 }}
               >
-                {d.type === 'cartao'
-                  ? 'Você vai digitar o cartão na página segura do banco emissor do pagamento. A Tauze não recebe nem guarda o número do cartão.'
-                  : 'Abra a página segura de pagamento para concluir.'}
+                Pode levar alguns instantes. Você pode fechar esta janela: sua assinatura é
+                atualizada sozinha quando o pagamento for confirmado.
               </p>
-              <button
-                onClick={() => window.open(d.checkoutUrl, '_blank', 'noopener,noreferrer')}
-                style={botaoVerde}
-              >
-                <ExternalLink size={16} />{' '}
-                {d.type === 'cartao' ? 'Pagar com cartão' : 'Abrir página de pagamento'}
-              </button>
             </div>
           )}
 
-          {!d.pixCode && !d.boletoBarcode && !d.checkoutUrl && (
+          {etapa === 'pago' && (
+            <div style={{ ...caixa, gap: 8 }}>
+              <ShieldCheck size={36} color="#10b981" />
+              <p
+                style={{ margin: 0, fontSize: 15, fontWeight: 800, color: 'hsl(var(--text-main))' }}
+              >
+                Pagamento confirmado!
+              </p>
+            </div>
+          )}
+
+          {!d.pixCode && !d.boletoBarcode && !d.requerCartao && (
             <p
               style={{
                 margin: 0,
@@ -284,4 +458,13 @@ export const EmbeddedCheckoutModal = ({
     </div>,
     document.body
   );
+};
+
+/**
+ * Cada abertura (ou outra fatura) monta o conteúdo do zero, então o cartão digitado nunca sobrevive
+ * ao fechamento do modal nem passa para outro pagamento.
+ */
+export const EmbeddedCheckoutModal = (props: React.ComponentProps<typeof CheckoutConteudo>) => {
+  if (!props.isOpen || !props.transparentData) return null;
+  return <CheckoutConteudo key={props.faturaId ?? 'sem-fatura'} {...props} />;
 };

@@ -1,5 +1,6 @@
 // PCT-01 · chamadas do navegador às Edge Functions de cobrança. O navegador nunca vê chave de gateway
-// nem número de cartão: pede a cobrança e recebe Pix / boleto / link hospedado.
+// nem guarda número de cartão: pede a cobrança e recebe Pix / boleto, ou o formulário de cartão (que gera um
+// token direto com o Pagar.me). Nada leva o cliente para fora do site.
 import { supabase } from '../lib/supabase';
 
 export type FormaPagamento = 'pix' | 'boleto' | 'cartao';
@@ -11,8 +12,68 @@ export interface DadosPagamento {
   qrCodeBase64?: string;
   boletoBarcode?: string;
   boletoPdf?: string;
-  /** Página hospedada do gateway (cartão): é lá que o cliente digita o cartão. */
+  /** Só faturas antigas (função anterior) ainda podem ter link externo; a tela nova nunca o abre. */
   checkoutUrl?: string;
+  /** Cartão: a tela mostra o formulário e troca os dados por um token direto com o Pagar.me. */
+  requerCartao?: boolean;
+  chavePublica?: string;
+  /** Cartão: resultado imediato da cobrança (a confirmação final vem pelo webhook). */
+  situacao?: 'processando' | 'pago';
+}
+
+export interface DadosCartao {
+  numero: string;
+  nome: string;
+  mes: string;
+  ano: string;
+  cvv: string;
+}
+
+/**
+ * Troca os dados do cartão por um token DIRETO com o Pagar.me (chave pública). O número do cartão vai do
+ * navegador ao Pagar.me e não passa pelo servidor da Tauze nem fica guardado aqui.
+ */
+export async function gerarTokenDeCartao(chavePublica: string, c: DadosCartao): Promise<string> {
+  const ano = c.ano.replace(/\D/g, '');
+  let res: Response;
+  try {
+    res = await fetch(
+      `https://api.pagar.me/core/v5/tokens?appId=${encodeURIComponent(chavePublica)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'card',
+          card: {
+            number: c.numero.replace(/\D/g, ''),
+            holder_name: c.nome.trim(),
+            exp_month: Number(c.mes),
+            exp_year: Number(ano.length === 2 ? `20${ano}` : ano),
+            cvv: c.cvv.replace(/\D/g, ''),
+          },
+        }),
+      }
+    );
+  } catch {
+    throw new Error(
+      'Não consegui falar com o processador do cartão. Verifique a internet e tente de novo.'
+    );
+  }
+  const corpo = await res.json().catch(() => ({}));
+  if (!res.ok || !corpo?.id) {
+    throw new Error('Cartão inválido. Confira número, validade e código de segurança.');
+  }
+  return String(corpo.id);
+}
+
+/** Situação atual da fatura (o webhook é quem marca como paga). */
+export async function statusDaFatura(faturaId: string): Promise<string | null> {
+  const { data } = await supabase
+    .from('saas_invoices')
+    .select('status')
+    .eq('id', faturaId)
+    .maybeSingle();
+  return (data as { status?: string } | null)?.status ?? null;
 }
 
 export const ROTULO_FORMA: Record<FormaPagamento, string> = {
@@ -56,10 +117,14 @@ export const solicitarTrocaDePlano = (tenantId: string, planoId: string, forma: 
   );
 
 /** "Pagar agora": reabre o pagamento da MESMA fatura (não cria outra). */
-export const pagarFaturaExistente = (invoiceId: string, forma?: FormaPagamento) =>
+export const pagarFaturaExistente = (
+  invoiceId: string,
+  forma?: FormaPagamento,
+  cardToken?: string
+) =>
   invocar(
     'saas-pay-invoice',
-    { invoice_id: invoiceId, forma },
+    { invoice_id: invoiceId, forma, card_token: cardToken },
     'Não foi possível abrir o pagamento agora. Tente de novo em instantes.'
   );
 

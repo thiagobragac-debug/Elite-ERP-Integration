@@ -32,8 +32,20 @@ serve(async (req) => {
       .single();
     if (!tenant) return respostaJson({ error: 'Organização não encontrada.' }, 404);
 
+    // card_token: gerado pelo navegador direto no Pagar.me. É o ÚNICO dado de cartão que chega aqui (e não é logado).
+    const cardToken =
+      typeof corpo?.card_token === 'string' && /^token_[A-Za-z0-9]{6,64}$/.test(corpo.card_token)
+        ? corpo.card_token
+        : null;
     const deps = await montarDeps(supabase);
-    const r = await pagarFatura(deps, tenant, fatura, normalizarForma(corpo?.forma), new Date());
+    const r = await pagarFatura(
+      deps,
+      tenant,
+      fatura,
+      normalizarForma(corpo?.forma),
+      new Date(),
+      cardToken
+    );
     return respostaJson({ fatura_id: fatura.id, transparent_data: r.dados });
   } catch (e) {
     if (e instanceof ErroCobranca) return respostaJson({ error: e.message }, e.status);

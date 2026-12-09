@@ -81,10 +81,21 @@ export function ordemDeGateways(
 ): GatewayId[] {
   const ordem: GatewayId[] = [];
   for (const g of [cfg.principal[forma], cfg.reserva[forma]]) {
-    if (g && disponiveis.has(g) && !ordem.includes(g)) ordem.push(g);
+    // Só gateways que cobram essa forma DENTRO do sistema (sem mandar o cliente para outro site).
+    if (g && FORMAS_NO_SITE[g].includes(forma) && disponiveis.has(g) && !ordem.includes(g))
+      ordem.push(g);
   }
   return ordem;
 }
+
+/**
+ * Regra do dono: ninguém sai do site para pagar. Asaas devolve Pix/boleto para mostrarmos na tela;
+ * o cartão é digitado num formulário nosso e tokenizado direto no Pagar.me (o número não passa pelo servidor).
+ */
+export const FORMAS_NO_SITE: Record<GatewayId, Forma[]> = {
+  asaas: ['pix', 'boleto'],
+  pagarme: ['cartao'],
+};
 
 /** Pagar.me não aceita dia de cobrança acima de 28. */
 export const DIA_MAXIMO_PAGARME = 28;
@@ -139,8 +150,9 @@ export function chaveCombinaComAmbiente(
   const producao = ambiente === 'production';
   if (!chave || (!teste && !producao)) return false;
   if (gateway === 'pagarme') {
-    const ehTeste = chave.startsWith('sk_test_');
-    return teste ? ehTeste : chave.startsWith('sk_') && !ehTeste;
+    // Vale para a chave secreta (sk_) e para a pública (pk_).
+    const ehTeste = /^(sk|pk)_test_/.test(chave);
+    return teste ? ehTeste : /^(sk|pk)_/.test(chave) && !ehTeste;
   }
   const ehSandbox = chave.includes('_hmlg_');
   const ehProd = chave.includes('_prod_');

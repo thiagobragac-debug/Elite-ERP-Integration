@@ -162,10 +162,18 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
               ] as const
             ).map(({ forma, titulo, icone }) => {
               const padrao = ROTEAMENTO_PADRAO_TELA[forma];
-              const opcoes = [
-                gatewaySettings?.asaas?.is_active && { valor: 'asaas', rotulo: 'Asaas' },
-                gatewaySettings?.pagarme?.is_active && { valor: 'pagarme', rotulo: 'Pagar.me' },
-              ].filter(Boolean) as Array<{ valor: string; rotulo: string }>;
+              // Ninguém sai do site para pagar: Pix/boleto são do Asaas (QR e linha digitável na tela) e o cartão
+              // é do Pagar.me (formulário na tela, token direto no gateway). Por isso não há "reserva" de outro gateway.
+              const opcoes = (
+                forma === 'cartao'
+                  ? [
+                      gatewaySettings?.pagarme?.is_active && {
+                        valor: 'pagarme',
+                        rotulo: 'Pagar.me',
+                      },
+                    ]
+                  : [gatewaySettings?.asaas?.is_active && { valor: 'asaas', rotulo: 'Asaas' }]
+              ).filter(Boolean) as Array<{ valor: string; rotulo: string }>;
               return (
                 <div
                   key={forma}
@@ -197,27 +205,12 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
                       </option>
                     ))}
                   </select>
-                  <label style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
-                    Reserva (se o principal falhar)
-                  </label>
-                  <select
-                    value={gatewaySettings?.routing?.reserve?.[forma] ?? padrao.reserva}
-                    onChange={(e) =>
-                      updateGatewayField('routing', 'reserve', {
-                        ...(gatewaySettings?.routing?.reserve ?? {}),
-                        [forma]: e.target.value,
-                      })
-                    }
-                    className="tauze-input"
-                    style={{ fontSize: 13, padding: '8px 12px' }}
-                  >
-                    <option value="none">Sem reserva</option>
-                    {opcoes.map((o) => (
-                      <option key={o.valor} value={o.valor}>
-                        {o.rotulo}
-                      </option>
-                    ))}
-                  </select>
+                  {opcoes.length === 0 && (
+                    <p style={{ margin: '8px 0 0', fontSize: 11, color: '#f59e0b' }}>
+                      Ative {forma === 'cartao' ? 'o Pagar.me' : 'o Asaas'} abaixo para aceitar esta
+                      forma.
+                    </p>
+                  )}
                 </div>
               );
             })}

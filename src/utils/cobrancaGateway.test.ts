@@ -17,12 +17,12 @@ import {
   type GatewayId,
 } from '../../supabase/functions/_shared/cobranca.ts';
 import {
+  FORMAS_NO_SITE as _x,
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   baseApiAsaas,
   ErroCobranca,
   iniciarCobranca,
-  montarPayloadLinkPagarme,
   pagarFatura,
   type Adaptador,
   type DepsCobranca,
@@ -33,17 +33,16 @@ import {
 const ambos = new Set<GatewayId>(['asaas', 'pagarme']);
 
 describe('roteamento por forma com gateway reserva (D-01)', () => {
-  it('padrão: Pix e boleto → Asaas (reserva Pagar.me); cartão → Pagar.me (reserva Asaas)', () => {
-    expect(ordemDeGateways('pix', ROTEAMENTO_PADRAO, ambos)).toEqual(['asaas', 'pagarme']);
-    expect(ordemDeGateways('boleto', ROTEAMENTO_PADRAO, ambos)).toEqual(['asaas', 'pagarme']);
-    expect(ordemDeGateways('cartao', ROTEAMENTO_PADRAO, ambos)).toEqual(['pagarme', 'asaas']);
+  it('ninguém sai do site: Pix e boleto só no Asaas, cartão só no Pagar.me (a reserva não pode mandar o cliente para outra página)', () => {
+    expect(ordemDeGateways('pix', ROTEAMENTO_PADRAO, ambos)).toEqual(['asaas']);
+    expect(ordemDeGateways('boleto', ROTEAMENTO_PADRAO, ambos)).toEqual(['asaas']);
+    expect(ordemDeGateways('cartao', ROTEAMENTO_PADRAO, ambos)).toEqual(['pagarme']);
   });
 
   it('gateway desligado ou sem chave sai da fila; a reserva assume', () => {
-    expect(ordemDeGateways('cartao', ROTEAMENTO_PADRAO, new Set<GatewayId>(['asaas']))).toEqual([
-      'asaas',
-    ]);
-    expect(ordemDeGateways('pix', ROTEAMENTO_PADRAO, new Set<GatewayId>(['pagarme']))).toEqual([
+    expect(ordemDeGateways('cartao', ROTEAMENTO_PADRAO, new Set<GatewayId>(['asaas']))).toEqual([]);
+    expect(ordemDeGateways('pix', ROTEAMENTO_PADRAO, new Set<GatewayId>(['pagarme']))).toEqual([]);
+    expect(ordemDeGateways('cartao', ROTEAMENTO_PADRAO, new Set<GatewayId>(['pagarme']))).toEqual([
       'pagarme',
     ]);
     expect(ordemDeGateways('pix', ROTEAMENTO_PADRAO, new Set<GatewayId>())).toEqual([]);
@@ -68,7 +67,7 @@ describe('roteamento por forma com gateway reserva (D-01)', () => {
     expect(cfg.principal.pix).toBe('pagarme');
     expect(cfg.reserva.pix).toBeNull();
     expect(cfg.principal.boleto).toBe('pagarme');
-    expect(ordemDeGateways('pix', cfg, ambos)).toEqual(['pagarme']);
+    expect(ordemDeGateways('pix', cfg, ambos)).toEqual([]); // Pix no Pagar.me levaria para outra página
   });
 
   it('normaliza nomes de gateway e forma', () => {
@@ -90,8 +89,15 @@ describe('dia de cobrança do Pagar.me nunca acima de 28', () => {
     expect(diaDeCobranca('pagarme', new Date(Date.UTC(2026, 5, 15)))).toBe(15);
     expect(diaDeCobranca('pagarme', new Date(Date.UTC(2026, 5, 28)))).toBe(28);
   });
-  it('o link do Pagar.me leva billing_day ≤ 28 mesmo se pedirem 31', () => {
-    const p = montarPayloadLinkPagarme(
+  it('a assinatura de cartão no Pagar.me leva billing_day ≤ 28 mesmo se pedirem 31', async () => {
+    const f = vi.fn(async (url: any, init: any) => {
+      const u = String(url);
+      if (u.endsWith('/subscriptions') && init.method === 'POST')
+        return json({ id: 'sub_9', status: 'active', customer: { id: 'cus_9' } });
+      return json({ id: 'sub_9', status: 'active' });
+    });
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    await a.cobrarCartao!(
       { id: 't1', nome: 'Fazenda ZZ01', documento: '123.456.789-09' },
       {
         modo: 'assinatura',
@@ -101,13 +107,16 @@ describe('dia de cobrança do Pagar.me nunca acima de 28', () => {
         vencimento: '2026-12-31',
         diaCobranca: 31,
         faturaId: 'f1',
+        cardToken: 'token_abc123XYZ',
       }
-    ) as any;
-    expect(p.cart_settings.recurrences[0].billing_day).toBe(28);
-    expect(p.cart_settings.recurrences[0].amount).toBe(19700);
-    expect(p.payment_settings.accepted_payment_methods).toEqual(['credit_card']);
-    expect(p.customer_settings.customer.document).toBe('12345678909');
+    );
+    const corpo = JSON.parse((f.mock.calls[0] as any)[1].body);
+    expect(corpo.billing_day).toBe(28);
+    expect(corpo.items[0].pricing_scheme.price).toBe(19700);
+    expect(corpo.card_token).toBe('token_abc123XYZ');
+    expect(corpo.customer.document).toBe('12345678909');
   });
+
   it('vencimento padrão é hoje + 3 dias', () => {
     expect(vencimentoPadrao(new Date(Date.UTC(2026, 11, 30)))).toBe('2027-01-02');
   });
@@ -276,7 +285,11 @@ describe('eventos normalizados (idempotência e tipos)', () => {
 
 // ─── Orquestração com portas falsas ─────────────────────────────────────────────
 
-function ambienteFalso(adaptadores: Partial<Record<GatewayId, Adaptador>>, disponiveis = ambos) {
+function ambienteFalso(
+  adaptadores: Partial<Record<GatewayId, Adaptador>>,
+  disponiveis = ambos,
+  chavePublicaPagarme?: string
+) {
   const faturas = new Map<string, Record<string, any>>();
   const chamadas = {
     plano: [] as Array<string | null>,
@@ -308,7 +321,13 @@ function ambienteFalso(adaptadores: Partial<Record<GatewayId, Adaptador>>, dispo
       ) as any;
     },
   };
-  const deps: DepsCobranca = { porta, adaptadores, roteamento: ROTEAMENTO_PADRAO, disponiveis };
+  const deps: DepsCobranca = {
+    porta,
+    adaptadores,
+    roteamento: ROTEAMENTO_PADRAO,
+    disponiveis,
+    chavePublicaPagarme,
+  };
   return { deps, faturas, chamadas };
 }
 
@@ -385,21 +404,16 @@ describe('iniciarCobranca — a fatura nasce antes e o plano não muda (SAAS-01)
     ]);
   });
 
-  it('principal falha → reserva assume e a fatura fica com o gateway que valeu', async () => {
+  it('Pix: o Asaas falha e o Pagar.me NÃO assume (levaria o cliente para outra página); fatura cancelada', async () => {
     const asaas = adaptadorFalso('asaas', async () => {
       throw new Error('Asaas fora do ar');
     });
-    const pagarme = adaptadorFalso('pagarme', async () =>
-      resultado('pagarme', {
-        forma: 'pix',
-        dados: { type: 'pix', gateway: 'pagarme', checkoutUrl: 'https://pagar.me/x' },
-      })
-    );
+    const pagarmeCriar = vi.fn();
+    const pagarme = adaptadorFalso('pagarme', pagarmeCriar as any);
     const { deps, faturas } = ambienteFalso({ asaas, pagarme });
-    const r = await iniciarCobranca(deps, pedido());
-    expect(r.gateway).toBe('pagarme');
-    expect(r.tentativas).toEqual([{ gateway: 'asaas', erro: 'Asaas fora do ar' }]);
-    expect(faturas.get(r.faturaId)).toMatchObject({ gateway: 'pagarme', status: 'pendente' });
+    await expect(iniciarCobranca(deps, pedido())).rejects.toMatchObject({ status: 502 });
+    expect(pagarmeCriar).not.toHaveBeenCalled();
+    expect([...faturas.values()][0].status).toBe('cancelado');
   });
 
   it('todos falham → fatura cancelada com o motivo, plano_pendente não é tocado, erro claro', async () => {
@@ -410,7 +424,6 @@ describe('iniciarCobranca — a fatura nasce antes e o plano não muda (SAAS-01)
       };
     const { deps, faturas, chamadas } = ambienteFalso({
       asaas: adaptadorFalso('asaas', falha('Asaas')),
-      pagarme: adaptadorFalso('pagarme', falha('Pagarme')),
     });
     await expect(iniciarCobranca(deps, pedido())).rejects.toBeInstanceOf(ErroCobranca);
     const [f] = [...faturas.values()];
@@ -455,15 +468,33 @@ describe('iniciarCobranca — a fatura nasce antes e o plano não muda (SAAS-01)
     expect(asaas.cancelarAssinatura).not.toHaveBeenCalledWith('sub_vigente');
   });
 
-  it('dia de cobrança enviado ao Pagar.me nunca passa de 28', async () => {
-    const visto: number[] = [];
-    const pagarme = adaptadorFalso('pagarme', async (_t, p) => {
-      visto.push(p.diaCobranca);
-      return resultado('pagarme');
+  it('cartão: cria a fatura pendente, NÃO cobra e devolve o formulário com a chave pública (nada de página externa)', async () => {
+    const cobrarCartao = vi.fn();
+    const pagarme = { ...adaptadorFalso('pagarme', vi.fn() as any), cobrarCartao } as Adaptador;
+    const { deps, faturas, chamadas } = ambienteFalso({ pagarme }, ambos, 'pk_test_abc');
+    const r = await iniciarCobranca(deps, pedido({ forma: 'cartao' }));
+    expect(r.dados).toMatchObject({ requerCartao: true, chavePublica: 'pk_test_abc' });
+    expect(r.dados.checkoutUrl).toBeUndefined();
+    expect(cobrarCartao).not.toHaveBeenCalled();
+    expect(faturas.get(r.faturaId)).toMatchObject({
+      status: 'pendente',
+      gateway: 'pagarme',
+      forma: 'cartao',
+      target_plan_id: 'plano-recria',
     });
-    const { deps } = ambienteFalso({ pagarme });
-    await iniciarCobranca(deps, pedido({ forma: 'cartao', hoje: new Date(Date.UTC(2026, 0, 31)) }));
-    expect(visto).toEqual([28]);
+    expect(chamadas.plano).toEqual(['Plano Recria']);
+  });
+
+  it('cartão sem chave pública (ou sem Pagar.me) → 503 e nenhuma fatura', async () => {
+    const pagarme = {
+      ...adaptadorFalso('pagarme', vi.fn() as any),
+      cobrarCartao: vi.fn(),
+    } as Adaptador;
+    const sem = ambienteFalso({ pagarme }, ambos, undefined);
+    await expect(iniciarCobranca(sem.deps, pedido({ forma: 'cartao' }))).rejects.toMatchObject({
+      status: 503,
+    });
+    expect(sem.faturas.size).toBe(0);
   });
 });
 
@@ -564,14 +595,15 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
     await a.criarCobranca({ id: 't1', nome: 'QA', document: '529.982.247-25' } as any, pedido);
     expect(corpos[0].cpfCnpj).toBe('52998224725');
 
-    const g = vi.fn(async () => json({ id: 'pl_1', url: 'https://x' }));
+    const g = vi.fn(async () =>
+      json({ id: 'or_1', status: 'processing', charges: [{ id: 'ch_1' }] })
+    );
     const p = criarAdaptadorPagarme(cfg, g as any);
-    await p
-      .criarCobranca({ id: 't1', nome: 'QA', document: '529.982.247-25' } as any, {
-        ...pedido,
-        forma: 'cartao',
-      })
-      .catch(() => null);
+    await p.cobrarCartao!({ id: 't1', nome: 'QA', document: '529.982.247-25' } as any, {
+      ...pedido,
+      forma: 'cartao',
+      cardToken: 'token_abc123XYZ',
+    });
     const enviado = JSON.stringify((g.mock.calls as any[])[0]?.[1]?.body ?? '');
     expect(enviado).toContain('52998224725');
   });
@@ -721,31 +753,24 @@ describe('adaptador Asaas', () => {
     expect(corpoCli.cpfCnpj).toBe('12345678909');
   });
 
-  it('cartão: devolve só a página hospedada (invoiceUrl) — nenhum dado de cartão trafega', async () => {
-    const f = vi.fn(async (url: any) => {
-      const u = String(url);
-      if (u.endsWith('/subscriptions')) return json({ id: 'sub_2' });
-      if (u.includes('/subscriptions/sub_2/payments')) return json({ data: [{ id: 'pay_2' }] });
-      if (u.endsWith('/payments/pay_2'))
-        return json({ id: 'pay_2', invoiceUrl: 'https://sandbox.asaas.com/i/abc' });
-      return json({}, 404);
-    });
+  it('cartão não é do Asaas: recusa sem chamar o gateway (nada de fatura hospedada)', async () => {
+    const f = vi.fn();
     const a = criarAdaptadorAsaas(cfg, f as any);
-    const r = await a.criarCobranca(
-      { id: 't1', documento: '12345678909', gateway_ids: { asaas: { customerId: 'cus_9' } } },
-      {
-        modo: 'assinatura',
-        forma: 'cartao',
-        valor: 197,
-        descricao: 'x',
-        vencimento: '2026-12-12',
-        diaCobranca: 9,
-        faturaId: 'f1',
-      }
-    );
-    expect(r.dados.checkoutUrl).toBe('https://sandbox.asaas.com/i/abc');
-    const corpos = f.mock.calls.map((c) => String((c[1] as any)?.body ?? ''));
-    expect(corpos.join('')).not.toMatch(/creditCard|ccv|number/i);
+    await expect(
+      a.criarCobranca(
+        { id: 't1', documento: '12345678909' },
+        {
+          modo: 'assinatura',
+          forma: 'cartao',
+          valor: 197,
+          descricao: 'x',
+          vencimento: '2026-12-12',
+          diaCobranca: 9,
+          faturaId: 'f1',
+        }
+      )
+    ).rejects.toMatchObject({ status: 422 });
+    expect(f).not.toHaveBeenCalled();
   });
 
   it('sem CPF/CNPJ → pede para cadastrar (422), sem chamar o gateway', async () => {
@@ -788,28 +813,184 @@ describe('adaptador Asaas', () => {
   });
 });
 
-describe('adaptador Pagar.me', () => {
-  it('cria link hospedado e devolve só a URL (cartão nunca passa pelo servidor)', async () => {
-    const f = vi.fn(async () => json({ id: 'pl_1', url: 'https://payment-link.pagar.me/pl_1' }));
-    const a = criarAdaptadorPagarme(cfg, f as any);
-    const r = await a.criarCobranca(
-      { id: 't1', nome: 'ZZ01', documento: '12345678909' },
-      {
-        modo: 'assinatura',
-        forma: 'cartao',
-        valor: 197,
-        descricao: 'x',
-        vencimento: '2026-12-12',
-        diaCobranca: 30,
-        faturaId: 'f1',
-      }
+describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
+  const tenant = { id: 't1', nome: 'ZZ01', documento: '12345678909' };
+  const base = {
+    modo: 'avulsa' as const,
+    forma: 'cartao' as const,
+    valor: 197,
+    descricao: 'x',
+    vencimento: '2026-12-12',
+    diaCobranca: 30,
+    faturaId: 'f1',
+    cardToken: 'token_abc123XYZ',
+  };
+
+  it('pedido avulso: só o card_token vai ao Pagar.me; nenhum dado de cartão; ids e situação voltam', async () => {
+    const f = vi.fn(async () =>
+      json({ id: 'or_1', status: 'paid', customer: { id: 'cus_1' }, charges: [{ id: 'ch_1' }] })
     );
-    expect(r.dados.checkoutUrl).toBe('https://payment-link.pagar.me/pl_1');
-    expect(r.paymentIds).toEqual({ pagarme_link: 'pl_1' });
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    const r = await a.cobrarCartao!(tenant, base);
     const [url, init] = f.mock.calls[0] as any;
-    expect(String(url)).toBe('https://api.pagar.me/core/v5/paymentlinks');
+    expect(String(url)).toBe('https://api.pagar.me/core/v5/orders');
     expect(init.headers.Authorization).toBe(`Basic ${btoa('chave-falsa:')}`);
     expect(init.body).not.toMatch(/card_number|cvv|holder_name|exp_month/i);
-    expect(JSON.parse(init.body).cart_settings.recurrences[0].billing_day).toBe(28);
+    const corpo = JSON.parse(init.body);
+    expect(corpo.payments[0].credit_card.card_token).toBe('token_abc123XYZ');
+    expect(corpo.items[0].amount).toBe(19700);
+    expect(corpo.metadata.invoice_id).toBe('f1');
+    expect(r.paymentIds).toEqual({ pagarme_order: 'or_1', pagarme_charge: 'ch_1' });
+    expect(r.customerId).toBe('cus_1');
+    expect(r.dados).toMatchObject({ type: 'cartao', situacao: 'pago' });
+    expect(r.dados.checkoutUrl).toBeUndefined();
+  });
+
+  it('cartão recusado vira erro 402 legível e nada fica pendente no gateway', async () => {
+    const f = vi.fn(async () =>
+      json({
+        id: 'or_2',
+        status: 'failed',
+        charges: [
+          {
+            id: 'ch_2',
+            status: 'failed',
+            last_transaction: { acquirer_message: 'Saldo insuficiente' },
+          },
+        ],
+      })
+    );
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    await expect(a.cobrarCartao!(tenant, base)).rejects.toMatchObject({
+      status: 402,
+      message: expect.stringContaining('Saldo insuficiente'),
+    });
+  });
+
+  it('assinatura: usa o cliente já guardado, billing_day ≤ 28 e cancela se o cartão falhar', async () => {
+    const f = vi.fn(async (url: any, init: any) => {
+      const u = String(url);
+      if (u.endsWith('/subscriptions') && init.method === 'POST') return json({ id: 'sub_1' });
+      if (init.method === 'DELETE') return json({ id: 'sub_1' });
+      return json({ id: 'sub_1', status: 'failed' });
+    });
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    await expect(
+      a.cobrarCartao!(
+        { ...tenant, gateway_ids: { pagarme: { customerId: 'cus_77' } } },
+        { ...base, modo: 'assinatura' }
+      )
+    ).rejects.toMatchObject({ status: 402 });
+    const criada = JSON.parse((f.mock.calls[0] as any)[1].body);
+    expect(criada.customer_id).toBe('cus_77');
+    expect(criada.customer).toBeUndefined();
+    expect(criada.billing_day).toBe(28);
+    expect(f.mock.calls.some((c: any) => c[1].method === 'DELETE')).toBe(true);
+  });
+
+  it('sem token ou sem CPF/CNPJ não chama o gateway', async () => {
+    const f = vi.fn();
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    await expect(a.cobrarCartao!(tenant, { ...base, cardToken: undefined })).rejects.toMatchObject({
+      status: 400,
+    });
+    await expect(a.cobrarCartao!({ id: 't1', documento: '' }, base)).rejects.toMatchObject({
+      status: 422,
+    });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('Pix/boleto não são do Pagar.me (levariam para fora do site)', async () => {
+    const a = criarAdaptadorPagarme(cfg, vi.fn() as any);
+    await expect(a.criarCobranca(tenant, { ...base, forma: 'pix' })).rejects.toMatchObject({
+      status: 422,
+    });
+  });
+});
+
+describe('pagarFatura com cartão — token do navegador', () => {
+  const fatura = {
+    id: 'fat-9',
+    tenant_id: 't1',
+    amount: 197,
+    status: 'pendente',
+    due_date: '2026-12-12',
+    gateway: 'pagarme',
+    forma: 'cartao',
+    kind: 'troca_plano',
+    plan_name: 'Plano Recria',
+    gateway_payment_ids: {},
+  };
+  const tenant = { id: 't1', nome: 'ZZ01', documento: '12345678909' };
+  const hoje = new Date(Date.UTC(2026, 0, 31));
+
+  it('sem token devolve o formulário (chave pública); com token cobra, grava na MESMA fatura e não cria outra', async () => {
+    const cobrarCartao = vi.fn(async (_t: any, p: any) => ({
+      gateway: 'pagarme' as const,
+      forma: 'cartao' as const,
+      paymentIds: { pagarme_subscription: 'sub_1' },
+      customerId: 'cus_1',
+      subscriptionId: 'sub_1',
+      dados: {
+        type: 'cartao' as const,
+        gateway: 'pagarme' as const,
+        situacao: 'processando' as const,
+      },
+      _dia: p.diaCobranca,
+    }));
+    const pagarme = { ...adaptadorFalso('pagarme', vi.fn() as any), cobrarCartao } as Adaptador;
+    const { deps, faturas, chamadas } = ambienteFalso({ pagarme }, ambos, 'pk_test_abc');
+    faturas.set('fat-9', { ...fatura });
+
+    const form = await pagarFatura(deps, tenant, fatura as any, null, hoje);
+    expect(form.dados).toMatchObject({ requerCartao: true, chavePublica: 'pk_test_abc' });
+    expect(cobrarCartao).not.toHaveBeenCalled();
+
+    const r = await pagarFatura(deps, tenant, fatura as any, null, hoje, 'token_abc123XYZ');
+    expect(r.dados.situacao).toBe('processando');
+    expect(cobrarCartao).toHaveBeenCalledTimes(1);
+    expect((cobrarCartao.mock.calls[0] as any)[1]).toMatchObject({
+      modo: 'assinatura',
+      diaCobranca: 28,
+      cardToken: 'token_abc123XYZ',
+    });
+    expect(faturas.size).toBe(1);
+    expect(faturas.get('fat-9')).toMatchObject({
+      gateway_payment_ids: { pagarme_subscription: 'sub_1' },
+      forma: 'cartao',
+    });
+    expect(chamadas.clientes).toEqual([['t1', 'pagarme', 'cus_1']]);
+  });
+
+  it('tentativa anterior ainda em andamento: não cobra de novo (409)', async () => {
+    const cobrarCartao = vi.fn();
+    const pagarme = {
+      ...adaptadorFalso('pagarme', vi.fn() as any),
+      cobrarCartao,
+      situacaoCartao: vi.fn(async () => 'em_andamento' as const),
+    } as Adaptador;
+    const { deps } = ambienteFalso({ pagarme }, ambos, 'pk_test_abc');
+    await expect(
+      pagarFatura(
+        deps,
+        tenant,
+        { ...fatura, gateway_payment_ids: { pagarme_order: 'or_1' } } as any,
+        null,
+        hoje,
+        'token_abc123XYZ'
+      )
+    ).rejects.toMatchObject({ status: 409 });
+    expect(cobrarCartao).not.toHaveBeenCalled();
+  });
+
+  it('sem chave pública → 503 (cartão indisponível), nunca um link externo', async () => {
+    const pagarme = {
+      ...adaptadorFalso('pagarme', vi.fn() as any),
+      cobrarCartao: vi.fn(),
+    } as Adaptador;
+    const { deps } = ambienteFalso({ pagarme }, ambos, undefined);
+    await expect(pagarFatura(deps, tenant, fatura as any, null, hoje)).rejects.toMatchObject({
+      status: 503,
+    });
   });
 });
