@@ -492,7 +492,7 @@ export const useSaaSAdminState = () => {
           admin: log.tem_usuario ? 'Admin/Usuário' : 'Automático',
           time: timeLabel,
           status,
-          details: log.description || `Entidade: ${log.entity || ''}`,
+          details: `Entidade: ${log.entity || ''}`,
         };
       });
 

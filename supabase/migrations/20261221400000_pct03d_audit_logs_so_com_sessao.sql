@@ -3,12 +3,16 @@
 -- audit_logs guarda old_data/new_data com o conteudo dos registros dos clientes. No PCT-03b o SELECT ficou isento
 -- para a auditoria global do painel; agora:
 --   1. public.fn_saas_auditoria_global(limite, tenant): RPC so para super admin que devolve apenas o RESUMO
---      (quando, cliente, acao, entidade, descricao) e NUNCA old_data/new_data. A auditoria global e a linha do tempo
+--      (quando, cliente, acao, entidade) e NUNCA old_data/new_data nem description (a descricao traz o
+--      identificador do registro: brinco, nome, numero do pedido). A auditoria global e a linha do tempo
 --      da ficha do cliente, no painel do dono, passam a ler por ela.
 --   2. audit_logs volta a seguir a regra das demais tabelas na restritiva: super admin so le/grava no proprio cliente,
 --      no cliente da sessao vigente ou no cliente em provisionamento (cliente novo sem usuario, 30 min).
 --      O conteudo (payload) de um cliente so aparece com acesso de suporte aberto (motivo + prazo + trilha).
 -- Idempotente. Reaplica suporte_aplicar_restricao() (corpo do PCT-03b sem o caso especial de audit_logs).
+
+-- (o formato de retorno mudou durante o PCT-03d: sem description)
+DROP FUNCTION IF EXISTS public.fn_saas_auditoria_global(integer, uuid);
 
 CREATE OR REPLACE FUNCTION public.fn_saas_auditoria_global(p_limite integer DEFAULT 100, p_tenant_id uuid DEFAULT NULL)
 RETURNS TABLE (
@@ -18,7 +22,6 @@ RETURNS TABLE (
   tenant_nome text,
   action text,
   entity text,
-  description text,
   tem_usuario boolean
 )
 LANGUAGE plpgsql
@@ -32,7 +35,7 @@ BEGIN
   END IF;
 
   RETURN QUERY
-  SELECT l.id, l.created_at, l.tenant_id, t.nome, l.action, l.entity, l.description, (l.user_id IS NOT NULL)
+  SELECT l.id, l.created_at, l.tenant_id, t.nome, l.action, l.entity, (l.user_id IS NOT NULL)
     FROM public.audit_logs l
     LEFT JOIN public.tenants t ON t.id = l.tenant_id
    WHERE p_tenant_id IS NULL OR l.tenant_id = p_tenant_id

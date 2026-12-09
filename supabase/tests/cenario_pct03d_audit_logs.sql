@@ -30,15 +30,15 @@ BEGIN
   v_res := v_res || E'\n[sem sessão] não lê new_data de outro cliente (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
 
   -- RPC do painel: todos os clientes, só o resumo
-  SELECT count(*) INTO v_n FROM fn_saas_auditoria_global(200) WHERE description LIKE 'ZZ03%';
+  SELECT count(*) INTO v_n FROM fn_saas_auditoria_global(200) WHERE entity = 'zz03';
   v_res := v_res || E'\n[painel] RPC devolve o resumo dos 3 clientes (3): ' || CASE WHEN v_n = 3 THEN 'OK' ELSE 'FALHA ' || v_n END;
   SELECT string_agg(a.attname, ',') INTO v_cols
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace,
          LATERAL unnest(COALESCE(p.proargnames, '{}')) WITH ORDINALITY AS a(attname, ord)
    WHERE n.nspname = 'public' AND p.proname = 'fn_saas_auditoria_global'
-     AND (a.attname IN ('old_data', 'new_data'));
-  v_res := v_res || E'\n[painel] RPC não expõe old_data/new_data: ' || CASE WHEN v_cols IS NULL THEN 'OK' ELSE 'FALHA (' || v_cols || ')' END;
-  SELECT count(*) INTO v_n FROM fn_saas_auditoria_global(200, v_a) WHERE description LIKE 'ZZ03%';
+     AND (a.attname IN ('old_data', 'new_data', 'description'));
+  v_res := v_res || E'\n[painel] RPC não expõe old_data/new_data/description: ' || CASE WHEN v_cols IS NULL THEN 'OK' ELSE 'FALHA (' || v_cols || ')' END;
+  SELECT count(*) INTO v_n FROM fn_saas_auditoria_global(200, v_a) WHERE entity = 'zz03';
   v_res := v_res || E'\n[painel] RPC filtra por cliente (1): ' || CASE WHEN v_n = 1 THEN 'OK' ELSE 'FALHA ' || v_n END;
   SELECT count(*) INTO v_n FROM fn_saas_auditoria_global(1);
   v_res := v_res || E'\n[painel] RPC respeita o limite (1): ' || CASE WHEN v_n = 1 THEN 'OK' ELSE 'FALHA ' || v_n END;

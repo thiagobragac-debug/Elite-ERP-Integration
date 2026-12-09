@@ -60,7 +60,7 @@ export const useSaaSAdminTenants = (
   const fetchAuditLogs = async (tenantId: string) => {
     try {
       setLogsLoading(true);
-      // PCT-03d: resumo da auditoria do cliente pela RPC do super admin (sem old_data/new_data).
+      // PCT-03d: resumo da auditoria do cliente pela RPC do super admin (sem old_data/new_data/description).
       const { data, error } = await supabase.rpc('fn_saas_auditoria_global', {
         p_limite: 50,
         p_tenant_id: tenantId,
@@ -76,7 +76,7 @@ export const useSaaSAdminTenants = (
         entity: log.entity || 'Tenant',
         entity_id: tenantId,
         created_at: log.created_at,
-        description: log.description || `Entidade: ${log.entity || ''}`,
+        description: `Entidade: ${log.entity || ''}`,
       }));
 
       setAuditLogs(mappedLogs);
