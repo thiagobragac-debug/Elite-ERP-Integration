@@ -20,6 +20,18 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (vencido) {
     return vencido[1].trim();
   }
+  const saldoLote = /SALDO_LOTE: (.*)$/s.exec(m);
+  if (saldoLote) {
+    return saldoLote[1].trim();
+  }
+  const custoObrigatorio = /CUSTO_OBRIGATORIO: (.*)$/s.exec(m);
+  if (custoObrigatorio) {
+    return custoObrigatorio[1].trim();
+  }
+  const peloDocumento = /ESTORNO_PELO_DOCUMENTO: (.*)$/s.exec(m);
+  if (peloDocumento) {
+    return peloDocumento[1].trim();
+  }
   const emContagem = /DEPOSITO_EM_CONTAGEM: (.*)$/s.exec(m);
   if (emContagem) {
     return emContagem[1].trim();

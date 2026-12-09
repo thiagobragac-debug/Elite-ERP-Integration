@@ -120,16 +120,29 @@ export const SeletorLoteSaida: React.FC<{
   produtoId?: string;
   depositoId?: string;
   value: string;
+  /** Quantidade pedida: acima do saldo do lote escolhido, o campo fica vermelho. */
+  quantidade?: number;
   onChange: (lote: string, validade: string) => void;
-}> = ({ produtoId, depositoId, value, onChange }) => {
+}> = ({ produtoId, depositoId, value, quantidade = 0, onChange }) => {
   const { data, isLoading } = useSaldoELotes(produtoId, depositoId);
   const lotes = data?.lotes || [];
   const desabilitado = !produtoId || !depositoId;
+  const escolhido = value ? lotes.find((l) => l.lote === value) : undefined;
+  const acimaDoLote = !!escolhido && quantidade > escolhido.quantidade + 0.0001;
 
   return (
     <select
-      className="tauze-input"
-      style={{ height: '36px', fontSize: '12px' }}
+      className={acimaDoLote ? 'tauze-input tauze-input-error' : 'tauze-input'}
+      style={{
+        height: '36px',
+        fontSize: '12px',
+        ...(acimaDoLote ? { color: '#dc2626', fontWeight: 700 } : {}),
+      }}
+      title={
+        acimaDoLote
+          ? `O lote ${escolhido.lote} tem ${fmt(escolhido.quantidade)}. Escolha outro lote ou deixe em automático.`
+          : undefined
+      }
       disabled={desabilitado}
       value={value || ''}
       onChange={(e) => {

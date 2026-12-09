@@ -81,6 +81,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { documentoDeOrigem, podeEstornarPelaTela } from '../../lib/estoqueDeposito';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 
 export const MovementManagement: React.FC = () => {
@@ -900,11 +901,7 @@ export const MovementManagement: React.FC = () => {
                 <History size={18} />
               </button>
               {podeEstornar &&
-                (!item.origem_destino ||
-                  (!item.origem_destino.includes('[REF:') &&
-                    !item.origem_destino.includes('Nota Fiscal') &&
-                    !item.origem_destino.includes('Manejo') &&
-                    !item.origem_destino.includes('Trato'))) && (
+                (podeEstornarPelaTela(item) ? (
                   <button
                     className="action-dot warning"
                     onClick={() => handleEstornar(item)}
@@ -913,7 +910,18 @@ export const MovementManagement: React.FC = () => {
                   >
                     <ArrowRightLeft size={18} />
                   </button>
-                )}
+                ) : (
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      color: 'hsl(var(--text-muted))',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title="Este lançamento veio de outro documento. Desfaça pelo documento e o estoque volta sozinho."
+                  >
+                    Desfazer em {documentoDeOrigem(item)?.modulo}
+                  </span>
+                ))}
             </div>
           )}
         />

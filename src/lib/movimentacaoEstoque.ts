@@ -1,5 +1,10 @@
 import { supabase } from './supabase';
 
+/** Entrada por doação: o motivo vem no começo do texto de origem ("Doação | observação"). */
+export function ehDoacao(formData: any): boolean {
+  return /^\s*doa[cç][aã]o/i.test(String(formData?.origem_destino || formData?.motivo || ''));
+}
+
 /**
  * Converte o que o MovementForm envia ({ ...cabeçalho, items }) em payloads de
  * `registrar_movimentacao_estoque`. Valida TUDO antes de enviar o primeiro: as RPCs rodam uma
@@ -38,6 +43,14 @@ export function montarPayloadsMovimentacao(
       return {
         erro: `Item ${vencida + 1}: a validade informada é anterior à data da entrada. Produto vencido não entra no estoque.`,
       };
+    }
+  }
+  // Entrada sem custo dilui o custo médio do produto: só a doação (que entra pelo custo médio
+  // atual, no servidor) pode ficar sem valor.
+  if (dbTipo === 'ENTRADA' && !ehDoacao(formData)) {
+    const semCusto = items.findIndex((i) => !(parseFloat(i.valor_unitario) > 0));
+    if (semCusto >= 0) {
+      return { erro: `Item ${semCusto + 1}: informe o valor unitário da entrada.` };
     }
   }
   const payloads = items.map((item) => ({

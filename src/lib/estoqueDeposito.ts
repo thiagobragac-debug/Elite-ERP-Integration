@@ -77,5 +77,56 @@ export async function carregarPosicaoDoDeposito(tenantId: string, depositoId: st
   return { stockItems, history: (extrato.data || []) as any[] };
 }
 
+/** Campos do lançamento que dizem de onde ele veio. */
+interface LancamentoOrigem {
+  origem?: string | null;
+  observacao?: string | null;
+  origem_destino?: string | null;
+}
+
+/**
+ * Lançamento que pertence a outro documento (abastecimento, trato, manejo, nota, OS, barter,
+ * inventário): quem desfaz é o documento, não a tela de Movimentações. Espelha a regra do servidor
+ * (`fn_movimentacao_documento_origem`), que recusa o estorno direto. Devolve onde desfazer, ou
+ * `null` para lançamento avulso.
+ */
+export function documentoDeOrigem(mov: LancamentoOrigem): { modulo: string } | null {
+  const obs = mov.observacao || '';
+  const od = mov.origem_destino || '';
+  const origem = mov.origem || '';
+  if (/^manutencao_item:/.test(obs) || /^Manuten[cç][aã]o/i.test(od)) {
+    return { modulo: 'Frota' };
+  }
+  if (/^abastecimento_id:/.test(obs) || /^Abastecimento/i.test(od)) {
+    return { modulo: 'Frota' };
+  }
+  if (/^(trato_id|estorno_trato_id):/.test(obs) || /^(Trato|Estorno de Trato)/i.test(od)) {
+    return { modulo: 'Nutrição' };
+  }
+  if (
+    od.toUpperCase().startsWith('[ESTORNO') ||
+    od.includes('[REF:') ||
+    /^(Manejo|Protocolo Reprodutivo)/i.test(od)
+  ) {
+    return { modulo: 'Sanidade' };
+  }
+  if (/^Nota Fiscal Sa[ií]da/i.test(od) || origem === 'VENDA' || /^Venda/i.test(od)) {
+    return { modulo: 'Vendas' };
+  }
+  if (/^Nota Fiscal/i.test(od) || origem === 'COMPRA') {
+    return { modulo: 'Compras' };
+  }
+  if (/^Barter/i.test(od)) {
+    return { modulo: 'Barter' };
+  }
+  if (origem === 'INVENTARIO') {
+    return { modulo: 'Inventário' };
+  }
+  return null;
+}
+
+/** O botão "Estornar" da tela de Movimentações só vale para lançamento avulso. */
+export const podeEstornarPelaTela = (mov: LancamentoOrigem) => documentoDeOrigem(mov) === null;
+
 /** Entrada = soma ao saldo do depósito. */
 export const ehEntrada = (tipo?: string | null) => String(tipo || '').toUpperCase() === 'ENTRADA';
