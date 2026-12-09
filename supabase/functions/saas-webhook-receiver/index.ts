@@ -15,7 +15,7 @@ import { adaptadoresDoAmbiente, clienteServico } from '../_shared/cobranca-edge.
 // Este é o ÚNICO endpoint de webhook de cobrança (a função antiga `saas-payment-webhook`, que não
 // validava assinatura, foi apagada). Cada gateway é autenticado antes de qualquer leitura do banco:
 //   • Asaas   → header `asaas-access-token` igual ao segredo ASAAS_WEBHOOK_TOKEN
-//   • Pagar.me→ header `X-Hub-Signature` (HMAC do corpo bruto) com o segredo PAGARME_WEBHOOK_SECRET
+//   • Pagar.me→ header `X-Hub-Signature` (HMAC do corpo bruto) com PAGARME_WEBHOOK_SECRET ou, na falta, a chave secreta da conta (PAGARME_SECRET_KEY)
 //   • Stripe  → `stripe-signature` (legado; fora da tela, ainda recebe eventos de assinaturas antigas)
 // Idempotência, localização da fatura, mudança de plano e validade acontecem em UMA transação no banco
 // (fn_saas_processar_evento). Erro de banco → 500, para o gateway reenviar o evento.
@@ -60,11 +60,14 @@ serve(async (req) => {
       }
       evento = normalizarEventoAsaas(JSON.parse(corpoBruto));
     } else if (req.headers.has('x-hub-signature')) {
-      const ok = await assinaturaPagarmeValida(
-        corpoBruto,
-        req.headers.get('x-hub-signature'),
-        Deno.env.get('PAGARME_WEBHOOK_SECRET')
-      );
+      // A tela de webhook do Pagar.me não tem campo de segredo: nas versões documentadas o HMAC usa a própria
+      // chave secreta da conta. Aceita o segredo dedicado (se existir) OU a PAGARME_SECRET_KEY.
+      const assinatura = req.headers.get('x-hub-signature');
+      const segredos = [Deno.env.get('PAGARME_WEBHOOK_SECRET'), Deno.env.get('PAGARME_SECRET_KEY')];
+      let ok = false;
+      for (const s of segredos) {
+        if (s && (await assinaturaPagarmeValida(corpoBruto, assinatura, s))) ok = true;
+      }
       if (!ok) return new Response('Invalid Pagar.me signature', { status: 401 });
       evento = normalizarEventoPagarme(JSON.parse(corpoBruto));
     } else {
