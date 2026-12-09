@@ -11,6 +11,26 @@ export interface SparklinePoint {
   label: string;
 }
 
+// O PostgREST devolve no máximo 1.000 linhas por chamada; lê em páginas para não cortar o histórico.
+const TAMANHO_PAGINA = 1000;
+const MAX_PAGINAS = 20;
+const lerTudo = async <T>(
+  montar: (de: number, ate: number) => PromiseLike<{ data: T[] | null; error: unknown }>
+): Promise<T[] | null> => {
+  const todas: T[] = [];
+  for (let p = 0; p < MAX_PAGINAS; p++) {
+    const { data, error } = await montar(p * TAMANHO_PAGINA, (p + 1) * TAMANHO_PAGINA - 1);
+    if (error || !data) {
+      return p === 0 ? null : todas;
+    }
+    todas.push(...data);
+    if (data.length < TAMANHO_PAGINA) {
+      break;
+    }
+  }
+  return todas;
+};
+
 /**
  * Gera sparklines históricas baseadas em dados REAIS do banco.
  * Nunca usa Math.random() nem variações artificiais.
@@ -30,15 +50,26 @@ export const generateHistoricalSparkline = async (
   try {
     // ─── REBANHO ───────────────────────────────────────────────────────────────
     if (kpiType === 'rebanho') {
-      let query = supabase
-        .from('animais')
-        .select('created_at, data_saida, status')
-        .eq('tenant_id', tenantId);
-      if (farmId) {
-        query = query.eq('fazenda_id', farmId);
-      }
-      const { data, error } = await query;
-      if (error || !data || data.length === 0) {
+      // Entrada = cadastro do animal; saída = data da baixa (abate, morte, venda). Registro excluído
+      // do sistema não é rebanho e fica de fora.
+      const data = await lerTudo<{
+        created_at: string;
+        baixa_data: string | null;
+        status: string;
+      }>((de, ate) => {
+        let query = supabase
+          .from('animais')
+          .select('created_at, baixa_data, status')
+          .eq('tenant_id', tenantId)
+          .neq('status', 'EXCLUIDO')
+          .order('created_at', { ascending: true })
+          .range(de, ate);
+        if (farmId) {
+          query = query.eq('fazenda_id', farmId);
+        }
+        return query;
+      });
+      if (!data || data.length === 0) {
         return fallbackSparkline();
       }
 
@@ -47,7 +78,7 @@ export const generateHistoricalSparkline = async (
         let countAtDate = 0;
         data.forEach((animal) => {
           const entryDate = new Date(animal.created_at);
-          const exitDate = animal.data_saida ? new Date(animal.data_saida) : null;
+          const exitDate = animal.baixa_data ? new Date(animal.baixa_data) : null;
           if (entryDate <= targetDate && (!exitDate || exitDate > targetDate)) {
             countAtDate++;
           }
@@ -59,28 +90,21 @@ export const generateHistoricalSparkline = async (
 
     // ─── CAIXA ─────────────────────────────────────────────────────────────────
     if (kpiType === 'caixa') {
-      const fetchContas = async (table: string, tipo: 'receita' | 'despesa') => {
-        let q = supabase
-          .from(table)
-          .select('data_pagamento, valor_pago')
+      // Saldo realizado = extrato bancário (o mesmo livro do Financeiro): crédito soma, débito subtrai.
+      // O que está a pagar/receber ainda não é caixa, e a baixa parcial/compensação já está no extrato.
+      // Conta bancária é da empresa (não da fazenda): o filtro de fazenda não se aplica aqui.
+      const movimentos = await lerTudo<{ data: string; tipo: string; valor: number }>((de, ate) =>
+        supabase
+          .from('movimentos_bancarios')
+          .select('data, tipo, valor')
           .eq('tenant_id', tenantId)
-          .eq('status', 'PAGO')
-          .not('data_pagamento', 'is', null);
-        if (farmId) {
-          q = q.eq('fazenda_id', farmId);
-        }
-        const { data } = await q;
-        return (data || []).map((d: any) => ({
-          date: new Date(d.data_pagamento),
-          valor: tipo === 'receita' ? Number(d.valor_pago) : -Number(d.valor_pago),
-        }));
-      };
-
-      const [receitas, despesas] = await Promise.all([
-        fetchContas('contas_receber', 'receita'),
-        fetchContas('contas_pagar', 'despesa'),
-      ]);
-      const transacoes = [...receitas, ...despesas];
+          .order('data', { ascending: true })
+          .range(de, ate)
+      );
+      const transacoes = (movimentos || []).map((m) => ({
+        date: new Date(m.data),
+        valor: m.tipo === 'CREDITO' ? Number(m.valor) : -Number(m.valor),
+      }));
       if (transacoes.length === 0) {
         return fallbackSparkline();
       }
