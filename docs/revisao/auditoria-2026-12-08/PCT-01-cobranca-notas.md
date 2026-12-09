@@ -120,9 +120,16 @@ Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); 
   assinatura, grava os ids do evento na fatura (o seguinte vira `ja_pago`) e só aceita renovação se a assinatura não teve
   fatura paga nos últimos 10 dias. Cenário SQL com rollback: `supabase/tests/cenario_webhook_pagarme_assinatura_pct01.sql`.
 - Erros do Pagar.me agora gravam a mensagem **e** o corpo/campos recusados (só em log e `saas_invoices.notes`).
-- **Não testado**: troca de plano pelo cartão (usa o mesmo caminho da assinatura, com `target_plan_id`); cancelamento da
-  assinatura anterior no gateway após a troca.
-- A assinatura de teste `sub_VXGnd5XSpSwJZ9Mg` (conta de teste do Pagar.me) segue ativa (próxima cobrança em 09/01/2027):
-  cancelar no painel de Teste (pede a senha da conta). O link de teste de R$ 10 em Produção (`pl_bQKdY…`) também.
+- **Troca de plano pelo cartão validada no sandbox**: fatura `troca_plano` paga no formulário → plano novo aplicado só
+  após o webhook, `plano_pendente` zerado, nova assinatura guardada, validade +1 mês, **assinatura anterior cancelada no
+  Pagar.me** pelo próprio sistema, e o 2º evento do mesmo pagamento virou `ja_pago` (uma só auditoria).
+- Bug achado nessa validação: o `subscription.canceled` da assinatura ANTIGA marcava o tenant com `assinatura_cancelada_em`.
+  Migration `20261219130000_cancelamento_assinatura_antiga.sql` (aplicada): só conta o cancelamento da assinatura vigente.
+  Cenário: `supabase/tests/cenario_cancelamento_assinatura_antiga_pct01.sql`.
+- **Republicar após qualquer mudança em `_shared/`**: as 4 funções (`saas-pay-invoice`, `saas-change-plan`,
+  `saas-create-checkout`, `saas-webhook-receiver`) empacotam a pasta `_shared`. Em 09/12 a `saas-change-plan` e a
+  `saas-create-checkout` ainda estavam na v38 (12:54 UTC), sem as correções do cartão.
+- Pendências do dono no Pagar.me (pedem a senha de login da conta): assinatura de teste `sub_MDKyXj9cATVjY2gA` (conta de
+  Teste) e o link de teste de R$ 10 em Produção (`pl_bQKdY…`).
 - Dados de teste removidos (faturas `TESTE PCT-01*`, eventos de teste; `document` e `gateway_ids` do tenant Elite Agro
   voltaram ao vazio).
