@@ -78,6 +78,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { QuotationFilterModal } from './components/QuotationFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
+import { traduzErroAlcada } from './utils/alcada';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -306,8 +307,8 @@ export const QuotationMap: React.FC = () => {
         return;
       }
 
-      // Cotação aberta a partir de uma solicitação: grava o vínculo e leva a solicitação de
-      // "Triagem" para "Em Cotação". Banco sem a coluna: grava sem o vínculo.
+      // Cotação aberta a partir de uma solicitação já aprovada na triagem: grava o vínculo (o servidor
+      // recusa solicitação não aprovada). Banco sem a coluna: grava sem o vínculo.
       const solicitacaoId = formData.request_id || null;
       let { error } = await supabase
         .from('mapas_cotacao')
@@ -316,13 +317,6 @@ export const QuotationMap: React.FC = () => {
         ({ error } = await supabase
           .from('mapas_cotacao')
           .insert([{ ...payload, ...insertPayload }]));
-      } else if (!error && solicitacaoId) {
-        await supabase
-          .from('solicitacoes_compra')
-          .update({ status: 'approved' })
-          .eq('id', solicitacaoId)
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'pending');
       }
       if (error) {
         throw error;
@@ -334,7 +328,7 @@ export const QuotationMap: React.FC = () => {
       toast.success(selectedQuotation ? 'Mapa de cotação atualizado!' : 'Mapa de cotação criado!');
     },
     onError: (err: any) => {
-      toast.error(`Erro ao salvar cotação: ${err.message}`);
+      toast.error(`Erro ao salvar cotação: ${traduzErroAlcada(err.message)}`);
     },
   });
 

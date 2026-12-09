@@ -191,7 +191,7 @@ const COMMANDS: CommandItem[] = [
     id: 'admin-aprovacoes',
     title: 'Aprovações',
     icon: Settings,
-    path: '/admin/aprovacoes',
+    path: '/aprovacoes',
     category: 'Administração',
     keywords: ['aprovações', 'approvals', 'aprovar', 'autorizar', 'workflow'],
   },
