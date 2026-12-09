@@ -648,6 +648,12 @@ export const Invoices: React.FC = () => {
           }
         }
         if (estornoError) {
+          // O servidor só devolve o estoque de nota de saída pelo cancelamento (cancelar_nota_saida).
+          if (estornoError.message.includes('ESTORNO_PELO_DOCUMENTO')) {
+            throw new Error(
+              'Esta nota baixou estoque. Use "Cancelar nota": ela devolve o estoque e cancela os títulos a receber.'
+            );
+          }
           throw new Error(
             `Não foi possível devolver o estoque da nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
           );
