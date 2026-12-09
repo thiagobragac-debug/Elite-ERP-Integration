@@ -137,21 +137,15 @@ export const useSaaSAdminBilling = (user?: any) => {
   // ─── Marcar fatura como paga ────────────────────────────────────────────────
   const handleMarkPaid = async (invoice: any) => {
     try {
-      const { error } = await supabase
-        .from('saas_invoices')
-        .update({ status: 'pago', paid_at: new Date().toISOString() })
-        .eq('id', invoice.id);
+      // A baixa manual segue a MESMA regra do pagamento confirmado pelo gateway: aplica o plano pendente,
+      // avança a validade e reativa a fazenda (antes só o status da fatura mudava).
+      const { error } = await supabase.rpc('fn_saas_baixar_fatura_manual', {
+        p_invoice_id: invoice.id,
+      });
 
       if (error) throw error;
 
-      // Atualiza otimisticamente o estado local
-      setInvoicesList((prev) =>
-        prev.map((inv) =>
-          inv.id === invoice.id
-            ? { ...inv, status: 'pago', paid_at: new Date().toISOString() }
-            : inv
-        )
-      );
+      await fetchInvoices();
 
       await logAudit({
         tenant_id: invoice.tenant_id,

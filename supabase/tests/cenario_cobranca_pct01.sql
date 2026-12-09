@@ -111,8 +111,10 @@ SAAS-02 reenvio de evento sem_correspondencia é reprocessado e fatura manual pa
               AND NOT has_function_privilege('anon', 'public.fn_saas_processar_evento(text,text,text,text[],text,text,text,text,numeric,jsonb)', 'EXECUTE')
               AND has_function_privilege('service_role', 'public.fn_saas_processar_evento(text,text,text,text[],text,text,text,text,numeric,jsonb)', 'EXECUTE')
          THEN 'OK' ELSE 'FALHA' END;
-  v_res := v_res || E'\nSAAS-02 saas_webhook_events sem acesso para authenticated: ' ||
-    CASE WHEN NOT has_table_privilege('authenticated', 'public.saas_webhook_events', 'SELECT') THEN 'OK' ELSE 'FALHA' END;
+  v_res := v_res || E'\nSAAS-02 saas_webhook_events fechada (sem acesso ou só SAAS_ADMIN por policy): ' ||
+    CASE WHEN NOT has_table_privilege('authenticated', 'public.saas_webhook_events', 'SELECT')
+              OR EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'saas_webhook_events' AND qual ILIKE '%is_saas_admin%')
+         THEN 'OK' ELSE 'FALHA' END;
 
   RAISE EXCEPTION E'RESULTADO PCT-01:%', v_res;
 END

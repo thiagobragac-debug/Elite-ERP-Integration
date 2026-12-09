@@ -1110,9 +1110,7 @@ export const useSaaSAdminState = () => {
           .update({
             is_active: gatewaySettings[gateway].is_active,
             environment: gatewaySettings[gateway].environment,
-            api_key: gatewaySettings[gateway].api_key,
-            secret_key: gatewaySettings[gateway].secret_key,
-            encryption_key: gatewaySettings[gateway].encryption_key,
+            // Chaves de API NÃO são mais gravadas aqui: ficam em `supabase secrets` (ASAAS_API_KEY, PAGARME_SECRET_KEY…).
             updated_at: new Date().toISOString(),
             updated_by: user?.id,
           })

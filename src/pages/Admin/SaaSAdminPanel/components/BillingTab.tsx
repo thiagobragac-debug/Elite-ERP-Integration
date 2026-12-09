@@ -24,6 +24,7 @@ import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
 import { filterBilling } from '../utils/saasFilters';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
+import { PagamentosNaoReconhecidos } from './PagamentosNaoReconhecidos';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 
@@ -472,6 +473,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
       </div>
 
       <div className="management-content">
+        {billingSubTab === 'monitor' && <PagamentosNaoReconhecidos />}
         {billingSubTab === 'monitor' && (
           <ModernTable
             emptyState={

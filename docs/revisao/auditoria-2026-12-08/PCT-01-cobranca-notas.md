@@ -63,12 +63,18 @@ Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); 
   e, em último caso, pelo CPF/CNPJ da fazenda (fatura em aberto daquele gateway).
 - Cabeçalho/algoritmo da assinatura do webhook do Pagar.me (`X-Hub-Signature`, `sha1=`/`sha256=`).
 
+## Complemento (a pedido do dono, 09/12/2026) — migration 2: `20261219110000_baixa_manual_e_conciliacao.sql`
+
+- "Marcar como pago" do painel agora chama `fn_saas_baixar_fatura_manual` (só SAAS_ADMIN): mesma regra do webhook
+  (plano pendente, validade, reativação, auditoria com o admin). Cobrança avulsa `manual` não estende a validade.
+- Card "Pagamentos recebidos que não bateram com nenhuma fatura" na aba Faturamento (lê `saas_webhook_events`,
+  policy só SAAS_ADMIN).
+- A tela de gateways não pede mais chave de API e o salvar não grava chaves em `saas_gateway_settings` (as colunas
+  continuam no banco, vazias; remover as colunas fica para uma limpeza futura).
+- Cenário SQL: `supabase/tests/cenario_baixa_manual_pct01.sql` (5 verificações OK no ensaio).
+
 ## Problemas vistos e NÃO corrigidos (fora do escopo)
 
-- `handleMarkPaid` (painel do dono, "marcar como pago") só muda o status da fatura; não aplica `target_plan_id`
-  nem avança `valid_until`. Deveria chamar a mesma regra do webhook.
-- `saas_gateway_settings` guarda `api_key`/`secret_key`/`encryption_key` em texto no banco e a tela ainda os edita;
-  as funções usam só `supabase secrets`. Remover os campos de chave da tela e do banco.
 - `src/lib/stripe.ts`, `src/lib/pagarme.ts`, `PlanForm` (`stripePlanId`) seguem no repositório (Stripe só saiu da tela).
 - Planos têm `asaas_plan_id`/`pagarme_plan_id` vazios; esta implementação cria a cobrança pelo valor, não por plano do gateway.
 - Quando o plano muda por pagamento, o valor da assinatura nasce já no valor novo (nova assinatura) e a antiga é cancelada;

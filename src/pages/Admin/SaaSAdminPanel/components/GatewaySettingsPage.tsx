@@ -40,8 +40,6 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
   updateGatewayField,
 }) => {
   const [showStripeKey, setShowStripeKey] = useState(false);
-  const [showAsaasKey, setShowAsaasKey] = useState(false);
-  const [showPagarmeKey, setShowPagarmeKey] = useState(false);
 
   // Verifica se pelo menos um gateway está ativo
   const hasActiveGateway = gatewaySettings?.asaas?.is_active || gatewaySettings?.pagarme?.is_active;
@@ -518,56 +516,11 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
                       </select>
                     </div>
                     <div className="tauze-field-group">
-                      <label
-                        style={{
-                          display: 'block',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: 'hsl(var(--text-muted))',
-                          marginBottom: 8,
-                          letterSpacing: '0.05em',
-                        }}
-                      >
-                        TOKEN DE ACESSO DA API
-                      </label>
-                      <div
-                        style={{
-                          display: 'flex',
-                          background: 'hsl(var(--bg-main))',
-                          border: '1px solid hsl(var(--border))',
-                          borderRadius: 8,
-                          paddingRight: 8,
-                        }}
-                      >
-                        <input
-                          type={showAsaasKey ? 'text' : 'password'}
-                          value={gatewaySettings?.asaas?.api_key || ''}
-                          onChange={(e) => updateGatewayField('asaas', 'api_key', e.target.value)}
-                          placeholder="$asaas_..."
-                          style={{
-                            flex: 1,
-                            background: 'transparent',
-                            border: 'none',
-                            padding: '10px 14px',
-                            color: 'hsl(var(--text-primary))',
-                            fontFamily: 'monospace',
-                            fontSize: 12,
-                            outline: 'none',
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowAsaasKey(!showAsaasKey)}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'hsl(var(--text-muted))',
-                          }}
-                        >
-                          {showAsaasKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
+                      <p style={{ margin: 0, fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+                        A chave do Asaas não é digitada aqui: ela fica guardada nos segredos do
+                        servidor (ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN). Para trocar a chave, peça ao
+                        responsável técnico.
+                      </p>
                     </div>
                   </div>
                   <div style={{ marginTop: 16 }}>
@@ -713,58 +666,11 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
                       </select>
                     </div>
                     <div className="tauze-field-group">
-                      <label
-                        style={{
-                          display: 'block',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: 'hsl(var(--text-muted))',
-                          marginBottom: 8,
-                          letterSpacing: '0.05em',
-                        }}
-                      >
-                        CHAVE DE CRIPTOGRAFIA
-                      </label>
-                      <div
-                        style={{
-                          display: 'flex',
-                          background: 'hsl(var(--bg-main))',
-                          border: '1px solid hsl(var(--border))',
-                          borderRadius: 8,
-                          paddingRight: 8,
-                        }}
-                      >
-                        <input
-                          type={showPagarmeKey ? 'text' : 'password'}
-                          value={gatewaySettings?.pagarme?.encryption_key || ''}
-                          onChange={(e) =>
-                            updateGatewayField('pagarme', 'encryption_key', e.target.value)
-                          }
-                          placeholder="ek_live_..."
-                          style={{
-                            flex: 1,
-                            background: 'transparent',
-                            border: 'none',
-                            padding: '10px 14px',
-                            color: 'hsl(var(--text-primary))',
-                            fontFamily: 'monospace',
-                            fontSize: 12,
-                            outline: 'none',
-                          }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowPagarmeKey(!showPagarmeKey)}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: 'hsl(var(--text-muted))',
-                          }}
-                        >
-                          {showPagarmeKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
+                      <p style={{ margin: 0, fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+                        A chave do Pagar.me não é digitada aqui: ela fica guardada nos segredos do
+                        servidor (PAGARME_SECRET_KEY e PAGARME_WEBHOOK_SECRET). Para trocar a chave,
+                        peça ao responsável técnico.
+                      </p>
                     </div>
                   </div>
                 </div>
