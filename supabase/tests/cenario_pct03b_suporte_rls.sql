@@ -61,7 +61,7 @@ BEGIN
   PERFORM count(*) FROM saas_tenant_addons;
   v_res := v_res || E'\n[painel] lê faturas e adicionais por cliente: OK';
   SELECT count(*) INTO v_n FROM audit_logs WHERE tenant_id = v_a AND entity = 'zz03';
-  v_res := v_res || E'\n[painel] auditoria global segue legível (1): ' || CASE WHEN v_n = 1 THEN 'OK' ELSE 'FALHA ' || v_n END;
+  v_res := v_res || E'\n[sem sessão] não lê direto a auditoria de outro cliente (0; PCT-03d): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
   DELETE FROM audit_logs WHERE tenant_id = v_a AND entity = 'zz03';
   GET DIAGNOSTICS v_n = ROW_COUNT;
   v_res := v_res || E'\n[sem sessão] não apaga auditoria de cliente antigo (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;

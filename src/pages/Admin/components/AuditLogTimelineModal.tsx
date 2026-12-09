@@ -167,23 +167,6 @@ export const AuditLogTimelineModal: React.FC<AuditLogTimelineModalProps> = ({
                     <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 8px 0' }}>
                       {log.description || `Alteração no registro ${log.entity_id}`}
                     </p>
-                    {log.new_data && (
-                      <div
-                        style={{
-                          background: 'hsl(var(--bg-main))',
-                          padding: '10px',
-                          borderRadius: '8px',
-                          fontSize: '11px',
-                          fontFamily: 'monospace',
-                          color: '#475569',
-                          border: '1px solid #f1f5f9',
-                        }}
-                      >
-                        <pre style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-                          {JSON.stringify(log.new_data, null, 2)}
-                        </pre>
-                      </div>
-                    )}
                   </div>
                 </div>
               ))}

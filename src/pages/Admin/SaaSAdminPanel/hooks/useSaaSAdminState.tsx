@@ -450,12 +450,11 @@ export const useSaaSAdminState = () => {
 
   const fetchGlobalAuditLogs = async () => {
     try {
-      // ✅ Melhoria 7: limit de 100 para evitar OOM em produção
-      const { data, error }: any = await supabase
-        .from('audit_logs')
-        .select('*, tenants(nome)', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .limit(100);
+      // PCT-03d: o painel lê só o resumo (sem old_data/new_data) pela RPC do super admin; o conteúdo do
+      // cliente só aparece com acesso de suporte aberto. Limite de 100 evita OOM em produção.
+      const { data, error }: any = await supabase.rpc('fn_saas_auditoria_global', {
+        p_limite: 100,
+      });
       if (error) {
         throw error;
       }
@@ -489,8 +488,8 @@ export const useSaaSAdminState = () => {
         return {
           id: log.id,
           action: log.action || 'AÇÃO',
-          tenant: log.tenants ? log.tenants.name || log.tenants.nome || 'Sistema' : 'Sistema',
-          admin: log.user_id ? 'Admin/Usuário' : 'Automático',
+          tenant: log.tenant_nome || 'Sistema',
+          admin: log.tem_usuario ? 'Admin/Usuário' : 'Automático',
           time: timeLabel,
           status,
           details: log.description || `Entidade: ${log.entity || ''}`,

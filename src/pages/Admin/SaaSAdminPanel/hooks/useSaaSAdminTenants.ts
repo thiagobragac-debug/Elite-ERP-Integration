@@ -36,7 +36,9 @@ export const useSaaSAdminTenants = (
         .select('*', { count: 'exact' })
         .order('created_at', { ascending: true });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       const mappedData = (data || []).map((t: any) => ({
         ...t,
@@ -58,14 +60,15 @@ export const useSaaSAdminTenants = (
   const fetchAuditLogs = async (tenantId: string) => {
     try {
       setLogsLoading(true);
-      const { data, error } = await supabase
-        .from('audit_logs')
-        .select('*')
-        .eq('tenant_id', tenantId)
-        .order('created_at', { ascending: false })
-        .limit(50);
+      // PCT-03d: resumo da auditoria do cliente pela RPC do super admin (sem old_data/new_data).
+      const { data, error } = await supabase.rpc('fn_saas_auditoria_global', {
+        p_limite: 50,
+        p_tenant_id: tenantId,
+      });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       const mappedLogs = (data || []).map((log: any) => ({
         id: log.id,
@@ -73,8 +76,7 @@ export const useSaaSAdminTenants = (
         entity: log.entity || 'Tenant',
         entity_id: tenantId,
         created_at: log.created_at,
-        description: log.description || log.details || `Entidade: ${log.entity || ''}`,
-        new_data: log.new_data || null,
+        description: log.description || `Entidade: ${log.entity || ''}`,
       }));
 
       setAuditLogs(mappedLogs);
@@ -129,14 +131,18 @@ export const useSaaSAdminTenants = (
           .from('tenants')
           .update(tenantData)
           .eq('id', selectedTenant.id);
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
       } else {
         const { data: newTenant, error } = await supabase
           .from('tenants')
           .insert([{ ...tenantData, is_template: true }])
           .select()
           .single();
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
 
         if (newTenant) {
           const defaultProfiles = [
@@ -197,7 +203,9 @@ export const useSaaSAdminTenants = (
           const { error: profileError } = await supabase
             .from('perfis_usuario')
             .insert(defaultProfiles);
-          if (profileError) console.error('Erro ao criar perfis padrão:', profileError);
+          if (profileError) {
+            console.error('Erro ao criar perfis padrão:', profileError);
+          }
 
           await supabase.from('categorias_sistema').delete().eq('tenant_id', newTenant.id);
           await supabase.from('perfis_usuario').delete().eq('tenant_id', newTenant.id);
@@ -316,7 +324,9 @@ export const useSaaSAdminTenants = (
         .select()
         .single();
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       if (newTenant) {
         await supabase.from('categorias_sistema').delete().eq('tenant_id', newTenant.id);
@@ -362,7 +372,9 @@ export const useSaaSAdminTenants = (
   };
 
   const handleDeleteDemoTenant = async () => {
-    if (!tenantToDelete) return;
+    if (!tenantToDelete) {
+      return;
+    }
     if (deleteConfirmationInput !== tenantToDelete.name) {
       toast.error('O nome digitado não confere.');
       return;
@@ -373,7 +385,9 @@ export const useSaaSAdminTenants = (
         target_tenant_id: tenantToDelete.id,
       });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       if (lerAcessoSuporte()?.tenantId === tenantToDelete.id) {
         limparAcessoSuporte();
