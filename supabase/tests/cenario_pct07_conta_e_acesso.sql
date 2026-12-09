@@ -249,10 +249,18 @@ BEGIN
   RESET ROLE;
   v_res := v_res || E'\nNão redefine o MFA do dono do SaaS / de outra organização: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
 
-  -- dono do SaaS redefine o MFA de um cliente: a trilha cai no tenant DA PESSOA, não no do dono
+  -- dono do SaaS: SEM sessão de suporte não redefine o MFA de pessoa de outro cliente (42501)
   INSERT INTO auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
   VALUES (gen_random_uuid(), v_op, 'ZZ07', 'totp', 'verified', now(), now(), 'ZZ07SECRET3');
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  v_ok := false;
+  SET LOCAL ROLE authenticated;
+  BEGIN PERFORM admin_redefinir_mfa(v_op);
+  EXCEPTION WHEN insufficient_privilege THEN v_ok := true; END;
+  RESET ROLE;
+  v_res := v_res || E'\nDono do SaaS sem sessão de suporte NÃO redefine o MFA do cliente: ' || CASE WHEN v_ok AND EXISTS (SELECT 1 FROM auth.mfa_factors WHERE user_id = v_op) THEN 'OK' ELSE 'FALHA' END;
+  -- com sessão de suporte vigente: redefine e a trilha cai no tenant DA PESSOA, não no do dono
+  INSERT INTO saas_suporte_sessoes (admin_id, tenant_id, motivo, expira_em) VALUES (v_super, v_t_qa, 'ZZ07 teste', now() + interval '10 minutes');
   SET LOCAL ROLE authenticated;
   PERFORM admin_redefinir_mfa(v_op);
   RESET ROLE;
