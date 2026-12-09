@@ -43,7 +43,15 @@ BEGIN
   EXCEPTION WHEN insufficient_privilege THEN v_ok := true; END;
   v_res := v_res || E'\nPessoa de outro cliente é recusada: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
 
+  -- sem acesso de suporte vigente ao cliente, o servidor recusa (PCT-03c)
+  v_ok := false;
+  BEGIN PERFORM saas_redefinir_mfa_usuario(v_t_adm, v_adm);
+  EXCEPTION WHEN insufficient_privilege THEN v_ok := true; END;
+  v_res := v_res || E'\nSem acesso de suporte ao cliente, a redefinição é recusada: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
+  PERFORM fn_suporte_iniciar_acesso(v_t_adm, 'ZZ03 Redefinir verificação em duas etapas: teste');
+
   PERFORM saas_redefinir_mfa_usuario(v_t_adm, v_adm);
+  PERFORM fn_suporte_encerrar_acesso(v_t_adm, 'manual');
   RESET ROLE;
   SELECT count(*) INTO v_n FROM auth.mfa_factors WHERE user_id = v_adm;
   v_res := v_res || E'\nRedefinição apaga os fatores da pessoa: ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;

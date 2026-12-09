@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import {
+  acessoExpirado,
   gravarAcessoSuporte,
   lerAcessoSuporte,
   limparAcessoSuporte,
@@ -67,4 +68,49 @@ export async function sairDoModoSuporte(origem: 'manual' | 'expirado' = 'manual'
     }),
   ]);
   window.location.replace('/saas/tenants');
+}
+
+/**
+ * Redefine a verificação em duas etapas de uma pessoa de um cliente pelo painel do dono. O servidor só deixa
+ * o super admin mexer em um cliente com acesso de suporte vigente: se não houver um para este cliente neste
+ * navegador, abre um acesso curto (com o motivo, que o cliente vê), redefine e fecha o acesso em seguida.
+ * Abrir um acesso novo fecha o anterior no servidor; nesse caso o acesso guardado no navegador é limpo.
+ */
+export async function redefinirMfaComoSuporte(
+  tenantId: string,
+  userId: string,
+  motivo: string
+): Promise<void> {
+  const atual = lerAcessoSuporte();
+  const jaTemAcesso = !!atual && atual.tenantId === tenantId && !acessoExpirado(atual);
+  let abriu = false;
+  try {
+    if (!jaTemAcesso) {
+      const { error: abrirErro } = await supabase.rpc('fn_suporte_iniciar_acesso', {
+        p_tenant_id: tenantId,
+        p_motivo: `Redefinir verificação em duas etapas: ${motivo.trim()}`,
+      });
+      if (abrirErro) {
+        throw abrirErro;
+      }
+      abriu = true;
+      if (atual) {
+        limparAcessoSuporte();
+      }
+    }
+    const { error } = await supabase.rpc('saas_redefinir_mfa_usuario', {
+      p_tenant_id: tenantId,
+      p_user_id: userId,
+    });
+    if (error) {
+      throw error;
+    }
+  } finally {
+    if (abriu) {
+      await supabase.rpc('fn_suporte_encerrar_acesso', {
+        p_tenant_id: tenantId,
+        p_origem: 'manual',
+      });
+    }
+  }
 }

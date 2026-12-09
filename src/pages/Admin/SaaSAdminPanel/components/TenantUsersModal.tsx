@@ -4,7 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, KeyRound, ShieldCheck, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../../lib/supabase';
-import { useConfirm } from '../../../../contexts/ConfirmContext';
+import { redefinirMfaComoSuporte } from '../../../../lib/suporteAcesso';
+import { MOTIVO_MINIMO, motivoValido } from '../../../../utils/suporteAcesso';
 
 interface UsuarioCliente {
   user_id: string;
@@ -29,8 +30,9 @@ const mensagemDeErro = (err: unknown): string =>
  * a ação para o dono e para o cliente.
  */
 export const TenantUsersModal: React.FC<TenantUsersModalProps> = ({ tenant, onClose }) => {
-  const { confirm } = useConfirm();
   const [redefinindo, setRedefinindo] = useState<string | null>(null);
+  const [alvo, setAlvo] = useState<UsuarioCliente | null>(null);
+  const [motivo, setMotivo] = useState('');
   const tenantId = tenant?.id ?? null;
   const nomeCliente = tenant?.name || tenant?.nome || 'cliente';
 
@@ -54,31 +56,22 @@ export const TenantUsersModal: React.FC<TenantUsersModalProps> = ({ tenant, onCl
     },
   });
 
-  const redefinir = async (u: UsuarioCliente) => {
-    if (!tenantId) {
+  const confirmarRedefinicao = async () => {
+    if (!tenantId || !alvo || !motivoValido(motivo)) {
       return;
     }
-    const ok = await confirm({
-      title: 'Redefinir verificação em duas etapas',
-      description: `${u.nome || u.email || 'Esta pessoa'} vai entrar só com e-mail e senha e cadastrar o aplicativo de verificação de novo. Os códigos de recuperação atuais deixam de valer. Use quando a pessoa perdeu o celular e os códigos.`,
-      confirmText: 'Redefinir',
-      variant: 'danger',
-    });
-    if (!ok) {
-      return;
+    setRedefinindo(alvo.user_id);
+    try {
+      await redefinirMfaComoSuporte(tenantId, alvo.user_id, motivo);
+      toast.success('Verificação redefinida. A pessoa já pode entrar só com e-mail e senha.');
+      setAlvo(null);
+      setMotivo('');
+      void refetch();
+    } catch (err) {
+      toast.error(mensagemDeErro(err));
+    } finally {
+      setRedefinindo(null);
     }
-    setRedefinindo(u.user_id);
-    const { error } = await supabase.rpc('saas_redefinir_mfa_usuario', {
-      p_tenant_id: tenantId,
-      p_user_id: u.user_id,
-    });
-    setRedefinindo(null);
-    if (error) {
-      toast.error(mensagemDeErro(error));
-      return;
-    }
-    toast.success('Verificação redefinida. A pessoa já pode entrar só com e-mail e senha.');
-    void refetch();
   };
 
   return (
@@ -223,7 +216,10 @@ export const TenantUsersModal: React.FC<TenantUsersModalProps> = ({ tenant, onCl
                         type="button"
                         className="glass-btn secondary"
                         disabled={!u.tem_verificacao || redefinindo !== null}
-                        onClick={() => void redefinir(u)}
+                        onClick={() => {
+                          setAlvo(u);
+                          setMotivo('');
+                        }}
                         title={
                           u.tem_verificacao
                             ? 'Redefinir a verificação em duas etapas'
@@ -240,6 +236,71 @@ export const TenantUsersModal: React.FC<TenantUsersModalProps> = ({ tenant, onCl
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {alvo && (
+              <div
+                style={{
+                  border: '1px solid hsl(var(--border))',
+                  borderRadius: '12px',
+                  padding: '14px 16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <strong style={{ fontSize: '13px' }}>
+                  Redefinir a verificação de {alvo.nome || alvo.email || 'esta pessoa'}
+                </strong>
+                <span
+                  style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.4 }}
+                >
+                  A pessoa entra só com e-mail e senha e cadastra o aplicativo de novo; os códigos
+                  de recuperação atuais deixam de valer. Isso abre um acesso de suporte curto a este
+                  cliente, e o administrador dele vê o motivo abaixo.
+                </span>
+                <textarea
+                  value={motivo}
+                  onChange={(e) => setMotivo(e.target.value)}
+                  rows={2}
+                  maxLength={300}
+                  placeholder="Motivo. Ex.: perdeu o celular e os códigos, chamado 123"
+                  style={{
+                    width: '100%',
+                    padding: '8px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid hsl(var(--border))',
+                    background: 'hsl(var(--bg-main))',
+                    color: 'hsl(var(--text-main))',
+                    fontSize: '13px',
+                    boxSizing: 'border-box',
+                  }}
+                />
+                {!motivoValido(motivo) && (
+                  <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                    Escreva o motivo (pelo menos {MOTIVO_MINIMO} caracteres).
+                  </span>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className="glass-btn secondary"
+                    disabled={redefinindo !== null}
+                    onClick={() => setAlvo(null)}
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    className="primary-btn"
+                    disabled={!motivoValido(motivo) || redefinindo !== null}
+                    onClick={() => void confirmarRedefinicao()}
+                  >
+                    {redefinindo ? <Loader2 size={14} className="spin" /> : <KeyRound size={14} />}
+                    Redefinir
+                  </button>
+                </div>
               </div>
             )}
           </motion.div>
