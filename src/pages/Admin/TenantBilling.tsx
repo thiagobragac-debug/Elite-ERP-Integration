@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import {
@@ -34,11 +34,15 @@ import { InvoiceReceiptModal } from './components/InvoiceReceiptModal';
 import { EmbeddedCheckoutModal } from './components/EmbeddedCheckoutModal';
 import { EscolherFormaPagamentoModal } from './components/EscolherFormaPagamentoModal';
 import {
+  confirmarTrocaDePlano,
+  ErroTrocaDePlano,
   faturaTemCobrancaNoGateway,
   pagarFaturaExistente,
-  solicitarTrocaDePlano,
+  simularTrocaDePlano,
   type FormaPagamento,
 } from '../../utils/cobrancaCliente';
+import { dataCurta, limitesDoPlano, type SimulacaoTroca } from '../../utils/trocaDePlano';
+import { ConfirmarTrocaPlanoModal } from './components/ConfirmarTrocaPlanoModal';
 import { SAAS_MODULES } from '../../config/saasModules';
 
 export const TenantBilling: React.FC = () => {
@@ -61,6 +65,17 @@ export const TenantBilling: React.FC = () => {
   const [planoEscolhido, setPlanoEscolhido] = useState<any>(null);
   const [faturaEscolhida, setFaturaEscolhida] = useState<any>(null);
   const [gerandoCobranca, setGerandoCobranca] = useState(false);
+  // SAAS-09: confirmação da troca (valor, data de vigência e o que passa do limite) antes de cobrar ou agendar
+  const [planoAlvo, setPlanoAlvo] = useState<any>(null);
+  const [simulacao, setSimulacao] = useState<SimulacaoTroca | null>(null);
+  const [erroSimulacao, setErroSimulacao] = useState<string | null>(null);
+  const [confirmandoTroca, setConfirmandoTroca] = useState(false);
+  // Plano e troca agendada lidos do servidor (o contexto só recarrega no login)
+  const [cicloTenant, setCicloTenant] = useState<{
+    plano: string | null;
+    plano_pendente: string | null;
+    settings: Record<string, unknown> | null;
+  } | null>(null);
   const [filterValues, setFilterValues] = useState({
     status: 'all',
     planType: 'all',
@@ -92,6 +107,17 @@ export const TenantBilling: React.FC = () => {
   };
 
   const [isChangingPlan, setIsChangingPlan] = useState(false);
+  const planoAtualNome = String(cicloTenant?.plano ?? tenant?.plano ?? 'free');
+  // Troca agendada (downgrade): plano e data vêm das chaves próprias de settings; plano_pendente é só "upgrade aguardando pagamento"
+  const trocaAgendadaPara = cicloTenant?.settings?.troca_plano_para
+    ? String(cicloTenant.settings.troca_plano_para)
+    : null;
+  const trocaAgendadaEm =
+    trocaAgendadaPara && cicloTenant?.settings?.troca_plano_em
+      ? String(cicloTenant.settings.troca_plano_em)
+      : null;
+  // só vale a resposta da última simulação pedida (cliques seguidos em planos diferentes)
+  const simulacaoSeq = useRef(0);
 
   const [billingStats, setBillingStats] = useState({
     usersCount: 0,
@@ -126,26 +152,95 @@ export const TenantBilling: React.FC = () => {
   };
 
   // SAAS-01: pedir a troca só gera a cobrança. O plano muda quando o pagamento é confirmado.
-  const handleUpgradePlan = (plan: any) => {
-    if (!tenant?.id) return;
-    setPlanoEscolhido(plan);
+  const handleUpgradePlan = async (plan: any) => {
+    if (!tenant?.id) {
+      return;
+    }
+    setPlanoAlvo(plan);
+    setSimulacao(null);
+    setErroSimulacao(null);
+    setConfirmandoTroca(true);
+    const minha = ++simulacaoSeq.current;
+    try {
+      const s = await simularTrocaDePlano(tenant.id, plan.id);
+      if (minha === simulacaoSeq.current) {
+        setSimulacao(s);
+      }
+    } catch (err: any) {
+      if (minha === simulacaoSeq.current) {
+        setErroSimulacao(err.message || 'Não foi possível calcular a troca de plano.');
+      }
+    }
+  };
+
+  const fecharTroca = () => {
+    simulacaoSeq.current++;
+    setConfirmandoTroca(false);
+    setPlanoAlvo(null);
+    setSimulacao(null);
+    setErroSimulacao(null);
+  };
+
+  // Upgrade e início de ciclo seguem para a escolha da forma de pagamento; downgrade só agenda (sem cobrança).
+  const aoConfirmarTroca = async () => {
+    if (!tenant?.id || !planoAlvo || !simulacao) {
+      return;
+    }
+    if (simulacao.tipo === 'upgrade' || simulacao.tipo === 'inicio') {
+      setConfirmandoTroca(false);
+      setPlanoEscolhido(planoAlvo);
+      return;
+    }
+    setIsChangingPlan(true);
+    try {
+      const r = await confirmarTrocaDePlano(tenant.id, planoAlvo.id);
+      toast.success(r.mensagem || 'Pronto.');
+      fecharTroca();
+      setRecarregar((n) => n + 1);
+    } catch (err: any) {
+      if (err instanceof ErroTrocaDePlano && err.excedentes.length > 0) {
+        // o uso mudou entre a simulação e a confirmação: mostra a lista de novo
+        setSimulacao({ ...simulacao, excedentes: err.excedentes });
+      } else {
+        setErroSimulacao(err.message || 'Não foi possível concluir a troca.');
+        setSimulacao(null);
+      }
+    } finally {
+      setIsChangingPlan(false);
+    }
   };
 
   const confirmarForma = async (forma: FormaPagamento) => {
-    if (!tenant?.id) return;
+    if (!tenant?.id) {
+      return;
+    }
     setGerandoCobranca(true);
     setIsChangingPlan(true);
     try {
       const alvoFatura = faturaEscolhida;
       const alvoPlano = planoEscolhido;
-      const { dados, faturaId } = alvoFatura
-        ? { ...(await pagarFaturaExistente(alvoFatura.id, forma)), faturaId: alvoFatura.id }
-        : await solicitarTrocaDePlano(tenant.id, alvoPlano.id, forma);
+      let dados;
+      let faturaId: string | null;
+      if (alvoFatura) {
+        ({ dados } = await pagarFaturaExistente(alvoFatura.id, forma));
+        faturaId = alvoFatura.id;
+      } else {
+        const r = await confirmarTrocaDePlano(tenant.id, alvoPlano.id, forma);
+        if (!r.dados) {
+          throw new Error('A cobrança não foi gerada. Tente de novo.');
+        }
+        dados = r.dados;
+        faturaId = r.faturaId;
+      }
       setTransparentData(dados);
-      setCheckoutFaturaId(alvoFatura ? alvoFatura.id : faturaId);
-      setCheckoutAmount(Number(alvoFatura ? alvoFatura.amount : alvoPlano.price));
+      setCheckoutFaturaId(faturaId);
+      setCheckoutAmount(
+        Number(alvoFatura ? alvoFatura.amount : (simulacao?.valor_agora ?? alvoPlano.price))
+      );
       setPlanoEscolhido(null);
       setFaturaEscolhida(null);
+      setSimulacao(null);
+      setPlanoAlvo(null);
       setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
       console.error(err);
@@ -249,6 +344,15 @@ export const TenantBilling: React.FC = () => {
           .order('price', { ascending: true });
         if (addonsData) {
           setAddons(addonsData);
+        }
+
+        const { data: cicloData } = await supabase
+          .from('tenants')
+          .select('plano, plano_pendente, settings')
+          .eq('id', tenant.id)
+          .maybeSingle();
+        if (cicloData) {
+          setCicloTenant(cicloData as any);
         }
 
         const { data: tenantAddonsData } = await supabase
@@ -797,7 +901,9 @@ export const TenantBilling: React.FC = () => {
                             <h3 className="price-amount">
                               {plan.price.toLocaleString('pt-BR', { minimumFractionDigits: 0 })}
                             </h3>
-                            <span className="price-period">/mês</span>
+                            <span className="price-period">
+                              {plan.billing_cycle === 'annual' ? '/ano' : '/mês'}
+                            </span>
                           </div>
                           <p className="plan-desc">
                             {plan.description ||
@@ -808,6 +914,14 @@ export const TenantBilling: React.FC = () => {
                         <div className="plan-features-wrapper">
                           <div className="plan-divider" />
                           <div className="features-list">
+                            {limitesDoPlano(plan).map((l) => (
+                              <div key={l} className="feature-item">
+                                <div className="feature-check-wrapper">
+                                  <Check size={14} className="feature-check-icon" strokeWidth={3} />
+                                </div>
+                                <span className="feature-text">{l}</span>
+                              </div>
+                            ))}
                             {(Array.isArray(plan.features) ? plan.features : []).map(
                               (f: string, i: number) => (
                                 <div key={i} className="feature-item">
@@ -825,37 +939,43 @@ export const TenantBilling: React.FC = () => {
                           </div>
                         </div>
 
-                        <button
-                          className={
-                            plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()
-                              ? 'glass-btn standard-action-btn'
-                              : plan.isPopular
-                                ? 'premium-action-btn popular-btn'
-                                : 'glass-btn standard-action-btn'
-                          }
-                          style={{
-                            ...(plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()
-                              ? { opacity: 0.6, cursor: 'not-allowed' }
-                              : {}),
-                          }}
-                          onClick={() => {
-                            if (
-                              plan.name?.toLowerCase() !== (tenant?.plano || 'free').toLowerCase()
-                            ) {
-                              handleUpgradePlan(plan);
-                            }
-                          }}
-                          disabled={
-                            isChangingPlan ||
-                            plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()
-                          }
-                        >
-                          {plan.name?.toLowerCase() === (tenant?.plano || 'free').toLowerCase()
-                            ? 'PLANO ATUAL'
-                            : isChangingPlan
-                              ? 'AGUARDE...'
-                              : `MUDAR PARA ${plan.name}`}
-                        </button>
+                        {(() => {
+                          const ehAtual = plan.name?.toLowerCase() === planoAtualNome.toLowerCase();
+                          const ehAgendado =
+                            !!trocaAgendadaEm &&
+                            plan.name?.toLowerCase() === (trocaAgendadaPara || '').toLowerCase();
+                          // plano atual com troca agendada: o botão vira "manter" (cancela o agendamento)
+                          const bloqueado =
+                            isChangingPlan || ehAgendado || (ehAtual && !trocaAgendadaEm);
+                          return (
+                            <button
+                              className={
+                                ehAtual || ehAgendado
+                                  ? 'glass-btn standard-action-btn'
+                                  : plan.isPopular
+                                    ? 'premium-action-btn popular-btn'
+                                    : 'glass-btn standard-action-btn'
+                              }
+                              style={bloqueado ? { opacity: 0.6, cursor: 'not-allowed' } : {}}
+                              onClick={() => {
+                                if (!bloqueado) {
+                                  handleUpgradePlan(plan);
+                                }
+                              }}
+                              disabled={bloqueado}
+                            >
+                              {ehAgendado
+                                ? `TROCA AGENDADA PARA ${dataCurta(trocaAgendadaEm)}`
+                                : ehAtual
+                                  ? trocaAgendadaEm
+                                    ? 'MANTER ESTE PLANO'
+                                    : 'PLANO ATUAL'
+                                  : isChangingPlan
+                                    ? 'AGUARDE...'
+                                    : `MUDAR PARA ${plan.name}`}
+                            </button>
+                          );
+                        })()}
                       </motion.div>
                     ))}
                 </div>
@@ -1214,13 +1334,28 @@ export const TenantBilling: React.FC = () => {
       <EscolherFormaPagamentoModal
         isOpen={!!planoEscolhido || !!faturaEscolhida}
         titulo={faturaEscolhida ? faturaEscolhida.plan_name : planoEscolhido?.name || ''}
-        valor={Number(faturaEscolhida ? faturaEscolhida.amount : planoEscolhido?.price || 0)}
+        valor={Number(
+          faturaEscolhida
+            ? faturaEscolhida.amount
+            : (simulacao?.valor_agora ?? planoEscolhido?.price ?? 0)
+        )}
         carregando={gerandoCobranca}
         onEscolher={confirmarForma}
         onClose={() => {
           setPlanoEscolhido(null);
           setFaturaEscolhida(null);
+          setSimulacao(null);
+          setPlanoAlvo(null);
         }}
+      />
+
+      <ConfirmarTrocaPlanoModal
+        isOpen={confirmandoTroca}
+        simulacao={simulacao}
+        erro={erroSimulacao}
+        carregando={isChangingPlan}
+        onConfirmar={aoConfirmarTroca}
+        onClose={fecharTroca}
       />
 
       <EmbeddedCheckoutModal

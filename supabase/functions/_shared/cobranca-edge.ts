@@ -14,6 +14,8 @@ import {
 import {
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
+  atualizarValorDaAssinatura,
+  cancelarTrocasEmAberto,
   ErroCobranca,
   iniciarCobranca,
   type ConfigGateways,
@@ -62,7 +64,9 @@ export async function chamadorEhSaasAdmin(req: Request): Promise<boolean> {
   const auth = req.headers.get('Authorization') ?? '';
   const asUser = createClient(url, anon, { global: { headers: { Authorization: auth } } });
   const { data: u } = await asUser.auth.getUser();
-  if (!u?.user) return false;
+  if (!u?.user) {
+    return false;
+  }
   const { data: perfil } = await clienteServico()
     .from('profiles')
     .select('role')
@@ -79,19 +83,25 @@ export function portaSupabase(supabase: ReturnType<typeof clienteServico>): Port
         .insert([f])
         .select('id')
         .single();
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return { id: data.id };
     },
     async atualizarFatura(id, patch) {
       const { error } = await supabase.from('saas_invoices').update(patch).eq('id', id);
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
     },
     async definirPlanoPendente(tenantId, plano) {
       const { error } = await supabase
         .from('tenants')
         .update({ plano_pendente: plano })
         .eq('id', tenantId);
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
     },
     async guardarCliente(tenantId, gateway, customerId) {
       const { data: t } = await supabase
@@ -105,17 +115,21 @@ export function portaSupabase(supabase: ReturnType<typeof clienteServico>): Port
         .from('tenants')
         .update({ gateway_ids: novo })
         .eq('id', tenantId);
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
     },
     async faturasAbertas(tenantId, kinds, exceto) {
       const { data, error } = await supabase
         .from('saas_invoices')
-        .select('id, gateway, gateway_payment_ids')
+        .select('id, kind, gateway, gateway_payment_ids')
         .eq('tenant_id', tenantId)
         .in('status', ['pendente', 'atrasado'])
         .in('kind', kinds)
         .neq('id', exceto);
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data ?? [];
     },
   };
@@ -182,23 +196,31 @@ export async function iniciarCobrancaDePlano(
   const tenantId = corpo?.tenant_id;
   const planoId = corpo?.[planoCampo];
   const forma = normalizarForma(corpo?.forma);
-  if (!tenantId || !planoId)
+  if (!tenantId || !planoId) {
     return respostaJson({ error: `Informe tenant_id e ${planoCampo}.` }, 400);
-  if (!forma)
+  }
+  if (!forma) {
     return respostaJson({ error: 'Escolha a forma de pagamento: Pix, boleto ou cartão.' }, 400);
+  }
 
   const negado = await exigirAdminDoTenant(req, corsHeaders, tenantId);
-  if (negado) return negado;
+  if (negado) {
+    return negado;
+  }
 
   const supabase = clienteServico();
   const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenantId).single();
-  if (!tenant) return respostaJson({ error: 'Organização não encontrada.' }, 404);
+  if (!tenant) {
+    return respostaJson({ error: 'Organização não encontrada.' }, 404);
+  }
   const { data: plan } = await supabase
     .from('saas_plans')
     .select('id, name, price, is_public')
     .eq('id', planoId)
     .single();
-  if (!plan) return respostaJson({ error: 'Plano não encontrado.' }, 404);
+  if (!plan) {
+    return respostaJson({ error: 'Plano não encontrado.' }, 404);
+  }
 
   if (!planoPodeSerContratado(plan, await chamadorEhSaasAdmin(req))) {
     return respostaJson({ error: 'Plano indisponível.' }, 400);
@@ -251,10 +273,200 @@ export async function iniciarCobrancaDePlano(
       transparent_data: r.dados,
     });
   } catch (e) {
-    if (e instanceof ErroCobranca) return respostaJson({ error: e.message }, e.status);
+    if (e instanceof ErroCobranca) {
+      return respostaJson({ error: e.message }, e.status);
+    }
     console.error('Erro ao iniciar cobrança:', e);
     return respostaJson(
       { error: 'Não foi possível gerar a cobrança agora. Tente de novo em instantes.' },
+      500
+    );
+  }
+}
+
+/**
+ * SAAS-09 · troca de plano com regra (calculada no banco por fn_saas_calcular_troca_plano):
+ *  - `dry_run: true` devolve { tipo, valor_agora, valor_proximo_ciclo, vigencia, excedentes, bloqueio } sem gravar;
+ *  - upgrade: cobra só a diferença proporcional (fatura 'upgrade'); o plano muda quando o pagamento é confirmado;
+ *  - downgrade: sem cobrança; agenda para o fim do ciclo e já ajusta o valor da recorrência no gateway;
+ *  - início de ciclo (teste, ciclo vencido): preço cheio, como antes;
+ *  - uso acima do limite do plano novo ou pendência: 409 com { error, excedentes | bloqueio }.
+ * Corpo: { tenant_id, new_plan_id, forma?, dry_run? }.
+ */
+export async function trocarDePlano(req: Request) {
+  const corpo = await req.json().catch(() => ({}));
+  const tenantId = corpo?.tenant_id;
+  const planoId = corpo?.new_plan_id;
+  const dryRun = corpo?.dry_run === true;
+  if (!tenantId || !planoId) {
+    return respostaJson({ error: 'Informe tenant_id e new_plan_id.' }, 400);
+  }
+
+  const negado = await exigirAdminDoTenant(req, corsHeaders, tenantId);
+  if (negado) {
+    return negado;
+  }
+
+  const supabase = clienteServico();
+  const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenantId).single();
+  if (!tenant) {
+    return respostaJson({ error: 'Organização não encontrada.' }, 404);
+  }
+  const { data: plan } = await supabase
+    .from('saas_plans')
+    .select('id, name, price, is_public')
+    .eq('id', planoId)
+    .single();
+  if (!plan) {
+    return respostaJson({ error: 'Plano não encontrado.' }, 404);
+  }
+  if (!planoPodeSerContratado(plan, await chamadorEhSaasAdmin(req))) {
+    return respostaJson({ error: 'Plano indisponível.' }, 400);
+  }
+
+  const { data: calc, error: erroCalc } = await supabase.rpc('fn_saas_calcular_troca_plano', {
+    p_tenant: tenantId,
+    p_plano: planoId,
+  });
+  if (erroCalc || !calc) {
+    console.error('Erro ao calcular a troca de plano:', erroCalc);
+    return respostaJson({ error: 'Não foi possível calcular a troca de plano agora.' }, 500);
+  }
+  if (dryRun) {
+    return respostaJson(calc);
+  }
+
+  if (calc.bloqueio) {
+    return respostaJson({ error: calc.bloqueio, bloqueio: calc.bloqueio }, 409);
+  }
+  if (Array.isArray(calc.excedentes) && calc.excedentes.length > 0) {
+    return respostaJson(
+      {
+        error: 'O uso atual passa dos limites do plano escolhido. Reduza antes de trocar.',
+        excedentes: calc.excedentes,
+      },
+      409
+    );
+  }
+
+  const assinatura = tenant.gateway_ids?.assinatura as
+    | { gateway?: string; subscriptionId?: string }
+    | undefined;
+  const temRecorrencia = !!(assinatura?.gateway && assinatura?.subscriptionId);
+  const valorCicloAtual = async () => {
+    const { data } = await supabase.rpc('fn_saas_valor_do_ciclo', {
+      p_tenant: tenantId,
+      p_plano: tenant.plano,
+    });
+    return Number(data);
+  };
+
+  try {
+    // ── mantém o plano: só desfaz uma troca agendada ──
+    if (calc.tipo === 'manter') {
+      if (!calc.troca_agendada) {
+        return respostaJson({ error: 'Este já é o seu plano.' }, 400);
+      }
+      if (temRecorrencia) {
+        await atualizarValorDaAssinatura(
+          await montarDeps(supabase),
+          assinatura!.gateway!,
+          assinatura!.subscriptionId!,
+          await valorCicloAtual()
+        );
+      }
+      await supabase.rpc('fn_saas_cancelar_troca_agendada', { p_tenant: tenantId });
+      return respostaJson({ tipo: 'manter', message: 'A troca agendada foi cancelada.' });
+    }
+
+    // ── downgrade: sem cobrança, vale na virada do ciclo ──
+    if (calc.tipo === 'downgrade') {
+      const deps = await montarDeps(supabase);
+      await cancelarTrocasEmAberto(deps, tenant);
+      if (temRecorrencia) {
+        await atualizarValorDaAssinatura(
+          deps,
+          assinatura!.gateway!,
+          assinatura!.subscriptionId!,
+          Number(calc.valor_proximo_ciclo)
+        );
+      }
+      const { error: erroAgenda } = await supabase.rpc('fn_saas_agendar_downgrade', {
+        p_tenant: tenantId,
+        p_plano: planoId,
+      });
+      if (erroAgenda) {
+        if (temRecorrencia) {
+          // a troca não ficou agendada: devolve o valor de antes no gateway
+          await atualizarValorDaAssinatura(
+            deps,
+            assinatura!.gateway!,
+            assinatura!.subscriptionId!,
+            await valorCicloAtual()
+          ).catch((e) => console.error('Não consegui devolver o valor da assinatura:', e));
+        }
+        console.error('Erro ao agendar o downgrade:', erroAgenda);
+        return respostaJson({ error: 'Não foi possível agendar a troca de plano agora.' }, 500);
+      }
+      return respostaJson({
+        tipo: 'downgrade',
+        message: 'Troca agendada. O plano novo vale a partir do fim do ciclo pago.',
+        vigencia: calc.vigencia,
+        valor_agora: 0,
+      });
+    }
+
+    // ── upgrade (diferença do mês) ou início de ciclo (preço cheio): gera a cobrança ──
+    const forma = normalizarForma(corpo?.forma);
+    if (!forma) {
+      return respostaJson({ error: 'Escolha a forma de pagamento: Pix, boleto ou cartão.' }, 400);
+    }
+    const kind = calc.tipo === 'upgrade' ? 'upgrade' : 'troca_plano';
+    const hoje = new Date();
+    const deps = await montarDeps(supabase);
+    const r = await iniciarCobranca(deps, {
+      tenant,
+      plano: { id: plan.id, name: plan.name },
+      valor: Number(calc.valor_agora),
+      kind,
+      forma,
+      hoje,
+      vencimento: vencimentoPadrao(hoje),
+      nota:
+        kind === 'upgrade'
+          ? 'Upgrade de plano — diferença proporcional, aguardando pagamento'
+          : 'Troca de plano — aguardando pagamento',
+    });
+    await supabase.from('saas_audit_logs').insert([
+      {
+        action_type: kind === 'upgrade' ? 'UPGRADE_PLANO_SOLICITADO' : 'TROCA_PLANO_SOLICITADA',
+        target_tenant_id: tenantId,
+        details: {
+          fatura_id: r.faturaId,
+          plano: plan.name,
+          valor: calc.valor_agora,
+          dias_restantes: calc.dias_restantes,
+          dias_ciclo: calc.dias_ciclo,
+          forma: r.forma,
+          gateway: r.gateway,
+          tentativas: r.tentativas,
+        },
+      },
+    ]);
+    return respostaJson({
+      tipo: calc.tipo,
+      message: 'Cobrança gerada. O plano muda assim que o pagamento for confirmado.',
+      fatura_id: r.faturaId,
+      valor_agora: calc.valor_agora,
+      transparent_data: r.dados,
+    });
+  } catch (e) {
+    if (e instanceof ErroCobranca) {
+      return respostaJson({ error: e.message }, e.status);
+    }
+    console.error('Erro na troca de plano:', e);
+    return respostaJson(
+      { error: 'Não foi possível concluir a troca de plano agora. Tente de novo em instantes.' },
       500
     );
   }

@@ -2,6 +2,7 @@
 // nem guarda número de cartão: pede a cobrança e recebe Pix / boleto, ou o formulário de cartão (que gera um
 // token direto com o Pagar.me). Nada leva o cliente para fora do site.
 import { supabase } from '../lib/supabase';
+import type { Excedente, SimulacaoTroca, TipoTroca } from './trocaDePlano';
 
 export type FormaPagamento = 'pix' | 'boleto' | 'cartao';
 
@@ -122,7 +123,9 @@ export async function mensagemDoErro(error: unknown, padrao: string): Promise<st
   if (contexto && typeof (contexto as Response).json === 'function') {
     try {
       const corpo = await (contexto as Response).clone().json();
-      if (typeof corpo?.error === 'string' && corpo.error) return corpo.error;
+      if (typeof corpo?.error === 'string' && corpo.error) {
+        return corpo.error;
+      }
     } catch {
       /* corpo não era JSON */
     }
@@ -136,19 +139,101 @@ async function invocar(
   padrao: string
 ): Promise<{ dados: DadosPagamento; faturaId: string | null }> {
   const { data, error } = await supabase.functions.invoke(funcao, { body: corpo });
-  if (error) throw new Error(await mensagemDoErro(error, padrao));
-  if (data?.error) throw new Error(String(data.error));
-  if (!data?.transparent_data) throw new Error(padrao);
+  if (error) {
+    throw new Error(await mensagemDoErro(error, padrao));
+  }
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+  if (!data?.transparent_data) {
+    throw new Error(padrao);
+  }
   return { dados: data.transparent_data as DadosPagamento, faturaId: data.fatura_id ?? null };
 }
 
-/** Troca de plano: gera a cobrança; o plano só muda quando o pagamento for confirmado. */
-export const solicitarTrocaDePlano = (tenantId: string, planoId: string, forma: FormaPagamento) =>
-  invocar(
-    'saas-change-plan',
-    { tenant_id: tenantId, new_plan_id: planoId, forma },
-    'Não foi possível gerar a cobrança agora. Tente de novo em instantes.'
-  );
+/** Erro da troca de plano; em 409 por uso acima do limite traz a lista do que reduzir. */
+export class ErroTrocaDePlano extends Error {
+  excedentes: Excedente[];
+  constructor(mensagem: string, excedentes: Excedente[] = []) {
+    super(mensagem);
+    this.name = 'ErroTrocaDePlano';
+    this.excedentes = excedentes;
+  }
+}
+
+async function corpoDoErro(
+  error: unknown
+): Promise<{ error?: string; excedentes?: Excedente[] } | null> {
+  const contexto = (error as { context?: unknown } | null)?.context;
+  if (contexto && typeof (contexto as Response).json === 'function') {
+    try {
+      return await (contexto as Response).clone().json();
+    } catch {
+      /* corpo não era JSON */
+    }
+  }
+  return null;
+}
+
+const PADRAO_TROCA =
+  'Não foi possível concluir a troca de plano agora. Tente de novo em instantes.';
+
+/** Antes de confirmar: o que muda, quanto custa e o que passa do limite (nada é gravado). */
+export async function simularTrocaDePlano(
+  tenantId: string,
+  planoId: string
+): Promise<SimulacaoTroca> {
+  const { data, error } = await supabase.functions.invoke('saas-change-plan', {
+    body: { tenant_id: tenantId, new_plan_id: planoId, dry_run: true },
+  });
+  if (error) {
+    throw new ErroTrocaDePlano(await mensagemDoErro(error, PADRAO_TROCA));
+  }
+  if (data?.error) {
+    throw new ErroTrocaDePlano(String(data.error));
+  }
+  if (!data?.tipo) {
+    throw new ErroTrocaDePlano(PADRAO_TROCA);
+  }
+  return data as SimulacaoTroca;
+}
+
+export interface ResultadoTroca {
+  tipo: TipoTroca;
+  mensagem: string;
+  vigencia: string | null;
+  /** Só upgrade e início de ciclo: a cobrança a pagar. Downgrade e 'manter' não cobram. */
+  dados: DadosPagamento | null;
+  faturaId: string | null;
+}
+
+/**
+ * Troca de plano (SAAS-09): upgrade gera a cobrança da diferença; downgrade só agenda para o fim do ciclo.
+ * O plano só muda quando o pagamento for confirmado (upgrade) ou na virada do ciclo (downgrade).
+ */
+export async function confirmarTrocaDePlano(
+  tenantId: string,
+  planoId: string,
+  forma?: FormaPagamento
+): Promise<ResultadoTroca> {
+  const { data, error } = await supabase.functions.invoke('saas-change-plan', {
+    body: { tenant_id: tenantId, new_plan_id: planoId, forma },
+  });
+  if (error) {
+    const corpo = await corpoDoErro(error);
+    throw new ErroTrocaDePlano(corpo?.error || PADRAO_TROCA, corpo?.excedentes ?? []);
+  }
+  if (data?.error) {
+    throw new ErroTrocaDePlano(String(data.error), data.excedentes ?? []);
+  }
+  return {
+    tipo: data?.tipo,
+    mensagem: String(data?.message ?? ''),
+    vigencia: data?.vigencia ?? null,
+    dados: (data?.transparent_data as DadosPagamento) ?? null,
+    faturaId: data?.fatura_id ?? null,
+  };
+}
 
 /** "Pagar agora": reabre o pagamento da MESMA fatura (não cria outra). */
 export const pagarFaturaExistente = (

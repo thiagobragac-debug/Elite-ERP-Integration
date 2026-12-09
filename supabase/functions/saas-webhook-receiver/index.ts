@@ -54,7 +54,9 @@ async function registrarRecusa(req: Request, corpoBruto: string, motivo: string)
 }
 
 serve(async (req) => {
-  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+  if (req.method !== 'POST') {
+    return new Response('Method not allowed', { status: 405 });
+  }
 
   try {
     const corpoBruto = await req.text();
@@ -63,7 +65,9 @@ serve(async (req) => {
     // ── 1) AUTENTICAÇÃO (antes de tocar no banco) ───────────────────────────
     if (req.headers.has('stripe-signature')) {
       const segredo = Deno.env.get('STRIPE_WEBHOOK_SECRET');
-      if (!segredo) return new Response('Stripe webhook secret missing', { status: 401 });
+      if (!segredo) {
+        return new Response('Stripe webhook secret missing', { status: 401 });
+      }
       let payload: any;
       try {
         const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', {
@@ -96,7 +100,9 @@ serve(async (req) => {
       const segredos = [Deno.env.get('PAGARME_WEBHOOK_SECRET'), Deno.env.get('PAGARME_SECRET_KEY')];
       let ok = false;
       for (const s of segredos) {
-        if (s && (await assinaturaPagarmeValida(corpoBruto, assinatura, s))) ok = true;
+        if (s && (await assinaturaPagarmeValida(corpoBruto, assinatura, s))) {
+          ok = true;
+        }
       }
       if (!ok) {
         await registrarRecusa(req, corpoBruto, 'pagarme_assinatura_invalida');
@@ -111,7 +117,7 @@ serve(async (req) => {
       } catch {
         /* não é JSON */
       }
-      const pagarme = adaptadoresDoAmbiente().pagarme;
+      const { pagarme } = adaptadoresDoAmbiente();
       if (!corpo || !pagarme?.consultarObjeto) {
         await registrarRecusa(req, corpoBruto, 'sem_credencial_conhecida');
         return new Response('Unauthorized Webhook Request', { status: 401 });
@@ -130,7 +136,9 @@ serve(async (req) => {
     }
 
     // Evento autêntico mas que não interessa (ex.: PAYMENT_CREATED): 200 para o gateway não reenviar.
-    if (!evento) return resposta({ received: true, message: 'Evento ignorado' });
+    if (!evento) {
+      return resposta({ received: true, message: 'Evento ignorado' });
+    }
 
     // ── 2) APLICAÇÃO NO BANCO (idempotente, transação única) ────────────────
     const supabase = clienteServico();
@@ -169,6 +177,29 @@ serve(async (req) => {
             action_type: 'ASSINATURA_ANTERIOR_NAO_CANCELADA',
             target_tenant_id: r.tenant_id,
             details: { ...anterior, erro: String((e as Error)?.message ?? e).slice(0, 300) },
+          },
+        ]);
+      }
+    }
+
+    // ── 4) Upgrade pago: a recorrência do gateway passa a cobrar o valor do plano novo (SAAS-09) ──
+    const atualizar = r?.atualizar_assinatura;
+    if (
+      atualizar?.subscriptionId &&
+      (atualizar.gateway === 'asaas' || atualizar.gateway === 'pagarme')
+    ) {
+      try {
+        await adaptadoresDoAmbiente()[
+          atualizar.gateway as 'asaas' | 'pagarme'
+        ]?.atualizarValorAssinatura?.(atualizar.subscriptionId, Number(atualizar.valor));
+      } catch (e) {
+        // O plano já mudou e o dinheiro entrou; o dono ajusta o valor da recorrência à mão se o gateway recusar.
+        console.error('Não consegui atualizar o valor da assinatura:', atualizar, e);
+        await supabase.from('saas_audit_logs').insert([
+          {
+            action_type: 'ASSINATURA_VALOR_NAO_ATUALIZADO',
+            target_tenant_id: r.tenant_id,
+            details: { ...atualizar, erro: String((e as Error)?.message ?? e).slice(0, 300) },
           },
         ]);
       }

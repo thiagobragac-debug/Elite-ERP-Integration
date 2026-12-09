@@ -134,6 +134,10 @@ export interface Adaptador {
     forma: Forma
   ): Promise<DadosPagamento | null>;
   cancelarAssinatura(subscriptionId: string): Promise<void>;
+  /** SAAS-09: muda o valor que a recorrência cobra daqui para a frente (upgrade pago, downgrade agendado). */
+  atualizarValorAssinatura?(subscriptionId: string, valor: number): Promise<void>;
+  /** SAAS-09: cancela uma cobrança avulsa ainda não paga (Pix/boleto de um upgrade substituído). */
+  cancelarCobranca?(paymentId: string): Promise<void>;
   /** Só o Pagar.me: consulta um objeto (pedido, cobrança, fatura, assinatura) para confirmar um webhook. */
   consultarObjeto?(rota: string, id: string): Promise<Record<string, any> | null>;
   /** Só o Pagar.me: cobra o cartão com o token do navegador. */
@@ -304,6 +308,18 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
 
     async cancelarAssinatura(subscriptionId) {
       await chamar('DELETE', `/subscriptions/${subscriptionId}`);
+    },
+
+    async cancelarCobranca(paymentId) {
+      await chamar('DELETE', `/payments/${paymentId}`);
+    },
+
+    async atualizarValorAssinatura(subscriptionId, valor) {
+      // updatePendingPayments: a próxima cobrança já gerada (ainda não paga) também passa ao valor novo.
+      await chamar('PUT', `/subscriptions/${subscriptionId}`, {
+        value: valor,
+        updatePendingPayments: true,
+      });
     },
   };
 }
@@ -507,6 +523,20 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     async cancelarAssinatura(subscriptionId) {
       await chamar('DELETE', `/subscriptions/${subscriptionId}`);
     },
+
+    // ATENÇÃO — confirmar no sandbox: edição do item da assinatura (PUT /subscriptions/{id}/items/{item_id}).
+    async atualizarValorAssinatura(subscriptionId, valor) {
+      const sub = await chamar('GET', `/subscriptions/${subscriptionId}`);
+      const item = Array.isArray(sub?.items) ? sub.items[0] : null;
+      if (!item?.id) {
+        throw new Error('O Pagar.me não devolveu o item da assinatura.');
+      }
+      await chamar('PUT', `/subscriptions/${subscriptionId}/items/${item.id}`, {
+        description: item.description,
+        quantity: item.quantity ?? 1,
+        pricing_scheme: { scheme_type: 'unit', price: emCentavos(valor) },
+      });
+    },
   };
 }
 
@@ -514,6 +544,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
 
 export interface FaturaAberta {
   id: string;
+  kind?: string;
   gateway: string | null;
   gateway_payment_ids: Record<string, string> | null;
 }
@@ -531,7 +562,8 @@ export interface PedidoDeInicio {
   tenant: TenantCobranca;
   plano: { id: string; name: string };
   valor: number; // plano + add-ons ativos
-  kind: 'assinatura' | 'troca_plano';
+  /** 'upgrade' (SAAS-09): cobrança avulsa da diferença do mês; não cria assinatura nova nem estende a validade. */
+  kind: 'assinatura' | 'troca_plano' | 'upgrade';
   forma: Forma;
   hoje: Date;
   vencimento: string;
@@ -564,15 +596,12 @@ const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slic
 async function substituirFaturasAbertas(
   deps: DepsCobranca,
   tenant: TenantCobranca,
-  faturaAtualId: string
+  faturaAtualId: string,
+  kinds: string[] = ['troca_plano', 'assinatura', 'upgrade']
 ) {
   // Limpeza de melhor esforço: a cobrança nova já está valendo, então falha aqui não derruba a resposta.
   try {
-    const antigas = await deps.porta.faturasAbertas(
-      tenant.id,
-      ['troca_plano', 'assinatura'],
-      faturaAtualId
-    );
+    const antigas = await deps.porta.faturasAbertas(tenant.id, kinds, faturaAtualId);
     for (const a of antigas) {
       await deps.porta.atualizarFatura(a.id, {
         status: 'cancelado',
@@ -580,6 +609,19 @@ async function substituirFaturasAbertas(
         updated_at: new Date().toISOString(),
       });
       const ids = a.gateway_payment_ids ?? {};
+      // Upgrade é cobrança avulsa (não há assinatura para cancelar): o Pix/boleto antigo não pode ser pago depois,
+      // senão o dinheiro entra e o plano não muda (a fatura já está cancelada).
+      if (a.kind === 'upgrade' && ids.asaas_payment && deps.adaptadores.asaas?.cancelarCobranca) {
+        try {
+          await deps.adaptadores.asaas.cancelarCobranca(ids.asaas_payment);
+        } catch (e) {
+          console.error(
+            'Não consegui cancelar a cobrança antiga no Asaas:',
+            ids.asaas_payment,
+            motivo(e)
+          );
+        }
+      }
       for (const [chave, valor] of Object.entries(ids)) {
         const dono =
           chave === 'asaas_subscription'
@@ -611,6 +653,33 @@ async function substituirFaturasAbertas(
   }
 }
 
+/** O upgrade do mês só substitui outra troca em aberto; a renovação do ciclo (assinatura) segue valendo. */
+const kindsSubstituidos = (kind: PedidoDeInicio['kind']) =>
+  kind === 'upgrade' ? ['upgrade', 'troca_plano'] : ['troca_plano', 'assinatura', 'upgrade'];
+
+/** Downgrade agendado: cobranças de troca ainda em aberto deixam de valer (e não mudam o plano ao serem pagas). */
+export async function cancelarTrocasEmAberto(deps: DepsCobranca, tenant: TenantCobranca) {
+  await substituirFaturasAbertas(deps, tenant, '00000000-0000-0000-0000-000000000000', [
+    'troca_plano',
+    'upgrade',
+  ]);
+}
+
+/** Muda o valor da recorrência no gateway da assinatura vigente. Lança erro se o gateway recusar. */
+export async function atualizarValorDaAssinatura(
+  deps: Pick<DepsCobranca, 'adaptadores'>,
+  gateway: string,
+  subscriptionId: string,
+  valor: number
+): Promise<void> {
+  const adaptador =
+    gateway === 'asaas' || gateway === 'pagarme' ? deps.adaptadores[gateway] : undefined;
+  if (!adaptador?.atualizarValorAssinatura) {
+    throw new Error(`O gateway ${gateway} não está disponível para atualizar a assinatura.`);
+  }
+  await adaptador.atualizarValorAssinatura(subscriptionId, valor);
+}
+
 /** Cartão: registra a fatura pendente e devolve o formulário (sem cobrar). A cobrança sai quando o token chegar. */
 async function iniciarCartao(deps: DepsCobranca, p: PedidoDeInicio): Promise<ResultadoInicio> {
   if (!deps.chavePublicaPagarme || !deps.adaptadores.pagarme?.cobrarCartao) {
@@ -632,10 +701,10 @@ async function iniciarCartao(deps: DepsCobranca, p: PedidoDeInicio): Promise<Res
     gateway_payment_ids: {},
     notes: p.nota,
   });
-  if (p.kind === 'troca_plano') {
+  if (p.kind === 'troca_plano' || p.kind === 'upgrade') {
     await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
   }
-  await substituirFaturasAbertas(deps, p.tenant, fatura.id);
+  await substituirFaturasAbertas(deps, p.tenant, fatura.id, kindsSubstituidos(p.kind));
   return {
     faturaId: fatura.id,
     gateway: 'pagarme',
@@ -775,10 +844,13 @@ export async function iniciarCobranca(
     let r: ResultadoCobranca;
     try {
       r = await adaptador.criarCobranca(p.tenant, {
-        modo: 'assinatura',
+        modo: p.kind === 'upgrade' ? 'avulsa' : 'assinatura',
         forma: p.forma,
         valor: p.valor,
-        descricao: `Assinatura Tauze — ${p.plano.name}`,
+        descricao:
+          p.kind === 'upgrade'
+            ? `Tauze — diferença do plano ${p.plano.name}`
+            : `Assinatura Tauze — ${p.plano.name}`,
         vencimento: p.vencimento,
         diaCobranca: diaDeCobranca(g, p.hoje),
         faturaId: fatura.id,
@@ -805,7 +877,7 @@ export async function iniciarCobranca(
       if (r.customerId) {
         await deps.porta.guardarCliente(p.tenant.id, r.gateway, r.customerId);
       }
-      if (p.kind === 'troca_plano') {
+      if (p.kind === 'troca_plano' || p.kind === 'upgrade') {
         await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
       }
     } catch (e) {
@@ -830,7 +902,7 @@ export async function iniciarCobranca(
     }
 
     // 3) Faturas abertas anteriores deixam de valer.
-    await substituirFaturasAbertas(deps, p.tenant, fatura.id);
+    await substituirFaturasAbertas(deps, p.tenant, fatura.id, kindsSubstituidos(p.kind));
     return {
       faturaId: fatura.id,
       gateway: r.gateway,
