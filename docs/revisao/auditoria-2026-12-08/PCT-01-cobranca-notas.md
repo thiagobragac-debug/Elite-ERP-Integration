@@ -129,7 +129,10 @@ Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); 
 - **Republicar após qualquer mudança em `_shared/`**: as 4 funções (`saas-pay-invoice`, `saas-change-plan`,
   `saas-create-checkout`, `saas-webhook-receiver`) empacotam a pasta `_shared`. Em 09/12 a `saas-change-plan` e a
   `saas-create-checkout` ainda estavam na v38 (12:54 UTC), sem as correções do cartão.
-- Pendências do dono no Pagar.me (pedem a senha de login da conta): assinatura de teste `sub_MDKyXj9cATVjY2gA` (conta de
+- **Botão "Plano & Upgrade" validado de ponta a ponta (sandbox, 09/12)**: tela → forma de pagamento → formulário do cartão no
+  próprio modal (R$ 197) → webhook → plano Cria aplicado, assinatura guardada, 2º evento `ja_pago`. Texto da opção de
+  cartão corrigido (não fala mais em "página do banco emissor").
+- Pendências do dono no Pagar.me (pedem a senha de login da conta): assinaturas de teste `sub_MDKyXj9cATVjY2gA` e `sub_DJz5jyWHOMFGm7GZ` (conta de
   Teste) e o link de teste de R$ 10 em Produção (`pl_bQKdY…`).
 - Dados de teste removidos (faturas `TESTE PCT-01*`, eventos de teste; `document` e `gateway_ids` do tenant Elite Agro
   voltaram ao vazio).
