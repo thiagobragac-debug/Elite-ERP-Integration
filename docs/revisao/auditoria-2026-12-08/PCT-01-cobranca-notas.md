@@ -92,5 +92,23 @@ Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); 
 - **Segredo novo (Edge Function)**: `PAGARME_PUBLIC_KEY` (chave pública `pk_test_…`/`pk_…`), conferida contra o ambiente
   escolhido na tela (mesma trava da chave secreta). Sem ela o cartão responde 503 "indisponível, use Pix ou boleto".
 - Faturas antigas com link externo (`payment_link`) não abrem mais em outra aba: pedem a forma de pagamento de novo.
-- Pendente de validação no sandbox do Pagar.me: assinatura recorrente (`billing_day`, `billing_type: prepaid`) e o
-  casamento dos eventos (`order.paid`, `charge.paid`, `invoice.paid`) com a fatura.
+
+### Validação ao vivo no sandbox (09/12/2026)
+
+- **Cartão aprovado de ponta a ponta**: formulário no site → token no Pagar.me → pedido → webhook → fatura   ( aplicou;  chegou depois e foi tratado como , idempotente).
+- **Exigências do Pagar.me descobertas**: telefone do cliente () e endereço de cobrança em
+   (o token não leva endereço). Por isso o formulário pede celular, CEP
+  (autopreenche pelo ViaCEP), número, rua, bairro, cidade e UF.
+- **Webhook do Pagar.me chega SEM ** nesta conta (só headers de infraestrutura): a validação por HMAC
+  recusava tudo em silêncio. Agora o corpo é só um aviso: o receptor consulta o pedido/cobrança na API do Pagar.me com a
+  chave secreta, confere o status real contra o tipo do evento e monta o evento só com dados da API (id determinístico
+  ). Corpo forjado, id inexistente, status diferente ou API fora do ar → 401 e registro   em  (só nomes de headers, formato da assinatura, tipo e tamanho; nunca valores nem corpo).
+  O webhook de teste precisa existir no ambiente **Teste** do Pagar.me (conta "Tauze Class - test"); o seletor
+  Produção/Teste fica no menu da conta, no topo esquerdo do painel.
+- Mensagens de recusa em português (); o motivo bruto do gateway vai só para o log e para
+  .
+- **Ainda não validado no sandbox**: assinatura recorrente (; hoje não envia ,
+  provavelmente exigido como no pedido) e troca de plano pelo cartão. Pix/boleto no Asaas foram validados antes.
+- Dados de teste removidos (faturas , eventos de teste;  e  do tenant Elite Agro voltaram
+  ao vazio).
+
