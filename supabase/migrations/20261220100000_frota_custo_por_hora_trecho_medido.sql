@@ -12,6 +12,8 @@
 --   * depreciação = valor de compra ÷ vida útil ÷ 365 × dias do trecho (provisório: o PCT-28/FRO-03
 --                   troca por depreciação por hora/km, com valor residual e fim da vida útil);
 --   * uso         = última leitura − primeira leitura.
+-- A janela é fixa em 365 dias (não depende da data de cadastro: máquina cadastrada hoje com
+-- abastecimentos antigos também entra).
 -- Só devolve custo por hora/km quando há base: pelo menos 3 leituras, trecho de 30 dias ou mais e
 -- uso de 50 h (ou 1.000 km). Senão fica em branco e `motivo_sem_custo` diz por quê.
 --
@@ -26,7 +28,7 @@ WITH base AS (
            public.fn_maquina_usa_km(m.tipo_medidor) AS usa_km,
            m.valor_compra, GREATEST(COALESCE(m.vida_util_anos, 5), 1) AS vida_util_anos,
            (timezone('America/Sao_Paulo', now()))::date AS hoje,
-           LEAST(365, GREATEST((timezone('America/Sao_Paulo', now()))::date - m.created_at::date, 30)) AS dias_janela
+           365 AS dias_janela
       FROM public.maquinas m
 ), ext AS (
     -- primeira e última leitura de medidor da janela
