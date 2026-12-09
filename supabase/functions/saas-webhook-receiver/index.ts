@@ -3,6 +3,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import Stripe from 'https://esm.sh/stripe@12.0.0?target=deno';
 import {
   assinaturaPagarmeValida,
+  confirmarEventoPagarmeNaApi,
   normalizarEventoAsaas,
   normalizarEventoPagarme,
   normalizarEventoStripe,
@@ -103,8 +104,29 @@ serve(async (req) => {
       }
       evento = normalizarEventoPagarme(JSON.parse(corpoBruto));
     } else {
-      await registrarRecusa(req, corpoBruto, 'sem_credencial_conhecida');
-      return new Response('Unauthorized Webhook Request', { status: 401 });
+      // Pagar.me desta conta envia SEM assinatura: o corpo vira só um aviso e a verdade vem da API do gateway.
+      let corpo: any = null;
+      try {
+        corpo = JSON.parse(corpoBruto);
+      } catch {
+        /* não é JSON */
+      }
+      const pagarme = adaptadoresDoAmbiente().pagarme;
+      if (!corpo || !pagarme?.consultarObjeto) {
+        await registrarRecusa(req, corpoBruto, 'sem_credencial_conhecida');
+        return new Response('Unauthorized Webhook Request', { status: 401 });
+      }
+      const conf = await confirmarEventoPagarmeNaApi(corpo, (rota, id) =>
+        pagarme.consultarObjeto!(rota, id)
+      );
+      if (!conf.ok) {
+        if (conf.motivo === 'tipo_nao_tratado') {
+          return resposta({ received: true, message: 'Evento ignorado' });
+        }
+        await registrarRecusa(req, corpoBruto, `pagarme_nao_confirmado_${conf.motivo}`);
+        return new Response('Webhook not confirmed', { status: 401 });
+      }
+      evento = conf.evento;
     }
 
     // Evento autêntico mas que não interessa (ex.: PAYMENT_CREATED): 200 para o gateway não reenviar.

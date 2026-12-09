@@ -376,3 +376,66 @@ export function mensagemDeRecusa(bruto: unknown): string {
     return 'O processador de pagamento está instável agora. Tente de novo em instantes.';
   return 'Não foi possível processar o cartão. Confira os dados ou tente outro cartão.';
 }
+
+// ─── Webhook do Pagar.me sem assinatura: confirma na API (nunca confia no corpo) ──
+
+/**
+ * O webhook do Pagar.me desta conta chega SEM cabeçalho de assinatura (achado na validação ao vivo: só
+ * content-type/user-agent/headers de infraestrutura). Então o corpo recebido não prova nada. Em vez de confiar nele,
+ * o receptor usa o corpo apenas como AVISO: pega o id do objeto, consulta o próprio Pagar.me com a chave secreta,
+ * confere que o status real bate com o tipo do evento e monta o evento SÓ com dados vindos da API.
+ * Quem forjar um corpo só consegue "avisar" sobre cobranças que realmente existem e já estão naquele status.
+ */
+const CONSULTA_PAGARME: Record<string, { rota: string; id: RegExp; status: string[] }> = {
+  'order.paid': { rota: 'orders', id: /^or_[A-Za-z0-9]+$/, status: ['paid'] },
+  'charge.paid': { rota: 'charges', id: /^ch_[A-Za-z0-9]+$/, status: ['paid'] },
+  'charge.payment_failed': { rota: 'charges', id: /^ch_[A-Za-z0-9]+$/, status: ['failed'] },
+  'charge.refunded': { rota: 'charges', id: /^ch_[A-Za-z0-9]+$/, status: ['canceled', 'refunded'] },
+  'charge.partial_canceled': {
+    rota: 'charges',
+    id: /^ch_[A-Za-z0-9]+$/,
+    status: ['paid', 'canceled', 'refunded'],
+  },
+  'invoice.paid': { rota: 'invoices', id: /^in_[A-Za-z0-9]+$/, status: ['paid'] },
+  'invoice.payment_failed': { rota: 'invoices', id: /^in_[A-Za-z0-9]+$/, status: ['failed'] },
+  'subscription.canceled': {
+    rota: 'subscriptions',
+    id: /^sub_[A-Za-z0-9]+$/,
+    status: ['canceled'],
+  },
+};
+
+export type ConfirmacaoPagarme =
+  | { ok: true; evento: EventoNormalizado | null }
+  | {
+      ok: false;
+      motivo:
+        | 'nao_pagarme'
+        | 'tipo_nao_tratado'
+        | 'id_invalido'
+        | 'consulta_falhou'
+        | 'status_diferente';
+    };
+
+export async function confirmarEventoPagarmeNaApi(
+  corpo: Obj,
+  consultar: (rota: string, id: string) => Promise<Obj | null>
+): Promise<ConfirmacaoPagarme> {
+  const tipo = texto(corpo?.type);
+  const id = texto(corpo?.data?.id);
+  if (!tipo || !id) return { ok: false, motivo: 'nao_pagarme' };
+  const regra = CONSULTA_PAGARME[tipo];
+  if (!regra) return { ok: false, motivo: 'tipo_nao_tratado' };
+  if (!regra.id.test(id)) return { ok: false, motivo: 'id_invalido' };
+  let real: Obj | null;
+  try {
+    real = await consultar(regra.rota, id);
+  } catch {
+    return { ok: false, motivo: 'consulta_falhou' };
+  }
+  if (!real || texto(real.id) !== id) return { ok: false, motivo: 'consulta_falhou' };
+  if (!regra.status.includes(String(real.status))) return { ok: false, motivo: 'status_diferente' };
+  // Evento deterministico: o mesmo objeto/tipo nunca vira dois eventos (idempotência não depende do corpo recebido).
+  const evento = normalizarEventoPagarme({ id: `${tipo}:${id}`, type: tipo, data: real });
+  return { ok: true, evento };
+}

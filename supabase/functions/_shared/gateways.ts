@@ -62,7 +62,10 @@ export interface EnderecoCobranca {
 
 /** Valida e normaliza o endereço vindo do navegador; devolve null se faltar algo. */
 export function normalizarEndereco(e: any): EnderecoCobranca | null {
-  const t = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+  const t = (v: unknown, max: number) =>
+    String(v ?? '')
+      .trim()
+      .slice(0, max);
   const out: EnderecoCobranca = {
     cep: soDigitos(e?.cep),
     rua: t(e?.rua, 80),
@@ -127,6 +130,8 @@ export interface Adaptador {
     forma: Forma
   ): Promise<DadosPagamento | null>;
   cancelarAssinatura(subscriptionId: string): Promise<void>;
+  /** Só o Pagar.me: consulta um objeto (pedido, cobrança, fatura, assinatura) para confirmar um webhook. */
+  consultarObjeto?(rota: string, id: string): Promise<Record<string, any> | null>;
   /** Só o Pagar.me: cobra o cartão com o token do navegador. */
   cobrarCartao?(tenant: TenantCobranca, pedido: PedidoCobranca): Promise<ResultadoCobranca>;
   /** Só o Pagar.me: tentativa anterior de cartão ainda vale? (evita cobrar duas vezes) */
@@ -471,6 +476,10 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
 
     async consultarCobranca() {
       return null;
+    },
+
+    async consultarObjeto(rota, id) {
+      return await chamar('GET', `/${rota}/${id}`);
     },
 
     async cancelarAssinatura(subscriptionId) {

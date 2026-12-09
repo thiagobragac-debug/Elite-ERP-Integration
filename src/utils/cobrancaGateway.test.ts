@@ -14,6 +14,7 @@ import {
   roteamentoDeConfiguracao,
   tokenAsaasValido,
   chaveCombinaComAmbiente,
+  confirmarEventoPagarmeNaApi,
   vencimentoPadrao,
   type GatewayId,
 } from '../../supabase/functions/_shared/cobranca.ts';
@@ -1158,5 +1159,119 @@ describe('endereço de cobrança do cartão (exigido pelo Pagar.me com card_toke
     expect(mensagemDeRecusa('validation_error | billing | "value" is required')).toMatch(
       /endereço de cobrança/
     );
+  });
+});
+
+describe('webhook do Pagar.me sem assinatura: confirmado na API, nunca pelo corpo', () => {
+  const real = {
+    id: 'or_REAL1',
+    status: 'paid',
+    code: 'fat-real',
+    amount: 1000,
+    metadata: { invoice_id: 'fat-real' },
+    customer: { id: 'cus_1', document: '12345678909' },
+    charges: [{ id: 'ch_REAL1', amount: 1000 }],
+  };
+
+  it('order.paid: consulta o pedido e monta o evento SÓ com dados da API (metadata forjada no corpo é ignorada)', async () => {
+    const consultar = vi.fn(async () => real);
+    const r = await confirmarEventoPagarmeNaApi(
+      {
+        id: 'hook_FORJADO',
+        type: 'order.paid',
+        data: {
+          id: 'or_REAL1',
+          status: 'paid',
+          metadata: { invoice_id: 'fatura-de-outro-cliente' },
+        },
+      },
+      consultar
+    );
+    expect(consultar).toHaveBeenCalledWith('orders', 'or_REAL1');
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.evento).toMatchObject({
+      gateway: 'pagarme',
+      tipo: 'pago',
+      referencia: 'fat-real',
+      eventId: 'order.paid:or_REAL1', // determinístico: não depende do id do corpo
+      valor: 10,
+    });
+    expect(r.evento!.paymentIds).toContain('or_REAL1');
+  });
+
+  it('status real diferente do anunciado → recusa (corpo diz "paid", API diz "pending")', async () => {
+    const r = await confirmarEventoPagarmeNaApi(
+      { type: 'order.paid', data: { id: 'or_REAL1' } },
+      async () => ({ ...real, status: 'pending' })
+    );
+    expect(r).toEqual({ ok: false, motivo: 'status_diferente' });
+  });
+
+  it('id que não existe ou API fora do ar → recusa; id de formato estranho nem consulta', async () => {
+    const consultar = vi.fn(async () => {
+      throw new Error('404');
+    });
+    expect(
+      await confirmarEventoPagarmeNaApi(
+        { type: 'order.paid', data: { id: 'or_NAOEXISTE' } },
+        consultar
+      )
+    ).toEqual({ ok: false, motivo: 'consulta_falhou' });
+    consultar.mockClear();
+    expect(
+      await confirmarEventoPagarmeNaApi({ type: 'order.paid', data: { id: '../../x' } }, consultar)
+    ).toEqual({ ok: false, motivo: 'id_invalido' });
+    expect(consultar).not.toHaveBeenCalled();
+    expect(
+      await confirmarEventoPagarmeNaApi(
+        { type: 'order.paid', data: { id: 'or_REAL1' } },
+        async () => ({ ...real, id: 'or_OUTRO' })
+      )
+    ).toEqual({ ok: false, motivo: 'consulta_falhou' });
+  });
+
+  it('tipo que o sistema não trata é ignorado sem consultar; corpo sem type/id não é do Pagar.me', async () => {
+    const consultar = vi.fn();
+    expect(
+      await confirmarEventoPagarmeNaApi(
+        { type: 'customer.created', data: { id: 'cus_1' } },
+        consultar
+      )
+    ).toEqual({ ok: false, motivo: 'tipo_nao_tratado' });
+    expect(await confirmarEventoPagarmeNaApi({ foo: 1 }, consultar)).toEqual({
+      ok: false,
+      motivo: 'nao_pagarme',
+    });
+    expect(consultar).not.toHaveBeenCalled();
+  });
+
+  it('charge.paid casa pela cobrança (ch_…) e pelo code; o mesmo objeto gera sempre o mesmo evento', async () => {
+    const charge = {
+      id: 'ch_REAL1',
+      status: 'paid',
+      code: 'fat-real',
+      amount: 1000,
+      customer: { id: 'cus_1' },
+    };
+    const corpo = { id: 'qualquer', type: 'charge.paid', data: { id: 'ch_REAL1' } };
+    const a = await confirmarEventoPagarmeNaApi(corpo, async () => charge);
+    const b = await confirmarEventoPagarmeNaApi({ ...corpo, id: 'outro-id' }, async () => charge);
+    expect(a.ok && b.ok).toBe(true);
+    if (a.ok && b.ok) {
+      expect(a.evento!.eventId).toBe(b.evento!.eventId);
+      expect(a.evento!.paymentIds).toContain('ch_REAL1');
+      expect(a.evento!.referencia).toBe('fat-real');
+    }
+  });
+
+  it('o adaptador consulta GET /<rota>/<id> com a chave secreta', async () => {
+    const f = vi.fn(async () => json({ id: 'or_1', status: 'paid' }));
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    await a.consultarObjeto!('orders', 'or_1');
+    const [url, init] = f.mock.calls[0] as any;
+    expect(String(url)).toBe('https://api.pagar.me/core/v5/orders/or_1');
+    expect(init.method).toBe('GET');
+    expect(init.headers.Authorization).toBe(`Basic ${btoa('chave-falsa:')}`);
   });
 });
