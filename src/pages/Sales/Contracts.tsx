@@ -80,7 +80,6 @@ import { ContractExecutionModal } from './components/ContractExecutionModal';
 import { HedgeSimulationModal } from './components/HedgeSimulationModal';
 import { ContractFilterModal } from './components/ContractFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
-import { useApprovalQueue } from '../../hooks/useApprovalQueue';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -108,7 +107,6 @@ export const Contracts: React.FC = () => {
     canCreate,
     insertPayload,
   } = useFarmFilter();
-  const { submitForApproval } = useApprovalQueue();
   const location = useLocation();
   const [searchTerm, setSearchTerm] = useState('');
   const queryClient = useQueryClient();
@@ -428,16 +426,9 @@ export const Contracts: React.FC = () => {
         throw error;
       }
 
-      const { data: userData } = await supabase.auth.getUser();
-      const enviadoAprovacao = await submitForApproval(
-        'Contratos de Venda',
-        newRecord.id,
-        'contratos',
-        payload.valor_total,
-        `Contrato ${payload.numero_contrato}`,
-        userData.user?.email || 'Usuário'
-      );
-      return { isUpdate: false, enviadoAprovacao };
+      // A alçada do contrato é decidida pelo servidor (valor de corte em Vendas): ele marca o contrato como
+      // pendente e quem tem a ação aprovar decide em Contratos. Aqui só se lê o que voltou.
+      return { isUpdate: false, enviadoAprovacao: newRecord?.aprovacao === 'PENDENTE' };
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({
@@ -448,7 +439,7 @@ export const Contracts: React.FC = () => {
         result?.isUpdate
           ? 'Contrato atualizado com sucesso!'
           : result?.enviadoAprovacao
-            ? 'Contrato registrado e enviado para a fila de aprovação.'
+            ? 'Contrato registrado: aguarda a aprovação de quem tem essa permissão.'
             : 'Contrato registrado com sucesso!'
       );
     },

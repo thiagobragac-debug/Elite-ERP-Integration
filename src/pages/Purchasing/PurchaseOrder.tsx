@@ -78,7 +78,7 @@ import { formatNumber } from '../../utils/format';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { PurchasingFilterModal } from './components/PurchasingFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
-import { useApprovalQueue } from '../../hooks/useApprovalQueue';
+import { traduzErroAlcada, pedidoFoiParaAprovacao } from './utils/alcada';
 import toast from 'react-hot-toast';
 import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -105,7 +105,6 @@ export const PurchaseOrder: React.FC = () => {
     canCreate,
     insertPayload,
   } = useFarmFilter();
-  const { submitForApproval } = useApprovalQueue();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -359,8 +358,6 @@ export const PurchaseOrder: React.FC = () => {
         previsao_entrega: data.delivery_date || null,
         forma_pagamento: data.payment_method,
         valor_total: Number(data.total_value) || 0,
-        // Nasce aguardando: só vira "liberado" se nenhuma regra de alçada pedir aprovação.
-        status: selectedOrder?.status || 'pending_approval',
         observacoes: data.description || null,
       };
       // Itens, frete e desconto dependem da migration 20261211100000. Enquanto ela não for
@@ -421,17 +418,26 @@ export const PurchaseOrder: React.FC = () => {
             .from('pedidos_compra')
             .update(dados)
             .eq('id', selectedOrder.id)
-            .eq('tenant_id', activeTenantId);
+            .eq('tenant_id', activeTenantId)
+            .select('status');
         // Pedido antigo aberto sem itens: preserva o que estiver gravado, não sobrescreve com [].
         const extrasEdicao = extras.itens.length > 0 ? extras : {};
-        let { error } = await atualizar({ ...payload, ...extrasEdicao });
+        let { data: atualizado, error } = await atualizar({ ...payload, ...extrasEdicao });
         if (colunaAusente(error)) {
           semItens = true;
-          ({ error } = await atualizar(payload));
+          ({ data: atualizado, error } = await atualizar(payload));
         }
         if (error) {
           throw error;
         }
+        // Mudou itens, valor ou fornecedor de pedido liberado e há alçada: o servidor o devolve à Central.
+        return {
+          semItens,
+          enviadoAprovacao:
+            selectedOrder.status !== 'pending_approval' &&
+            pedidoFoiParaAprovacao(atualizado?.[0]?.status),
+          edicao: true,
+        };
       } else {
         const inserir = (dados: Record<string, unknown>) =>
           supabase
@@ -449,25 +455,9 @@ export const PurchaseOrder: React.FC = () => {
           throw error;
         }
 
-        const { data: userData } = await supabase.auth.getUser();
-        const enviadoAprovacao = await submitForApproval(
-          'Pedidos de Compra',
-          newRecord.id,
-          'pedidos_compra',
-          payload.valor_total,
-          `Pedido ${payload.numero_pedido}`,
-          userData.user?.email || 'Usuário'
-        );
-        if (!enviadoAprovacao) {
-          // Nenhuma regra de aprovação se aplica: o pedido é liberado na hora.
-          await supabase
-            .from('pedidos_compra')
-            .update({ status: 'ordered' })
-            .eq('id', newRecord.id)
-            .eq('tenant_id', activeTenantId)
-            .eq('status', 'pending_approval');
-        }
-        return { semItens, enviadoAprovacao };
+        // Quem decide se o pedido precisa de aprovação é o servidor (regras da Central): ele grava a
+        // situação e põe o pedido na fila. A tela só lê o que voltou.
+        return { semItens, enviadoAprovacao: pedidoFoiParaAprovacao(newRecord?.status) };
       }
       return { semItens, enviadoAprovacao: false };
     },
@@ -477,7 +467,9 @@ export const PurchaseOrder: React.FC = () => {
       // Só diz "enviada para aprovação" quando uma regra de alçada realmente a colocou na fila.
       toast.success(
         selectedOrder
-          ? 'Ordem de compra atualizada!'
+          ? res?.enviadoAprovacao
+            ? 'Ordem de compra atualizada e enviada de novo para aprovação (itens, valor ou fornecedor mudaram).'
+            : 'Ordem de compra atualizada!'
           : res?.enviadoAprovacao
             ? 'Ordem de compra criada e enviada para aprovação!'
             : 'Ordem de compra criada!'
@@ -491,7 +483,9 @@ export const PurchaseOrder: React.FC = () => {
     },
     onError: (err: any) => {
       console.error('[PurchaseOrder] Erro ao salvar ordem:', err);
-      toast.error(`❌ Erro ao salvar ordem de compra: ${err.message || 'Erro desconhecido'}`);
+      toast.error(
+        `❌ Erro ao salvar ordem de compra: ${traduzErroAlcada(err.message) || 'Erro desconhecido'}`
+      );
     },
   });
 

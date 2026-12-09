@@ -39,7 +39,7 @@ import { useSuperAdmin } from './hooks/useSuperAdmin';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
 // Route modules
-import { adminRoutes } from './routes/AdminRoutes';
+import { adminRoutes, aprovacoesRoute } from './routes/AdminRoutes';
 import { bovinoculturaRoutes } from './routes/BovinoculturaRoutes';
 import { financeiroRoutes } from './routes/FinanceiroRoutes';
 import { frotaRoutes } from './routes/FrotaRoutes';
@@ -414,6 +414,7 @@ function AppRoutes() {
             <Route element={isAuthenticated ? <Outlet /> : <Navigate to="/login" replace />}>
               {/* Domain route modules */}
               {adminRoutes}
+              {aprovacoesRoute}
               {mercadoRoutes}
               {bovinoculturaRoutes}
               {financeiroRoutes}
