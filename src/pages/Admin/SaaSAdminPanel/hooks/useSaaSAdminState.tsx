@@ -1180,6 +1180,10 @@ export const useSaaSAdminState = () => {
   };
 
   // SAAS-12: entrar na conta de um cliente exige motivo; o servidor registra e devolve o prazo (60 min).
+  // Usuários do cliente e redefinição da verificação em duas etapas (pedido do PCT-07).
+  const [tenantUsuarios, setTenantUsuarios] = useState<any | null>(null);
+  const openTenantUsers = (tenant: any) => setTenantUsuarios(tenant);
+
   const [suporteTenantId, setSuporteTenantId] = useState<string | null>(null);
 
   const handleImpersonate = (tenantId: string) => {
@@ -1355,6 +1359,9 @@ export const useSaaSAdminState = () => {
     fetchSettings,
     handleSaveSettings,
     handleImpersonate,
+    tenantUsuarios,
+    setTenantUsuarios,
+    openTenantUsers,
     suporteTenantId,
     setSuporteTenantId,
     confirmarAcessoSuporte,

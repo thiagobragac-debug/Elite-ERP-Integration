@@ -46,6 +46,7 @@ interface TenantsTabProps {
   setIsDeleteDemoModalOpen: (open: boolean) => void;
   handleImpersonate: (tenantId: string) => void;
   openAuditLogs: (tenant: any) => void;
+  openTenantUsers: (tenant: any) => void;
   showAdvancedFilters: boolean;
   setShowAdvancedFilters: (show: boolean) => void;
   filterValues: any;
@@ -69,6 +70,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
   setIsDeleteDemoModalOpen,
   handleImpersonate,
   openAuditLogs,
+  openTenantUsers,
   showAdvancedFilters,
   setShowAdvancedFilters,
   filterValues,
@@ -227,6 +229,16 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
             title="Ver Auditoria"
           >
             <Eye size={18} />
+          </button>
+          <button
+            className="action-dot info"
+            onClick={(e) => {
+              e.stopPropagation();
+              openTenantUsers(item);
+            }}
+            title="Usuários e verificação em duas etapas"
+          >
+            <Users size={18} />
           </button>
           <button
             className="action-dot success"
@@ -497,6 +509,16 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                       <Globe size={24} />
                     </div>
                     <div className="tenant-card-bottom-actions">
+                      <button
+                        className="tenant-action-icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openTenantUsers(t);
+                        }}
+                        title="Usuários e verificação em duas etapas"
+                      >
+                        <Users size={16} />
+                      </button>
                       <button
                         className="tenant-action-icon-btn"
                         onClick={(e) => {

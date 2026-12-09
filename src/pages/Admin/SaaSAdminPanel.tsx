@@ -6,6 +6,7 @@ import { PlanForm } from '../../components/Forms/PlanForm';
 import { CampaignForm } from '../../components/Forms/CampaignForm';
 import { ChargeModal } from './SaaSAdminPanel/components/ChargeModal';
 import { SupportAccessModal } from './SaaSAdminPanel/components/SupportAccessModal';
+import { TenantUsersModal } from './SaaSAdminPanel/components/TenantUsersModal';
 import { SystemAuditDrawer } from './components/SystemAuditDrawer';
 import { AuditLogTimelineModal } from './components/AuditLogTimelineModal';
 import { CreateDemoModal } from './components/CreateDemoModal';
@@ -68,6 +69,8 @@ export const SaaSAdminPanel: React.FC = () => {
     setIsRetentionModalOpen,
     isAuditDrawerOpen,
     setIsAuditDrawerOpen,
+    tenantUsuarios,
+    setTenantUsuarios,
     suporteTenantId,
     setSuporteTenantId,
     confirmarAcessoSuporte,
@@ -298,6 +301,8 @@ export const SaaSAdminPanel: React.FC = () => {
           onSave={handleSaveCharge}
           tenantsList={tenantsList}
         />
+
+        <TenantUsersModal tenant={tenantUsuarios} onClose={() => setTenantUsuarios(null)} />
 
         <SupportAccessModal
           isOpen={suporteTenantId !== null}
