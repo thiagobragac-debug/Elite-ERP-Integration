@@ -120,11 +120,12 @@ export const solicitarTrocaDePlano = (tenantId: string, planoId: string, forma: 
 export const pagarFaturaExistente = (
   invoiceId: string,
   forma?: FormaPagamento,
-  cardToken?: string
+  cardToken?: string,
+  telefone?: string
 ) =>
   invocar(
     'saas-pay-invoice',
-    { invoice_id: invoiceId, forma, card_token: cardToken },
+    { invoice_id: invoiceId, forma, card_token: cardToken, telefone },
     'Não foi possível abrir o pagamento agora. Tente de novo em instantes.'
   );
 

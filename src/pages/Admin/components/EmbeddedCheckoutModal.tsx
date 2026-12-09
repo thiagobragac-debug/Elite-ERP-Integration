@@ -10,6 +10,7 @@ import {
   statusDaFatura,
   type DadosPagamento,
 } from '../../../utils/cobrancaCliente';
+import { validarCartao } from '../../../utils/validarCartao';
 
 // Regra do dono: ninguém sai do site para pagar. Pix e boleto aparecem aqui (QR Code / linha digitável) e o
 // cartão é digitado no formulário abaixo, que troca os dados por um token DIRETO com o Pagar.me — o número do
@@ -103,7 +104,13 @@ const CheckoutConteudo = ({
 }) => {
   const [etapa, setEtapa] = useState<Etapa>('form');
   const [erro, setErro] = useState('');
-  const [cartao, setCartao] = useState({ numero: '', nome: '', validade: '', cvv: '' });
+  const [cartao, setCartao] = useState({
+    numero: '',
+    nome: '',
+    validade: '',
+    cvv: '',
+    telefone: '',
+  });
 
   // Depois de enviar o cartão, acompanha a fatura até o webhook marcá-la como paga.
   useEffect(() => {
@@ -132,6 +139,11 @@ const CheckoutConteudo = ({
   const pagarComCartao = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!faturaId || !transparentData?.chavePublica) return;
+    const invalido = validarCartao(cartao);
+    if (invalido) {
+      setErro(invalido);
+      return;
+    }
     setErro('');
     setEtapa('enviando');
     try {
@@ -143,9 +155,9 @@ const CheckoutConteudo = ({
         ano: ano ?? '',
         cvv: cartao.cvv,
       });
-      // Os dados digitados saem da memória da tela assim que viram token.
-      setCartao({ numero: '', nome: '', validade: '', cvv: '' });
-      await pagarFaturaExistente(faturaId, 'cartao', token);
+      await pagarFaturaExistente(faturaId, 'cartao', token, cartao.telefone);
+      // Cobrança aceita: os dados digitados saem da memória da tela.
+      setCartao({ numero: '', nome: '', validade: '', cvv: '', telefone: '' });
       setEtapa('processando');
     } catch (err: any) {
       setErro(
@@ -381,6 +393,21 @@ const CheckoutConteudo = ({
                   required
                 />
               </div>
+              <input
+                aria-label="Celular com DDD"
+                inputMode="tel"
+                autoComplete="tel-national"
+                placeholder="Celular com DDD"
+                value={cartao.telefone}
+                onChange={(e) =>
+                  setCartao({
+                    ...cartao,
+                    telefone: e.target.value.replace(/[^\d()\s-]/g, '').slice(0, 16),
+                  })
+                }
+                style={entrada}
+                required
+              />
               {erro && (
                 <p role="alert" style={{ margin: 0, fontSize: 12, color: '#ef4444' }}>
                   {erro}

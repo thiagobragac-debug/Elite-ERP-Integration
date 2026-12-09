@@ -343,3 +343,34 @@ export function normalizarEventoStripe(p: Obj): EventoNormalizado | null {
         : null,
   };
 }
+
+/**
+ * Traduz o motivo cru do gateway/emissor (inglês, técnico) para uma frase que o cliente entende.
+ * O texto original NUNCA vai para a tela: quem chama deve registrá-lo no log.
+ */
+export function mensagemDeRecusa(bruto: unknown): string {
+  const t = String(bruto ?? '').toLowerCase();
+  if (/phone|telefone|celular/.test(t))
+    return 'Informe o celular com DDD para concluir o pagamento.';
+  if (/cpf|cnpj|document/.test(t))
+    return 'O CPF/CNPJ da fazenda parece inválido. Atualize o cadastro e tente de novo.';
+  if (/e-?mail/.test(t))
+    return 'O e-mail da fazenda parece inválido. Atualize o cadastro e tente de novo.';
+  if (/insufficient|saldo|limite|limit exceeded|exceeds/.test(t))
+    return 'Cartão sem limite disponível. Use outro cartão ou pague por Pix ou boleto.';
+  if (/expired|expir|vencid|validade|exp_(month|year)/.test(t))
+    return 'Cartão vencido. Confira a validade ou use outro cartão.';
+  if (/cvv|cvc|security code|código de segurança/.test(t))
+    return 'Código de segurança inválido. Confira o CVV no verso do cartão.';
+  if (/invalid.*card|card.*invalid|card number|card_number|número do cart/.test(t))
+    return 'Número do cartão inválido. Confira os dados e tente de novo.';
+  if (
+    /not authorized|nao autorizad|não autorizad|declin|recus|refus|denied|honor|restrict|blocked|stolen|lost|fraud/.test(
+      t
+    )
+  )
+    return 'O banco do cartão não autorizou o pagamento. Use outro cartão ou fale com o seu banco.';
+  if (/timeout|timed out|unavailable|indispon|network|fetch|\b5\d\d\b/.test(t))
+    return 'O processador de pagamento está instável agora. Tente de novo em instantes.';
+  return 'Não foi possível processar o cartão. Confira os dados ou tente outro cartão.';
+}

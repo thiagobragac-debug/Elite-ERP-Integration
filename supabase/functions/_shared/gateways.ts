@@ -2,8 +2,8 @@
 // PCT-01 · adaptadores Asaas / Pagar.me e o orquestrador de cobrança (D-01).
 //
 // Regras que este arquivo garante:
-//  - o número do cartão NUNCA passa por aqui: cartão é sempre página hospedada do gateway
-//    (fatura do Asaas / link de pagamento do Pagar.me);
+//  - o número do cartão NUNCA passa por aqui: o navegador gera um token direto no Pagar.me e só o token chega;
+//  - ninguém sai do site para pagar (Pix/boleto no Asaas, cartão no Pagar.me);
 //  - a fatura nasce 'pendente' ANTES de chamar o gateway; falha → 'cancelado' com o motivo (sem fatura órfã);
 //  - o plano do cliente NÃO muda aqui (só o webhook de pagamento confirmado muda — fn_saas_processar_evento);
 //  - roteamento por forma com gateway reserva, só para cobrança nova;
@@ -14,6 +14,7 @@
 import {
   diaDeCobranca,
   emCentavos,
+  mensagemDeRecusa,
   ordemDeGateways,
   type Forma,
   type GatewayId,
@@ -60,6 +61,8 @@ export interface PedidoCobranca {
   faturaId: string;
   /** Cartão: token gerado pelo navegador direto no Pagar.me (nunca o número do cartão). */
   cardToken?: string;
+  /** Cartão: celular com DDD (o Pagar.me exige ao criar o cliente). Só dígitos. */
+  telefone?: string;
 }
 
 /** O que a tela precisa para mostrar o pagamento. Tudo acontece dentro do sistema (sem sair do site). */
@@ -290,13 +293,17 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     return obj;
   };
 
-  const clienteDe = (tenant: TenantCobranca) => {
+  const clienteDe = (tenant: TenantCobranca, telefone?: string) => {
     const doc = documentoDe(tenant);
     if (doc.length !== 11 && doc.length !== 14) {
       throw new ErroCobranca('Cadastre o CPF ou CNPJ da fazenda antes de pagar.', 422);
     }
     const salvo = tenant.gateway_ids?.pagarme?.customerId;
     if (salvo) return { customer_id: salvo };
+    const fone = soDigitos(telefone).replace(/^55(?=\d{10,11}$)/, '');
+    if (fone.length !== 10 && fone.length !== 11) {
+      throw new ErroCobranca('Informe o celular com DDD para concluir o pagamento.', 422);
+    }
     return {
       customer: {
         name: tenant.nome || 'Cliente Tauze',
@@ -305,6 +312,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
         document_type: doc.length === 14 ? 'CNPJ' : 'CPF',
         type: doc.length === 14 ? 'company' : 'individual',
         code: tenant.id,
+        phones: {
+          mobile_phone: { country_code: '55', area_code: fone.slice(0, 2), number: fone.slice(2) },
+        },
       },
     };
   };
@@ -319,7 +329,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     async cobrarCartao(tenant, pedido) {
       if (!pedido.cardToken) throw new ErroCobranca('Dados do cartão não informados.', 400);
       const centavos = emCentavos(pedido.valor);
-      const cliente = clienteDe(tenant);
+      const cliente = clienteDe(tenant, pedido.telefone);
       const metadata = { invoice_id: pedido.faturaId, tenant_id: tenant.id };
 
       if (pedido.modo === 'assinatura') {
@@ -350,7 +360,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
         if (atual?.status === 'failed' || atual?.status === 'canceled') {
           await chamar('DELETE', `/subscriptions/${sub.id}`).catch(() => null);
           throw new ErroCobranca(
-            'O cartão foi recusado. Confira os dados ou use outro cartão.',
+            'O banco do cartão não autorizou o pagamento. Use outro cartão ou fale com o seu banco.',
             402
           );
         }
@@ -386,7 +396,8 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
           cobranca?.last_transaction?.acquirer_message ??
           cobranca?.last_transaction?.gateway_response?.errors?.[0]?.message ??
           'não autorizado pelo emissor';
-        throw new ErroCobranca(`Cartão recusado: ${motivoRecusa}.`, 402);
+        console.error('Cartão recusado pelo Pagar.me:', String(motivoRecusa).slice(0, 300));
+        throw new ErroCobranca(mensagemDeRecusa(motivoRecusa), 402);
       }
       if (!ordem?.id) throw new Error('O Pagar.me não devolveu o pedido.');
       return {
@@ -567,7 +578,8 @@ async function pagarComCartao(
   tenant: TenantCobranca,
   fatura: FaturaParaPagar,
   cardToken: string | null,
-  hoje: Date
+  hoje: Date,
+  telefone?: string
 ): Promise<{ gateway: GatewayId; forma: Forma; dados: DadosPagamento }> {
   const adaptador = deps.adaptadores.pagarme;
   if (!adaptador?.cobrarCartao || !deps.disponiveis.has('pagarme') || !deps.chavePublicaPagarme) {
@@ -612,10 +624,13 @@ async function pagarComCartao(
       diaCobranca: diaDeCobranca('pagarme', hoje),
       faturaId: fatura.id,
       cardToken,
+      telefone,
     });
   } catch (e) {
     if (e instanceof ErroCobranca) throw e;
-    throw new ErroCobranca(motivo(e), 402);
+    // O texto cru do gateway fica só no log; o cliente recebe uma frase em português.
+    console.error('Falha ao cobrar o cartão:', motivo(e));
+    throw new ErroCobranca(mensagemDeRecusa(motivo(e)), 402);
   }
   await deps.porta.atualizarFatura(fatura.id, {
     gateway: 'pagarme',
@@ -771,7 +786,8 @@ export async function pagarFatura(
   fatura: FaturaParaPagar,
   formaEscolhida: Forma | null,
   hoje: Date,
-  cardToken: string | null = null
+  cardToken: string | null = null,
+  telefone?: string
 ): Promise<{ gateway: GatewayId; forma: Forma; dados: DadosPagamento }> {
   if (fatura.status !== 'pendente' && fatura.status !== 'atrasado') {
     throw new ErroCobranca('Esta fatura não está em aberto.', 409);
@@ -782,7 +798,7 @@ export async function pagarFatura(
     fatura.forma === 'cartao' ||
     (!fatura.forma && Object.keys(ids).length === 0 && formaEscolhida === 'cartao')
   ) {
-    return pagarComCartao(deps, tenant, fatura, cardToken, hoje);
+    return pagarComCartao(deps, tenant, fatura, cardToken, hoje, telefone);
   }
   const gatewayDaFatura =
     fatura.gateway === 'asaas' || fatura.gateway === 'pagarme' ? fatura.gateway : null;

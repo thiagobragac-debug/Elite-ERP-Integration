@@ -7,6 +7,7 @@ import {
   normalizarEventoPagarme,
   normalizarForma,
   normalizarGateway,
+  mensagemDeRecusa,
   ordemDeGateways,
   planoPodeSerContratado,
   ROTEAMENTO_PADRAO,
@@ -108,9 +109,15 @@ describe('dia de cobrança do Pagar.me nunca acima de 28', () => {
         diaCobranca: 31,
         faturaId: 'f1',
         cardToken: 'token_abc123XYZ',
+        telefone: '11999998888',
       }
     );
     const corpo = JSON.parse((f.mock.calls[0] as any)[1].body);
+    expect(corpo.customer.phones.mobile_phone).toEqual({
+      country_code: '55',
+      area_code: '11',
+      number: '999998888',
+    });
     expect(corpo.billing_day).toBe(28);
     expect(corpo.items[0].pricing_scheme.price).toBe(19700);
     expect(corpo.card_token).toBe('token_abc123XYZ');
@@ -603,6 +610,7 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
       ...pedido,
       forma: 'cartao',
       cardToken: 'token_abc123XYZ',
+      telefone: '11999998888',
     });
     const enviado = JSON.stringify((g.mock.calls as any[])[0]?.[1]?.body ?? '');
     expect(enviado).toContain('52998224725');
@@ -824,6 +832,7 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
     diaCobranca: 30,
     faturaId: 'f1',
     cardToken: 'token_abc123XYZ',
+    telefone: '(11) 99999-8888',
   };
 
   it('pedido avulso: só o card_token vai ao Pagar.me; nenhum dado de cartão; ids e situação voltam', async () => {
@@ -863,7 +872,7 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
     const a = criarAdaptadorPagarme(cfg, f as any);
     await expect(a.cobrarCartao!(tenant, base)).rejects.toMatchObject({
       status: 402,
-      message: expect.stringContaining('Saldo insuficiente'),
+      message: expect.stringContaining('sem limite disponível'),
     });
   });
 
@@ -992,5 +1001,71 @@ describe('pagarFatura com cartão — token do navegador', () => {
     await expect(pagarFatura(deps, tenant, fatura as any, null, hoje)).rejects.toMatchObject({
       status: 503,
     });
+  });
+});
+
+describe('mensagens de erro do cartão para o cliente (sem texto cru do gateway)', () => {
+  it.each([
+    ['At least one customer phone is required.', /celular com DDD/],
+    ['Insufficient funds', /sem limite/],
+    ['Card expired', /vencido/],
+    ['Invalid CVV', /segurança/],
+    ['invalid card number', /Número do cartão/],
+    ['Transaction declined: do not honor', /não autorizou/],
+    ['Pagar.me respondeu 503', /instável/],
+    ['algo totalmente desconhecido', /Não foi possível processar o cartão/],
+  ])('"%s" vira frase em português', (bruto, esperado) => {
+    const msg = mensagemDeRecusa(bruto);
+    expect(msg).toMatch(esperado);
+    expect(msg).not.toMatch(/[A-Za-z]{4,} is |required|declined|Insufficient/);
+  });
+
+  it('cliente novo sem celular → 422 pedindo o celular, sem chamar o gateway', async () => {
+    const f = vi.fn();
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    await expect(
+      a.cobrarCartao!(
+        { id: 't1', nome: 'ZZ01', documento: '12345678909' },
+        {
+          modo: 'avulsa',
+          forma: 'cartao',
+          valor: 10,
+          descricao: 'x',
+          vencimento: '2026-12-12',
+          diaCobranca: 1,
+          faturaId: 'f1',
+          cardToken: 'token_abc123XYZ',
+        }
+      )
+    ).rejects.toMatchObject({ status: 422, message: expect.stringContaining('celular com DDD') });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it('erro técnico do gateway nunca chega ao cliente em inglês', async () => {
+    const f = vi.fn(async () => json({ message: 'At least one customer phone is required.' }, 422));
+    const a = criarAdaptadorPagarme(cfg, f as any);
+    const { deps } = ambienteFalso({ pagarme: a }, ambos, 'pk_test_abc');
+    const fatura = {
+      id: 'fat-1',
+      tenant_id: 't1',
+      amount: 10,
+      status: 'pendente',
+      due_date: '2026-12-12',
+      gateway: 'pagarme',
+      forma: 'cartao',
+      kind: 'manual',
+      plan_name: 'x',
+      gateway_payment_ids: {},
+    };
+    await expect(
+      pagarFatura(
+        deps,
+        { id: 't1', documento: '12345678909', gateway_ids: { pagarme: { customerId: 'cus_1' } } },
+        fatura as any,
+        null,
+        new Date(Date.UTC(2026, 11, 9)),
+        'token_abc123XYZ'
+      )
+    ).rejects.toMatchObject({ status: 402, message: expect.stringContaining('celular com DDD') });
   });
 });

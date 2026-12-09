@@ -44,7 +44,10 @@ serve(async (req) => {
       fatura,
       normalizarForma(corpo?.forma),
       new Date(),
-      cardToken
+      cardToken,
+      typeof corpo?.telefone === 'string'
+        ? corpo.telefone.replace(/\D/g, '').slice(0, 13)
+        : undefined
     );
     return respostaJson({ fatura_id: fatura.id, transparent_data: r.dados });
   } catch (e) {
