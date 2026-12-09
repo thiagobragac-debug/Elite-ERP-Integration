@@ -586,6 +586,11 @@ BEGIN
   DELETE FROM public.mfa_recuperacao_tentativas WHERE user_id = p_user_id;
 
   SELECT email INTO v_email FROM public.profiles WHERE id = auth.uid();
+  -- O dono do SaaS opera de fora: a trilha vai para a organização da pessoa afetada (o cliente enxerga
+  -- que a verificação dele foi redefinida), não para a organização do próprio dono.
+  IF v_saas THEN
+    v_tenant := COALESCE((SELECT tenant_id FROM public.profiles WHERE id = p_user_id), v_tenant);
+  END IF;
   INSERT INTO public.audit_logs (tenant_id, user_id, user_email, action, entity, entity_id, description)
   VALUES (v_tenant, auth.uid(), v_email, 'MFA_REDEFINIDO', 'profiles', p_user_id,
           'Verificação em duas etapas redefinida por um administrador.');

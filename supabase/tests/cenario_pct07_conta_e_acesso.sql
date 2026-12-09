@@ -249,6 +249,16 @@ BEGIN
   RESET ROLE;
   v_res := v_res || E'\nNão redefine o MFA do dono do SaaS / de outra organização: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
 
+  -- dono do SaaS redefine o MFA de um cliente: a trilha cai no tenant DA PESSOA, não no do dono
+  INSERT INTO auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+  VALUES (gen_random_uuid(), v_op, 'ZZ07', 'totp', 'verified', now(), now(), 'ZZ07SECRET3');
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated', 'aal', 'aal2')::text, true);
+  SET LOCAL ROLE authenticated;
+  PERFORM admin_redefinir_mfa(v_op);
+  RESET ROLE;
+  SELECT count(*) INTO v_n FROM audit_logs WHERE action = 'MFA_REDEFINIDO' AND entity_id = v_op AND user_id = v_super AND tenant_id = v_t_qa AND created_at >= now() - interval '1 minute';
+  v_res := v_res || E'\nDono do SaaS redefine o MFA do cliente e a trilha cai no tenant dele: ' || CASE WHEN v_n = 1 AND NOT EXISTS (SELECT 1 FROM auth.mfa_factors WHERE user_id = v_op) THEN 'OK' ELSE 'FALHA ' || v_n END;
+
   ------------------------------------------------ política de senha, sessões
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_apr, 'role', 'authenticated', 'aal', 'aal1')::text, true);
   SET LOCAL ROLE authenticated;
