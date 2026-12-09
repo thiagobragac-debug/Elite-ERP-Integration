@@ -514,6 +514,43 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
     ).toBe(true);
   });
 
+  it('Asaas/Pagar.me: lê o CPF/CNPJ da coluna real `document` de tenants (achado na validação ao vivo)', async () => {
+    const pedido = {
+      modo: 'avulsa' as const,
+      forma: 'pix' as const,
+      valor: 10,
+      descricao: 'x',
+      vencimento: '2026-12-12',
+      diaCobranca: 1,
+      faturaId: 'f',
+    };
+    const corpos: any[] = [];
+    const f = vi.fn(async (url: any, init: any) => {
+      const u = String(url);
+      if (u.endsWith('/customers') && init.method === 'POST') {
+        corpos.push(JSON.parse(init.body));
+        return json({ id: 'cus_1' });
+      }
+      if (u.endsWith('/payments') && init.method === 'POST') return json({ id: 'pay_1' });
+      if (u.includes('/pixQrCode')) return json({ payload: 'pix', encodedImage: 'img' });
+      return json({ id: 'pay_1' });
+    });
+    const a = criarAdaptadorAsaas(cfg, f as any);
+    await a.criarCobranca({ id: 't1', nome: 'QA', document: '529.982.247-25' } as any, pedido);
+    expect(corpos[0].cpfCnpj).toBe('52998224725');
+
+    const g = vi.fn(async () => json({ id: 'pl_1', url: 'https://x' }));
+    const p = criarAdaptadorPagarme(cfg, g as any);
+    await p
+      .criarCobranca({ id: 't1', nome: 'QA', document: '529.982.247-25' } as any, {
+        ...pedido,
+        forma: 'cartao',
+      })
+      .catch(() => null);
+    const enviado = JSON.stringify((g.mock.calls as any[])[0]?.[1]?.body ?? '');
+    expect(enviado).toContain('52998224725');
+  });
+
   it('fatura antiga (gateway smart_routing) com ids: não sobrescreve; devolve o link existente ou recusa', async () => {
     const criar = vi.fn();
     const { deps } = ambienteFalso({ asaas: adaptadorFalso('asaas', criar) });

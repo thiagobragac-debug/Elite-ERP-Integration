@@ -38,10 +38,17 @@ export interface ConfigGateways {
 export interface TenantCobranca {
   id: string;
   nome?: string | null;
+  /** Nome da coluna real em `tenants` (CPF/CNPJ). */
+  document?: string | null;
+  /** Apelido aceito para chamadores/testes que já usavam `documento`. */
   documento?: string | null;
   email?: string | null;
   gateway_ids?: Record<string, any> | null;
 }
+
+/** CPF/CNPJ só com dígitos, vindo da coluna `document` (ou do apelido `documento`). */
+const documentoDe = (tenant: TenantCobranca): string =>
+  soDigitos(tenant.document ?? tenant.documento);
 
 export interface PedidoCobranca {
   modo: 'assinatura' | 'avulsa';
@@ -150,7 +157,7 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
     id: 'asaas',
 
     async criarCobranca(tenant, pedido) {
-      const documento = soDigitos(tenant.documento);
+      const documento = documentoDe(tenant);
       if (documento.length !== 11 && documento.length !== 14) {
         throw new ErroCobranca('Cadastre o CPF ou CNPJ da fazenda antes de gerar a cobrança.', 422);
       }
@@ -270,8 +277,8 @@ export function montarPayloadLinkPagarme(
       customer: {
         name: tenant.nome || 'Cliente Tauze',
         email: tenant.email || undefined,
-        document: soDigitos(tenant.documento) || undefined,
-        type: soDigitos(tenant.documento).length === 14 ? 'company' : 'individual',
+        document: documentoDe(tenant) || undefined,
+        type: documentoDe(tenant).length === 14 ? 'company' : 'individual',
       },
     },
     metadata: { invoice_id: pedido.faturaId, tenant_id: tenant.id },
