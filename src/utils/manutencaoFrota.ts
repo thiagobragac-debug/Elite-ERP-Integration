@@ -337,5 +337,16 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
   if (intervalo) {
     campos.intervalo_revisao = intervalo;
   }
+  // Faixas do alerta de consumo (% da meta). Só entram quando o formulário traz o campo; em branco
+  // volta ao padrão (10% atenção, 20% consumo alto).
+  const faixa = (v: unknown, padrao: number) => {
+    const n = parseFloat(String(v ?? '').replace(',', '.'));
+    return Number.isFinite(n) && n >= 0 ? n : padrao;
+  };
+  if (f.consumo_alerta_atencao_pct !== undefined || f.consumo_alerta_alto_pct !== undefined) {
+    const atencao = faixa(f.consumo_alerta_atencao_pct, 10);
+    campos.consumo_alerta_atencao_pct = atencao;
+    campos.consumo_alerta_alto_pct = Math.max(faixa(f.consumo_alerta_alto_pct, 20), atencao);
+  }
   return campos;
 }
