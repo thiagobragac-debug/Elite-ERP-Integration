@@ -103,8 +103,9 @@ describe('dia de cobrança do Pagar.me nunca acima de 28', () => {
   it('a assinatura de cartão no Pagar.me leva billing_day ≤ 28 mesmo se pedirem 31', async () => {
     const f = vi.fn(async (url: any, init: any) => {
       const u = String(url);
-      if (u.endsWith('/subscriptions') && init.method === 'POST')
+      if (u.endsWith('/subscriptions') && init.method === 'POST') {
         return json({ id: 'sub_9', status: 'active', customer: { id: 'cus_9' } });
+      }
       return json({ id: 'sub_9', status: 'active' });
     });
     const a = criarAdaptadorPagarme(cfg, f as any);
@@ -124,6 +125,9 @@ describe('dia de cobrança do Pagar.me nunca acima de 28', () => {
       }
     );
     const corpo = JSON.parse((f.mock.calls[0] as any)[1].body);
+    // billing_day só é aceito pelo Pagar.me com billing_type 'exact_day' (validado no sandbox).
+    expect(corpo.billing_type).toBe('exact_day');
+    expect(corpo.billing_day).toBe(28);
     // O Pagar.me exige o endereço de cobrança também na assinatura (não vem no token).
     expect(corpo.card.billing_address).toMatchObject({
       zip_code: ENDERECO_TESTE.cep,
@@ -181,7 +185,7 @@ describe('assinatura dos webhooks (SAAS-02/03)', () => {
     const segredo = 'segredo-de-teste';
     const assin = `sha1=${await hmacHex(corpo, segredo, 'SHA-1')}`;
     expect(await assinaturaPagarmeValida(corpo, assin, segredo)).toBe(true);
-    expect(await assinaturaPagarmeValida(corpo + ' ', assin, segredo)).toBe(false);
+    expect(await assinaturaPagarmeValida(`${corpo} `, assin, segredo)).toBe(false);
     expect(await assinaturaPagarmeValida(corpo, assin, 'outro-segredo')).toBe(false);
     expect(await assinaturaPagarmeValida(corpo, null, segredo)).toBe(false);
     expect(await assinaturaPagarmeValida(corpo, assin, '')).toBe(false);
@@ -530,7 +534,9 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
     const original = deps.porta.atualizarFatura;
     deps.porta.atualizarFatura = async (id, patch) => {
       chamada += 1;
-      if (chamada === 1) throw new Error('banco fora');
+      if (chamada === 1) {
+        throw new Error('banco fora');
+      }
       return original(id, patch);
     };
     await expect(iniciarCobranca(deps, pedido())).rejects.toMatchObject({ status: 500 });
@@ -542,10 +548,15 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
   it('Asaas: se a 1ª cobrança não vem, a assinatura criada é apagada (não cobra todo mês sem fatura)', async () => {
     const f = vi.fn(async (url: any, init: any) => {
       const u = String(url);
-      if (u.endsWith('/subscriptions') && init.method === 'POST') return json({ id: 'sub_9' });
-      if (u.includes('/subscriptions/sub_9/payments')) return json({ data: [] });
-      if (u.endsWith('/subscriptions/sub_9') && init.method === 'DELETE')
+      if (u.endsWith('/subscriptions') && init.method === 'POST') {
+        return json({ id: 'sub_9' });
+      }
+      if (u.includes('/subscriptions/sub_9/payments')) {
+        return json({ data: [] });
+      }
+      if (u.endsWith('/subscriptions/sub_9') && init.method === 'DELETE') {
         return json({ deleted: true });
+      }
       return json({}, 404);
     });
     const a = criarAdaptadorAsaas(cfg, f as any);
@@ -610,8 +621,12 @@ describe('falha depois de a cobrança existir no gateway (sem assinatura órfã)
         corpos.push(JSON.parse(init.body));
         return json({ id: 'cus_1' });
       }
-      if (u.endsWith('/payments') && init.method === 'POST') return json({ id: 'pay_1' });
-      if (u.includes('/pixQrCode')) return json({ payload: 'pix', encodedImage: 'img' });
+      if (u.endsWith('/payments') && init.method === 'POST') {
+        return json({ id: 'pay_1' });
+      }
+      if (u.includes('/pixQrCode')) {
+        return json({ payload: 'pix', encodedImage: 'img' });
+      }
       return json({ id: 'pay_1' });
     });
     const a = criarAdaptadorAsaas(cfg, f as any);
@@ -742,11 +757,18 @@ describe('adaptador Asaas', () => {
   it('assinatura Pix: cria cliente, assinatura mensal e devolve QR da 1ª cobrança', async () => {
     const f = vi.fn(async (url: any, init: any) => {
       const u = String(url);
-      if (u.endsWith('/customers')) return json({ id: 'cus_1' });
-      if (u.endsWith('/subscriptions')) return json({ id: 'sub_1' });
-      if (u.endsWith('/subscriptions/sub_1/payments')) return json({ data: [{ id: 'pay_1' }] });
-      if (u.endsWith('/payments/pay_1/pixQrCode'))
+      if (u.endsWith('/customers')) {
+        return json({ id: 'cus_1' });
+      }
+      if (u.endsWith('/subscriptions')) {
+        return json({ id: 'sub_1' });
+      }
+      if (u.endsWith('/subscriptions/sub_1/payments')) {
+        return json({ data: [{ id: 'pay_1' }] });
+      }
+      if (u.endsWith('/payments/pay_1/pixQrCode')) {
         return json({ payload: 'PIX-COPIA', encodedImage: 'QUJD' });
+      }
       return json({ errors: [{ description: `inesperado ${init?.method} ${u}` }] }, 400);
     });
     const a = criarAdaptadorAsaas(cfg, f as any);
@@ -931,8 +953,12 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
   it('assinatura: usa o cliente já guardado, billing_day ≤ 28 e cancela se o cartão falhar', async () => {
     const f = vi.fn(async (url: any, init: any) => {
       const u = String(url);
-      if (u.endsWith('/subscriptions') && init.method === 'POST') return json({ id: 'sub_1' });
-      if (init.method === 'DELETE') return json({ id: 'sub_1' });
+      if (u.endsWith('/subscriptions') && init.method === 'POST') {
+        return json({ id: 'sub_1' });
+      }
+      if (init.method === 'DELETE') {
+        return json({ id: 'sub_1' });
+      }
       return json({ id: 'sub_1', status: 'failed' });
     });
     const a = criarAdaptadorPagarme(cfg, f as any);
@@ -1195,7 +1221,9 @@ describe('webhook do Pagar.me sem assinatura: confirmado na API, nunca pelo corp
     );
     expect(consultar).toHaveBeenCalledWith('orders', 'or_REAL1');
     expect(r.ok).toBe(true);
-    if (!r.ok) return;
+    if (!r.ok) {
+      return;
+    }
     expect(r.evento).toMatchObject({
       gateway: 'pagarme',
       tipo: 'pago',

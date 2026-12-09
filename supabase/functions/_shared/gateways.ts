@@ -313,7 +313,7 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
 /**
  * O número do cartão NUNCA chega ao nosso servidor: o navegador troca os dados por um `card_token` direto com o
  * Pagar.me (chave pública) e o servidor só cobra com o token. Pix e boleto são do Asaas; aqui só cartão.
- * ATENÇÃO — confirmar no sandbox: `billing_day`/`prepaid` da assinatura e o casamento dos eventos
+ * ATENÇÃO — confirmar no sandbox: `billing_type: 'exact_day'` + `billing_day` da assinatura (billing_day só vale com exact_day, confirmado no sandbox) e o casamento dos eventos
  * (`charge.paid`, `invoice.paid`) com a fatura.
  */
 export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = fetch): Adaptador {
@@ -399,7 +399,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
           currency: 'BRL',
           interval: 'month',
           interval_count: 1,
-          billing_type: 'prepaid',
+          billing_type: 'exact_day',
           // Pagar.me não aceita dia de cobrança acima de 28.
           billing_day: Math.min(pedido.diaCobranca, 28),
           installments: 1,
