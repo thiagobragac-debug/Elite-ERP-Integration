@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from './Header';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useLocation, Outlet } from 'react-router-dom';
+import { useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { Maximize2, Minimize2, AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
@@ -24,6 +24,7 @@ export const Layout: React.FC = () => {
   useLiveSync();
   usePageLoadTracking(); // Track page load performance for all routes
   const location = useLocation();
+  const navigate = useNavigate();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isKioskMode, setIsKioskMode] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -129,10 +130,10 @@ export const Layout: React.FC = () => {
               motivo={tenant?.status_motivo as string | null | undefined}
             />
           )}
-          {(tenant?.plano as string)?.toLowerCase().includes('trial') &&
+          {!isSuporte &&
+            emTeste &&
             trialDaysLeft !== null &&
-            trialDaysLeft <= 3 &&
-            !isTrialExpired && (
+            (trialDaysLeft <= 5 || isTrialExpired) && (
               <div
                 className="global-broadcast-banner"
                 style={{
@@ -154,13 +155,37 @@ export const Layout: React.FC = () => {
                   }}
                 >
                   <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-                  <span>
-                    <strong>Aviso Importante:</strong> Seu acesso VIP (Porteira Aberta) expira em{' '}
-                    <strong>
-                      {trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}
-                    </strong>
-                    . Não perca seus dados, faça o upgrade hoje mesmo!
+                  <span style={{ flex: 1 }}>
+                    {isTrialExpired ? (
+                      <>
+                        <strong>Seu teste grátis terminou.</strong> Você consulta tudo, mas não
+                        consegue lançar nada até escolher um plano.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Seu teste grátis</strong> termina em{' '}
+                        <strong>
+                          {trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}
+                        </strong>
+                        . Escolha um plano para não parar de lançar.
+                      </>
+                    )}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/assinatura')}
+                    style={{
+                      background: '#facc15',
+                      color: '#1c1917',
+                      border: 'none',
+                      borderRadius: '8px',
+                      padding: '6px 14px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Ver planos
+                  </button>
                 </div>
               </div>
             )}

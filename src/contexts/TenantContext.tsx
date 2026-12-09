@@ -28,6 +28,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { setUserContext, setTenantContext } from '../lib/sentry';
 import { identifyUser } from '../lib/analytics';
+import { calcularTeste } from '../utils/trial';
 import { type UserProfile, type Tenant, type Company, type Farm } from '../types/tenant';
 import {
   SUPORTE_STORAGE_KEY,
@@ -108,28 +109,16 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     [activeFarm, tenant]
   );
 
+  // Teste grátis (SAAS-05): plano e fim do teste vêm da mesma coluna que o servidor usa (tenants.trial_ends_at).
   const { isTrialExpired, trialDaysLeft } = useMemo(() => {
-    if (!tenant || !tenant.created_at || !tenant.plan) {
+    if (!tenant) {
       return { isTrialExpired: false, trialDaysLeft: null };
     }
-
-    // Verifica se o plano é o Trial (Porteira Aberta)
-    const isTrial =
-      (tenant.plano as string)?.toLowerCase().includes('trial') ||
-      (tenant.plano as string)?.toLowerCase().includes('porteira');
-    if (!isTrial) {
-      return { isTrialExpired: false, trialDaysLeft: null };
-    }
-
-    const createdDate = new Date(tenant.created_at as string);
-    const currentDate = new Date();
-    const diffTime = Math.abs(currentDate.getTime() - createdDate.getTime());
-    const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-    const daysLeft = Math.max(0, 14 - diffDays);
-    const isExpired = diffDays >= 14;
-
-    return { isTrialExpired: isExpired, trialDaysLeft: daysLeft };
+    const { isTrialExpired: vencido, trialDaysLeft: dias } = calcularTeste(
+      tenant.plano as string | null,
+      tenant.trial_ends_at as string | null
+    );
+    return { isTrialExpired: vencido, trialDaysLeft: dias };
   }, [tenant]);
 
   // ── Actions ────────────────────────────────────────────────────────────────
