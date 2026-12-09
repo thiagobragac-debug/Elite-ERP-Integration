@@ -136,6 +136,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     peso_operacional: '',
     intervalo_revisao: '250',
     consumo_estimado: '',
+    consumo_alerta_atencao_pct: '',
+    consumo_alerta_alto_pct: '',
     data_proxima_revisao: '',
     observacoes: '',
     unidade_medida: 'horas',
@@ -256,6 +258,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         peso_operacional: initialData.peso_operacional?.toString() || '',
         intervalo_revisao: initialData.intervalo_revisao?.toString() || '250',
         consumo_estimado: initialData.consumo_estimado?.toString() || '',
+        consumo_alerta_atencao_pct: initialData.consumo_alerta_atencao_pct?.toString() || '',
+        consumo_alerta_alto_pct: initialData.consumo_alerta_alto_pct?.toString() || '',
         data_proxima_revisao: initialData.data_proxima_revisao || '',
         observacoes: initialData.observacoes || '',
         // a unidade de medida é o tipo de medidor gravado; o centro de custo é a fazenda
@@ -293,6 +297,17 @@ export const MachineForm: React.FC<MachineFormProps> = ({
       } else {
         showValidationAlert('Preencha todos os campos obrigatórios.');
       }
+      return;
+    }
+
+    const faixaAtencao =
+      formData.consumo_alerta_atencao_pct === '' ? 10 : Number(formData.consumo_alerta_atencao_pct);
+    const faixaAlto =
+      formData.consumo_alerta_alto_pct === '' ? 20 : Number(formData.consumo_alerta_alto_pct);
+    if (faixaAtencao < 0 || faixaAlto < faixaAtencao || faixaAlto > 100) {
+      showValidationAlert(
+        'No alerta de consumo, o limite de "consumo alto" não pode ser menor que o de "atenção" (e vai até 100%).'
+      );
       return;
     }
 
@@ -822,6 +837,43 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               placeholder="0.00"
               value={formData.valor_compra}
               onChange={(e) => setFormData({ ...formData, valor_compra: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div className="tauze-input-grid grid-col-2" style={{ marginBottom: '16px' }}>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Activity size={14} /> Avisar &quot;atenção&quot; acima de (% da meta)
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              placeholder="Padrão: 10"
+              value={formData.consumo_alerta_atencao_pct}
+              onChange={(e) =>
+                setFormData({ ...formData, consumo_alerta_atencao_pct: e.target.value })
+              }
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Activity size={14} /> Marcar &quot;consumo alto&quot; acima de (% da meta)
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              max="100"
+              step="1"
+              placeholder="Padrão: 20"
+              value={formData.consumo_alerta_alto_pct}
+              onChange={(e) =>
+                setFormData({ ...formData, consumo_alerta_alto_pct: e.target.value })
+              }
             />
           </div>
         </div>

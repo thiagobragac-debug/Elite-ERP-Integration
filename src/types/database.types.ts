@@ -4506,6 +4506,8 @@ export type Database = {
           capacidade_tanque: number | null;
           chassi: string | null;
           combustivel: string | null;
+          consumo_alerta_alto_pct: number;
+          consumo_alerta_atencao_pct: number;
           consumo_estimado: number | null;
           created_at: string | null;
           data_proxima_revisao: string | null;
@@ -4541,6 +4543,8 @@ export type Database = {
           capacidade_tanque?: number | null;
           chassi?: string | null;
           combustivel?: string | null;
+          consumo_alerta_alto_pct?: number;
+          consumo_alerta_atencao_pct?: number;
           consumo_estimado?: number | null;
           created_at?: string | null;
           data_proxima_revisao?: string | null;
@@ -4575,6 +4579,8 @@ export type Database = {
           capacidade_tanque?: number | null;
           chassi?: string | null;
           combustivel?: string | null;
+          consumo_alerta_alto_pct?: number;
+          consumo_alerta_atencao_pct?: number;
           consumo_estimado?: number | null;
           created_at?: string | null;
           data_proxima_revisao?: string | null;
@@ -10160,8 +10166,11 @@ export type Database = {
           custo_por_unidade: number | null;
           custo_total: number | null;
           custo_variavel_por_unidade: number | null;
+          data_fim_trecho: string | null;
+          data_ini_trecho: string | null;
           depreciacao: number | null;
           dias_janela: number | null;
+          dias_trecho: number | null;
           fazenda_id: string | null;
           leituras: number | null;
           litros: number | null;
@@ -10169,6 +10178,7 @@ export type Database = {
           maquina_id: string | null;
           maquina_nome: string | null;
           maquina_status: string | null;
+          motivo_sem_custo: string | null;
           tenant_id: string | null;
           usa_km: boolean | null;
           uso: number | null;

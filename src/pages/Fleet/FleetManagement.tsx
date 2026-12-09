@@ -113,6 +113,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { dicaCustoMaquina, textoCustoMaquina } from './utils/custoMaquina';
 import { MaintenanceBoard } from './components/MaintenanceBoard';
 import {
   MEDIDOR_HORAS,
@@ -273,7 +274,7 @@ export const FleetManagement: React.FC = () => {
 
   const machines = machinesData || [];
 
-  // Custo por hora/km de cada máquina (12 meses; visão calculada no servidor)
+  // Custo por hora/km de cada máquina (do período medido pelos abastecimentos; visão no servidor)
   const { data: custosData = [] } = useQuery({
     queryKey: ['machine_costs', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
@@ -291,25 +292,8 @@ export const FleetManagement: React.FC = () => {
     () => new Map<string, any>(custosData.map((c: any) => [c.maquina_id, c])),
     [custosData]
   );
-  const textoCusto = (m: any) => {
-    const c = custoPorMaquina.get(m.id);
-    const un = unidadeMedidor(m);
-    if (!c || c.custo_por_unidade === null || c.custo_por_unidade === undefined) {
-      return 'Sem dados de uso';
-    }
-    return `${Number(c.custo_por_unidade).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/${un}`;
-  };
-  const dicaCusto = (m: any) => {
-    const c = custoPorMaquina.get(m.id);
-    if (!c) {
-      return '';
-    }
-    const brl = (n: number) =>
-      Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    return c.custo_por_unidade === null || c.custo_por_unidade === undefined
-      ? 'Para calcular o custo por hora/km, registre ao menos 2 abastecimentos com a leitura do medidor.'
-      : `Últimos ${c.dias_janela} dias: combustível ${brl(c.combustivel)} + manutenção ${brl(c.manutencao)} + depreciação ${brl(c.depreciacao)} = ${brl(c.custo_total)}, sobre ${Number(c.uso).toLocaleString('pt-BR')} ${unidadeMedidor(m)} de uso (medido pelos abastecimentos). Sem operador nem seguro.`;
-  };
+  const textoCusto = (m: any) => textoCustoMaquina(custoPorMaquina.get(m.id), unidadeMedidor(m));
+  const dicaCusto = (m: any) => dicaCustoMaquina(custoPorMaquina.get(m.id), unidadeMedidor(m));
 
   const { data: fuelData = [], isLoading: loadingFuel } = useQuery({
     queryKey: ['fuelStats', activeFarmId, activeTenantId, isGlobalMode],

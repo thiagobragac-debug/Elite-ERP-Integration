@@ -82,6 +82,14 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { FuelFilterModal } from './components/FuelFilterModal';
 import { FuelAnalysisView } from './components/FuelAnalysisView';
+import {
+  analisarFrota,
+  classePillConsumo,
+  descreverConsumo,
+  ROTULO_STATUS_CONSUMO,
+  trechoPorAbastecimento,
+  type StatusConsumo,
+} from './utils/consumo';
 import './FuelManagement.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
@@ -92,6 +100,17 @@ import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
 import { usePermissions } from '../../hooks/usePermissions';
 
 const newActionId = () => Date.now();
+
+/** Filtro "Alta eficiência / Alto consumo": a mesma situação do trecho mostrada na coluna. */
+const passaFiltroConsumo = (status: StatusConsumo | undefined, filtro: string) => {
+  if (filtro === 'all') {
+    return true;
+  }
+  if (!status || status === 'SEM_BASE') {
+    return false;
+  }
+  return filtro === 'efficient' ? status === 'NORMAL' || status === 'BAIXO' : status === 'ALTO';
+};
 
 export const FuelManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -155,7 +174,7 @@ export const FuelManagement: React.FC = () => {
       let query = supabase
         .from('abastecimentos')
         .select(
-          '*, maquinas:maquina_id(nome, consumo_estimado, tipo_medidor), contas_pagar:conta_pagar_id(status, valor_total, data_vencimento)'
+          '*, maquinas:maquina_id(nome, consumo_estimado, tipo_medidor, consumo_alerta_atencao_pct, consumo_alerta_alto_pct), contas_pagar:conta_pagar_id(status, valor_total, data_vencimento)'
         )
         .eq('tenant_id', activeTenantId)
         .order('data', { ascending: false })
@@ -188,32 +207,16 @@ export const FuelManagement: React.FC = () => {
     enabled: !!activeTenantId,
   });
 
+  // Consumo: uma regra só (tanque cheio a tanque cheio, ver utils/consumo.ts) para a coluna, o
+  // filtro, a exportação, a aba de análise e o painel de autonomia.
+  const analisesConsumo = useMemo(() => analisarFrota(logs), [logs]);
+
   const logsWithPerformance = useMemo(() => {
-    const grouped: Record<string, any[]> = {};
-    const sortedLogs = [...logs].sort(
-      (a, b) => new Date(a.data).getTime() - new Date(b.data).getTime()
-    );
-    sortedLogs.forEach((log) => {
-      const id = log.maquina_id;
-      if (!grouped[id]) {
-        grouped[id] = [];
-      }
-      const prevLog = grouped[id][grouped[id].length - 1];
-
-      let consumoLocal = 0;
-      if (prevLog && log.valor_medidor && prevLog.valor_medidor && log.tanque_cheio) {
-        const delta = Number(log.valor_medidor) - Number(prevLog.valor_medidor);
-        if (delta > 0) {
-          consumoLocal = Number(log.litros) / delta;
-        }
-      }
-      grouped[id].push({ ...log, consumoLocal });
-    });
-
-    return Object.values(grouped)
-      .flat()
+    const trechos = trechoPorAbastecimento(analisesConsumo);
+    return [...logs]
+      .map((log: any) => ({ ...log, trecho: trechos.get(log.id) }))
       .sort((a: any, b: any) => new Date(b.data).getTime() - new Date(a.data).getTime());
-  }, [logs]);
+  }, [logs, analisesConsumo]);
 
   const stats = useMemo(() => {
     if (!kpiData) {
@@ -435,17 +438,13 @@ export const FuelManagement: React.FC = () => {
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = logs.filter((l) => {
+    const filteredData = logsWithPerformance.filter((l: any) => {
       const matchesSearch =
         (l.maquinas?.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (l.responsavel || '').toLowerCase().includes(searchTerm.toLowerCase());
       const matchesTab = activeTab === 'LOG' ? true : l.tipo_combustivel === 'Especial';
 
-      const isEfficient = l.litros / (l.valor_total || 1) < 0.2;
-      const matchesStatus =
-        filterValues.status === 'all' ||
-        (filterValues.status === 'efficient' && isEfficient) ||
-        (filterValues.status === 'high-consumption' && !isEfficient);
+      const matchesStatus = passaFiltroConsumo(l.trecho?.status, filterValues.status);
 
       const matchesFuel =
         filterValues.fuelTypes.length === 0 || filterValues.fuelTypes.includes(l.tipo_combustivel);
@@ -459,15 +458,24 @@ export const FuelManagement: React.FC = () => {
       );
     });
 
-    const exportData = filteredData.map((item) => ({
-      Data: item.data ? formatDateBR(item.data) : 'N/A',
-      Maquina: item.maquinas?.nome || 'Ativo',
-      Litros: item.litros,
-      Tipo_Combustivel: item.tipo_combustivel,
-      Valor_Total: item.valor_total,
-      Responsavel: item.responsavel || '-',
-      Medidor: item.valor_medidor || '-',
-    }));
+    const exportData = filteredData.map((item: any) => {
+      const unidade = analisesConsumo.get(item.maquina_id)?.unidade || '';
+      return {
+        Data: item.data ? formatDateBR(item.data) : 'N/A',
+        Maquina: item.maquinas?.nome || 'Ativo',
+        Litros: item.litros,
+        Tipo_Combustivel: item.tipo_combustivel,
+        Valor_Total: item.valor_total,
+        Responsavel: item.responsavel || '-',
+        Medidor: item.valor_medidor || '-',
+        Consumo: item.trecho
+          ? `${item.trecho.consumo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unidade}`
+          : '-',
+        Situacao_Consumo: item.trecho
+          ? ROTULO_STATUS_CONSUMO[item.trecho.status as StatusConsumo]
+          : '-',
+      };
+    });
 
     if (format === 'csv') {
       exportToCSV(exportData, 'log_abastecimento');
@@ -610,36 +618,27 @@ export const FuelManagement: React.FC = () => {
     {
       header: 'Desempenho de consumo',
       accessor: (item: any) => {
-        const consumoReal = item.consumoLocal || 0;
-
-        // Calcular Baseline Dinâmico (Média histórica da máquina)
-        const machineLogs = logs.filter(
-          (l) => l.maquina_id === item.maquina_id && l.consumoLocal > 0
-        );
-        const consumoEstimado =
-          machineLogs.length > 0
-            ? machineLogs.reduce((acc, l) => acc + l.consumoLocal, 0) / machineLogs.length
-            : item.maquinas?.consumo_estimado || 0;
-
-        if (consumoEstimado === 0 || consumoReal === 0) {
+        const t = item.trecho;
+        if (!t) {
           return (
             <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span className="status-pill pending">Sem base p/ cálculo</span>
+              <span
+                className="status-pill pending"
+                title="O consumo só é medido de um tanque cheio até o próximo, com a leitura do medidor."
+              >
+                Sem trecho fechado
+              </span>
             </div>
           );
         }
-
-        // Desvio percentual do Baseline histórico
-        const diff = ((consumoReal - consumoEstimado) / consumoEstimado) * 100;
-        const isEfficient = diff <= 10;
-
+        const unidade = analisesConsumo.get(item.maquina_id)?.unidade || '';
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <span
-              className={`status-pill ${isEfficient ? 'active' : 'stopped'}`}
-              title={`Baseline Histórico: ${consumoEstimado.toFixed(2)} L/un | Real: ${consumoReal.toFixed(2)} L/un | Desvio: ${diff > 0 ? '+' : ''}${diff.toFixed(1)}%`}
+              className={`status-pill ${classePillConsumo(t.status)}`}
+              title={descreverConsumo(t.consumo, t.referencia, t.desvio, unidade)}
             >
-              {isEfficient ? 'Dentro da Média' : 'Consumo Elevado'}
+              {ROTULO_STATUS_CONSUMO[t.status as StatusConsumo]}
             </span>
           </div>
         );
@@ -648,75 +647,35 @@ export const FuelManagement: React.FC = () => {
     },
   ];
 
+  // Painel de autonomia: média por trechos de tanque cheio a tanque cheio, na unidade da máquina.
   const autonomyAnalysis = useMemo(() => {
     if (!logs || logs.length === 0) {
       return [];
     }
-
-    const grouped = logs.reduce((acc: any, log: any) => {
+    const grouped: Record<string, any> = {};
+    logs.forEach((log: any) => {
       const id = log.maquina_id;
       if (!id) {
-        return acc;
+        return;
       }
-
-      if (!acc[id]) {
-        acc[id] = {
+      if (!grouped[id]) {
+        const an = analisesConsumo.get(id);
+        grouped[id] = {
           nome: log.maquinas?.nome || 'Desconhecido',
-          unidade_medida: log.maquinas?.tipo_medidor === 'Odômetro' ? 'km' : 'horas',
+          unidade_medida: an?.usaKm ? 'km' : 'horas',
           litrosTotais: 0,
           custoTotal: 0,
-          medidores: [],
-          leituras: [],
+          abastecimentos: 0,
+          deltaMedidor: an?.distancia || 0,
+          consumoReal: an?.media || 0,
         };
       }
-
-      acc[id].litrosTotais += Number(log.litros || 0);
-      acc[id].custoTotal += Number(log.valor_total || 0);
-      if (log.valor_medidor) {
-        acc[id].medidores.push(Number(log.valor_medidor));
-        acc[id].leituras.push({
-          medidor: Number(log.valor_medidor),
-          litros: Number(log.litros || 0),
-        });
-      }
-
-      return acc;
-    }, {});
-
-    return Object.values(grouped)
-      .map((m: any) => {
-        let deltaMedidor = 0;
-        let consumoReal = 0;
-
-        if (m.medidores.length > 1) {
-          const min = Math.min(...m.medidores);
-          const max = Math.max(...m.medidores);
-          deltaMedidor = max - min;
-
-          if (deltaMedidor > 0) {
-            // O litro da leitura inicial abasteceu o trecho ANTERIOR a ela: fica de fora.
-            const ordenadas = [...m.leituras].sort((a: any, b: any) => a.medidor - b.medidor);
-            const litrosNoTrecho = ordenadas
-              .slice(1)
-              .reduce((acc: number, l: any) => acc + l.litros, 0);
-            if (litrosNoTrecho <= 0) {
-              consumoReal = 0;
-            } else if (m.unidade_medida === 'horas') {
-              consumoReal = litrosNoTrecho / deltaMedidor;
-            } else {
-              consumoReal = deltaMedidor / litrosNoTrecho;
-            }
-          }
-        }
-
-        return {
-          ...m,
-          deltaMedidor,
-          consumoReal,
-        };
-      })
-      .sort((a: any, b: any) => b.custoTotal - a.custoTotal);
-  }, [logs]);
+      grouped[id].litrosTotais += Number(log.litros || 0);
+      grouped[id].custoTotal += Number(log.valor_total || 0);
+      grouped[id].abastecimentos += 1;
+    });
+    return Object.values(grouped).sort((a: any, b: any) => b.custoTotal - a.custoTotal);
+  }, [logs, analisesConsumo]);
 
   return (
     <div className="fuel-page animate-slide-up">
@@ -910,17 +869,7 @@ export const FuelManagement: React.FC = () => {
                 (l.maquinas?.nome || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
                 (l.responsavel || '').toLowerCase().includes(searchTerm.toLowerCase());
 
-              const consumoEstimado = l.maquinas?.consumo_estimado || 0;
-              const diff =
-                consumoEstimado > 0 && l.consumoLocal > 0
-                  ? ((l.consumoLocal - consumoEstimado) / consumoEstimado) * 100
-                  : 0;
-              const isEfficient = l.consumoLocal > 0 ? diff <= 10 : true;
-
-              const matchesStatus =
-                filterValues.status === 'all' ||
-                (filterValues.status === 'efficient' && isEfficient) ||
-                (filterValues.status === 'high-consumption' && !isEfficient);
+              const matchesStatus = passaFiltroConsumo(l.trecho?.status, filterValues.status);
 
               const matchesFuel =
                 filterValues.fuelTypes.length === 0 ||
@@ -989,7 +938,7 @@ export const FuelManagement: React.FC = () => {
           {autonomyAnalysis.length === 0 ? (
             <EmptyState
               title="Histórico de consumo insuficiente"
-              description="Para calcular o consumo real (L/h), registre ao menos dois abastecimentos de tanque cheio consecutivos com o horímetro atualizado."
+              description="Para calcular o consumo real (L/h ou km/L), registre ao menos dois abastecimentos de tanque cheio com a leitura do horímetro ou hodômetro."
               icon={Fuel}
               actionLabel={podeEscrever ? 'Registrar Abastecimento' : undefined}
               onAction={podeEscrever ? handleOpenCreate : undefined}
@@ -1268,7 +1217,7 @@ export const FuelManagement: React.FC = () => {
                             Abastecimentos
                           </label>
                           <span style={{ fontWeight: 700, color: '#1e293b' }}>
-                            {m.medidores.length}
+                            {m.abastecimentos}
                           </span>
                         </div>
                       </div>

@@ -21,6 +21,7 @@ import {
   statusOS,
   unidadeMedidor,
 } from '../../utils/manutencaoFrota';
+import { trechosDeConsumo } from '../../pages/Fleet/utils/consumo';
 
 /**
  * Logística: Consumo de Frotas
@@ -850,11 +851,10 @@ export const eficienciaDiesel: ReportHandler = async (
       supabase
         .from('abastecimentos')
         .select(
-          'maquina_id, data, litros, valor_medidor, tanque_cheio, responsavel, created_at, maquinas(nome, tipo_medidor, consumo_estimado)'
+          'id, maquina_id, data, litros, valor_medidor, tanque_cheio, responsavel, created_at, maquinas(nome, tipo_medidor, consumo_estimado)'
         )
         .match(scope)
         .gte('data', desde)
-        .not('valor_medidor', 'is', null)
         .order('data', { ascending: true })
         .limit(10000) as unknown as Promise<any>
     );
@@ -878,36 +878,27 @@ export const eficienciaDiesel: ReportHandler = async (
       uso: number;
     };
     const agg = new Map<string, Agg>();
+    // Mesma regra da tela de Abastecimentos (utils/consumo.ts): tanque cheio a tanque cheio, com os
+    // litros dos parciais do intervalo; o trecho é do responsável que fechou o tanque.
     porMaquina.forEach((lista) => {
-      lista.sort((a, b) => Number(a.valor_medidor) - Number(b.valor_medidor));
-      for (let i = 1; i < lista.length; i++) {
-        const atual = lista[i];
-        const ant = lista[i - 1];
-        const delta = Number(atual.valor_medidor) - Number(ant.valor_medidor);
-        if (
-          !atual.tanque_cheio ||
-          !ant.tanque_cheio ||
-          !(delta > 0) ||
-          !(Number(atual.litros) > 0)
-        ) {
-          continue;
-        }
-        const resp = (atual.responsavel || '').trim() || 'Sem responsável informado';
-        const chave = `${resp}|${atual.maquina_id}`;
+      const km = unidadeMedidor(lista[0]?.maquinas) === 'km';
+      trechosDeConsumo(lista, km).forEach((t) => {
+        const resp = (t.responsavel || '').trim() || 'Sem responsável informado';
+        const chave = `${resp}|${lista[0].maquina_id}`;
         const a: Agg = agg.get(chave) || {
           resp,
-          maq: atual.maquinas?.nome || '—',
-          km: unidadeMedidor(atual.maquinas) === 'km',
-          meta: Number(atual.maquinas?.consumo_estimado || 0),
+          maq: lista[0].maquinas?.nome || '—',
+          km,
+          meta: Number(lista[0].maquinas?.consumo_estimado || 0),
           n: 0,
           litros: 0,
           uso: 0,
         };
         a.n += 1;
-        a.litros += Number(atual.litros);
-        a.uso += delta;
+        a.litros += t.litros;
+        a.uso += t.distancia;
         agg.set(chave, a);
-      }
+      });
     });
 
     const linhas = [...agg.values()].map((a) => {

@@ -2,58 +2,41 @@ import React, { useMemo } from 'react';
 import { Fuel, TrendingDown, TrendingUp } from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
+import {
+  analisarFrota,
+  classePillConsumo,
+  descreverConsumo,
+  ROTULO_STATUS_CONSUMO,
+  type AnaliseConsumo,
+  type StatusConsumo,
+} from '../utils/consumo';
 
 export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
+  // Consumo: uma regra só (tanque cheio a tanque cheio), a mesma da coluna, do filtro e da exportação.
   const analysisData = useMemo(() => {
-    if (!logs || logs.length === 0) return [];
-
-    const grouped = logs.reduce((acc: any, log: any) => {
+    if (!logs || logs.length === 0) {
+      return [];
+    }
+    const analises = analisarFrota(logs);
+    const grouped: Record<string, any> = {};
+    logs.forEach((log: any) => {
       const id = log.maquina_id;
-      if (!id) return acc;
-
-      if (!acc[id]) {
-        acc[id] = {
-          id: log.maquina_id,
+      if (!id) {
+        return;
+      }
+      if (!grouped[id]) {
+        grouped[id] = {
+          id,
           nome: log.maquinas?.nome || 'Desconhecido',
-          unidade_medida: log.tipo_combustivel === 'Especial' ? 'km' : 'horas',
           litrosTotais: 0,
           custoTotal: 0,
-          medidores: [],
-          consumoEsperado: log.maquinas?.consumo_estimado || 0,
+          analise: analises.get(id),
         };
       }
-
-      acc[id].litrosTotais += Number(log.litros || 0);
-      acc[id].custoTotal += Number(log.valor_total || 0);
-      if (log.valor_medidor) {
-        acc[id].medidores.push(Number(log.valor_medidor));
-      }
-
-      return acc;
-    }, {});
-
-    return Object.values(grouped)
-      .map((m: any) => {
-        let deltaMedidor = 0;
-        let consumoReal = 0;
-
-        if (m.medidores.length > 1) {
-          const min = Math.min(...m.medidores);
-          const max = Math.max(...m.medidores);
-          deltaMedidor = max - min;
-
-          if (deltaMedidor > 0) {
-            consumoReal = m.litrosTotais / deltaMedidor;
-          }
-        }
-
-        return {
-          ...m,
-          deltaMedidor,
-          consumoReal,
-        };
-      })
-      .sort((a: any, b: any) => b.custoTotal - a.custoTotal);
+      grouped[id].litrosTotais += Number(log.litros || 0);
+      grouped[id].custoTotal += Number(log.valor_total || 0);
+    });
+    return Object.values(grouped).sort((a: any, b: any) => b.custoTotal - a.custoTotal);
   }, [logs]);
 
   const columns = [
@@ -95,32 +78,43 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
       align: 'center' as const,
     },
     {
-      header: 'Consumo Médio (L/h)',
+      header: 'Consumo médio (L/h ou km/L)',
       accessor: (item: any) => {
-        const hasData = item.consumoReal > 0;
-        const diff =
-          item.consumoEsperado > 0
-            ? ((item.consumoReal - item.consumoEsperado) / item.consumoEsperado) * 100
-            : 0;
-        const isBad = diff > 10;
-
+        const an: AnaliseConsumo | undefined = item.analise;
+        if (!an || an.media === null) {
+          return (
+            <span
+              style={{ fontWeight: 600, fontSize: '12px', color: '#64748b' }}
+              title="Precisa de pelo menos dois abastecimentos de tanque cheio com a leitura do medidor."
+            >
+              Sem tanque cheio para medir
+            </span>
+          );
+        }
+        const pior = an.desvio !== null && an.desvio > 0;
         return (
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
             <span style={{ fontWeight: 700, fontSize: '13px' }}>
-              {hasData ? `${item.consumoReal.toFixed(2)} L/h` : 'N/A'}
+              {an.media.toLocaleString('pt-BR', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}{' '}
+              {an.unidade}
             </span>
-            {hasData && item.consumoEsperado > 0 && (
+            {an.desvio !== null && an.referencia !== null && (
               <span
                 style={{
                   fontSize: '10px',
-                  color: isBad ? '#ef4444' : '#10b981',
+                  color: pior ? '#ef4444' : '#10b981',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '2px',
                 }}
               >
-                {isBad ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
-                {Math.abs(diff).toFixed(1)}% vs esperado
+                {pior ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
+                {Math.abs(an.desvio).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%{' '}
+                {pior ? 'pior' : 'melhor'} que{' '}
+                {an.origemReferencia === 'META' ? 'a meta' : 'a mediana'}
               </span>
             )}
           </div>
@@ -129,25 +123,18 @@ export const FuelAnalysisView: React.FC<{ logs: any[] }> = ({ logs }) => {
       align: 'center' as const,
     },
     {
-      header: 'Status de Eficiência',
+      header: 'Situação do consumo',
       accessor: (item: any) => {
-        if (item.consumoEsperado === 0 || item.consumoReal === 0) {
-          return (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
-              <span className="status-pill pending">Sem base p/ cálculo</span>
-            </div>
-          );
-        }
-        const diff = ((item.consumoReal - item.consumoEsperado) / item.consumoEsperado) * 100;
-        const isEfficient = diff <= 10;
-
+        const an: AnaliseConsumo | undefined = item.analise;
+        const status: StatusConsumo = an?.status ?? 'SEM_BASE';
+        const dica =
+          an && an.media !== null
+            ? `${descreverConsumo(an.media, an.referencia, an.desvio, an.unidade)} · ${an.trechos.length} trecho(s) de tanque cheio a tanque cheio`
+            : 'Sem trecho de tanque cheio a tanque cheio com leitura do medidor.';
         return (
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <span
-              className={`status-pill ${isEfficient ? 'active' : 'stopped'}`}
-              title={`Consumo esperado: ${item.consumoEsperado} L/h | Real: ${item.consumoReal.toFixed(2)} L/h`}
-            >
-              {isEfficient ? 'Dentro do Padrão' : 'Alto Consumo'}
+            <span className={`status-pill ${classePillConsumo(status)}`} title={dica}>
+              {ROTULO_STATUS_CONSUMO[status]}
             </span>
           </div>
         );
