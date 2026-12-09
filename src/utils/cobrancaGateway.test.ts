@@ -855,7 +855,7 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
     expect(r.dados.checkoutUrl).toBeUndefined();
   });
 
-  it('cartão recusado vira erro 402 legível e nada fica pendente no gateway', async () => {
+  it('cartão recusado: o adaptador devolve o motivo técnico; pagarFatura traduz para o cliente e guarda o original nas observações', async () => {
     const f = vi.fn(async () =>
       json({
         id: 'or_2',
@@ -870,10 +870,35 @@ describe('adaptador Pagar.me (cartão dentro do sistema)', () => {
       })
     );
     const a = criarAdaptadorPagarme(cfg, f as any);
-    await expect(a.cobrarCartao!(tenant, base)).rejects.toMatchObject({
+    await expect(a.cobrarCartao!(tenant, base)).rejects.toThrow('Saldo insuficiente');
+
+    const { deps, faturas } = ambienteFalso({ pagarme: a }, ambos, 'pk_test_abc');
+    faturas.set('fat-r', { id: 'fat-r', status: 'pendente' });
+    await expect(
+      pagarFatura(
+        deps,
+        { ...tenant, gateway_ids: { pagarme: { customerId: 'cus_1' } } },
+        {
+          id: 'fat-r',
+          tenant_id: 't1',
+          amount: 10,
+          status: 'pendente',
+          due_date: '2026-12-12',
+          gateway: 'pagarme',
+          forma: 'cartao',
+          kind: 'manual',
+          plan_name: 'x',
+          gateway_payment_ids: {},
+        } as any,
+        null,
+        new Date(Date.UTC(2026, 11, 9)),
+        'token_abc123XYZ'
+      )
+    ).rejects.toMatchObject({
       status: 402,
       message: expect.stringContaining('sem limite disponível'),
     });
+    expect(faturas.get('fat-r')!.notes).toContain('Saldo insuficiente');
   });
 
   it('assinatura: usa o cliente já guardado, billing_day ≤ 28 e cancela se o cartão falhar', async () => {

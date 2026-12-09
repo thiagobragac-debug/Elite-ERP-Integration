@@ -397,7 +397,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
           cobranca?.last_transaction?.gateway_response?.errors?.[0]?.message ??
           'não autorizado pelo emissor';
         console.error('Cartão recusado pelo Pagar.me:', String(motivoRecusa).slice(0, 300));
-        throw new ErroCobranca(mensagemDeRecusa(motivoRecusa), 402);
+        throw new Error(String(motivoRecusa));
       }
       if (!ordem?.id) throw new Error('O Pagar.me não devolveu o pedido.');
       return {
@@ -628,8 +628,15 @@ async function pagarComCartao(
     });
   } catch (e) {
     if (e instanceof ErroCobranca) throw e;
-    // O texto cru do gateway fica só no log; o cliente recebe uma frase em português.
+    // O texto cru do gateway fica só no log e nas observações da fatura (visível ao admin do SaaS);
+    // o cliente recebe uma frase em português.
     console.error('Falha ao cobrar o cartão:', motivo(e));
+    await deps.porta
+      .atualizarFatura(fatura.id, {
+        notes: `Última tentativa de cartão não processada: ${motivo(e)}`,
+        updated_at: new Date().toISOString(),
+      })
+      .catch(() => null);
     throw new ErroCobranca(mensagemDeRecusa(motivo(e)), 402);
   }
   await deps.porta.atualizarFatura(fatura.id, {
