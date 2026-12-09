@@ -23,6 +23,35 @@ import { adaptadoresDoAmbiente, clienteServico } from '../_shared/cobranca-edge.
 const resposta = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } });
 
+// Recusa registrada para diagnóstico (só nomes de headers e formato da assinatura; nunca valores, segredos ou corpo).
+async function registrarRecusa(req: Request, corpoBruto: string, motivo: string) {
+  try {
+    let tipo: string | null = null;
+    try {
+      tipo = String(JSON.parse(corpoBruto)?.type ?? '') || null;
+    } catch {
+      /* corpo não era JSON */
+    }
+    const assinatura = req.headers.get('x-hub-signature');
+    await clienteServico()
+      .from('saas_audit_logs')
+      .insert([
+        {
+          action_type: 'WEBHOOK_RECUSADO',
+          details: {
+            motivo,
+            headers: [...req.headers.keys()].slice(0, 40),
+            formato_assinatura: assinatura ? assinatura.split('=')[0].slice(0, 10) : null,
+            tipo_evento: tipo,
+            tamanho_corpo: corpoBruto.length,
+          },
+        },
+      ]);
+  } catch (e) {
+    console.error('Não consegui registrar a recusa do webhook:', e);
+  }
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
@@ -68,9 +97,13 @@ serve(async (req) => {
       for (const s of segredos) {
         if (s && (await assinaturaPagarmeValida(corpoBruto, assinatura, s))) ok = true;
       }
-      if (!ok) return new Response('Invalid Pagar.me signature', { status: 401 });
+      if (!ok) {
+        await registrarRecusa(req, corpoBruto, 'pagarme_assinatura_invalida');
+        return new Response('Invalid Pagar.me signature', { status: 401 });
+      }
       evento = normalizarEventoPagarme(JSON.parse(corpoBruto));
     } else {
+      await registrarRecusa(req, corpoBruto, 'sem_credencial_conhecida');
       return new Response('Unauthorized Webhook Request', { status: 401 });
     }
 
