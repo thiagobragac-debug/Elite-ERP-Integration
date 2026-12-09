@@ -390,6 +390,13 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       custo_medio: custoRef,
       custo_padrao: product.custo_padrao || 0,
       peso_unitario_kg: product.peso_unitario_kg ?? null,
+      // Entrada manual: o valor unitário já vem preenchido (custo médio, última compra ou custo
+      // padrão) para a entrada não nascer a custo zero e baixar o custo médio do produto.
+      ...(mode === 'movement' &&
+        isEntry && {
+          valor_unitario:
+            product.custo_medio || product.custo_ultima_compra || product.custo_padrao || 0,
+        }),
       ...(showHealthFields && {
         carencia_abate_dias: product.carencia_abate_dias || 0,
         carencia_leite_dias: product.carencia_leite_dias || 0,
@@ -880,6 +887,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             produtoId={item.produto_id}
                             depositoId={item.deposito_id}
                             value={item.lote || ''}
+                            quantidade={Number(item.quantidade) || 0}
                             onChange={(lote, validade) =>
                               handleUpdateItem(item.id, { lote, data_validade: validade })
                             }
