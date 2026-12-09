@@ -661,8 +661,11 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
                     <div className="tauze-field-group">
                       <p style={{ margin: 0, fontSize: 12, color: 'hsl(var(--text-muted))' }}>
                         A chave do Pagar.me não é digitada aqui: ela fica guardada nos segredos do
-                        servidor (PAGARME_SECRET_KEY e PAGARME_WEBHOOK_SECRET). Para trocar a chave,
-                        peça ao responsável técnico.
+                        servidor (PAGARME_SECRET_KEY e PAGARME_PUBLIC_KEY, esta usada no formulário
+                        do cartão). O ambiente escolhido ao lado precisa combinar com as chaves
+                        (sk_test/pk_test = Sandbox; sk_/pk_ de produção = Produção); se não
+                        combinar, o cartão fica indisponível. Para trocar as chaves, peça ao
+                        responsável técnico.
                       </p>
                     </div>
                   </div>
