@@ -358,7 +358,7 @@ BEGIN
   v_res := v_res || E'\n[painel] o cliente demo foi apagado (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
 
   ------------------------------------------------ 9 · nenhuma função DEFINER ficou com o teste de super admin "solto"
-  SELECT string_agg(n.nspname || '.' || p.oid::regprocedure::text, ', ') INTO v_txt
+  SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_txt
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname IN ('public', 'auth_helpers') AND p.prokind = 'f'
      AND pg_get_functiondef(p.oid) ILIKE '%is_saas_admin%'
@@ -371,7 +371,9 @@ BEGIN
        'salvar_protocolo_template',                                                          -- template do sistema (global)
        'process_audit_log', 'check_saas_admin_role', 'check_saas_admin_profile_name', 'tenants_protege_colunas',
        'fn_mapa_cotacao_exige_approve', 'fn_solicitacao_compra_exige_approve',                -- gatilhos
-       'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global');                        -- painel do dono (PCT-03, lista de usuarios)
+       'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global',                       -- painel do dono (PCT-03, lista de usuarios)
+       'fn_alcada_audita',                                                                   -- so prefixa '[suporte]' na descricao da auditoria (como process_audit_log); o tenant vem do chamador
+       'get_tenant_efetivo');                                                                -- helper do PCT-03e: testa is_saas_admin() de proposito
   v_res := v_res || E'\n[cobertura] funções que ainda testam is_saas_admin() sem sessão fora da lista do painel: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
 
   -- 2a parte: nenhuma função compara p_tenant/p_tenant_id com o tenant do usuário (get_auth_tenant) para NEGAR sem olhar a sessão
