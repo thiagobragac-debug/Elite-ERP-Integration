@@ -120,9 +120,15 @@ describe('dia de cobrança do Pagar.me nunca acima de 28', () => {
         faturaId: 'f1',
         cardToken: 'token_abc123XYZ',
         telefone: '11999998888',
+        endereco: ENDERECO_TESTE,
       }
     );
     const corpo = JSON.parse((f.mock.calls[0] as any)[1].body);
+    // O Pagar.me exige o endereço de cobrança também na assinatura (não vem no token).
+    expect(corpo.card.billing_address).toMatchObject({
+      zip_code: ENDERECO_TESTE.cep,
+      country: 'BR',
+    });
     expect(corpo.customer.phones.mobile_phone).toEqual({
       country_code: '55',
       area_code: '11',

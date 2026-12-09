@@ -363,6 +363,20 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
       const centavos = emCentavos(pedido.valor);
       const cliente = clienteDe(tenant, pedido.telefone);
       const metadata = { invoice_id: pedido.faturaId, tenant_id: tenant.id };
+      const end = pedido.endereco;
+      if (!end) {
+        throw new ErroCobranca('Informe o endereço de cobrança do cartão (CEP e número).', 422);
+      }
+      // O endereço de cobrança não é tokenizado: vai junto na cobrança (exigido pelo Pagar.me com card_token).
+      const card = {
+        billing_address: {
+          line_1: `${end.numero}, ${end.rua}, ${end.bairro}`,
+          zip_code: end.cep,
+          city: end.cidade,
+          state: end.uf,
+          country: 'BR',
+        },
+      };
 
       if (pedido.modo === 'assinatura') {
         const sub = await chamar('POST', '/subscriptions', {
@@ -377,6 +391,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
           installments: 1,
           statement_descriptor: 'TAUZE',
           card_token: pedido.cardToken,
+          card,
           items: [
             {
               description: pedido.descricao,
@@ -406,10 +421,6 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
         };
       }
 
-      const end = pedido.endereco;
-      if (!end) {
-        throw new ErroCobranca('Informe o endereço de cobrança do cartão (CEP e número).', 422);
-      }
       const ordem = await chamar('POST', '/orders', {
         code: pedido.faturaId,
         items: [{ amount: centavos, description: pedido.descricao, quantity: 1, code: 'fatura' }],
@@ -420,16 +431,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
               installments: 1,
               statement_descriptor: 'TAUZE',
               card_token: pedido.cardToken,
-              // O endereço de cobrança não é tokenizado: vai junto no pedido (exigido pelo Pagar.me).
-              card: {
-                billing_address: {
-                  line_1: `${end.numero}, ${end.rua}, ${end.bairro}`,
-                  zip_code: end.cep,
-                  city: end.cidade,
-                  state: end.uf,
-                  country: 'BR',
-                },
-              },
+              card,
             },
           },
         ],
