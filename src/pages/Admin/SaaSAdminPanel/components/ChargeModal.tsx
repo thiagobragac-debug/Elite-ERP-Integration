@@ -300,16 +300,16 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label style={labelStyle}>Gateway</label>
+                    <label style={labelStyle}>Forma de cobrança</label>
                     <select
                       value={form.gateway}
                       onChange={(e) => setForm((f) => ({ ...f, gateway: e.target.value }))}
                       style={{ ...inputStyle, cursor: 'pointer' }}
                     >
-                      <option value="manual">Manual</option>
-                      <option value="Asaas">Asaas</option>
-                      <option value="Stripe">Stripe</option>
-                      <option value="Pagarme">Pagar.me</option>
+                      <option value="manual">Manual (link ou boleto próprio)</option>
+                      <option value="pix">Pix (gateway configurado)</option>
+                      <option value="boleto">Boleto (gateway configurado)</option>
+                      <option value="cartao">Cartão (gateway configurado)</option>
                     </select>
                   </div>
                 </div>

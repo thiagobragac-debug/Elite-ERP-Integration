@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../../../lib/supabase';
 import { logAudit } from '../../../../utils/audit';
 import toast from 'react-hot-toast';
+import { pagarFaturaExistente } from '../../../../utils/cobrancaCliente';
 
 export const useSaaSAdminBilling = (user?: any) => {
   const [invoicesList, setInvoicesList] = useState<any[]>([]);
@@ -66,6 +67,7 @@ export const useSaaSAdminBilling = (user?: any) => {
     notes?: string;
   }) => {
     try {
+      let cobrancaNaoGerada = false;
       if (formData.gateway === 'manual') {
         // Fallback for manual charges
         const { error } = await supabase.from('saas_invoices').insert([
@@ -76,6 +78,7 @@ export const useSaaSAdminBilling = (user?: any) => {
             status: 'pendente',
             due_date: formData.due_date,
             gateway: 'manual',
+            kind: 'manual',
             boleto_url: formData.boleto_url || null,
             notes: formData.notes || null,
             payment_link: formData.boleto_url || null,
@@ -83,18 +86,35 @@ export const useSaaSAdminBilling = (user?: any) => {
         ]);
         if (error) throw error;
       } else {
-        // Call Edge Function for real gateways
-        const { data, error } = await supabase.functions.invoke('saas-create-checkout', {
-          body: {
-            tenant_id: formData.tenant_id,
-            plan_name: formData.plan_name,
-            amount: formData.amount,
-            due_date: formData.due_date,
-            gateway: formData.gateway,
-          },
-        });
-
-        if (error) throw new Error(error.message || 'Erro ao comunicar com o Gateway');
+        // SAAS-07: a fatura é gravada UMA vez; o gateway (roteado por forma) gera a cobrança nela.
+        // Se o gateway falhar, a fatura continua pendente e "Gerar novo link" tenta de novo — sem duplicar.
+        const forma = formData.gateway as 'pix' | 'boleto' | 'cartao';
+        const { data: criada, error: erroFatura } = await supabase
+          .from('saas_invoices')
+          .insert([
+            {
+              tenant_id: formData.tenant_id,
+              plan_name: formData.plan_name,
+              amount: formData.amount,
+              status: 'pendente',
+              due_date: formData.due_date,
+              gateway: 'manual',
+              kind: 'manual',
+              forma,
+              notes: formData.notes || null,
+            },
+          ])
+          .select('id')
+          .single();
+        if (erroFatura) throw erroFatura;
+        try {
+          await pagarFaturaExistente(criada.id, forma);
+        } catch (erroGateway: any) {
+          toast.error(
+            `Fatura criada, mas o gateway não gerou a cobrança: ${erroGateway.message} Use "Gerar novo link" para tentar de novo.`
+          );
+          cobrancaNaoGerada = true;
+        }
       }
 
       await logAudit({
@@ -105,7 +125,7 @@ export const useSaaSAdminBilling = (user?: any) => {
         description: `Fatura criada: ${formData.plan_name} via ${formData.gateway} — R$ ${formData.amount}`,
       });
 
-      toast.success('Fatura criada com sucesso!');
+      if (!cobrancaNaoGerada) toast.success('Fatura criada com sucesso!');
       setIsChargeModalOpen(false);
       await fetchInvoices();
     } catch (err: any) {
@@ -244,34 +264,15 @@ export const useSaaSAdminBilling = (user?: any) => {
   // ─── Recobrança Individual (Gerar Novo Link) ────────────────────────────────
   const handleResendCharge = async (invoice: any) => {
     try {
-      if (invoice.gateway === 'manual') {
+      if (invoice.gateway === 'manual' && !invoice.forma) {
         toast.error(
           'Não é possível gerar novo link para cobranças manuais. Edite a fatura ou crie uma nova.'
         );
         return;
       }
 
-      const { data, error } = await supabase.functions.invoke('saas-create-checkout', {
-        body: {
-          tenant_id: invoice.tenant_id,
-          plan_name: invoice.plan_name,
-          amount: invoice.amount,
-          due_date: invoice.due_date,
-          gateway: invoice.gateway,
-        },
-      });
-
-      if (error) throw new Error(error.message || 'Erro ao comunicar com o Gateway');
-
-      // Atualizar a fatura antiga com o novo link (ou gerar uma nova)
-      // Neste caso, estamos sobreescrevendo o link na mesma fatura para simplificar
-      const newUrl = data?.data?.boleto_url;
-      if (newUrl) {
-        await supabase
-          .from('saas_invoices')
-          .update({ boleto_url: newUrl, payment_link: newUrl, status: 'pendente' })
-          .eq('id', invoice.id);
-      }
+      // Reabre a cobrança na MESMA fatura (mesmo Pix/boleto/link; fatura sem cobrança gera uma avulsa).
+      await pagarFaturaExistente(invoice.id, invoice.forma ?? undefined);
 
       await logAudit({
         tenant_id: invoice.tenant_id,

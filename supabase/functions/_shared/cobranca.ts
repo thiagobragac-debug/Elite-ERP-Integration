@@ -1,0 +1,309 @@
+// PCT-01 · regras puras da cobrança da assinatura (sem rede, sem banco, sem Deno).
+// Usado pelas Edge Functions e testado em src/utils/cobrancaGateway.test.ts.
+// Sem imports de propósito: o arquivo roda igual no Deno e no Vitest.
+
+export type Forma = 'pix' | 'boleto' | 'cartao';
+export type GatewayId = 'asaas' | 'pagarme';
+export type TipoEvento = 'pago' | 'atrasado' | 'estornado' | 'assinatura_cancelada';
+
+export const FORMAS: Forma[] = ['pix', 'boleto', 'cartao'];
+
+export interface Roteamento {
+  principal: Record<Forma, GatewayId>;
+  reserva: Record<Forma, GatewayId | null>;
+}
+
+/** Padrão da decisão D-01: Pix e boleto → Asaas (reserva Pagar.me); cartão recorrente → Pagar.me (reserva Asaas). */
+export const ROTEAMENTO_PADRAO: Roteamento = {
+  principal: { pix: 'asaas', boleto: 'asaas', cartao: 'pagarme' },
+  reserva: { pix: 'pagarme', boleto: 'pagarme', cartao: 'asaas' },
+};
+
+/** "Pagar.me", "pagar.me", "pagarme" → 'pagarme'. Stripe (legado) e qualquer outro valor → null. */
+export function normalizarGateway(valor: unknown): GatewayId | null {
+  const v = String(valor ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  if (v === 'asaas') return 'asaas';
+  if (v === 'pagarme') return 'pagarme';
+  return null;
+}
+
+export function normalizarForma(valor: unknown): Forma | null {
+  const v = String(valor ?? '')
+    .trim()
+    .toLowerCase();
+  if (v === 'pix') return 'pix';
+  if (v === 'boleto') return 'boleto';
+  if (v === 'cartao' || v === 'cartão' || v === 'card' || v === 'credit_card') return 'cartao';
+  return null;
+}
+
+/** Monta o roteamento a partir da linha de saas_payment_settings; valor ausente ou Stripe cai no padrão. */
+export function roteamentoDeConfiguracao(
+  linha: Record<string, unknown> | null | undefined
+): Roteamento {
+  const cfg: Roteamento = {
+    principal: { ...ROTEAMENTO_PADRAO.principal },
+    reserva: { ...ROTEAMENTO_PADRAO.reserva },
+  };
+  if (!linha) return cfg;
+  const colunas: Record<Forma, [string, string]> = {
+    cartao: ['default_card_gateway', 'reserve_card_gateway'],
+    pix: ['default_pix_gateway', 'reserve_pix_gateway'],
+    boleto: ['default_boleto_gateway', 'reserve_boleto_gateway'],
+  };
+  for (const forma of FORMAS) {
+    const [colPrincipal, colReserva] = colunas[forma];
+    const p = normalizarGateway(linha[colPrincipal]);
+    if (p) cfg.principal[forma] = p;
+    const reservaBruta = linha[colReserva];
+    if (reservaBruta === null || reservaBruta === '' || reservaBruta === 'none') {
+      cfg.reserva[forma] = null;
+    } else {
+      const r = normalizarGateway(reservaBruta);
+      if (r) cfg.reserva[forma] = r;
+    }
+  }
+  return cfg;
+}
+
+/**
+ * Ordem de tentativa para uma cobrança NOVA: principal e, se não der, reserva.
+ * Só entram gateways disponíveis (ligados no painel e com chave configurada). Sem duplicar.
+ * A reserva nunca troca o gateway de uma assinatura que já existe — vale só para cobrança nova.
+ */
+export function ordemDeGateways(
+  forma: Forma,
+  cfg: Roteamento,
+  disponiveis: ReadonlySet<GatewayId>
+): GatewayId[] {
+  const ordem: GatewayId[] = [];
+  for (const g of [cfg.principal[forma], cfg.reserva[forma]]) {
+    if (g && disponiveis.has(g) && !ordem.includes(g)) ordem.push(g);
+  }
+  return ordem;
+}
+
+/** Pagar.me não aceita dia de cobrança acima de 28. */
+export const DIA_MAXIMO_PAGARME = 28;
+
+export function diaDeCobranca(gateway: GatewayId, data: Date): number {
+  const dia = data.getUTCDate();
+  return gateway === 'pagarme' ? Math.min(dia, DIA_MAXIMO_PAGARME) : dia;
+}
+
+/** Vencimento da 1ª cobrança: hoje + 3 dias (data de calendário, formato AAAA-MM-DD). */
+export function vencimentoPadrao(hoje: Date, dias = 3): string {
+  const d = new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), hoje.getUTCDate() + dias));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Arredonda para centavos e devolve inteiro (Pagar.me trabalha em centavos). */
+export function emCentavos(valor: number): number {
+  return Math.round((valor + Number.EPSILON) * 100);
+}
+
+// ─── Plano elegível para cobrança ───────────────────────────────────────────────
+
+export interface PlanoCobravel {
+  id: string;
+  name: string;
+  price: number | string | null;
+  is_public?: boolean | null;
+}
+
+/** SAAS-01: plano não público ou sem preço só pode ser aplicado por SAAS_ADMIN. */
+export function planoPodeSerContratado(plano: PlanoCobravel, ehSaasAdmin: boolean): boolean {
+  if (ehSaasAdmin) return true;
+  return plano.is_public !== false && Number(plano.price ?? 0) > 0;
+}
+
+// ─── Assinatura de webhook ──────────────────────────────────────────────────────
+
+/** Comparação em tempo constante (não vaza onde o texto difere). */
+export function igualEmTempoConstante(a: string, b: string): boolean {
+  const ea = new TextEncoder().encode(a);
+  const eb = new TextEncoder().encode(b);
+  let diff = ea.length ^ eb.length;
+  const n = Math.max(ea.length, eb.length);
+  for (let i = 0; i < n; i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  return diff === 0;
+}
+
+/** Asaas: o token que cadastramos no webhook volta no header `asaas-access-token`. */
+export function tokenAsaasValido(
+  recebido: string | null | undefined,
+  esperado: string | null | undefined
+): boolean {
+  if (!recebido || !esperado) return false;
+  return igualEmTempoConstante(recebido, esperado);
+}
+
+const para_hex = (buf: ArrayBuffer) =>
+  Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+
+export async function hmacHex(
+  corpo: string,
+  segredo: string,
+  algoritmo: 'SHA-1' | 'SHA-256'
+): Promise<string> {
+  const enc = new TextEncoder();
+  const chave = await crypto.subtle.importKey(
+    'raw',
+    enc.encode(segredo),
+    { name: 'HMAC', hash: algoritmo },
+    false,
+    ['sign']
+  );
+  return para_hex(await crypto.subtle.sign('HMAC', chave, enc.encode(corpo)));
+}
+
+/**
+ * Pagar.me: header `X-Hub-Signature` = `sha1=<hex>` (HMAC do CORPO BRUTO com o segredo do webhook).
+ * Também aceita `sha256=<hex>` caso a conta use esse algoritmo. Sem segredo ou sem header → inválido.
+ */
+export async function assinaturaPagarmeValida(
+  corpo: string,
+  header: string | null | undefined,
+  segredo: string | null | undefined
+): Promise<boolean> {
+  if (!header || !segredo) return false;
+  const m = /^(sha1|sha256)=([0-9a-fA-F]+)$/.exec(header.trim());
+  if (!m) return false;
+  const esperado = await hmacHex(
+    corpo,
+    segredo,
+    m[1].toLowerCase() === 'sha1' ? 'SHA-1' : 'SHA-256'
+  );
+  return igualEmTempoConstante(esperado, m[2].toLowerCase());
+}
+
+// ─── Normalização de eventos dos gateways ───────────────────────────────────────
+
+export interface EventoNormalizado {
+  gateway: GatewayId | 'stripe';
+  eventId: string;
+  tipo: TipoEvento;
+  paymentIds: string[];
+  subscriptionId: string | null;
+  customerId: string | null;
+  referencia: string | null;
+  documento: string | null;
+  valor: number | null;
+}
+
+type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null);
+const unicos = (ids: Array<string | null | undefined>): string[] => [
+  ...new Set(ids.filter((x): x is string => typeof x === 'string' && x !== '')),
+];
+
+/** Asaas: `id` do evento (evt_…) é a chave de idempotência; sem ele usa evento+pagamento+status. */
+export function normalizarEventoAsaas(p: Obj): EventoNormalizado | null {
+  const evento = texto(p?.event);
+  if (!evento) return null;
+  let tipo: TipoEvento | null = null;
+  if (evento === 'PAYMENT_RECEIVED' || evento === 'PAYMENT_CONFIRMED') tipo = 'pago';
+  else if (evento === 'PAYMENT_OVERDUE') tipo = 'atrasado';
+  else if (evento === 'PAYMENT_REFUNDED') tipo = 'estornado';
+  else if (evento === 'SUBSCRIPTION_DELETED' || evento === 'SUBSCRIPTION_INACTIVATED')
+    tipo = 'assinatura_cancelada';
+  if (!tipo) return null;
+
+  const pagamento: Obj = p.payment ?? {};
+  const assinatura: Obj = p.subscription ?? {};
+  const paymentId = texto(pagamento.id);
+  const subscriptionId = texto(pagamento.subscription) ?? texto(assinatura.id);
+  const eventId =
+    texto(p.id) ??
+    `${evento}:${paymentId ?? subscriptionId ?? 'sem-id'}:${texto(pagamento.status) ?? ''}`;
+  return {
+    gateway: 'asaas',
+    eventId,
+    tipo,
+    paymentIds: unicos([paymentId]),
+    subscriptionId,
+    customerId: texto(pagamento.customer) ?? texto(assinatura.customer),
+    referencia: texto(pagamento.externalReference),
+    documento: null,
+    valor: typeof pagamento.value === 'number' ? pagamento.value : null,
+  };
+}
+
+/** Pagar.me v5: `{ id: 'hook_…', type: 'order.paid' | 'charge.paid' | 'invoice.paid' …, data: {...} }`. Valores em centavos. */
+export function normalizarEventoPagarme(p: Obj): EventoNormalizado | null {
+  const tipoBruto = texto(p?.type);
+  const data: Obj = p?.data ?? {};
+  if (!tipoBruto) return null;
+  let tipo: TipoEvento | null = null;
+  if (['order.paid', 'charge.paid', 'invoice.paid'].includes(tipoBruto)) tipo = 'pago';
+  else if (
+    ['charge.payment_failed', 'charge.overdue', 'invoice.payment_failed'].includes(tipoBruto)
+  )
+    tipo = 'atrasado';
+  else if (['charge.refunded', 'charge.partial_canceled'].includes(tipoBruto)) tipo = 'estornado';
+  else if (tipoBruto === 'subscription.canceled') tipo = 'assinatura_cancelada';
+  if (!tipo) return null;
+
+  const cobrancas: Obj[] = Array.isArray(data.charges) ? data.charges : [];
+  const ehAssinatura = tipoBruto.startsWith('subscription.');
+  const paymentIds = unicos([
+    ehAssinatura ? null : texto(data.id),
+    texto(data.order?.id),
+    texto(data.invoice?.id),
+    texto(data.checkout?.id),
+    texto(data.payment_link?.id),
+    ...cobrancas.map((c) => texto(c.id)),
+  ]);
+  const subscriptionId = ehAssinatura
+    ? texto(data.id)
+    : (texto(data.subscription?.id) ?? texto(data.subscription_id));
+  const cliente: Obj = data.customer ?? cobrancas[0]?.customer ?? {};
+  const centavos = data.amount ?? data.paid_amount ?? cobrancas[0]?.amount;
+  const eventId = texto(p.id) ?? `${tipoBruto}:${paymentIds[0] ?? subscriptionId ?? 'sem-id'}`;
+  return {
+    gateway: 'pagarme',
+    eventId,
+    tipo,
+    paymentIds,
+    subscriptionId,
+    customerId: texto(cliente.id),
+    referencia: texto(data.metadata?.invoice_id) ?? texto(data.code),
+    documento: texto(cliente.document),
+    valor: typeof centavos === 'number' ? centavos / 100 : null,
+  };
+}
+
+/** Stripe (legado — fora da tela, mas ainda recebe eventos de assinaturas antigas). */
+export function normalizarEventoStripe(p: Obj): EventoNormalizado | null {
+  const tipoBruto = texto(p?.type);
+  const obj: Obj = p?.data?.object ?? {};
+  if (!tipoBruto) return null;
+  let tipo: TipoEvento | null = null;
+  if (['invoice.paid', 'invoice.payment_succeeded', 'payment_intent.succeeded'].includes(tipoBruto))
+    tipo = 'pago';
+  else if (tipoBruto === 'invoice.payment_failed') tipo = 'atrasado';
+  else if (tipoBruto === 'charge.refunded') tipo = 'estornado';
+  else if (tipoBruto === 'customer.subscription.deleted') tipo = 'assinatura_cancelada';
+  if (!tipo) return null;
+  const ehSub = tipoBruto === 'customer.subscription.deleted';
+  return {
+    gateway: 'stripe',
+    eventId: texto(p.id) ?? `${tipoBruto}:${texto(obj.id) ?? 'sem-id'}`,
+    tipo,
+    paymentIds: unicos([texto(obj.payment_intent), ehSub ? null : texto(obj.id)]),
+    subscriptionId: ehSub ? texto(obj.id) : texto(obj.subscription),
+    customerId: texto(obj.customer),
+    referencia: null,
+    documento: null,
+    valor:
+      typeof (obj.amount_paid ?? obj.amount_received) === 'number'
+        ? (obj.amount_paid ?? obj.amount_received) / 100
+        : null,
+  };
+}

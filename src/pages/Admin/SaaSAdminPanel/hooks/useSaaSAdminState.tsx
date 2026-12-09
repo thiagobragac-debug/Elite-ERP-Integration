@@ -72,6 +72,20 @@ import { useSaaSAdminPlans } from './useSaaSAdminPlans';
 import { useSaaSAdminTenants } from './useSaaSAdminTenants';
 import { useSaaSAdminBilling } from './useSaaSAdminBilling';
 
+// Roteamento de pagamentos (D-01): Stripe (legado) não aparece mais; valor desconhecido cai no padrão.
+const normalizarGatewayTela = (valor: unknown, padrao: 'asaas' | 'pagarme') =>
+  String(valor ?? '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '') === 'asaas'
+    ? 'asaas'
+    : String(valor ?? '')
+          .toLowerCase()
+          .replace(/[^a-z]/g, '') === 'pagarme'
+      ? 'pagarme'
+      : padrao;
+const reservaParaBanco = (valor: unknown) =>
+  valor === 'asaas' || valor === 'pagarme' ? valor : null;
+
 export type SaaSAdminTab =
   | 'overview'
   | 'tenants'
@@ -713,7 +727,12 @@ export const useSaaSAdminState = () => {
     stripe: { is_active: false, environment: 'test', api_key: '', secret_key: '' },
     asaas: { is_active: false, environment: 'test', api_key: '' },
     pagarme: { is_active: false, environment: 'test', api_key: '', encryption_key: '' },
-    routing: { card: 'stripe', pix: 'asaas', boleto: 'pagarme' },
+    routing: {
+      cartao: 'pagarme',
+      pix: 'asaas',
+      boleto: 'asaas',
+      reserve: { cartao: 'asaas', pix: 'pagarme', boleto: 'pagarme' },
+    },
   });
 
   const [isLoadingSettings, setIsLoadingSettings] = useState(false);
@@ -1047,9 +1066,14 @@ export const useSaaSAdminState = () => {
           ...settingsMap,
           routing: routingData
             ? {
-                card: routingData.default_card_gateway,
-                pix: routingData.default_pix_gateway,
-                boleto: routingData.default_boleto_gateway,
+                cartao: normalizarGatewayTela(routingData.default_card_gateway, 'pagarme'),
+                pix: normalizarGatewayTela(routingData.default_pix_gateway, 'asaas'),
+                boleto: normalizarGatewayTela(routingData.default_boleto_gateway, 'asaas'),
+                reserve: {
+                  cartao: routingData.reserve_card_gateway ?? 'none',
+                  pix: routingData.reserve_pix_gateway ?? 'none',
+                  boleto: routingData.reserve_boleto_gateway ?? 'none',
+                },
               }
             : prev.routing,
         }));
@@ -1104,9 +1128,12 @@ export const useSaaSAdminState = () => {
         const { error: routingError } = await supabase
           .from('saas_payment_settings')
           .update({
-            default_card_gateway: gatewaySettings.routing.card,
+            default_card_gateway: gatewaySettings.routing.cartao,
             default_pix_gateway: gatewaySettings.routing.pix,
             default_boleto_gateway: gatewaySettings.routing.boleto,
+            reserve_card_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.cartao),
+            reserve_pix_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.pix),
+            reserve_boleto_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.boleto),
             updated_at: new Date().toISOString(),
           })
           .neq('id', '00000000-0000-0000-0000-000000000000'); // update all rows (should only be 1)

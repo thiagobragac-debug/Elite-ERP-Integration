@@ -15,6 +15,17 @@ import {
 } from 'lucide-react';
 import { ToggleSwitch } from '../../../../components/UI/ToggleSwitch';
 
+// D-01: a Tauze cobra por Asaas e Pagar.me. O Stripe saiu da tela (o código segue no repositório); para
+// religar o cartão do Stripe no painel basta voltar esta chave para true.
+const MOSTRAR_STRIPE = false;
+
+// Padrão decidido (D-01): Pix e boleto → Asaas (reserva Pagar.me); cartão → Pagar.me (reserva Asaas).
+const ROTEAMENTO_PADRAO_TELA = {
+  cartao: { principal: 'pagarme', reserva: 'asaas' },
+  pix: { principal: 'asaas', reserva: 'pagarme' },
+  boleto: { principal: 'asaas', reserva: 'pagarme' },
+} as const;
+
 interface GatewaySettingsPageProps {
   gatewaySettings: any;
   isLoadingSettings: boolean;
@@ -33,10 +44,7 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
   const [showPagarmeKey, setShowPagarmeKey] = useState(false);
 
   // Verifica se pelo menos um gateway está ativo
-  const hasActiveGateway =
-    gatewaySettings?.stripe?.is_active ||
-    gatewaySettings?.asaas?.is_active ||
-    gatewaySettings?.pagarme?.is_active;
+  const hasActiveGateway = gatewaySettings?.asaas?.is_active || gatewaySettings?.pagarme?.is_active;
 
   return (
     <motion.div
@@ -107,7 +115,9 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
               Orquestrador de Pagamentos (Smart Routing)
             </h3>
             <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))', margin: '4px 0 0' }}>
-              Distribua o processamento de pagamentos entre os gateways ativos da sua conta.
+              Para cada forma de pagamento, escolha o gateway principal e o reserva. O reserva só
+              entra quando o principal falha ao gerar uma cobrança nova; assinaturas que já existem
+              continuam no gateway em que nasceram.
             </p>
           </div>
         </div>
@@ -138,192 +148,164 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
               position: 'relative',
             }}
           >
-            {/* Rota: Cartão de Crédito */}
-            <div
-              style={{
-                background: 'hsl(var(--bg-main))',
-                border: '1px solid hsl(var(--border))',
-                borderRadius: 12,
-                padding: 16,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <CreditCard size={16} color="hsl(var(--text-primary))" />
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'hsl(var(--text-primary))' }}>
-                  Cartão de Crédito
-                </span>
-              </div>
-              <select
-                value={gatewaySettings?.routing?.card || 'stripe'}
-                onChange={(e) => updateGatewayField('routing', 'card', e.target.value)}
-                className="tauze-input"
-                style={{ fontSize: 13, padding: '8px 12px' }}
-              >
-                {gatewaySettings?.stripe?.is_active && <option value="stripe">Stripe</option>}
-                {gatewaySettings?.pagarme?.is_active && <option value="pagarme">Pagar.me</option>}
-                {gatewaySettings?.asaas?.is_active && <option value="asaas">Asaas</option>}
-              </select>
-            </div>
-
-            {/* Rota: PIX */}
-            <div
-              style={{
-                background: 'hsl(var(--bg-main))',
-                border: '1px solid hsl(var(--border))',
-                borderRadius: 12,
-                padding: 16,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <QrCode size={16} color="#32bcad" />
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'hsl(var(--text-primary))' }}>
-                  PIX Instantâneo
-                </span>
-              </div>
-              <select
-                value={gatewaySettings?.routing?.pix || 'asaas'}
-                onChange={(e) => updateGatewayField('routing', 'pix', e.target.value)}
-                className="tauze-input"
-                style={{ fontSize: 13, padding: '8px 12px' }}
-              >
-                {gatewaySettings?.asaas?.is_active && <option value="asaas">Asaas</option>}
-                {gatewaySettings?.pagarme?.is_active && <option value="pagarme">Pagar.me</option>}
-                {gatewaySettings?.stripe?.is_active && <option value="stripe">Stripe</option>}
-              </select>
-            </div>
-
-            {/* Rota: Boleto */}
-            <div
-              style={{
-                background: 'hsl(var(--bg-main))',
-                border: '1px solid hsl(var(--border))',
-                borderRadius: 12,
-                padding: 16,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <ScanLine size={16} color="hsl(var(--text-primary))" />
-                <span style={{ fontSize: 13, fontWeight: 700, color: 'hsl(var(--text-primary))' }}>
-                  Boleto Bancário
-                </span>
-              </div>
-              <select
-                value={gatewaySettings?.routing?.boleto || 'asaas'}
-                onChange={(e) => updateGatewayField('routing', 'boleto', e.target.value)}
-                className="tauze-input"
-                style={{ fontSize: 13, padding: '8px 12px' }}
-              >
-                {gatewaySettings?.asaas?.is_active && <option value="asaas">Asaas</option>}
-                {gatewaySettings?.pagarme?.is_active && <option value="pagarme">Pagar.me</option>}
-              </select>
-            </div>
+            {(
+              [
+                {
+                  forma: 'cartao',
+                  titulo: 'Cartão de crédito (recorrente)',
+                  icone: <CreditCard size={16} color="hsl(var(--text-primary))" />,
+                },
+                { forma: 'pix', titulo: 'Pix', icone: <QrCode size={16} color="#32bcad" /> },
+                {
+                  forma: 'boleto',
+                  titulo: 'Boleto bancário',
+                  icone: <ScanLine size={16} color="hsl(var(--text-primary))" />,
+                },
+              ] as const
+            ).map(({ forma, titulo, icone }) => {
+              const padrao = ROTEAMENTO_PADRAO_TELA[forma];
+              const opcoes = [
+                gatewaySettings?.asaas?.is_active && { valor: 'asaas', rotulo: 'Asaas' },
+                gatewaySettings?.pagarme?.is_active && { valor: 'pagarme', rotulo: 'Pagar.me' },
+              ].filter(Boolean) as Array<{ valor: string; rotulo: string }>;
+              return (
+                <div
+                  key={forma}
+                  style={{
+                    background: 'hsl(var(--bg-main))',
+                    border: '1px solid hsl(var(--border))',
+                    borderRadius: 12,
+                    padding: 16,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                    {icone}
+                    <span
+                      style={{ fontSize: 13, fontWeight: 700, color: 'hsl(var(--text-primary))' }}
+                    >
+                      {titulo}
+                    </span>
+                  </div>
+                  <label style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>Principal</label>
+                  <select
+                    value={gatewaySettings?.routing?.[forma] || padrao.principal}
+                    onChange={(e) => updateGatewayField('routing', forma, e.target.value)}
+                    className="tauze-input"
+                    style={{ fontSize: 13, padding: '8px 12px', marginBottom: 10 }}
+                  >
+                    {opcoes.map((o) => (
+                      <option key={o.valor} value={o.valor}>
+                        {o.rotulo}
+                      </option>
+                    ))}
+                  </select>
+                  <label style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                    Reserva (se o principal falhar)
+                  </label>
+                  <select
+                    value={gatewaySettings?.routing?.reserve?.[forma] ?? padrao.reserva}
+                    onChange={(e) =>
+                      updateGatewayField('routing', 'reserve', {
+                        ...(gatewaySettings?.routing?.reserve ?? {}),
+                        [forma]: e.target.value,
+                      })
+                    }
+                    className="tauze-input"
+                    style={{ fontSize: 13, padding: '8px 12px' }}
+                  >
+                    <option value="none">Sem reserva</option>
+                    {opcoes.map((o) => (
+                      <option key={o.valor} value={o.valor}>
+                        {o.rotulo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
 
       <div style={{ display: 'grid', gap: 24 }}>
-        {/* ── GATEWAY: STRIPE ── */}
-        <div
-          style={{
-            background: 'hsl(var(--bg-card))',
-            border: `1px solid ${gatewaySettings?.stripe?.is_active ? '#635BFF' : 'hsl(var(--border))'}`,
-            borderRadius: 16,
-            overflow: 'hidden',
-            transition: 'all 0.3s',
-          }}
-        >
+        {/* ── GATEWAY: STRIPE (fora da tela, D-01) ── */}
+        {MOSTRAR_STRIPE && (
           <div
             style={{
-              padding: '20px 24px',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              background: gatewaySettings?.stripe?.is_active
-                ? 'rgba(99,91,255,0.03)'
-                : 'transparent',
+              background: 'hsl(var(--bg-card))',
+              border: `1px solid ${gatewaySettings?.stripe?.is_active ? '#635BFF' : 'hsl(var(--border))'}`,
+              borderRadius: 16,
+              overflow: 'hidden',
+              transition: 'all 0.3s',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-              <div
-                style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 12,
-                  background: '#635BFF',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <CreditCard size={24} color="#fff" />
-              </div>
-              <div>
-                <h3
-                  style={{
-                    fontSize: 16,
-                    fontWeight: 700,
-                    color: 'hsl(var(--text-primary))',
-                    margin: 0,
-                  }}
-                >
-                  Stripe
-                </h3>
-                <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))', margin: '4px 0 0' }}>
-                  Infraestrutura global de pagamentos.
-                </p>
-              </div>
-            </div>
-            <ToggleSwitch
-              checked={gatewaySettings?.stripe?.is_active}
-              onChange={(v: boolean) => updateGatewayField('stripe', 'is_active', v)}
-              size="sm"
-              labelOn="ATIVO"
-              labelOff="INATIVO"
-              showStatus
-            />
-          </div>
-          <AnimatePresence>
-            {gatewaySettings?.stripe?.is_active && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                style={{ overflow: 'hidden' }}
-              >
+            <div
+              style={{
+                padding: '20px 24px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                background: gatewaySettings?.stripe?.is_active
+                  ? 'rgba(99,91,255,0.03)'
+                  : 'transparent',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                 <div
                   style={{
-                    padding: '0 24px 24px',
-                    borderTop: '1px solid hsl(var(--border))',
-                    marginTop: 16,
-                    paddingTop: 24,
+                    width: 48,
+                    height: 48,
+                    borderRadius: 12,
+                    background: '#635BFF',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
                 >
-                  <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 24 }}>
-                    <div className="tauze-field-group">
-                      <label
-                        style={{
-                          display: 'block',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: 'hsl(var(--text-muted))',
-                          marginBottom: 8,
-                          letterSpacing: '0.05em',
-                        }}
-                      >
-                        AMBIENTE
-                      </label>
-                      <select
-                        value={gatewaySettings?.stripe?.environment}
-                        onChange={(e) =>
-                          updateGatewayField('stripe', 'environment', e.target.value)
-                        }
-                        className="tauze-input"
-                      >
-                        <option value="test">Sandbox (Testes)</option>
-                        <option value="production">Produção</option>
-                      </select>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                  <CreditCard size={24} color="#fff" />
+                </div>
+                <div>
+                  <h3
+                    style={{
+                      fontSize: 16,
+                      fontWeight: 700,
+                      color: 'hsl(var(--text-primary))',
+                      margin: 0,
+                    }}
+                  >
+                    Stripe
+                  </h3>
+                  <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))', margin: '4px 0 0' }}>
+                    Infraestrutura global de pagamentos.
+                  </p>
+                </div>
+              </div>
+              <ToggleSwitch
+                checked={gatewaySettings?.stripe?.is_active}
+                onChange={(v: boolean) => updateGatewayField('stripe', 'is_active', v)}
+                size="sm"
+                labelOn="ATIVO"
+                labelOff="INATIVO"
+                showStatus
+              />
+            </div>
+            <AnimatePresence>
+              {gatewaySettings?.stripe?.is_active && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  style={{ overflow: 'hidden' }}
+                >
+                  <div
+                    style={{
+                      padding: '0 24px 24px',
+                      borderTop: '1px solid hsl(var(--border))',
+                      marginTop: 16,
+                      paddingTop: 24,
+                    }}
+                  >
+                    <div style={{ display: 'grid', gridTemplateColumns: '200px 1fr', gap: 24 }}>
                       <div className="tauze-field-group">
                         <label
                           style={{
@@ -335,78 +317,106 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
                             letterSpacing: '0.05em',
                           }}
                         >
-                          CHAVE PÚBLICA
+                          AMBIENTE
                         </label>
-                        <input
-                          type="text"
-                          value={gatewaySettings?.stripe?.api_key || ''}
-                          onChange={(e) => updateGatewayField('stripe', 'api_key', e.target.value)}
-                          placeholder="pk_live_..."
+                        <select
+                          value={gatewaySettings?.stripe?.environment}
+                          onChange={(e) =>
+                            updateGatewayField('stripe', 'environment', e.target.value)
+                          }
                           className="tauze-input"
-                          style={{ fontFamily: 'monospace', fontSize: 12 }}
-                        />
+                        >
+                          <option value="test">Sandbox (Testes)</option>
+                          <option value="production">Produção</option>
+                        </select>
                       </div>
-                      <div className="tauze-field-group">
-                        <label
-                          style={{
-                            display: 'block',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            color: 'hsl(var(--text-muted))',
-                            marginBottom: 8,
-                            letterSpacing: '0.05em',
-                          }}
-                        >
-                          CHAVE SECRETA
-                        </label>
-                        <div
-                          style={{
-                            display: 'flex',
-                            background: 'hsl(var(--bg-main))',
-                            border: '1px solid hsl(var(--border))',
-                            borderRadius: 8,
-                            paddingRight: 8,
-                          }}
-                        >
-                          <input
-                            type={showStripeKey ? 'text' : 'password'}
-                            value={gatewaySettings?.stripe?.secret_key || ''}
-                            onChange={(e) =>
-                              updateGatewayField('stripe', 'secret_key', e.target.value)
-                            }
-                            placeholder="sk_live_..."
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                        <div className="tauze-field-group">
+                          <label
                             style={{
-                              flex: 1,
-                              background: 'transparent',
-                              border: 'none',
-                              padding: '10px 14px',
-                              color: 'hsl(var(--text-primary))',
-                              fontFamily: 'monospace',
-                              fontSize: 12,
-                              outline: 'none',
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowStripeKey(!showStripeKey)}
-                            style={{
-                              background: 'transparent',
-                              border: 'none',
-                              cursor: 'pointer',
+                              display: 'block',
+                              fontSize: 11,
+                              fontWeight: 700,
                               color: 'hsl(var(--text-muted))',
+                              marginBottom: 8,
+                              letterSpacing: '0.05em',
                             }}
                           >
-                            {showStripeKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                          </button>
+                            CHAVE PÚBLICA
+                          </label>
+                          <input
+                            type="text"
+                            value={gatewaySettings?.stripe?.api_key || ''}
+                            onChange={(e) =>
+                              updateGatewayField('stripe', 'api_key', e.target.value)
+                            }
+                            placeholder="pk_live_..."
+                            className="tauze-input"
+                            style={{ fontFamily: 'monospace', fontSize: 12 }}
+                          />
+                        </div>
+                        <div className="tauze-field-group">
+                          <label
+                            style={{
+                              display: 'block',
+                              fontSize: 11,
+                              fontWeight: 700,
+                              color: 'hsl(var(--text-muted))',
+                              marginBottom: 8,
+                              letterSpacing: '0.05em',
+                            }}
+                          >
+                            CHAVE SECRETA
+                          </label>
+                          <div
+                            style={{
+                              display: 'flex',
+                              background: 'hsl(var(--bg-main))',
+                              border: '1px solid hsl(var(--border))',
+                              borderRadius: 8,
+                              paddingRight: 8,
+                            }}
+                          >
+                            <input
+                              type={showStripeKey ? 'text' : 'password'}
+                              value={gatewaySettings?.stripe?.secret_key || ''}
+                              onChange={(e) =>
+                                updateGatewayField('stripe', 'secret_key', e.target.value)
+                              }
+                              placeholder="sk_live_..."
+                              style={{
+                                flex: 1,
+                                background: 'transparent',
+                                border: 'none',
+                                padding: '10px 14px',
+                                color: 'hsl(var(--text-primary))',
+                                fontFamily: 'monospace',
+                                fontSize: 12,
+                                outline: 'none',
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowStripeKey(!showStripeKey)}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                color: 'hsl(var(--text-muted))',
+                              }}
+                            >
+                              {showStripeKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        )}
 
         {/* ── GATEWAY: ASAAS ── */}
         <div

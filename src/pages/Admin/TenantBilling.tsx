@@ -32,6 +32,13 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { InvoiceReceiptModal } from './components/InvoiceReceiptModal';
 
 import { EmbeddedCheckoutModal } from './components/EmbeddedCheckoutModal';
+import { EscolherFormaPagamentoModal } from './components/EscolherFormaPagamentoModal';
+import {
+  faturaTemCobrancaNoGateway,
+  pagarFaturaExistente,
+  solicitarTrocaDePlano,
+  type FormaPagamento,
+} from '../../utils/cobrancaCliente';
 import { SAAS_MODULES } from '../../config/saasModules';
 
 export const TenantBilling: React.FC = () => {
@@ -48,6 +55,10 @@ export const TenantBilling: React.FC = () => {
   const [isEmbeddedCheckoutOpen, setIsEmbeddedCheckoutOpen] = useState(false);
   const [transparentData, setTransparentData] = useState<any>(null);
   const [checkoutAmount, setCheckoutAmount] = useState(0);
+  // Escolha da forma de pagamento (troca de plano ou fatura lançada à mão)
+  const [planoEscolhido, setPlanoEscolhido] = useState<any>(null);
+  const [faturaEscolhida, setFaturaEscolhida] = useState<any>(null);
+  const [gerandoCobranca, setGerandoCobranca] = useState(false);
   const [filterValues, setFilterValues] = useState({
     status: 'all',
     planType: 'all',
@@ -89,65 +100,57 @@ export const TenantBilling: React.FC = () => {
     activeModules: '5/8',
   });
 
+  // SAAS-07: reabre o pagamento da MESMA fatura (não cria outra). Fatura lançada à mão, sem cobrança no gateway,
+  // pergunta antes a forma de pagamento.
   const handlePayInvoice = async (item: any) => {
-    // Para simplificar a POC, chamamos o create-checkout de novo para obter o transparent_data
-    // Num cenário real, buscaríamos o intent gerado anteriormente.
-    try {
-      const { data, error } = await supabase.functions.invoke('saas-create-checkout', {
-        body: {
-          tenant_id: tenant?.id,
-          plan_name: item.plan_name,
-          amount: item.amount,
-          due_date: item.due_date,
-          gateway: item.gateway || 'Stripe',
-        },
-      });
-
-      if (data?.transparent_data) {
-        setTransparentData(data.transparent_data);
-        setCheckoutAmount(item.amount);
-        setIsEmbeddedCheckoutOpen(true);
+    if (!faturaTemCobrancaNoGateway(item)) {
+      const link = item.payment_link || item.boleto_url;
+      if (link) {
+        window.open(link, '_blank', 'noopener,noreferrer');
       } else {
-        const url = item.payment_link || item.boleto_url;
-        if (url) {
-          window.open(url, '_blank');
-        } else {
-          toast.error('Link não disponível');
-        }
+        setFaturaEscolhida(item);
       }
+      return;
+    }
+    setGerandoCobranca(true);
+    try {
+      const { dados } = await pagarFaturaExistente(item.id);
+      setTransparentData(dados);
+      setCheckoutAmount(Number(item.amount));
+      setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
-      toast.error('Erro ao abrir pagamento.');
+      toast.error(err.message || 'Não foi possível abrir o pagamento.');
+    } finally {
+      setGerandoCobranca(false);
     }
   };
 
-  const handleUpgradePlan = async (plan: any) => {
-    if (!tenant?.id) {
-      return;
-    }
+  // SAAS-01: pedir a troca só gera a cobrança. O plano muda quando o pagamento é confirmado.
+  const handleUpgradePlan = (plan: any) => {
+    if (!tenant?.id) return;
+    setPlanoEscolhido(plan);
+  };
+
+  const confirmarForma = async (forma: FormaPagamento) => {
+    if (!tenant?.id) return;
+    setGerandoCobranca(true);
     setIsChangingPlan(true);
     try {
-      const { data, error } = await supabase.functions.invoke('saas-change-plan', {
-        body: {
-          tenant_id: tenant.id,
-          new_plan_id: plan.id,
-        },
-      });
-      if (error) {
-        throw new Error(error.message || 'Erro ao alterar assinatura');
-      }
-
-      if (data?.transparent_data) {
-        setTransparentData(data.transparent_data);
-        setCheckoutAmount(plan.price);
-        setIsEmbeddedCheckoutOpen(true);
-      } else if (data?.checkout_url) {
-        // Fallback for non-transparent
-        window.open(data.checkout_url, '_blank');
-      }
+      const alvoFatura = faturaEscolhida;
+      const alvoPlano = planoEscolhido;
+      const { dados } = alvoFatura
+        ? await pagarFaturaExistente(alvoFatura.id, forma)
+        : await solicitarTrocaDePlano(tenant.id, alvoPlano.id, forma);
+      setTransparentData(dados);
+      setCheckoutAmount(Number(alvoFatura ? alvoFatura.amount : alvoPlano.price));
+      setPlanoEscolhido(null);
+      setFaturaEscolhida(null);
+      setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || 'Erro ao alterar plano');
+      toast.error(err.message || 'Não foi possível gerar a cobrança.');
     } finally {
+      setGerandoCobranca(false);
       setIsChangingPlan(false);
     }
   };
@@ -399,17 +402,21 @@ export const TenantBilling: React.FC = () => {
             fontWeight: 800,
             textTransform: 'uppercase',
             background:
-              item.status === 'atrasado'
+              item.status === 'atrasado' || item.status === 'estornado'
                 ? '#fef2f2'
                 : item.status === 'pendente'
                   ? '#fffbeb'
-                  : '#f0fdf4',
+                  : item.status === 'cancelado'
+                    ? '#f1f5f9'
+                    : '#f0fdf4',
             color:
-              item.status === 'atrasado'
+              item.status === 'atrasado' || item.status === 'estornado'
                 ? '#ef4444'
                 : item.status === 'pendente'
                   ? '#f59e0b'
-                  : '#10b981',
+                  : item.status === 'cancelado'
+                    ? '#64748b'
+                    : '#10b981',
           }}
         >
           {item.status}
@@ -1201,6 +1208,18 @@ export const TenantBilling: React.FC = () => {
         isOpen={isReceiptOpen}
         onClose={() => setIsReceiptOpen(false)}
         invoice={selectedInvoice}
+      />
+
+      <EscolherFormaPagamentoModal
+        isOpen={!!planoEscolhido || !!faturaEscolhida}
+        titulo={faturaEscolhida ? faturaEscolhida.plan_name : planoEscolhido?.name || ''}
+        valor={Number(faturaEscolhida ? faturaEscolhida.amount : planoEscolhido?.price || 0)}
+        carregando={gerandoCobranca}
+        onEscolher={confirmarForma}
+        onClose={() => {
+          setPlanoEscolhido(null);
+          setFaturaEscolhida(null);
+        }}
       />
 
       <EmbeddedCheckoutModal

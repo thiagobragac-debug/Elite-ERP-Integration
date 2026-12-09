@@ -1,0 +1,75 @@
+# PCT-01 · Cobrança confiável — notas de implantação
+
+Pacote: SAAS-01, SAAS-02, SAAS-03, SAAS-04, SAAS-07 · decisão D-01 (Asaas + Pagar.me, roteamento por forma com reserva).
+
+## Como funciona agora
+
+1. **Troca de plano / primeira assinatura** (`saas-change-plan`, `saas-create-checkout`): o cliente escolhe a forma
+   (Pix, boleto ou cartão). A função grava a fatura `pendente` (`kind` = `troca_plano`/`assinatura`, `target_plan_id`),
+   chama o gateway roteado (principal → reserva) e guarda os ids na MESMA fatura. **`tenants.plano` não muda**: só
+   `tenants.plano_pendente`. Se todos os gateways falharem a fatura vira `cancelado` com o motivo.
+2. **Cartão**: sempre página hospedada do gateway (fatura do Asaas / link de pagamento do Pagar.me). O número do
+   cartão nunca passa pelo navegador da Tauze nem pelo servidor. `saas-process-payment` foi apagada.
+3. **Webhook** (`saas-webhook-receiver`, único): valida o gateway (Asaas: header `asaas-access-token`; Pagar.me:
+   `X-Hub-Signature` HMAC do corpo; Stripe legado: `stripe-signature`), normaliza o evento e chama
+   `fn_saas_processar_evento` — uma transação que: registra o evento em `saas_webhook_events` (reenvio = `duplicado`),
+   acha a fatura, marca `pago` + `paid_at`, aplica o plano pendente, avança `valid_until` (+1 mês, +12 se anual),
+   reativa o tenant, grava `saas_audit_logs` e, se a assinatura mudou de gateway, devolve a antiga para cancelar.
+   Também trata atraso (`atrasado`), estorno (`estornado`) e assinatura cancelada (`settings.assinatura_cancelada_em`).
+4. **"Pagar agora"** (`saas-pay-invoice`, corpo `{ invoice_id, forma? }`): reabre o MESMO pagamento (mesmo QR Code),
+   sem criar fatura; fatura lançada à mão gera cobrança avulsa na própria fatura.
+5. **Painel do dono** (Administração › Configurações › Gateways): principal + reserva por forma. Stripe saiu da tela
+   (`MOSTRAR_STRIPE = false` em `GatewaySettingsPage.tsx`; código mantido).
+
+## Migration
+
+`supabase/migrations/20261219100000_cobranca_confiavel.sql` — aplicar com:
+
+```powershell
+npx supabase db query --linked -f supabase/migrations/20261219100000_cobranca_confiavel.sql
+```
+
+Cenário SQL (termina em RAISE = rollback): `supabase/tests/cenario_cobranca_pct01.sql` — 18 verificações, todas OK
+no ensaio de 09/12/2026 (migration + cenário concatenados, nada ficou gravado).
+
+## Segredos (somente `supabase secrets set`, nunca no código/chat)
+
+| Segredo | Para quê |
+|---|---|
+| `ASAAS_API_KEY` | chave da API do Asaas (sandbox para teste) |
+| `ASAAS_API_URL` | `https://sandbox.asaas.com` (teste) ou `https://api.asaas.com` (produção) |
+| `ASAAS_WEBHOOK_TOKEN` | token que você cadastra no webhook do Asaas (32+ caracteres, não pode ser a chave da API) |
+| `PAGARME_SECRET_KEY` | chave secreta do Pagar.me (`sk_…`; usar a de teste no sandbox) |
+| `PAGARME_WEBHOOK_SECRET` | segredo usado no HMAC do webhook do Pagar.me |
+| `PAGARME_API_URL` | opcional; padrão `https://api.pagar.me/core/v5` |
+
+Webhooks nos painéis dos gateways: URL `https://<projeto>.supabase.co/functions/v1/saas-webhook-receiver`.
+Asaas: eventos de cobrança (recebida, confirmada, vencida, estornada) e de assinatura (removida/inativada).
+Pagar.me: `order.paid`, `charge.paid`, `invoice.paid`, `charge.payment_failed`, `charge.refunded`, `subscription.canceled`.
+Depois, em Administração › Gateways, **ligar** Asaas e Pagar.me (hoje os dois estão desligados no banco; sem isso
+nenhuma cobrança é gerada — a função responde "Nenhum meio de pagamento está ativo").
+
+## Edge Functions
+
+Publicar (autorização do dono): `saas-webhook-receiver`, `saas-change-plan`, `saas-create-checkout`, `saas-pay-invoice` (nova).
+Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); `saas-payment-webhook` nunca foi publicada.
+
+## Pendente de confirmação no sandbox (sem chave nesta sessão)
+
+- Corpo do link de pagamento do Pagar.me para assinatura (`type: 'subscription'`, `cart_settings.recurrences`,
+  `billing_day`) está em `montarPayloadLinkPagarme` (`_shared/gateways.ts`) — seguir a documentação v5 e ajustar
+  se a API recusar. Há teste garantindo `billing_day ≤ 28`.
+- Casamento do pagamento do link Pagar.me com a fatura: por ids de ordem/cobrança/link, por `metadata.invoice_id`
+  e, em último caso, pelo CPF/CNPJ da fazenda (fatura em aberto daquele gateway).
+- Cabeçalho/algoritmo da assinatura do webhook do Pagar.me (`X-Hub-Signature`, `sha1=`/`sha256=`).
+
+## Problemas vistos e NÃO corrigidos (fora do escopo)
+
+- `handleMarkPaid` (painel do dono, "marcar como pago") só muda o status da fatura; não aplica `target_plan_id`
+  nem avança `valid_until`. Deveria chamar a mesma regra do webhook.
+- `saas_gateway_settings` guarda `api_key`/`secret_key`/`encryption_key` em texto no banco e a tela ainda os edita;
+  as funções usam só `supabase secrets`. Remover os campos de chave da tela e do banco.
+- `src/lib/stripe.ts`, `src/lib/pagarme.ts`, `PlanForm` (`stripePlanId`) seguem no repositório (Stripe só saiu da tela).
+- Planos têm `asaas_plan_id`/`pagarme_plan_id` vazios; esta implementação cria a cobrança pelo valor, não por plano do gateway.
+- Quando o plano muda por pagamento, o valor da assinatura nasce já no valor novo (nova assinatura) e a antiga é cancelada;
+  add-on contratado depois não ajusta a assinatura do gateway (SAAS-08, PCT-02).

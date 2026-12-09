@@ -1,202 +1,124 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import Stripe from 'https://esm.sh/stripe@12.0.0?target=deno';
+import {
+  assinaturaPagarmeValida,
+  normalizarEventoAsaas,
+  normalizarEventoPagarme,
+  normalizarEventoStripe,
+  tokenAsaasValido,
+  type EventoNormalizado,
+} from '../_shared/cobranca.ts';
+import { adaptadoresDoAmbiente, clienteServico } from '../_shared/cobranca-edge.ts';
 
-// ─── WEBHOOK SEGURO COM VALIDAÇÃO DE ASSINATURA ───────────────────────────────
-// Qualquer requisição sem as chaves secretas corretas é bloqueada com 401.
+// ─── RECEBIMENTO ÚNICO DE WEBHOOKS DA ASSINATURA (SAAS-02 / SAAS-03) ────────────
+// Este é o ÚNICO endpoint de webhook de cobrança (a função antiga `saas-payment-webhook`, que não
+// validava assinatura, foi apagada). Cada gateway é autenticado antes de qualquer leitura do banco:
+//   • Asaas   → header `asaas-access-token` igual ao segredo ASAAS_WEBHOOK_TOKEN
+//   • Pagar.me→ header `X-Hub-Signature` (HMAC do corpo bruto) com o segredo PAGARME_WEBHOOK_SECRET
+//   • Stripe  → `stripe-signature` (legado; fora da tela, ainda recebe eventos de assinaturas antigas)
+// Idempotência, localização da fatura, mudança de plano e validade acontecem em UMA transação no banco
+// (fn_saas_processar_evento). Erro de banco → 500, para o gateway reenviar o evento.
+
+const resposta = (corpo: unknown, status = 200) =>
+  new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } });
 
 serve(async (req) => {
+  if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+
   try {
-    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-    const supabaseKey = Deno.env.get('APP_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    const corpoBruto = await req.text();
+    let evento: EventoNormalizado | null = null;
 
-    const bodyText = await req.text();
-    let payload: any = {};
-
-    // ── AUTENTICAÇÃO POR GATEWAY ───────────────────────────────────────────
-    let gateway = '';
-    const userAgent = req.headers.get('user-agent') || '';
-
-    if (userAgent.toLowerCase().includes('stripe')) {
-      // STRIPE: valida assinatura criptográfica
-      gateway = 'stripe';
-      const stripeSignature = req.headers.get('stripe-signature');
-      const webhookSecret = Deno.env.get('STRIPE_WEBHOOK_SECRET');
-
-      if (!stripeSignature || !webhookSecret) {
-        return new Response('Stripe signature/secret missing', { status: 401 });
-      }
+    // ── 1) AUTENTICAÇÃO (antes de tocar no banco) ───────────────────────────
+    if (req.headers.has('stripe-signature')) {
+      const segredo = Deno.env.get('STRIPE_WEBHOOK_SECRET');
+      if (!segredo) return new Response('Stripe webhook secret missing', { status: 401 });
+      let payload: any;
       try {
-        const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', { apiVersion: '2022-11-15' });
-        payload = await stripe.webhooks.constructEventAsync(bodyText, stripeSignature, webhookSecret);
+        const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') || '', {
+          apiVersion: '2022-11-15',
+        });
+        payload = await stripe.webhooks.constructEventAsync(
+          corpoBruto,
+          req.headers.get('stripe-signature')!,
+          segredo
+        );
       } catch (err: any) {
-        console.error('Stripe signature validation failed:', err.message);
+        console.error('Assinatura Stripe inválida:', err.message);
         return new Response('Invalid Stripe signature', { status: 400 });
       }
+      evento = normalizarEventoStripe(payload);
     } else if (req.headers.has('asaas-access-token')) {
-      // ASAAS: valida token de acesso no header
-      gateway = 'asaas';
-      const asaasToken = req.headers.get('asaas-access-token');
-      const expectedToken = Deno.env.get('ASAAS_WEBHOOK_TOKEN');
-
-      if (!expectedToken || asaasToken !== expectedToken) {
+      if (
+        !tokenAsaasValido(
+          req.headers.get('asaas-access-token'),
+          Deno.env.get('ASAAS_WEBHOOK_TOKEN')
+        )
+      ) {
         return new Response('Invalid Asaas access token', { status: 401 });
       }
-      payload = JSON.parse(bodyText);
-    } else if (req.headers.get('x-webhook-token')) {
-      // PAGAR.ME / GENÉRICO: valida token customizado
-      gateway = 'pagarme';
-      const pagarmeToken = req.headers.get('x-webhook-token');
-      const expectedToken = Deno.env.get('PAGARME_WEBHOOK_TOKEN');
-
-      if (!expectedToken || pagarmeToken !== expectedToken) {
-        return new Response('Invalid Pagarme token', { status: 401 });
-      }
-      payload = JSON.parse(bodyText);
+      evento = normalizarEventoAsaas(JSON.parse(corpoBruto));
+    } else if (req.headers.has('x-hub-signature')) {
+      const ok = await assinaturaPagarmeValida(
+        corpoBruto,
+        req.headers.get('x-hub-signature'),
+        Deno.env.get('PAGARME_WEBHOOK_SECRET')
+      );
+      if (!ok) return new Response('Invalid Pagar.me signature', { status: 401 });
+      evento = normalizarEventoPagarme(JSON.parse(corpoBruto));
     } else {
-      // Requisição sem nenhuma assinatura conhecida — bloqueio imediato
       return new Response('Unauthorized Webhook Request', { status: 401 });
     }
-    // ── FIM DA AUTENTICAÇÃO ────────────────────────────────────────────────
 
-    let paymentId = null;
-    let customerId = null;
-    let isPaid = false;
-    let amount = 0;
+    // Evento autêntico mas que não interessa (ex.: PAYMENT_CREATED): 200 para o gateway não reenviar.
+    if (!evento) return resposta({ received: true, message: 'Evento ignorado' });
 
-    // ── IDENTIFICAR EVENTO POR GATEWAY ────────────────────────────────────
-    if (gateway === 'stripe') {
-      // Stripe envia 'invoice.paid' para cobranças de assinatura recorrente
-      if ((payload.type === 'invoice.paid' || payload.type === 'invoice.payment_succeeded') && payload.data?.object) {
-        paymentId = payload.data.object.payment_intent || payload.data.object.id;
-        customerId = payload.data.object.customer;
-        amount = (payload.data.object.amount_paid || 0) / 100;
-        isPaid = true;
-      } else if (payload.type === 'payment_intent.succeeded' && payload.data?.object?.id) {
-        paymentId = payload.data.object.id;
-        customerId = payload.data.object.customer;
-        amount = (payload.data.object.amount_received || 0) / 100;
-        isPaid = true;
-      }
-    } else if (gateway === 'asaas') {
-      if (payload.event === 'PAYMENT_RECEIVED' || payload.event === 'PAYMENT_CONFIRMED') {
-        paymentId = payload.payment?.id;
-        customerId = payload.payment?.customer;
-        amount = payload.payment?.value || 0;
-        isPaid = true;
-      }
-    } else if (gateway === 'pagarme') {
-      if (payload.type === 'order.paid' && payload.data?.id) {
-        paymentId = payload.data.id;
-        customerId = payload.data.customer?.id;
-        amount = (payload.data.amount || 0) / 100;
-        isPaid = true;
+    // ── 2) APLICAÇÃO NO BANCO (idempotente, transação única) ────────────────
+    const supabase = clienteServico();
+    const { data: r, error } = await supabase.rpc('fn_saas_processar_evento', {
+      p_gateway: evento.gateway,
+      p_event_id: evento.eventId,
+      p_tipo: evento.tipo,
+      p_payment_ids: evento.paymentIds,
+      p_subscription_id: evento.subscriptionId,
+      p_customer_id: evento.customerId,
+      p_referencia: evento.referencia,
+      p_documento: evento.documento,
+      p_valor: evento.valor,
+      p_payload: JSON.parse(corpoBruto),
+    });
+    if (error) {
+      console.error('Erro ao aplicar evento de pagamento:', error);
+      return resposta({ error: 'Falha ao processar o evento' }, 500);
+    }
+
+    // ── 3) Troca de plano paga: a assinatura velha para de cobrar no gateway ──
+    const anterior = r?.assinatura_anterior;
+    if (
+      anterior?.subscriptionId &&
+      (anterior.gateway === 'asaas' || anterior.gateway === 'pagarme')
+    ) {
+      try {
+        await adaptadoresDoAmbiente()[anterior.gateway as 'asaas' | 'pagarme']?.cancelarAssinatura(
+          anterior.subscriptionId
+        );
+      } catch (e) {
+        // O dinheiro novo já foi aplicado; o dono cancela a velha à mão se o gateway recusar.
+        console.error('Não consegui cancelar a assinatura anterior:', anterior, e);
+        await supabase.from('saas_audit_logs').insert([
+          {
+            action_type: 'ASSINATURA_ANTERIOR_NAO_CANCELADA',
+            target_tenant_id: r.tenant_id,
+            details: { ...anterior, erro: String((e as Error)?.message ?? e).slice(0, 300) },
+          },
+        ]);
       }
     }
 
-    if (!paymentId || !isPaid) {
-      return new Response(
-        JSON.stringify({ received: true, message: 'Ignorado - Evento não é de pagamento aprovado' }),
-        { status: 200 }
-      );
-    }
-
-    // ── BUSCAR FATURA EXISTENTE (Checkout inicial) ─────────────────────────
-    const { data: invoice } = await supabase
-      .from('saas_invoices')
-      .select('*')
-      .or(`payment_id.eq.${paymentId},gateway_payment_ids->>stripe.eq.${paymentId},gateway_payment_ids->>asaas_pix.eq.${paymentId},gateway_payment_ids->>pagarme_boleto.eq.${paymentId}`)
-      .limit(1)
-      .single();
-
-    let tenantId = invoice?.tenant_id;
-    let finalInvoiceId = invoice?.id;
-
-    // ── SE NÃO ACHOU FATURA: é cobrança RECORRENTE (2º mês em diante) ─────
-    if (!tenantId && customerId) {
-      let tenantQuery = supabase.from('tenants').select('id, valid_until, plano').limit(1);
-
-      if (gateway === 'asaas') {
-        tenantQuery = tenantQuery.eq('gateway_ids->asaas->>customerId', customerId);
-      } else if (gateway === 'stripe') {
-        tenantQuery = tenantQuery.eq('gateway_ids->stripe->>customerId', customerId);
-      } else if (gateway === 'pagarme') {
-        tenantQuery = tenantQuery.eq('gateway_ids->pagarme->>customerId', customerId);
-      }
-
-      const { data: tenants } = await tenantQuery;
-
-      if (tenants && tenants.length > 0) {
-        tenantId = tenants[0].id;
-
-        // Criar nova fatura já como "pago" para registrar no histórico
-        const { data: newInvoice } = await supabase
-          .from('saas_invoices')
-          .insert([{
-            tenant_id: tenantId,
-            plan_name: tenants[0].plano || 'Assinatura',
-            amount: amount,
-            status: 'pago',
-            due_date: new Date().toISOString().split('T')[0],
-            gateway: gateway,
-            payment_id: paymentId,
-            notes: 'Pagamento Recorrente — Renovação Automática via Webhook'
-          }])
-          .select()
-          .single();
-
-        if (newInvoice) finalInvoiceId = newInvoice.id;
-      }
-    } else if (tenantId) {
-      // Fatura existente: marcar como paga
-      await supabase
-        .from('saas_invoices')
-        .update({ status: 'pago', updated_at: new Date().toISOString() })
-        .eq('id', finalInvoiceId);
-    }
-
-    if (!tenantId) {
-      return new Response(
-        JSON.stringify({ received: true, message: 'Tenant não localizado para o cliente/assinatura' }),
-        { status: 200 }
-      );
-    }
-
-    // ── RENOVAR ACESSO DO TENANT (+30 dias) ───────────────────────────────
-    const { data: tenant } = await supabase
-      .from('tenants')
-      .select('valid_until')
-      .eq('id', tenantId)
-      .single();
-
-    let currentValidUntil = tenant?.valid_until ? new Date(tenant.valid_until) : new Date();
-    if (currentValidUntil < new Date()) {
-      currentValidUntil = new Date(); // Se vencido, renova a partir de hoje
-    }
-    const newValidUntil = new Date(currentValidUntil.setDate(currentValidUntil.getDate() + 30)).toISOString();
-
-    await supabase
-      .from('tenants')
-      .update({ valid_until: newValidUntil, status: 'ativo' })
-      .eq('id', tenantId);
-
-    // ── REGISTRAR AUDITORIA ────────────────────────────────────────────────
-    await supabase.from('saas_audit_logs').insert([{
-      tenant_id: tenantId,
-      user_id: null,
-      action: 'INVOICE_PAID',
-      entity: 'saas_invoices',
-      entity_id: finalInvoiceId || tenantId,
-      description: `Pagamento via Webhook Autenticado (${gateway}). Assinatura renovada até ${newValidUntil.split('T')[0]}`,
-    }]);
-
-    return new Response(
-      JSON.stringify({ received: true, message: 'Conciliação de assinatura efetuada com sucesso' }),
-      { status: 200 }
-    );
+    return resposta({ received: true, status: r?.status ?? 'ok' });
   } catch (error: any) {
     console.error('Webhook error:', error);
-    return new Response(JSON.stringify({ error: error.message }), { status: 500 });
+    return resposta({ error: 'Falha ao processar o webhook' }, 500);
   }
 });
