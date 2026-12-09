@@ -7,14 +7,9 @@ interface UseSuperAdminReturn {
   loading: boolean;
 }
 
-const isAdminRole = (role?: string | null): boolean => {
-  const r = role?.toLowerCase();
-  return r === 'superadmin' || r === 'saas_admin';
-};
-
 /**
- * Hook que verifica se o usuário atual é super admin consultando a tabela `profiles`.
- * Retorna { isSuperAdmin, loading }.
+ * Hook que pergunta ao SERVIDOR se o usuário atual é super admin (`fn_sou_super_admin`, que confere o papel
+ * SAAS_ADMIN no banco). Retorna { isSuperAdmin, loading }. Em erro, nega: nunca cai para o papel local.
  *
  * Usa React Query para que as várias telas/guards que chamam o hook compartilhem UMA
  * única consulta (antes cada chamada disparava a sua própria ida ao banco a cada montagem).
@@ -22,25 +17,17 @@ const isAdminRole = (role?: string | null): boolean => {
 export function useSuperAdmin(): UseSuperAdminReturn {
   const { user, loading: authLoading } = useAuth();
 
-  const { data, isLoading } = useQuery<boolean>({
+  const { data, isLoading, isError } = useQuery<boolean>({
     queryKey: ['is-super-admin', user?.id],
     enabled: !authLoading && !!user,
     staleTime: 5 * 60 * 1000,
+    retry: 2,
     queryFn: async () => {
-      try {
-        const { data: row, error } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user!.id)
-          .single();
-        if (error) {
-          throw error;
-        }
-        return isAdminRole(row?.role);
-      } catch {
-        // Fallback para role local do contexto
-        return isAdminRole((user as any)?.role);
+      const { data: ok, error } = await supabase.rpc('fn_sou_super_admin');
+      if (error) {
+        throw error;
       }
+      return ok === true;
     },
   });
 
@@ -48,6 +35,9 @@ export function useSuperAdmin(): UseSuperAdminReturn {
     return { isSuperAdmin: null, loading: true };
   }
   if (!user) {
+    return { isSuperAdmin: false, loading: false };
+  }
+  if (isError && data === undefined) {
     return { isSuperAdmin: false, loading: false };
   }
   return { isSuperAdmin: data ?? null, loading: isLoading };

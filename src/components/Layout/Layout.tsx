@@ -8,6 +8,7 @@ import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
 import { BillingBanner } from '../Billing/BillingBanner';
 import { GlobalCopilot } from '../Copilot/GlobalCopilot';
+import { ImpersonationBar } from './ImpersonationBar';
 import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
 import { OfflineJobsIndicator } from '../OfflineSync/OfflineJobsIndicator';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
@@ -91,6 +92,7 @@ export const Layout: React.FC = () => {
         onCloseMobile={closeMobileNav}
       />
       <main className="main-content">
+        <ImpersonationBar />
         {settings.broadcast_active && settings.broadcast_message && (
           <div
             className="global-broadcast-banner"

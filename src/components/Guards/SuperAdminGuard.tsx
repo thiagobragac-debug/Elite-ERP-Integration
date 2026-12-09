@@ -1,55 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../../contexts/AuthContext';
-import { supabase } from '../../lib/supabase';
-import { ShieldAlert } from 'lucide-react';
+import { useSuperAdmin } from '../../hooks/useSuperAdmin';
+import { limparAcessoSuporte } from '../../utils/suporteAcesso';
 
+/**
+ * Painel do dono do SaaS: só super admin (papel SAAS_ADMIN). A decisão vem do servidor
+ * (`fn_sou_super_admin`); em erro, nega. O dono de uma conta de cliente (ADMIN) não passa.
+ */
 export const SuperAdminGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, loading: authLoading } = useAuth();
-  const [isAuthorized, setIsAuthorized] = useState<boolean | null>(null);
+  const { isSuperAdmin, loading } = useSuperAdmin();
   const location = useLocation();
+  const isAuthorized = loading ? null : isSuperAdmin;
 
-  useEffect(() => {
-    const checkSuperAdminStatus = async () => {
-      if (!user) {
-        setIsAuthorized(false);
-        return;
-      }
-
-      try {
-        // Busca a role real do usuário no banco para garantir acesso restrito ao painel SaaS global
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .single();
-
-        if (error) {
-          throw error;
-        }
-
-        // Apenas roles autorizadas ('admin' ou 'superadmin' ou 'saas_admin') podem gerenciar a infraestrutura global SaaS
-        const userRole = data?.role?.toLowerCase();
-        const isSuperAdmin =
-          userRole === 'admin' || userRole === 'superadmin' || userRole === 'saas_admin';
-        setIsAuthorized(isSuperAdmin);
-      } catch (error) {
-        console.error('Erro ao verificar status de governança superadmin:', error);
-        // Fallback resiliente para o estado local do contexto de autenticação em caso de erro de rede ou de tabela inexistente
-        const localRole = (user as any)?.role?.toLowerCase();
-        const isLocalAdmin =
-          localRole === 'admin' || localRole === 'superadmin' || localRole === 'saas_admin';
-        console.warn('SuperAdminGuard: Usando fallback de permissão local:', isLocalAdmin);
-        setIsAuthorized(isLocalAdmin);
-      }
-    };
-
-    if (!authLoading) {
-      checkSuperAdminStatus();
-    }
-  }, [user, authLoading]);
-
-  if (authLoading || isAuthorized === null) {
+  if (isAuthorized === null) {
     return (
       <div
         style={{
@@ -91,12 +54,9 @@ export const SuperAdminGuard: React.FC<{ children: React.ReactNode }> = ({ child
 
   if (!isAuthorized) {
     // If not authorized, redirect to the main app dashboard and clear impersonation if any
-    localStorage.removeItem('saas_impersonate_tenant_id');
+    limparAcessoSuporte();
     return <Navigate to="/" state={{ from: location }} replace />;
   }
-
-  // If authorized and entering SaaS Panel, we don't clear impersonation automatically here to avoid race conditions with window.open
-  // localStorage.removeItem('saas_impersonate_tenant_id');
 
   return <>{children}</>;
 };

@@ -5,6 +5,7 @@ import { TenantForm } from '../../components/Forms/TenantForm';
 import { PlanForm } from '../../components/Forms/PlanForm';
 import { CampaignForm } from '../../components/Forms/CampaignForm';
 import { ChargeModal } from './SaaSAdminPanel/components/ChargeModal';
+import { SupportAccessModal } from './SaaSAdminPanel/components/SupportAccessModal';
 import { SystemAuditDrawer } from './components/SystemAuditDrawer';
 import { AuditLogTimelineModal } from './components/AuditLogTimelineModal';
 import { CreateDemoModal } from './components/CreateDemoModal';
@@ -67,6 +68,9 @@ export const SaaSAdminPanel: React.FC = () => {
     setIsRetentionModalOpen,
     isAuditDrawerOpen,
     setIsAuditDrawerOpen,
+    suporteTenantId,
+    setSuporteTenantId,
+    confirmarAcessoSuporte,
 
     // Data & Handlers
     plansList,
@@ -293,6 +297,17 @@ export const SaaSAdminPanel: React.FC = () => {
           onClose={() => setIsChargeModalOpen(false)}
           onSave={handleSaveCharge}
           tenantsList={tenantsList}
+        />
+
+        <SupportAccessModal
+          isOpen={suporteTenantId !== null}
+          tenantName={
+            tenantsList.find((t: any) => t.id === suporteTenantId)?.name ||
+            tenantsList.find((t: any) => t.id === suporteTenantId)?.nome ||
+            ''
+          }
+          onClose={() => setSuporteTenantId(null)}
+          onConfirm={confirmarAcessoSuporte}
         />
 
         <SystemAuditDrawer

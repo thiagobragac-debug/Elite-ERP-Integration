@@ -63,6 +63,7 @@ import { filterTenants, filterPlans, filterBilling, filterCampaigns } from '../u
 import { ToggleSwitch } from '../../../../components/UI/ToggleSwitch';
 import { useViewMode } from '../../../../hooks/useViewMode';
 import toast from 'react-hot-toast';
+import { iniciarAcessoSuporte } from '../../../../lib/suporteAcesso';
 import { Breadcrumb } from '../../../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../../../hooks/useServerPagination';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
@@ -1178,18 +1179,37 @@ export const useSaaSAdminState = () => {
     setIsPlanModalOpen(true);
   };
 
-  const handleImpersonate = async (tenantId: string) => {
-    localStorage.setItem('saas_impersonate_tenant_id', tenantId);
+  // SAAS-12: entrar na conta de um cliente exige motivo; o servidor registra e devolve o prazo (60 min).
+  const [suporteTenantId, setSuporteTenantId] = useState<string | null>(null);
 
-    await supabase.from('saas_audit_logs').insert({
-      admin_id: user?.id,
-      target_tenant_id: tenantId,
-      action_type: 'IMPERSONATE',
-      details: { source: 'SaaSAdminPanel' },
-    });
+  const handleImpersonate = (tenantId: string) => {
+    setSuporteTenantId(tenantId);
+  };
 
-    // ✅ Redireciona para o painel executivo (agnóstico de módulo)
-    window.open('/painel', '_blank');
+  const confirmarAcessoSuporte = async (motivo: string): Promise<boolean> => {
+    if (!suporteTenantId) {
+      return false;
+    }
+    // A aba abre no clique (antes da espera pelo servidor) para o navegador não bloquear.
+    const aba = window.open('about:blank', '_blank');
+    if (!aba) {
+      toast.error('O navegador bloqueou a nova aba. Libere os pop-ups deste site e tente de novo.');
+      return false;
+    }
+    try {
+      await iniciarAcessoSuporte(suporteTenantId, motivo);
+      setSuporteTenantId(null);
+      aba.location.href = '/painel';
+      return true;
+    } catch (err) {
+      aba.close();
+      console.error('Erro ao liberar o acesso do suporte:', err);
+      toast.error(
+        (err as { message?: string })?.message ||
+          'Não foi possível liberar o acesso. Tente novamente.'
+      );
+      return false;
+    }
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
@@ -1335,6 +1355,9 @@ export const useSaaSAdminState = () => {
     fetchSettings,
     handleSaveSettings,
     handleImpersonate,
+    suporteTenantId,
+    setSuporteTenantId,
+    confirmarAcessoSuporte,
     retentionSettings,
     setRetentionSettings,
     isTenantModalOpen,

@@ -61,12 +61,14 @@ import {
   type LogEntry,
   type AuditFilterValues,
 } from './components/AuditLog';
+import { SupportAccessTab } from './components/AuditLog/SupportAccessTab';
 
 export const AuditLog: React.FC = () => {
   const queryClient = useQueryClient();
   const { activeTenantId } = useTenant();
 
   // State management
+  const [aba, setAba] = useState<'alteracoes' | 'suporte'>('alteracoes');
   const [searchTerm, setSearchTerm] = useState('');
   const [showFilters, setShowFilters] = usePersistentState('AuditLog_showFilters', false);
   const [filterValues, setFilterValues] = useState<AuditFilterValues>({
@@ -637,6 +639,49 @@ export const AuditLog: React.FC = () => {
     }
   };
 
+  /* ─── Abas: alterações da empresa × acessos do suporte (SAAS-12) ─── */
+  const seletorAba = (
+    <div className="tauze-controls-row">
+      <div className="tauze-tab-group">
+        <button
+          className={`tauze-tab-item ${aba === 'alteracoes' ? 'active' : ''}`}
+          onClick={() => setAba('alteracoes')}
+        >
+          Alterações
+        </button>
+        <button
+          className={`tauze-tab-item ${aba === 'suporte' ? 'active' : ''}`}
+          onClick={() => setAba('suporte')}
+        >
+          Acessos do suporte
+        </button>
+      </div>
+    </div>
+  );
+
+  if (aba === 'suporte') {
+    return (
+      <div className="audit-log-page">
+        <header className="page-header">
+          <div className="header-brand-group">
+            <Breadcrumb
+              paths={[
+                { label: 'Administração', href: '/admin/intelligence' },
+                { label: 'Rastreabilidade & Auditoria' },
+              ]}
+            />
+            <h1 className="page-title">Rastreabilidade & Auditoria</h1>
+            <p className="page-subtitle">
+              Quando a equipe do Tauze entrou na conta da sua empresa, por quê e até quando.
+            </p>
+          </div>
+        </header>
+        {seletorAba}
+        <SupportAccessTab />
+      </div>
+    );
+  }
+
   /* ─── Render ─── */
   return (
     <div className="audit-log-page">
@@ -662,6 +707,8 @@ export const AuditLog: React.FC = () => {
           </button>
         </div>
       </header>
+
+      {seletorAba}
 
       {/* ── KPI Grid padrão ── */}
       <div className="next-gen-kpi-grid">

@@ -29,6 +29,13 @@ import { useAuth } from './AuthContext';
 import { setUserContext, setTenantContext } from '../lib/sentry';
 import { identifyUser } from '../lib/analytics';
 import { type UserProfile, type Tenant, type Company, type Farm } from '../types/tenant';
+import {
+  SUPORTE_STORAGE_KEY,
+  acessoExpirado,
+  lerAcessoSuporte,
+  limparAcessoSuporte,
+} from '../utils/suporteAcesso';
+import { encerrarAcessoSuporte } from '../lib/suporteAcesso';
 
 // ─── Context Types ────────────────────────────────────────────────────────────
 
@@ -155,7 +162,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       }
       setLoading(true);
 
-      const impersonateId = localStorage.getItem('saas_impersonate_tenant_id');
+      const acessoSuporte = lerAcessoSuporte();
 
       if (signal?.aborted) {
         return;
@@ -188,6 +195,20 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
       }
 
+      // Acesso do suporte (SAAS-12): vale só para super admin e só dentro do prazo de 60 minutos.
+      let impersonateId: string | null = null;
+      if (acessoSuporte && finalProfile) {
+        if (finalProfile.role !== 'SAAS_ADMIN') {
+          limparAcessoSuporte();
+        } else if (acessoExpirado(acessoSuporte)) {
+          await encerrarAcessoSuporte('expirado');
+          window.location.href = '/saas/tenants';
+          return;
+        } else {
+          impersonateId = acessoSuporte.tenantId;
+        }
+      }
+
       let tenantQuery = supabase.from('tenants').select('*');
       if (impersonateId) {
         tenantQuery = tenantQuery.eq('id', impersonateId);
@@ -207,7 +228,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         console.warn(
           '[TenantContext] O tenant simulado não existe mais no banco (foi excluído). Limpando simulação.'
         );
-        localStorage.removeItem('saas_impersonate_tenant_id');
+        limparAcessoSuporte();
 
         if (finalProfile?.role === 'SAAS_ADMIN') {
           window.location.href = '/saas/tenants';
@@ -449,7 +470,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Sincroniza a simulação de inquilino entre abas em tempo real
   useEffect(() => {
     const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === 'saas_impersonate_tenant_id') {
+      if (e.key === SUPORTE_STORAGE_KEY) {
         if (import.meta.env.DEV) {
           console.debug('[TenantContext] Sincronizando simulação entre abas...');
         }

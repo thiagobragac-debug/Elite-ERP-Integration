@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../../../lib/supabase';
 import { logAudit } from '../../../../utils/audit';
 import toast from 'react-hot-toast';
+import { lerAcessoSuporte, limparAcessoSuporte } from '../../../../utils/suporteAcesso';
 
 export const useSaaSAdminTenants = (
   user: any,
@@ -374,8 +375,8 @@ export const useSaaSAdminTenants = (
 
       if (error) throw error;
 
-      if (localStorage.getItem('saas_impersonate_tenant_id') === tenantToDelete.id) {
-        localStorage.removeItem('saas_impersonate_tenant_id');
+      if (lerAcessoSuporte()?.tenantId === tenantToDelete.id) {
+        limparAcessoSuporte();
       }
 
       logAudit({
