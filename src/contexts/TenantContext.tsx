@@ -35,7 +35,7 @@ import {
   lerAcessoSuporte,
   limparAcessoSuporte,
 } from '../utils/suporteAcesso';
-import { encerrarAcessoSuporte } from '../lib/suporteAcesso';
+import { sairDoModoSuporte } from '../lib/suporteAcesso';
 
 // ─── Context Types ────────────────────────────────────────────────────────────
 
@@ -201,8 +201,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         if (finalProfile.role !== 'SAAS_ADMIN') {
           limparAcessoSuporte();
         } else if (acessoExpirado(acessoSuporte)) {
-          await encerrarAcessoSuporte('expirado');
-          window.location.href = '/saas/tenants';
+          await sairDoModoSuporte('expirado');
           return;
         } else {
           impersonateId = acessoSuporte.tenantId;

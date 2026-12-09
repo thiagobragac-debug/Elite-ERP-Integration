@@ -51,3 +51,20 @@ export async function encerrarAcessoSuporte(
     console.warn('[suporte] não foi possível registrar o fim do acesso', e);
   }
 }
+
+/** Quanto esperar o servidor registrar o fim antes de sair do mesmo jeito. */
+export const ESPERA_MAXIMA_SAIDA_MS = 3000;
+
+/**
+ * Sai do modo suporte e volta ao painel do dono. A saída não depende do servidor: o acesso já foi limpo
+ * do navegador e, se o registro demorar mais que a espera máxima, a página sai assim mesmo.
+ */
+export async function sairDoModoSuporte(origem: 'manual' | 'expirado' = 'manual'): Promise<void> {
+  await Promise.race([
+    encerrarAcessoSuporte(origem),
+    new Promise<void>((resolve) => {
+      setTimeout(resolve, ESPERA_MAXIMA_SAIDA_MS);
+    }),
+  ]);
+  window.location.replace('/saas/tenants');
+}
