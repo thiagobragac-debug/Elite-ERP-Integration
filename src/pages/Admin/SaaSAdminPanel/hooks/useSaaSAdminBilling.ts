@@ -18,7 +18,9 @@ export const useSaaSAdminBilling = (user?: any) => {
         .select('*, tenants(id, nome)', { count: 'exact' })
         .order('created_at', { ascending: false });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       const mappedInvoices = (data || []).map((inv: any) => {
         const numAmount = Number(inv.amount) || 0;
@@ -84,7 +86,9 @@ export const useSaaSAdminBilling = (user?: any) => {
             payment_link: formData.boleto_url || null,
           },
         ]);
-        if (error) throw error;
+        if (error) {
+          throw error;
+        }
       } else {
         // SAAS-07: a fatura é gravada UMA vez; o gateway (roteado por forma) gera a cobrança nela.
         // Se o gateway falhar, a fatura continua pendente e "Gerar novo link" tenta de novo — sem duplicar.
@@ -106,7 +110,9 @@ export const useSaaSAdminBilling = (user?: any) => {
           ])
           .select('id')
           .single();
-        if (erroFatura) throw erroFatura;
+        if (erroFatura) {
+          throw erroFatura;
+        }
         try {
           await pagarFaturaExistente(criada.id, forma);
         } catch (erroGateway: any) {
@@ -125,7 +131,9 @@ export const useSaaSAdminBilling = (user?: any) => {
         description: `Fatura criada: ${formData.plan_name} via ${formData.gateway} — R$ ${formData.amount}`,
       });
 
-      if (!cobrancaNaoGerada) toast.success('Fatura criada com sucesso!');
+      if (!cobrancaNaoGerada) {
+        toast.success('Fatura criada com sucesso!');
+      }
       setIsChargeModalOpen(false);
       await fetchInvoices();
     } catch (err: any) {
@@ -143,7 +151,9 @@ export const useSaaSAdminBilling = (user?: any) => {
         p_invoice_id: invoice.id,
       });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
       await fetchInvoices();
 
@@ -166,26 +176,24 @@ export const useSaaSAdminBilling = (user?: any) => {
   // ─── Bloquear fatura / suspender tenant ────────────────────────────────────
   const handleBlockInvoice = async (invoice: any) => {
     try {
-      // 1. Atualiza status da fatura
-      const { error: invError } = await supabase
-        .from('saas_invoices')
-        .update({ status: 'bloqueado' })
-        .eq('id', invoice.id);
+      // Suspende o cliente por inadimplência (SAAS-06). A fatura segue como está ("bloqueado" não é status
+      // de fatura e o banco recusava): o pagamento dela é que reativa o cliente sozinho.
+      // Só fatura de mensalidade (ou avulsa) JÁ vencida é inadimplência: a rotina diária reativa sozinha quem
+      // não tem esse tipo de fatura em atraso, então suspensão por outro motivo tem de ficar como manual.
+      const vencida = invoice.due_date && new Date(`${invoice.due_date}T23:59:59`) < new Date();
+      const porInadimplencia =
+        vencida &&
+        ['assinatura', 'manual'].includes(invoice.kind) &&
+        ['pendente', 'atrasado'].includes(invoice.status);
+      const { error: tenantError } = await supabase.rpc('fn_saas_definir_status_tenant', {
+        p_tenant: invoice.tenant_id,
+        p_status: 'suspenso',
+        p_motivo: porInadimplencia ? 'inadimplencia' : 'manual',
+      });
 
-      if (invError) throw invError;
-
-      // 2. Suspende o tenant
-      const { error: tenantError } = await supabase
-        .from('tenants')
-        .update({ status: 'Suspenso' })
-        .eq('id', invoice.tenant_id);
-
-      if (tenantError) throw tenantError;
-
-      // 3. Atualiza estado local
-      setInvoicesList((prev) =>
-        prev.map((inv) => (inv.id === invoice.id ? { ...inv, status: 'bloqueado' } : inv))
-      );
+      if (tenantError) {
+        throw tenantError;
+      }
 
       await logAudit({
         tenant_id: invoice.tenant_id,
@@ -196,7 +204,7 @@ export const useSaaSAdminBilling = (user?: any) => {
         description: `Serviço suspenso por inadimplência. Fatura #${invoice.invoice_number || invoice.id.substring(0, 8)}`,
       });
 
-      toast.success('Serviço suspenso. Tenant notificado sobre inadimplência.');
+      toast.success('Serviço suspenso.');
     } catch (err: any) {
       console.error('Erro ao bloquear fatura:', err);
       toast.error(`Erro ao bloquear: ${err.message}`);

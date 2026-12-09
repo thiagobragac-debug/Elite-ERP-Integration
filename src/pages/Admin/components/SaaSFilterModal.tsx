@@ -1,4 +1,5 @@
 import React from 'react';
+import { STATUS_CLIENTE_ROTULO, type StatusCliente } from '../../../utils/tenantStatus';
 import { createPortal } from 'react-dom';
 import {
   X,
@@ -245,14 +246,16 @@ export const SaaSFilterModal: React.FC<SaaSFilterModalProps> = ({
                     <div
                       style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '8px' }}
                     >
-                      {['all', 'Ativo', 'Suspenso'].map((s) => (
+                      {['all', 'ativo', 'somente_leitura', 'suspenso', 'cancelado'].map((s) => (
                         <button
                           type="button"
                           key={s}
                           onClick={() => setFilters({ ...filters, status: s })}
                           style={getButtonStyle(filters.status === s, 'indigo')}
                         >
-                          {s === 'all' ? 'TODOS STATUS' : s.toUpperCase()}
+                          {s === 'all'
+                            ? 'TODOS STATUS'
+                            : STATUS_CLIENTE_ROTULO[s as StatusCliente].toUpperCase()}
                         </button>
                       ))}
                     </div>

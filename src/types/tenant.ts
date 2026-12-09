@@ -31,13 +31,13 @@ export interface UserProfile {
 
 // ─── Tenant (tabela: tenants) ────────────────────────────────────────────────
 
-export type TenantStatus = 'ativo' | 'suspenso' | 'bloqueado' | string;
+export type TenantStatus = 'ativo' | 'somente_leitura' | 'suspenso' | 'cancelado' | string;
 
 export interface Tenant {
   id: string;
   nome: string;
   status: TenantStatus;
-  plano_vencimento: string | null;
+  status_motivo?: 'manual' | 'inadimplencia' | null;
   plano: string | null;
   settings: Record<string, unknown> | null;
   plan_details?: any; // detalhes completos do plano carregados do saas_plans
@@ -72,13 +72,17 @@ export interface Farm {
 export const ADMIN_ROLES: UserRole[] = ['SAAS_ADMIN', 'ADMIN', 'Administrador'];
 
 export function isAdminRole(role: UserRole | null | undefined | string): boolean {
-  if (!role) return false;
+  if (!role) {
+    return false;
+  }
   const normalized = role.toUpperCase();
   return ADMIN_ROLES.includes(normalized as UserRole) || normalized === 'ADMINISTRADOR';
 }
 
 export function getRoleLabel(role: UserRole | null | undefined | string): string {
-  if (!role) return 'Usuário';
+  if (!role) {
+    return 'Usuário';
+  }
   const normalized = role.toUpperCase();
   switch (normalized) {
     case 'SAAS_ADMIN':

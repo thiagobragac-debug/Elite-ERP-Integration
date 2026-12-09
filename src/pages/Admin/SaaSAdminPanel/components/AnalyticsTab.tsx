@@ -78,8 +78,12 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
 
       const mrrDoMes = invoicesList
         .filter((inv) => {
-          if (inv.status !== 'pago') return false;
-          if (!inv.created_at) return false;
+          if (inv.status !== 'pago') {
+            return false;
+          }
+          if (!inv.created_at) {
+            return false;
+          }
           const d = new Date(inv.created_at);
           return d.getFullYear() === year && d.getMonth() === monthIndex;
         })
@@ -91,7 +95,7 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
       return {
         name: monthNames[monthIndex],
         mrr: mrrDoMes,
-        projetado: projetado,
+        projetado,
       };
     });
   }, [invoicesList, pastMonths]);
@@ -103,15 +107,21 @@ export const AnalyticsTab: React.FC<AnalyticsTabProps> = ({
       const monthIndex = monthDate.getMonth();
 
       const novos = tenantsList.filter((t) => {
-        if (!t.created_at) return false;
+        if (!t.created_at) {
+          return false;
+        }
         const d = new Date(t.created_at);
         return d.getFullYear() === year && d.getMonth() === monthIndex;
       }).length;
 
       // Simplificação de churn: tenants que estão "Suspenso" ou "Inativo" e foram alterados neste mês
       const churn = tenantsList.filter((t) => {
-        if (t.status === 'Ativo' || t.status === 'Aguardando Pagamento') return false;
-        if (!t.updated_at) return false;
+        if (t.status === 'ativo' || t.status === 'somente_leitura') {
+          return false;
+        }
+        if (!t.updated_at) {
+          return false;
+        }
         const d = new Date(t.updated_at);
         return d.getFullYear() === year && d.getMonth() === monthIndex;
       }).length;

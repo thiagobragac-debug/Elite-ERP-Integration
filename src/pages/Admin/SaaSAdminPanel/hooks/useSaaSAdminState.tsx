@@ -547,7 +547,7 @@ export const useSaaSAdminState = () => {
     const totalTenants = tenantsList.length;
     const totalUsers = tenantsList.reduce((acc, t) => acc + (Number(t.users) || 0), 0);
     const mrr = tenantsList.reduce((acc, t) => {
-      if (t.status !== 'Ativo') {
+      if (t.status !== 'ativo') {
         return acc;
       }
 
@@ -564,7 +564,7 @@ export const useSaaSAdminState = () => {
       }
       return acc + (Number(plan?.price) || 0);
     }, 0);
-    const activeTenants = tenantsList.filter((t) => t.status === 'Ativo').length;
+    const activeTenants = tenantsList.filter((t) => t.status === 'ativo').length;
     const health = totalTenants > 0 ? (activeTenants / totalTenants) * 100 : 100;
 
     // Novas métricas financeiras (Dashboard Financeiro Master)
@@ -617,7 +617,7 @@ export const useSaaSAdminState = () => {
   }, [invoicesList]);
 
   const churnRate = React.useMemo(() => {
-    const suspendedCount = tenantsList.filter((t) => t.status === 'Suspenso').length;
+    const suspendedCount = tenantsList.filter((t) => t.status === 'suspenso').length;
     return tenantsList.length > 0 ? (suspendedCount / tenantsList.length) * 100 : 0;
   }, [tenantsList]);
 
@@ -663,7 +663,7 @@ export const useSaaSAdminState = () => {
     const list: any[] = [];
     const overdueInvoices = invoicesList.filter((inv) => inv.status === 'atrasado');
     const pendingInvoices = invoicesList.filter((inv) => inv.status === 'pendente');
-    const suspendedTenants = tenantsList.filter((t) => t.status === 'Suspenso');
+    const suspendedTenants = tenantsList.filter((t) => t.status === 'suspenso');
 
     if (suspendedTenants.length > 0) {
       suspendedTenants.forEach((t, i) => {
