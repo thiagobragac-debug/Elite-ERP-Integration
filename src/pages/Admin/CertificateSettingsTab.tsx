@@ -19,6 +19,7 @@ import toast from 'react-hot-toast';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { diasParaVencer, lerCertificadoPfx } from '../../utils/certificadoPfx';
 
 interface CertificateSettingsTabProps {
   searchTerm: string;
@@ -206,33 +207,71 @@ export const CertificateSettingsTab: React.FC<CertificateSettingsTabProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeTenantId) {
       return;
     }
 
-    if (
-      !formData.company_id ||
-      !formData.titular ||
-      !formData.cnpj_cpf ||
-      (!editingCert && (!formData.senha || !formData.pfx_base64))
-    ) {
-      toast.error('Preencha todos os campos e faça o upload do arquivo .pfx');
+    const novoArquivo = !!formData.pfx_base64;
+    if (!formData.company_id) {
+      toast.error('Escolha a empresa do certificado.');
+      return;
+    }
+    if (!editingCert && !novoArquivo) {
+      toast.error('Envie o arquivo do certificado (.pfx).');
+      return;
+    }
+    if ((!editingCert || novoArquivo) && !formData.senha) {
+      toast.error('Digite a senha do certificado.');
+      return;
+    }
+    if (editingCert && formData.senha && !novoArquivo) {
+      toast.error(
+        'Para trocar a senha, envie o arquivo .pfx de novo: assim conferimos que a senha abre o certificado.'
+      );
       return;
     }
 
-    // Validade mockada — em produção real lemos de dentro do PFX
-    const validade = new Date();
-    validade.setFullYear(validade.getFullYear() + 1);
+    let { titular } = formData;
+    let documento = formData.cnpj_cpf;
+    let vencimento: string = editingCert?.data_vencimento;
+
+    if (novoArquivo) {
+      // A validade e a senha vêm de dentro do arquivo (nada é enviado antes de conferir).
+      const lido = await lerCertificadoPfx(formData.pfx_base64, formData.senha);
+      if (!lido.ok) {
+        toast.error(
+          lido.motivo === 'senha'
+            ? 'Senha do certificado incorreta.'
+            : 'Não consegui abrir este arquivo. Envie o certificado A1 (.pfx ou .p12).'
+        );
+        return;
+      }
+      if (diasParaVencer(lido.dados.validoAte) < 0) {
+        toast.error(
+          `Este certificado venceu em ${lido.dados.validoAte.toLocaleDateString('pt-BR')}. Envie um certificado válido.`
+        );
+        return;
+      }
+      titular = titular || lido.dados.titular;
+      documento = documento || lido.dados.documento;
+      vencimento = lido.dados.validoAte.toISOString();
+      setFormData((prev) => ({ ...prev, titular, cnpj_cpf: documento }));
+    }
+
+    if (!titular || !documento) {
+      toast.error('Informe o titular e o CNPJ/CPF do certificado.');
+      return;
+    }
 
     upsertMutation.mutate({
       company_id: formData.company_id,
-      titular: formData.titular,
-      cnpj_cpf: formData.cnpj_cpf,
+      titular,
+      cnpj_cpf: documento,
       senha: formData.senha,
       pfx_base64: formData.pfx_base64,
-      data_vencimento: validade.toISOString(),
+      data_vencimento: vencimento,
     });
   };
 

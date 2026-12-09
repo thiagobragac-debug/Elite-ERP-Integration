@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { TERMS_VERSION } from '../../lib/legal';
+import { POLITICA_SENHA_PADRAO, descreverPolitica, validarSenha } from '../../utils/senha';
 
 // ─── Tauze SVG Logo ────────────────────────────────────────────────────────────
 const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
@@ -188,14 +189,11 @@ export const TenantRegistration: React.FC = () => {
       return;
     }
 
-    // Validação Global de Segurança para novas contas
-    const hasMin8Chars = password.length >= 8;
-    const hasSpecialChar = /[!@#$%^&*(),.?":{}|<>]/.test(password);
-    const hasNumLetter = /[a-zA-Z]/.test(password) && /[0-9]/.test(password);
-
-    if (!hasMin8Chars || !hasSpecialChar || !hasNumLetter) {
+    // Conta nova ainda não tem política própria: vale o padrão (mesma regra do convite e do Meu Perfil).
+    const problemasSenha = validarSenha(password, POLITICA_SENHA_PADRAO);
+    if (problemasSenha.length > 0) {
       setErrorMessage(
-        'Política de Segurança: A senha deve conter no mínimo 8 caracteres, incluindo letras, números e caracteres especiais.'
+        `A senha precisa de ${descreverPolitica(POLITICA_SENHA_PADRAO)}. ${problemasSenha.join(' ')}`
       );
       setIsLoading(false);
       return;

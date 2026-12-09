@@ -57,7 +57,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
             {[
               { label: 'Mínimo de 8 caracteres', key: 'min_8_chars' },
               { label: 'Exigir Caracteres Especiais', key: 'special_chars' },
-              { label: 'Exigir Números e Letras', key: 'num_letters' },
+              { label: 'Exigir Letras e Números', key: 'num_letters' },
             ].map((opt) => (
               <div
                 key={opt.key}
@@ -89,7 +89,10 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
             {[
               { label: 'Inatividade (30 min)', key: 'inactivity_30m' },
               { label: 'Acesso Multi-dispositivo', key: 'multi_device' },
-              { label: 'Verificação Geográfica', key: 'geo_ip_check' },
+              {
+                label: 'Exigir verificação em duas etapas dos administradores',
+                key: 'mfa_required',
+              },
             ].map((opt) => (
               <div
                 key={opt.key}
@@ -122,7 +125,7 @@ export const SecurityTab: React.FC<SecurityTabProps> = ({
           </div>
           <div className="security-options">
             <div className="option-row" onClick={() => toggleSecuritySetting('block_3_attempts')}>
-              <span>Bloqueio (3 falhas)</span>
+              <span>Bloquear por 10 min após 5 senhas erradas</span>
               <div className={`tauze-toggle ${securitySettings.block_3_attempts ? 'active' : ''}`}>
                 <div className="toggle-dot" />
               </div>

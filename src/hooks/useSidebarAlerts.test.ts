@@ -19,6 +19,7 @@ vi.mock('../lib/supabase', () => {
   return {
     supabase: {
       from: mockFrom,
+      rpc: vi.fn(),
     },
   };
 });
@@ -75,5 +76,32 @@ describe('useSidebarAlerts hook', () => {
     // Counts should be resolved based on mocks (5 lotes, contas_pagar (2) + contas_receber (2) = 4 financeiro)
     expect(result.current.alerts.lotes).toBe(5);
     expect(result.current.alerts.financeiro).toBe(4);
+  });
+
+  it('conta certificado vencido ou a 30 dias de vencer no alerta de Configurações', async () => {
+    const chain = (result: any) => {
+      const builder: any = {};
+      ['select', 'eq', 'neq', 'in', 'lt', 'gt'].forEach((m) => {
+        builder[m] = vi.fn(() => builder);
+      });
+      builder.then = (resolve: any, reject: any) => Promise.resolve(result).then(resolve, reject);
+      return builder;
+    };
+    (supabase.from as any).mockImplementation(() => chain({ data: [], count: 0, error: null }));
+    const dia = 24 * 60 * 60 * 1000;
+    (supabase.rpc as any).mockResolvedValue({
+      data: [
+        { id: 'a', data_vencimento: new Date(Date.now() - 2 * dia).toISOString() }, // vencido
+        { id: 'b', data_vencimento: new Date(Date.now() + 10 * dia).toISOString() }, // vence em breve
+        { id: 'c', data_vencimento: new Date(Date.now() + 200 * dia).toISOString() }, // válido
+      ],
+      error: null,
+    });
+
+    const { result } = renderHook(() => useSidebarAlerts(), { wrapper });
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+    expect(result.current.alerts.configuracoes).toBe(2);
   });
 });

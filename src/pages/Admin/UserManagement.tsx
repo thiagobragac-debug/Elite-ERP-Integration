@@ -76,6 +76,8 @@ export const UserManagement: React.FC = () => {
     handleOpenEditUser,
     handleViewUserLogs,
     handleDeleteUser,
+    handleResendInvite,
+    handleResetMfa,
     filteredUsers,
     filteredProfiles,
     userColumns,
@@ -359,6 +361,8 @@ export const UserManagement: React.FC = () => {
             handleViewUserLogs={handleViewUserLogs}
             handleOpenEditUser={handleOpenEditUser}
             handleDeleteUser={handleDeleteUser}
+            handleResendInvite={handleResendInvite}
+            handleResetMfa={handleResetMfa}
           />
         )}
 

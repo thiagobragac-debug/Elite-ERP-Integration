@@ -166,10 +166,11 @@ export const ExecutiveDashboard: React.FC = () => {
           .catch((e: any) => ({ data: [], error: e })),
         applyFarmFilter(
           supabase
-            .from('manejo_reproducao')
+            .from('eventos_reprodutivos')
             .select('ecc')
             .eq('tenant_id', activeTenantId)
             .not('ecc', 'is', null)
+            .order('data_evento', { ascending: false })
             .limit(100)
         )
           .then((r: any) => r)

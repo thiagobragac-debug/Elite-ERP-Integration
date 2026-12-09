@@ -12,6 +12,8 @@ import {
   History,
   Plus,
   XCircle,
+  Send,
+  KeyRound,
 } from 'lucide-react';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
@@ -27,6 +29,8 @@ interface UsersTabProps {
   handleViewUserLogs: (user: any) => void;
   handleOpenEditUser: (user: any) => void;
   handleDeleteUser: (user: any) => void;
+  handleResendInvite: (user: any) => void;
+  handleResetMfa: (user: any) => void;
 }
 
 export const UsersTab: React.FC<UsersTabProps> = ({
@@ -39,9 +43,21 @@ export const UsersTab: React.FC<UsersTabProps> = ({
   handleViewUserLogs,
   handleOpenEditUser,
   handleDeleteUser,
+  handleResendInvite,
+  handleResetMfa,
 }) => {
   const { userProfile } = useTenant();
   const isSaasAdmin = userProfile?.role === 'SAAS_ADMIN';
+  const chamadorEhAdmin = ['ADMIN', 'ADMINISTRADOR'].includes(
+    String(userProfile?.role ?? '').toUpperCase()
+  );
+  // Quem não é administrador não remove administrador; o servidor confere de novo e ainda impede
+  // remover o último administrador ativo.
+  const naoPodeRemover = (u: any) =>
+    !isSaasAdmin &&
+    !chamadorEhAdmin &&
+    (['ADMIN', 'ADMINISTRADOR'].includes(String(u.base_role ?? '').toUpperCase()) ||
+      !!u.profile?.toLowerCase().includes('admin'));
 
   return (
     <>
@@ -85,36 +101,36 @@ export const UsersTab: React.FC<UsersTabProps> = ({
               >
                 <Edit2 size={18} />
               </button>
+              {item.convite_pendente && item.id !== userProfile?.id && (
+                <button
+                  className="action-dot info"
+                  onClick={() => handleResendInvite(item)}
+                  title="Reenviar convite"
+                >
+                  <Send size={18} />
+                </button>
+              )}
+              {item.mfa_enabled && item.id !== userProfile?.id && (
+                <button
+                  className="action-dot info"
+                  onClick={() => handleResetMfa(item)}
+                  title="Redefinir verificação em duas etapas"
+                >
+                  <KeyRound size={18} />
+                </button>
+              )}
               <button
-                className={`action-dot delete ${
-                  !isSaasAdmin &&
-                  (item.base_role?.toUpperCase() === 'ADMIN' ||
-                    item.profile?.toLowerCase().includes('admin'))
-                    ? 'disabled'
-                    : ''
-                }`}
-                style={
-                  !isSaasAdmin &&
-                  (item.base_role?.toUpperCase() === 'ADMIN' ||
-                    item.profile?.toLowerCase().includes('admin'))
-                    ? { opacity: 0.3, cursor: 'not-allowed' }
-                    : {}
-                }
+                className={`action-dot delete ${naoPodeRemover(item) ? 'disabled' : ''}`}
+                style={naoPodeRemover(item) ? { opacity: 0.3, cursor: 'not-allowed' } : {}}
                 onClick={() => {
-                  if (
-                    !isSaasAdmin &&
-                    (item.base_role?.toUpperCase() === 'ADMIN' ||
-                      item.profile?.toLowerCase().includes('admin'))
-                  ) {
+                  if (naoPodeRemover(item)) {
                     return;
                   }
                   handleDeleteUser(item);
                 }}
                 title={
-                  !isSaasAdmin &&
-                  (item.base_role?.toUpperCase() === 'ADMIN' ||
-                    item.profile?.toLowerCase().includes('admin'))
-                    ? 'Apenas Admin SaaS pode excluir administradores'
+                  naoPodeRemover(item)
+                    ? 'Apenas um administrador pode remover outro administrador'
                     : 'Excluir'
                 }
               >
@@ -339,36 +355,36 @@ export const UsersTab: React.FC<UsersTabProps> = ({
                       >
                         <History size={14} />
                       </button>
+                      {user.convite_pendente && user.id !== userProfile?.id && (
+                        <button
+                          className="action-icon-btn"
+                          onClick={() => handleResendInvite(user)}
+                          title="Reenviar convite"
+                        >
+                          <Send size={14} />
+                        </button>
+                      )}
+                      {user.mfa_enabled && user.id !== userProfile?.id && (
+                        <button
+                          className="action-icon-btn"
+                          onClick={() => handleResetMfa(user)}
+                          title="Redefinir verificação em duas etapas"
+                        >
+                          <KeyRound size={14} />
+                        </button>
+                      )}
                       <button
-                        className={`action-icon-btn delete ${
-                          !isSaasAdmin &&
-                          (user.base_role?.toUpperCase() === 'ADMIN' ||
-                            user.profile?.toLowerCase().includes('admin'))
-                            ? 'disabled'
-                            : ''
-                        }`}
-                        style={
-                          !isSaasAdmin &&
-                          (user.base_role?.toUpperCase() === 'ADMIN' ||
-                            user.profile?.toLowerCase().includes('admin'))
-                            ? { opacity: 0.3, cursor: 'not-allowed' }
-                            : {}
-                        }
+                        className={`action-icon-btn delete ${naoPodeRemover(user) ? 'disabled' : ''}`}
+                        style={naoPodeRemover(user) ? { opacity: 0.3, cursor: 'not-allowed' } : {}}
                         onClick={() => {
-                          if (
-                            !isSaasAdmin &&
-                            (user.base_role?.toUpperCase() === 'ADMIN' ||
-                              user.profile?.toLowerCase().includes('admin'))
-                          ) {
+                          if (naoPodeRemover(user)) {
                             return;
                           }
                           handleDeleteUser(user);
                         }}
                         title={
-                          !isSaasAdmin &&
-                          (user.base_role?.toUpperCase() === 'ADMIN' ||
-                            user.profile?.toLowerCase().includes('admin'))
-                            ? 'Apenas Admin SaaS pode excluir administradores'
+                          naoPodeRemover(user)
+                            ? 'Apenas um administrador pode remover outro administrador'
                             : 'Excluir'
                         }
                       >

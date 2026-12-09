@@ -1,109 +1,151 @@
-import { useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useTenant } from '../contexts/TenantContext';
 import toast from 'react-hot-toast';
 
+// Aplica no app do cliente as chaves da aba Administração › Usuários › Segurança
+// (tenant_security_settings): modo de manutenção, IP bloqueado, sessão única e desconexão por
+// inatividade (com aviso 60 s antes). O papel vem do perfil (profiles.role), não do `user_metadata`,
+// que é 'user' para todos — por isso o modo de manutenção não derruba o próprio administrador.
+
+export const LIMITE_INATIVIDADE_MS = 30 * 60 * 1000;
+export const AVISO_INATIVIDADE_MS = 60 * 1000;
+
 export const useSecurityEnforcer = () => {
   const { user, logout } = useAuth();
-  const { activeTenantId } = useTenant();
-  const navigate = useNavigate();
+  const { activeTenantId, userProfile } = useTenant();
   const location = useLocation();
 
-  const inactivityTimer = useRef<any>(null);
+  const [politica, setPolitica] = useState<any>(null);
+  const [segundosParaSair, setSegundosParaSair] = useState<number | null>(null);
+  const timerAviso = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timerSair = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const timerContagem = useRef<ReturnType<typeof setInterval> | null>(null);
+  const emAviso = useRef(false);
 
+  const papel = String(userProfile?.role ?? '').toUpperCase();
+
+  // 1. Lê a política da organização ativa.
   useEffect(() => {
-    if (!user || !activeTenantId) return;
-
-    let isMounted = true;
-    let settings: any = null;
-
-    const fetchSettings = async () => {
+    if (!user || !activeTenantId) {
+      return;
+    }
+    let vivo = true;
+    void (async () => {
       try {
-        const { data, error } = await supabase
+        const { data } = await supabase
           .from('tenant_security_settings')
           .select('*')
           .eq('tenant_id', activeTenantId)
           .maybeSingle();
-
-        // 406 = tabela não existe ainda no banco — ignora silenciosamente
-        if (
-          error &&
-          (error.code === 'PGRST116' ||
-            error.message?.includes('406') ||
-            error.message?.includes('relation') ||
-            error.message?.includes('does not exist'))
-        ) {
-          return;
+        if (vivo) {
+          setPolitica(data ?? null);
         }
-        if (isMounted && data) {
-          settings = data;
-          applyPolicies(data);
-        }
-      } catch (err) {
-        // Ignora silenciosamente — tabela pode não existir neste ambiente
+      } catch {
+        // tabela indisponível neste ambiente: nada a aplicar
       }
+    })();
+    return () => {
+      vivo = false;
     };
+  }, [user, activeTenantId]);
 
-    const applyPolicies = async (secSettings: any) => {
-      // 1. Checar IP Banido (Sempre)
+  // 2. Manutenção, IP bloqueado, sessão única.
+  useEffect(() => {
+    if (!user || !politica || !userProfile) {
+      return;
+    }
+    let vivo = true;
+    void (async () => {
       try {
-        const { data: isBanned } = await supabase.rpc('check_ip_banned');
-        if (isBanned) {
-          toast.error('Acesso bloqueado: Seu IP está na lista de bloqueios de segurança.');
+        const { data: bloqueado } = await supabase.rpc('check_ip_banned');
+        if (vivo && bloqueado) {
+          toast.error('Acesso bloqueado: o seu IP está na lista de bloqueios de segurança.');
           await logout();
           return;
         }
-      } catch (e) {
-        console.warn('Erro ao verificar IP:', e);
+      } catch {
+        // sem resposta: não derruba ninguém por falha de rede
       }
-
-      // 2. Modo de Manutenção
-      const userRole = (user.role as string).toUpperCase();
-      if (secSettings.maintenance_mode && userRole !== 'SAAS_ADMIN' && userRole !== 'ADMIN') {
+      if (
+        vivo &&
+        politica.maintenance_mode &&
+        !['SAAS_ADMIN', 'ADMIN', 'ADMINISTRADOR'].includes(papel)
+      ) {
         toast.error('Sistema em manutenção. Acesso restrito a administradores.');
         await logout();
         return;
       }
-
-      // 3. Acesso Multi-dispositivo (se desativado, força sessão única)
-      if (secSettings.multi_device === false) {
+      if (vivo && politica.multi_device === false) {
         try {
           await supabase.rpc('enforce_single_session');
-        } catch (e) {
-          console.warn('Erro ao forçar sessão única:', e);
+        } catch {
+          // idem
         }
       }
+    })();
+    return () => {
+      vivo = false;
     };
+  }, [user, politica, userProfile, papel, logout]);
 
-    fetchSettings();
+  const limparTimers = useCallback(() => {
+    [timerAviso, timerSair].forEach((t) => {
+      if (t.current) {
+        clearTimeout(t.current);
+        t.current = null;
+      }
+    });
+    if (timerContagem.current) {
+      clearInterval(timerContagem.current);
+      timerContagem.current = null;
+    }
+  }, []);
 
-    // 4. Inatividade 30 min
-    const resetTimer = () => {
-      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
-      if (settings?.inactivity_30m) {
-        inactivityTimer.current = setTimeout(
-          async () => {
-            toast.error('Sessão expirada por inatividade (30 min).');
-            await logout();
-          },
-          30 * 60 * 1000
-        );
+  const armar = useCallback(() => {
+    limparTimers();
+    emAviso.current = false;
+    setSegundosParaSair(null);
+    timerAviso.current = setTimeout(() => {
+      emAviso.current = true;
+      const fim = Date.now() + AVISO_INATIVIDADE_MS;
+      setSegundosParaSair(Math.ceil(AVISO_INATIVIDADE_MS / 1000));
+      timerContagem.current = setInterval(() => {
+        setSegundosParaSair(Math.max(0, Math.ceil((fim - Date.now()) / 1000)));
+      }, 1000);
+    }, LIMITE_INATIVIDADE_MS - AVISO_INATIVIDADE_MS);
+    timerSair.current = setTimeout(() => {
+      limparTimers();
+      setSegundosParaSair(null);
+      toast.error('Sessão encerrada por inatividade (30 min).');
+      void logout();
+    }, LIMITE_INATIVIDADE_MS);
+  }, [limparTimers, logout]);
+
+  // 3. Inatividade (só quando a chave está ligada). Durante o aviso, só o botão "Continuar" renova.
+  const ligado = !!user && politica?.inactivity_30m === true;
+  useEffect(() => {
+    if (!ligado) {
+      limparTimers();
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- chave desligada: some o aviso
+      setSegundosParaSair(null);
+      return;
+    }
+    armar();
+    const eventos = ['mousedown', 'keydown', 'scroll', 'touchstart'];
+    const atividade = () => {
+      if (!emAviso.current) {
+        armar();
       }
     };
-
-    // Registrar listeners se estivermos logados
-    const events = ['mousedown', 'keydown', 'scroll', 'touchstart'];
-    const handleActivity = () => resetTimer();
-
-    events.forEach((event) => document.addEventListener(event, handleActivity));
-    resetTimer(); // Inicia o timer
-
+    eventos.forEach((e) => document.addEventListener(e, atividade));
     return () => {
-      isMounted = false;
-      if (inactivityTimer.current) clearTimeout(inactivityTimer.current);
-      events.forEach((event) => document.removeEventListener(event, handleActivity));
+      limparTimers();
+      eventos.forEach((e) => document.removeEventListener(e, atividade));
     };
-  }, [user, activeTenantId, location.pathname, logout]);
+  }, [ligado, armar, limparTimers, location.pathname]);
+
+  return { segundosParaSair, continuarSessao: armar };
 };

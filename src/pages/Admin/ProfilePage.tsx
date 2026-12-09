@@ -1,67 +1,47 @@
-import React, { useState } from 'react';
-import { usePersistentState } from '../../hooks/usePersistentState';
+import React, { useEffect, useState } from 'react';
 
-import {
-  Search,
-  User,
-  Mail,
-  Shield,
-  Monitor,
-  Bell,
-  Lock,
-  Edit2,
-  FileText,
-  Save,
-  Camera,
-  History,
-} from 'lucide-react';
+import { User, Monitor, Lock, Save } from 'lucide-react';
 import { motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import { useTenant } from '../../contexts/TenantContext';
-import { ModernTable } from '../../components/DataTable/ModernTable';
-import { EmptyState } from '../../components/Feedback/EmptyState';
+import { useTheme } from '../../contexts/ThemeContext';
+import { supabase } from '../../lib/supabase';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { hasOptedOut, optInAnalytics, optOutAnalytics } from '../../lib/analytics';
+import { SegurancaPerfil } from './profile/SegurancaPerfil';
 
-const buildLoginHistory = () => [
-  {
-    id: '1',
-    date: new Date().toISOString(),
-    event: 'Login via Chrome/Windows',
-    ip: '189.12.34.56',
-    status: 'Sucesso',
-  },
-  {
-    id: '2',
-    date: new Date(Date.now() - 86400000).toISOString(),
-    event: 'Login via Mobile App',
-    ip: '189.12.34.56',
-    status: 'Sucesso',
-  },
-  {
-    id: '3',
-    date: new Date(Date.now() - 172800000).toISOString(),
-    event: 'Alteração de Senha',
-    ip: '189.12.34.56',
-    status: 'Seguro',
-  },
-];
+const rotuloPapel = (papel?: string | null) => {
+  const p = String(papel ?? '').toUpperCase();
+  if (p === 'SAAS_ADMIN') {
+    return 'Administrador do SaaS';
+  }
+  if (p === 'ADMIN' || p === 'ADMINISTRADOR') {
+    return 'Administrador';
+  }
+  return 'Usuário';
+};
 
 export const ProfilePage: React.FC = () => {
-  const { userProfile } = useTenant();
+  const { userProfile, refreshProfile } = useTenant();
+  const { theme, toggleTheme } = useTheme();
   const [activeSubTab, setActiveSubTab] = useState<'info' | 'pref' | 'security'>('info');
 
-  // Local state for personal info
-  const [formData, setFormData] = usePersistentState('ProfilePage_formData', {
+  const telefoneSalvo = String(
+    (userProfile?.settings as Record<string, unknown> | null)?.telefone ?? ''
+  );
+  const [formData, setFormData] = useState({
     name: userProfile?.full_name || '',
-    phone: '',
+    phone: telefoneSalvo,
   });
-
-  // Local state for preferences
-  const [preferences, setPreferences] = useState({
-    darkMode: true,
-    biAlerts: false,
-    dailySummary: true,
-  });
+  // O perfil chega depois da tela: preenche quando carregar (sem sobrescrever o que a pessoa digitou).
+  const [preencheu, setPreencheu] = useState(!!userProfile);
+  useEffect(() => {
+    if (userProfile && !preencheu) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- preenche o formulário quando o perfil chega
+      setFormData({ name: userProfile.full_name || '', phone: telefoneSalvo });
+      setPreencheu(true);
+    }
+  }, [userProfile, preencheu, telefoneSalvo]);
 
   // Análise de uso (PostHog): desativável de verdade; a escolha vale neste navegador.
   const [shareUsage, setShareUsage] = useState(() => !hasOptedOut());
@@ -77,16 +57,34 @@ export const ProfilePage: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (!userProfile?.id) {
+      return;
+    }
+    const nome = formData.name.trim();
+    if (!nome) {
+      toast.error('Informe o seu nome.');
+      return;
+    }
     setIsSaving(true);
-    setTimeout(() => {
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        full_name: nome,
+        settings: { ...(userProfile.settings ?? {}), telefone: formData.phone.trim() },
+      })
+      .eq('id', userProfile.id);
+    if (error) {
       setIsSaving(false);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
-    }, 800);
+      toast.error('Não foi possível salvar. Tente de novo.');
+      return;
+    }
+    await supabase.auth.updateUser({ data: { full_name: nome } });
+    await refreshProfile();
+    setIsSaving(false);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 3000);
   };
-
-  const [loginHistory] = useState(buildLoginHistory);
 
   return (
     <div className="profile-page-container">
@@ -95,12 +93,12 @@ export const ProfilePage: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Administração', href: '/admin/intelligence' },
-              { label: 'Minha Identidade Digital' },
+              { label: 'Meu Perfil' },
             ]}
           />
-          <h1 className="page-title">Minha Identidade Digital</h1>
+          <h1 className="page-title">Meu Perfil</h1>
           <p className="page-subtitle">
-            Gerencie suas informações pessoais, preferências de interface e histórico de segurança.
+            Seus dados, sua senha, a verificação em duas etapas e os acessos à sua conta.
           </p>
         </div>
       </header>
@@ -110,14 +108,9 @@ export const ProfilePage: React.FC = () => {
         <div className="profile-aside">
           <div className="profile-card main-info">
             <div className="avatar-section">
-              <div className="avatar-circle">
-                {userProfile?.full_name?.charAt(0) || 'U'}
-                <button className="avatar-edit-btn">
-                  <Camera size={16} />
-                </button>
-              </div>
+              <div className="avatar-circle">{userProfile?.full_name?.charAt(0) || 'U'}</div>
               <h3>{userProfile?.full_name}</h3>
-              <span className="role-badge">{userProfile?.role || 'Administrador'}</span>
+              <span className="role-badge">{rotuloPapel(userProfile?.role)}</span>
             </div>
 
             <nav className="profile-nav">
@@ -170,7 +163,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <div className="tauze-field">
                   <label>E-mail (Principal)</label>
-                  <input type="email" defaultValue={userProfile?.email ?? undefined} disabled />
+                  <input type="email" value={userProfile?.email ?? ''} readOnly disabled />
                 </div>
                 <div className="tauze-field">
                   <label>Telefone / WhatsApp</label>
@@ -182,20 +175,20 @@ export const ProfilePage: React.FC = () => {
                   />
                 </div>
                 <div className="tauze-field">
-                  <label>Cargo / Função</label>
-                  <input type="text" defaultValue={userProfile?.role} disabled />
+                  <label>Tipo de acesso</label>
+                  <input type="text" value={rotuloPapel(userProfile?.role)} readOnly disabled />
                 </div>
               </div>
 
               <div className="panel-footer">
                 <button
                   className={`primary-btn ${saved ? 'success' : ''}`}
-                  onClick={handleSave}
+                  onClick={() => void handleSave()}
                   disabled={isSaving}
                   style={saved ? { background: '#16a34a', borderColor: '#16a34a' } : {}}
                 >
                   <Save size={18} />
-                  {isSaving ? 'SALVANDO...' : saved ? 'ALTERAÇÕES SALVAS!' : 'SALVAR ALTERAÇÕES'}
+                  {isSaving ? 'Salvando…' : saved ? 'Alterações salvas' : 'Salvar alterações'}
                 </button>
               </div>
             </motion.div>
@@ -213,38 +206,12 @@ export const ProfilePage: React.FC = () => {
               </div>
 
               <div className="switches-list">
-                <div
-                  className="pref-switch"
-                  onClick={() => setPreferences((p) => ({ ...p, darkMode: !p.darkMode }))}
-                  style={{ cursor: 'pointer' }}
-                >
+                <div className="pref-switch" onClick={toggleTheme} style={{ cursor: 'pointer' }}>
                   <div className="info">
-                    <span className="t">Modo Escuro Automático</span>
-                    <span className="d">Sincronizar com o horário do seu dispositivo.</span>
+                    <span className="t">Tema escuro</span>
+                    <span className="d">Muda as cores do sistema neste navegador.</span>
                   </div>
-                  <div className={`toggle ${preferences.darkMode ? 'active' : ''}`} />
-                </div>
-                <div
-                  className="pref-switch"
-                  onClick={() => setPreferences((p) => ({ ...p, biAlerts: !p.biAlerts }))}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <div className="info">
-                    <span className="t">Notificações de BI</span>
-                    <span className="d">Alertas críticos de GMD e metas no navegador.</span>
-                  </div>
-                  <div className={`toggle ${preferences.biAlerts ? 'active' : ''}`} />
-                </div>
-                <div
-                  className="pref-switch"
-                  onClick={() => setPreferences((p) => ({ ...p, dailySummary: !p.dailySummary }))}
-                  style={{ cursor: 'pointer' }}
-                >
-                  <div className="info">
-                    <span className="t">Resumo Diário por E-mail</span>
-                    <span className="d">Receber PDF com os KPIs da fazenda às 07:00.</span>
-                  </div>
-                  <div className={`toggle ${preferences.dailySummary ? 'active' : ''}`} />
+                  <div className={`toggle ${theme === 'dark' ? 'active' : ''}`} />
                 </div>
                 <div
                   className="pref-switch"
@@ -271,35 +238,11 @@ export const ProfilePage: React.FC = () => {
               className="content-panel"
             >
               <div className="panel-header">
-                <h3>Logs de Acesso & Segurança</h3>
-                <p>Rastreabilidade completa das suas sessões no sistema.</p>
+                <h3>Segurança da conta</h3>
+                <p>Senha, verificação em duas etapas e os aparelhos conectados.</p>
               </div>
 
-              <div className="security-content">
-                <ModernTable
-                  emptyState={
-                    <EmptyState
-                      title="Nenhum registro encontrado"
-                      description="Sua busca não retornou resultados."
-                      icon={Search}
-                    />
-                  }
-                  data={loginHistory}
-                  columns={[
-                    { header: 'Evento', accessor: 'event' },
-                    {
-                      header: 'Data/Hora',
-                      accessor: (i: any) => new Date(i.date).toLocaleString(),
-                    },
-                    { header: 'IP', accessor: 'ip' },
-                    {
-                      header: 'Status',
-                      accessor: (i: any) => <span className="status-pill active">{i.status}</span>,
-                    },
-                  ]}
-                  hideHeader={true}
-                />
-              </div>
+              <SegurancaPerfil />
             </motion.div>
           )}
         </div>

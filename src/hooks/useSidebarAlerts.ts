@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
 import { useFarmFilter } from './useFarmFilter';
+import { situacaoDoCertificado } from '../utils/certificadoPfx';
 
 export interface SidebarAlertsData {
   lotes: number;
@@ -78,14 +79,33 @@ export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
       .neq('status', 'pago')
       .eq('tenant_id', activeTenantId);
 
+    // 6. Certificados digitais vencidos ou a 30 dias de vencer (quem não pode ver os certificados conta 0).
+    const certificadosAlerta = async (): Promise<number> => {
+      try {
+        const { data, error } = await supabase.rpc('get_certificados_digitais', {
+          p_tenant_id: activeTenantId,
+        });
+        if (error || !Array.isArray(data)) {
+          return 0;
+        }
+        return data.filter(
+          (c: any) => c.data_vencimento && situacaoDoCertificado(c.data_vencimento) !== 'valido'
+        ).length;
+      } catch {
+        return 0;
+      }
+    };
+
     // Parallel execution of queries
-    const [lotesRes, pagarRes, receberRes, sanidadeRes, invoicesRes] = await Promise.all([
-      lotesQuery,
-      pagarQuery,
-      receberQuery,
-      sanidadeQuery,
-      invoicesQuery,
-    ]);
+    const [lotesRes, pagarRes, receberRes, sanidadeRes, invoicesRes, certificadosCount] =
+      await Promise.all([
+        lotesQuery,
+        pagarQuery,
+        receberQuery,
+        sanidadeQuery,
+        invoicesQuery,
+        certificadosAlerta(),
+      ]);
 
     // Calculate sanidade count based on carencia (data_manejo + carencia_dias > today)
     let sanidadeCount = 0;
@@ -105,7 +125,7 @@ export const useSidebarAlerts = (): UseSidebarAlertsReturn => {
     const pagarCount = pagarRes.error ? 0 : pagarRes.count || 0;
     const receberCount = receberRes.error ? 0 : receberRes.count || 0;
     const financeiroCount = pagarCount + receberCount;
-    const configCount = invoicesRes.error ? 0 : invoicesRes.count || 0;
+    const configCount = (invoicesRes.error ? 0 : invoicesRes.count || 0) + certificadosCount;
 
     return {
       lotes: lotesCount,

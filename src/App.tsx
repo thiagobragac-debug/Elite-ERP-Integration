@@ -26,6 +26,7 @@ import { LoadingSkeleton } from './components/Feedback/LoadingSkeleton';
 
 // Guards
 import { MFAGuard } from './components/Guards/MFAGuard';
+import { ContaGuard } from './components/Guards/ContaGuard';
 import { SuperAdminGuard } from './components/Guards/SuperAdminGuard';
 import { TrialExpirationGuard } from './components/Guards/TrialExpirationGuard';
 import { OnboardingGuard } from './components/Guards/OnboardingGuard';
@@ -51,6 +52,7 @@ import { mercadoRoutes } from './routes/MercadoRoutes';
 import { Layout } from './components/Layout/Layout';
 import { Login } from './pages/Auth/Login';
 import { DefinirSenha } from './pages/Auth/DefinirSenha';
+import { EscolherOrganizacao } from './pages/Auth/EscolherOrganizacao';
 
 // ── Lazy loaded (Auth & SaaS) ─────────────────────────────────────────────────
 const LandingPage = React.lazy(() =>
@@ -135,7 +137,9 @@ function RootIndex() {
     );
   }
 
-  if (isSuperAdmin) return <Navigate to="/select-role" replace />;
+  if (isSuperAdmin) {
+    return <Navigate to="/select-role" replace />;
+  }
   return <Navigate to="/painel" replace />;
 }
 
@@ -324,6 +328,18 @@ function AppRoutes() {
             }
           />
           <Route
+            path="/escolher-organizacao"
+            element={
+              isAuthenticated ? (
+                <MFAGuard>
+                  <EscolherOrganizacao />
+                </MFAGuard>
+              ) : (
+                <Navigate to="/login" replace />
+              )
+            }
+          />
+          <Route
             path="/select-role"
             element={
               isAuthenticated ? (
@@ -380,11 +396,13 @@ function AppRoutes() {
             element={
               isAuthenticated ? (
                 <MFAGuard>
-                  <OnboardingGuard>
-                    <TrialExpirationGuard>
-                      <Layout />
-                    </TrialExpirationGuard>
-                  </OnboardingGuard>
+                  <ContaGuard>
+                    <OnboardingGuard>
+                      <TrialExpirationGuard>
+                        <Layout />
+                      </TrialExpirationGuard>
+                    </OnboardingGuard>
+                  </ContaGuard>
                 </MFAGuard>
               ) : (
                 <Outlet />

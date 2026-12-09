@@ -44,6 +44,8 @@ export const UserForm: React.FC<UserFormProps> = ({
     company_id: '',
     fazendas_permitidas: [] as string[],
     cargo_id: '',
+    // 'admin' = administrador (acesso total); 'perfil' = acesso conforme o perfil escolhido.
+    access_type: 'perfil' as 'perfil' | 'admin',
   };
   const { formData, setFormData, clearDraft } = useFormDraft({
     key: `user_form_${activeTenantId}`,
@@ -81,6 +83,11 @@ export const UserForm: React.FC<UserFormProps> = ({
       company_id: initialData.unidade_id || '',
       fazendas_permitidas: fazendas,
       cargo_id: initialData.cargo_id || '',
+      access_type: ['ADMIN', 'ADMINISTRADOR'].includes(
+        String(initialData.base_role ?? '').toUpperCase()
+      )
+        ? 'admin'
+        : 'perfil',
     });
   }, [isOpen, initialData]);
 
@@ -202,6 +209,28 @@ export const UserForm: React.FC<UserFormProps> = ({
         <div className="tauze-section-header">
           <div className="tauze-section-badge">PASSO 02</div>
           <h4 className="tauze-section-title">Permissões de Acesso</h4>
+        </div>
+
+        <div className="tauze-field-group full-width">
+          <label className="tauze-label">
+            <Shield size={14} /> Tipo de acesso
+          </label>
+          <SearchableSelect
+            value={formData.access_type}
+            onChange={(val: any) =>
+              setFormData({ ...formData, access_type: val === 'admin' ? 'admin' : 'perfil' })
+            }
+            options={[
+              { value: 'perfil', label: 'Por perfil (só o que o perfil permite)' },
+              { value: 'admin', label: 'Administrador (acesso total)' },
+            ]}
+          />
+          {formData.access_type === 'admin' && (
+            <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}>
+              O administrador vê e altera tudo, inclusive usuários e configurações. A conta precisa
+              de pelo menos um administrador ativo.
+            </p>
+          )}
         </div>
 
         <div className="tauze-input-grid grid-col-2">
