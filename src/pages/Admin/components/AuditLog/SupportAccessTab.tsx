@@ -8,10 +8,11 @@ import { useTenantCore } from '../../../../contexts/TenantContext';
 interface AcessoSuporteLinha {
   id: string;
   created_at: string;
-  tipo: 'inicio' | 'fim';
+  tipo: 'inicio' | 'fim' | 'mfa';
   motivo: string | null;
   expira_em: string | null;
   origem: string | null;
+  detalhe: string | null;
 }
 
 const formatarDataHora = (iso: string | null): string =>
@@ -78,8 +79,8 @@ export const SupportAccessTab: React.FC = () => {
       style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '8px 0' }}
     >
       <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-        Registro de quando o suporte do Tauze entrou na conta desta empresa. As ações feitas nesse
-        período aparecem na auditoria com o aviso “[suporte]”.
+        Registro de quando o suporte do Tauze entrou na conta desta empresa ou mexeu na verificação
+        de alguém. As ações feitas nesse período aparecem na auditoria com o aviso “[suporte]”.
       </p>
       {data.map((linha) => (
         <div
@@ -104,6 +105,10 @@ export const SupportAccessTab: React.FC = () => {
                 Motivo: {linha.motivo || 'não informado'}
               </div>
             </>
+          ) : linha.tipo === 'mfa' ? (
+            <div style={{ fontWeight: 700, marginTop: '4px' }}>
+              Suporte redefiniu a verificação em duas etapas de {linha.detalhe || 'um usuário'}
+            </div>
           ) : (
             <div style={{ fontWeight: 700, marginTop: '4px' }}>{descreverFim(linha.origem)}</div>
           )}

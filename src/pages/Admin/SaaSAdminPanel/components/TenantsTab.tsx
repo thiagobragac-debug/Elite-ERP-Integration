@@ -46,6 +46,7 @@ interface TenantsTabProps {
   setIsDeleteDemoModalOpen: (open: boolean) => void;
   handleImpersonate: (tenantId: string) => void;
   openAuditLogs: (tenant: any) => void;
+  openTenantUsers: (tenant: any) => void;
   showAdvancedFilters: boolean;
   setShowAdvancedFilters: (show: boolean) => void;
   filterValues: any;
@@ -69,6 +70,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
   setIsDeleteDemoModalOpen,
   handleImpersonate,
   openAuditLogs,
+  openTenantUsers,
   showAdvancedFilters,
   setShowAdvancedFilters,
   filterValues,
@@ -200,7 +202,9 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                   confirmText: 'Suspender',
                   variant: 'danger',
                 });
-                if (isConfirmed) handleToggleTenant(item, val);
+                if (isConfirmed) {
+                  handleToggleTenant(item, val);
+                }
               } else {
                 handleToggleTenant(item, val);
               }
@@ -227,6 +231,16 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
             title="Ver Auditoria"
           >
             <Eye size={18} />
+          </button>
+          <button
+            className="action-dot info"
+            onClick={(e) => {
+              e.stopPropagation();
+              openTenantUsers(item);
+            }}
+            title="Usuários e verificação em duas etapas"
+          >
+            <Users size={18} />
           </button>
           <button
             className="action-dot success"
@@ -287,10 +301,18 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
   // ✅ Melhoria 13: conta filtros ativos para badge visual
   const activeFilterCount = React.useMemo(() => {
     let count = 0;
-    if (filterValues.status !== 'all') count++;
-    if (filterValues.plan !== 'all') count++;
-    if (filterValues.minUsers > 0 || filterValues.maxUsers < 1000) count++;
-    if (filterValues.dateStart || filterValues.dateEnd) count++;
+    if (filterValues.status !== 'all') {
+      count++;
+    }
+    if (filterValues.plan !== 'all') {
+      count++;
+    }
+    if (filterValues.minUsers > 0 || filterValues.maxUsers < 1000) {
+      count++;
+    }
+    if (filterValues.dateStart || filterValues.dateEnd) {
+      count++;
+    }
     return count;
   }, [filterValues]);
 
@@ -303,11 +325,15 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
     let list = filteredTenantsBase;
     if (localStatusFilter !== 'all') {
       list = list.filter((t: any) => {
-        if (localStatusFilter === 'demo') return t.is_demo === true;
-        if (localStatusFilter === 'active')
+        if (localStatusFilter === 'demo') {
+          return t.is_demo === true;
+        }
+        if (localStatusFilter === 'active') {
           return t.status?.toLowerCase() === 'ativo' && !t.is_demo;
-        if (localStatusFilter === 'inactive')
+        }
+        if (localStatusFilter === 'inactive') {
           return t.status?.toLowerCase() !== 'ativo' && !t.is_demo;
+        }
         return true;
       });
     }
@@ -501,6 +527,16 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                         className="tenant-action-icon-btn"
                         onClick={(e) => {
                           e.stopPropagation();
+                          openTenantUsers(t);
+                        }}
+                        title="Usuários e verificação em duas etapas"
+                      >
+                        <Users size={16} />
+                      </button>
+                      <button
+                        className="tenant-action-icon-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
                           handleImpersonate(t.id);
                         }}
                         title="Acessar Instância"
@@ -625,7 +661,9 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                                 confirmText: 'Suspender',
                                 variant: 'danger',
                               });
-                              if (isConfirmed) handleToggleTenant(t, val);
+                              if (isConfirmed) {
+                                handleToggleTenant(t, val);
+                              }
                             } else {
                               handleToggleTenant(t, val);
                             }
