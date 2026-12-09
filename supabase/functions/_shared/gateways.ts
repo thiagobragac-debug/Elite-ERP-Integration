@@ -74,8 +74,12 @@ export function normalizarEndereco(e: any): EnderecoCobranca | null {
     cidade: t(e?.cidade, 60),
     uf: t(e?.uf, 2).toUpperCase(),
   };
-  if (out.cep.length !== 8 || !out.rua || !out.numero || !out.bairro || !out.cidade) return null;
-  if (!/^[A-Z]{2}$/.test(out.uf)) return null;
+  if (out.cep.length !== 8 || !out.rua || !out.numero || !out.bairro || !out.cidade) {
+    return null;
+  }
+  if (!/^[A-Z]{2}$/.test(out.uf)) {
+    return null;
+  }
   return out;
 }
 
@@ -163,7 +167,9 @@ export function baseApiAsaas(url: string): string {
   const limpa = String(url ?? '')
     .trim()
     .replace(/\/+$/, '');
-  if (/\/v3$/.test(limpa)) return limpa;
+  if (/\/v3$/.test(limpa)) {
+    return limpa;
+  }
   const host = limpa.replace(/^https?:\/\//, '').split('/')[0];
   return host.startsWith('api') ? `${limpa}/v3` : `${limpa}/api/v3`;
 }
@@ -268,7 +274,9 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
             await chamar('DELETE', `/payments/${pag.id}`);
           };
         }
-        if (!paymentId) throw new Error('O Asaas não devolveu a primeira cobrança.');
+        if (!paymentId) {
+          throw new Error('O Asaas não devolveu a primeira cobrança.');
+        }
         ids.asaas_payment = paymentId;
         return {
           gateway: 'asaas',
@@ -320,7 +328,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     const obj = await lerJson(res);
     if (!res.ok) {
       const detalhe = obj?.errors ? JSON.stringify(obj.errors) : undefined;
-      throw new Error(obj?.message ?? detalhe ?? `Pagar.me respondeu ${res.status}`);
+      // Mensagem + campos recusados: o motivo bruto só vai para log e observações da fatura, nunca para o cliente.
+      const partes = [obj?.message, detalhe].filter(Boolean);
+      throw new Error(partes.length ? partes.join(' | ') : `Pagar.me respondeu ${res.status}`);
     }
     return obj;
   };
@@ -331,7 +341,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
       throw new ErroCobranca('Cadastre o CPF ou CNPJ da fazenda antes de pagar.', 422);
     }
     const salvo = tenant.gateway_ids?.pagarme?.customerId;
-    if (salvo) return { customer_id: salvo };
+    if (salvo) {
+      return { customer_id: salvo };
+    }
     const fone = soDigitos(telefone).replace(/^55(?=\d{10,11}$)/, '');
     if (fone.length !== 10 && fone.length !== 11) {
       throw new ErroCobranca('Informe o celular com DDD para concluir o pagamento.', 422);
@@ -359,7 +371,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     },
 
     async cobrarCartao(tenant, pedido) {
-      if (!pedido.cardToken) throw new ErroCobranca('Dados do cartão não informados.', 400);
+      if (!pedido.cardToken) {
+        throw new ErroCobranca('Dados do cartão não informados.', 400);
+      }
       const centavos = emCentavos(pedido.valor);
       const cliente = clienteDe(tenant, pedido.telefone);
       const metadata = { invoice_id: pedido.faturaId, tenant_id: tenant.id };
@@ -402,7 +416,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
           metadata,
           ...cliente,
         });
-        if (!sub?.id) throw new Error('O Pagar.me não devolveu a assinatura.');
+        if (!sub?.id) {
+          throw new Error('O Pagar.me não devolveu a assinatura.');
+        }
         const atual = await chamar('GET', `/subscriptions/${sub.id}`).catch(() => sub);
         if (atual?.status === 'failed' || atual?.status === 'canceled') {
           await chamar('DELETE', `/subscriptions/${sub.id}`).catch(() => null);
@@ -447,7 +463,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
         console.error('Cartão recusado pelo Pagar.me:', String(motivoRecusa).slice(0, 300));
         throw new Error(String(motivoRecusa));
       }
-      if (!ordem?.id) throw new Error('O Pagar.me não devolveu o pedido.');
+      if (!ordem?.id) {
+        throw new Error('O Pagar.me não devolveu o pedido.');
+      }
       return {
         gateway: 'pagarme',
         forma: 'cartao',
@@ -471,7 +489,9 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
         : ids.pagarme_order
           ? `/orders/${ids.pagarme_order}`
           : null;
-      if (!caminho) return null;
+      if (!caminho) {
+        return null;
+      }
       const obj = await chamar('GET', caminho);
       return ['failed', 'canceled'].includes(String(obj?.status)) ? 'falhou' : 'em_andamento';
     },
@@ -567,9 +587,13 @@ async function substituirFaturasAbertas(
             : chave === 'pagarme_subscription'
               ? 'pagarme'
               : null;
-        if (!dono || !deps.adaptadores[dono]) continue;
+        if (!dono || !deps.adaptadores[dono]) {
+          continue;
+        }
         // Nunca derruba a assinatura que está valendo (paga); só as que nasceram de cobrança não paga.
-        if (valor === tenant.gateway_ids?.assinatura?.subscriptionId) continue;
+        if (valor === tenant.gateway_ids?.assinatura?.subscriptionId) {
+          continue;
+        }
         try {
           await deps.adaptadores[dono]!.cancelarAssinatura(valor);
         } catch (e) {
@@ -608,7 +632,9 @@ async function iniciarCartao(deps: DepsCobranca, p: PedidoDeInicio): Promise<Res
     gateway_payment_ids: {},
     notes: p.nota,
   });
-  if (p.kind === 'troca_plano') await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
+  if (p.kind === 'troca_plano') {
+    await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
+  }
   await substituirFaturasAbertas(deps, p.tenant, fatura.id);
   return {
     faturaId: fatura.id,
@@ -681,7 +707,9 @@ async function pagarComCartao(
       endereco,
     });
   } catch (e) {
-    if (e instanceof ErroCobranca) throw e;
+    if (e instanceof ErroCobranca) {
+      throw e;
+    }
     // O texto cru do gateway fica só no log e nas observações da fatura (visível ao admin do SaaS);
     // o cliente recebe uma frase em português.
     console.error('Falha ao cobrar o cartão:', motivo(e));
@@ -700,7 +728,9 @@ async function pagarComCartao(
     payment_id: Object.values(r.paymentIds)[0] ?? null,
     updated_at: new Date().toISOString(),
   });
-  if (r.customerId) await deps.porta.guardarCliente(tenant.id, 'pagarme', r.customerId);
+  if (r.customerId) {
+    await deps.porta.guardarCliente(tenant.id, 'pagarme', r.customerId);
+  }
   return { gateway: 'pagarme', forma: 'cartao', dados: r.dados };
 }
 
@@ -716,7 +746,9 @@ export async function iniciarCobranca(
     );
   }
 
-  if (p.forma === 'cartao') return iniciarCartao(deps, p);
+  if (p.forma === 'cartao') {
+    return iniciarCartao(deps, p);
+  }
 
   // 1) Fatura primeiro, como pendente.
   const fatura = await deps.porta.criarFatura({
@@ -737,7 +769,9 @@ export async function iniciarCobranca(
   const tentativas: ResultadoInicio['tentativas'] = [];
   for (const g of ordem) {
     const adaptador = deps.adaptadores[g];
-    if (!adaptador) continue;
+    if (!adaptador) {
+      continue;
+    }
     let r: ResultadoCobranca;
     try {
       r = await adaptador.criarCobranca(p.tenant, {
@@ -768,9 +802,12 @@ export async function iniciarCobranca(
         payment_link: r.dados.checkoutUrl ?? r.dados.boletoPdf ?? null,
         updated_at: new Date().toISOString(),
       });
-      if (r.customerId) await deps.porta.guardarCliente(p.tenant.id, r.gateway, r.customerId);
-      if (p.kind === 'troca_plano')
+      if (r.customerId) {
+        await deps.porta.guardarCliente(p.tenant.id, r.gateway, r.customerId);
+      }
+      if (p.kind === 'troca_plano') {
         await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
+      }
     } catch (e) {
       console.error('Falha ao registrar a cobrança já criada no gateway:', motivo(e));
       if (r.subscriptionId) {
@@ -885,23 +922,29 @@ export async function pagarFatura(
 
   if (Object.keys(ids).length > 0 && gatewayDaFatura) {
     const adaptador = deps.adaptadores[gatewayDaFatura];
-    if (!adaptador)
+    if (!adaptador) {
       throw new ErroCobranca('O meio de pagamento desta fatura está indisponível no momento.', 503);
+    }
     const forma = formaDaFatura ?? formaEscolhida ?? 'pix';
     const dados = await adaptador.consultarCobranca(ids, forma);
-    if (!dados) throw new ErroCobranca('Não encontrei a cobrança desta fatura no gateway.', 404);
+    if (!dados) {
+      throw new ErroCobranca('Não encontrei a cobrança desta fatura no gateway.', 404);
+    }
     return { gateway: gatewayDaFatura, forma, dados };
   }
 
   // Fatura sem cobrança no gateway (lançada à mão): gera avulsa, na mesma fatura.
   const forma = formaEscolhida ?? 'pix';
   const ordem = ordemDeGateways(forma, deps.roteamento, deps.disponiveis);
-  if (ordem.length === 0)
+  if (ordem.length === 0) {
     throw new ErroCobranca('Nenhum meio de pagamento está ativo para esta forma.', 503);
+  }
   const erros: string[] = [];
   for (const g of ordem) {
     const adaptador = deps.adaptadores[g];
-    if (!adaptador) continue;
+    if (!adaptador) {
+      continue;
+    }
     let r: ResultadoCobranca;
     try {
       const vencimento =
@@ -933,7 +976,9 @@ export async function pagarFatura(
         payment_link: r.dados.checkoutUrl ?? r.dados.boletoPdf ?? null,
         updated_at: new Date().toISOString(),
       });
-      if (r.customerId) await deps.porta.guardarCliente(tenant.id, r.gateway, r.customerId);
+      if (r.customerId) {
+        await deps.porta.guardarCliente(tenant.id, r.gateway, r.customerId);
+      }
       return { gateway: r.gateway, forma: r.forma, dados: r.dados };
     }
   }
