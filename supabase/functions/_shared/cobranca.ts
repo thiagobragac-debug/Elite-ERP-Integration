@@ -25,8 +25,12 @@ export function normalizarGateway(valor: unknown): GatewayId | null {
     .trim()
     .toLowerCase()
     .replace(/[^a-z]/g, '');
-  if (v === 'asaas') return 'asaas';
-  if (v === 'pagarme') return 'pagarme';
+  if (v === 'asaas') {
+    return 'asaas';
+  }
+  if (v === 'pagarme') {
+    return 'pagarme';
+  }
   return null;
 }
 
@@ -34,9 +38,15 @@ export function normalizarForma(valor: unknown): Forma | null {
   const v = String(valor ?? '')
     .trim()
     .toLowerCase();
-  if (v === 'pix') return 'pix';
-  if (v === 'boleto') return 'boleto';
-  if (v === 'cartao' || v === 'cartão' || v === 'card' || v === 'credit_card') return 'cartao';
+  if (v === 'pix') {
+    return 'pix';
+  }
+  if (v === 'boleto') {
+    return 'boleto';
+  }
+  if (v === 'cartao' || v === 'cartão' || v === 'card' || v === 'credit_card') {
+    return 'cartao';
+  }
   return null;
 }
 
@@ -48,7 +58,9 @@ export function roteamentoDeConfiguracao(
     principal: { ...ROTEAMENTO_PADRAO.principal },
     reserva: { ...ROTEAMENTO_PADRAO.reserva },
   };
-  if (!linha) return cfg;
+  if (!linha) {
+    return cfg;
+  }
   const colunas: Record<Forma, [string, string]> = {
     cartao: ['default_card_gateway', 'reserve_card_gateway'],
     pix: ['default_pix_gateway', 'reserve_pix_gateway'],
@@ -57,13 +69,17 @@ export function roteamentoDeConfiguracao(
   for (const forma of FORMAS) {
     const [colPrincipal, colReserva] = colunas[forma];
     const p = normalizarGateway(linha[colPrincipal]);
-    if (p) cfg.principal[forma] = p;
+    if (p) {
+      cfg.principal[forma] = p;
+    }
     const reservaBruta = linha[colReserva];
     if (reservaBruta === null || reservaBruta === '' || reservaBruta === 'none') {
       cfg.reserva[forma] = null;
     } else {
       const r = normalizarGateway(reservaBruta);
-      if (r) cfg.reserva[forma] = r;
+      if (r) {
+        cfg.reserva[forma] = r;
+      }
     }
   }
   return cfg;
@@ -82,8 +98,9 @@ export function ordemDeGateways(
   const ordem: GatewayId[] = [];
   for (const g of [cfg.principal[forma], cfg.reserva[forma]]) {
     // Só gateways que cobram essa forma DENTRO do sistema (sem mandar o cliente para outro site).
-    if (g && FORMAS_NO_SITE[g].includes(forma) && disponiveis.has(g) && !ordem.includes(g))
+    if (g && FORMAS_NO_SITE[g].includes(forma) && disponiveis.has(g) && !ordem.includes(g)) {
       ordem.push(g);
+    }
   }
   return ordem;
 }
@@ -127,7 +144,9 @@ export interface PlanoCobravel {
 
 /** SAAS-01: plano não público ou sem preço só pode ser aplicado por SAAS_ADMIN. */
 export function planoPodeSerContratado(plano: PlanoCobravel, ehSaasAdmin: boolean): boolean {
-  if (ehSaasAdmin) return true;
+  if (ehSaasAdmin) {
+    return true;
+  }
   return plano.is_public !== false && Number(plano.price ?? 0) > 0;
 }
 
@@ -148,7 +167,9 @@ export function chaveCombinaComAmbiente(
 ): boolean {
   const teste = ambiente === 'test' || ambiente === 'sandbox';
   const producao = ambiente === 'production';
-  if (!chave || (!teste && !producao)) return false;
+  if (!chave || (!teste && !producao)) {
+    return false;
+  }
   if (gateway === 'pagarme') {
     // Vale para a chave secreta (sk_) e para a pública (pk_).
     const ehTeste = /^(sk|pk)_test_/.test(chave);
@@ -164,7 +185,9 @@ export function igualEmTempoConstante(a: string, b: string): boolean {
   const eb = new TextEncoder().encode(b);
   let diff = ea.length ^ eb.length;
   const n = Math.max(ea.length, eb.length);
-  for (let i = 0; i < n; i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  for (let i = 0; i < n; i++) {
+    diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  }
   return diff === 0;
 }
 
@@ -173,7 +196,9 @@ export function tokenAsaasValido(
   recebido: string | null | undefined,
   esperado: string | null | undefined
 ): boolean {
-  if (!recebido || !esperado) return false;
+  if (!recebido || !esperado) {
+    return false;
+  }
   return igualEmTempoConstante(recebido, esperado);
 }
 
@@ -207,9 +232,13 @@ export async function assinaturaPagarmeValida(
   header: string | null | undefined,
   segredo: string | null | undefined
 ): Promise<boolean> {
-  if (!header || !segredo) return false;
+  if (!header || !segredo) {
+    return false;
+  }
   const m = /^(sha1|sha256)=([0-9a-fA-F]+)$/.exec(header.trim());
-  if (!m) return false;
+  if (!m) {
+    return false;
+  }
   const esperado = await hmacHex(
     corpo,
     segredo,
@@ -242,14 +271,22 @@ const unicos = (ids: Array<string | null | undefined>): string[] => [
 /** Asaas: `id` do evento (evt_…) é a chave de idempotência; sem ele usa evento+pagamento+status. */
 export function normalizarEventoAsaas(p: Obj): EventoNormalizado | null {
   const evento = texto(p?.event);
-  if (!evento) return null;
+  if (!evento) {
+    return null;
+  }
   let tipo: TipoEvento | null = null;
-  if (evento === 'PAYMENT_RECEIVED' || evento === 'PAYMENT_CONFIRMED') tipo = 'pago';
-  else if (evento === 'PAYMENT_OVERDUE') tipo = 'atrasado';
-  else if (evento === 'PAYMENT_REFUNDED') tipo = 'estornado';
-  else if (evento === 'SUBSCRIPTION_DELETED' || evento === 'SUBSCRIPTION_INACTIVATED')
+  if (evento === 'PAYMENT_RECEIVED' || evento === 'PAYMENT_CONFIRMED') {
+    tipo = 'pago';
+  } else if (evento === 'PAYMENT_OVERDUE') {
+    tipo = 'atrasado';
+  } else if (evento === 'PAYMENT_REFUNDED') {
+    tipo = 'estornado';
+  } else if (evento === 'SUBSCRIPTION_DELETED' || evento === 'SUBSCRIPTION_INACTIVATED') {
     tipo = 'assinatura_cancelada';
-  if (!tipo) return null;
+  }
+  if (!tipo) {
+    return null;
+  }
 
   const pagamento: Obj = p.payment ?? {};
   const assinatura: Obj = p.subscription ?? {};
@@ -275,16 +312,24 @@ export function normalizarEventoAsaas(p: Obj): EventoNormalizado | null {
 export function normalizarEventoPagarme(p: Obj): EventoNormalizado | null {
   const tipoBruto = texto(p?.type);
   const data: Obj = p?.data ?? {};
-  if (!tipoBruto) return null;
+  if (!tipoBruto) {
+    return null;
+  }
   let tipo: TipoEvento | null = null;
-  if (['order.paid', 'charge.paid', 'invoice.paid'].includes(tipoBruto)) tipo = 'pago';
-  else if (
+  if (['order.paid', 'charge.paid', 'invoice.paid'].includes(tipoBruto)) {
+    tipo = 'pago';
+  } else if (
     ['charge.payment_failed', 'charge.overdue', 'invoice.payment_failed'].includes(tipoBruto)
-  )
+  ) {
     tipo = 'atrasado';
-  else if (['charge.refunded', 'charge.partial_canceled'].includes(tipoBruto)) tipo = 'estornado';
-  else if (tipoBruto === 'subscription.canceled') tipo = 'assinatura_cancelada';
-  if (!tipo) return null;
+  } else if (['charge.refunded', 'charge.partial_canceled'].includes(tipoBruto)) {
+    tipo = 'estornado';
+  } else if (tipoBruto === 'subscription.canceled') {
+    tipo = 'assinatura_cancelada';
+  }
+  if (!tipo) {
+    return null;
+  }
 
   const cobrancas: Obj[] = Array.isArray(data.charges) ? data.charges : [];
   const ehAssinatura = tipoBruto.startsWith('subscription.');
@@ -292,6 +337,7 @@ export function normalizarEventoPagarme(p: Obj): EventoNormalizado | null {
     ehAssinatura ? null : texto(data.id),
     texto(data.order?.id),
     texto(data.invoice?.id),
+    texto(data.charge?.id),
     texto(data.checkout?.id),
     texto(data.payment_link?.id),
     ...cobrancas.map((c) => texto(c.id)),
@@ -319,14 +365,24 @@ export function normalizarEventoPagarme(p: Obj): EventoNormalizado | null {
 export function normalizarEventoStripe(p: Obj): EventoNormalizado | null {
   const tipoBruto = texto(p?.type);
   const obj: Obj = p?.data?.object ?? {};
-  if (!tipoBruto) return null;
+  if (!tipoBruto) {
+    return null;
+  }
   let tipo: TipoEvento | null = null;
-  if (['invoice.paid', 'invoice.payment_succeeded', 'payment_intent.succeeded'].includes(tipoBruto))
+  if (
+    ['invoice.paid', 'invoice.payment_succeeded', 'payment_intent.succeeded'].includes(tipoBruto)
+  ) {
     tipo = 'pago';
-  else if (tipoBruto === 'invoice.payment_failed') tipo = 'atrasado';
-  else if (tipoBruto === 'charge.refunded') tipo = 'estornado';
-  else if (tipoBruto === 'customer.subscription.deleted') tipo = 'assinatura_cancelada';
-  if (!tipo) return null;
+  } else if (tipoBruto === 'invoice.payment_failed') {
+    tipo = 'atrasado';
+  } else if (tipoBruto === 'charge.refunded') {
+    tipo = 'estornado';
+  } else if (tipoBruto === 'customer.subscription.deleted') {
+    tipo = 'assinatura_cancelada';
+  }
+  if (!tipo) {
+    return null;
+  }
   const ehSub = tipoBruto === 'customer.subscription.deleted';
   return {
     gateway: 'stripe',
@@ -350,30 +406,40 @@ export function normalizarEventoStripe(p: Obj): EventoNormalizado | null {
  */
 export function mensagemDeRecusa(bruto: unknown): string {
   const t = String(bruto ?? '').toLowerCase();
-  if (/billing|address|endere[cç]o/.test(t))
+  if (/billing|address|endere[cç]o/.test(t)) {
     return 'Informe o endereço de cobrança do cartão (CEP e número).';
-  if (/phone|telefone|celular/.test(t))
+  }
+  if (/phone|telefone|celular/.test(t)) {
     return 'Informe o celular com DDD para concluir o pagamento.';
-  if (/cpf|cnpj|document/.test(t))
+  }
+  if (/cpf|cnpj|document/.test(t)) {
     return 'O CPF/CNPJ da fazenda parece inválido. Atualize o cadastro e tente de novo.';
-  if (/e-?mail/.test(t))
+  }
+  if (/e-?mail/.test(t)) {
     return 'O e-mail da fazenda parece inválido. Atualize o cadastro e tente de novo.';
-  if (/insufficient|saldo|limite|limit exceeded|exceeds/.test(t))
+  }
+  if (/insufficient|saldo|limite|limit exceeded|exceeds/.test(t)) {
     return 'Cartão sem limite disponível. Use outro cartão ou pague por Pix ou boleto.';
-  if (/expired|expir|vencid|validade|exp_(month|year)/.test(t))
+  }
+  if (/expired|expir|vencid|validade|exp_(month|year)/.test(t)) {
     return 'Cartão vencido. Confira a validade ou use outro cartão.';
-  if (/cvv|cvc|security code|código de segurança/.test(t))
+  }
+  if (/cvv|cvc|security code|código de segurança/.test(t)) {
     return 'Código de segurança inválido. Confira o CVV no verso do cartão.';
-  if (/invalid.*card|card.*invalid|card number|card_number|número do cart/.test(t))
+  }
+  if (/invalid.*card|card.*invalid|card number|card_number|número do cart/.test(t)) {
     return 'Número do cartão inválido. Confira os dados e tente de novo.';
+  }
   if (
     /not authorized|nao autorizad|não autorizad|declin|recus|refus|denied|honor|restrict|blocked|stolen|lost|fraud/.test(
       t
     )
-  )
+  ) {
     return 'O banco do cartão não autorizou o pagamento. Use outro cartão ou fale com o seu banco.';
-  if (/timeout|timed out|unavailable|indispon|network|fetch|\b5\d\d\b/.test(t))
+  }
+  if (/timeout|timed out|unavailable|indispon|network|fetch|\b5\d\d\b/.test(t)) {
     return 'O processador de pagamento está instável agora. Tente de novo em instantes.';
+  }
   return 'Não foi possível processar o cartão. Confira os dados ou tente outro cartão.';
 }
 
@@ -423,18 +489,28 @@ export async function confirmarEventoPagarmeNaApi(
 ): Promise<ConfirmacaoPagarme> {
   const tipo = texto(corpo?.type);
   const id = texto(corpo?.data?.id);
-  if (!tipo || !id) return { ok: false, motivo: 'nao_pagarme' };
+  if (!tipo || !id) {
+    return { ok: false, motivo: 'nao_pagarme' };
+  }
   const regra = CONSULTA_PAGARME[tipo];
-  if (!regra) return { ok: false, motivo: 'tipo_nao_tratado' };
-  if (!regra.id.test(id)) return { ok: false, motivo: 'id_invalido' };
+  if (!regra) {
+    return { ok: false, motivo: 'tipo_nao_tratado' };
+  }
+  if (!regra.id.test(id)) {
+    return { ok: false, motivo: 'id_invalido' };
+  }
   let real: Obj | null;
   try {
     real = await consultar(regra.rota, id);
   } catch {
     return { ok: false, motivo: 'consulta_falhou' };
   }
-  if (!real || texto(real.id) !== id) return { ok: false, motivo: 'consulta_falhou' };
-  if (!regra.status.includes(String(real.status))) return { ok: false, motivo: 'status_diferente' };
+  if (!real || texto(real.id) !== id) {
+    return { ok: false, motivo: 'consulta_falhou' };
+  }
+  if (!regra.status.includes(String(real.status))) {
+    return { ok: false, motivo: 'status_diferente' };
+  }
   // Evento deterministico: o mesmo objeto/tipo nunca vira dois eventos (idempotência não depende do corpo recebido).
   const evento = normalizarEventoPagarme({ id: `${tipo}:${id}`, type: tipo, data: real });
   return { ok: true, evento };

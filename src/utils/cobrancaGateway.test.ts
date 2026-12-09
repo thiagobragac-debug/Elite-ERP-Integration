@@ -1309,3 +1309,21 @@ describe('webhook do Pagar.me sem assinatura: confirmado na API, nunca pelo corp
     expect(init.headers.Authorization).toBe(`Basic ${btoa('chave-falsa:')}`);
   });
 });
+
+describe('Pagar.me: invoice.paid e charge.paid do mesmo pagamento compartilham ids', () => {
+  it('a fatura traz o id da cobrança (data.charge) e a cobrança traz o da fatura (data.invoice)', () => {
+    const fat = normalizarEventoPagarme({
+      id: 'e1',
+      type: 'invoice.paid',
+      data: { id: 'in_1', charge: { id: 'ch_1' }, subscription: { id: 'sub_1' } },
+    });
+    const cob = normalizarEventoPagarme({
+      id: 'e2',
+      type: 'charge.paid',
+      data: { id: 'ch_1', invoice: { id: 'in_1' }, subscription: { id: 'sub_1' } },
+    });
+    expect(fat!.paymentIds).toEqual(expect.arrayContaining(['in_1', 'ch_1']));
+    expect(cob!.paymentIds).toEqual(expect.arrayContaining(['in_1', 'ch_1']));
+    expect(fat!.subscriptionId).toBe('sub_1');
+  });
+});
