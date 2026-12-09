@@ -5,7 +5,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { useApprovalQueue } from '../../../hooks/useApprovalQueue';
 import toast from 'react-hot-toast';
 import type { Account } from './types';
 import { salvarTitulo, traduzirErroFinanceiro, type TituloFormData } from '../titulos';
@@ -13,7 +12,6 @@ import { salvarTitulo, traduzirErroFinanceiro, type TituloFormData } from '../ti
 export function usePaymentMutation(selectedBill: Account | null, onSuccess: () => void) {
   const queryClient = useQueryClient();
   const { canCreate, insertPayload, activeTenantId: tenantId } = useFarmFilter();
-  const { submitForApproval } = useApprovalQueue();
 
   const refrescar = () => {
     queryClient.invalidateQueries({ queryKey: ['report'] });
@@ -30,17 +28,8 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
         insertPayload: insertPayload as Record<string, unknown>,
       });
 
-      if (!selectedBill) {
-        const { data: userData } = await supabase.auth.getUser();
-        await submitForApproval(
-          'Contas a Pagar',
-          resultado.id,
-          'contas_pagar',
-          Number(formData.value),
-          formData.description || 'Nova Conta a Pagar',
-          userData.user?.email || 'Usuário'
-        );
-      }
+      // A fila de aprovação é preenchida no servidor (gatilho de contas_pagar, PCT-04/FIN-07): o
+      // cliente não decide mais se o título precisa de alçada.
       return resultado;
     },
     onSuccess: (resultado) => {

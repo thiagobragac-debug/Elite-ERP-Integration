@@ -102,6 +102,9 @@ export const SupplierManagement: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('compras', 'write');
   const podeExcluir = can('compras', 'delete');
+  // Dados bancários ficam em tabela própria (COM-11); o servidor aplica a mesma regra.
+  const podeVerBanco = can('financeiro', 'read') || can('compras_fornecedores', 'write');
+  const podeGravarBanco = can('compras_fornecedores', 'write') || can('financeiro', 'write');
   const { confirm } = useConfirm();
   const {
     activeFarm,
@@ -398,12 +401,29 @@ export const SupplierManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (sup: any) => {
+  const handleOpenEdit = async (sup: any) => {
     if (!podeEscrever) {
       toast.error('Seu perfil não tem permissão para editar em Compras.');
       return;
     }
-    setSelectedSupplier(sup);
+    // Dados bancários vêm de tabela própria: carrega ANTES de abrir, para o formulário não ser
+    // reescrito (e perder o que a pessoa digitou) quando a resposta chegar.
+    let completo = sup;
+    if (podeVerBanco) {
+      const { data, error } = await supabase
+        .from('parceiros_dados_bancarios')
+        .select('banco, agencia, conta, chave_pix')
+        .eq('parceiro_id', sup.id)
+        .maybeSingle();
+      if (error) {
+        toast.error(
+          'Não foi possível carregar os dados bancários; eles ficam em branco e não serão alterados.'
+        );
+      } else {
+        completo = { ...sup, ...(data || {}), banco_carregado: true };
+      }
+    }
+    setSelectedSupplier(completo);
     setIsModalOpen(true);
   };
 
@@ -441,10 +461,33 @@ export const SupplierManagement: React.FC = () => {
         tipos_fornecimento: formData.tipos_fornecimento || [],
         condicao_pagamento: formData.condicao_pagamento || null,
         prazo_entrega_dias: formData.prazo_entrega_dias ?? null,
+      };
+      const dadosBancarios = {
         banco: formData.banco || null,
         agencia: formData.agencia || null,
         conta: formData.conta || null,
         chave_pix: formData.chave_pix || null,
+      };
+      const temDadosBancarios = Object.values(dadosBancarios).some(Boolean);
+      // Grava na tabela restrita. Só mexe nela quando o perfil pode gravar e há o que gravar (ou o
+      // cadastro foi carregado com dados, o que permite limpar).
+      const gravarBanco = async (parceiroId: string) => {
+        if (!podeGravarBanco || !(temDadosBancarios || selectedSupplier?.banco_carregado)) {
+          return;
+        }
+        const { error: errBanco } = await supabase
+          .from('parceiros_dados_bancarios')
+          .upsert(
+            {
+              parceiro_id: parceiroId,
+              tenant_id: activeTenantId || activeFarm?.tenantId,
+              ...dadosBancarios,
+            },
+            { onConflict: 'parceiro_id' }
+          );
+        if (errBanco) {
+          throw errBanco;
+        }
       };
 
       if (selectedSupplier) {
@@ -461,6 +504,7 @@ export const SupplierManagement: React.FC = () => {
         if (error) {
           throw error;
         }
+        await gravarBanco(selectedSupplier.id);
       } else {
         // Verificar se já existe um parceiro com esse CNPJ/CPF
         const cleanCnpj = formData.cnpj?.replace(/\D/g, '');
@@ -491,22 +535,28 @@ export const SupplierManagement: React.FC = () => {
             if (error) {
               throw error;
             }
+            await gravarBanco(existing.id);
             return { type: 'unified' };
           }
         }
 
-        const { error } = await supabase.from('parceiros').insert([
-          {
-            ...payload,
-            is_supplier: true,
-            tenant_id: activeTenantId || activeFarm?.tenantId,
-            is_global: formData.is_global,
-            fazendas_vinculadas: formData.fazendas_vinculadas,
-          },
-        ]);
+        const { data: criado, error } = await supabase
+          .from('parceiros')
+          .insert([
+            {
+              ...payload,
+              is_supplier: true,
+              tenant_id: activeTenantId || activeFarm?.tenantId,
+              is_global: formData.is_global,
+              fazendas_vinculadas: formData.fazendas_vinculadas,
+            },
+          ])
+          .select('id')
+          .single();
         if (error) {
           throw error;
         }
+        await gravarBanco(criado.id);
       }
       return { type: 'normal' };
     },
@@ -1698,6 +1748,7 @@ export const SupplierManagement: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
         initialData={selectedSupplier}
+        mostrarDadosBancarios={podeVerBanco}
         loading={isSubmitting}
       />
 

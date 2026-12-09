@@ -46,9 +46,24 @@ import { buildSparkline } from '../../utils/report-utils';
 import './ExecutiveDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { usePermissions } from '../../hooks/usePermissions';
+
+// Indicadores que mostram dinheiro: só aparecem para quem tem leitura de Financeiro (o servidor
+// também recusa as consultas; esconder evita um cartão vazio ou enganoso).
+const KPIS_FINANCEIROS = new Set([
+  'caixa',
+  'ebitda',
+  'margem_contribuicao',
+  'break_even',
+  'ebitda_operacional',
+  'burn_rate',
+  'ponto_equilibrio',
+]);
 
 export const ExecutiveDashboard: React.FC = () => {
   const queryClient = useQueryClient();
+  const { can } = usePermissions();
+  const podeVerFinanceiro = can('financeiro', 'read');
 
   const { tenant, userProfile } = useTenant();
   const {
@@ -98,7 +113,7 @@ export const ExecutiveDashboard: React.FC = () => {
     isLoading: loading,
     refetch,
   } = useQuery({
-    queryKey: ['executive_stats', activeTenantId, activeFarmId, isGlobalMode],
+    queryKey: ['executive_stats', activeTenantId, activeFarmId, isGlobalMode, podeVerFinanceiro],
     queryFn: async () => {
       if (!isGlobalMode && !isValidUUID(activeFarmId)) {
         return {
@@ -131,11 +146,16 @@ export const ExecutiveDashboard: React.FC = () => {
         )
           .then((r: any) => r)
           .catch((e: any) => ({ count: 0, data: null, error: e })),
-        applyTenantFilter(
-          supabase.from('contas_bancarias').select('saldo_atual').eq('tenant_id', activeTenantId)
-        )
-          .then((r: any) => r)
-          .catch((e: any) => ({ data: [], error: e })),
+        podeVerFinanceiro
+          ? applyTenantFilter(
+              supabase
+                .from('contas_bancarias')
+                .select('saldo_atual')
+                .eq('tenant_id', activeTenantId)
+            )
+              .then((r: any) => r)
+              .catch((e: any) => ({ data: [], error: e }))
+          : Promise.resolve({ data: [] }),
         applyFarmFilter(
           supabase
             .from('produtos')
@@ -208,24 +228,28 @@ export const ExecutiveDashboard: React.FC = () => {
         )
           .then((r: any) => r)
           .catch((e: any) => ({ data: null, error: e })),
-        Promise.resolve(
-          supabase.rpc('get_finance_summary', {
-            p_table_name: 'contas_pagar',
-            p_tenant_id: activeTenantId,
-            p_fazenda_id: isGlobalMode ? null : activeFarmId,
-          })
-        )
-          .then((r: any) => r)
-          .catch((e: any) => ({ data: [], error: e })),
-        Promise.resolve(
-          supabase.rpc('get_finance_summary', {
-            p_table_name: 'contas_receber',
-            p_tenant_id: activeTenantId,
-            p_fazenda_id: isGlobalMode ? null : activeFarmId,
-          })
-        )
-          .then((r: any) => r)
-          .catch((e: any) => ({ data: [], error: e })),
+        podeVerFinanceiro
+          ? Promise.resolve(
+              supabase.rpc('get_finance_summary', {
+                p_table_name: 'contas_pagar',
+                p_tenant_id: activeTenantId,
+                p_fazenda_id: isGlobalMode ? null : activeFarmId,
+              })
+            )
+              .then((r: any) => r)
+              .catch((e: any) => ({ data: [], error: e }))
+          : Promise.resolve({ data: [] }),
+        podeVerFinanceiro
+          ? Promise.resolve(
+              supabase.rpc('get_finance_summary', {
+                p_table_name: 'contas_receber',
+                p_tenant_id: activeTenantId,
+                p_fazenda_id: isGlobalMode ? null : activeFarmId,
+              })
+            )
+              .then((r: any) => r)
+              .catch((e: any) => ({ data: [], error: e }))
+          : Promise.resolve({ data: [] }),
 
         generateHistoricalSparkline(
           'rebanho',
@@ -891,6 +915,9 @@ export const ExecutiveDashboard: React.FC = () => {
     };
 
     return allStats.filter((stat) => {
+      if (!podeVerFinanceiro && KPIS_FINANCEIROS.has(stat.id)) {
+        return false;
+      }
       if (!hasPlanRestriction) {
         return true;
       }
@@ -900,7 +927,7 @@ export const ExecutiveDashboard: React.FC = () => {
       }
       return requiredModules.some((mod) => planModules.includes(mod));
     });
-  }, [allStats, tenant]);
+  }, [allStats, tenant, podeVerFinanceiro]);
 
   const kpiData = selectedIds
     .map((id: string) => accessibleStats.find((s) => s.id === id))
