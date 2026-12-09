@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, type ReactNode, useEffect } from 'react';
 import { supabase } from '../lib/supabase';
-import type { User as SupabaseUser, AuthError } from '@supabase/supabase-js';
+import { AuthError, type User as SupabaseUser } from '@supabase/supabase-js';
 import { setUserContext, clearSentryContext } from '../lib/sentry';
 import { resetUser } from '../lib/analytics';
 
@@ -119,10 +119,26 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const login = async (email: string, password: string) => {
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    // Entra pela função `secure-login` (conta tentativas por e-mail e IP). Se ela estiver fora do ar,
+    // cai no login direto para ninguém ficar sem acesso por falha de infraestrutura.
+    let dados: any;
+    try {
+      const resp = await supabase.functions.invoke('secure-login', { body: { email, password } });
+      dados = resp.error ? null : resp.data;
+    } catch {
+      dados = null;
+    }
+    if (dados?.error) {
+      return { error: new AuthError(String(dados.error), 400) };
+    }
+    if (dados?.session?.access_token && dados.session.refresh_token) {
+      const { error } = await supabase.auth.setSession({
+        access_token: dados.session.access_token,
+        refresh_token: dados.session.refresh_token,
+      });
+      return { error };
+    }
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
     return { error };
   };
 

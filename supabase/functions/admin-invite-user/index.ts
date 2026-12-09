@@ -4,6 +4,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 // Convite real de usuário do tenant. Quem chama precisa estar logado e ter permissão de escrita em
 // `admin_users` (checada pelo próprio banco com o JWT do chamador). O login só é criado aqui, com a
 // chave de serviço, porque o navegador não pode criar contas.
+//
+// - e-mail novo: cria o login, envia o convite e vincula à organização (papel USER ou ADMIN);
+// - e-mail que já tem login (veterinário, contador, consultor): só acrescenta a organização, que
+//   passa a aparecer no seletor de organização dele (tabela tenant_membros);
+// - `resend: true`: reenvia o convite de quem ainda nunca entrou.
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -17,6 +22,7 @@ const json = (body: unknown, status = 200) =>
   });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADMIN_ROLES = ['ADMIN', 'ADMINISTRADOR', 'SAAS_ADMIN'];
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -57,11 +63,12 @@ serve(async (req) => {
       .select('tenant_id, role')
       .eq('id', userData.user.id)
       .maybeSingle();
+    const papelChamador = String(chamador?.role ?? '').toUpperCase();
     // SAAS_ADMIN que está operando a empresa de um cliente (impersonação) convida PARA essa empresa:
     // o tenant do perfil dele é o da própria operadora. Para os demais, só o tenant do próprio perfil.
     const alvo = typeof body?.tenant_id === 'string' ? body.tenant_id : null;
     let tenantId = chamador?.tenant_id;
-    if (alvo && chamador?.role === 'SAAS_ADMIN') {
+    if (alvo && papelChamador === 'SAAS_ADMIN') {
       const { data: t } = await admin.from('tenants').select('id').eq('id', alvo).maybeSingle();
       if (!t) return json({ error: 'Empresa inválida.' }, 400);
       tenantId = alvo;
@@ -75,9 +82,15 @@ serve(async (req) => {
     const perfilId = body?.perfil_id || null;
     const cargoId = body?.cargo_id || null;
     const fazendas: string[] = Array.isArray(body?.fazendas_permitidas) ? body.fazendas_permitidas : [];
+    const reenviar = body?.resend === true;
+    const papelPedido = String(body?.role ?? 'USER').toUpperCase() === 'ADMIN' ? 'ADMIN' : 'USER';
 
-    if (!nome) return json({ error: 'Informe o nome do usuário.' }, 400);
+    if (!reenviar && !nome) return json({ error: 'Informe o nome do usuário.' }, 400);
     if (!EMAIL_RE.test(email)) return json({ error: 'E-mail inválido.' }, 400);
+    // Só administrador cria outro administrador (o gatilho do banco confere de novo no UPDATE).
+    if (papelPedido === 'ADMIN' && !ADMIN_ROLES.includes(papelChamador)) {
+      return json({ error: 'Apenas um administrador pode convidar outro administrador.' }, 403);
+    }
 
     // Perfil, cargo e fazendas precisam ser do mesmo tenant de quem convida.
     if (perfilId) {
@@ -95,29 +108,87 @@ serve(async (req) => {
       }
     }
 
-    const { data: convite, error: conviteErr } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: nome },
-      // O convite leva direto à tela de definir senha (se a URL não estiver liberada no Supabase,
-      // ele cai no Site URL, sem prejuízo).
-      redirectTo: req.headers.get('origin')
-        ? `${req.headers.get('origin')}/definir-senha`
-        : (Deno.env.get('INVITE_REDIRECT_URL') ?? undefined),
-    });
-    if (conviteErr || !convite?.user) {
-      const jaExiste = /already|registered|exists/i.test(conviteErr?.message ?? '');
-      return json(
-        { error: jaExiste ? 'Este e-mail já possui cadastro.' : (conviteErr?.message ?? 'Falha ao convidar.') },
-        jaExiste ? 409 : 400
-      );
+    const redirectTo = req.headers.get('origin')
+      ? `${req.headers.get('origin')}/definir-senha`
+      : (Deno.env.get('INVITE_REDIRECT_URL') ?? undefined);
+    const enviarConvite = () =>
+      admin.auth.admin.inviteUserByEmail(email, { data: { full_name: nome || email.split('@')[0] }, redirectTo });
+
+    // Esse e-mail já tem login?
+    const { data: achados } = await admin.rpc('fn_buscar_usuario_por_email', { p_email: email });
+    const existente = Array.isArray(achados) ? achados[0] : achados;
+
+    if (existente?.id) {
+      const { data: membro } = await admin
+        .from('tenant_membros')
+        .select('user_id')
+        .eq('user_id', existente.id)
+        .eq('tenant_id', tenantId)
+        .maybeSingle();
+      const pendente = !existente.ultimo_acesso;
+
+      if (reenviar) {
+        if (!membro) return json({ error: 'Usuário não encontrado nesta organização.' }, 404);
+        if (!pendente) {
+          return json({ error: 'Esta pessoa já entrou no sistema. Se ela esqueceu a senha, use "Esqueci minha senha" na tela de login.' }, 409);
+        }
+        const { error: reErr } = await enviarConvite();
+        if (reErr) return json({ error: reErr.message || 'Não foi possível reenviar o convite.' }, 400);
+        return json({ ok: true, reenviado: true });
+      }
+      if (membro) {
+        return json({ error: 'Esta pessoa já faz parte desta organização.' }, 409);
+      }
+
+      // Já tem login (em outra organização ou sem nenhuma): acrescenta esta organização.
+      const { error: membroErr } = await admin.from('tenant_membros').insert({
+        user_id: existente.id,
+        tenant_id: tenantId,
+        role: papelPedido,
+        perfil_id: perfilId,
+        cargo_id: cargoId,
+        fazendas_permitidas: fazendas,
+      });
+      if (membroErr) return json({ error: membroErr.message }, 400);
+
+      // Sem organização ativa (cadastro solto): esta passa a ser a ativa.
+      await admin
+        .from('profiles')
+        .update({
+          tenant_id: tenantId,
+          role: papelPedido,
+          perfil_id: perfilId,
+          cargo_id: cargoId,
+          fazendas_permitidas: fazendas,
+          full_name: nome,
+          email,
+        })
+        .eq('id', existente.id)
+        .is('tenant_id', null);
+
+      // Convite antigo que nunca foi aberto: reenvia para a pessoa conseguir definir a senha.
+      if (pendente) {
+        await enviarConvite();
+      }
+      return json({ ok: true, user_id: existente.id, ja_tinha_login: !pendente });
     }
 
-    // O gatilho handle_new_user criou um profile sem tenant; vincula ao tenant (o gatilho de limite
-    // de usuários dispara nesta atualização).
+    if (reenviar) {
+      return json({ error: 'Usuário não encontrado.' }, 404);
+    }
+
+    const { data: convite, error: conviteErr } = await enviarConvite();
+    if (conviteErr || !convite?.user) {
+      return json({ error: conviteErr?.message ?? 'Falha ao convidar.' }, 400);
+    }
+
+    // O gatilho handle_new_user criou um profile sem tenant; vincula ao tenant (o espelho em
+    // tenant_membros e o limite de usuários do plano disparam nesta atualização).
     const { error: vincErr } = await admin
       .from('profiles')
       .update({
         tenant_id: tenantId,
-        role: 'USER',
+        role: papelPedido,
         full_name: nome,
         email,
         perfil_id: perfilId,

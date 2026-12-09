@@ -169,7 +169,11 @@ export const Login: React.FC = () => {
     try {
       const { error } = await login(email, password);
       if (error) {
-        setErrorMessage(error.message || 'Falha no login. Verifique suas credenciais.');
+        setErrorMessage(
+          /invalid login credentials/i.test(error.message)
+            ? 'E-mail ou senha incorretos.'
+            : error.message || 'Falha no login. Verifique suas credenciais.'
+        );
       }
     } catch (err: any) {
       setErrorMessage('Erro inesperado ao acessar o sistema.');

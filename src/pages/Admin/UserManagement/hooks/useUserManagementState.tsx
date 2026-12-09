@@ -562,34 +562,50 @@ export function useUserManagementState() {
   }, [activeTab, activeTenantId]);
 
   const toggleSecuritySetting = async (key: keyof typeof securitySettings) => {
+    const anterior = securitySettings;
     const newValue = !securitySettings[key];
     const updatedSettings = { ...securitySettings, [key]: newValue };
 
+    if (key === 'mfa_required' && newValue) {
+      const ok = await confirm({
+        title: 'Exigir verificação em duas etapas',
+        description:
+          'Os administradores que ainda não cadastraram o aplicativo autenticador serão levados a cadastrá-lo no próximo acesso. Cada pessoa recebe códigos de recuperação, e outro administrador pode redefinir a verificação de quem perder o celular.',
+        confirmText: 'Exigir',
+        variant: 'warning',
+      });
+      if (!ok) {
+        return;
+      }
+    }
+
     setSecuritySettings(updatedSettings);
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2000);
 
     if (activeTenantId) {
-      try {
-        const payload = {
-          min_8_chars: updatedSettings.min_8_chars,
-          special_chars: updatedSettings.special_chars,
-          num_letters: updatedSettings.num_letters,
-          inactivity_30m: updatedSettings.inactivity_30m,
-          force_logout: updatedSettings.force_logout,
-          multi_device: updatedSettings.multi_device,
-          block_3_attempts: updatedSettings.block_3_attempts,
-          geo_ip_check: updatedSettings.geo_ip_check,
-          mfa_required: updatedSettings.mfa_required,
-          maintenance_mode: updatedSettings.maintenance_mode,
-        };
-        await supabase
-          .from('tenant_security_settings')
-          .update(payload)
-          .eq('tenant_id', activeTenantId);
-      } catch (err) {
-        console.warn('Failed to sync security setting with database:', err);
+      const payload = {
+        min_8_chars: updatedSettings.min_8_chars,
+        special_chars: updatedSettings.special_chars,
+        num_letters: updatedSettings.num_letters,
+        inactivity_30m: updatedSettings.inactivity_30m,
+        force_logout: updatedSettings.force_logout,
+        multi_device: updatedSettings.multi_device,
+        block_3_attempts: updatedSettings.block_3_attempts,
+        geo_ip_check: updatedSettings.geo_ip_check,
+        mfa_required: updatedSettings.mfa_required,
+        maintenance_mode: updatedSettings.maintenance_mode,
+      };
+      const { error } = await supabase
+        .from('tenant_security_settings')
+        .update(payload)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        // Volta a chave ao valor de antes: antes a tela dizia "salvo" mesmo com falha.
+        setSecuritySettings(anterior);
+        toast.error('Não foi possível salvar a política de segurança. Tente de novo.');
+        return;
       }
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 2000);
     }
   };
 
@@ -616,26 +632,19 @@ export function useUserManagementState() {
       return;
     }
 
-    const payload: any = {
-      full_name: data.name,
-      email: data.email,
-      tenant_id: activeFarm.tenantId,
-      perfil_id: data.profile_id || null,
-      // `status` não é coluna de profiles (vem da view); o bloqueio é feito pelo RPC admin_set_user_ban.
-      role: 'USER',
-      fazendas_permitidas: data.fazendas_permitidas || [],
-      cargo_id: data.cargo_id || null,
-    };
+    const papel = data.access_type === 'admin' ? 'ADMIN' : 'USER';
 
     if (selectedUser) {
-      // Na edição não se regrava role/tenant_id: antes toda edição rebaixava o usuário a 'USER'
-      // (inclusive administradores) e o servidor agora barra mudar papel/tenant.
-      const { role: _role, tenant_id: _tenantId, ...updatePayload } = payload;
-      const { error } = await supabase
-        .from('profiles')
-        .update(updatePayload)
-        .eq('id', selectedUser.id)
-        .eq('tenant_id', activeTenantId);
+      // A edição passa pela função do servidor: ela confere permissão, não deixa ninguém mudar o
+      // próprio acesso e protege o último administrador. Também vale para quem está com outra
+      // organização aberta (a pessoa continua sendo membro desta).
+      const { error } = await supabase.rpc('admin_atualizar_membro', {
+        p_user_id: selectedUser.id,
+        p_perfil_id: data.profile_id || null,
+        p_cargo_id: data.cargo_id || null,
+        p_fazendas: data.fazendas_permitidas || [],
+        p_role: papel,
+      });
       if (error) {
         toast.error(`Não foi possível salvar o usuário: ${error.message}`);
         return;
@@ -670,6 +679,7 @@ export function useUserManagementState() {
           perfil_id: data.profile_id || null,
           cargo_id: data.cargo_id || null,
           fazendas_permitidas: data.fazendas_permitidas || [],
+          role: papel,
         },
       });
       let mensagem = (resp as any)?.error as string | undefined;
@@ -685,7 +695,11 @@ export function useUserManagementState() {
         toast.error(mensagem);
         return;
       }
-      toast.success(`Convite enviado para ${data.email}.`);
+      toast.success(
+        (resp as any)?.ja_tinha_login
+          ? `${data.email} já tem login no Tauze: esta organização passa a aparecer na lista dela no próximo acesso.`
+          : `Convite enviado para ${data.email}.`
+      );
       setIsUserModalOpen(false);
       fetchData();
     }
@@ -817,30 +831,16 @@ export function useUserManagementState() {
     }
   };
 
-  const handleDeleteUser = async (user: any) => {
-    const isTargetAdmin =
-      user.base_role?.toUpperCase() === 'ADMIN' || user.profile?.toLowerCase().includes('admin');
-    const isSaasAdmin = userProfile?.role === 'SAAS_ADMIN';
+  const mensagemDoServidor = (error: any) => String(error?.message ?? '') || 'Tente de novo.';
 
-    if (isTargetAdmin && !isSaasAdmin) {
-      toast.error('Usuários administradores só podem ser removidos pelo Administrador do SaaS.');
-      return;
-    }
-
-    const isConfirmed = await confirm({
-      title: 'Remover Usuário',
-      description: `Tem certeza que deseja remover ${user.name || user.email} da organização?`,
-      confirmText: 'Confirmar',
-      cancelText: 'Cancelar',
-      variant: 'danger',
-    });
-    if (!isConfirmed) {
-      return;
-    }
-
-    // A função remove o cadastro E o login (antes só o cadastro era apagado e o login seguia valendo).
-    const { data: resp, error } = await supabase.functions.invoke('admin-remove-user', {
-      body: { user_id: user.id, tenant_id: activeTenantId || null },
+  const handleResendInvite = async (user: any) => {
+    const { data: resp, error } = await supabase.functions.invoke('admin-invite-user', {
+      body: {
+        resend: true,
+        email: user.email,
+        tenant_id: activeTenantId || null,
+        full_name: user.name || user.email,
+      },
     });
     let mensagem = (resp as any)?.error as string | undefined;
     if (error && !mensagem) {
@@ -852,7 +852,52 @@ export function useUserManagementState() {
       mensagem = mensagem || error.message;
     }
     if (mensagem) {
-      toast.error(`Não foi possível remover o usuário: ${mensagem}`);
+      toast.error(mensagem);
+      return;
+    }
+    toast.success(`Convite reenviado para ${user.email}.`);
+  };
+
+  const handleResetMfa = async (user: any) => {
+    const ok = await confirm({
+      title: 'Redefinir verificação em duas etapas',
+      description: `${user.name || user.email} vai poder entrar só com e-mail e senha e cadastrar o aplicativo de novo. Use quando a pessoa perdeu o celular e os códigos de recuperação.`,
+      confirmText: 'Redefinir',
+      cancelText: 'Cancelar',
+      variant: 'warning',
+    });
+    if (!ok) {
+      return;
+    }
+    const { error } = await supabase.rpc('admin_redefinir_mfa', { p_user_id: user.id });
+    if (error) {
+      toast.error(`Não foi possível redefinir: ${mensagemDoServidor(error)}`);
+      return;
+    }
+    toast.success('Verificação em duas etapas redefinida.');
+    fetchData();
+  };
+
+  const handleDeleteUser = async (user: any) => {
+    const isConfirmed = await confirm({
+      title: 'Remover Usuário',
+      description: `Tem certeza que deseja remover ${user.name || user.email} da organização?`,
+      confirmText: 'Confirmar',
+      cancelText: 'Cancelar',
+      variant: 'danger',
+    });
+    if (!isConfirmed) {
+      return;
+    }
+
+    // Tira a pessoa DESTA organização; se era a única, o servidor apaga também o cadastro e o login.
+    // Recusa remover o último administrador ativo.
+    const { error } = await supabase.rpc('admin_remover_membro', {
+      p_user_id: user.id,
+      p_tenant: activeTenantId || null,
+    });
+    if (error) {
+      toast.error(`Não foi possível remover o usuário: ${mensagemDoServidor(error)}`);
       return;
     }
     toast.success('Usuário removido.');
@@ -1036,6 +1081,8 @@ export function useUserManagementState() {
     handleOpenEditUser,
     handleViewUserLogs,
     handleDeleteUser,
+    handleResendInvite,
+    handleResetMfa,
     activeFarm,
     isGlobalMode,
     filteredUsers,

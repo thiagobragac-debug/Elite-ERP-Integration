@@ -2,10 +2,17 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
+import { useExigenciaMfa } from '../../hooks/useExigenciaMfa';
 
+// Verificação em duas etapas é escolha do cliente (SAAS-13). Só barra quando:
+//  - a conta tem aplicativo cadastrado e a sessão ainda não confirmou o código (desafio);
+//  - o dono do SaaS, sempre, ou o administrador de uma organização que ligou "MFA obrigatório"
+//    e ainda não cadastrou o aplicativo (cadastro).
+// Em todos os casos a tela /mfa-enroll oferece códigos de recuperação e a opção de sair.
 export const MFAGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, aal, loading: authLoading, user } = useAuth();
-  const { userProfile, loading: tenantLoading } = useTenant();
+  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { loading: tenantLoading } = useTenant();
+  const { decisao } = useExigenciaMfa();
   const location = useLocation();
 
   if (authLoading || tenantLoading) {
@@ -16,18 +23,13 @@ export const MFAGuard: React.FC<{ children: React.ReactNode }> = ({ children }) 
     return <Navigate to="/auth" state={{ from: location }} replace />;
   }
 
-  // Se o usuário tem perfil de ADMIN ou SAAS_ADMIN, exige MFA (aal2)
-  const authRole: string | undefined = user?.role;
-  const isAuthAdmin = authRole === 'admin' || authRole === 'ADMIN';
-  const profileRole: string | undefined = userProfile?.role;
-  const isProfileAdmin =
-    profileRole === 'admin' || profileRole === 'ADMIN' || profileRole === 'SAAS_ADMIN';
-  const isAdmin = isAuthAdmin || isProfileAdmin;
+  if (decisao === null) {
+    return null;
+  }
 
-  if (isAdmin && aal !== 'aal2' && location.pathname !== '/mfa-enroll') {
+  if (decisao !== 'liberar' && location.pathname !== '/mfa-enroll') {
     return <Navigate to="/mfa-enroll" replace />;
   }
 
-  // Se tem o nível de AAL exigido ou não é admin, permite acesso
   return <>{children}</>;
 };

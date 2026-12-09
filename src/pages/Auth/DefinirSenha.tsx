@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
+import {
+  POLITICA_SENHA_PADRAO,
+  descreverPolitica,
+  normalizarPolitica,
+  validarSenha,
+  type PoliticaSenha,
+} from '../../utils/senha';
 
 // Destino do link do e-mail de convite e de "esqueci minha senha". O Supabase abre uma sessão
 // temporária a partir do link; aqui a pessoa escolhe a própria senha (nunca passa por nós).
@@ -12,6 +19,7 @@ export const DefinirSenha: React.FC = () => {
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [ok, setOk] = useState(false);
+  const [politica, setPolitica] = useState<PoliticaSenha>(POLITICA_SENHA_PADRAO);
 
   useEffect(() => {
     let vivo = true;
@@ -34,11 +42,24 @@ export const DefinirSenha: React.FC = () => {
     };
   }, []);
 
+  // Quem chega pelo convite já tem organização: vale a política da aba Segurança dela.
+  useEffect(() => {
+    if (pronto !== true) {
+      return;
+    }
+    void supabase.rpc('politica_senha_do_meu_tenant').then(({ data }) => {
+      if (data) {
+        setPolitica(normalizarPolitica(data));
+      }
+    });
+  }, [pronto]);
+
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
-    if (senha.length < 8) {
-      setErro('A senha precisa ter pelo menos 8 caracteres.');
+    const problemas = validarSenha(senha, politica);
+    if (problemas.length > 0) {
+      setErro(problemas.join(' '));
       return;
     }
     if (senha !== confirma) {
@@ -101,12 +122,15 @@ export const DefinirSenha: React.FC = () => {
             <input
               type="password"
               autoComplete="new-password"
-              placeholder="Nova senha (mín. 8 caracteres)"
+              placeholder="Nova senha"
               value={senha}
               onChange={(e) => setSenha(e.target.value)}
               style={campo}
               aria-label="Nova senha"
             />
+            <div style={{ color: '#64748b', fontSize: 12 }}>
+              A senha precisa ter {descreverPolitica(politica)}.
+            </div>
             <input
               type="password"
               autoComplete="new-password"
