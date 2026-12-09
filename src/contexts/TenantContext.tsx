@@ -35,7 +35,7 @@ import {
   lerAcessoSuporte,
   limparAcessoSuporte,
 } from '../utils/suporteAcesso';
-import { sairDoModoSuporte } from '../lib/suporteAcesso';
+import { acessoSuporteVigenteNoServidor, sairDoModoSuporte } from '../lib/suporteAcesso';
 
 // ─── Context Types ────────────────────────────────────────────────────────────
 
@@ -202,6 +202,12 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           limparAcessoSuporte();
         } else if (acessoExpirado(acessoSuporte)) {
           await sairDoModoSuporte('expirado');
+          return;
+        } else if (!(await acessoSuporteVigenteNoServidor(acessoSuporte.tenantId))) {
+          // O servidor já não reconhece o acesso (encerrado em outra aba, aberto outro cliente ou vencido):
+          // sem sessão vigente o RLS nega os dados do cliente, então volta ao painel do dono.
+          limparAcessoSuporte();
+          window.location.replace('/saas/tenants');
           return;
         } else {
           impersonateId = acessoSuporte.tenantId;

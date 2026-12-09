@@ -41,7 +41,9 @@ export async function encerrarAcessoSuporte(
 ): Promise<void> {
   const acesso = lerAcessoSuporte();
   limparAcessoSuporte();
-  if (!acesso) return;
+  if (!acesso) {
+    return;
+  }
   try {
     await supabase.rpc('fn_suporte_encerrar_acesso', {
       p_tenant_id: acesso.tenantId,
@@ -67,4 +69,23 @@ export async function sairDoModoSuporte(origem: 'manual' | 'expirado' = 'manual'
     }),
   ]);
   window.location.replace('/saas/tenants');
+}
+
+/**
+ * Confere com o servidor se o acesso guardado no navegador ainda vale (o RLS só libera o cliente de uma sessão
+ * vigente). Só `false` explícito derruba o acesso: se a consulta falhar (rede), segue como está e o servidor
+ * continua negando o que não for permitido.
+ */
+export async function acessoSuporteVigenteNoServidor(tenantId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('fn_suporte_sessao_vigente', {
+      p_tenant_id: tenantId,
+    });
+    if (error) {
+      return true;
+    }
+    return data !== false;
+  } catch {
+    return true;
+  }
 }
