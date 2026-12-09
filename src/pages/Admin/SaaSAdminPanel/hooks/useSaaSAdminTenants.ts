@@ -151,7 +151,6 @@ export const useSaaSAdminTenants = (
               nome: 'Administrador',
               descricao: 'Acesso total e irrestrito ao sistema.',
               permissoes: ['all'],
-              ativo: true,
             },
             {
               tenant_id: newTenant.id,
@@ -163,7 +162,6 @@ export const useSaaSAdminTenants = (
                 'bovinocultura_animais',
                 'bovinocultura_saude',
               ],
-              ativo: true,
             },
             {
               tenant_id: newTenant.id,
@@ -175,28 +173,24 @@ export const useSaaSAdminTenants = (
                 'financeiro_operacoes',
                 'financeiro_bancos',
               ],
-              ativo: true,
             },
             {
               tenant_id: newTenant.id,
               nome: 'Comprador',
               descricao: 'Gestão de cotações, fornecedores e pedidos de compra.',
               permissoes: ['compras', 'compras_pedidos', 'compras_fornecedores'],
-              ativo: true,
             },
             {
               tenant_id: newTenant.id,
               nome: 'Gestor de Frota',
               descricao: 'Controle de abastecimentos e manutenções de máquinas.',
               permissoes: ['frota', 'frota_abastecimento', 'frota_manutencao'],
-              ativo: true,
             },
             {
               tenant_id: newTenant.id,
               nome: 'Encarregado de Estoque',
               descricao: 'Controle de movimentações e armazéns.',
               permissoes: ['logistica', 'logistica_armazens'],
-              ativo: true,
             },
           ];
 
