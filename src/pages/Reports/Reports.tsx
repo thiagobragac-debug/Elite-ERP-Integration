@@ -48,11 +48,24 @@ import { useViewMode } from '../../hooks/useViewMode';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import { usePermissions } from '../../hooks/usePermissions';
+
+// Módulo(s) de permissão que dão leitura aos dados de cada categoria de relatório (o servidor aplica a
+// mesma regra nas tabelas; aqui só se evita oferecer relatório que viria vazio).
+const CATEGORIA_PARA_PERMISSAO: Record<string, string[]> = {
+  livestock: ['bovinocultura'],
+  finance: ['financeiro'],
+  fleet: ['frota'],
+  supply: ['logistica', 'compras'],
+  sales: ['comercial'],
+  gov: ['financeiro', 'admin'],
+};
 
 export const Reports: React.FC = () => {
   const { tenant, userProfile, refreshProfile } = useTenant();
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId } = useFarmFilter();
   const navigate = useNavigate();
+  const { can } = usePermissions();
   const [activeCategory, setActiveCategory] = useState<
     'all' | 'finance' | 'livestock' | 'fleet' | 'supply' | 'sales' | 'gov'
   >('all');
@@ -609,6 +622,10 @@ export const Reports: React.FC = () => {
     };
 
     return reportTypes.filter((r) => {
+      const modulos = CATEGORIA_PARA_PERMISSAO[r.category] || [];
+      if (modulos.length > 0 && !modulos.some((m) => can(m, 'read'))) {
+        return false;
+      }
       // Plan restriction
       if (hasPlanRestriction) {
         const requiredModules = categoryToModuleMap[r.category] || [];
@@ -621,7 +638,7 @@ export const Reports: React.FC = () => {
       }
       return true;
     });
-  }, [reportTypes, tenant]);
+  }, [reportTypes, tenant, can]);
 
   const filteredReports = React.useMemo(() => {
     return accessibleReports
@@ -827,7 +844,7 @@ export const Reports: React.FC = () => {
               <span className="section-label">PREFERIDOS</span>
               <div className="nav-items">
                 {favorites.length > 0 ? (
-                  reportTypes
+                  accessibleReports
                     .filter((r) => favorites.includes(r.id))
                     .map((fav) => (
                       <button

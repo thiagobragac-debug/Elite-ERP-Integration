@@ -94,6 +94,13 @@ describe('traduzirErroFinanceiro', () => {
       /Estorne a compensação/
     );
     expect(traduzirErroFinanceiro({ code: '42501', message: 'x' })).toMatch(/permissão/);
+    // alçada do servidor usa 42501, mas a mensagem certa é a de aprovação pendente
+    expect(
+      traduzirErroFinanceiro({
+        code: '42501',
+        message: 'Este título aguarda aprovação (ou foi rejeitado) e não pode ser baixado.',
+      })
+    ).toMatch(/aguarda aprovação para registrar o pagamento/);
     expect(
       traduzirErroFinanceiro({ message: 'O título "X" está pago e não pode ser baixado.' })
     ).toMatch(/está pago/);

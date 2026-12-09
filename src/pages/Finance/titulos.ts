@@ -139,6 +139,11 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('BAIXA_SO_PELA_FUNCAO')) {
     return 'A baixa precisa de conta bancária e data: use o botão Liquidar.';
   }
+  // Alçada do contas a pagar (gatilho do servidor, PCT-04/FIN-07): o título foi lançado, mas só
+  // pode ser pago depois de aprovado. Vem com o código 42501, por isso é tratado antes do genérico.
+  if (msg.includes('aguarda aprovação')) {
+    return 'Título lançado; aguarda aprovação para registrar o pagamento. Acompanhe em Aprovações.';
+  }
   if (code === '42501' || msg.includes('Acesso Negado') || msg.includes('row-level security')) {
     return 'Seu perfil não tem permissão para esta operação no Financeiro.';
   }

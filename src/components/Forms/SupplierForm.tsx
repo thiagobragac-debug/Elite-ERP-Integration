@@ -34,6 +34,8 @@ interface SupplierFormProps {
   onClose: () => void;
   onSubmit: (data: any) => void;
   initialData?: any;
+  /** Dados bancários só aparecem para quem o servidor deixa ler (financeiro:read ou escrita em Fornecedores). */
+  mostrarDadosBancarios?: boolean;
   loading?: boolean;
   actionId?: number;
 }
@@ -43,6 +45,7 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
   onClose,
   onSubmit,
   initialData,
+  mostrarDadosBancarios = false,
   actionId,
 }) => {
   const INITIAL_FORM = {
@@ -918,90 +921,94 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
         </div>
       </div>
 
-      <FormSection title="Dados Financeiros (Faturamento)" icon={Wallet} />
+      {mostrarDadosBancarios && (
+        <>
+          <FormSection title="Dados Financeiros (Faturamento)" icon={Wallet} />
 
-      <div
-        className="form-group full-width"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr 1fr',
-          gap: '16px',
-          border: 'none',
-          padding: 0,
-          background: 'transparent',
-        }}
-      >
-        <div
-          className="form-group"
-          style={{
-            margin: 0,
-            padding: 0,
-            border: 'none',
-            background: 'transparent',
-            gridColumn: 'span 1',
-          }}
-        >
-          <label>Chave PIX</label>
-          <input
-            type="text"
-            placeholder="CPF, CNPJ, Celular ou Email"
-            value={formData.chave_pix}
-            onChange={(e) => setFormData({ ...formData, chave_pix: e.target.value })}
-          />
-        </div>
+          <div
+            className="form-group full-width"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr 1fr 1fr',
+              gap: '16px',
+              border: 'none',
+              padding: 0,
+              background: 'transparent',
+            }}
+          >
+            <div
+              className="form-group"
+              style={{
+                margin: 0,
+                padding: 0,
+                border: 'none',
+                background: 'transparent',
+                gridColumn: 'span 1',
+              }}
+            >
+              <label>Chave PIX</label>
+              <input
+                type="text"
+                placeholder="CPF, CNPJ, Celular ou Email"
+                value={formData.chave_pix}
+                onChange={(e) => setFormData({ ...formData, chave_pix: e.target.value })}
+              />
+            </div>
 
-        <div
-          className="form-group"
-          style={{
-            margin: 0,
-            padding: 0,
-            border: 'none',
-            background: 'transparent',
-            gridColumn: 'span 1',
-          }}
-        >
-          <label>Banco (Opcional)</label>
-          <input
-            type="text"
-            placeholder="Ex: 341 - Itaú"
-            value={formData.banco}
-            onChange={(e) => setFormData({ ...formData, banco: e.target.value })}
-          />
-        </div>
+            <div
+              className="form-group"
+              style={{
+                margin: 0,
+                padding: 0,
+                border: 'none',
+                background: 'transparent',
+                gridColumn: 'span 1',
+              }}
+            >
+              <label>Banco (Opcional)</label>
+              <input
+                type="text"
+                placeholder="Ex: 341 - Itaú"
+                value={formData.banco}
+                onChange={(e) => setFormData({ ...formData, banco: e.target.value })}
+              />
+            </div>
 
-        <div
-          className="form-group"
-          style={{
-            margin: 0,
-            padding: 0,
-            border: 'none',
-            background: 'transparent',
-            gridColumn: 'span 1',
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: '8px',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label>Agência</label>
-            <input
-              type="text"
-              placeholder="0000"
-              value={formData.agencia}
-              onChange={(e) => setFormData({ ...formData, agencia: e.target.value })}
-            />
+            <div
+              className="form-group"
+              style={{
+                margin: 0,
+                padding: 0,
+                border: 'none',
+                background: 'transparent',
+                gridColumn: 'span 1',
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label>Agência</label>
+                <input
+                  type="text"
+                  placeholder="0000"
+                  value={formData.agencia}
+                  onChange={(e) => setFormData({ ...formData, agencia: e.target.value })}
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <label>Conta</label>
+                <input
+                  type="text"
+                  placeholder="00000-0"
+                  value={formData.conta}
+                  onChange={(e) => setFormData({ ...formData, conta: e.target.value })}
+                />
+              </div>
+            </div>
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-            <label>Conta</label>
-            <input
-              type="text"
-              placeholder="00000-0"
-              value={formData.conta}
-              onChange={(e) => setFormData({ ...formData, conta: e.target.value })}
-            />
-          </div>
-        </div>
-      </div>
+        </>
+      )}
 
       <FormSection title="Abrangência e Visibilidade" icon={Building2} />
 

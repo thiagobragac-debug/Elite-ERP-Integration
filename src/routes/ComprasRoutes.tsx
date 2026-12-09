@@ -82,9 +82,11 @@ export const comprasRoutes = (
     <Route
       path="nota"
       element={
-        <React.Suspense fallback={S('Carregando notas de entrada...')}>
-          <EntryInvoice />
-        </React.Suspense>
+        <PermissionGuard permission="compras">
+          <React.Suspense fallback={S('Carregando notas de entrada...')}>
+            <EntryInvoice />
+          </React.Suspense>
+        </PermissionGuard>
       }
     />
     <Route
