@@ -360,6 +360,7 @@ Situação: **ok** (tem handler, grava, valida, respeita permissão), **com defe
   6. `BatchLiquidationModal`: campo "Valor pago agora" (padrão = saldo) quando houver um só título; lista mostra "Parcial: R$ X de R$ Y".
 - Critério de aceite: título de R$ 10.000; baixar R$ 4.000 → saldo R$ 6.000, em aberto, extrato −4.000; baixar R$ 6.000 → pago; estornar duas vezes devolve ao estado inicial com quatro movimentos no extrato.
 - Esforço: G — Confiança: confirmada no código
+- **Implementado (desenho híbrido, migration `20261218140000_titulos_baixas_parciais.sql`):** `titulos_baixas` + `valor_pago` + `financeiro_baixar_parcial`; `financeiro_baixar_titulos` passa a chamá-la com o saldo inteiro; `financeiro_estornar_baixa(p_tipo,p_id,p_motivo,p_baixa=null)` desfaz uma baixa em dinheiro por vez. **Divergência do texto:** `valor_total` continua sendo o SALDO enquanto o título está pendente (convenção lida por ~10 funções SQL e ~25 arquivos do front); `valor_original` é o valor cheio; `valor_pago` = principal + desconto + compensado. Título pago volta a ter `valor_total` = valor cheio. Item 5 (leitores) ficou intacto por isso; só `financeiro_custo_por_lote` mudou. `BatchLiquidationModal` tem "Valor pago agora"; as tabelas mostram "Parcial: R$ X de R$ Y" e o botão de estorno da última baixa parcial.
 
 ### FIN-05 — Compensar adiantamento reescreve o valor do título
 - Severidade: P1
@@ -374,6 +375,7 @@ Situação: **ok** (tem handler, grava, valida, respeita permissão), **com defe
   4. LCDPR: continua ignorando a parte compensada (sem dinheiro), agora lendo o tipo da baixa em vez de `valor_baixado = 0`.
 - Critério de aceite: título de R$ 100; compensar R$ 60 e depois R$ 40 → `valor_total` continua 100, situação recebido, DRE mostra receita de 100.
 - Esforço: M — Confiança: confirmada no código
+- **Implementado junto com FIN-04:** compensação é linha `tipo='COMPENSACAO'` do livro (sem conta e sem movimento) e soma em `valor_pago`; `estornar_compensacao` marca a linha e recalcula; reparo dos dados feito na migration (quitado por compensação passa a ter `valor_total` = valor cheio, como pede o critério: 60 + 40 num título de 100 → recebido, `valor_total` 100, DRE 100). Em título ainda aberto, `valor_total` é o saldo (divergência acima). LCDPR segue ignorando compensação porque `valor_baixado` agora é só o dinheiro do livro.
 
 ### FIN-06 — A conciliação só casa o extrato com título em aberto
 - Severidade: P1

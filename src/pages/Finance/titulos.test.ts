@@ -6,6 +6,7 @@ import {
   estaBaixado,
   estaEmAberto,
   diasParaVencer,
+  temBaixaParcial,
 } from './titulos';
 
 const base = { description: 'Ração', value: '1500.50', dueDate: '2026-12-20' };
@@ -112,5 +113,16 @@ describe('situação do título', () => {
     const iso = `${hoje.getFullYear()}-${p(hoje.getMonth() + 1)}-${p(hoje.getDate())}`;
     expect(diasParaVencer(iso)).toBe(0);
     expect(diasParaVencer(null)).toBeNull();
+  });
+});
+
+describe('baixa parcial (FIN-04)', () => {
+  it('título pendente com dinheiro já baixado permite estornar a última baixa', () => {
+    expect(temBaixaParcial({ status: 'PENDENTE', valor_baixado: 4000 })).toBe(true);
+    expect(temBaixaParcial({ status: 'PENDENTE', valor_baixado: null })).toBe(false);
+    expect(temBaixaParcial({ status: 'PAGO', valor_baixado: 10000 })).toBe(false);
+  });
+  it('traduz o erro de título com baixa', () => {
+    expect(traduzirErroFinanceiro(new Error('TITULO_COM_BAIXA: x'))).toMatch(/Estorne as baixas/);
   });
 });

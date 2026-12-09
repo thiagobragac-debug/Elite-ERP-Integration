@@ -61,6 +61,7 @@ import {
   traduzirErroFinanceiro,
   estaBaixado,
   estaEmAberto,
+  temBaixaParcial,
   diasParaVencer,
   type TituloFormData,
 } from './titulos';
@@ -432,11 +433,29 @@ export const AccountsReceivable: React.FC = () => {
       header: 'Valor Bruto BRL',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a' }}>
+          <span
+            style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a', textAlign: 'center' }}
+          >
             {Number(item.valor_total).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })}
+            {estaEmAberto(item.status) && Number(item.valor_pago || 0) > 0 && (
+              <span
+                style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#64748b' }}
+              >
+                Parcial:{' '}
+                {Number(item.valor_pago).toLocaleString('pt-BR', {
+                  style: 'currency',
+                  currency: 'BRL',
+                })}{' '}
+                de{' '}
+                {Number(item.valor_original ?? item.valor_total).toLocaleString('pt-BR', {
+                  style: 'currency',
+                  currency: 'BRL',
+                })}
+              </span>
+            )}
           </span>
         </div>
       ),
@@ -679,11 +698,15 @@ export const AccountsReceivable: React.FC = () => {
                   <Check size={18} />
                 </button>
               )}
-              {canWrite && estaBaixado(item.status) && (
+              {canWrite && (estaBaixado(item.status) || temBaixaParcial(item)) && (
                 <button
                   className="action-dot edit"
                   onClick={() => setInvoiceToReverse(item)}
-                  title="Estornar recebimento"
+                  title={
+                    temBaixaParcial(item)
+                      ? 'Estornar o último recebimento parcial'
+                      : 'Estornar recebimento'
+                  }
                 >
                   <Undo2 size={18} />
                 </button>

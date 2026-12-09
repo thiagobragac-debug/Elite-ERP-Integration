@@ -52,7 +52,7 @@ BEGIN
 
   PERFORM financeiro_baixar_titulos('RECEBER', ARRAY[v_tr], c1, v_hoje);
   SELECT valor_original, valor_total, status INTO v_vo, v_vt, v_st FROM contas_receber WHERE id = v_tr;
-  v_res := v_res || E'\nINT-03 baixar 70: original 100, total 70, recebido: ' || CASE WHEN v_vo = 100 AND v_vt = 70 AND v_st = 'RECEBIDO' THEN 'OK' ELSE 'FALHA ' || v_vo || '/' || v_vt || '/' || v_st END;
+  v_res := v_res || E'\nINT-03 baixar 70: original 100, total 100 (cheio no título quitado), recebido: ' || CASE WHEN v_vo = 100 AND v_vt = 100 AND v_st = 'RECEBIDO' THEN 'OK' ELSE 'FALHA ' || v_vo || '/' || v_vt || '/' || v_st END;
   PERFORM financeiro_estornar_baixa('RECEBER', v_tr, 'ZZ08 teste');
   PERFORM estornar_compensacao(v_comp, 'ZZ08 teste');
   SELECT valor_original, valor_total, status INTO v_vo, v_vt, v_st FROM contas_receber WHERE id = v_tr;

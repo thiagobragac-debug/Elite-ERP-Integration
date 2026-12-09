@@ -8,7 +8,8 @@ import toast from 'react-hot-toast';
 import { DateInput } from '../../components/Form/DateInput';
 import { SearchableSelect } from '../Forms/SearchableSelect';
 import { getTodayStr, formatDateBR } from '../../utils/date';
-import { baixarTitulos, traduzirErroFinanceiro } from '../../pages/Finance/titulos';
+import { baixarTitulos, baixarParcial, traduzirErroFinanceiro } from '../../pages/Finance/titulos';
+import { calcularBaixa } from '../../utils/baixaTitulo';
 
 interface BatchLiquidationModalProps {
   isOpen: boolean;
@@ -24,6 +25,8 @@ interface TituloResumo {
   id: string;
   descricao: string | null;
   valor_total: number;
+  valor_original?: number | null;
+  valor_pago?: number | null;
   data_vencimento: string;
   status: string;
 }
@@ -40,6 +43,14 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 const num = (s: string) => {
   const n = Number(String(s).replace(',', '.'));
   return Number.isFinite(n) && n > 0 ? n : 0;
+};
+/** Vazio = "quitar o saldo"; senão o número digitado (0 vira erro no cálculo). */
+const numOuNulo = (s: string) => {
+  if (String(s).trim() === '') {
+    return null;
+  }
+  const n = Number(String(s).replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
 };
 
 /**
@@ -65,6 +76,7 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
   const [data, setData] = useState(getTodayStr());
   const [juros, setJuros] = useState('');
   const [desconto, setDesconto] = useState('');
+  const [valorPago, setValorPago] = useState('');
 
   const chaveUltimaConta = `fin_ultima_conta_${activeTenantId}`;
 
@@ -78,11 +90,12 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
       setData(getTodayStr());
       setJuros('');
       setDesconto('');
+      setValorPago('');
       const tabela = isPayable ? 'contas_pagar' : 'contas_receber';
       const [tit, cts] = await Promise.all([
         supabase
           .from(tabela)
-          .select('id, descricao, valor_total, data_vencimento, status')
+          .select('id, descricao, valor_total, valor_original, valor_pago, data_vencimento, status')
           .eq('tenant_id', activeTenantId)
           .in('id', selectedIds as string[]),
         supabase
@@ -111,7 +124,16 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
   const totalBruto = titulos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
   const j = unico ? num(juros) : 0;
   const d = unico ? num(desconto) : 0;
-  const totalFinal = Math.round((totalBruto + j - d) * 100) / 100;
+  // Um título só: "Valor pago agora" (vazio = quitar o saldo). Vários: cada um é quitado pelo saldo.
+  const calc = unico
+    ? calcularBaixa({
+        saldo: totalBruto,
+        valorPago: numOuNulo(valorPago),
+        juros: j,
+        desconto: d,
+      })
+    : null;
+  const totalFinal = calc ? calc.dinheiro : Math.round((totalBruto + j - d) * 100) / 100;
   const conta = contas.find((c) => c.id === contaId);
   const saldoApos = conta
     ? Number(conta.saldo_atual || 0) + (isPayable ? -totalFinal : totalFinal)
@@ -133,26 +155,42 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
     if (data > getTodayStr()) {
       return toast.error('A data da baixa não pode ser futura.');
     }
+    if (calc?.erro) {
+      return toast.error(calc.erro);
+    }
     if (!(totalFinal > 0)) {
       return toast.error('O valor da baixa deve ser maior que zero.');
     }
 
     setLoading(true);
     try {
-      const { error } = await baixarTitulos({
-        tipo: type,
-        ids: titulos.map((t) => t.id),
-        contaId,
-        data,
-        jurosMulta: j,
-        desconto: d,
-      });
+      const { error } =
+        calc && calc.parcial
+          ? await baixarParcial({
+              tipo: type,
+              id: titulos[0].id,
+              contaId,
+              data,
+              valorPrincipal: calc.principal,
+              jurosMulta: j,
+              desconto: d,
+            })
+          : await baixarTitulos({
+              tipo: type,
+              ids: titulos.map((t) => t.id),
+              contaId,
+              data,
+              jurosMulta: j,
+              desconto: d,
+            });
       if (error) {
         throw error;
       }
       localStorage.setItem(chaveUltimaConta, contaId);
       toast.success(
-        `${titulos.length} título(s) ${isPayable ? 'pago(s)' : 'recebido(s)'} — ${brl(totalFinal)}.`
+        calc && calc.parcial
+          ? `${isPayable ? 'Pagamento' : 'Recebimento'} parcial de ${brl(totalFinal)}. Ficam ${brl(calc.restante)} em aberto.`
+          : `${titulos.length} título(s) ${isPayable ? 'pago(s)' : 'recebido(s)'} — ${brl(totalFinal)}.`
       );
       onSuccess();
       onClose();
@@ -215,6 +253,27 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
         </div>
 
         {unico && (
+          <div className="tauze-field-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">
+              <DollarSign size={14} />{' '}
+              {isPayable ? 'Valor pago agora (R$)' : 'Valor recebido agora (R$)'}
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder={`Deixe em branco para ${isPayable ? 'pagar' : 'receber'} tudo (${brl(Math.max(0, totalBruto - d))})`}
+              value={valorPago}
+              onChange={(e) => setValorPago(e.target.value)}
+            />
+            <small style={{ color: 'hsl(var(--text-muted))' }}>
+              Se for menos que o saldo, o resto continua em aberto e você baixa depois.
+            </small>
+          </div>
+        )}
+
+        {unico && (
           <div className="tauze-input-grid grid-col-2" style={{ marginTop: '16px' }}>
             <div className="tauze-field-group">
               <label className="tauze-label">
@@ -275,7 +334,11 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
                     · vence {formatDateBR(t.data_vencimento)}
                   </span>
                 </span>
-                <span style={{ fontWeight: 700 }}>{brl(Number(t.valor_total))}</span>
+                <span style={{ fontWeight: 700 }}>
+                  {Number(t.valor_pago || 0) > 0
+                    ? `Parcial: ${brl(Number(t.valor_total))} de ${brl(Number(t.valor_original ?? t.valor_total))}`
+                    : brl(Number(t.valor_total))}
+                </span>
               </div>
             ))}
             {titulos.length > 6 && (
@@ -311,8 +374,16 @@ export const BatchLiquidationModal: React.FC<BatchLiquidationModalProps> = ({
               Valor total a {isPayable ? 'pagar' : 'receber'}
             </div>
             <div style={{ fontSize: 22, fontWeight: 900, color: cor }}>
-              {carregando ? 'Calculando...' : brl(totalFinal)}
+              {carregando ? 'Calculando...' : brl(Math.max(0, totalFinal))}
             </div>
+            {calc && calc.parcial && !calc.erro && (
+              <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                Baixa parcial: ficam {brl(calc.restante)} em aberto no título.
+              </div>
+            )}
+            {calc?.erro && (
+              <div style={{ fontSize: 11, color: '#ef4444', fontWeight: 600 }}>{calc.erro}</div>
+            )}
             {unico && (j > 0 || d > 0) && (
               <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
                 {brl(totalBruto)} {j > 0 ? `+ ${brl(j)} juros/multa ` : ''}

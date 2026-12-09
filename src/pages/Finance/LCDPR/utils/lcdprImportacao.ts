@@ -152,7 +152,7 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
         r.foraDoAno += 1;
         return;
       }
-      // Título quitado por compensação de adiantamento (valor_baixado = 0): não houve dinheiro.
+      // Título quitado por compensação de adiantamento (valor_baixado = 0, soma do dinheiro do livro titulos_baixas): não houve dinheiro.
       if (
         x.valor_baixado !== null &&
         x.valor_baixado !== undefined &&
@@ -160,7 +160,7 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
       ) {
         return;
       }
-      // Regime de caixa: vale o que de fato entrou/saiu (valor_baixado = total + juros/multa - desconto).
+      // Regime de caixa: vale o que de fato entrou/saiu (valor_baixado = soma de principal + juros/multa das baixas em dinheiro).
       const pago = Number(x.valor_baixado);
       const valor =
         usaPago && Number.isFinite(pago) && pago > 0 ? pago : Number(x.valor_total) || 0;

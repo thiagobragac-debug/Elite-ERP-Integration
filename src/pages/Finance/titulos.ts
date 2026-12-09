@@ -127,6 +127,9 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Este título tem adiantamento compensado. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
+  if (msg.includes('TITULO_COM_BAIXA')) {
+    return 'Este título já tem valor baixado ou compensado. Estorne as baixas antes de alterar o valor, excluir ou cancelar.';
+  }
   if (msg.includes('TITULO_BAIXADO')) {
     return 'Este título já foi baixado. Estorne a baixa antes de alterar ou excluir.';
   }
@@ -251,13 +254,47 @@ export async function baixarTitulos(args: {
   });
 }
 
-export async function estornarBaixa(tipo: TipoTitulo, id: string, motivo: string) {
+/** Baixa parcial (ou total) de UM título: "valor pago agora" abate o saldo; o resto continua em aberto. */
+export async function baixarParcial(args: {
+  tipo: TipoTitulo;
+  id: string;
+  contaId: string;
+  data: string;
+  valorPrincipal: number;
+  jurosMulta?: number;
+  desconto?: number;
+}) {
+  return supabase.rpc('financeiro_baixar_parcial', {
+    p_tipo: args.tipo === 'payable' ? 'PAGAR' : 'RECEBER',
+    p_id: args.id,
+    p_conta_id: args.contaId,
+    p_data: args.data,
+    p_valor_principal: args.valorPrincipal,
+    p_juros: args.jurosMulta || 0,
+    p_desconto: args.desconto || 0,
+  });
+}
+
+/** Estorna uma baixa em dinheiro por vez: a última, ou a informada. */
+export async function estornarBaixa(
+  tipo: TipoTitulo,
+  id: string,
+  motivo: string,
+  baixaId?: string
+) {
   return supabase.rpc('financeiro_estornar_baixa', {
     p_tipo: tipo === 'payable' ? 'PAGAR' : 'RECEBER',
     p_id: id,
     p_motivo: motivo,
+    ...(baixaId ? { p_baixa: baixaId } : {}),
   });
 }
+
+/** Título em aberto que já recebeu/pagou parte em dinheiro (dá para estornar a última baixa). */
+export const temBaixaParcial = (
+  t?: { status?: string | null; valor_baixado?: number | null } | null
+) =>
+  String(t?.status || 'PENDENTE').toUpperCase() === 'PENDENTE' && Number(t?.valor_baixado || 0) > 0;
 
 /** Título já liquidado? (pagar = PAGO, receber = RECEBIDO) */
 export const estaBaixado = (status?: string | null) =>

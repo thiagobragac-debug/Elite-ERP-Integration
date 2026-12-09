@@ -22,6 +22,9 @@ export interface Account {
   documento?: string | null;
   conta_bancaria_id?: string | null;
   valor_baixado?: number | null;
+  /** valor cheio do título e o que já foi baixado/compensado (valor_total é o saldo enquanto pendente) */
+  valor_original?: number | null;
+  valor_pago?: number | null;
   juros_multa?: number | null;
   desconto?: number | null;
   nota_entrada_id?: string | null;

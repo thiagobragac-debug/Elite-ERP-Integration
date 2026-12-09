@@ -18,7 +18,7 @@ import {
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { formatDateBR } from '../../../utils/date';
-import { estaBaixado, estaEmAberto, diasParaVencer } from '../titulos';
+import { estaBaixado, estaEmAberto, temBaixaParcial, diasParaVencer } from '../titulos';
 import type { Account } from './types';
 
 interface AccountsTableProps {
@@ -185,11 +185,29 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
       header: 'Valor Bruto BRL',
       accessor: (item: Account) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a' }}>
+          <span
+            style={{ fontSize: '12px', fontWeight: 900, color: '#0f172a', textAlign: 'center' }}
+          >
             {Number(item.valor_total).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })}
+            {estaEmAberto(item.status) && Number(item.valor_pago || 0) > 0 && (
+              <span
+                style={{ display: 'block', fontSize: '10px', fontWeight: 600, color: '#64748b' }}
+              >
+                Parcial:{' '}
+                {Number(item.valor_pago).toLocaleString('pt-BR', {
+                  style: 'currency',
+                  currency: 'BRL',
+                })}{' '}
+                de{' '}
+                {Number(item.valor_original ?? item.valor_total).toLocaleString('pt-BR', {
+                  style: 'currency',
+                  currency: 'BRL',
+                })}
+              </span>
+            )}
           </span>
         </div>
       ),
@@ -263,11 +281,13 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               <Check size={18} />
             </button>
           )}
-          {!readOnly && estaBaixado(item.status) && (
+          {!readOnly && (estaBaixado(item.status) || temBaixaParcial(item)) && (
             <button
               className="action-dot edit"
               onClick={() => onReverse(item)}
-              title="Estornar pagamento"
+              title={
+                temBaixaParcial(item) ? 'Estornar o último pagamento parcial' : 'Estornar pagamento'
+              }
             >
               <Undo2 size={18} />
             </button>
