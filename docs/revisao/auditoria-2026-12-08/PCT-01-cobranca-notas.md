@@ -34,14 +34,14 @@ no ensaio de 09/12/2026 (migration + cenário concatenados, nada ficou gravado).
 
 ## Segredos (somente `supabase secrets set`, nunca no código/chat)
 
-| Segredo | Para quê |
-|---|---|
-| `ASAAS_API_KEY` | chave da API do Asaas (sandbox para teste) |
-| `ASAAS_API_URL` | `https://sandbox.asaas.com` (teste) ou `https://api.asaas.com` (produção) |
-| `ASAAS_WEBHOOK_TOKEN` | token que você cadastra no webhook do Asaas (32+ caracteres, não pode ser a chave da API) |
-| `PAGARME_SECRET_KEY` | chave secreta do Pagar.me (`sk_…`; usar a de teste no sandbox) |
-| `PAGARME_WEBHOOK_SECRET` | segredo usado no HMAC do webhook do Pagar.me |
-| `PAGARME_API_URL` | opcional; padrão `https://api.pagar.me/core/v5` |
+| Segredo                  | Para quê                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------- |
+| `ASAAS_API_KEY`          | chave da API do Asaas (sandbox para teste)                                                |
+| `ASAAS_API_URL`          | `https://sandbox.asaas.com` (teste) ou `https://api.asaas.com` (produção)                 |
+| `ASAAS_WEBHOOK_TOKEN`    | token que você cadastra no webhook do Asaas (32+ caracteres, não pode ser a chave da API) |
+| `PAGARME_SECRET_KEY`     | chave secreta do Pagar.me (`sk_…`; usar a de teste no sandbox)                            |
+| `PAGARME_WEBHOOK_SECRET` | segredo usado no HMAC do webhook do Pagar.me                                              |
+| `PAGARME_API_URL`        | opcional; padrão `https://api.pagar.me/core/v5`                                           |
 
 Webhooks nos painéis dos gateways: URL `https://<projeto>.supabase.co/functions/v1/saas-webhook-receiver`.
 Asaas: eventos de cobrança (recebida, confirmada, vencida, estornada) e de assinatura (removida/inativada).
@@ -109,7 +109,20 @@ Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); 
   no menu da conta, no topo esquerdo do painel). Em produção, criar o webhook equivalente no ambiente Produção.
 - Mensagens de recusa em português (`mensagemDeRecusa`); o motivo bruto do gateway vai só para o log e para
   `saas_invoices.notes`.
-- **Ainda não validado no sandbox**: assinatura recorrente (`POST /subscriptions`; hoje não envia `billing_address`,
-  provavelmente exigido como no pedido) e troca de plano pelo cartão. Pix/boleto no Asaas foram validados antes.
+- **Assinatura recorrente validada no sandbox (09/12/2026)**: o `POST /subscriptions` precisou de (a) `card.billing_address`
+  (mesmo endereço do pedido avulso) e (b) `billing_type: 'exact_day'`, pois o Pagar.me recusa `billing_day` com `prepaid`
+  ("The billing_day field is required only if the billing_type is equal to 'exact_day'"). A primeira cobrança é feita na
+  hora e a próxima cai no `billing_day` (≤ 28) do mês seguinte. A fatura virou `pago`, `tenants.gateway_ids.assinatura`
+  guardou a assinatura e `valid_until` avançou 1 mês.
+- **Corrida entre `invoice.paid` e `charge.paid`** (mesmo pagamento da assinatura, chegam juntos): os dois aplicavam o
+  pagamento em paralelo (duas auditorias `INVOICE_PAID`) e, se um chegasse depois, criariam "renovação" duplicada.
+  Migration `20261219120000_webhook_pagamento_unico_por_evento.sql` (aplicada): trava por todos os ids do evento e pela
+  assinatura, grava os ids do evento na fatura (o seguinte vira `ja_pago`) e só aceita renovação se a assinatura não teve
+  fatura paga nos últimos 10 dias. Cenário SQL com rollback: `supabase/tests/cenario_webhook_pagarme_assinatura_pct01.sql`.
+- Erros do Pagar.me agora gravam a mensagem **e** o corpo/campos recusados (só em log e `saas_invoices.notes`).
+- **Não testado**: troca de plano pelo cartão (usa o mesmo caminho da assinatura, com `target_plan_id`); cancelamento da
+  assinatura anterior no gateway após a troca.
+- A assinatura de teste `sub_VXGnd5XSpSwJZ9Mg` (conta de teste do Pagar.me) segue ativa (próxima cobrança em 09/01/2027):
+  cancelar no painel de Teste (pede a senha da conta). O link de teste de R$ 10 em Produção (`pl_bQKdY…`) também.
 - Dados de teste removidos (faturas `TESTE PCT-01*`, eventos de teste; `document` e `gateway_ids` do tenant Elite Agro
   voltaram ao vazio).
