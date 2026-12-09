@@ -1,8 +1,9 @@
 -- Cenário PCT-03c: funções SECURITY DEFINER não abrem outro cliente para o super admin sem sessão de suporte vigente.
 -- Não deixa nada no banco: o DO termina em RAISE EXCEPTION com o relatório (rollback).
 -- Ensaio ANTES de aplicar a migration (ela entra na mesma transação e é desfeita):
---   (echo BEGIN; cat supabase/migrations/20261221500000_pct03c_definer_sessao_suporte.sql; \
---    cat supabase/tests/cenario_pct03c_definer_suporte.sql; echo ROLLBACK;) > t.sql
+--   (echo BEGIN; cat supabase/migrations/20261221500000_pct03c_definer_sessao_suporte.sql \
+--    supabase/migrations/20261221600000_pct03c2_rpcs_recusam_suporte.sql \
+--    supabase/tests/cenario_pct03c_definer_suporte.sql; echo ROLLBACK;) > t.sql
 --   npx supabase db query --linked -f t.sql
 -- Depois de aplicada, rodar só este arquivo. Dados de teste com prefixo ZZ03. Precisa da migration do PCT-03b aplicada.
 DO $cenario$
@@ -13,7 +14,7 @@ DECLARE
   v_a     uuid := '0fd1d1de-76e4-4121-9879-6adb44a51fb5';  -- cliente A (tenant "123")
   v_b     uuid := '388eaf5c-7ad2-4f37-814d-c31a1eeb1e12';  -- cliente B
   v_prod_a uuid; v_prod_o uuid; v_nota_a uuid; v_inv uuid; v_novo uuid;
-  v_res text := ''; v_n int; v_ok boolean; v_txt text; v_r text; v_memb int; v_memb_own int;
+  v_res text := ''; v_n int; v_n1 int; v_ro2 int; v_cat int; v_cat_own int; v_ok boolean; v_txt text; v_r text; v_memb int; v_memb_own int;
   -- RPCs de dado do cliente; %1$L = tenant alvo. Todas devem negar sem sessão e passar a guarda com sessão/próprio cliente.
   v_cmds text[] := ARRAY[
     'SELECT public.get_finance_summary(%1$L)',
@@ -62,7 +63,65 @@ DECLARE
     'SELECT public.concluir_manutencao_frota(jsonb_build_object(''id'', gen_random_uuid(), ''tenant_id'', %1$L))',
     'SELECT public.transfer_inventory_transaction(%1$L, NULL, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1, 1, now(), ''ZZ03'')'
   ];
+  -- 2a parte (migration 20261221600000): RPCs com p_tenant_id que comparavam com get_auth_tenant(). Leituras primeiro
+  -- (as v_ro2 primeiras entram na checagem do ADMIN do cliente), depois escritas.
+  v_cmds2 text[] := ARRAY[
+    'SELECT public.get_animal_stats(%1$L, NULL)',
+    'SELECT public.calculate_herd_gmd(%1$L, NULL)',
+    'SELECT public.get_animais_em_carencia(%1$L, NULL)',
+    'SELECT public.calculate_lotes_gmd(%1$L, ARRAY[gen_random_uuid()])',
+    'SELECT public.get_dashboard_carencia_animais(%1$L, NULL, 5)',
+    'SELECT public.get_dashboard_custeio(%1$L, NULL)',
+    'SELECT public.get_dashboard_gmd(%1$L, NULL, 30)',
+    'SELECT public.get_dashboard_resumo(%1$L, NULL)',
+    'SELECT public.get_dashboard_silo(%1$L, NULL)',
+    'SELECT public.get_herd_total_weight(%1$L, NULL)',
+    'SELECT public.get_herd_weekly_performance(%1$L, NULL, 30)',
+    'SELECT public.get_lot_weight_performance(%1$L, NULL, NULL)',
+    'SELECT public.get_paddock_lotation_summary(%1$L, NULL)',
+    'SELECT public.get_reproductive_stats(%1$L, NULL)',
+    'SELECT public.get_saldo_insumos_deposito(%1$L, gen_random_uuid(), ARRAY[gen_random_uuid()])',
+    'SELECT public.get_sanitary_coverage(%1$L, NULL)',
+    'SELECT public.get_silo_autonomy(%1$L, NULL)',
+    'SELECT public.get_tratos_resumo(%1$L, NULL, NULL, 5, NULL)',
+    'SELECT public.get_finance_summary(''contas_pagar'', %1$L, NULL)',
+    'SELECT public.fn_animais_vagas(%1$L)',
+    -- escritas
+    'SELECT public.liberar_quarentena_vencida(%1$L)',
+    'SELECT public.apply_nutrition_feed(''{}''::json, %1$L, gen_random_uuid())',
+    'SELECT public.cancel_romaneio(gen_random_uuid(), %1$L, ''ZZ03'')',
+    'SELECT public.cancelar_protocolo_reprodutivo(gen_random_uuid(), %1$L, ''ZZ03'')',
+    'SELECT public.conclude_romaneio(gen_random_uuid(), ''x'', %1$L)',
+    'SELECT public.encerrar_ciclo_confinamento(gen_random_uuid(), %1$L, current_date, 1, ''x'', 1, 1, 1, 1, NULL)',
+    'SELECT public.estornar_movimentacao(gen_random_uuid(), %1$L)',
+    'SELECT public.estornar_trato(%1$L, gen_random_uuid(), ''ZZ03'')',
+    'SELECT public.executar_etapa_protocolo(gen_random_uuid(), %1$L, gen_random_uuid(), current_date, NULL, ARRAY[]::uuid[])',
+    'SELECT public.fn_categoria_financeira(%1$L, ''ZZ03 categoria'')',
+    'SELECT public.iniciar_protocolo_reprodutivo(%1$L, gen_random_uuid(), gen_random_uuid(), ''ZZ03'', ''x'', current_date, NULL, NULL, NULL, NULL, ''[]''::jsonb, ARRAY[]::uuid[])',
+    'SELECT public.process_romaneio_embarque(''{}''::jsonb, %1$L, gen_random_uuid())',
+    'SELECT public.register_health_event(''{}''::json, %1$L, gen_random_uuid())',
+    'SELECT public.register_pasture_renovation_step(''{}''::json, %1$L, gen_random_uuid())',
+    'SELECT public.registrar_acerto_romaneio(gen_random_uuid(), %1$L, ''{}''::jsonb)',
+    'SELECT public.rpc_cancelar_compra_animais(%1$L, gen_random_uuid())',
+    'SELECT public.rpc_concluir_compra_animais(%1$L, gen_random_uuid())',
+    'SELECT public.rpc_confirm_health_event(gen_random_uuid(), %1$L, gen_random_uuid())',
+    'SELECT public.rpc_delete_health_event(gen_random_uuid(), %1$L)',
+    'SELECT public.rpc_delete_reproduction_event(gen_random_uuid(), %1$L)',
+    'SELECT public.rpc_excluir_compra_animais(%1$L, gen_random_uuid())',
+    'SELECT public.rpc_registrar_compra_animais(%1$L, ''{}''::jsonb, ''[]''::jsonb)',
+    'SELECT public.rpc_soft_delete_pasto(gen_random_uuid(), %1$L)',
+    'SELECT public.transit_romaneio(gen_random_uuid(), %1$L)',
+    'SELECT public.update_romaneio_dados(gen_random_uuid(), %1$L, ''{}''::jsonb)',
+    'SELECT public.registrar_movimentacao_estoque(jsonb_build_object(''tenant_id'', %1$L))',
+    'SELECT public.register_reproduction_event(''{}''::jsonb, gen_random_uuid(), ''x'', ''[]''::jsonb, jsonb_build_object(''tenant_id'', %1$L))',
+    'SELECT public.relocate_animals_idem(''ZZ03'', ARRAY[gen_random_uuid()], gen_random_uuid(), gen_random_uuid(), current_date, ''x'', %1$L, gen_random_uuid())',
+    'SELECT public.rpc_baixar_animal(%1$L, ARRAY[gen_random_uuid()], ''MORTE'', current_date)',
+    'SELECT public.rpc_importar_animais(%1$L, gen_random_uuid(), ''[]''::jsonb)'
+  ];
 BEGIN
+  v_n1 := array_length(v_cmds, 1);
+  v_ro2 := 20;  -- as 20 primeiras de v_cmds2 sao leituras
+  v_cmds := v_cmds || v_cmds2;
   -- auxiliares (somem no rollback): roda cada comando e diz se a guarda de acesso negou
   EXECUTE $f$
     CREATE FUNCTION public.zz03_rodar(p_cmds text[], p_tenant uuid, p_negado boolean) RETURNS text
@@ -70,9 +129,14 @@ BEGIN
     DECLARE c text; r text; neg boolean; falhas text := '';
     BEGIN
       FOREACH c IN ARRAY p_cmds LOOP
-        BEGIN EXECUTE format(c, p_tenant); r := 'rodou';
+        BEGIN
+          -- algumas RPCs (estornar_movimentacao, registrar_movimentacao_estoque, relocate_animals_idem) engolem a exceção e
+          -- devolvem {"success": false, "error": "Acesso ..."}: lê o retorno para enxergar a negativa
+          EXECUTE 'SELECT left(to_jsonb(x)::text, 400) FROM (' || format(c, p_tenant) || ') x LIMIT 1' INTO r;
+          r := CASE WHEN r ~* '"error": ?"acesso' THEN substring(r from '"error": ?"([^"]*)') ELSE 'rodou' END;
         EXCEPTION WHEN OTHERS THEN r := SQLERRM; END;
-        neg := r ~* '^(acesso|empresa inv|nota n.o encontrada|permission denied)';
+        -- "... não pertence ao tenant da sessão" vem DEPOIS da guarda de acesso (o argumento de teste é aleatório): guarda passou
+        neg := r ~* '^(acesso|empresa inv|nota n.o encontrada|permission denied)' AND r !~* 'n.o pertence';
         IF neg IS DISTINCT FROM p_negado THEN
           falhas := falhas || E'\n      - ' || substring(c from 'public\.(\w+)') || ' => ' || left(r, 70);
         END IF;
@@ -230,7 +294,7 @@ BEGIN
   v_res := v_res || E'\n[ADMIN do cliente A] as RPCs negam o cliente do super admin: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   -- posições 1..22 = leituras e a numeração de documentos (sem fn_pode_modulo): o trial do cliente 123 já venceu e
   -- fn_pode_modulo barra as escritas de qualquer usuário dele (posições 23+). Ao inserir comando, manter essa ordem.
-  v_txt := public.zz03_rodar(v_cmds[1:22], v_a, false);
+  v_txt := public.zz03_rodar(v_cmds[1:22] || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
   v_res := v_res || E'\n[ADMIN do cliente A] o próprio cliente segue funcionando (leituras): ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   SELECT count(*) INTO v_n FROM profiles_view WHERE tenant_id = v_b;
   v_res := v_res || E'\n[ADMIN do cliente A] profiles_view não lista o cliente B (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
@@ -255,6 +319,28 @@ BEGIN
   v_r := public.zz03_tenta(format('SELECT public.admin_redefinir_mfa(%L)', v_adm));
   v_res := v_res || E'\n[sessão A] admin_redefinir_mfa de usuário do cliente A passa a guarda: ' || CASE WHEN v_r !~* '^acesso negado: abra o acesso' THEN 'OK' ELSE 'FALHA ' || v_r END;
   RESET ROLE;
+
+  ------------------------------------------------ 7b · as 4 RPCs do achado do PCT-03b e o "tenant efetivo" das escritas
+  -- get_animal_stats, calculate_herd_gmd, get_animais_em_carencia, liberar_quarentena_vencida: P0001 "tenant_id não corresponde
+  -- à sessão" mesmo com sessão vigente (comparavam com get_auth_tenant()).
+  SET LOCAL ROLE authenticated;
+  PERFORM fn_suporte_encerrar_acesso(v_a, 'manual');
+  v_txt := public.zz03_rodar(ARRAY[v_cmds2[1], v_cmds2[2], v_cmds2[3], v_cmds2[21]], v_a, true);
+  v_res := v_res || E'\n[4 RPCs] sem sessão negam o cliente A: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
+  PERFORM fn_suporte_iniciar_acesso(v_a, 'ZZ03 chamado dashboard e quarentena');
+  v_txt := public.zz03_rodar(ARRAY[v_cmds2[1], v_cmds2[2], v_cmds2[3], v_cmds2[21]], v_a, false);
+  v_res := v_res || E'\n[4 RPCs] com sessão passam no cliente A: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
+  v_txt := public.zz03_rodar(ARRAY[v_cmds2[1], v_cmds2[2], v_cmds2[3], v_cmds2[21]], v_b, true);
+  v_res := v_res || E'\n[4 RPCs] com sessão no cliente A negam o cliente B: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
+  v_txt := public.zz03_rodar(ARRAY[v_cmds2[1], v_cmds2[2], v_cmds2[3], v_cmds2[21]], v_own, false);
+  v_res := v_res || E'\n[4 RPCs] o próprio cliente do super admin segue passando: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
+  -- escrita com sessão cai no cliente da sessão, não no do super admin
+  v_r := public.zz03_tenta(format('SELECT public.fn_categoria_financeira(%L, %L)', v_a, 'ZZ03 categoria efetiva'));
+  v_res := v_res || E'\n[sessão A] fn_categoria_financeira(A) grava: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
+  RESET ROLE;
+  SELECT count(*) INTO v_cat FROM categorias_sistema WHERE nome = 'ZZ03 categoria efetiva' AND tenant_id = v_a;
+  SELECT count(*) INTO v_cat_own FROM categorias_sistema WHERE nome = 'ZZ03 categoria efetiva' AND tenant_id = v_own;
+  v_res := v_res || E'\n[sessão A] a categoria ficou no cliente A (1) e não no do super admin (0): ' || CASE WHEN v_cat = 1 AND v_cat_own = 0 THEN 'OK' ELSE 'FALHA ' || v_cat || '/' || v_cat_own END;
 
   ------------------------------------------------ 8 · painel: provisionar, clonar e apagar demo (sem sessão; por último: clone liga session_replication_role)
   PERFORM fn_suporte_encerrar_acesso(v_a, 'manual');
@@ -287,6 +373,15 @@ BEGIN
        'fn_mapa_cotacao_exige_approve', 'fn_solicitacao_compra_exige_approve',                -- gatilhos
        'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global');                        -- painel do dono (PCT-03, lista de usuarios)
   v_res := v_res || E'\n[cobertura] funções que ainda testam is_saas_admin() sem sessão fora da lista do painel: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
+
+  -- 2a parte: nenhuma função compara p_tenant/p_tenant_id com o tenant do usuário (get_auth_tenant) para NEGAR sem olhar a sessão
+  SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_txt
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'public' AND p.prokind = 'f'
+     AND pg_get_functiondef(p.oid) ~* 'p_tenant(_id)?\s+(IS DISTINCT FROM|!=|<>)\s+(v_auth_tenant|v_tenant|v_user_tenant_id|auth_helpers\.get_auth_tenant\(\))'
+     AND pg_get_functiondef(p.oid) NOT ILIKE '%pode_acessar_tenant%'
+     AND pg_get_functiondef(p.oid) NOT ILIKE '%suporte_sessao_vigente%';
+  v_res := v_res || E'\n[cobertura] RPCs que comparam p_tenant com get_auth_tenant() e negam sem olhar a sessão de suporte: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
 
   RAISE EXCEPTION E'CENARIO PCT-03c (rollback):%', v_res;
 END
