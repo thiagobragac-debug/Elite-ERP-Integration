@@ -16,6 +16,9 @@ interface Custeio {
   animais_na_base: number;
   animais_sem_custo: number;
   custo_total: number;
+  /** D-06: custo dos animais que morreram/foram descartados, absorvido pelos que ficaram. */
+  custo_perdas?: number;
+  animais_perdas?: number;
   arrobas_carcaca: number;
 }
 
@@ -115,7 +118,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
     () =>
       custeio && !custeio.sem_permissao
         ? {
-            custoTotal: Number(custeio.custo_total),
+            custoTotal: Number(custeio.custo_total) + Number(custeio.custo_perdas ?? 0),
             arrobasCarcaca: Number(custeio.arrobas_carcaca),
             animais: Number(custeio.animais_na_base),
           }
@@ -172,6 +175,8 @@ export const PontoEquilibrioPanel: React.FC = () => {
             <p>
               Custo registrado do rebanho (compra, nutrição e sanidade) contra a @ do dia ·{' '}
               {custeio.animais_na_base} de {custeio.animais_total} animais com custo
+              {Number(custeio.animais_perdas ?? 0) > 0 &&
+                ` · inclui ${formatarCotacao(Number(custeio.custo_perdas ?? 0))} de perdas (${custeio.animais_perdas} ${Number(custeio.animais_perdas) === 1 ? 'cabeça' : 'cabeças'})`}
             </p>
           </div>
         </div>

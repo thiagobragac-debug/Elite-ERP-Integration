@@ -134,15 +134,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         arrobas_produzidas: fechamentoStats?.semPesoEntrada
           ? null
           : (fechamentoStats?.arrobasProduzidas ?? null),
-        // Sem CPD registrado o custo é DESCONHECIDO (null), não R$ 0,00.
-        // Preferência: nutrição REALMENTE lançada para o lote durante o ciclo; sem ela,
-        // estimativa CPD × dias × cabeças (do lote, ou a capacidade informada).
-        custo_total_ciclo:
-          Number(selectedPen.custoAcumulado) > 0
-            ? Number(Number(selectedPen.custoAcumulado).toFixed(2))
-            : selectedPen.cpd > 0
-              ? selectedPen.cpd * (fechamentoStats?.dofReal || 0) * cabecasDe(selectedPen)
-              : null,
+        // O custo do ciclo NÃO é enviado: o servidor soma os lançamentos do lote (motor único de
+        // custo, PCT-14) e grava o resultado; sem lançamento fica vazio (desconhecido, não R$ 0,00).
         gta: gta || null,
       });
       setStep(3);

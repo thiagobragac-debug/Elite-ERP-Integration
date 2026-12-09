@@ -44,6 +44,11 @@ import './AnimalDetail.css';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePersistentState } from '../../hooks/usePersistentState';
+import {
+  custoDoDossie,
+  type CustoAnimalItem,
+  type CustoAnimalResumo,
+} from '../../utils/custoAnimal';
 
 import {
   arrobasCarcaca,
@@ -164,22 +169,12 @@ export const AnimalDetail: React.FC = () => {
     refetchOnWindowFocus: false,
   });
 
-  // Fetch all historical data for the dossier
+  // Dados do dossiê que NÃO são custo: manejos sanitários (carência, "custeio pendente") e movimentações de lote.
+  // O custo vem só do motor único do servidor (custoMotor, abaixo): o dossiê não soma mais nada por conta própria.
   const { data: financialData, isLoading: financialLoading } = useQuery({
     queryKey: ['animal_costs', id],
     queryFn: async () => {
-      // 1) Nutrição
-      const costsRes = await supabase
-        .from('nutricao_animais')
-        .select('valor_total_consumido, data_consumo, quantidade_kg, dietas(nome)')
-        .eq('tenant_id', activeTenantId)
-        .eq('animal_id', id)
-        .order('data_consumo', { ascending: false });
-      if (costsRes.error) {
-        console.error('nutricao_animais erro:', costsRes.error);
-      }
-
-      // 2) Sanidade - busca sanidade_animais e depois sanidade separadamente para evitar falha no join
+      // Sanidade - busca sanidade_animais e depois sanidade separadamente para evitar falha no join
       const saRes = await supabase
         .from('sanidade_animais')
         .select(
@@ -219,19 +214,7 @@ export const AnimalDetail: React.FC = () => {
           .filter((sa: any) => sa.sanidade && sa.sanidade.status !== 'CANCELADO');
       }
 
-      // 3) Reprodução
-      const reproRes = await supabase
-        .from('eventos_reprodutivos')
-        .select('id, tipo_evento, data_evento, resultado, observacoes, status, custo')
-        .eq('tenant_id', activeTenantId)
-        .eq('animal_id', id)
-        .is('deleted_at', null)
-        .order('data_evento', { ascending: false });
-      if (reproRes.error) {
-        console.error('eventos_reprodutivos erro:', reproRes.error);
-      }
-
-      // 4) Movimentações de lote
+      // Movimentações de lote
       const moveRes = await supabase
         .from('historico_movimentacao_animal')
         .select(
@@ -244,100 +227,9 @@ export const AnimalDetail: React.FC = () => {
         console.error('historico_movimentacao erro:', moveRes.error);
       }
 
-      // 5) Custos Diversos (Estoque)
-      const loteId = moveRes.data?.[0]?.lote_destino_id || ''; // Get current lot if possible, but actually we need all lotes the animal has been in, or just query if animal_id matches or lote_pecuario_id matches. Since Supabase might complain about complex ORs with relations, let's just query direct animal_ids for now, and lotes the animal currently belongs to (from animal fetch).
-      // Let's get the animal's current lote_id if any, or we can just fetch direct animal_id costs.
-      // We will do a generic OR: animal_id = id OR lote_pecuario_id in (list of all lotes the animal was in).
-      const lotesEnvolvidos = [
-        ...new Set(
-          moveRes.data?.flatMap((m: any) => [m.lote_origem_id, m.lote_destino_id]).filter(Boolean)
-        ),
-      ];
-
-      let divRes: any;
-      if (lotesEnvolvidos.length > 0) {
-        divRes = await supabase
-          .from('movimentacoes_estoque')
-          .select(
-            'id, data_movimentacao, quantidade, custo_unitario, origem_destino, produtos(nome), animal_id, lote_pecuario_id'
-          )
-          .eq('tenant_id', activeTenantId)
-          .eq('tipo', 'SAIDA')
-          .is('deleted_at', null)
-          .or(`animal_id.eq.${id},lote_pecuario_id.in.(${lotesEnvolvidos.join(',')})`);
-      } else {
-        divRes = await supabase
-          .from('movimentacoes_estoque')
-          .select(
-            'id, data_movimentacao, quantidade, custo_unitario, origem_destino, produtos(nome), animal_id, lote_pecuario_id'
-          )
-          .eq('tenant_id', activeTenantId)
-          .eq('tipo', 'SAIDA')
-          .is('deleted_at', null)
-          .eq('animal_id', id);
-      }
-      if (divRes.error) {
-        console.error('movimentacoes_estoque erro:', divRes.error);
-      }
-
-      // Now we need the count of animals in each lot to divide the cost.
-      // We can fetch the current count of animals in these lotes
-      const loteCounts: Record<string, number> = {};
-      if (lotesEnvolvidos.length > 0) {
-        const { data: countData } = await supabase
-          .from('animais')
-          .select('lote_id')
-          .eq('tenant_id', activeTenantId)
-          .in('lote_id', lotesEnvolvidos)
-          .is('deleted_at', null)
-          // Status são gravados em MAIÚSCULAS (ATIVO/QUARENTENA/VENDIDO/MORTO...): o filtro em
-          // minúsculas antigo não excluía ninguém.
-          .in('status', ['ATIVO', 'QUARENTENA']);
-
-        if (countData) {
-          countData.forEach((row) => {
-            if (row.lote_id) {
-              loteCounts[row.lote_id] = (loteCounts[row.lote_id] || 0) + 1;
-            }
-          });
-        }
-      }
-
-      const miscellaneous = (divRes.data || []).map((m: any) => {
-        let custoFinal = Number(m.quantidade) * Number(m.custo_unitario);
-        if (m.lote_pecuario_id && !m.animal_id) {
-          // It's a lot cost, divide by lot size
-          const heads = loteCounts[m.lote_pecuario_id] || 1;
-          custoFinal = custoFinal / heads;
-        }
-        return {
-          ...m,
-          custo_calculado: custoFinal,
-        };
-      });
-
-      // Fármaco aplicado num manejo reprodutivo grava a MESMA despesa em duas tabelas:
-      // sanidade_animais (valor_total_aplicado) e eventos_reprodutivos.custo. O vínculo é o
-      // marcador [REF:<id do evento>] na observação da sanidade. Conta só uma vez (sanidade).
-      const eventosJaContados = new Set<string>();
-      healthData.forEach((h: any) => {
-        const m = /\[REF:([0-9a-fA-F-]{36})\]/.exec(String(h.sanidade?.observacao || ''));
-        if (m) {
-          eventosJaContados.add(m[1].toLowerCase());
-        }
-      });
-      const reproduction = (reproRes.data || []).map((r: any) =>
-        eventosJaContados.has(String(r.id).toLowerCase())
-          ? { ...r, custo_original: r.custo, custo: 0 }
-          : r
-      );
-
       return {
-        costs: costsRes.data || [],
         health: healthData,
-        reproduction,
         lotMovements: moveRes.data || [],
-        miscellaneous: miscellaneous || [],
       };
     },
     enabled: !!id,
@@ -345,7 +237,39 @@ export const AnimalDetail: React.FC = () => {
     refetchOnWindowFocus: false,
   });
 
-  const loading = animalLoading || weightsLoading || financialLoading;
+  // Custo do animal: motor único do servidor (custo_animais_resumo + custo_animal_itens). É o mesmo número do
+  // painel, da margem da venda e do Custo por lote. Exige permissão de Financeiro (o servidor também confere).
+  const podeVerCusto = can('financeiro', 'read');
+  const {
+    data: custoMotor,
+    isLoading: custoLoading,
+    isError: custoErro,
+  } = useQuery({
+    queryKey: ['animal_custo_motor', id, activeTenantId],
+    queryFn: async () => {
+      const [resumo, itens] = await Promise.all([
+        supabase.rpc('custo_animais_resumo', { p_tenant_id: activeTenantId, p_animal_ids: [id] }),
+        supabase.rpc('custo_animal_itens', { p_tenant_id: activeTenantId, p_animal_id: id }),
+      ]);
+      if (resumo.error) {
+        throw resumo.error;
+      }
+      if (itens.error) {
+        throw itens.error;
+      }
+      return {
+        totais: custoDoDossie(((resumo.data as CustoAnimalResumo[]) || [])[0]),
+        itens: (itens.data || []) as CustoAnimalItem[],
+      };
+    },
+    enabled: !!id && !!activeTenantId && podeVerCusto,
+    staleTime: 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+  const custoDossie = custoMotor?.totais ?? custoDoDossie(null);
+
+  const loading =
+    animalLoading || weightsLoading || financialLoading || (podeVerCusto && custoLoading);
 
   const weightHistory = React.useMemo(() => {
     return weights.map((w: any) => ({
@@ -1310,405 +1234,338 @@ export const AnimalDetail: React.FC = () => {
             </div>
           </section>
 
-          <section
-            className="info-panel"
-            style={{ background: 'linear-gradient(145deg, #1e293b, #0f172a)' }}
-          >
-            <div
-              className="panel-header"
-              style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}
-            >
-              <h3 style={{ color: '#fff' }}>Extrato Financeiro (Custeio Diário)</h3>
-              <DollarSign size={18} color="#10b981" />
-            </div>
-            <div
-              className="info-list"
-              style={{
-                marginTop: '16px',
-                display: 'grid',
-                gridTemplateColumns: 'repeat(4, 1fr)',
-                gap: '12px',
-              }}
+          {podeVerCusto && custoErro && (
+            <section
+              className="info-panel"
+              style={{ background: 'linear-gradient(145deg, #1e293b, #0f172a)' }}
             >
               <div
-                className="info-item"
-                style={{
-                  background: 'rgba(255,255,255,0.02)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                }}
+                className="panel-header"
+                style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}
               >
-                <label
-                  style={{
-                    color: '#94a3b8',
-                    fontSize: '10px',
-                    display: 'block',
-                    marginBottom: '4px',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  Custo Aquisição
-                </label>
-                <span style={{ color: '#fff', fontSize: '15px', fontWeight: 700 }}>
-                  <AnimatedNumber value={animal.valor_compra || 0} isCurrency={true} />
-                </span>
+                <h3 style={{ color: '#fff' }}>Extrato Financeiro (Custeio Diário)</h3>
+                <DollarSign size={18} color="#10b981" />
+              </div>
+              <p style={{ color: '#fbbf24', fontSize: 13, marginTop: 16 }}>
+                Custo indisponível no momento. Atualize a página; se continuar, avise o suporte.
+              </p>
+            </section>
+          )}
+
+          {podeVerCusto && !custoErro && (
+            <section
+              className="info-panel"
+              style={{ background: 'linear-gradient(145deg, #1e293b, #0f172a)' }}
+            >
+              <div
+                className="panel-header"
+                style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}
+              >
+                <h3 style={{ color: '#fff' }}>Extrato Financeiro (Custeio Diário)</h3>
+                <DollarSign size={18} color="#10b981" />
               </div>
               <div
-                className="info-item"
+                className="info-list"
                 style={{
-                  background: 'rgba(255,255,255,0.02)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(255,255,255,0.05)',
+                  marginTop: '16px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, 1fr)',
+                  gap: '12px',
                 }}
               >
-                <label
+                <div
+                  className="info-item"
                   style={{
-                    color: '#94a3b8',
-                    fontSize: '10px',
-                    display: 'block',
-                    marginBottom: '4px',
-                    textTransform: 'uppercase',
+                    background: 'rgba(255,255,255,0.02)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.05)',
                   }}
                 >
-                  Custo Nutrição
-                </label>
-                <span style={{ color: '#fbbf24', fontSize: '15px', fontWeight: 700 }}>
-                  <AnimatedNumber
-                    value={
-                      financialData?.costs?.reduce(
-                        (acc: number, curr: any) => acc + Number(curr.valor_total_consumido || 0),
-                        0
-                      ) || 0
-                    }
-                    isCurrency={true}
-                  />
-                </span>
-              </div>
-              <div
-                className="info-item"
-                style={{
-                  background: 'rgba(255,255,255,0.02)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                }}
-              >
-                <label
-                  style={{
-                    color: '#94a3b8',
-                    fontSize: '10px',
-                    display: 'block',
-                    marginBottom: '4px',
-                    textTransform: 'uppercase',
-                  }}
-                >
-                  Custo Sanidade
-                </label>
-                <span style={{ color: '#f87171', fontSize: '15px', fontWeight: 700 }}>
-                  <AnimatedNumber
-                    value={(financialData?.health || []).reduce(
-                      (acc: number, curr: any) => acc + Number(curr.valor_total_aplicado || 0),
-                      0
-                    )}
-                    isCurrency={true}
-                  />
-                </span>
-                {(financialData?.health || []).some(
-                  (h: any) => Number(h.valor_total_aplicado || 0) === 0
-                ) && (
-                  <div
-                    style={{ fontSize: '9px', color: '#f59e0b', marginTop: '2px', fontWeight: 700 }}
+                  <label
+                    style={{
+                      color: '#94a3b8',
+                      fontSize: '10px',
+                      display: 'block',
+                      marginBottom: '4px',
+                      textTransform: 'uppercase',
+                    }}
                   >
-                    ⚠️ Custeio pendente
-                  </div>
-                )}
-              </div>
-
-              <div
-                className="info-item"
-                style={{
-                  background: 'rgba(255,255,255,0.02)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                }}
-              >
-                <label
+                    Custo Aquisição
+                  </label>
+                  <span style={{ color: '#fff', fontSize: '15px', fontWeight: 700 }}>
+                    <AnimatedNumber value={custoDossie.aquisicao} isCurrency={true} />
+                  </span>
+                </div>
+                <div
+                  className="info-item"
                   style={{
-                    color: '#94a3b8',
-                    fontSize: '10px',
-                    display: 'block',
-                    marginBottom: '4px',
-                    textTransform: 'uppercase',
+                    background: 'rgba(255,255,255,0.02)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.05)',
                   }}
                 >
-                  Custo Reprodução
-                </label>
-                <span style={{ color: '#c084fc', fontSize: '15px', fontWeight: 700 }}>
-                  <AnimatedNumber
-                    value={(financialData?.reproduction || []).reduce(
-                      (acc: number, curr: any) => acc + Number(curr.custo || 0),
-                      0
-                    )}
-                    isCurrency={true}
-                  />
-                </span>
-              </div>
-
-              <div
-                className="info-item"
-                style={{
-                  background: 'rgba(255,255,255,0.02)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(255,255,255,0.05)',
-                }}
-              >
-                <label
+                  <label
+                    style={{
+                      color: '#94a3b8',
+                      fontSize: '10px',
+                      display: 'block',
+                      marginBottom: '4px',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Custo Nutrição
+                  </label>
+                  <span style={{ color: '#fbbf24', fontSize: '15px', fontWeight: 700 }}>
+                    <AnimatedNumber value={custoDossie.nutricao} isCurrency={true} />
+                  </span>
+                </div>
+                <div
+                  className="info-item"
                   style={{
-                    color: '#94a3b8',
-                    fontSize: '10px',
-                    display: 'block',
-                    marginBottom: '4px',
-                    textTransform: 'uppercase',
+                    background: 'rgba(255,255,255,0.02)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.05)',
                   }}
                 >
-                  Custo Diversos
-                </label>
-                <span style={{ color: '#06b6d4', fontSize: '15px', fontWeight: 700 }}>
-                  <AnimatedNumber
-                    value={(financialData?.miscellaneous || []).reduce(
-                      (acc: number, curr: any) => acc + Number(curr.custo_calculado || 0),
-                      0
-                    )}
-                    isCurrency={true}
-                  />
-                </span>
-              </div>
-
-              <div
-                className="info-item"
-                style={{
-                  background: 'rgba(239, 68, 68, 0.05)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(239, 68, 68, 0.1)',
-                }}
-              >
-                <label
-                  style={{
-                    color: '#fca5a5',
-                    fontWeight: 800,
-                    fontSize: '10px',
-                    textTransform: 'uppercase',
-                    display: 'block',
-                    marginBottom: '4px',
-                  }}
-                >
-                  Custo Total (Saída)
-                </label>
-                <span
-                  style={{
-                    color: '#ef4444',
-                    fontSize: '16px',
-                    fontWeight: 900,
-                    textShadow: '0 2px 10px rgba(239,68,68,0.2)',
-                  }}
-                >
-                  <AnimatedNumber
-                    value={(() => {
-                      const custoNutricao = (financialData?.costs || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.valor_total_consumido || 0),
-                        0
-                      );
-                      const custoSanidade = (financialData?.health || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.valor_total_aplicado || 0),
-                        0
-                      );
-                      const custoReproducao = (financialData?.reproduction || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.custo || 0),
-                        0
-                      );
-                      const custoDiversos = (financialData?.miscellaneous || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.custo_calculado || 0),
-                        0
-                      );
-                      return (
-                        (animal.valor_compra || 0) +
-                        custoNutricao +
-                        custoSanidade +
-                        custoReproducao +
-                        custoDiversos
-                      );
-                    })()}
-                    isCurrency={true}
-                  />
-                </span>
-              </div>
-
-              <div
-                className="info-item"
-                style={{
-                  background: 'rgba(59, 130, 246, 0.05)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(59, 130, 246, 0.1)',
-                }}
-              >
-                <label
-                  style={{
-                    color: '#93c5fd',
-                    fontWeight: 800,
-                    fontSize: '10px',
-                    textTransform: 'uppercase',
-                    display: 'block',
-                    marginBottom: '4px',
-                  }}
-                >
-                  Receita / Venda
-                </label>
-                <span style={{ color: '#60a5fa', fontSize: '16px', fontWeight: 900 }}>
-                  <AnimatedNumber value={animal.valor_venda || 0} isCurrency={true} />
-                </span>
-              </div>
-
-              <div
-                className="info-item"
-                style={{
-                  background: 'rgba(245, 158, 11, 0.05)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(245, 158, 11, 0.1)',
-                }}
-              >
-                <label
-                  style={{
-                    color: '#fcd34d',
-                    fontWeight: 800,
-                    fontSize: '10px',
-                    textTransform: 'uppercase',
-                    display: 'block',
-                    marginBottom: '4px',
-                  }}
-                >
-                  Custo / @ Produzida
-                </label>
-                <span style={{ color: '#fbbf24', fontSize: '16px', fontWeight: 900 }}>
-                  <AnimatedNumber
-                    value={(() => {
-                      const custoNutricao = (financialData?.costs || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.valor_total_consumido || 0),
-                        0
-                      );
-                      const custoSanidade = (financialData?.health || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.valor_total_aplicado || 0),
-                        0
-                      );
-                      const custoReproducao = (financialData?.reproduction || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.custo || 0),
-                        0
-                      );
-                      const custoDiversos = (financialData?.miscellaneous || []).reduce(
-                        (acc: number, curr: any) => acc + Number(curr.custo_calculado || 0),
-                        0
-                      );
-                      const totalManejoCustos =
-                        custoNutricao + custoSanidade + custoReproducao + custoDiversos;
-                      const pesoGanho = (animal.peso_atual || 0) - (animal.peso_inicial || 0);
-                      return calculateCustoArrobaProduzida(totalManejoCustos, pesoGanho);
-                    })()}
-                    isCurrency={true}
-                  />
-                </span>
-              </div>
-
-              <div
-                className="info-item"
-                style={{
-                  background: 'rgba(16, 185, 129, 0.05)',
-                  padding: '12px',
-                  borderRadius: '12px',
-                  border: '1px solid rgba(16, 185, 129, 0.1)',
-                }}
-              >
-                <label
-                  style={{
-                    color: '#6ee7b7',
-                    fontWeight: 800,
-                    fontSize: '10px',
-                    textTransform: 'uppercase',
-                    display: 'block',
-                    marginBottom: '4px',
-                  }}
-                >
-                  {animal.valor_venda ? 'Resultado (Lucro)' : 'Custo acumulado'}
-                </label>
-                {(() => {
-                  const custoNutricao = (financialData?.costs || []).reduce(
-                    (acc: number, curr: any) => acc + Number(curr.valor_total_consumido || 0),
-                    0
-                  );
-                  const custoSanidade = (financialData?.health || []).reduce(
-                    (acc: number, curr: any) => acc + Number(curr.valor_total_aplicado || 0),
-                    0
-                  );
-                  const custoReproducao = (financialData?.reproduction || []).reduce(
-                    (acc: number, curr: any) => acc + Number(curr.custo || 0),
-                    0
-                  );
-                  const custoDiversos = (financialData?.miscellaneous || []).reduce(
-                    (acc: number, curr: any) => acc + Number(curr.custo_calculado || 0),
-                    0
-                  );
-                  const custoTotal =
-                    (animal.valor_compra || 0) +
-                    custoNutricao +
-                    custoSanidade +
-                    custoReproducao +
-                    custoDiversos;
-                  const receita = animal.valor_venda || 0;
-                  // Animal ainda sem venda: não há resultado a apurar. Mostrar -custo em vermelho
-                  // parecia prejuízo; aqui é só o custo acumulado até agora (em neutro).
-                  const semVenda = !receita;
-                  const lucro = semVenda ? custoTotal : receita - custoTotal;
-                  const isLucro = semVenda || lucro >= 0;
-                  return (
-                    <span
+                  <label
+                    style={{
+                      color: '#94a3b8',
+                      fontSize: '10px',
+                      display: 'block',
+                      marginBottom: '4px',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Custo Sanidade
+                  </label>
+                  <span style={{ color: '#f87171', fontSize: '15px', fontWeight: 700 }}>
+                    <AnimatedNumber value={custoDossie.sanidade} isCurrency={true} />
+                  </span>
+                  {(financialData?.health || []).some(
+                    (h: any) => Number(h.valor_total_aplicado || 0) === 0
+                  ) && (
+                    <div
                       style={{
-                        color: semVenda ? '#cbd5e1' : isLucro ? '#10b981' : '#ef4444',
-                        fontSize: '18px',
-                        fontWeight: 900,
-                        textShadow: isLucro
-                          ? '0 2px 10px rgba(16,185,129,0.3)'
-                          : '0 2px 10px rgba(239,68,68,0.3)',
+                        fontSize: '9px',
+                        color: '#f59e0b',
+                        marginTop: '2px',
+                        fontWeight: 700,
                       }}
                     >
-                      {isLucro && !semVenda ? '+' : ''}
-                      <AnimatedNumber value={lucro} isCurrency={true} />
-                    </span>
-                  );
-                })()}
-              </div>
+                      ⚠️ Custeio pendente
+                    </div>
+                  )}
+                </div>
 
-              <div style={{ gridColumn: 'span 4' }}>
-                <button
-                  className="glass-btn secondary"
-                  onClick={() => setIsExtratoModalOpen(true)}
+                <div
+                  className="info-item"
                   style={{
-                    width: '100%',
-                    marginTop: '4px',
-                    background: 'rgba(16, 185, 129, 0.1)',
-                    color: '#10b981',
-                    border: '1px solid rgba(16, 185, 129, 0.2)',
+                    background: 'rgba(255,255,255,0.02)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.05)',
                   }}
                 >
-                  <FileText size={16} /> Ver Detalhamento Completo
-                </button>
+                  <label
+                    style={{
+                      color: '#94a3b8',
+                      fontSize: '10px',
+                      display: 'block',
+                      marginBottom: '4px',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Custo Reprodução
+                  </label>
+                  <span style={{ color: '#c084fc', fontSize: '15px', fontWeight: 700 }}>
+                    <AnimatedNumber value={custoDossie.reproducao} isCurrency={true} />
+                  </span>
+                </div>
+
+                <div
+                  className="info-item"
+                  style={{
+                    background: 'rgba(255,255,255,0.02)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(255,255,255,0.05)',
+                  }}
+                >
+                  <label
+                    style={{
+                      color: '#94a3b8',
+                      fontSize: '10px',
+                      display: 'block',
+                      marginBottom: '4px',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Custo Diversos
+                  </label>
+                  <span style={{ color: '#06b6d4', fontSize: '15px', fontWeight: 700 }}>
+                    <AnimatedNumber value={custoDossie.diversos} isCurrency={true} />
+                  </span>
+                </div>
+
+                <div
+                  className="info-item"
+                  style={{
+                    background: 'rgba(239, 68, 68, 0.05)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(239, 68, 68, 0.1)',
+                  }}
+                >
+                  <label
+                    style={{
+                      color: '#fca5a5',
+                      fontWeight: 800,
+                      fontSize: '10px',
+                      textTransform: 'uppercase',
+                      display: 'block',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Custo Total (Saída)
+                  </label>
+                  <span
+                    style={{
+                      color: '#ef4444',
+                      fontSize: '16px',
+                      fontWeight: 900,
+                      textShadow: '0 2px 10px rgba(239,68,68,0.2)',
+                    }}
+                  >
+                    <AnimatedNumber value={custoDossie.total} isCurrency={true} />
+                  </span>
+                </div>
+
+                <div
+                  className="info-item"
+                  style={{
+                    background: 'rgba(59, 130, 246, 0.05)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(59, 130, 246, 0.1)',
+                  }}
+                >
+                  <label
+                    style={{
+                      color: '#93c5fd',
+                      fontWeight: 800,
+                      fontSize: '10px',
+                      textTransform: 'uppercase',
+                      display: 'block',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Receita / Venda
+                  </label>
+                  <span style={{ color: '#60a5fa', fontSize: '16px', fontWeight: 900 }}>
+                    <AnimatedNumber value={animal.valor_venda || 0} isCurrency={true} />
+                  </span>
+                </div>
+
+                <div
+                  className="info-item"
+                  style={{
+                    background: 'rgba(245, 158, 11, 0.05)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(245, 158, 11, 0.1)',
+                  }}
+                >
+                  <label
+                    style={{
+                      color: '#fcd34d',
+                      fontWeight: 800,
+                      fontSize: '10px',
+                      textTransform: 'uppercase',
+                      display: 'block',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    Custo / @ Produzida
+                  </label>
+                  <span style={{ color: '#fbbf24', fontSize: '16px', fontWeight: 900 }}>
+                    <AnimatedNumber
+                      value={calculateCustoArrobaProduzida(
+                        custoDossie.total - custoDossie.aquisicao,
+                        (animal.peso_atual || 0) - (animal.peso_inicial || 0)
+                      )}
+                      isCurrency={true}
+                    />
+                  </span>
+                </div>
+
+                <div
+                  className="info-item"
+                  style={{
+                    background: 'rgba(16, 185, 129, 0.05)',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: '1px solid rgba(16, 185, 129, 0.1)',
+                  }}
+                >
+                  <label
+                    style={{
+                      color: '#6ee7b7',
+                      fontWeight: 800,
+                      fontSize: '10px',
+                      textTransform: 'uppercase',
+                      display: 'block',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    {animal.valor_venda ? 'Resultado (Lucro)' : 'Custo acumulado'}
+                  </label>
+                  {(() => {
+                    const custoTotal = custoDossie.total;
+                    const receita = animal.valor_venda || 0;
+                    // Animal ainda sem venda: não há resultado a apurar. Mostrar -custo em vermelho
+                    // parecia prejuízo; aqui é só o custo acumulado até agora (em neutro).
+                    const semVenda = !receita;
+                    const lucro = semVenda ? custoTotal : receita - custoTotal;
+                    const isLucro = semVenda || lucro >= 0;
+                    return (
+                      <span
+                        style={{
+                          color: semVenda ? '#cbd5e1' : isLucro ? '#10b981' : '#ef4444',
+                          fontSize: '18px',
+                          fontWeight: 900,
+                          textShadow: isLucro
+                            ? '0 2px 10px rgba(16,185,129,0.3)'
+                            : '0 2px 10px rgba(239,68,68,0.3)',
+                        }}
+                      >
+                        {isLucro && !semVenda ? '+' : ''}
+                        <AnimatedNumber value={lucro} isCurrency={true} />
+                      </span>
+                    );
+                  })()}
+                </div>
+
+                <div style={{ gridColumn: 'span 4' }}>
+                  <button
+                    className="glass-btn secondary"
+                    onClick={() => setIsExtratoModalOpen(true)}
+                    style={{
+                      width: '100%',
+                      marginTop: '4px',
+                      background: 'rgba(16, 185, 129, 0.1)',
+                      color: '#10b981',
+                      border: '1px solid rgba(16, 185, 129, 0.2)',
+                    }}
+                  >
+                    <FileText size={16} /> Ver Detalhamento Completo
+                  </button>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
         </div>
 
         {/* COLUNA DIREITA: Dados e Timeline */}
@@ -1868,13 +1725,14 @@ export const AnimalDetail: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['animal', id] });
           queryClient.invalidateQueries({ queryKey: ['animal_weights', id] });
           queryClient.invalidateQueries({ queryKey: ['animal_costs', id] });
+          queryClient.invalidateQueries({ queryKey: ['animal_custo_motor', id] });
         }}
       />
       <CostStatementModal
         isOpen={isExtratoModalOpen}
         onClose={() => setIsExtratoModalOpen(false)}
         animal={animal}
-        financialData={financialData || null}
+        custo={custoMotor ?? null}
       />
     </div>
   );
