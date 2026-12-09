@@ -329,7 +329,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     if (!res.ok) {
       const detalhe = obj?.errors ? JSON.stringify(obj.errors) : undefined;
       // Mensagem + campos recusados: o motivo bruto só vai para log e observações da fatura, nunca para o cliente.
-      const partes = [obj?.message, detalhe].filter(Boolean);
+      const partes = [obj?.message, detalhe ?? JSON.stringify(obj).slice(0, 220)].filter(Boolean);
       throw new Error(partes.length ? partes.join(' | ') : `Pagar.me respondeu ${res.status}`);
     }
     return obj;
