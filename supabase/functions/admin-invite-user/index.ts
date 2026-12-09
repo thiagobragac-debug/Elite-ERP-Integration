@@ -71,6 +71,20 @@ serve(async (req) => {
     if (alvo && papelChamador === 'SAAS_ADMIN') {
       const { data: t } = await admin.from('tenants').select('id').eq('id', alvo).maybeSingle();
       if (!t) return json({ error: 'Empresa inválida.' }, 400);
+      // Esta função grava com a chave de serviço, que o RLS não alcança: para operar a empresa de OUTRO
+      // cliente o dono do SaaS precisa de uma sessão de suporte vigente (motivo e prazo), checada pelo
+      // servidor com o JWT de quem chama.
+      if (alvo !== chamador?.tenant_id) {
+        const { data: vigente, error: vigenteErr } = await asUser.rpc('fn_suporte_sessao_vigente', {
+          p_tenant_id: alvo,
+        });
+        if (vigenteErr || vigente !== true) {
+          return json(
+            { error: 'Para convidar usuários de um cliente, abra antes uma sessão de suporte com motivo para ele.' },
+            403
+          );
+        }
+      }
       tenantId = alvo;
     }
     if (!tenantId) {
