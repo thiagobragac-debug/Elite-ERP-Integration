@@ -5,6 +5,7 @@ import { Lock, Unlock, Beef } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { avisoDivergenciaPeriodos } from '../../utils/periodoContabil';
 
 const MESES = [
   'Janeiro',
@@ -68,6 +69,28 @@ export const RebanhoPeriodTab: React.FC = () => {
         throw error;
       }
       return (data || []) as PeriodoRebanho[];
+    },
+  });
+
+  // Fechamento contábil do mesmo ano (geral ou da fazenda escolhida), só para avisar divergência.
+  const { data: contabeisFechados = [] } = useQuery({
+    queryKey: ['periodos_contabeis', 'aviso-rebanho', tenant?.id, ano, fazendaId],
+    enabled: !!tenant?.id,
+    queryFn: async () => {
+      let q = supabase
+        .from('periodos_contabeis')
+        .select('mes, fazenda_id, status')
+        .eq('tenant_id', tenant.id)
+        .eq('ano', ano)
+        .eq('status', 'FECHADO');
+      q = fazendaId
+        ? q.or(`fazenda_id.is.null,fazenda_id.eq.${fazendaId}`)
+        : q.is('fazenda_id', null);
+      const { data, error } = await q;
+      if (error) {
+        throw error;
+      }
+      return (data || []).map((x: any) => x.mes as number);
     },
   });
 
@@ -193,6 +216,7 @@ export const RebanhoPeriodTab: React.FC = () => {
               const p = periodos.find((x) => x.mes === mes);
               const fechado = p?.status === 'FECHADO';
               const r = p?.resumo || {};
+              const aviso = avisoDivergenciaPeriodos(fechado, contabeisFechados.includes(mes));
               return (
                 <tr key={mes} style={{ borderBottom: '1px solid hsl(var(--border))' }}>
                   <td style={{ padding: 10, fontWeight: 700 }}>{nome}</td>
@@ -206,6 +230,14 @@ export const RebanhoPeriodTab: React.FC = () => {
                     {!fechado && p?.motivo_reabertura && (
                       <div style={{ fontSize: 11, opacity: 0.7, marginTop: 4 }}>
                         Reaberto: {p.motivo_reabertura}
+                      </div>
+                    )}
+                    {aviso && (
+                      <div
+                        style={{ fontSize: 11, marginTop: 4, color: 'hsl(var(--warning))' }}
+                        title="Aviso: não impede nenhum lançamento"
+                      >
+                        ⚠ {aviso}
                       </div>
                     )}
                   </td>
