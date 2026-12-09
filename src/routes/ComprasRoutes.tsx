@@ -3,6 +3,7 @@ import { Route, Outlet, Navigate } from 'react-router-dom';
 import { LoadingSkeleton } from '../components/Feedback/LoadingSkeleton';
 import { PermissionGuard } from '../components/Guards/PermissionGuard';
 import { ModuleErrorBoundary } from '../components/Feedback/ModuleErrorBoundary';
+import { usePermissions } from '../hooks/usePermissions';
 
 const PurchasingDashboard = React.lazy(() =>
   import('../pages/Purchasing/PurchasingDashboard').then((m) => ({
@@ -28,6 +29,20 @@ const SupplierManagement = React.lazy(() =>
 const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
   <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
 );
+
+// A nota de entrada também é lida por Financeiro (nota de origem do título) e pela Compra de animais,
+// como as políticas do servidor (notas_entrada_select): a guarda aceita qualquer um dos três.
+const NotaEntradaGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { can } = usePermissions();
+  const permissao = can('compras', 'read')
+    ? 'compras'
+    : can('financeiro', 'read')
+      ? 'financeiro'
+      : can('bovinocultura_compras', 'read')
+        ? 'bovinocultura_compras'
+        : 'compras';
+  return <PermissionGuard permission={permissao}>{children}</PermissionGuard>;
+};
 
 export const comprasRoutes = (
   <Route
@@ -82,11 +97,11 @@ export const comprasRoutes = (
     <Route
       path="nota"
       element={
-        <PermissionGuard permission="compras">
+        <NotaEntradaGuard>
           <React.Suspense fallback={S('Carregando notas de entrada...')}>
             <EntryInvoice />
           </React.Suspense>
-        </PermissionGuard>
+        </NotaEntradaGuard>
       }
     />
     <Route
