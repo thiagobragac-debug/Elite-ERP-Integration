@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { ConfirmarTrocaPlanoModal } from './ConfirmarTrocaPlanoModal';
+import { ConfirmarAlteracaoModal } from './ConfirmarAlteracaoModal';
 import type { SimulacaoTroca } from '../../../utils/trocaDePlano';
 
 const base: SimulacaoTroca = {
@@ -21,16 +21,16 @@ const base: SimulacaoTroca = {
 
 const props = { carregando: false, onConfirmar: () => undefined, onClose: () => undefined };
 
-describe('ConfirmarTrocaPlanoModal (SAAS-09)', () => {
+describe('ConfirmarAlteracaoModal (SAAS-09)', () => {
   it('fechado não desenha nada', () => {
-    render(<ConfirmarTrocaPlanoModal isOpen={false} simulacao={base} {...props} />);
+    render(<ConfirmarAlteracaoModal isOpen={false} simulacao={base} {...props} />);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('downgrade: mostra a data em que vale e confirma com o botão "Agendar a troca"', () => {
     const onConfirmar = vi.fn();
     render(
-      <ConfirmarTrocaPlanoModal isOpen simulacao={base} {...props} onConfirmar={onConfirmar} />
+      <ConfirmarAlteracaoModal isOpen simulacao={base} {...props} onConfirmar={onConfirmar} />
     );
     expect(screen.getByText(/a partir de 08\/01\/2027/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Agendar a troca' }));
@@ -39,7 +39,7 @@ describe('ConfirmarTrocaPlanoModal (SAAS-09)', () => {
 
   it('uso acima do limite: lista o excedente e não oferece confirmar', () => {
     render(
-      <ConfirmarTrocaPlanoModal
+      <ConfirmarAlteracaoModal
         isOpen
         simulacao={{ ...base, excedentes: [{ recurso: 'animais', uso: 2140, limite: 500 }] }}
         {...props}
@@ -52,14 +52,40 @@ describe('ConfirmarTrocaPlanoModal (SAAS-09)', () => {
 
   it('erro ao calcular: mostra a mensagem, sem botão de confirmar', () => {
     render(
-      <ConfirmarTrocaPlanoModal isOpen simulacao={null} erro="Plano indisponível." {...props} />
+      <ConfirmarAlteracaoModal isOpen simulacao={null} erro="Plano indisponível." {...props} />
     );
     expect(screen.getByText('Plano indisponível.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Agendar|pagamento/ })).toBeNull();
   });
 
+  it('texto pronto (módulos extras): usa o título e as linhas dele, com o rótulo e o título provisório próprios', () => {
+    const onConfirmar = vi.fn();
+    const { rerender } = render(
+      <ConfirmarAlteracaoModal
+        isOpen
+        texto={{
+          titulo: 'Adicionar Pacote +500 Animais',
+          linhas: ['Você paga agora R$ 33,30.'],
+          podeConfirmar: true,
+          rotuloConfirmar: 'Continuar para o pagamento',
+        }}
+        rotulo="Confirmar módulo extra"
+        {...props}
+        onConfirmar={onConfirmar}
+      />
+    );
+    expect(screen.getByRole('dialog', { name: 'Confirmar módulo extra' })).toBeTruthy();
+    expect(screen.getByText('Adicionar Pacote +500 Animais')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar para o pagamento' }));
+    expect(onConfirmar).toHaveBeenCalledTimes(1);
+    rerender(
+      <ConfirmarAlteracaoModal isOpen texto={null} tituloCalculando="Calculando…" {...props} />
+    );
+    expect(screen.getByText('Calculando…')).toBeTruthy();
+  });
+
   it('enquanto calcula, só mostra o título provisório', () => {
-    render(<ConfirmarTrocaPlanoModal isOpen simulacao={null} {...props} />);
+    render(<ConfirmarAlteracaoModal isOpen simulacao={null} {...props} />);
     expect(screen.getByText('Calculando a troca…')).toBeTruthy();
   });
 });

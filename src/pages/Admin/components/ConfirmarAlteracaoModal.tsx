@@ -1,11 +1,18 @@
 import React from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { textoDaTroca, type SimulacaoTroca } from '../../../utils/trocaDePlano';
+import { textoDaTroca, type SimulacaoTroca, type TextoDaTroca } from '../../../utils/trocaDePlano';
 
 interface Props {
   isOpen: boolean;
-  simulacao: SimulacaoTroca | null;
+  /** troca de plano (SAAS-09): o texto sai da simulação */
+  simulacao?: SimulacaoTroca | null;
+  /** outras confirmações (módulos extras, SAAS-08): o texto já vem pronto e tem prioridade sobre a simulação */
+  texto?: TextoDaTroca | null;
+  /** nome do diálogo para leitores de tela */
+  rotulo?: string;
+  tituloCalculando?: string;
+  tituloErro?: string;
   /** erro ao simular (sem simulação não há o que confirmar) */
   erro?: string | null;
   carregando: boolean;
@@ -13,10 +20,17 @@ interface Props {
   onClose: () => void;
 }
 
-/** SAAS-09: antes de qualquer cobrança ou agendamento, o cliente vê valor, data e o que passa do limite. */
-export const ConfirmarTrocaPlanoModal: React.FC<Props> = ({
+/**
+ * Antes de qualquer cobrança, agendamento ou cancelamento, o cliente vê valor, data e o que passa do limite
+ * (SAAS-09, troca de plano; SAAS-08, módulos extras).
+ */
+export const ConfirmarAlteracaoModal: React.FC<Props> = ({
   isOpen,
   simulacao,
+  texto: textoPronto,
+  rotulo = 'Confirmar troca de plano',
+  tituloCalculando = 'Calculando a troca…',
+  tituloErro = 'Não foi possível trocar de plano',
   erro,
   carregando,
   onConfirmar,
@@ -25,12 +39,12 @@ export const ConfirmarTrocaPlanoModal: React.FC<Props> = ({
   if (!isOpen) {
     return null;
   }
-  const texto = simulacao ? textoDaTroca(simulacao) : null;
+  const texto = textoPronto ?? (simulacao ? textoDaTroca(simulacao) : null);
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Confirmar troca de plano"
+      aria-label={rotulo}
       style={{
         position: 'fixed',
         inset: 0,
@@ -62,7 +76,7 @@ export const ConfirmarTrocaPlanoModal: React.FC<Props> = ({
           }}
         >
           <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: 'hsl(var(--text-main))' }}>
-            {texto?.titulo ?? (erro ? 'Não foi possível trocar de plano' : 'Calculando a troca…')}
+            {texto?.titulo ?? (erro ? tituloErro : tituloCalculando)}
           </h3>
           <button
             onClick={onClose}

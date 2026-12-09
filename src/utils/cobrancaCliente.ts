@@ -2,6 +2,7 @@
 // nem guarda número de cartão: pede a cobrança e recebe Pix / boleto, ou o formulário de cartão (que gera um
 // token direto com o Pagar.me). Nada leva o cliente para fora do site.
 import { supabase } from '../lib/supabase';
+import type { AcaoAddon, SimulacaoAddon, TipoAddon } from './addons';
 import type { Excedente, SimulacaoTroca, TipoTroca } from './trocaDePlano';
 
 export type FormaPagamento = 'pix' | 'boleto' | 'cartao';
@@ -228,6 +229,68 @@ export async function confirmarTrocaDePlano(
   }
   return {
     tipo: data?.tipo,
+    mensagem: String(data?.message ?? ''),
+    vigencia: data?.vigencia ?? null,
+    dados: (data?.transparent_data as DadosPagamento) ?? null,
+    faturaId: data?.fatura_id ?? null,
+  };
+}
+
+const PADRAO_ADDON = 'Não foi possível concluir agora. Tente de novo em instantes.';
+
+/** Antes de confirmar: valor proporcional, vigência e (no cancelamento) o que passa do limite. Nada é gravado. */
+export async function simularAddon(
+  tenantId: string,
+  addonId: string,
+  acao: AcaoAddon
+): Promise<SimulacaoAddon> {
+  const { data, error } = await supabase.functions.invoke('saas-addon-subscribe', {
+    body: { tenant_id: tenantId, addon_id: addonId, action: acao, dry_run: true },
+  });
+  if (error) {
+    throw new Error(await mensagemDoErro(error, PADRAO_ADDON));
+  }
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+  if (!data?.tipo) {
+    throw new Error(PADRAO_ADDON);
+  }
+  return data as SimulacaoAddon;
+}
+
+export interface ResultadoAddon {
+  acao: AcaoAddon;
+  tipo: TipoAddon | null;
+  mensagem: string;
+  vigencia: string | null;
+  /** Só "contratar": a cobrança a pagar. Reativar e cancelar não cobram. */
+  dados: DadosPagamento | null;
+  faturaId: string | null;
+}
+
+/**
+ * Módulos extras (SAAS-08): contratar gera a cobrança proporcional (o módulo só vale quando o pagamento é confirmado);
+ * cancelar mantém o módulo até o fim do ciclo já pago.
+ */
+export async function confirmarAddon(
+  tenantId: string,
+  addonId: string,
+  acao: AcaoAddon,
+  forma?: FormaPagamento
+): Promise<ResultadoAddon> {
+  const { data, error } = await supabase.functions.invoke('saas-addon-subscribe', {
+    body: { tenant_id: tenantId, addon_id: addonId, action: acao, forma },
+  });
+  if (error) {
+    throw new Error(await mensagemDoErro(error, PADRAO_ADDON));
+  }
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+  return {
+    acao,
+    tipo: data?.tipo ?? null,
     mensagem: String(data?.message ?? ''),
     vigencia: data?.vigencia ?? null,
     dados: (data?.transparent_data as DadosPagamento) ?? null,

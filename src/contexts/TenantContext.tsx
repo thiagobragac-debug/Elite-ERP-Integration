@@ -287,7 +287,10 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             `
               )
               .eq('tenant_id', tenantData.id)
-              .eq('status', 'active'),
+              // SAAS-08: add-on cancelado segue valendo até o fim do ciclo já pago (current_period_end)
+              .or(
+                `status.eq.active,and(status.eq.canceled,current_period_end.gt.${new Date().toISOString()})`
+              ),
           ]);
 
           const safePlanData = planData || {

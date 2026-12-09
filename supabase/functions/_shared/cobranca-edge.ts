@@ -15,6 +15,7 @@ import {
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   atualizarValorDaAssinatura,
+  cancelarCobrancaAvulsa,
   cancelarTrocasEmAberto,
   ErroCobranca,
   iniciarCobranca,
@@ -467,6 +468,230 @@ export async function trocarDePlano(req: Request) {
     console.error('Erro na troca de plano:', e);
     return respostaJson(
       { error: 'Não foi possível concluir a troca de plano agora. Tente de novo em instantes.' },
+      500
+    );
+  }
+}
+
+/**
+ * PCT-02 · SAAS-08 — o cliente contrata e cancela módulos extras (add-ons). Corpo:
+ *   { tenant_id, addon_id, action: 'add' | 'cancel', forma?: 'pix'|'boleto'|'cartao', dry_run?: boolean }
+ * O cálculo e as regras vivem no banco (fn_saas_calcular_addon / fn_saas_contratar_addon / fn_saas_cancelar_addon);
+ * aqui entram a autorização, a cobrança no gateway e o ajuste do valor da recorrência. O add-on só passa a valer
+ * quando o pagamento é confirmado (webhook → fn_saas_processar_evento).
+ */
+export async function gerenciarAddon(req: Request) {
+  const corpo = await req.json().catch(() => ({}));
+  const tenantId = corpo?.tenant_id;
+  const addonId = corpo?.addon_id;
+  const acao = corpo?.action;
+  const dryRun = corpo?.dry_run === true;
+  if (!tenantId || !addonId || (acao !== 'add' && acao !== 'cancel')) {
+    return respostaJson(
+      { error: "Informe tenant_id, addon_id e action ('add' ou 'cancel')." },
+      400
+    );
+  }
+
+  const negado = await exigirAdminDoTenant(req, corsHeaders, tenantId);
+  if (negado) {
+    return negado;
+  }
+
+  const supabase = clienteServico();
+  const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenantId).single();
+  if (!tenant) {
+    return respostaJson({ error: 'Organização não encontrada.' }, 404);
+  }
+  const { data: addon } = await supabase
+    .from('saas_addons')
+    .select('id, name')
+    .eq('id', addonId)
+    .maybeSingle();
+  if (!addon) {
+    return respostaJson({ error: 'Módulo extra não encontrado.' }, 404);
+  }
+
+  const { data: calc, error: erroCalc } = await supabase.rpc('fn_saas_calcular_addon', {
+    p_tenant: tenantId,
+    p_addon: addonId,
+    p_acao: acao,
+  });
+  if (erroCalc || !calc) {
+    console.error('Erro ao calcular o módulo extra:', erroCalc);
+    return respostaJson({ error: 'Não foi possível calcular o módulo extra agora.' }, 500);
+  }
+  if (dryRun) {
+    return respostaJson(calc);
+  }
+  if (calc.bloqueio) {
+    return respostaJson({ error: calc.bloqueio, bloqueio: calc.bloqueio }, 409);
+  }
+
+  const assinatura = tenant.gateway_ids?.assinatura as
+    | { gateway?: string; subscriptionId?: string }
+    | undefined;
+  const temRecorrencia = !!(assinatura?.gateway && assinatura?.subscriptionId);
+  const valorCicloAtual = async () => {
+    const { data } = await supabase.rpc('fn_saas_valor_do_ciclo', {
+      p_tenant: tenantId,
+      p_plano: tenant.plano,
+    });
+    return Number(data);
+  };
+  const auditar = (action_type: string, details: Record<string, unknown>) =>
+    supabase
+      .from('saas_audit_logs')
+      .insert([{ action_type, target_tenant_id: tenantId, details }])
+      .then(
+        () => null,
+        () => null
+      );
+
+  try {
+    const deps = await montarDeps(supabase);
+
+    // ── cancelar ──
+    if (acao === 'cancel') {
+      const estavaAtivo = calc.status_atual === 'active';
+      // Ativo e com recorrência: o gateway passa a cobrar sem o módulo ANTES de gravar o cancelamento;
+      // se o banco falhar, o valor volta (senão o cliente seria cobrado por algo que cancelou).
+      if (estavaAtivo && temRecorrencia) {
+        await atualizarValorDaAssinatura(
+          deps,
+          assinatura!.gateway!,
+          assinatura!.subscriptionId!,
+          Number(calc.valor_proximo_ciclo)
+        );
+      }
+      const { data: r, error: erroCancela } = await supabase.rpc('fn_saas_cancelar_addon', {
+        p_tenant: tenantId,
+        p_addon: addonId,
+      });
+      if (erroCancela || !r) {
+        if (estavaAtivo && temRecorrencia) {
+          await atualizarValorDaAssinatura(
+            deps,
+            assinatura!.gateway!,
+            assinatura!.subscriptionId!,
+            await valorCicloAtual()
+          ).catch((e) => console.error('Não consegui devolver o valor da assinatura:', e));
+        }
+        console.error('Erro ao cancelar o módulo extra:', erroCancela);
+        return respostaJson({ error: 'Não foi possível cancelar o módulo extra agora.' }, 500);
+      }
+      // Pix/boleto de contratação cancelada antes de pagar não pode mais ser pago.
+      for (const fatura of r.faturas_canceladas ?? []) {
+        await cancelarCobrancaAvulsa(deps, fatura.gateway_payment_ids);
+      }
+      return respostaJson({
+        acao: 'cancel',
+        message: estavaAtivo
+          ? 'Cancelamento registrado. O módulo extra continua valendo até o fim do ciclo já pago.'
+          : 'Contratação cancelada.',
+        vigencia: r.vigencia,
+        valor_proximo_ciclo: r.valor_proximo_ciclo,
+      });
+    }
+
+    // ── contratar (ou reativar dentro do ciclo já pago) ──
+    const forma = normalizarForma(corpo?.forma);
+    if (calc.tipo === 'contratar' && !forma) {
+      return respostaJson({ error: 'Escolha a forma de pagamento: Pix, boleto ou cartão.' }, 400);
+    }
+    const { data: r, error: erroContrata } = await supabase.rpc('fn_saas_contratar_addon', {
+      p_tenant: tenantId,
+      p_addon: addonId,
+    });
+    if (erroContrata || !r) {
+      console.error('Erro ao contratar o módulo extra:', erroContrata);
+      return respostaJson(
+        {
+          // P0001 = regra de negócio escrita no banco (já em português); o resto é erro técnico e não vai ao cliente
+          error:
+            erroContrata?.code === 'P0001'
+              ? erroContrata.message
+              : 'Não foi possível contratar o módulo extra agora.',
+        },
+        409
+      );
+    }
+
+    if (r.tipo === 'reativar') {
+      // Já estava pago até o fim do ciclo: só volta a valer e a recorrência volta a incluí-lo.
+      const sync = r.atualizar_assinatura;
+      if (sync?.subscriptionId) {
+        try {
+          await atualizarValorDaAssinatura(
+            deps,
+            sync.gateway,
+            sync.subscriptionId,
+            Number(sync.valor)
+          );
+        } catch (e) {
+          console.error('ASSINATURA_VALOR_NAO_ATUALIZADO', e);
+          await auditar('ASSINATURA_VALOR_NAO_ATUALIZADO', {
+            motivo: 'reativacao_addon',
+            addon_id: addonId,
+            valor: sync.valor,
+          });
+        }
+      }
+      return respostaJson({
+        acao: 'add',
+        tipo: 'reativar',
+        message: 'O módulo extra voltou a valer, sem nova cobrança.',
+        valor_agora: 0,
+      });
+    }
+
+    const hoje = new Date();
+    try {
+      const cobranca = await iniciarCobranca(deps, {
+        tenant,
+        plano: { id: null, name: addon.name },
+        valor: Number(r.valor_agora),
+        kind: 'addon',
+        targetAddonId: r.tenant_addon_id,
+        forma: forma!,
+        hoje,
+        vencimento: vencimentoPadrao(hoje),
+        nota: 'Módulo extra — proporcional ao ciclo, aguardando pagamento',
+      });
+      await auditar('ADDON_COBRANCA_GERADA', {
+        fatura_id: cobranca.faturaId,
+        addon: addon.name,
+        valor: r.valor_agora,
+        dias_restantes: r.dias_restantes,
+        dias_ciclo: r.dias_ciclo,
+        forma: cobranca.forma,
+        gateway: cobranca.gateway,
+        tentativas: cobranca.tentativas,
+      });
+      return respostaJson({
+        acao: 'add',
+        tipo: 'contratar',
+        message:
+          'Cobrança gerada. O módulo extra passa a valer assim que o pagamento for confirmado.',
+        fatura_id: cobranca.faturaId,
+        valor_agora: r.valor_agora,
+        transparent_data: cobranca.dados,
+      });
+    } catch (e) {
+      // Sem cobrança não há o que esperar: desfaz o pedido para o cliente poder tentar de novo.
+      await supabase.rpc('fn_saas_cancelar_addon', { p_tenant: tenantId, p_addon: addonId }).then(
+        () => null,
+        (e2: unknown) => console.error('Não consegui desfazer a contratação pendente:', e2)
+      );
+      throw e;
+    }
+  } catch (e) {
+    if (e instanceof ErroCobranca) {
+      return respostaJson({ error: e.message }, e.status);
+    }
+    console.error('Erro no módulo extra:', e);
+    return respostaJson(
+      { error: 'Não foi possível concluir agora. Tente de novo em instantes.' },
       500
     );
   }

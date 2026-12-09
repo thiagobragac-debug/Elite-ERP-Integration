@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ROTEAMENTO_PADRAO, type GatewayId } from '../../supabase/functions/_shared/cobranca.ts';
 import {
   atualizarValorDaAssinatura,
+  cancelarCobrancaAvulsa,
   cancelarTrocasEmAberto,
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
@@ -266,5 +267,97 @@ describe('adaptadores: atualizar o valor da recorrência', () => {
     await expect(
       criarAdaptadorPagarme(cfg, f as any).atualizarValorAssinatura!('sub_9', 100)
     ).rejects.toThrow(/item da assinatura/);
+  });
+});
+
+describe('add-on (SAAS-08): cobrança avulsa do módulo extra', () => {
+  const pedidoAddon = (extra: Record<string, unknown> = {}) =>
+    pedido({
+      plano: { id: null, name: 'Pacote +500 Animais' },
+      valor: 33.3,
+      kind: 'addon',
+      targetAddonId: 'ta-1',
+      ...extra,
+    });
+
+  it('Pix: cobrança avulsa; a fatura nasce como "addon", ligada à contratação e sem plano alvo', async () => {
+    const asaas = adaptador('asaas');
+    const { deps, faturas, planoPendente } = ambiente({ asaas });
+    const r = await iniciarCobranca(deps, pedidoAddon());
+    const chamada = (asaas.criarCobranca as any).mock.calls[0];
+    expect(chamada[1]).toMatchObject({ modo: 'avulsa', valor: 33.3, forma: 'pix' });
+    expect(chamada[1].descricao).toContain('módulo extra Pacote +500 Animais');
+    expect(faturas.get(r.faturaId)).toMatchObject({
+      kind: 'addon',
+      amount: 33.3,
+      plan_name: 'Pacote +500 Animais',
+      target_plan_id: null,
+      target_addon_id: 'ta-1',
+      status: 'pendente',
+    });
+    // add-on não mexe no plano do cliente
+    expect(planoPendente).toEqual([]);
+  });
+
+  it('não cancela nenhuma outra fatura em aberto (cada módulo tem a sua; renovação e upgrade seguem valendo)', async () => {
+    const asaas = adaptador('asaas');
+    const { deps, faturas } = ambiente({ asaas });
+    faturas.set('outro-addon', { id: 'outro-addon', status: 'pendente', kind: 'addon' });
+    faturas.set('upgrade', { id: 'upgrade', status: 'pendente', kind: 'upgrade' });
+    faturas.set('renovacao', { id: 'renovacao', status: 'pendente', kind: 'assinatura' });
+    await iniciarCobranca(deps, pedidoAddon());
+    expect(faturas.get('outro-addon')!.status).toBe('pendente');
+    expect(faturas.get('upgrade')!.status).toBe('pendente');
+    expect(faturas.get('renovacao')!.status).toBe('pendente');
+  });
+
+  it('cartão: a fatura de add-on nasce pendente, ligada à contratação, e o formulário é devolvido sem cobrar', async () => {
+    const pagarme = adaptador('pagarme', { cobrarCartao: vi.fn() as any });
+    const { deps, faturas } = ambiente({ pagarme }, 'pk_test_x');
+    const r = await iniciarCobranca(deps, pedidoAddon({ forma: 'cartao' }));
+    expect(r.dados).toMatchObject({ type: 'cartao', requerCartao: true });
+    expect(faturas.get(r.faturaId)).toMatchObject({
+      kind: 'addon',
+      target_addon_id: 'ta-1',
+      target_plan_id: null,
+    });
+    expect(pagarme.cobrarCartao).not.toHaveBeenCalled();
+  });
+
+  it('todos os gateways falham: a fatura do add-on não fica órfã', async () => {
+    const asaas = adaptador('asaas', {
+      criarCobranca: vi.fn(async () => {
+        throw new Error('fora do ar');
+      }),
+    });
+    const { deps, faturas } = ambiente({ asaas });
+    await expect(iniciarCobranca(deps, pedidoAddon())).rejects.toMatchObject({ status: 502 });
+    expect([...faturas.values()][0].status).toBe('cancelado');
+  });
+});
+
+describe('cancelarCobrancaAvulsa (add-on cancelado antes de pagar)', () => {
+  it('derruba o Pix/boleto avulso no Asaas', async () => {
+    const asaas = adaptador('asaas', { cancelarCobranca: vi.fn(async () => {}) });
+    await cancelarCobrancaAvulsa({ adaptadores: { asaas } }, { asaas_payment: 'pay_1' });
+    expect(asaas.cancelarCobranca).toHaveBeenCalledWith('pay_1');
+  });
+
+  it('sem cobrança no gateway (ex.: cartão ainda sem token) não chama nada', async () => {
+    const asaas = adaptador('asaas', { cancelarCobranca: vi.fn(async () => {}) });
+    await cancelarCobrancaAvulsa({ adaptadores: { asaas } }, {});
+    await cancelarCobrancaAvulsa({ adaptadores: { asaas } }, null);
+    expect(asaas.cancelarCobranca).not.toHaveBeenCalled();
+  });
+
+  it('falha do gateway não estoura (a fatura já foi cancelada no banco)', async () => {
+    const asaas = adaptador('asaas', {
+      cancelarCobranca: vi.fn(async () => {
+        throw new Error('429');
+      }),
+    });
+    await expect(
+      cancelarCobrancaAvulsa({ adaptadores: { asaas } }, { asaas_payment: 'pay_1' })
+    ).resolves.toBeUndefined();
   });
 });

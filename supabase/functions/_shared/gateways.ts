@@ -560,10 +560,16 @@ export interface PortaCobranca {
 
 export interface PedidoDeInicio {
   tenant: TenantCobranca;
-  plano: { id: string; name: string };
+  /** Para 'addon' o id é nulo e o nome é o do módulo extra. */
+  plano: { id: string | null; name: string };
   valor: number; // plano + add-ons ativos
-  /** 'upgrade' (SAAS-09): cobrança avulsa da diferença do mês; não cria assinatura nova nem estende a validade. */
-  kind: 'assinatura' | 'troca_plano' | 'upgrade';
+  /**
+   * 'upgrade' (SAAS-09): cobrança avulsa da diferença do mês; não cria assinatura nova nem estende a validade.
+   * 'addon' (SAAS-08): cobrança avulsa do módulo extra (pro rata do ciclo); só ativa a contratação ao ser paga.
+   */
+  kind: 'assinatura' | 'troca_plano' | 'upgrade' | 'addon';
+  /** Só 'addon': a contratação (saas_tenant_addons.id) que esta fatura paga. */
+  targetAddonId?: string;
   forma: Forma;
   hoje: Date;
   vencimento: string;
@@ -592,6 +598,25 @@ export interface ResultadoInicio {
 /** Descrição curta e segura do erro do gateway para guardar em notes. */
 const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 300);
 
+/**
+ * Derruba no gateway o Pix/boleto AVULSO de uma fatura que o banco já cancelou (upgrade substituído, add-on cancelado antes
+ * de pagar). Sem isso o cliente ainda poderia pagar o QR Code antigo e o dinheiro entraria sem efeito. Melhor esforço.
+ */
+export async function cancelarCobrancaAvulsa(
+  deps: Pick<DepsCobranca, 'adaptadores'>,
+  ids: Record<string, string> | null | undefined
+) {
+  const pagamento = ids?.asaas_payment;
+  if (!pagamento || !deps.adaptadores.asaas?.cancelarCobranca) {
+    return;
+  }
+  try {
+    await deps.adaptadores.asaas.cancelarCobranca(pagamento);
+  } catch (e) {
+    console.error('Não consegui cancelar a cobrança antiga no Asaas:', pagamento, motivo(e));
+  }
+}
+
 /** Faturas abertas anteriores do mesmo tipo deixam de valer (e suas assinaturas não cobram à toa). */
 async function substituirFaturasAbertas(
   deps: DepsCobranca,
@@ -611,16 +636,8 @@ async function substituirFaturasAbertas(
       const ids = a.gateway_payment_ids ?? {};
       // Upgrade é cobrança avulsa (não há assinatura para cancelar): o Pix/boleto antigo não pode ser pago depois,
       // senão o dinheiro entra e o plano não muda (a fatura já está cancelada).
-      if (a.kind === 'upgrade' && ids.asaas_payment && deps.adaptadores.asaas?.cancelarCobranca) {
-        try {
-          await deps.adaptadores.asaas.cancelarCobranca(ids.asaas_payment);
-        } catch (e) {
-          console.error(
-            'Não consegui cancelar a cobrança antiga no Asaas:',
-            ids.asaas_payment,
-            motivo(e)
-          );
-        }
+      if (a.kind === 'upgrade') {
+        await cancelarCobrancaAvulsa(deps, ids);
       }
       for (const [chave, valor] of Object.entries(ids)) {
         const dono =
@@ -698,13 +715,16 @@ async function iniciarCartao(deps: DepsCobranca, p: PedidoDeInicio): Promise<Res
     forma: 'cartao',
     kind: p.kind,
     target_plan_id: p.plano.id,
+    ...(p.targetAddonId ? { target_addon_id: p.targetAddonId } : {}),
     gateway_payment_ids: {},
     notes: p.nota,
   });
   if (p.kind === 'troca_plano' || p.kind === 'upgrade') {
     await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
   }
-  await substituirFaturasAbertas(deps, p.tenant, fatura.id, kindsSubstituidos(p.kind));
+  if (p.kind !== 'addon') {
+    await substituirFaturasAbertas(deps, p.tenant, fatura.id, kindsSubstituidos(p.kind));
+  }
   return {
     faturaId: fatura.id,
     gateway: 'pagarme',
@@ -830,6 +850,7 @@ export async function iniciarCobranca(
     forma: p.forma,
     kind: p.kind,
     target_plan_id: p.plano.id,
+    ...(p.targetAddonId ? { target_addon_id: p.targetAddonId } : {}),
     gateway_payment_ids: {},
     notes: p.nota,
   });
@@ -844,13 +865,15 @@ export async function iniciarCobranca(
     let r: ResultadoCobranca;
     try {
       r = await adaptador.criarCobranca(p.tenant, {
-        modo: p.kind === 'upgrade' ? 'avulsa' : 'assinatura',
+        modo: p.kind === 'upgrade' || p.kind === 'addon' ? 'avulsa' : 'assinatura',
         forma: p.forma,
         valor: p.valor,
         descricao:
           p.kind === 'upgrade'
             ? `Tauze — diferença do plano ${p.plano.name}`
-            : `Assinatura Tauze — ${p.plano.name}`,
+            : p.kind === 'addon'
+              ? `Tauze — módulo extra ${p.plano.name}`
+              : `Assinatura Tauze — ${p.plano.name}`,
         vencimento: p.vencimento,
         diaCobranca: diaDeCobranca(g, p.hoje),
         faturaId: fatura.id,
@@ -902,7 +925,10 @@ export async function iniciarCobranca(
     }
 
     // 3) Faturas abertas anteriores deixam de valer.
-    await substituirFaturasAbertas(deps, p.tenant, fatura.id, kindsSubstituidos(p.kind));
+    // Add-on não substitui nada: cada módulo extra tem a sua fatura e as outras cobranças seguem valendo.
+    if (p.kind !== 'addon') {
+      await substituirFaturasAbertas(deps, p.tenant, fatura.id, kindsSubstituidos(p.kind));
+    }
     return {
       faturaId: fatura.id,
       gateway: r.gateway,

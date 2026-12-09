@@ -182,7 +182,7 @@ serve(async (req) => {
       }
     }
 
-    // ── 4) Upgrade pago: a recorrência do gateway passa a cobrar o valor do plano novo (SAAS-09) ──
+    // ── 4) Upgrade (SAAS-09) ou módulo extra (SAAS-08) pago/estornado: a recorrência do gateway passa a cobrar o valor novo ──
     const atualizar = r?.atualizar_assinatura;
     if (
       atualizar?.subscriptionId &&

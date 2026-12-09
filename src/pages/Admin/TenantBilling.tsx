@@ -34,15 +34,24 @@ import { InvoiceReceiptModal } from './components/InvoiceReceiptModal';
 import { EmbeddedCheckoutModal } from './components/EmbeddedCheckoutModal';
 import { EscolherFormaPagamentoModal } from './components/EscolherFormaPagamentoModal';
 import {
+  confirmarAddon,
   confirmarTrocaDePlano,
   ErroTrocaDePlano,
   faturaTemCobrancaNoGateway,
   pagarFaturaExistente,
+  simularAddon,
   simularTrocaDePlano,
   type FormaPagamento,
 } from '../../utils/cobrancaCliente';
+import {
+  situacaoDoAddon,
+  textoDoAddon,
+  type AcaoAddon,
+  type SimulacaoAddon,
+} from '../../utils/addons';
 import { dataCurta, limitesDoPlano, type SimulacaoTroca } from '../../utils/trocaDePlano';
-import { ConfirmarTrocaPlanoModal } from './components/ConfirmarTrocaPlanoModal';
+import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
+import { AcoesDoAddon } from './components/AcoesDoAddon';
 import { SAAS_MODULES } from '../../config/saasModules';
 
 export const TenantBilling: React.FC = () => {
@@ -70,6 +79,15 @@ export const TenantBilling: React.FC = () => {
   const [simulacao, setSimulacao] = useState<SimulacaoTroca | null>(null);
   const [erroSimulacao, setErroSimulacao] = useState<string | null>(null);
   const [confirmandoTroca, setConfirmandoTroca] = useState(false);
+  // SAAS-08: módulo extra em confirmação (contratar ou cancelar) e a fatura em aberto de cada contratação pendente
+  const [addonAlvo, setAddonAlvo] = useState<{ addon: any; acao: AcaoAddon } | null>(null);
+  const [simAddon, setSimAddon] = useState<SimulacaoAddon | null>(null);
+  const [erroAddon, setErroAddon] = useState<string | null>(null);
+  const [confirmandoAddon, setConfirmandoAddon] = useState(false);
+  const [addonEscolhido, setAddonEscolhido] = useState<any>(null);
+  const [ocupadoAddon, setOcupadoAddon] = useState(false);
+  const [faturasAddon, setFaturasAddon] = useState<any[]>([]);
+  const simAddonSeq = useRef(0);
   // Plano e troca agendada lidos do servidor (o contexto só recarrega no login)
   const [cicloTenant, setCicloTenant] = useState<{
     plano: string | null;
@@ -210,6 +228,61 @@ export const TenantBilling: React.FC = () => {
     }
   };
 
+  // SAAS-08: contratar ou cancelar módulo extra. Primeiro a confirmação (valor proporcional, vigência, o que passa do
+  // limite); contratar segue para a forma de pagamento e o módulo só vale quando o pagamento for confirmado.
+  const abrirAddon = async (addon: any, acao: AcaoAddon) => {
+    if (!tenant?.id) {
+      return;
+    }
+    setAddonAlvo({ addon, acao });
+    setSimAddon(null);
+    setErroAddon(null);
+    setConfirmandoAddon(true);
+    const minha = ++simAddonSeq.current;
+    try {
+      const s = await simularAddon(tenant.id, addon.id, acao);
+      if (minha === simAddonSeq.current) {
+        setSimAddon(s);
+      }
+    } catch (err: any) {
+      if (minha === simAddonSeq.current) {
+        setErroAddon(err.message || 'Não foi possível calcular agora.');
+      }
+    }
+  };
+
+  const fecharAddon = () => {
+    simAddonSeq.current++;
+    setConfirmandoAddon(false);
+    setAddonAlvo(null);
+    setSimAddon(null);
+    setErroAddon(null);
+    setAddonEscolhido(null);
+  };
+
+  const aoConfirmarAddon = async () => {
+    if (!tenant?.id || !addonAlvo || !simAddon) {
+      return;
+    }
+    if (addonAlvo.acao === 'add' && simAddon.tipo === 'contratar') {
+      setConfirmandoAddon(false);
+      setAddonEscolhido(addonAlvo.addon);
+      return;
+    }
+    setOcupadoAddon(true);
+    try {
+      const r = await confirmarAddon(tenant.id, addonAlvo.addon.id, addonAlvo.acao);
+      toast.success(r.mensagem || 'Pronto.');
+      fecharAddon();
+      setRecarregar((n) => n + 1);
+    } catch (err: any) {
+      setErroAddon(err.message || 'Não foi possível concluir agora.');
+      setSimAddon(null);
+    } finally {
+      setOcupadoAddon(false);
+    }
+  };
+
   const confirmarForma = async (forma: FormaPagamento) => {
     if (!tenant?.id) {
       return;
@@ -217,6 +290,19 @@ export const TenantBilling: React.FC = () => {
     setGerandoCobranca(true);
     setIsChangingPlan(true);
     try {
+      if (addonEscolhido) {
+        const r = await confirmarAddon(tenant.id, addonEscolhido.id, 'add', forma);
+        if (!r.dados) {
+          throw new Error('A cobrança não foi gerada. Tente de novo.');
+        }
+        setTransparentData(r.dados);
+        setCheckoutFaturaId(r.faturaId);
+        setCheckoutAmount(Number(simAddon?.valor_agora ?? addonEscolhido.price));
+        fecharAddon();
+        setIsEmbeddedCheckoutOpen(true);
+        setRecarregar((n) => n + 1);
+        return;
+      }
       const alvoFatura = faturaEscolhida;
       const alvoPlano = planoEscolhido;
       let dados;
@@ -362,6 +448,17 @@ export const TenantBilling: React.FC = () => {
         if (tenantAddonsData) {
           setTenantAddons(tenantAddonsData);
         }
+
+        // Contratação aguardando pagamento: a fatura em aberto para "Pagar agora"
+        const { data: faturasAddonData } = await supabase
+          .from('saas_invoices')
+          .select(
+            'id, amount, plan_name, forma, gateway, gateway_payment_ids, status, due_date, kind, target_addon_id'
+          )
+          .eq('tenant_id', tenant.id)
+          .eq('kind', 'addon')
+          .in('status', ['pendente', 'atrasado']);
+        setFaturasAddon(faturasAddonData ?? []);
 
         // Live stats calculations
         const { count: usersCount } = await supabase
@@ -1178,10 +1275,12 @@ export const TenantBilling: React.FC = () => {
                       return true;
                     })
                     .map((addon) => {
-                      const isSubscribed = tenantAddons.some(
-                        (ta) => ta.addon_id === addon.id && ta.status === 'active'
-                      );
+                      const { situacao, contratacao } = situacaoDoAddon(addon.id, tenantAddons);
+                      const isSubscribed = situacao === 'ativo';
                       const isButtonDisabled = isSubscribed;
+                      const faturaDoAddon = contratacao
+                        ? faturasAddon.find((fa) => fa.target_addon_id === contratacao.id)
+                        : undefined;
                       const originalPrice = addon.metadata?.original_price;
                       const discountPercent =
                         originalPrice && originalPrice > Number(addon.price)
@@ -1295,25 +1394,15 @@ export const TenantBilling: React.FC = () => {
                                 </span>
                               </div>
                             </div>
-                            <button
-                              className={isButtonDisabled ? 'icon-btn-secondary' : 'primary-btn'}
-                              disabled={isButtonDisabled}
-                              style={{
-                                padding: '8px 16px',
-                                borderRadius: '8px',
-                                fontWeight: 700,
-                                fontSize: '12px',
-                                ...(isButtonDisabled
-                                  ? { background: '#f0fdf4', color: '#10b981', border: 'none' }
-                                  : {
-                                      background: 'hsl(var(--brand))',
-                                      color: '#fff',
-                                      border: 'none',
-                                    }),
-                              }}
-                            >
-                              {isSubscribed ? 'Adquirido' : 'Adicionar'}
-                            </button>
+                            <AcoesDoAddon
+                              situacao={situacao}
+                              validoAte={contratacao?.current_period_end}
+                              podePagar={!!faturaDoAddon}
+                              ocupado={confirmandoAddon || gerandoCobranca}
+                              onAdicionar={() => abrirAddon(addon, 'add')}
+                              onCancelar={() => abrirAddon(addon, 'cancel')}
+                              onPagar={() => faturaDoAddon && handlePayInvoice(faturaDoAddon)}
+                            />
                           </div>
                         </div>
                       );
@@ -1332,12 +1421,20 @@ export const TenantBilling: React.FC = () => {
       />
 
       <EscolherFormaPagamentoModal
-        isOpen={!!planoEscolhido || !!faturaEscolhida}
-        titulo={faturaEscolhida ? faturaEscolhida.plan_name : planoEscolhido?.name || ''}
+        isOpen={!!planoEscolhido || !!faturaEscolhida || !!addonEscolhido}
+        titulo={
+          addonEscolhido
+            ? addonEscolhido.name
+            : faturaEscolhida
+              ? faturaEscolhida.plan_name
+              : planoEscolhido?.name || ''
+        }
         valor={Number(
-          faturaEscolhida
-            ? faturaEscolhida.amount
-            : (simulacao?.valor_agora ?? planoEscolhido?.price ?? 0)
+          addonEscolhido
+            ? (simAddon?.valor_agora ?? addonEscolhido.price ?? 0)
+            : faturaEscolhida
+              ? faturaEscolhida.amount
+              : (simulacao?.valor_agora ?? planoEscolhido?.price ?? 0)
         )}
         carregando={gerandoCobranca}
         onEscolher={confirmarForma}
@@ -1346,10 +1443,25 @@ export const TenantBilling: React.FC = () => {
           setFaturaEscolhida(null);
           setSimulacao(null);
           setPlanoAlvo(null);
+          if (addonEscolhido) {
+            fecharAddon();
+          }
         }}
       />
 
-      <ConfirmarTrocaPlanoModal
+      <ConfirmarAlteracaoModal
+        isOpen={confirmandoAddon}
+        texto={simAddon ? textoDoAddon(simAddon) : null}
+        rotulo="Confirmar módulo extra"
+        tituloCalculando="Calculando…"
+        tituloErro="Não foi possível continuar"
+        erro={erroAddon}
+        carregando={ocupadoAddon}
+        onConfirmar={aoConfirmarAddon}
+        onClose={fecharAddon}
+      />
+
+      <ConfirmarAlteracaoModal
         isOpen={confirmandoTroca}
         simulacao={simulacao}
         erro={erroSimulacao}
