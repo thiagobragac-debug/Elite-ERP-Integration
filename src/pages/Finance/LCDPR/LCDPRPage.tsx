@@ -39,6 +39,7 @@ import {
 } from './utils/lcdprFileBuilder';
 import { montarLCDPRInput, mapearImoveis } from './utils/lcdprMapeamento';
 import { LCDPRTerceiros } from './LCDPRTerceiros';
+import { combinarTitulosEBaixas } from './utils/lcdprBaixas';
 import {
   montarLancamentosImportados,
   removerColunasOpcionais,
@@ -457,12 +458,83 @@ export const LCDPRPage: React.FC = () => {
         }
       }
 
+      // Baixa parcial (FIN-04): cada baixa em dinheiro é uma linha, na data em que o dinheiro se moveu.
+      // Título legado, sem nenhuma baixa registrada, segue inteiro pelo caminho antigo.
+      const porLotes = async <T,>(
+        ids: string[],
+        busca: (lote: string[]) => PromiseLike<{ data: T[] | null; error: any }>
+      ) => {
+        const out: T[] = [];
+        for (let i = 0; i < ids.length; i += 200) {
+          const { data, error } = await busca(ids.slice(i, i + 200));
+          if (error) {
+            throw error;
+          }
+          out.push(...(data || []));
+        }
+        return out;
+      };
+      const { data: baixasAno, error: baixasErr } = await supabase
+        .from('titulos_baixas')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .eq('tipo', 'DINHEIRO')
+        .eq('estornada', false)
+        .gte('data', `${anoCalendario}-01-01`)
+        .lte('data', `${anoCalendario}-12-31`);
+      if (baixasErr) {
+        throw baixasErr;
+      }
+      const idsPagarBaixa = [
+        ...new Set(
+          (baixasAno || []).filter((b) => b.titulo_tipo === 'PAGAR').map((b) => String(b.titulo_id))
+        ),
+      ];
+      const idsReceberBaixa = [
+        ...new Set(
+          (baixasAno || [])
+            .filter((b) => b.titulo_tipo === 'RECEBER')
+            .map((b) => String(b.titulo_id))
+        ),
+      ];
+      const titulosDasBaixas = new Map<string, any>();
+      for (const [tabela, ids] of [
+        ['contas_pagar', idsPagarBaixa],
+        ['contas_receber', idsReceberBaixa],
+      ] as const) {
+        const linhas = await porLotes<any>(ids, (lote) =>
+          supabase
+            .from(tabela)
+            .select(
+              'id, descricao, categoria_id, fazenda_id, conta_bancaria_id, cliente_id, fornecedor_id'
+            )
+            .in('id', lote)
+        );
+        linhas.forEach((t) => titulosDasBaixas.set(String(t.id), t));
+      }
+      const idsLegado = [...(recRes.data || []), ...(pagRes.data || [])].map((t) => String(t.id));
+      const comBaixa = await porLotes<any>(idsLegado, (lote) =>
+        supabase
+          .from('titulos_baixas')
+          .select('titulo_id')
+          .eq('tenant_id', tenantId)
+          .in('titulo_id', lote)
+      );
+      const combinados = combinarTitulosEBaixas({
+        receber: recRes.data || [],
+        pagar: pagRes.data || [],
+        baixas: baixasAno || [],
+        titulosDasBaixas,
+        titulosComBaixa: new Set(comBaixa.map((b) => String(b.titulo_id))),
+        jaImportados: new Set((impRes.data || []).map((x) => String(x.origem_id))),
+      });
+
       // Participante: o título só guarda o id do parceiro (cliente_id / fornecedor_id).
       const idsParceiro = Array.from(
         new Set(
           [
-            ...(recRes.data || []).map((r) => r.cliente_id),
-            ...(pagRes.data || []).map((p) => p.fornecedor_id),
+            ...combinados.receber.map((r) => r.cliente_id),
+            ...combinados.pagar.map((p) => p.fornecedor_id),
             ...(adiRes.data || []).map((a: any) => a.parceiro_id),
           ].filter(Boolean) as string[]
         )
@@ -495,8 +567,8 @@ export const LCDPRPage: React.FC = () => {
         tenantId,
         ano: anoCalendario,
         naturezaPorCategoria,
-        receber: recRes.data || [],
-        pagar: pagRes.data || [],
+        receber: combinados.receber,
+        pagar: combinados.pagar,
         parceiros,
         codImovelPorFazenda: codPorFazenda,
         jaImportados: new Set((impRes.data || []).map((x) => String(x.origem_id))),
