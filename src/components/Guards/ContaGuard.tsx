@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTenant } from '../../contexts/TenantContext';
 import { useSecurityEnforcer } from '../../hooks/useSecurityEnforcer';
+import { useExigenciaMfa } from '../../hooks/useExigenciaMfa';
 
 // Fica dentro do MFAGuard, em volta do app do cliente. Faz duas coisas:
 //  1. aplica a política de segurança da organização (inatividade, manutenção, sessão única);
@@ -69,6 +70,79 @@ const AvisoInatividade: React.FC<{ segundos: number; onContinuar: () => void }> 
   </div>
 );
 
+const CHAVE_AVISO_CODIGOS = 'tauze_aviso_codigos_dispensado';
+
+// Quem ativou a verificação antes dos códigos de recuperação existirem não tem como entrar se perder o
+// celular. Este aviso leva a Meu Perfil até gerar os códigos (pode ser dispensado na sessão).
+const AvisoCodigosRecuperacao: React.FC = () => {
+  const { temFator, nivelAtual } = useExigenciaMfa();
+  const location = useLocation();
+  const [restantes, setRestantes] = useState<number | null>(null);
+  const [dispensado, setDispensado] = useState(
+    () => sessionStorage.getItem(CHAVE_AVISO_CODIGOS) === '1'
+  );
+
+  useEffect(() => {
+    if (!temFator || nivelAtual !== 'aal2') {
+      return;
+    }
+    let vivo = true;
+    void supabase.rpc('mfa_codigos_restantes').then(({ data }) => {
+      if (vivo) {
+        setRestantes(typeof data === 'number' ? data : null);
+      }
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [temFator, nivelAtual, location.pathname]);
+
+  if (!temFator || restantes !== 0 || dispensado || location.pathname === '/admin/perfil') {
+    return null;
+  }
+  return (
+    <div
+      role="status"
+      style={{
+        position: 'fixed',
+        bottom: 16,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 9000,
+        background: '#fffbeb',
+        color: '#78350f',
+        border: '1px solid #f59e0b',
+        borderRadius: 12,
+        padding: '10px 14px',
+        display: 'flex',
+        gap: 12,
+        alignItems: 'center',
+        fontSize: 13,
+        boxShadow: '0 8px 24px rgba(0,0,0,.2)',
+        maxWidth: 'calc(100vw - 32px)',
+      }}
+    >
+      <span>
+        Você não tem códigos de recuperação. Sem eles, perder o celular pode travar o seu acesso.
+      </span>
+      <Link to="/admin/perfil" style={{ fontWeight: 800, color: '#92400e' }}>
+        Gerar agora
+      </Link>
+      <button
+        type="button"
+        aria-label="Dispensar aviso"
+        onClick={() => {
+          sessionStorage.setItem(CHAVE_AVISO_CODIGOS, '1');
+          setDispensado(true);
+        }}
+        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
+      >
+        ✕
+      </button>
+    </div>
+  );
+};
+
 export const ContaGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
   const { userProfile } = useTenant();
@@ -113,6 +187,7 @@ export const ContaGuard: React.FC<{ children: React.ReactNode }> = ({ children }
   return (
     <>
       {children}
+      <AvisoCodigosRecuperacao />
       {segundosParaSair !== null && (
         <AvisoInatividade segundos={segundosParaSair} onContinuar={continuarSessao} />
       )}

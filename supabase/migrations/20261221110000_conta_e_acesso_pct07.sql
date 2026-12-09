@@ -574,6 +574,12 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.tenant_membros WHERE user_id = auth.uid() AND tenant_id = v_tenant AND upper(role) IN ('ADMIN', 'ADMINISTRADOR')) THEN
     RAISE EXCEPTION 'Apenas um administrador pode redefinir a verificação de outro administrador.' USING ERRCODE = '42501';
   END IF;
+  -- A verificação é do LOGIN, não da organização: quem tem acesso a mais de uma organização não pode
+  -- ter a proteção retirada por apenas uma delas (afetaria as outras). Nesse caso: código de recuperação
+  -- ou o suporte do Tauze (SAAS_ADMIN).
+  IF NOT v_saas AND (SELECT count(*) FROM public.tenant_membros WHERE user_id = p_user_id AND ativo) > 1 THEN
+    RAISE EXCEPTION 'Esta pessoa tem acesso a mais de uma organização. Ela deve usar um código de recuperação ou pedir ao suporte do Tauze para redefinir a verificação.' USING ERRCODE = '42501';
+  END IF;
 
   DELETE FROM auth.mfa_factors WHERE user_id = p_user_id;
   DELETE FROM public.mfa_codigos_recuperacao WHERE user_id = p_user_id;

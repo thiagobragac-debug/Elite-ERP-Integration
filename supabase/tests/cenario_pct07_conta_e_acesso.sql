@@ -223,6 +223,17 @@ BEGIN
   VALUES (gen_random_uuid(), v_op, 'ZZ07', 'totp', 'verified', now(), now(), 'ZZ07SECRET2');
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_apr, 'role', 'authenticated', 'aal', 'aal1')::text, true);
   SET LOCAL ROLE authenticated;
+  -- quem tem acesso a 2 organizações não é redefinido por apenas uma delas
+  v_ok := false;
+  RESET ROLE;
+  INSERT INTO tenant_membros (user_id, tenant_id, role) VALUES (v_op, v_t_a, 'USER');
+  SET LOCAL ROLE authenticated;
+  BEGIN PERFORM admin_redefinir_mfa(v_op);
+  EXCEPTION WHEN insufficient_privilege THEN v_ok := true; END;
+  RESET ROLE;
+  DELETE FROM tenant_membros WHERE user_id = v_op AND tenant_id = v_t_a;
+  v_res := v_res || E'\nPessoa com 2 organizações não é redefinida por uma só: ' || CASE WHEN v_ok AND EXISTS (SELECT 1 FROM auth.mfa_factors WHERE user_id = v_op) THEN 'OK' ELSE 'FALHA' END;
+  SET LOCAL ROLE authenticated;
   PERFORM admin_redefinir_mfa(v_op);
   v_ok := false;
   BEGIN PERFORM admin_redefinir_mfa(v_apr);
