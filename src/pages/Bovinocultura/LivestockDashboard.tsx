@@ -185,6 +185,9 @@ export const LivestockDashboard: React.FC = () => {
         animais_na_base: number;
         animais_sem_custo: number;
         custo_arroba: number | null;
+        custo_arroba_sem_perdas?: number | null;
+        custo_perdas?: number;
+        animais_perdas?: number;
         margem_cabeca: number | null;
       };
     },
@@ -202,6 +205,13 @@ export const LivestockDashboard: React.FC = () => {
     custeio && custeio.animais_total > 0
       ? `${custeio.animais_na_base} de ${custeio.animais_total} animais com custo registrado`
       : 'Sem animais no rebanho';
+  // D-06: o custo do animal que morreu fica no lote (entra no custo por @).
+  const perdasQtd = Number(custeio?.animais_perdas ?? 0);
+  const perdasValor = Number(custeio?.custo_perdas ?? 0);
+  const textoPerdas =
+    perdasQtd > 0
+      ? `Inclui ${fmtReais(perdasValor)} de perdas (${perdasQtd} ${perdasQtd === 1 ? 'cabeça' : 'cabeças'})`
+      : null;
 
   if (error) {
     console.error('[LivestockDashboard] Dashboard Error:', error);
@@ -455,7 +465,7 @@ export const LivestockDashboard: React.FC = () => {
                 subtitle={custeioErro ? 'Cálculo indisponível no momento' : baseCusteio}
                 change={
                   custoArroba !== null
-                    ? 'Compra + nutrição + sanidade + maquinário do lote'
+                    ? (textoPerdas ?? 'Compra + nutrição + sanidade + maquinário do lote')
                     : 'Sem custo registrado'
                 }
                 periodLabel="Custo registrado"

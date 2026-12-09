@@ -846,29 +846,34 @@ export const confinamento: ReportHandler = async (
     } catch (e) {
       console.error('confinamento: nutrição indisponível', e);
     }
-    // Sanidade do lote durante o ciclo (manejos REALIZADOS com custo) entra no custo do ciclo.
-    let sanidadeCusto: any[] = [];
+    // Custo do ciclo vem do motor único de custo (PCT-14): nutrição, sanidade, reprodução, estoque,
+    // maquinário e frete lançados nos animais do lote desde a entrada. Sem permissão do Financeiro
+    // a função recusa e o custo do ciclo some (o CPD segue pela nutrição acima).
+    let lancamentosCusto: Array<{
+      lote_id: string;
+      data: string;
+      componente: string;
+      valor: number;
+    }> | null = null;
     if (loteIdsConf.length > 0 && inicioMaisAntigo) {
       try {
-        for (const ids of chunk(loteIdsConf, 40)) {
-          const rows = await fetchAllRows<any>(
-            (from, to) =>
-              supabase
-                .from('sanidade')
-                .select('lote_id, data_manejo, custo')
-                .eq('tenant_id', tenantId)
-                .in('lote_id', ids)
-                .eq('status', 'REALIZADO')
-                .is('deleted_at', null)
-                .gte('data_manejo', inicioMaisAntigo)
-                .order('id', { ascending: true })
-                .range(from, to) as any
-          );
-          sanidadeCusto.push(...rows);
+        const { data, error } = await supabase.rpc('custo_lotes_lancamentos', {
+          p_tenant_id: tenantId,
+          p_lote_ids: loteIdsConf,
+          p_desde: inicioMaisAntigo,
+        });
+        if (error) {
+          throw error;
         }
+        lancamentosCusto = ((data ?? []) as any[]).map((r) => ({
+          lote_id: String(r.lote_id),
+          data: String(r.data),
+          componente: String(r.componente),
+          valor: Number(r.valor || 0),
+        }));
       } catch (e) {
-        console.error('confinamento: custo sanitário indisponível', e);
-        sanidadeCusto = [];
+        console.error('confinamento: custo do ciclo indisponível', e);
+        lancamentosCusto = null;
       }
     }
     const somaValor = (rows: any[]) =>
@@ -958,27 +963,23 @@ export const confinamento: ReportHandler = async (
         // lançado para o lote, usa a média da unidade (cpdOrigem avisa qual).
         const cpdLote = cpdDoCurral(c) ?? undefined;
         const cpd = cpdLote ?? cpdReal;
-        // Custo realmente lançado para o lote durante o ciclo: nutrição + manejos sanitários
-        // realizados (antes só a nutrição entrava, e o ciclo parecia mais barato do que foi).
-        const custoNutricao =
-          !arquivado && c.lote_id
-            ? somaValor(
-                nutricao.filter(
-                  (n: any) =>
-                    n.lote_id === c.lote_id && String(n.data_consumo) >= String(c.data_inicio || '')
-                )
-              )
-            : null;
-        const custoSanidade =
-          !arquivado && c.lote_id
-            ? sanidadeCusto
-                .filter(
-                  (m: any) =>
-                    m.lote_id === c.lote_id && String(m.data_manejo) >= String(c.data_inicio || '')
-                )
-                .reduce((acc: number, m: any) => acc + Number(m.custo || 0), 0)
-            : null;
-        const custoAcumulado = custoNutricao === null ? null : custoNutricao + (custoSanidade ?? 0);
+        // Custo realmente lançado para o lote durante o ciclo, do motor único de custo.
+        const custoDoCiclo = (componentes?: string[]): number | null => {
+          if (arquivado || !c.lote_id || lancamentosCusto === null) {
+            return null;
+          }
+          return lancamentosCusto
+            .filter(
+              (l) =>
+                l.lote_id === c.lote_id &&
+                l.data >= String(c.data_inicio || '') &&
+                (!componentes || componentes.includes(l.componente))
+            )
+            .reduce((acc, l) => acc + l.valor, 0);
+        };
+        const custoNutricao = custoDoCiclo(['NUTRICAO']);
+        const custoSanidade = custoDoCiclo(['SANIDADE']);
+        const custoAcumulado = custoDoCiclo();
         return {
           ...c,
           dof,

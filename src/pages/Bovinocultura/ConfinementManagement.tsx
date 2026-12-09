@@ -433,7 +433,7 @@ export const ConfinementManagement: React.FC = () => {
         p_gmd_realizado: data.gmd_realizado,
         p_dof_real: data.dof_real,
         p_arrobas_produzidas: data.arrobas_produzidas,
-        p_custo_total_ciclo: data.custo_total_ciclo,
+        p_custo_total_ciclo: null, // o servidor calcula o custo do ciclo
         p_gta: data.gta,
         p_liberar_animais: data.destino === 'PASTO',
       });

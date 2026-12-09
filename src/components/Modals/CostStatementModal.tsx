@@ -3,50 +3,84 @@ import { DollarSign, Wheat, HeartPulse, FileText, Dna, Package } from 'lucide-re
 import { formatCurrency } from '../../utils/format';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { SidePanel } from '../Layout/SidePanel';
+import {
+  categoriaDoComponente,
+  type CustoAnimalItem,
+  type CustoDoDossie,
+} from '../../utils/custoAnimal';
 
 interface CostStatementModalProps {
   isOpen: boolean;
   onClose: () => void;
   animal: any;
-  financialData: {
-    costs: any[];
-    health: any[];
-    reproduction: any[];
-    miscellaneous: any[];
-    lotMovements: any[];
-  } | null;
+  /** Custo do animal vindo do motor único do servidor (totais e linhas); nada é somado aqui. */
+  custo: { totais: CustoDoDossie; itens: CustoAnimalItem[] } | null;
 }
+
+const VISUAL_POR_CATEGORIA: Record<
+  string,
+  { type: string; icon: React.ReactNode; bgIcon: string }
+> = {
+  Aquisição: {
+    type: 'purchase',
+    icon: <DollarSign size={16} color="#3b82f6" />,
+    bgIcon: 'rgba(59, 130, 246, 0.1)',
+  },
+  Nutrição: {
+    type: 'cost',
+    icon: <Wheat size={16} color="#f59e0b" />,
+    bgIcon: 'rgba(245, 158, 11, 0.1)',
+  },
+  Sanidade: {
+    type: 'health',
+    icon: <HeartPulse size={16} color="#ef4444" />,
+    bgIcon: 'rgba(239, 68, 68, 0.1)',
+  },
+  Reprodução: {
+    type: 'reproduction',
+    icon: <Dna size={16} color="#c084fc" />,
+    bgIcon: 'rgba(192, 132, 252, 0.1)',
+  },
+  'Diversos / Rateio': {
+    type: 'miscellaneous',
+    icon: <Package size={16} color="#06b6d4" />,
+    bgIcon: 'rgba(6, 182, 212, 0.1)',
+  },
+};
 
 export const CostStatementModal: React.FC<CostStatementModalProps> = ({
   isOpen,
   onClose,
   animal,
-  financialData,
+  custo,
 }) => {
-  // Calculate totals
-  const totalAquisicao = Number(animal?.valor_compra || 0);
-  const totalNutricao =
-    financialData?.costs.reduce(
-      (acc: number, curr: any) => acc + Number(curr.valor_total_consumido || 0),
-      0
-    ) || 0;
-  const totalSanidade = (financialData?.health || []).reduce(
-    (acc: number, curr: any) => acc + Number(curr.valor_total_aplicado || 0),
-    0
-  );
-  const totalReproducao = (financialData?.reproduction || []).reduce(
-    (acc: number, curr: any) => acc + Number(curr.custo || 0),
-    0
-  );
-  const totalDiversos = (financialData?.miscellaneous || []).reduce(
-    (acc: number, curr: any) => acc + Number(curr.custo_calculado || 0),
-    0
-  );
-  const custoTotal =
-    totalAquisicao + totalNutricao + totalSanidade + totalReproducao + totalDiversos;
+  const totalAquisicao = custo?.totais.aquisicao ?? 0;
+  const totalNutricao = custo?.totais.nutricao ?? 0;
+  const totalSanidade = custo?.totais.sanidade ?? 0;
+  const totalReproducao = custo?.totais.reproducao ?? 0;
+  const totalDiversos = custo?.totais.diversos ?? 0;
+  const custoTotal = custo?.totais.total ?? 0;
 
   const [chartMode, setChartMode] = React.useState<'valor' | 'quantidade'>('valor');
   const [selectedCategory, setSelectedCategory] = React.useState<string | null>(null);
+
+  // Linhas do extrato: as mesmas lançadas no motor, da mais recente para a mais antiga.
+  const combinedData = React.useMemo(() => {
+    return (custo?.itens || []).map((i) => {
+      const category = categoriaDoComponente(i.componente);
+      const visual = VISUAL_POR_CATEGORIA[category];
+      return {
+        ...i,
+        category,
+        type: visual.type,
+        icon: visual.icon,
+        bgIcon: visual.bgIcon,
+        date: i.data,
+        productName: i.descricao,
+        cost: Number(i.valor || 0),
+      };
+    });
+  }, [custo]);
 
   const chartData = React.useMemo(() => {
     if (chartMode === 'valor') {
@@ -58,17 +92,13 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
         { name: 'Diversos', value: totalDiversos, color: '#06b6d4' },
       ].filter((d) => d.value > 0);
     }
-    const qAquisicao = totalAquisicao > 0 ? 1 : 0;
-    const qNutricao = financialData?.costs?.length || 0;
-    const qSanidade = financialData?.health?.length || 0;
-    const qReproducao = financialData?.reproduction?.length || 0;
-    const qDiversos = financialData?.miscellaneous?.length || 0;
+    const q = (cat: string) => combinedData.filter((c) => c.category === cat).length;
     return [
-      { name: 'Aquisição', value: qAquisicao, color: '#3b82f6' },
-      { name: 'Nutrição', value: qNutricao, color: '#f59e0b' },
-      { name: 'Sanidade', value: qSanidade, color: '#ef4444' },
-      { name: 'Reprodução', value: qReproducao, color: '#c084fc' },
-      { name: 'Diversos', value: qDiversos, color: '#06b6d4' },
+      { name: 'Aquisição', value: q('Aquisição'), color: '#3b82f6' },
+      { name: 'Nutrição', value: q('Nutrição'), color: '#f59e0b' },
+      { name: 'Sanidade', value: q('Sanidade'), color: '#ef4444' },
+      { name: 'Reprodução', value: q('Reprodução'), color: '#c084fc' },
+      { name: 'Diversos', value: q('Diversos / Rateio'), color: '#06b6d4' },
     ].filter((d) => d.value > 0);
   }, [
     totalAquisicao,
@@ -76,64 +106,9 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
     totalSanidade,
     totalReproducao,
     totalDiversos,
-    financialData,
+    combinedData,
     chartMode,
   ]);
-
-  // Combine and sort the data for timeline
-  const combinedData = React.useMemo(() => {
-    if (!financialData) {
-      return [];
-    }
-
-    const costs = financialData.costs.map((c: any) => ({
-      ...c,
-      category: 'Nutrição',
-      type: 'cost',
-      icon: <Wheat size={16} color="#f59e0b" />,
-      bgIcon: 'rgba(245, 158, 11, 0.1)',
-      date: c.data_consumo || c.created_at,
-      productName: c.dietas?.nome || 'Dieta / Insumo',
-      cost: Number(c.valor_total_consumido || 0),
-    }));
-
-    const health = financialData.health.map((h: any) => ({
-      ...h,
-      category: 'Sanidade',
-      type: 'health',
-      icon: <HeartPulse size={16} color="#ef4444" />,
-      bgIcon: 'rgba(239, 68, 68, 0.1)',
-      date: h.data_aplicacao || h.created_at,
-      productName: h.sanidade?.titulo || h.produtos?.nome || 'Fármaco / Vacina',
-      cost: Number(h.valor_total_aplicado || 0),
-    }));
-
-    const repro = financialData.reproduction.map((r: any) => ({
-      ...r,
-      category: 'Reprodução',
-      type: 'reproduction',
-      icon: <Dna size={16} color="#c084fc" />,
-      bgIcon: 'rgba(192, 132, 252, 0.1)',
-      date: r.data_evento || r.created_at,
-      productName: r.tipo_evento || 'Evento Reprodutivo',
-      cost: Number(r.custo || 0),
-    }));
-
-    const misc = (financialData.miscellaneous || []).map((m: any) => ({
-      ...m,
-      category: 'Diversos / Rateio',
-      type: 'miscellaneous',
-      icon: <Package size={16} color="#06b6d4" />,
-      bgIcon: 'rgba(6, 182, 212, 0.1)',
-      date: m.data_movimentacao,
-      productName: m.produtos?.nome || 'Insumo Diverso',
-      cost: Number(m.custo_calculado || 0),
-    }));
-
-    return [...costs, ...health, ...repro, ...misc].sort(
-      (a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()
-    );
-  }, [financialData]);
 
   const filteredCombinedData = React.useMemo(() => {
     if (!selectedCategory) {
@@ -761,7 +736,9 @@ export const CostStatementModal: React.FC<CostStatementModalProps> = ({
                             }}
                           >
                             <span>
-                              {item.date ? new Date(item.date).toLocaleDateString('pt-BR') : 'N/I'}
+                              {item.date
+                                ? String(item.date).slice(0, 10).split('-').reverse().join('/')
+                                : 'N/I'}
                             </span>
                             <span
                               style={{
