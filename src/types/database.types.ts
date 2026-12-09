@@ -6020,19 +6020,15 @@ export type Database = {
       };
       parceiros: {
         Row: {
-          agencia: string | null;
           anonimizado_em: string | null;
           bairro: string | null;
-          banco: string | null;
           car: string | null;
           categoria_id: string | null;
           cep: string | null;
-          chave_pix: string | null;
           cidade: string | null;
           cnpj_cpf: string | null;
           complemento: string | null;
           condicao_pagamento: string | null;
-          conta: string | null;
           contato: string | null;
           created_at: string | null;
           email: string | null;
@@ -6064,19 +6060,15 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
-          agencia?: string | null;
           anonimizado_em?: string | null;
           bairro?: string | null;
-          banco?: string | null;
           car?: string | null;
           categoria_id?: string | null;
           cep?: string | null;
-          chave_pix?: string | null;
           cidade?: string | null;
           cnpj_cpf?: string | null;
           complemento?: string | null;
           condicao_pagamento?: string | null;
-          conta?: string | null;
           contato?: string | null;
           created_at?: string | null;
           email?: string | null;
@@ -6107,19 +6099,15 @@ export type Database = {
           updated_at?: string | null;
         };
         Update: {
-          agencia?: string | null;
           anonimizado_em?: string | null;
           bairro?: string | null;
-          banco?: string | null;
           car?: string | null;
           categoria_id?: string | null;
           cep?: string | null;
-          chave_pix?: string | null;
           cidade?: string | null;
           cnpj_cpf?: string | null;
           complemento?: string | null;
           condicao_pagamento?: string | null;
-          conta?: string | null;
           contato?: string | null;
           created_at?: string | null;
           email?: string | null;

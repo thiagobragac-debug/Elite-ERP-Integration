@@ -48,8 +48,10 @@ BEGIN
 
   -- título de nota de entrada não entra (já passou por pedido aprovado)
   PERFORM zz04_adm(format($q$INSERT INTO contas_pagar (tenant_id, fazenda_id, descricao, valor_total, data_vencimento, status, centro_custo) VALUES ('%s','%s','ZZ04 frota 7000', 7000, current_date, 'PENDENTE', 'Frota: trator')$q$, v_t, v_f));
-  PERFORM zz04_espera_adm('FIN-07 título de Frota não entra na fila (decisão provisória)',
-     $q$SELECT count(*) FROM approval_queue WHERE reference_table = 'contas_pagar' AND description = 'ZZ04 frota 7000'$q$, 0);
+  PERFORM zz04_espera_adm('FIN-07 título de Frota entra na fila (decisão do dono, 09/12/2026)',
+     $q$SELECT count(*) FROM approval_queue WHERE reference_table = 'contas_pagar' AND description = 'ZZ04 frota 7000' AND status = 'pending'$q$, 1);
+  PERFORM zz04_espera_adm('FIN-07 o gatilho não exclui mais nota de entrada, compra de animais nem financiamento',
+     $q$SELECT count(*) FROM pg_proc WHERE proname = 'fn_conta_pagar_enfileira_aprovacao' AND pg_get_functiondef(oid) NOT LIKE '%nota_entrada_id%' AND pg_get_functiondef(oid) NOT LIKE '%compra_id%' AND pg_get_functiondef(oid) NOT LIKE '%financiamento_id%'$q$, 1);
 
   -- lançar pequeno e aumentar depois não escapa da alçada
   PERFORM zz04_espera('FIN-07 aumentar o título de R$ 3.000 para R$ 8.000 é gravado',
