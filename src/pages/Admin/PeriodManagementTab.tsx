@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -8,6 +9,11 @@ import { ModernTable } from '../../components/DataTable/ModernTable';
 import toast from 'react-hot-toast';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { DateInput } from '../../components/Form/DateInput';
+import {
+  motivoReaberturaValido,
+  pendenciasDoFechamento,
+  type ResumoFechamento,
+} from '../../utils/periodoContabil';
 
 const AutoBlockDateCell: React.FC<{ row: any; updateMutation: any }> = ({
   row,
@@ -60,6 +66,8 @@ export const PeriodManagementTab: React.FC<any> = () => {
 
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
+  const [reabrir, setReabrir] = useState<{ id: string; mes: number } | null>(null);
+  const [motivo, setMotivo] = useState('');
 
   const months = [
     { value: 1, label: 'Janeiro' },
@@ -95,55 +103,40 @@ export const PeriodManagementTab: React.FC<any> = () => {
     enabled: !!tenant?.id,
   });
 
-  const togglePeriodMutation = useMutation({
-    mutationFn: async ({
-      mes,
-      status,
-      id,
-    }: {
-      mes: number;
-      status: 'ABERTO' | 'FECHADO';
-      id?: string;
-    }) => {
-      if (id) {
-        const { error } = await supabase
-          .from('periodos_contabeis')
-          .update({
-            status,
-            fechado_em: status === 'FECHADO' ? new Date().toISOString() : null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', id);
-        if (error) {
-          throw error;
-        }
-      } else {
-        const { error } = await supabase.from('periodos_contabeis').insert([
-          {
-            tenant_id: tenant!.id,
-            ano: selectedYear,
-            mes,
-            status,
-            fechado_em: status === 'FECHADO' ? new Date().toISOString() : null,
-          },
-        ]);
-        if (error) {
-          throw error;
-        }
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['periodos_contabeis'] });
+
+  const fecharMutation = useMutation({
+    mutationFn: async (mes: number) => {
+      const { error } = await supabase.rpc('periodo_contabil_fechar', {
+        p_fazenda: null,
+        p_ano: selectedYear,
+        p_mes: mes,
+      });
+      if (error) {
+        throw error;
       }
     },
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: ['periodos_contabeis'] });
-      toast.success(
-        variables.status === 'FECHADO'
-          ? 'Período Fechado com sucesso!'
-          : 'Período Reaberto com sucesso!'
-      );
+    onSuccess: () => {
+      refresh();
+      toast.success('Mês fechado com sucesso!');
     },
-    onError: (err: any) => {
-      console.error('Erro no togglePeriodMutation:', err);
-      toast.error(`Erro ao alterar o status do período: ${err.message || 'Erro desconhecido'}`);
+    onError: (err: any) => toast.error(err.message || 'Não foi possível fechar o mês.'),
+  });
+
+  const reabrirMutation = useMutation({
+    mutationFn: async ({ id, motivo: m }: { id: string; motivo: string }) => {
+      const { error } = await supabase.rpc('periodo_contabil_reabrir', { p_id: id, p_motivo: m });
+      if (error) {
+        throw error;
+      }
     },
+    onSuccess: () => {
+      refresh();
+      setReabrir(null);
+      setMotivo('');
+      toast.success('Mês reaberto. O motivo ficou registrado.');
+    },
+    onError: (err: any) => toast.error(err.message || 'Não foi possível reabrir o mês.'),
   });
 
   const updateAutoBlockDateMutation = useMutation({
@@ -184,32 +177,32 @@ export const PeriodManagementTab: React.FC<any> = () => {
     },
   });
 
-  const handleToggle = async (mes: number, currentStatus: 'ABERTO' | 'FECHADO', id?: string) => {
-    const newStatus = currentStatus === 'ABERTO' ? 'FECHADO' : 'ABERTO';
-    if (newStatus === 'FECHADO') {
-      const isConfirmed = await confirm({
-        title: 'Fechar Período Contábil',
-        description: `Deseja realmente FECHAR o mês ${mes}/${selectedYear}? Nenhuma movimentação financeira ou de estoque poderá ser criada, alterada ou excluída neste período.`,
-        confirmText: 'Sim, Fechar Mês',
-        cancelText: 'Cancelar',
-        variant: 'danger',
+  const handleFechar = async (mes: number) => {
+    // Resumo só informa; se não carregar, o fechamento segue normalmente.
+    let pendencias: string[];
+    try {
+      const { data } = await supabase.rpc('periodo_contabil_resumo', {
+        p_fazenda: null,
+        p_ano: selectedYear,
+        p_mes: mes,
       });
-      if (!isConfirmed) {
-        return;
-      }
-    } else {
-      const isConfirmed = await confirm({
-        title: 'Atenção: Reabrir Período',
-        description: `CUIDADO! Deseja realmente REABRIR o mês ${mes}/${selectedYear}? Isso permitirá edições que podem alterar relatórios contábeis passados.`,
-        confirmText: 'Sim, Reabrir',
-        cancelText: 'Cancelar',
-        variant: 'danger',
-      });
-      if (!isConfirmed) {
-        return;
-      }
+      pendencias = pendenciasDoFechamento(data as ResumoFechamento);
+    } catch {
+      pendencias = [];
     }
-    togglePeriodMutation.mutate({ mes, status: newStatus, id });
+    const conferencia = pendencias.length
+      ? ` Antes de fechar, veja o que ainda está pendente neste mês: ${pendencias.join('; ')}. Isso não impede o fechamento.`
+      : ' Não há pendências no financeiro deste mês.';
+    const isConfirmed = await confirm({
+      title: `Fechar ${months[mes - 1].label}/${selectedYear}`,
+      description: `Depois de fechado, ninguém consegue criar, alterar ou excluir lançamentos financeiros e de estoque deste mês. Para corrigir será preciso reabrir, informando o motivo.${conferencia}`,
+      confirmText: 'Sim, fechar o mês',
+      cancelText: 'Cancelar',
+      variant: 'danger',
+    });
+    if (isConfirmed) {
+      fecharMutation.mutate(mes);
+    }
   };
 
   const gridData = months.map((m) => {
@@ -353,7 +346,12 @@ export const PeriodManagementTab: React.FC<any> = () => {
                   if (isAutoLocked && !isManualClosed) {
                     updateAutoBlockDateMutation.mutate({ mes: row.mes, dateStr: '', id: row.id });
                   } else {
-                    handleToggle(row.mes, row.status, row.id);
+                    if (row.status === 'FECHADO' && row.id) {
+                      setMotivo('');
+                      setReabrir({ id: row.id, mes: row.mes });
+                    } else {
+                      handleFechar(row.mes);
+                    }
                   }
                 }}
                 style={{
@@ -383,6 +381,61 @@ export const PeriodManagementTab: React.FC<any> = () => {
           }}
         />
       </main>
+      {reabrir &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(0,0,0,0.45)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              zIndex: 1000,
+            }}
+          >
+            <div
+              style={{
+                background: 'hsl(var(--bg-card, 0 0% 100%))',
+                borderRadius: 12,
+                padding: 24,
+                width: 'min(460px, 92vw)',
+                boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
+              }}
+            >
+              <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>
+                Reabrir {months[reabrir.mes - 1].label}/{selectedYear}
+              </h3>
+              <p style={{ margin: '0 0 12px', fontSize: 13, opacity: 0.75 }}>
+                A reabertura fica registrada (quem, quando e o motivo) e vai para a auditoria.
+              </p>
+              <textarea
+                autoFocus
+                className="tauze-input"
+                rows={3}
+                value={motivo}
+                onChange={(e) => setMotivo(e.target.value)}
+                placeholder="Motivo da reabertura (mínimo de 10 letras)"
+                style={{ width: '100%' }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+                <button className="secondary-btn" onClick={() => setReabrir(null)}>
+                  Cancelar
+                </button>
+                <button
+                  className="primary-btn"
+                  disabled={!motivoReaberturaValido(motivo) || reabrirMutation.isPending}
+                  onClick={() => reabrirMutation.mutate({ id: reabrir.id, motivo: motivo.trim() })}
+                >
+                  Reabrir mês
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
