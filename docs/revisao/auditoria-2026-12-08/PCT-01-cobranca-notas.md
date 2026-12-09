@@ -95,20 +95,21 @@ Apagar: `saas-process-payment` (publicada v2 — recebia o número do cartão); 
 
 ### Validação ao vivo no sandbox (09/12/2026)
 
-- **Cartão aprovado de ponta a ponta**: formulário no site → token no Pagar.me → pedido → webhook → fatura   ( aplicou;  chegou depois e foi tratado como , idempotente).
-- **Exigências do Pagar.me descobertas**: telefone do cliente () e endereço de cobrança em
-   (o token não leva endereço). Por isso o formulário pede celular, CEP
+- **Cartão aprovado de ponta a ponta**: formulário no site → token no Pagar.me → pedido → webhook → fatura `pago`
+  (`order.paid` aplicou; `charge.paid` chegou depois e foi tratado como `ja_pago`, idempotente).
+- **Exigências do Pagar.me descobertas**: telefone do cliente (`phones.mobile_phone`) e endereço de cobrança em
+  `payments[].credit_card.card.billing_address` (o token não leva endereço). Por isso o formulário pede celular, CEP
   (autopreenche pelo ViaCEP), número, rua, bairro, cidade e UF.
-- **Webhook do Pagar.me chega SEM ** nesta conta (só headers de infraestrutura): a validação por HMAC
+- **Webhook do Pagar.me chega SEM `X-Hub-Signature`** nesta conta (só headers de infraestrutura): a validação por HMAC
   recusava tudo em silêncio. Agora o corpo é só um aviso: o receptor consulta o pedido/cobrança na API do Pagar.me com a
   chave secreta, confere o status real contra o tipo do evento e monta o evento só com dados da API (id determinístico
-  ). Corpo forjado, id inexistente, status diferente ou API fora do ar → 401 e registro   em  (só nomes de headers, formato da assinatura, tipo e tamanho; nunca valores nem corpo).
-  O webhook de teste precisa existir no ambiente **Teste** do Pagar.me (conta "Tauze Class - test"); o seletor
-  Produção/Teste fica no menu da conta, no topo esquerdo do painel.
-- Mensagens de recusa em português (); o motivo bruto do gateway vai só para o log e para
-  .
-- **Ainda não validado no sandbox**: assinatura recorrente (; hoje não envia ,
+  `tipo:id`). Corpo forjado, id inexistente, status diferente ou API fora do ar → 401 e registro `WEBHOOK_RECUSADO` em
+  `saas_audit_logs` (só nomes de headers, formato da assinatura, tipo e tamanho; nunca valores nem corpo).
+- O webhook precisa existir no ambiente **Teste** do Pagar.me (conta "Tauze Class - test"; o seletor Produção/Teste fica
+  no menu da conta, no topo esquerdo do painel). Em produção, criar o webhook equivalente no ambiente Produção.
+- Mensagens de recusa em português (`mensagemDeRecusa`); o motivo bruto do gateway vai só para o log e para
+  `saas_invoices.notes`.
+- **Ainda não validado no sandbox**: assinatura recorrente (`POST /subscriptions`; hoje não envia `billing_address`,
   provavelmente exigido como no pedido) e troca de plano pelo cartão. Pix/boleto no Asaas foram validados antes.
-- Dados de teste removidos (faturas , eventos de teste;  e  do tenant Elite Agro voltaram
-  ao vazio).
-
+- Dados de teste removidos (faturas `TESTE PCT-01*`, eventos de teste; `document` e `gateway_ids` do tenant Elite Agro
+  voltaram ao vazio).
