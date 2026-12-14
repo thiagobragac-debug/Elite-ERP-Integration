@@ -23,11 +23,16 @@ import {
 
 export class ErroCobranca extends Error {
   status: number;
-  constructor(mensagem: string, status = 400) {
+  /** Campo que o cliente precisa corrigir (ex.: 'document'); a tela abre o formulário certo. */
+  campo?: string;
+  constructor(mensagem: string, status = 400, campo?: string) {
     super(mensagem);
     this.status = status;
+    this.campo = campo;
   }
 }
+
+export const MSG_SEM_DOCUMENTO = 'Informe o CPF ou CNPJ para emitir a cobrança.';
 
 export interface ConfigGateways {
   asaasKey: string;
@@ -234,7 +239,7 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
       }
       const documento = documentoDe(tenant);
       if (documento.length !== 11 && documento.length !== 14) {
-        throw new ErroCobranca('Cadastre o CPF ou CNPJ da fazenda antes de gerar a cobrança.', 422);
+        throw new ErroCobranca(MSG_SEM_DOCUMENTO, 422, 'document');
       }
       let customerId: string | null = tenant.gateway_ids?.asaas?.customerId ?? null;
       if (!customerId) {
@@ -359,7 +364,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
   const clienteDe = (tenant: TenantCobranca, telefone?: string) => {
     const doc = documentoDe(tenant);
     if (doc.length !== 11 && doc.length !== 14) {
-      throw new ErroCobranca('Cadastre o CPF ou CNPJ da fazenda antes de pagar.', 422);
+      throw new ErroCobranca(MSG_SEM_DOCUMENTO, 422, 'document');
     }
     const salvo = tenant.gateway_ids?.pagarme?.customerId;
     if (salvo) {

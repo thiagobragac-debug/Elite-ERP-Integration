@@ -20,6 +20,7 @@ import {
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { isValidUUID } from '../../utils/validation';
@@ -63,6 +64,9 @@ export const TenantBilling: React.FC = () => {
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   const [isReceiptOpen, setIsReceiptOpen] = useState(false);
+  // SAAS-14: sem CPF/CNPJ o gateway recusa a cobrança; pedimos o documento antes de abrir o pagamento.
+  const [documentoOk, setDocumentoOk] = useState<boolean | null>(null);
+  const [sinalDadosCobranca, setSinalDadosCobranca] = useState(0);
 
   // Embedded Checkout State
   const [isEmbeddedCheckoutOpen, setIsEmbeddedCheckoutOpen] = useState(false);
@@ -149,7 +153,23 @@ export const TenantBilling: React.FC = () => {
   // SAAS-07: reabre o pagamento da MESMA fatura (não cria outra). Fatura lançada à mão, sem cobrança no gateway,
   // pergunta antes a forma de pagamento.
   // Nenhum pagamento leva o cliente para outro site: Pix/boleto e o formulário de cartão abrem no modal.
+  const pedirDocumento = (): boolean => {
+    if (documentoOk !== false) {
+      return true;
+    }
+    toast.error('Informe o CPF ou CNPJ para emitir a cobrança.');
+    setSinalDadosCobranca((n) => n + 1);
+    setTimeout(
+      () => document.getElementById('dados-de-cobranca')?.scrollIntoView({ behavior: 'smooth' }),
+      50
+    );
+    return false;
+  };
+
   const handlePayInvoice = async (item: any) => {
+    if (!faturaTemCobrancaNoGateway(item) && !pedirDocumento()) {
+      return;
+    }
     // Cartão ainda não pago: reabre o formulário. Sem cobrança no gateway e sem forma definida: pergunta a forma.
     if (!faturaTemCobrancaNoGateway(item) && item.forma !== 'cartao') {
       setFaturaEscolhida(item);
@@ -205,6 +225,10 @@ export const TenantBilling: React.FC = () => {
       return;
     }
     if (simulacao.tipo === 'upgrade' || simulacao.tipo === 'inicio') {
+      if (!pedirDocumento()) {
+        fecharTroca();
+        return;
+      }
       setConfirmandoTroca(false);
       setPlanoEscolhido(planoAlvo);
       return;
@@ -265,6 +289,10 @@ export const TenantBilling: React.FC = () => {
       return;
     }
     if (addonAlvo.acao === 'add' && simAddon.tipo === 'contratar') {
+      if (!pedirDocumento()) {
+        fecharAddon();
+        return;
+      }
       setConfirmandoAddon(false);
       setAddonEscolhido(addonAlvo.addon);
       return;
@@ -779,6 +807,14 @@ export const TenantBilling: React.FC = () => {
           ]}
         />
       </div>
+
+      {tenant?.id && isValidUUID(tenant.id) && (
+        <DadosDeCobrancaCard
+          tenantId={tenant.id}
+          aoCarregar={setDocumentoOk}
+          abrirSinal={sinalDadosCobranca}
+        />
+      )}
 
       <div
         style={{

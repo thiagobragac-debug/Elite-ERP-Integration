@@ -6,6 +6,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { TERMS_VERSION } from '../../lib/legal';
 import { POLITICA_SENHA_PADRAO, descreverPolitica, validarSenha } from '../../utils/senha';
+import { UFS, mascararTelefone, soDigitos, telefoneValido } from '../../utils/contato';
 
 // ─── Tauze SVG Logo ────────────────────────────────────────────────────────────
 const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
@@ -148,6 +149,8 @@ const Pill: React.FC<{ icon: string; text: string; delay?: number }> = ({
 export const TenantRegistration: React.FC = () => {
   const [fullName, setFullName] = useState('');
   const [companyName, setCompanyName] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [estado, setEstado] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -189,6 +192,17 @@ export const TenantRegistration: React.FC = () => {
       return;
     }
 
+    if (!telefoneValido(whatsapp)) {
+      setErrorMessage('Informe o WhatsApp com DDD, por exemplo (62) 91234-5678.');
+      setIsLoading(false);
+      return;
+    }
+    if (!estado) {
+      setErrorMessage('Escolha o estado (UF) da fazenda.');
+      setIsLoading(false);
+      return;
+    }
+
     // Conta nova ainda não tem política própria: vale o padrão (mesma regra do convite e do Meu Perfil).
     const problemasSenha = validarSenha(password, POLITICA_SENHA_PADRAO);
     if (problemasSenha.length > 0) {
@@ -200,13 +214,15 @@ export const TenantRegistration: React.FC = () => {
     }
 
     try {
-      const { error } = await registerTenant({
+      const { error, needsEmailConfirmation } = await registerTenant({
         email: email.trim().toLowerCase(),
         password,
         fullName: fullName.trim(),
         companyName: companyName.trim(),
         planName: requestedPlan || undefined,
         termsVersion: TERMS_VERSION,
+        telefone: soDigitos(whatsapp),
+        estado,
       });
 
       if (error) {
@@ -237,6 +253,10 @@ export const TenantRegistration: React.FC = () => {
         }
 
         setErrorMessage(errorMsg);
+      } else if (needsEmailConfirmation) {
+        setSuccessMessage(
+          `Enviamos um link para ${email.trim().toLowerCase()}. Abra-o para ativar a conta e entrar.`
+        );
       } else {
         setSuccessMessage('Conta criada com sucesso! Preparando seu ambiente...');
         setTimeout(() => {
@@ -788,6 +808,58 @@ import { usePersistentState } from '../../hooks/usePersistentState';
                   onChange={(e) => setCompanyName(e.target.value)}
                   required
                 />
+              </div>
+            </div>
+
+            {/* WhatsApp e estado */}
+            <div style={{ display: 'flex', gap: 14 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 2 }}>
+                <label
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: 'rgba(255,255,255,0.5)',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  WHATSAPP
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  className="login-input"
+                  placeholder="(62) 91234-5678"
+                  value={whatsapp}
+                  onChange={(e) => setWhatsapp(mascararTelefone(e.target.value))}
+                  required
+                  autoComplete="tel-national"
+                />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+                <label
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    color: 'rgba(255,255,255,0.5)',
+                    letterSpacing: '0.04em',
+                  }}
+                >
+                  ESTADO
+                </label>
+                <select
+                  className="login-input"
+                  value={estado}
+                  onChange={(e) => setEstado(e.target.value)}
+                  required
+                  autoComplete="address-level1"
+                >
+                  <option value="">UF</option>
+                  {UFS.map((uf) => (
+                    <option key={uf} value={uf}>
+                      {uf}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 

@@ -12,6 +12,7 @@ import {
   type GatewayId,
 } from './cobranca.ts';
 import {
+  MSG_SEM_DOCUMENTO,
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   atualizarValorDaAssinatura,
@@ -29,6 +30,14 @@ export const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+/** SAAS-14: sem CPF/CNPJ o gateway recusa a cobrança; a tela abre os dados de cobrança em vez de mostrar erro de gateway. */
+export function exigirDocumentoValido(tenant: { document?: string | null }): Response | null {
+  const d = String(tenant?.document ?? '').replace(/\D/g, '');
+  return d.length === 11 || d.length === 14
+    ? null
+    : respostaJson({ error: MSG_SEM_DOCUMENTO, campo: 'document' }, 422);
+}
 
 export const respostaJson = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), {
@@ -226,6 +235,10 @@ export async function iniciarCobrancaDePlano(
   if (!planoPodeSerContratado(plan, await chamadorEhSaasAdmin(req))) {
     return respostaJson({ error: 'Plano indisponível.' }, 400);
   }
+  const semDocumento = exigirDocumentoValido(tenant);
+  if (semDocumento) {
+    return semDocumento;
+  }
 
   // Quanto cobrar ao iniciar o ciclo: o banco decide (add-ons ativos continuam na mensalidade e a campanha vigente
   // desconta só o plano — SAAS-17).
@@ -283,7 +296,7 @@ export async function iniciarCobrancaDePlano(
     });
   } catch (e) {
     if (e instanceof ErroCobranca) {
-      return respostaJson({ error: e.message }, e.status);
+      return respostaJson({ error: e.message, ...(e.campo ? { campo: e.campo } : {}) }, e.status);
     }
     console.error('Erro ao iniciar cobrança:', e);
     return respostaJson(
@@ -426,6 +439,10 @@ export async function trocarDePlano(req: Request) {
     }
 
     // ── upgrade (diferença do mês) ou início de ciclo (preço cheio): gera a cobrança ──
+    const semDocumento = exigirDocumentoValido(tenant);
+    if (semDocumento) {
+      return semDocumento;
+    }
     const forma = normalizarForma(corpo?.forma);
     if (!forma) {
       return respostaJson({ error: 'Escolha a forma de pagamento: Pix, boleto ou cartão.' }, 400);
@@ -481,7 +498,7 @@ export async function trocarDePlano(req: Request) {
     });
   } catch (e) {
     if (e instanceof ErroCobranca) {
-      return respostaJson({ error: e.message }, e.status);
+      return respostaJson({ error: e.message, ...(e.campo ? { campo: e.campo } : {}) }, e.status);
     }
     console.error('Erro na troca de plano:', e);
     return respostaJson(
@@ -617,6 +634,12 @@ export async function gerenciarAddon(req: Request) {
     if (calc.tipo === 'contratar' && !forma) {
       return respostaJson({ error: 'Escolha a forma de pagamento: Pix, boleto ou cartão.' }, 400);
     }
+    if (calc.tipo === 'contratar') {
+      const semDocumento = exigirDocumentoValido(tenant);
+      if (semDocumento) {
+        return semDocumento;
+      }
+    }
     const { data: r, error: erroContrata } = await supabase.rpc('fn_saas_contratar_addon', {
       p_tenant: tenantId,
       p_addon: addonId,
@@ -705,7 +728,7 @@ export async function gerenciarAddon(req: Request) {
     }
   } catch (e) {
     if (e instanceof ErroCobranca) {
-      return respostaJson({ error: e.message }, e.status);
+      return respostaJson({ error: e.message, ...(e.campo ? { campo: e.campo } : {}) }, e.status);
     }
     console.error('Erro no módulo extra:', e);
     return respostaJson(
