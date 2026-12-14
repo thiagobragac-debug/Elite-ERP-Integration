@@ -320,6 +320,24 @@ export function faturaTemCobrancaNoGateway(fatura: {
   return Object.keys(fatura.gateway_payment_ids ?? {}).length > 0;
 }
 
+/**
+ * Meios de pagamento que o dono deixou ligados no painel (Pix, boleto, cartão). Se a consulta falhar, devolve todos:
+ * esconder um botão nunca é a trava (a Edge Function recusa o meio desligado), então na dúvida o cliente vê tudo.
+ */
+export async function formasHabilitadas(): Promise<Record<FormaPagamento, boolean>> {
+  const todas = { pix: true, boleto: true, cartao: true };
+  try {
+    const { data, error } = await supabase.rpc('fn_formas_pagamento_habilitadas');
+    if (error || !data || typeof data !== 'object') {
+      return todas;
+    }
+    const d = data as Record<string, unknown>;
+    return { pix: d.pix !== false, boleto: d.boleto !== false, cartao: d.cartao !== false };
+  } catch {
+    return todas;
+  }
+}
+
 const PADRAO_CANCELAR = 'Não foi possível cancelar agora. Tente de novo em instantes.';
 
 /** SAAS-10 — antes de cancelar: até quando o acesso vale e por quanto tempo os dados ficam (nada é gravado). */

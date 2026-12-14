@@ -8,6 +8,7 @@ import {
   normalizarForma,
   normalizarGateway,
   mensagemDeRecusa,
+  formaDesligada,
   ordemDeGateways,
   planoPodeSerContratado,
   ROTEAMENTO_PADRAO,
@@ -87,6 +88,38 @@ describe('roteamento por forma com gateway reserva (D-01)', () => {
     expect(normalizarForma('cartão')).toBe('cartao');
     expect(normalizarForma('credit_card')).toBe('cartao');
     expect(normalizarForma('dinheiro')).toBeNull();
+  });
+});
+
+describe('meios de pagamento ligados e desligados pelo dono (PCT-02)', () => {
+  it('a configuração lê as chaves pix_enabled, boleto_enabled e card_enabled; ausente = ligado', () => {
+    expect(roteamentoDeConfiguracao({}).desligadas).toBeUndefined();
+    expect(roteamentoDeConfiguracao(null).desligadas).toBeUndefined();
+    const cfg = roteamentoDeConfiguracao({
+      pix_enabled: true,
+      boleto_enabled: false,
+      card_enabled: false,
+    });
+    expect(cfg.desligadas).toEqual(['boleto', 'cartao']);
+    expect(formaDesligada('boleto', cfg)).toBe(true);
+    expect(formaDesligada('pix', cfg)).toBe(false);
+  });
+
+  it('um meio desligado não tem gateway na ordem; os outros seguem normais', () => {
+    const cfg = roteamentoDeConfiguracao({ boleto_enabled: false });
+    expect(ordemDeGateways('boleto', cfg, ambos)).toEqual([]);
+    expect(ordemDeGateways('pix', cfg, ambos)).toEqual(['asaas']);
+    expect(ordemDeGateways('cartao', cfg, ambos)).toEqual(['pagarme']);
+  });
+
+  it('iniciarCobranca recusa o meio desligado com aviso claro e sem criar fatura nem chamar o gateway', async () => {
+    const criar = vi.fn(async () => resultado('asaas'));
+    const asaas = adaptadorFalso('asaas', criar as any);
+    const { deps, faturas } = ambienteFalso({ asaas });
+    deps.roteamento = roteamentoDeConfiguracao({ pix_enabled: false });
+    await expect(iniciarCobranca(deps, pedido())).rejects.toThrow(/não está disponível/);
+    expect(faturas.size).toBe(0);
+    expect(criar).not.toHaveBeenCalled();
   });
 });
 

@@ -15,6 +15,7 @@ import {
   diaDeCobranca,
   emCentavos,
   mensagemDeRecusa,
+  formaDesligada,
   ordemDeGateways,
   type Forma,
   type GatewayId,
@@ -546,7 +547,8 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
       await chamar('DELETE', `/subscriptions/${subscriptionId}`).catch(naoEncontradoViraSucesso);
     },
 
-    // ATENÇÃO — confirmar no sandbox: edição do item da assinatura (PUT /subscriptions/{id}/items/{item_id}).
+    // Confirmado no sandbox (14/12/2026): o PUT do item exige `status`; sem ele o Pagar.me responde 422
+    // ("The status field is required") e a recorrência seguia cobrando o valor antigo.
     async atualizarValorAssinatura(subscriptionId, valor) {
       const sub = await chamar('GET', `/subscriptions/${subscriptionId}`);
       const item = Array.isArray(sub?.items) ? sub.items[0] : null;
@@ -556,6 +558,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
       await chamar('PUT', `/subscriptions/${subscriptionId}/items/${item.id}`, {
         description: item.description,
         quantity: item.quantity ?? 1,
+        status: item.status ?? 'active',
         pricing_scheme: { scheme_type: 'unit', price: emCentavos(valor) },
       });
     },
@@ -948,6 +951,12 @@ export async function iniciarCobranca(
   p: PedidoDeInicio
 ): Promise<ResultadoInicio> {
   const ordem = ordemDeGateways(p.forma, deps.roteamento, deps.disponiveis);
+  if (formaDesligada(p.forma, deps.roteamento)) {
+    throw new ErroCobranca(
+      'Esta forma de pagamento não está disponível no momento. Escolha outra.',
+      400
+    );
+  }
   if (ordem.length === 0) {
     throw new ErroCobranca(
       'Nenhum meio de pagamento está ativo para esta forma. Fale com o suporte da Tauze.',
@@ -1171,6 +1180,12 @@ export async function pagarFatura(
   // Fatura sem cobrança no gateway (lançada à mão): gera avulsa, na mesma fatura.
   const forma = formaEscolhida ?? 'pix';
   const ordem = ordemDeGateways(forma, deps.roteamento, deps.disponiveis);
+  if (formaDesligada(forma, deps.roteamento)) {
+    throw new ErroCobranca(
+      'Esta forma de pagamento não está disponível no momento. Escolha outra.',
+      400
+    );
+  }
   if (ordem.length === 0) {
     throw new ErroCobranca('Nenhum meio de pagamento está ativo para esta forma.', 503);
   }

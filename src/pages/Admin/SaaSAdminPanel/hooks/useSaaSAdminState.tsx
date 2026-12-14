@@ -1069,6 +1069,11 @@ export const useSaaSAdminState = () => {
                 cartao: normalizarGatewayTela(routingData.default_card_gateway, 'pagarme'),
                 pix: normalizarGatewayTela(routingData.default_pix_gateway, 'asaas'),
                 boleto: normalizarGatewayTela(routingData.default_boleto_gateway, 'asaas'),
+                ligadas: {
+                  cartao: routingData.card_enabled !== false,
+                  pix: routingData.pix_enabled !== false,
+                  boleto: routingData.boleto_enabled !== false,
+                },
                 reserve: {
                   cartao: routingData.reserve_card_gateway ?? 'none',
                   pix: routingData.reserve_pix_gateway ?? 'none',
@@ -1129,6 +1134,9 @@ export const useSaaSAdminState = () => {
             default_card_gateway: gatewaySettings.routing.cartao,
             default_pix_gateway: gatewaySettings.routing.pix,
             default_boleto_gateway: gatewaySettings.routing.boleto,
+            card_enabled: gatewaySettings.routing.ligadas?.cartao !== false,
+            pix_enabled: gatewaySettings.routing.ligadas?.pix !== false,
+            boleto_enabled: gatewaySettings.routing.ligadas?.boleto !== false,
             reserve_card_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.cartao),
             reserve_pix_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.pix),
             reserve_boleto_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.boleto),

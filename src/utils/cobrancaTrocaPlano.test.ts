@@ -250,7 +250,7 @@ describe('adaptadores: atualizar o valor da recorrência', () => {
       if (init.method === 'GET') {
         return json({
           id: 'sub_9',
-          items: [{ id: 'item_1', description: 'Assinatura', quantity: 1 }],
+          items: [{ id: 'item_1', description: 'Assinatura', quantity: 1, status: 'active' }],
         });
       }
       return json({ id: 'item_1' });
@@ -258,7 +258,9 @@ describe('adaptadores: atualizar o valor da recorrência', () => {
     await criarAdaptadorPagarme(cfg, f as any).atualizarValorAssinatura!('sub_9', 197.5);
     const put = f.mock.calls.find((c) => (c[1] as any).method === 'PUT')!;
     expect(String(put[0])).toMatch(/\/subscriptions\/sub_9\/items\/item_1$/);
+    // O Pagar.me recusa o PUT do item sem `status` (422), então ele sempre vai no corpo.
     expect(JSON.parse((put[1] as any).body)).toMatchObject({
+      status: 'active',
       pricing_scheme: { scheme_type: 'unit', price: 19750 },
     });
   });
