@@ -34,9 +34,10 @@ export const HealthFilterModal: React.FC<HealthFilterModalProps> = ({
   const typeOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
     { id: 'VACINA', label: 'Vacina', icon: ShieldCheck },
+    { id: 'VERMIFUGO', label: 'Vermífugo', icon: Activity },
     { id: 'MEDICAMENTO', label: 'Medicamento', icon: Activity },
     { id: 'CIRURGIA', label: 'Cirurgia', icon: Clock },
-    { id: 'PROTOCOLO', label: 'Protocolo', icon: FlaskConical },
+    { id: 'PROTOCOLO', label: 'Vindos de protocolo', icon: FlaskConical },
   ];
 
   const handleClear = () => {

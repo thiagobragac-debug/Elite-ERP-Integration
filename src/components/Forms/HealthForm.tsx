@@ -33,6 +33,8 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart, type ConsumptionTarget } from './ConsumptionCart';
+import { CasoClinicoBloco, CASO_VAZIO, type CasoClinicoValor } from './CasoClinicoBloco';
+import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
@@ -106,6 +108,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   const [availableProducts, setAvailableProducts] = useState<any[]>([]);
   const [showProductDropdown, setShowProductDropdown] = useState(false);
   const [produtosAplicados, setProdutosAplicados] = useState<any[]>([]);
+  // SAN-06 / SAN-08: vínculos opcionais do manejo (item do calendário e caso clínico).
+  const [calItemId, setCalItemId] = useState('');
+  const [caso, setCaso] = useState<CasoClinicoValor>(CASO_VAZIO);
 
   // Temporary inputs for adding a product
   const [tempProduct, setTempProduct] = useState<any>(null);
@@ -139,7 +144,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
   const fetchAnimalsAndLots = async () => {
     try {
-      if (!activeTenantId) return;
+      if (!activeTenantId) {
+        return;
+      }
 
       // 1. Fetch Animals
       const { data: animalData } = await applyFarmFilter(
@@ -151,7 +158,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           .or('status.ilike.ativo,status.ilike.quarentena')
           .is('deleted_at', null)
       );
-      if (animalData) setAnimals(animalData);
+      if (animalData) {
+        setAnimals(animalData);
+      }
 
       // 2. Fetch Lots
       const { data: loteData } = await applyFarmFilter(
@@ -161,7 +170,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           .eq('tenant_id', activeTenantId)
           .ilike('status', 'ativo')
       );
-      if (loteData) setLots(loteData);
+      if (loteData) {
+        setLots(loteData);
+      }
 
       // 3. Fetch Products from inventory
       const { data: prodData } = await applyFarmFilter(
@@ -174,7 +185,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
           .eq('is_storable', true)
           .is('deleted_at', null)
       );
-      if (prodData) setAvailableProducts(prodData);
+      if (prodData) {
+        setAvailableProducts(prodData);
+      }
     } catch (err) {
       console.error('Error fetching animals or lots or products:', err);
     }
@@ -198,6 +211,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     setAnimalSearchQuery('');
     setLoteSearchQuery('');
     setProdutosAplicados([]);
+    setCalItemId('');
+    setCaso(CASO_VAZIO);
     setTempProductName('');
     setTempDose('');
     setTempVia('IM');
@@ -498,10 +513,20 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       setActiveEtapa('contexto');
       return;
     }
+    if (!initialData && caso.modo === 'novo' && !caso.doencaId) {
+      showValidationAlert('⚠️ Escolha a doença do caso clínico (ou desmarque o caso).');
+      setActiveEtapa('contexto');
+      return;
+    }
+    if (!initialData && caso.modo === 'continuar' && !caso.casoId) {
+      showValidationAlert('⚠️ Escolha o caso clínico que está sendo tratado.');
+      setActiveEtapa('contexto');
+      return;
+    }
 
     const todayDate = new Date();
     todayDate.setHours(0, 0, 0, 0);
-    const manejoDate = new Date(formData.data_manejo + 'T00:00:00');
+    const manejoDate = new Date(`${formData.data_manejo}T00:00:00`);
     if (formData.status === 'REALIZADO' && manejoDate > todayDate) {
       toast.error('⚠️ Data futura não permitida para status REALIZADO.');
       setActiveEtapa('contexto');
@@ -525,6 +550,11 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         // Cirurgia também envia os insumos do carrinho (anestésico, sutura…): antes eram
         // descartados e o estoque/custo do procedimento nunca era lançado.
         produtos: initialData ? [] : itensValidos,
+        calendario_item_id: calItemId || undefined,
+        caso_id: caso.modo === 'continuar' && formData.animal_id ? caso.casoId : undefined,
+        caso_novo_doenca_id: caso.modo === 'novo' && formData.animal_id ? caso.doencaId : undefined,
+        caso_novo_gravidade: caso.gravidade,
+        caso_novo_descricao: caso.descricao,
         // Para o custo total (dose por animal × nº de animais) calculado na tela.
         alvo_animais: targetInfo?.count ?? 1,
         alvo_peso_kg: targetInfo?.totalWeightKg ?? 0,
@@ -588,7 +618,9 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   ]);
 
   const limitingProductInfo = useMemo(() => {
-    if (produtosAplicados.length === 0) return null;
+    if (produtosAplicados.length === 0) {
+      return null;
+    }
     let maxAbate = -1;
     let maxLeite = -1;
     let limitProductAbate = null;
@@ -675,7 +707,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       title={initialData ? 'Editar Registro Sanitário' : 'Novo Registro Sanitário'}
       subtitle={
         initialData
-          ? `Editando: ${initialData.titulo || initialData.tipo || 'Registro'} — ${initialData.data_manejo ? new Date(initialData.data_manejo + 'T00:00:00').toLocaleDateString('pt-BR') : ''}`
+          ? `Editando: ${initialData.titulo || initialData.tipo || 'Registro'} — ${initialData.data_manejo ? new Date(`${initialData.data_manejo}T00:00:00`).toLocaleDateString('pt-BR') : ''}`
           : 'Registre vacinas, medicamentos ou tratamentos.'
       }
       icon={HeartPulse}
@@ -811,6 +843,25 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                 />
               </div>
 
+              {!initialData && (
+                <ItemCalendarioCampo
+                  value={calItemId}
+                  onChange={(id, item) => {
+                    setCalItemId(id);
+                    if (item) {
+                      setFormData((prev: any) => ({
+                        ...prev,
+                        titulo: prev.titulo?.trim() ? prev.titulo : item.nome,
+                        tipo:
+                          item.tipo && ['vacina', 'medicamento', 'cirurgia'].includes(item.tipo)
+                            ? item.tipo
+                            : prev.tipo,
+                      }));
+                    }
+                  }}
+                />
+              )}
+
               <div className="tauze-input-grid grid-col-3">
                 <div className="tauze-field-group">
                   <label className="tauze-label">
@@ -854,6 +905,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   />
                 </div>
               </div>
+
+              {!initialData && formData.tipo === 'medicamento' && formData.animal_id && (
+                <CasoClinicoBloco animalId={formData.animal_id} value={caso} onChange={setCaso} />
+              )}
 
               <div className="tauze-input-grid grid-col-2">
                 {/* Animal Selection Autocomplete */}
@@ -1760,31 +1815,38 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   />
                 </div>
 
-                <div className="tauze-field-group">
-                  <label className="tauze-label">
-                    <FileText size={14} /> Lote do frasco (padrão)
-                  </label>
-                  <input
-                    className="tauze-input"
-                    type="text"
-                    placeholder="Ex: L2406-A"
-                    maxLength={60}
-                    value={formData.lote_produto}
-                    onChange={(e) => setFormData({ ...formData, lote_produto: e.target.value })}
-                  />
-                </div>
+                {/* SAN-07: com o lote escolhido do estoque em cada linha, o lote/validade padrão some. */}
+                {!(itensValidos.length > 0 && itensValidos.every((p) => p.lote)) && (
+                  <>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">
+                        <FileText size={14} /> Lote do frasco (padrão)
+                      </label>
+                      <input
+                        className="tauze-input"
+                        type="text"
+                        placeholder="Ex: L2406-A"
+                        maxLength={60}
+                        value={formData.lote_produto}
+                        onChange={(e) => setFormData({ ...formData, lote_produto: e.target.value })}
+                      />
+                    </div>
 
-                <div className="tauze-field-group">
-                  <label className="tauze-label">
-                    <Calendar size={14} /> Validade do frasco (todos os itens)
-                  </label>
-                  <input
-                    className="tauze-input"
-                    type="date"
-                    value={formData.validade_produto}
-                    onChange={(e) => setFormData({ ...formData, validade_produto: e.target.value })}
-                  />
-                </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">
+                        <Calendar size={14} /> Validade do frasco (todos os itens)
+                      </label>
+                      <input
+                        className="tauze-input"
+                        type="date"
+                        value={formData.validade_produto}
+                        onChange={(e) =>
+                          setFormData({ ...formData, validade_produto: e.target.value })
+                        }
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div className="tauze-field-group" style={{ gridColumn: 'span 3' }}>
                   <label className="tauze-label">

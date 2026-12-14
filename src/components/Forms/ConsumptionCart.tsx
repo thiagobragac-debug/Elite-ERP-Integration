@@ -6,6 +6,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
+import { CampoLoteFrasco } from './CampoLoteFrasco';
 
 export interface ConsumptionItem {
   id: string;
@@ -812,13 +813,13 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           borderBottom: '1px solid hsl(var(--border) / 0.5)',
                         }}
                       >
-                        <input
-                          type="text"
-                          className="tauze-input"
-                          style={{ height: '36px', fontSize: '12px' }}
+                        <CampoLoteFrasco
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
                           value={item.lote || ''}
-                          onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
-                          placeholder="Lote Fab."
+                          onChange={(lote, validade) =>
+                            handleUpdateItem(item.id, { lote, data_validade: validade })
+                          }
                         />
                       </td>
                     </>
