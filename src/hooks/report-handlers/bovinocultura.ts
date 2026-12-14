@@ -224,7 +224,8 @@ export const sanidadeAnimal: ReportHandler = async (
     // Antes só a página de 12 registros era filtrada no navegador.
     const fStatus = filters.status && filters.status !== 'all' ? String(filters.status) : '';
     const fTipo = filters.tipo && filters.tipo !== 'all' ? String(filters.tipo) : '';
-    const fTab = filters.tab === 'PROTOCOLOS';
+    // "Protocolo" já não é um tipo (SAN-05): é a ORIGEM do manejo; o filtro vira a aba de protocolos.
+    const fTab = filters.tab === 'PROTOCOLOS' || fTipo.toLowerCase() === 'protocolo';
     const fStart = /^\d{4}-\d{2}-\d{2}$/.test(String(filters.dateStart ?? ''))
       ? String(filters.dateStart)
       : '';
@@ -240,9 +241,12 @@ export const sanidadeAnimal: ReportHandler = async (
       vacina: ['vacina'],
       medicamento: ['medicamento', 'curativo', 'tratamento'],
       cirurgia: ['cirurgia'],
-      protocolo: ['protocolo'],
+      vermifugo: ['vermifugo'],
     };
-    const fTipos = fTipo ? (TIPOS_ALIAS[fTipo.toLowerCase()] ?? [fTipo.toLowerCase()]) : null;
+    const fTipos =
+      fTipo && fTipo.toLowerCase() !== 'protocolo'
+        ? (TIPOS_ALIAS[fTipo.toLowerCase()] ?? [fTipo.toLowerCase()])
+        : null;
 
     // Busca, bloqueados e demais filtros rodam no BANCO (sanidade_listar_filtrado): antes os ids
     // voltavam pela URL (limite de 200 por tipo / 1000 linhas / tamanho da URL).
