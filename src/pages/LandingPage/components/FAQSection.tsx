@@ -15,11 +15,11 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
   const defaultFaqs = [
     {
       q: 'O sistema funciona sem internet no campo?',
-      a: 'Sim. O Tauze foi construído offline-first. Todas as pesagens RFID, abastecimentos e registros de campo funcionam sem conexão e sincronizam automaticamente ao retornar ao wi-fi da sede.',
+      a: 'Sim. O Tauze foi construído offline-first. Lançamentos de campo ficam guardados no aparelho quando falta sinal e são enviados automaticamente quando a conexão volta.',
     },
     {
-      q: 'Como funciona a integração bancária?',
-      a: 'Conectamos via Open Finance com BB, Itaú, Bradesco, Sicredi, Cresol e BTG. O extrato é importado automaticamente e o sistema casa os lançamentos com seu controle interno sem digitação.',
+      q: 'Como funciona a conciliação bancária?',
+      a: 'Você importa o extrato do seu banco (arquivo OFX) e o sistema sugere o casamento com as contas a pagar e a receber, sem digitação.',
     },
     {
       q: 'É possível gerenciar múltiplas fazendas?',
@@ -27,11 +27,11 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
     },
     {
       q: 'Quanto tempo leva a implantação?',
-      a: 'A média de go-live completo é de 7 dias úteis. Realizamos a migração dos dados históricos de planilhas, treinamento da equipe e configuração das integrações nesse período.',
+      a: 'Depende do tamanho da operação. Você pode começar sozinho no teste de 14 dias, importando o rebanho por planilha, e falar com nossa equipe para combinar a implantação.',
     },
     {
-      q: 'O sistema emite NF-e e documentos fiscais?',
-      a: 'Sim. NF-e, CT-e e MDF-e de forma integrada ao módulo de vendas e compras. A nota é gerada automaticamente no momento da venda ou da entrada de mercadoria, sem necessidade de outro sistema.',
+      q: 'O sistema controla notas fiscais?',
+      a: 'O sistema registra as notas de entrada e de saída, gera o estoque, as contas a pagar e a receber e a numeração dos documentos de venda. A transmissão à SEFAZ ainda é feita no seu emissor fiscal.',
     },
   ];
 
@@ -40,28 +40,10 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
       ? settings.landing_faq_items
       : defaultFaqs;
 
-  const defaultTestimonials = [
-    {
-      name: 'Carlos Mendes',
-      role: 'Pecuarista · 3.200 cabeças · MS',
-      text: 'A pesagem RFID eliminou o estresse do manejo. Antes perdia 2 arrobas por animal no dia da pesagem. Hoje o sistema registra sozinho toda semana.',
-    },
-    {
-      name: 'Adriana Fonseca',
-      role: 'Gestora Agrícola · 8.500 ha · GO',
-      text: 'O controle de diesel foi o que me convenceu. Em 60 dias identificamos um desvio de R$ 38 mil no consumo de combustível que nunca teríamos encontrado em planilha.',
-    },
-    {
-      name: 'Roberto Pinheiro',
-      role: 'Produtor Integrado · MT',
-      text: 'A conciliação bancária economizou 3 dias de trabalho do meu financeiro todo mês. O sistema casa os lançamentos automaticamente com uma taxa de 94% de acerto.',
-    },
-  ];
-
   const testimonials =
     settings.landing_testimonials && settings.landing_testimonials.length > 0
       ? settings.landing_testimonials
-      : defaultTestimonials;
+      : [];
 
   const faqSchema = {
     '@context': 'https://schema.org',
@@ -80,80 +62,82 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
     <>
       <script type="application/ld+json">{JSON.stringify(faqSchema)}</script>
       {/* ──── TESTIMONIALS ──── */}
-      <section style={{ padding: '100px 40px' }}>
-        <div style={{ maxWidth: 1280, margin: '0 auto' }}>
-          <div style={{ textAlign: 'center', marginBottom: 60 }}>
+      {testimonials.length > 0 && (
+        <section style={{ padding: '100px 40px' }}>
+          <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+            <div style={{ textAlign: 'center', marginBottom: 60 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: 'rgb(var(--landing-brand))',
+                  letterSpacing: '0.1em',
+                  marginBottom: 14,
+                }}
+              >
+                DEPOIMENTOS
+              </div>
+              <h2
+                style={{
+                  fontSize: 'clamp(26px, 3.5vw, 42px)',
+                  fontWeight: 900,
+                  letterSpacing: '-0.03em',
+                }}
+              >
+                O que dizem os produtores
+              </h2>
+            </div>
+
             <div
               style={{
-                fontSize: 11,
-                fontWeight: 800,
-                color: 'rgb(var(--landing-brand))',
-                letterSpacing: '0.1em',
-                marginBottom: 14,
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gap: 20,
               }}
             >
-              DEPOIMENTOS
-            </div>
-            <h2
-              style={{
-                fontSize: 'clamp(26px, 3.5vw, 42px)',
-                fontWeight: 900,
-                letterSpacing: '-0.03em',
-              }}
-            >
-              O que dizem os produtores
-            </h2>
-          </div>
-
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-              gap: 20,
-            }}
-          >
-            {testimonials.map((t, i) => (
-              <div key={i} className="glass-card" style={{ padding: 28 }}>
-                <div
-                  style={{
-                    fontSize: 32,
-                    color: 'rgba(var(--landing-brand),0.3)',
-                    fontWeight: 900,
-                    marginBottom: 16,
-                    lineHeight: 1,
-                  }}
-                >
-                  "
-                </div>
-                <p
-                  style={{
-                    fontSize: 14,
-                    color: 'var(--landing-glass-60)',
-                    lineHeight: 1.8,
-                    marginBottom: 24,
-                  }}
-                >
-                  {t.text}
-                </p>
-                <div style={{ borderTop: '1px solid var(--landing-glass-06)', paddingTop: 18 }}>
+              {testimonials.map((t, i) => (
+                <div key={i} className="glass-card" style={{ padding: 28 }}>
                   <div
                     style={{
-                      fontSize: 14,
-                      fontWeight: 800,
-                      color: 'rgb(var(--landing-text-main))',
+                      fontSize: 32,
+                      color: 'rgba(var(--landing-brand),0.3)',
+                      fontWeight: 900,
+                      marginBottom: 16,
+                      lineHeight: 1,
                     }}
                   >
-                    {t.name}
+                    "
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--landing-glass-35)', marginTop: 3 }}>
-                    {t.role}
+                  <p
+                    style={{
+                      fontSize: 14,
+                      color: 'var(--landing-glass-60)',
+                      lineHeight: 1.8,
+                      marginBottom: 24,
+                    }}
+                  >
+                    {t.text}
+                  </p>
+                  <div style={{ borderTop: '1px solid var(--landing-glass-06)', paddingTop: 18 }}>
+                    <div
+                      style={{
+                        fontSize: 14,
+                        fontWeight: 800,
+                        color: 'rgb(var(--landing-text-main))',
+                      }}
+                    >
+                      {t.name}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'var(--landing-glass-35)', marginTop: 3 }}>
+                      {t.role}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ──── FAQ ──── */}
       <section
@@ -280,7 +264,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
 
           <div style={{ display: 'flex', gap: 14, justifyContent: 'center', flexWrap: 'wrap' }}>
             <a
-              href={`https://wa.me/${settings.landing_whatsapp || '5511999999999'}?text=Olá!%20Tenho%20interesse%20em%20conhecer%20o%20${encodeURIComponent(settings.system_name || 'Tauze ERP')}.`}
+              href={`https://wa.me/${settings.landing_whatsapp}?text=Olá!%20Tenho%20interesse%20em%20conhecer%20o%20${encodeURIComponent(settings.system_name || 'Tauze ERP')}.`}
               target="_blank"
               rel="noopener noreferrer"
               className="btn-primary"

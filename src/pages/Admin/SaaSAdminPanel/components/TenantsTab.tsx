@@ -28,6 +28,7 @@ import { EmptyState } from '../../../../components/Feedback/EmptyState';
 import { ModernTable } from '../../../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../../../components/Cards/TauzeStatCard';
 import { filterTenants } from '../utils/saasFilters';
+import { normalizarStatusCliente, STATUS_CLIENTE_ROTULO } from '../../../../utils/tenantStatus';
 import { ExportDropdown } from '../../../../components/UI/ExportDropdown';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 
@@ -193,12 +194,12 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
       accessor: (item: any) => (
         <div onClick={(e) => e.stopPropagation()}>
           <ToggleSwitch
-            checked={(item.status || 'Ativo').toLowerCase() === 'ativo'}
+            checked={normalizarStatusCliente(item.status) === 'ativo'}
             onChange={async (val: boolean) => {
               if (!val) {
                 const isConfirmed = await confirm({
                   title: 'Suspender Parceiro',
-                  description: `Tem certeza que deseja suspender a instância "${item.name}"? Os usuários perderão o acesso.`,
+                  description: `Tem certeza que deseja suspender a instância "${item.name}"? Os usuários passam a ver a tela de acesso suspenso e não conseguem lançar nada. O suporte continua entrando pela sessão de suporte.`,
                   confirmText: 'Suspender',
                   variant: 'danger',
                 });
@@ -211,7 +212,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
             }}
             size="sm"
             labelOn="Ativo"
-            labelOff="Suspenso"
+            labelOff={STATUS_CLIENTE_ROTULO[normalizarStatusCliente(item.status)]}
             showStatus
           />
         </div>
@@ -652,12 +653,12 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                           Status
                         </span>
                         <ToggleSwitch
-                          checked={(t.status || 'Ativo').toLowerCase() === 'ativo'}
+                          checked={normalizarStatusCliente(t.status) === 'ativo'}
                           onChange={async (val: boolean) => {
                             if (!val) {
                               const isConfirmed = await confirm({
                                 title: 'Suspender Parceiro',
-                                description: `Tem certeza que deseja suspender a instância "${t.name}"? Os usuários perderão o acesso.`,
+                                description: `Tem certeza que deseja suspender a instância "${t.name}"? Os usuários passam a ver a tela de acesso suspenso e não conseguem lançar nada. O suporte continua entrando pela sessão de suporte.`,
                                 confirmText: 'Suspender',
                                 variant: 'danger',
                               });
@@ -670,7 +671,7 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                           }}
                           size="sm"
                           labelOn="Ativo"
-                          labelOff="Suspenso"
+                          labelOff={STATUS_CLIENTE_ROTULO[normalizarStatusCliente(t.status)]}
                           showStatus
                         />
                       </div>

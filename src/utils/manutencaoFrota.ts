@@ -333,6 +333,18 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     telemetry_provider: f.telemetry_provider || 'Nenhum',
     telemetry_id: f.telemetry_id || null,
   };
+  // Depreciação por uso (PCT-28 · FRO-03): só quando o formulário traz os campos (o editor da
+  // Auditoria não traz); vazio = padrão do tipo.
+  if (f.vida_util_uso !== undefined || f.valor_residual_pct !== undefined) {
+    campos.data_aquisicao = f.data_aquisicao || null;
+    campos.medidor_aquisicao = Math.max(
+      parseFloat(String(f.medidor_aquisicao ?? '').replace(',', '.')) || 0,
+      0
+    );
+    campos.vida_util_uso = num(f.vida_util_uso);
+    const r = parseFloat(String(f.valor_residual_pct ?? '').replace(',', '.'));
+    campos.valor_residual_pct = Number.isFinite(r) ? Math.min(Math.max(r, 0), 90) : null;
+  }
   const intervalo = int(f.intervalo_revisao);
   if (intervalo) {
     campos.intervalo_revisao = intervalo;

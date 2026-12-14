@@ -14,169 +14,77 @@ export function useLandingPageData() {
   const [loadingPlans, setLoadingPlans] = useState(true);
   const [activeCampaign, setActiveCampaign] = useState<any>(null);
 
-  const [tickerData, setTickerData] = useState<[string, string, string, boolean][]>([
-    ['🐂 BOI GORDO B3', 'R$ 286,40/@', '+0,85%', true],
-    ['🌾 SOJA B3', 'R$ 138,50/sc', '+1,20%', true],
-    ['🌽 MILHO B3', 'R$ 68,10/sc', '-0,45%', false],
-    ['☕ CAFÉ ARÁBICA B3', 'R$ 1.050,00/sc', '+0,30%', true],
-    ['💵 DÓLAR COMERCIAL', 'R$ 5,13', '-0,28%', false],
-    ['💶 EURO COMERCIAL', 'R$ 5,50', '+0,10%', true],
-    ['🛢️ PETRÓLEO BRENT', '$ 82,50/bbl', '+0,50%', true],
-  ]);
+  // Faixa de cotações: só dado real. Sem dado, a faixa some (nunca valor fixo no código).
+  const [tickerData, setTickerData] = useState<[string, string, string, boolean][]>([]);
 
-  // Dynamic rolling future contract helper
-  const getDynamicTicker = (base: 'BGI' | 'CCM' | 'SJC' | 'ICF', monthsAhead = 12): string => {
-    const date = new Date();
-    date.setMonth(date.getMonth() + monthsAhead);
-
-    const monthLetters = ['F', 'G', 'H', 'J', 'K', 'M', 'N', 'Q', 'U', 'V', 'X', 'Z'];
-    const activeMonthsMap = {
-      BGI: ['F', 'G', 'H', 'J', 'K', 'M', 'N', 'Q', 'U', 'V', 'X', 'Z'],
-      CCM: ['F', 'H', 'K', 'N', 'U', 'X'],
-      SJC: ['F', 'H', 'K', 'N', 'U', 'X'],
-      ICF: ['H', 'K', 'U', 'Z'],
-    };
-
-    const activeLetters = activeMonthsMap[base];
-    let monthIndex = date.getMonth();
-    let letter = monthLetters[monthIndex];
-
-    while (!activeLetters.includes(letter)) {
-      date.setMonth(date.getMonth() + 1);
-      monthIndex = date.getMonth();
-      letter = monthLetters[monthIndex];
-    }
-
-    const year = date.getFullYear().toString().slice(-2);
-    return `${base}${letter}${year}.SA`;
+  const fmtVar = (pct: number) => `${pct >= 0 ? '+' : ''}${pct.toFixed(2).replace('.', ',')}%`;
+  const fmtBRL = (n: number) =>
+    `R$ ${n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const dataCurta = (iso: string) => {
+    const [, m, d] = String(iso).slice(0, 10).split('-');
+    return `${d}/${m}`;
   };
 
   const fetchRealTimeTicker = async () => {
+    const itens: [string, string, string, boolean][] = [];
+
+    // Cotações CEPEA (mesma fonte do módulo Mercado), via função pública sem dados de cliente.
     try {
-      // 1. Fetch Dólar and Euro from AwesomeAPI (direct, no CORS issue)
-      let usdVal = 'R$ 5,13';
-      let usdChg = '-0,28%';
-      let usdUp = false;
-      try {
-        const usdRes = await fetch('https://economia.awesomeapi.com.br/last/USD-BRL');
-        if (usdRes.ok) {
-          const usdData = await usdRes.json();
-          if (usdData.USDBRL) {
-            const bidVal = parseFloat(usdData.USDBRL.bid);
-            const pct = parseFloat(usdData.USDBRL.pctChange);
-            usdVal = `R$ ${bidVal.toFixed(2).replace('.', ',')}`;
-            usdChg = `${pct >= 0 ? '+' : ''}${pct.toFixed(2).replace('.', ',')}%`;
-            usdUp = pct >= 0;
+      const { data, error } = await supabase.rpc('get_cotacoes_publicas');
+      if (!error && Array.isArray(data)) {
+        const rotulos: Record<string, [string, string]> = {
+          boi_gordo_cepea: ['🐂 BOI GORDO CEPEA', '/@'],
+          milho_cepea: ['🌽 MILHO CEPEA', '/sc'],
+          bezerro_ms_cepea: ['🐄 BEZERRO MS CEPEA', '/cab'],
+        };
+        for (const r of data as Array<{
+          indicator: string;
+          data: string;
+          valor: number;
+          valor_anterior: number | null;
+        }>) {
+          const rot = rotulos[r.indicator];
+          if (!rot) {
+            continue;
           }
+          const valor = Number(r.valor);
+          const ant = r.valor_anterior != null ? Number(r.valor_anterior) : null;
+          const pct = ant && ant > 0 ? ((valor - ant) / ant) * 100 : null;
+          itens.push([
+            `${rot[0]} (${dataCurta(r.data)})`,
+            `${fmtBRL(valor)}${rot[1]}`,
+            pct === null ? '' : fmtVar(pct),
+            pct === null ? true : pct >= 0,
+          ]);
         }
-      } catch (e) {
-        console.error('Erro ao buscar cotação do Dólar:', e);
       }
-
-      let eurVal = 'R$ 5,50';
-      let eurChg = '+0,10%';
-      let eurUp = true;
-      try {
-        const eurRes = await fetch('https://economia.awesomeapi.com.br/last/EUR-BRL');
-        if (eurRes.ok) {
-          const eurData = await eurRes.json();
-          if (eurData.EURBRL) {
-            const bidVal = parseFloat(eurData.EURBRL.bid);
-            const pct = parseFloat(eurData.EURBRL.pctChange);
-            eurVal = `R$ ${bidVal.toFixed(2).replace('.', ',')}`;
-            eurChg = `${pct >= 0 ? '+' : ''}${pct.toFixed(2).replace('.', ',')}%`;
-            eurUp = pct >= 0;
-          }
-        }
-      } catch (e) {
-        console.error('Erro ao buscar cotação do Euro:', e);
-      }
-
-      // 2. Tickers dynamic calculation
-      const bgiTicker = getDynamicTicker('BGI', 12);
-      const ccmTicker = getDynamicTicker('CCM', 12);
-      const sjcTicker = getDynamicTicker('SJC', 12);
-      const icfTicker = getDynamicTicker('ICF', 12);
-
-      // 3. Fetch from Yahoo Finance using CORS proxy (allorigins)
-      const fetchYahooQuote = async (ticker: string) => {
-        try {
-          const url = `https://api.allorigins.win/raw?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${ticker}`)}`;
-          const res = await fetch(url);
-          if (res.ok) {
-            const data = await res.json();
-            const result = data?.chart?.result?.[0];
-            const meta = result?.meta;
-            if (meta) {
-              const price = meta.regularMarketPrice;
-              const prevClose = meta.previousClose;
-              const chgPct = prevClose ? ((price - prevClose) / prevClose) * 100 : 0;
-              return { price, chgPct };
-            }
-          }
-        } catch (err) {
-          console.error(`Erro ao buscar Yahoo ticker ${ticker}:`, err);
-        }
-        return null;
-      };
-
-      const [bgiQuote, ccmQuote, sjcQuote, icfQuote, brentQuote] = await Promise.all([
-        fetchYahooQuote(bgiTicker),
-        fetchYahooQuote(ccmTicker),
-        fetchYahooQuote(sjcTicker),
-        fetchYahooQuote(icfTicker),
-        fetchYahooQuote('BZ=F'),
-      ]);
-
-      const newTicker: [string, string, string, boolean][] = [
-        [
-          `🐂 BOI GORDO B3 (${bgiTicker.replace('.SA', '')})`,
-          bgiQuote ? `R$ ${bgiQuote.price.toFixed(2).replace('.', ',')}/@` : 'R$ 286,40/@',
-          bgiQuote
-            ? `${bgiQuote.chgPct >= 0 ? '+' : ''}${bgiQuote.chgPct.toFixed(2).replace('.', ',')}%`
-            : '+0,85%',
-          bgiQuote ? bgiQuote.chgPct >= 0 : true,
-        ],
-        [
-          `🌾 SOJA B3 (${sjcTicker.replace('.SA', '')})`,
-          sjcQuote ? `R$ ${sjcQuote.price.toFixed(2).replace('.', ',')}/sc` : 'R$ 138,50/sc',
-          sjcQuote
-            ? `${sjcQuote.chgPct >= 0 ? '+' : ''}${sjcQuote.chgPct.toFixed(2).replace('.', ',')}%`
-            : '+1,20%',
-          sjcQuote ? sjcQuote.chgPct >= 0 : true,
-        ],
-        [
-          `🌽 MILHO B3 (${ccmTicker.replace('.SA', '')})`,
-          ccmQuote ? `R$ ${ccmQuote.price.toFixed(2).replace('.', ',')}/sc` : 'R$ 68,10/sc',
-          ccmQuote
-            ? `${ccmQuote.chgPct >= 0 ? '+' : ''}${ccmQuote.chgPct.toFixed(2).replace('.', ',')}%`
-            : '-0,45%',
-          ccmQuote ? ccmQuote.chgPct >= 0 : false,
-        ],
-        [
-          `☕ CAFÉ ARÁBICA B3 (${icfTicker.replace('.SA', '')})`,
-          icfQuote ? `R$ ${icfQuote.price.toFixed(2).replace('.', ',')}/sc` : 'R$ 1.050,00/sc',
-          icfQuote
-            ? `${icfQuote.chgPct >= 0 ? '+' : ''}${icfQuote.chgPct.toFixed(2).replace('.', ',')}%`
-            : '+0,30%',
-          icfQuote ? icfQuote.chgPct >= 0 : true,
-        ],
-        ['💵 DÓLAR COMERCIAL', usdVal, usdChg, usdUp],
-        ['💶 EURO COMERCIAL', eurVal, eurChg, eurUp],
-        [
-          '🛢️ PETRÓLEO BRENT',
-          brentQuote ? `$ ${brentQuote.price.toFixed(2).replace('.', ',')}/bbl` : '$ 82,50/bbl',
-          brentQuote
-            ? `${brentQuote.chgPct >= 0 ? '+' : ''}${brentQuote.chgPct.toFixed(2).replace('.', ',')}%`
-            : '+0,50%',
-          brentQuote ? brentQuote.chgPct >= 0 : true,
-        ],
-      ];
-
-      setTickerData(newTicker);
-    } catch (error) {
-      console.error('Erro na atualização geral do ticker:', error);
+    } catch {
+      // sem cotação CEPEA: segue só com o câmbio
     }
+
+    // Câmbio (AwesomeAPI, aceita chamada direta do navegador).
+    for (const [par, chave, rot] of [
+      ['USD-BRL', 'USDBRL', '💵 DÓLAR COMERCIAL'],
+      ['EUR-BRL', 'EURBRL', '💶 EURO COMERCIAL'],
+    ] as const) {
+      try {
+        const res = await fetch(`https://economia.awesomeapi.com.br/last/${par}`);
+        if (!res.ok) {
+          continue;
+        }
+        const json = await res.json();
+        const q = json?.[chave];
+        if (!q) {
+          continue;
+        }
+        const pct = parseFloat(q.pctChange);
+        itens.push([rot, fmtBRL(parseFloat(q.bid)), fmtVar(pct), pct >= 0]);
+      } catch {
+        // câmbio indisponível: não mostra
+      }
+    }
+
+    setTickerData(itens);
   };
 
   useEffect(() => {
@@ -223,10 +131,8 @@ export function useLandingPageData() {
                 : p.features
                   ? p.features.split('\n')
                   : [],
-              isPopular:
-                p.name?.toLowerCase().includes('precision') ||
-                p.name?.toLowerCase().includes('pro') ||
-                p.name?.toLowerCase().includes('diamond'),
+              // destaque vem do cadastro do plano (is_featured), não do nome
+              isPopular: p.is_featured === true,
             };
           });
           const publicPlans = mappedPlans.filter(
@@ -238,110 +144,11 @@ export function useLandingPageData() {
           );
           setPlans(publicPlans);
         } else {
-          // Standard agricultural fallback presets
-          setPlans([
-            {
-              id: 'starter',
-              name: 'Fazenda Starter',
-              price: 499,
-              usersLimit: 5,
-              animalsLimit: 1000,
-              storageLimit: 20,
-              features: [
-                'Controle de Rebanho & Pesagem Manual',
-                'Controle de Abastecimentos & Máquinas',
-                'Contas a Pagar e Contas a Receber',
-                'Suporte via WhatsApp em Horário Comercial',
-                'App Offline para Campo incluído',
-              ],
-            },
-            {
-              id: 'pro',
-              name: 'Diamond Precision',
-              price: 999,
-              usersLimit: 20,
-              animalsLimit: 5000,
-              storageLimit: 100,
-              features: [
-                'Pesagem Inteligente RFID Automática',
-                'Telemetria Completa de Frota JD/Case',
-                'Conciliação Bancária via Open Finance',
-                'Cotações Multi-Fornecedor & Compras',
-                'DRE, EBITDA & Custos Reais por Arroba',
-                'Suporte Prioritário VIP 24/7',
-                'App Offline para Campo incluído',
-              ],
-              isPopular: true,
-            },
-            {
-              id: 'enterprise',
-              name: 'Cinturão Verde Enterprise',
-              price: 2499,
-              usersLimit: 999,
-              animalsLimit: 99999,
-              storageLimit: 1000,
-              features: [
-                'Múltiplas Fazendas & Holdings no mesmo Painel',
-                'Integração direta com Balanças e Bastões RFID',
-                'Relatório LCDPR e Compliance Fiscal Completo',
-                'Módulo BI Customizado & Exportações Ilimitadas',
-                'Consultoria Técnica de Implantação e Migração Dedicada',
-              ],
-            },
-          ]);
+          setPlans([]);
         }
       } catch (err) {
         console.error('Erro ao buscar planos saas_plans:', err);
-        // Fallback presets
-        setPlans([
-          {
-            id: 'starter',
-            name: 'Fazenda Starter',
-            price: 499,
-            usersLimit: 5,
-            animalsLimit: 1000,
-            storageLimit: 20,
-            features: [
-              'Controle de Rebanho & Pesagem Manual',
-              'Controle de Abastecimentos & Máquinas',
-              'Contas a Pagar e Contas a Receber',
-              'Suporte via WhatsApp em Horário Comercial',
-              'App Offline para Campo incluído',
-            ],
-          },
-          {
-            id: 'pro',
-            name: 'Diamond Precision',
-            price: 999,
-            usersLimit: 20,
-            animalsLimit: 5000,
-            storageLimit: 100,
-            features: [
-              'Pesagem Inteligente RFID Automática',
-              'Telemetria Completa de Frota JD/Case',
-              'Conciliação Bancária via Open Finance',
-              'Cotações Multi-Fornecedor & Compras',
-              'DRE, EBITDA & Custos Reais por Arroba',
-              'Suporte Prioritário VIP 24/7',
-            ],
-            isPopular: true,
-          },
-          {
-            id: 'enterprise',
-            name: 'Cinturão Verde Enterprise',
-            price: 2499,
-            usersLimit: 999,
-            animalsLimit: 99999,
-            storageLimit: 1000,
-            features: [
-              'Múltiplas Fazendas & Holdings no mesmo Painel',
-              'Integração direta com Balanças e Bastões RFID',
-              'Relatório LCDPR e Compliance Fiscal Completo',
-              'Módulo BI Customizado & Exportações Ilimitadas',
-              'Consultoria Técnica de Implantação e Migração Dedicada',
-            ],
-          },
-        ]);
+        setPlans([]);
       } finally {
         setLoadingPlans(false);
       }

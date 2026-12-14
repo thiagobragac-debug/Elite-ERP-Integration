@@ -43,7 +43,7 @@ const safe = async <T>(fn: () => Promise<T>, rotulo: string): Promise<T | null> 
 
 const MS_DIA = 86_400_000;
 
-async function buscarResumo(tenantId: string, fazendaId?: string): Promise<Resumo | null> {
+export async function buscarResumo(tenantId: string, fazendaId?: string): Promise<Resumo | null> {
   const viaRpc = await safe(async () => {
     const { data, error } = await withTimeout(
       supabase.rpc('get_dashboard_resumo', {
@@ -79,7 +79,7 @@ async function buscarResumo(tenantId: string, fazendaId?: string): Promise<Resum
   }, 'contagem direta');
 }
 
-async function buscarFila(tenantId: string, fazendaId?: string) {
+export async function buscarFila(tenantId: string, fazendaId?: string) {
   return safe(async () => {
     const { data, error } = await withTimeout(
       applyScope(
@@ -129,7 +129,7 @@ async function buscarFila(tenantId: string, fazendaId?: string) {
   }, 'fila de manejo');
 }
 
-async function buscarLotacao(tenantId: string, fazendaId?: string) {
+export async function buscarLotacao(tenantId: string, fazendaId?: string) {
   return safe(async () => {
     const { data, error } = await withTimeout(
       supabase.rpc('get_paddock_lotation_summary', {
@@ -149,7 +149,10 @@ async function buscarLotacao(tenantId: string, fazendaId?: string) {
   }, 'lotação');
 }
 
-async function buscarUltimaPesagem(tenantId: string, fazendaId?: string): Promise<string | null> {
+export async function buscarUltimaPesagem(
+  tenantId: string,
+  fazendaId?: string
+): Promise<string | null> {
   const r = await safe(async () => {
     // Só pesagens de animais ativos no cadastro (inner join): pesagem de animal excluído não conta.
     const { data, error } = await withTimeout(
@@ -174,7 +177,7 @@ async function buscarUltimaPesagem(tenantId: string, fazendaId?: string): Promis
 }
 
 /** GMD do rebanho = ganho total ÷ dias-animal (RPC get_dashboard_gmd); null se a RPC não existe. */
-async function buscarGmdCard(tenantId: string, fazendaId?: string) {
+export async function buscarGmdCard(tenantId: string, fazendaId?: string) {
   return safe(async () => {
     const { data, error } = await withTimeout(
       supabase.rpc('get_dashboard_gmd', {
@@ -191,7 +194,7 @@ async function buscarGmdCard(tenantId: string, fazendaId?: string) {
   }, 'gmd do card');
 }
 
-async function calcularPrenhez(tenantId: string, fazendaId?: string) {
+export async function calcularPrenhez(tenantId: string, fazendaId?: string) {
   return safe(async () => {
     const parametros = await fetchParametrosPecuaria(tenantId);
     const gestacaoDias = (raca?: string | null) =>

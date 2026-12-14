@@ -33,13 +33,13 @@ export interface UserProfile {
 
 // ─── Tenant (tabela: tenants) ────────────────────────────────────────────────
 
-export type TenantStatus = 'ativo' | 'suspenso' | 'bloqueado' | string;
+export type TenantStatus = 'ativo' | 'somente_leitura' | 'suspenso' | 'cancelado' | string;
 
 export interface Tenant {
   id: string;
   nome: string;
   status: TenantStatus;
-  plano_vencimento: string | null;
+  status_motivo?: 'manual' | 'inadimplencia' | null;
   plano: string | null;
   settings: Record<string, unknown> | null;
   plan_details?: any; // detalhes completos do plano carregados do saas_plans

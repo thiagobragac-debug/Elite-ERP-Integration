@@ -39,6 +39,8 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { HealthProtocolsModal } from './components/HealthProtocolsModal';
 import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
+import { CasosClinicosModal } from './components/CasosClinicosModal';
+import { tipoPadraoDaCategoria } from '../../constants/sanidade';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
@@ -116,6 +118,7 @@ export const HealthManagement: React.FC = () => {
   });
   const [isProtocolsModalOpen, setIsProtocolsModalOpen] = useState(false);
   const [isCalendarioOpen, setIsCalendarioOpen] = useState(false);
+  const [isCasosOpen, setIsCasosOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 12;
 
@@ -577,7 +580,11 @@ export const HealthManagement: React.FC = () => {
         // com a baixa de estoque e a carência do antigo. O servidor também confere (trigger).
         const produtoMudou =
           String(updatePayload.produto || '').trim() !== String(selectedEvent.produto || '').trim();
-        if (produtoMudou && String(updatePayload.produto || '').trim() && !updatePayload.produto_id) {
+        if (
+          produtoMudou &&
+          String(updatePayload.produto || '').trim() &&
+          !updatePayload.produto_id
+        ) {
           throw new Error('Selecione o produto na lista do estoque.');
         }
         if (!updatePayload.produto_id) {
@@ -626,7 +633,10 @@ export const HealthManagement: React.FC = () => {
             .eq('tenant_id', activeTenantId)
             .eq('status', 'REALIZADO')
             .is('deleted_at', null)
-            .like('observacao', `Reforço agendado (D+%) do manejo de ${fmtDia(selectedEvent.data_manejo)}`)
+            .like(
+              'observacao',
+              `Reforço agendado (D+%) do manejo de ${fmtDia(selectedEvent.data_manejo)}`
+            )
             .limit(1);
           if ((reforcos?.length ?? 0) > 0) {
             toast(
@@ -710,6 +720,20 @@ export const HealthManagement: React.FC = () => {
     return [...base, ...reforcos];
   };
 
+  // Vínculos opcionais do manejo: item do calendário (SAN-06) e caso clínico (SAN-08).
+  const extrasDoManejo = (data: any) => ({
+    origem: data.calendario_item_id ? 'CALENDARIO' : 'MANUAL',
+    calendario_item_id: data.calendario_item_id || undefined,
+    caso_id: data.caso_id || undefined,
+    caso_novo: data.caso_novo_doenca_id
+      ? {
+          doenca_id: data.caso_novo_doenca_id,
+          gravidade: Number(data.caso_novo_gravidade) || 1,
+          descricao: data.caso_novo_descricao || undefined,
+        }
+      : undefined,
+  });
+
   const handleSubmit = async (data: any) => {
     // Protege contra envio duplo (duplo clique/Enter): o formulário não espera o
     // `mutate`, então sem isso o mesmo manejo podia ser gravado (e baixado) duas vezes.
@@ -767,7 +791,8 @@ export const HealthManagement: React.FC = () => {
           receituario: data.receituario || null,
           // Lote da própria linha do insumo (coluna "Lote Fab." da tabela); sem ele, vale o lote padrão do passo 3.
           lote_produto: String(p.lote || '').trim() || data.lote_produto?.trim() || undefined,
-          validade_produto: data.validade_produto || undefined,
+          validade_produto: p.data_validade || data.validade_produto || undefined,
+          ...extrasDoManejo(data),
           veterinario: data.veterinario || null,
           custo: custoTotal,
           // Cirurgia: o insumo vira a linha do manejo; a descrição do procedimento
@@ -800,6 +825,7 @@ export const HealthManagement: React.FC = () => {
         receituario: data.receituario || null,
         lote_produto: data.lote_produto?.trim() || undefined,
         validade_produto: data.validade_produto || undefined,
+        ...extrasDoManejo(data),
         veterinario: data.veterinario || null,
         custo: parseFloat(String(data.custo || 0)) || 0,
         observacao: data.observacao,
@@ -889,6 +915,10 @@ export const HealthManagement: React.FC = () => {
           <button className="glass-btn secondary" onClick={() => setIsCalendarioOpen(true)}>
             <CalendarCheck size={18} />
             CALENDÁRIO
+          </button>
+          <button className="glass-btn secondary" onClick={() => setIsCasosOpen(true)}>
+            <Stethoscope size={18} />
+            CASOS CLÍNICOS
           </button>
           {can('bovinocultura_sanidade', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
@@ -1069,6 +1099,8 @@ export const HealthManagement: React.FC = () => {
         loading={false}
       />
 
+      <CasosClinicosModal isOpen={isCasosOpen} onClose={() => setIsCasosOpen(false)} />
+
       <CalendarioSanitarioModal
         isOpen={isCalendarioOpen}
         onClose={() => setIsCalendarioOpen(false)}
@@ -1078,7 +1110,8 @@ export const HealthManagement: React.FC = () => {
         isOpen={isProtocolsModalOpen}
         onClose={() => setIsProtocolsModalOpen(false)}
         onApply={async (data) => {
-          const { protocol, targetType, targetId, startDate } = data;
+          const { protocol, targetType, targetId, startDate, veterinario, aplicador, depositoId } =
+            data;
           const hojeISO = toLocalISODate(new Date());
           const insertions = protocol.steps.map((step: any) => {
             // Calendário local (toISOString() converteria p/ UTC e podia mudar o dia).
@@ -1087,12 +1120,25 @@ export const HealthManagement: React.FC = () => {
             return {
               ...insertPayload,
               titulo: `Protocolo: ${protocol.name}`,
-              tipo: 'PROTOCOLO',
+              // A natureza do manejo (vacina, vermífugo...) é preservada; a origem vai em coluna própria.
+              tipo: step.tipo || tipoPadraoDaCategoria(protocol.category),
+              origem: 'PROTOCOLO_SANITARIO',
+              protocolo_sanitario_id: protocol.id || undefined,
               data_manejo: dataManejo,
               produto: step.product,
               produto_id: step.produto_id || null,
               dose: step.dose,
               via_aplicacao: step.via || null,
+              // Etapa sem produto do estoque: só passa com "sem baixa" e a carência de abate informada.
+              sem_baixa: step.produto_id ? undefined : !!step.sem_baixa,
+              carencia_abate_dias: step.produto_id
+                ? undefined
+                : Number(step.carencia_abate_dias) || 0,
+              veterinario: veterinario || null,
+              aplicador: aplicador || null,
+              deposito_id: step.produto_id ? depositoId || null : null,
+              lote_produto: step.lote_produto || undefined,
+              validade_produto: step.validade_produto || undefined,
               // Etapa só nasce REALIZADA se a data já chegou (o banco recusa REALIZADO futuro).
               status: dataManejo <= hojeISO && step.day === 0 ? 'REALIZADO' : 'PENDENTE',
               animal_id: targetType === 'ANIMAL' ? targetId : null,

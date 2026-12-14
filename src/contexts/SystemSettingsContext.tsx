@@ -61,13 +61,13 @@ const defaultSettings: SystemSettings = {
   sidebar_font_color: null,
   landing_hero_title: 'Tecnologia de Precisão que Transforma sua Produção',
   landing_hero_subtitle:
-    'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
+    'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
   landing_hero_cta: 'Teste Gratuito',
   landing_show_ticker: true,
   landing_show_mockup: true,
   landing_show_faq: true,
   landing_faq_items: [],
-  landing_whatsapp: '5511999999999',
+  landing_whatsapp: '',
   landing_contact_email: 'contato@tauze.com.br',
   landing_testimonials: [],
   landing_analytics_id: null,
@@ -197,7 +197,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
             data.landing_hero_title || 'Tecnologia de Precisão que Transforma sua Produção',
           landing_hero_subtitle:
             data.landing_hero_subtitle ||
-            'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
+            'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
           landing_hero_cta: data.landing_hero_cta || 'Teste Gratuito',
           landing_show_ticker: data.landing_show_ticker ?? true,
           landing_show_mockup: data.landing_show_mockup ?? true,
@@ -212,7 +212,7 @@ export const SystemSettingsProvider: React.FC<{ children: React.ReactNode }> = (
           landing_pixel_id: data.landing_pixel_id || null,
           landing_seo_description:
             data.landing_seo_description ||
-            'O ERP rural completo para gestão de rebanho, frota, financeiro e balança RFID em uma única plataforma integrada.',
+            'O ERP rural completo para gestão de rebanho, frota, financeiro e estoque em uma única plataforma integrada.',
           landing_seo_keywords:
             data.landing_seo_keywords ||
             'erp rural, gestao fazenda, rfid pecuaria, controle frota agricola',

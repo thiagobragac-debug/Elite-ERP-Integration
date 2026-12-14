@@ -472,7 +472,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
               <span
                 style={{ fontSize: 10, fontWeight: 800, color: '#00b865', letterSpacing: '0.07em' }}
               >
-                DADOS EM TEMPO REAL
+                EXEMPLO ILUSTRATIVO
               </span>
             </div>
 

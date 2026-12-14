@@ -3,6 +3,7 @@ import { supabase } from '../../../../lib/supabase';
 import { logAudit } from '../../../../utils/audit';
 import toast from 'react-hot-toast';
 import { lerAcessoSuporte, limparAcessoSuporte } from '../../../../utils/suporteAcesso';
+import { normalizarStatusCliente } from '../../../../utils/tenantStatus';
 
 export const useSaaSAdminTenants = (
   user: any,
@@ -46,7 +47,7 @@ export const useSaaSAdminTenants = (
         plan: t.plan || t.plano || 'Starter',
         users: Number(t.users) || 0,
         storage: t.storage || '0 GB',
-        status: t.status || 'Ativo',
+        status: normalizarStatusCliente(t.status),
       }));
       setTenantsList(mappedData);
     } catch (err) {
@@ -253,41 +254,28 @@ export const useSaaSAdminTenants = (
   };
 
   const handleToggleTenant = async (tenant: any, active: boolean) => {
-    const newStatus = active ? 'Ativo' : 'Suspenso';
+    const newStatus = active ? 'ativo' : 'suspenso';
+    const anterior = normalizarStatusCliente(tenant.status);
     setTenantsList((prev) =>
       prev.map((t) => (t.id === tenant.id ? { ...t, status: newStatus } : t))
     );
     try {
-      const { error: statusError } = await supabase
-        .from('tenants')
-        .update({ status: newStatus })
-        .eq('id', tenant.id);
+      // SAAS-06: o status tem efeito no servidor (fn_pode_modulo recusa escrita); a função grava a trilha.
+      const { error: statusError } = await supabase.rpc('fn_saas_definir_status_tenant', {
+        p_tenant: tenant.id,
+        p_status: newStatus,
+        p_motivo: 'manual',
+      });
       if (statusError) {
         throw statusError;
       }
-      try {
-        await supabase.rpc('admin_set_tenant_ban', {
-          target_tenant_id: tenant.id,
-          banned: !active,
-        });
-      } catch (rpcErr) {
-        console.warn('[ToggleTenant] admin_set_tenant_ban RPC not available');
-      }
-      await logAudit({
-        tenant_id: '00000000-0000-0000-0000-000000000000',
-        user_id: user?.id,
-        action: `TENANT_${active ? 'ATIVADO' : 'SUSPENSO'}`,
-        entity: 'tenants',
-        entity_id: tenant.id,
-        description: `Status alterado para ${newStatus}`,
-      });
-      toast.success('Status atualizado!');
-    } catch (err) {
+      toast.success(active ? 'Cliente reativado.' : 'Cliente suspenso.');
+    } catch (err: any) {
       setTenantsList((prev) =>
-        prev.map((t) => (t.id === tenant.id ? { ...t, status: active ? 'Suspenso' : 'Ativo' } : t))
+        prev.map((t) => (t.id === tenant.id ? { ...t, status: anterior } : t))
       );
       console.error('[ToggleTenant] Error:', err);
-      toast.error('Erro ao atualizar status.');
+      toast.error(err?.message || 'Erro ao atualizar status.');
     }
   };
 
@@ -310,7 +298,7 @@ export const useSaaSAdminTenants = (
             nome: config.name.trim(),
             email: 'demo@sistema.internal',
             plano: 'Porteira Aberta',
-            status: 'Trial',
+            status: 'ativo',
             is_demo: true,
             is_template: true,
             settings: {

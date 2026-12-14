@@ -1,10 +1,13 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { corsHeaders, iniciarCobrancaDePlano } from '../_shared/cobranca-edge.ts';
+import { corsHeaders, trocarDePlano } from '../_shared/cobranca-edge.ts';
 
-// SAAS-01 — Troca de plano: gera a cobrança (fatura 'troca_plano' pendente + Pix/boleto/cartão no gateway
-// roteado) e guarda `tenants.plano_pendente`. O plano só muda quando o pagamento é confirmado
-// (webhook → fn_saas_processar_evento). Corpo: { tenant_id, new_plan_id, forma: 'pix'|'boleto'|'cartao' }.
+// SAAS-01/SAAS-09 — Troca de plano com regra (ver trocarDePlano em _shared/cobranca-edge.ts): upgrade cobra a
+// diferença proporcional, downgrade é agendado para o fim do ciclo e o uso é checado contra os limites do plano novo.
+// O plano só muda quando o pagamento é confirmado (webhook → fn_saas_processar_evento).
+// Corpo: { tenant_id, new_plan_id, forma?: 'pix'|'boleto'|'cartao', dry_run?: boolean }.
 serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
-  return iniciarCobrancaDePlano(req, 'troca_plano', 'new_plan_id');
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+  return trocarDePlano(req);
 });

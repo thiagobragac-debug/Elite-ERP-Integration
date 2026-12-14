@@ -9,7 +9,6 @@ import {
   Plus,
   Search,
   Trash2,
-  WifiOff,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -19,6 +18,7 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR } from '../../../utils/date';
 import { useOperators } from '../hooks/useOperators';
+import { PendenciasAparelho } from './PendenciasAparelho';
 import {
   STATUS_CHECKLIST,
   checklistPadrao,
@@ -31,16 +31,8 @@ import {
 
 /** Inspeção diária da máquina antes de operar; funciona sem sinal (fica guardada e é enviada depois). */
 export const Checklist: React.FC = () => {
-  const {
-    checklists,
-    loading,
-    pendentes,
-    enviarPendentes,
-    saveChecklist,
-    isSaving,
-    deleteChecklist,
-    novoIdChecklist,
-  } = useChecklists();
+  const { checklists, loading, fila, saveChecklist, isSaving, deleteChecklist, novoIdChecklist } =
+    useChecklists();
   const { maquinas } = useMaquinasOpcoes();
   const { ativos: operadores } = useOperators();
   const { modelos, itensDoTipo, salvarModelo, salvandoModelo, restaurarModelo } =
@@ -88,32 +80,21 @@ export const Checklist: React.FC = () => {
 
   return (
     <div className="fleet-checklist">
-      {pendentes > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            padding: '10px 14px',
-            marginBottom: '12px',
-            borderRadius: '12px',
-            background: 'rgba(245, 158, 11, 0.14)',
-            color: '#b45309',
-            fontSize: '13px',
-            fontWeight: 600,
-          }}
-        >
-          <WifiOff size={16} />
-          {pendentes} checklist(s) guardado(s) no aparelho, aguardando sinal.
-          <button
-            type="button"
-            className="secondary-btn"
-            style={{ marginLeft: 'auto' }}
-            onClick={() => enviarPendentes()}
-          >
-            Enviar agora
-          </button>
-        </div>
+      {fila.total > 0 && (
+        <PendenciasAparelho
+          rotulo="checklist(s)"
+          linhas={fila.itens.map((i) => ({
+            id: i.id,
+            titulo: `${maquinas.find((m: any) => m.id === i.registro.maquina_id)?.nome || 'Máquina'} · checklist`,
+            detalhe: formatDateBR(String(i.registro.data)),
+            guardadoEm: i.guardadoEm,
+            recusado: i.situacao === 'RECUSADO',
+            motivo: i.ultimoErro,
+            tentativas: i.tentativas,
+          }))}
+          onReenviar={(id) => (id ? fila.reenviarUm(id) : fila.enviarTudo())}
+          onDescartar={fila.descartar}
+        />
       )}
       <div
         style={{
