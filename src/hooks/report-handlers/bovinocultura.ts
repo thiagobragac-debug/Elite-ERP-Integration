@@ -22,6 +22,7 @@ import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
 import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { valoresDoTipo } from '../../constants/sanidade';
 import {
   CATEGORIAS_CALCULADAS,
   normalizarTexto,
@@ -235,18 +236,9 @@ export const sanidadeAnimal: ReportHandler = async (
     const fMinCar = Math.max(0, Math.floor(Number(filters.minCarencia) || 0));
     const fTerm = String(filters.searchTerm ?? '').trim();
 
-    // O banco guarda o tipo ora em minúsculas (formulário: vacina/medicamento/cirurgia),
-    // ora em maiúsculas (PROTOCOLO) — o filtro compara sem diferenciar caixa.
-    const TIPOS_ALIAS: Record<string, string[]> = {
-      vacina: ['vacina'],
-      medicamento: ['medicamento', 'curativo', 'tratamento'],
-      cirurgia: ['cirurgia'],
-      vermifugo: ['vermifugo'],
-    };
-    const fTipos =
-      fTipo && fTipo.toLowerCase() !== 'protocolo'
-        ? (TIPOS_ALIAS[fTipo.toLowerCase()] ?? [fTipo.toLowerCase()])
-        : null;
+    // O banco guarda o tipo ora em minúsculas, ora em maiúsculas (legado) — a fonte única dos
+    // valores e sinônimos é src/constants/sanidade.ts (SAN-11); o filtro compara sem diferenciar caixa.
+    const fTipos = fTipo && fTipo.toLowerCase() !== 'protocolo' ? valoresDoTipo(fTipo) : null;
 
     // Busca, bloqueados e demais filtros rodam no BANCO (sanidade_listar_filtrado): antes os ids
     // voltavam pela URL (limite de 200 por tipo / 1000 linhas / tamanho da URL).

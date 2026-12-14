@@ -27,3 +27,34 @@ export function tipoPadraoDaCategoria(categoria?: string | null): TipoManejo {
 
 export const rotuloTipoManejo = (valor?: string | null): string =>
   TIPOS_MANEJO.find((t) => t.value === String(valor || '').toLowerCase())?.label ?? (valor || '—');
+
+/** Naturezas que o formulário de registro aceita (exame e "outro" não têm carrinho de insumos). */
+export const TIPOS_MANEJO_FORM = TIPOS_MANEJO.filter((t) =>
+  ['vacina', 'vermifugo', 'medicamento', 'cirurgia'].includes(t.value)
+);
+
+/**
+ * Valores antigos que o banco ainda guarda para a mesma natureza (SAN-11).
+ * 'tratamento' e 'curativo' são medicamento; o resto é comparado sem diferenciar caixa.
+ */
+const SINONIMOS: Record<string, TipoManejo> = {
+  tratamento: 'medicamento',
+  curativo: 'medicamento',
+};
+
+/** Natureza canônica (minúsculas) de um valor vindo do banco, de um filtro ou de um formulário antigo. */
+export function normalizarTipoManejo(valor?: string | null): string {
+  const v = String(valor || '')
+    .trim()
+    .toLowerCase();
+  return SINONIMOS[v] ?? v;
+}
+
+/** Valores do banco que um filtro de natureza deve casar (ex.: medicamento inclui tratamento e curativo). */
+export function valoresDoTipo(valor?: string | null): string[] {
+  const canonico = normalizarTipoManejo(valor);
+  if (!canonico) {
+    return [];
+  }
+  return [canonico, ...Object.keys(SINONIMOS).filter((k) => SINONIMOS[k] === canonico)];
+}

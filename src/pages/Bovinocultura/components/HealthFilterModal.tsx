@@ -1,4 +1,5 @@
 import React from 'react';
+import { TIPOS_MANEJO } from '../../../constants/sanidade';
 import {
   X,
   Filter,
@@ -33,10 +34,12 @@ export const HealthFilterModal: React.FC<HealthFilterModalProps> = ({
 
   const typeOptions = [
     { id: 'all', label: 'Todos', icon: Filter },
-    { id: 'VACINA', label: 'Vacina', icon: ShieldCheck },
-    { id: 'VERMIFUGO', label: 'Vermífugo', icon: Activity },
-    { id: 'MEDICAMENTO', label: 'Medicamento', icon: Activity },
-    { id: 'CIRURGIA', label: 'Cirurgia', icon: Clock },
+    // Naturezas vêm da fonte única (SAN-11); o id segue em maiúsculas por compatibilidade com o filtro.
+    ...TIPOS_MANEJO.map((t) => ({
+      id: t.value.toUpperCase(),
+      label: t.label,
+      icon: t.value === 'vacina' ? ShieldCheck : t.value === 'cirurgia' ? Clock : Activity,
+    })),
     { id: 'PROTOCOLO', label: 'Vindos de protocolo', icon: FlaskConical },
   ];
 
