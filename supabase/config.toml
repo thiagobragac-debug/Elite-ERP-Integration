@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.market-push-alerta]
 verify_jwt = false
+
+[functions.aprovacao-push-aviso]
+verify_jwt = false
