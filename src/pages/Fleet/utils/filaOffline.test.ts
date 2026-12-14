@@ -1,5 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { criarFilaOffline, ehChaveDuplicada } from './filaOffline';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  classificarErro,
+  criarFilaOffline,
+  deveGuardarNaFila,
+  ehChaveDuplicada,
+  processarFila,
+} from './filaOffline';
 import { checklistPadrao } from '../hooks/useFleetControls';
 
 describe('fila offline', () => {
@@ -53,5 +59,91 @@ describe('checklist padrão', () => {
     const itens = checklistPadrao('Trator');
     expect(itens.find((i) => i.item === 'Freios')?.critico).toBe(true);
     expect(itens.every((i) => i.ok)).toBe(true);
+  });
+});
+
+describe('fila offline — PCT-28 (FRO-09): nada é descartado sozinho', () => {
+  beforeEach(() => localStorage.clear());
+
+  const nova = () => criarFilaOffline<{ id: string; x: number }>('teste');
+
+  it('classifica os erros', () => {
+    expect(classificarErro({ code: '23505', message: 'duplicate key' }).tipo).toBe('ENTREGUE');
+    expect(classificarErro({ status: 401, message: 'JWT expired' }).tipo).toBe('SESSAO');
+    expect(classificarErro({ code: 'SESSAO_EXPIRADA', message: 'x' }).mensagem).toBe(
+      'Sessão expirada, entre de novo.'
+    );
+    expect(classificarErro({ status: 503, message: 'x' }).tipo).toBe('TEMPORARIO');
+    expect(classificarErro({ status: 429, message: 'x' }).tipo).toBe('TEMPORARIO');
+    expect(classificarErro({ code: '42501', message: 'permission denied' }).tipo).toBe(
+      'TEMPORARIO'
+    );
+    expect(classificarErro({ code: 'P0001', message: 'Saldo insuficiente' }).tipo).toBe('RECUSADO');
+    expect(classificarErro({ code: '23503', message: 'fk' }).tipo).toBe('RECUSADO');
+    expect(classificarErro({ code: '22023', message: 'regra' }).tipo).toBe('RECUSADO');
+    expect(classificarErro(new TypeError('Failed to fetch')).tipo).toBe('REDE');
+    // erro que não conhecemos: nunca descarta
+    expect(classificarErro({ code: 'XX999', message: 'estranho' }).tipo).toBe('TEMPORARIO');
+  });
+
+  it('sessão vencida: os itens continuam na fila e o laço para', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const enviar = vi.fn().mockRejectedValue({ status: 401, message: 'JWT expired' });
+    const r = await processarFila({ fila, tenantId: 't1', enviar });
+    expect(r.parou).toBe(true);
+    expect(enviar).toHaveBeenCalledTimes(1);
+    const itens = fila.ler('t1');
+    expect(itens).toHaveLength(2);
+    expect(itens[0].ultimoErro).toBe('Sessão expirada, entre de novo.');
+    expect(itens[0].situacao).toBe('PENDENTE');
+    expect(itens[0].tentativas).toBe(1);
+  });
+
+  it('erro de regra deixa o item RECUSADO, guardado, e segue para o próximo', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.enfileirar('t1', { id: 'b', x: 2 });
+    const enviar = vi
+      .fn()
+      .mockRejectedValueOnce({ code: 'P0001', message: 'Saldo insuficiente no tanque' })
+      .mockResolvedValueOnce(undefined);
+    const r = await processarFila({ fila, tenantId: 't1', enviar });
+    expect(r).toMatchObject({ enviados: 1, recusados: 1, parou: false });
+    const itens = fila.ler('t1');
+    expect(itens.map((i) => i.id)).toEqual(['a']);
+    expect(itens[0].situacao).toBe('RECUSADO');
+    expect(itens[0].ultimoErro).toContain('Saldo insuficiente');
+  });
+
+  it('recusado não é reenviado sozinho, só quando pedido por id', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    fila.atualizar('t1', 'a', { situacao: 'RECUSADO', ultimoErro: 'regra' });
+    const enviar = vi.fn().mockResolvedValue(undefined);
+    expect((await processarFila({ fila, tenantId: 't1', enviar })).enviados).toBe(0);
+    expect(enviar).not.toHaveBeenCalled();
+    expect(
+      (await processarFila({ fila, tenantId: 't1', enviar, somenteIds: ['a'] })).enviados
+    ).toBe(1);
+    expect(fila.ler('t1')).toEqual([]);
+  });
+
+  it('chave repetida conta como entregue', async () => {
+    const fila = nova();
+    fila.enfileirar('t1', { id: 'a', x: 1 });
+    const enviar = vi.fn().mockRejectedValue({ code: '23505', message: 'duplicate key' });
+    const r = await processarFila({ fila, tenantId: 't1', enviar });
+    expect(r.enviados).toBe(1);
+    expect(fila.ler('t1')).toEqual([]);
+  });
+
+  it('deveGuardarNaFila: rede, sessão e servidor fora; regra e permissão aparecem na tela', () => {
+    expect(deveGuardarNaFila(new TypeError('Failed to fetch'))).toBe(true);
+    expect(deveGuardarNaFila({ status: 401, message: 'JWT expired' })).toBe(true);
+    expect(deveGuardarNaFila({ status: 502, message: 'bad gateway' })).toBe(true);
+    expect(deveGuardarNaFila({ code: 'P0001', message: 'Saldo insuficiente' })).toBe(false);
+    expect(deveGuardarNaFila({ code: '42501', message: 'permission denied' })).toBe(false);
   });
 });
