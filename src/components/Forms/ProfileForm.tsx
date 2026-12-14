@@ -406,6 +406,45 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                 style={{ minHeight: '60px' }}
               />
             </div>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                marginTop: '16px',
+                cursor: 'pointer',
+                fontSize: '13px',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={(formData.permissoes.global_view || []).includes('read')}
+                onChange={(e) => {
+                  const novas = { ...formData.permissoes };
+                  if (e.target.checked) {
+                    novas.global_view = ['read'];
+                  } else {
+                    delete novas.global_view;
+                  }
+                  setFormData({ ...formData, permissoes: novas });
+                }}
+                style={{
+                  width: '16px',
+                  height: '16px',
+                  marginTop: '2px',
+                  accentColor: 'hsl(var(--brand))',
+                }}
+              />
+              <span>
+                Ver todas as fazendas juntas (Visão Global)
+                <span
+                  style={{ display: 'block', fontSize: '11px', color: 'hsl(var(--text-muted))' }}
+                >
+                  Vale só para quem não tem fazendas marcadas no cadastro do usuário.
+                </span>
+              </span>
+            </label>
           </section>
 
           <section

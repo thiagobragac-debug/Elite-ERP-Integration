@@ -1,5 +1,6 @@
 import { useTenantFarm, useTenantProfile } from '../contexts/TenantContext';
-import { isAdminRole, type Farm } from '../types/tenant';
+import type { Farm } from '../types/tenant';
+import { podeVisaoGlobal } from '../utils/farmAccess';
 import { isValidUUID } from '../utils/validation';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,14 +35,8 @@ export const useFarmFilter = (): FarmFilterReturn => {
   const { isGlobalMode, activeFarmId, activeTenantId, activeFarm, farms } = useTenantFarm();
   const { userProfile } = useTenantProfile();
 
-  const hasGlobalPermission = (): boolean => {
-    if (!userProfile) {
-      return false;
-    }
-    const permissions =
-      (userProfile as any).permissoes || userProfile.perfis_usuario?.permissoes || [];
-    return isAdminRole(userProfile.role) || permissions.includes('global_view');
-  };
+  // UX-01: `permissoes` pode ser lista (formato antigo) ou objeto (formato atual); nunca lança erro.
+  const hasGlobalPermission = (): boolean => podeVisaoGlobal(userProfile);
 
   /**
    * For tables that have fazenda_id:

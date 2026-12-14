@@ -282,8 +282,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     });
 
     const [isFarmSelectorOpen, setIsFarmSelectorOpen] = useState(false);
-    const { activeFarm, farms, setActiveFarm, isGlobalMode, setGlobalMode, activeTenantId } =
-      useTenantFarm();
+    const {
+      activeFarm,
+      farms,
+      setActiveFarm,
+      isGlobalMode,
+      canGlobalView,
+      setGlobalMode,
+      activeTenantId,
+    } = useTenantFarm();
     const { tenant } = useTenantCore();
     const { userProfile } = useTenantProfile();
     // tenant.settings é necessário para alertPrefs — lemos via useTenantFarm não expõe tenant,
@@ -671,27 +678,29 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 >
                   <div className="dropdown-header">Mudar Unidade Ativa</div>
                   <div className="farm-list">
-                    {/* ── Global Mode Option ── */}
-                    <button
-                      className={`farm-option global-option ${isGlobalMode ? 'active' : ''}`}
-                      onClick={() => {
-                        setGlobalMode(true);
-                        setIsFarmSelectorOpen(false);
-                      }}
-                    >
-                      <Globe size={14} style={{ flexShrink: 0 }} />
-                      <span style={{ flex: 1 }}>Visão Global</span>
-                      <span
-                        style={{
-                          fontSize: '9px',
-                          fontWeight: 800,
-                          opacity: 0.7,
-                          letterSpacing: '0.05em',
+                    {/* ── Global Mode Option (UX-01: só com a permissão e 2+ fazendas) ── */}
+                    {canGlobalView && (
+                      <button
+                        className={`farm-option global-option ${isGlobalMode ? 'active' : ''}`}
+                        onClick={() => {
+                          setGlobalMode(true);
+                          setIsFarmSelectorOpen(false);
                         }}
                       >
-                        TODAS
-                      </span>
-                    </button>
+                        <Globe size={14} style={{ flexShrink: 0 }} />
+                        <span style={{ flex: 1 }}>Visão Global</span>
+                        <span
+                          style={{
+                            fontSize: '9px',
+                            fontWeight: 800,
+                            opacity: 0.7,
+                            letterSpacing: '0.05em',
+                          }}
+                        >
+                          TODAS
+                        </span>
+                      </button>
+                    )}
 
                     {/* ── Divider ── */}
                     <div
