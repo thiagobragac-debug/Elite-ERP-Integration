@@ -227,17 +227,17 @@ export async function iniciarCobrancaDePlano(
     return respostaJson({ error: 'Plano indisponível.' }, 400);
   }
 
-  // Add-ons ativos continuam na mensalidade.
-  const { data: addons } = await supabase
-    .from('saas_tenant_addons')
-    .select('saas_addons(price)')
-    .eq('tenant_id', tenantId)
-    .eq('status', 'active');
-  const totalAddons = (addons ?? []).reduce(
-    (s: number, a: any) => s + Number(a.saas_addons?.price ?? 0),
-    0
-  );
-  const valor = Math.round((Number(plan.price) + totalAddons) * 100) / 100;
+  // Quanto cobrar ao iniciar o ciclo: o banco decide (add-ons ativos continuam na mensalidade e a campanha vigente
+  // desconta só o plano — SAAS-17).
+  const { data: preco, error: erroPreco } = await supabase.rpc('fn_saas_preco_inicio', {
+    p_tenant: tenantId,
+    p_plano: plan.id,
+  });
+  if (erroPreco || !preco) {
+    console.error('Erro ao calcular o preço do plano:', erroPreco);
+    return respostaJson({ error: 'Não foi possível calcular o valor agora. Tente de novo.' }, 500);
+  }
+  const valor = Number(preco.valor);
 
   const hoje = new Date();
   try {
@@ -246,6 +246,9 @@ export async function iniciarCobrancaDePlano(
       tenant,
       plano: { id: plan.id, name: plan.name },
       valor,
+      valorRecorrencia: Number(preco.valor_proximo_ciclo),
+      desconto: Number(preco.desconto),
+      campanhaId: preco.campanha?.id ?? undefined,
       kind,
       forma,
       hoje,
@@ -262,6 +265,9 @@ export async function iniciarCobrancaDePlano(
         details: {
           fatura_id: r.faturaId,
           plano: plan.name,
+          valor,
+          desconto: preco.desconto,
+          campanha: preco.campanha?.nome ?? null,
           forma: r.forma,
           gateway: r.gateway,
           tentativas: r.tentativas,
@@ -271,6 +277,8 @@ export async function iniciarCobrancaDePlano(
     return respostaJson({
       message: 'Cobrança gerada. O plano muda assim que o pagamento for confirmado.',
       fatura_id: r.faturaId,
+      valor_agora: valor,
+      desconto: preco.desconto,
       transparent_data: r.dados,
     });
   } catch (e) {
@@ -429,6 +437,14 @@ export async function trocarDePlano(req: Request) {
       tenant,
       plano: { id: plan.id, name: plan.name },
       valor: Number(calc.valor_agora),
+      // SAAS-17: só o início de ciclo ganha a campanha; o upgrade no meio do ciclo cobra a diferença cheia.
+      ...(calc.tipo === 'inicio'
+        ? {
+            valorRecorrencia: Number(calc.valor_proximo_ciclo),
+            desconto: Number(calc.desconto ?? 0),
+            campanhaId: calc.campanha?.id ?? undefined,
+          }
+        : {}),
       kind,
       forma,
       hoje,
@@ -446,6 +462,8 @@ export async function trocarDePlano(req: Request) {
           fatura_id: r.faturaId,
           plano: plan.name,
           valor: calc.valor_agora,
+          desconto: calc.desconto ?? 0,
+          campanha: calc.campanha?.nome ?? null,
           dias_restantes: calc.dias_restantes,
           dias_ciclo: calc.dias_ciclo,
           forma: r.forma,

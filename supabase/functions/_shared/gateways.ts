@@ -135,7 +135,11 @@ export interface Adaptador {
   ): Promise<DadosPagamento | null>;
   cancelarAssinatura(subscriptionId: string): Promise<void>;
   /** SAAS-09: muda o valor que a recorrência cobra daqui para a frente (upgrade pago, downgrade agendado). */
-  atualizarValorAssinatura?(subscriptionId: string, valor: number): Promise<void>;
+  atualizarValorAssinatura?(
+    subscriptionId: string,
+    valor: number,
+    opcoes?: { cobrancasPendentes?: boolean }
+  ): Promise<void>;
   /** SAAS-09: cancela uma cobrança avulsa ainda não paga (Pix/boleto de um upgrade substituído). */
   cancelarCobranca?(paymentId: string): Promise<void>;
   /** Só o Pagar.me: consulta um objeto (pedido, cobrança, fatura, assinatura) para confirmar um webhook. */
@@ -314,11 +318,12 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
       await chamar('DELETE', `/payments/${paymentId}`);
     },
 
-    async atualizarValorAssinatura(subscriptionId, valor) {
+    async atualizarValorAssinatura(subscriptionId, valor, opcoes) {
       // updatePendingPayments: a próxima cobrança já gerada (ainda não paga) também passa ao valor novo.
+      // Com `cobrancasPendentes: false` (campanha, SAAS-17) a 1ª cobrança segue com desconto e só as seguintes mudam.
       await chamar('PUT', `/subscriptions/${subscriptionId}`, {
         value: valor,
-        updatePendingPayments: true,
+        updatePendingPayments: opcoes?.cobrancasPendentes ?? true,
       });
     },
   };
@@ -568,6 +573,13 @@ export interface PedidoDeInicio {
    * 'addon' (SAAS-08): cobrança avulsa do módulo extra (pro rata do ciclo); só ativa a contratação ao ser paga.
    */
   kind: 'assinatura' | 'troca_plano' | 'upgrade' | 'addon';
+  /**
+   * SAAS-17: campanha de desconto. `valor` já vem com o desconto (é o que se cobra agora); `valorRecorrencia` é o que a
+   * recorrência cobra DEPOIS (preço cheio quando a campanha dura 1 ciclo). Só vale para a 1ª cobrança do ciclo.
+   */
+  valorRecorrencia?: number;
+  desconto?: number;
+  campanhaId?: string;
   /** Só 'addon': a contratação (saas_tenant_addons.id) que esta fatura paga. */
   targetAddonId?: string;
   forma: Forma;
@@ -716,6 +728,8 @@ async function iniciarCartao(deps: DepsCobranca, p: PedidoDeInicio): Promise<Res
     kind: p.kind,
     target_plan_id: p.plano.id,
     ...(p.targetAddonId ? { target_addon_id: p.targetAddonId } : {}),
+    ...(p.campanhaId ? { campaign_id: p.campanhaId, discount_amount: p.desconto ?? 0 } : {}),
+    ...(p.valorRecorrencia != null ? { valor_recorrencia: p.valorRecorrencia } : {}),
     gateway_payment_ids: {},
     notes: p.nota,
   });
@@ -817,6 +831,28 @@ async function pagarComCartao(
     payment_id: Object.values(r.paymentIds)[0] ?? null,
     updated_at: new Date().toISOString(),
   });
+  // SAAS-17: a 1ª cobrança saiu com desconto; a recorrência passa ao valor cheio nos ciclos seguintes. Se o gateway
+  // recusar a mudança o cartão já foi cobrado: não se desfaz, deixa o aviso na fatura para o dono acertar.
+  if (
+    recorrente &&
+    r.subscriptionId &&
+    fatura.valor_recorrencia != null &&
+    Math.abs(Number(fatura.valor_recorrencia) - Number(fatura.amount)) > 0.004
+  ) {
+    try {
+      await adaptador.atualizarValorAssinatura?.(
+        r.subscriptionId,
+        Number(fatura.valor_recorrencia)
+      );
+    } catch (e) {
+      console.error('Não consegui ajustar a recorrência após a campanha:', motivo(e));
+      await deps.porta
+        .atualizarFatura(fatura.id, {
+          notes: `ATENÇÃO: a recorrência ${r.subscriptionId} segue no valor com desconto; ajustar para ${fatura.valor_recorrencia}. ${motivo(e)}`,
+        })
+        .catch(() => null);
+    }
+  }
   if (r.customerId) {
     await deps.porta.guardarCliente(tenant.id, 'pagarme', r.customerId);
   }
@@ -851,6 +887,8 @@ export async function iniciarCobranca(
     kind: p.kind,
     target_plan_id: p.plano.id,
     ...(p.targetAddonId ? { target_addon_id: p.targetAddonId } : {}),
+    ...(p.campanhaId ? { campaign_id: p.campanhaId, discount_amount: p.desconto ?? 0 } : {}),
+    ...(p.valorRecorrencia != null ? { valor_recorrencia: p.valorRecorrencia } : {}),
     gateway_payment_ids: {},
     notes: p.nota,
   });
@@ -902,6 +940,19 @@ export async function iniciarCobranca(
       }
       if (p.kind === 'troca_plano' || p.kind === 'upgrade') {
         await deps.porta.definirPlanoPendente(p.tenant.id, p.plano.name);
+      }
+      // SAAS-17: a assinatura nasce com o valor da 1ª cobrança (com desconto); os ciclos seguintes voltam ao cheio.
+      if (
+        r.subscriptionId &&
+        p.valorRecorrencia != null &&
+        Math.abs(p.valorRecorrencia - p.valor) > 0.004
+      ) {
+        if (!adaptador.atualizarValorAssinatura) {
+          throw new Error('Este gateway não ajusta o valor da recorrência.');
+        }
+        await adaptador.atualizarValorAssinatura(r.subscriptionId, p.valorRecorrencia, {
+          cobrancasPendentes: false,
+        });
       }
     } catch (e) {
       console.error('Falha ao registrar a cobrança já criada no gateway:', motivo(e));
@@ -969,6 +1020,8 @@ export interface FaturaParaPagar {
   gateway_payment_ids: Record<string, string> | null;
   payment_link?: string | null;
   boleto_url?: string | null;
+  /** SAAS-17: o que a recorrência deve cobrar depois desta fatura (NULL = o mesmo valor). */
+  valor_recorrencia?: number | null;
 }
 
 /**

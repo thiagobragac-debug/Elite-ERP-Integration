@@ -15,6 +15,16 @@ export interface SimulacaoTroca {
   plano_novo: string;
   valor_agora: number;
   valor_proximo_ciclo: number;
+  /** SAAS-17: só no início de ciclo. Desconto da campanha em reais (0 = sem campanha) e o preço antes dele. */
+  desconto?: number;
+  valor_cheio?: number;
+  campanha?: {
+    id: string;
+    nome: string;
+    percentual: number;
+    duracao_meses: number;
+    ciclos: number;
+  } | null;
   vigencia: string | null;
   dias_restantes: number | null;
   dias_ciclo: number | null;
@@ -60,6 +70,30 @@ export interface TextoDaTroca {
   /** false: a tela só mostra o motivo, sem botão de confirmar */
   podeConfirmar: boolean;
   rotuloConfirmar: string;
+}
+
+/** Início de ciclo: cobrança cheia ou com desconto da campanha (SAAS-17), sempre dizendo quanto vem depois. */
+function linhasDoInicio(s: SimulacaoTroca): string[] {
+  const linhas: string[] = [];
+  if (s.campanha && Number(s.desconto) > 0) {
+    linhas.push(
+      `Desconto da campanha ${s.campanha.nome}: −${formatarReais(Number(s.desconto))} (${formatarReais(Number(s.valor_cheio))} sem desconto).`
+    );
+    linhas.push(
+      `Cobrança de ${formatarReais(s.valor_agora)}, que começa um novo ciclo de assinatura.`
+    );
+    linhas.push(
+      s.campanha.ciclos > 1
+        ? `O desconto vale por ${s.campanha.duracao_meses} meses; depois a cobrança volta a ${formatarReais(Number(s.valor_cheio))}.`
+        : `O desconto vale só nesta cobrança; a seguinte será de ${formatarReais(s.valor_proximo_ciclo)}.`
+    );
+  } else {
+    linhas.push(
+      `Cobrança de ${formatarReais(s.valor_agora)}, que começa um novo ciclo de assinatura.`
+    );
+  }
+  linhas.push(`O ${s.plano_novo} vale assim que o pagamento for confirmado.`);
+  return linhas;
 }
 
 /** O que a confirmação diz ao cliente, conforme o tipo de troca. */
@@ -113,10 +147,7 @@ export function textoDaTroca(s: SimulacaoTroca): TextoDaTroca {
     case 'inicio':
       return {
         titulo: `Assinar o ${s.plano_novo}`,
-        linhas: [
-          `Cobrança de ${formatarReais(s.valor_agora)}, que começa um novo ciclo de assinatura.`,
-          `O ${s.plano_novo} vale assim que o pagamento for confirmado.`,
-        ],
+        linhas: linhasDoInicio(s),
         podeConfirmar: true,
         rotuloConfirmar: 'Continuar para o pagamento',
       };

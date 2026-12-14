@@ -7,6 +7,7 @@ import {
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   iniciarCobranca,
+  pagarFatura,
   type Adaptador,
   type DepsCobranca,
   type PortaCobranca,
@@ -359,5 +360,181 @@ describe('cancelarCobrancaAvulsa (add-on cancelado antes de pagar)', () => {
     await expect(
       cancelarCobrancaAvulsa({ adaptadores: { asaas } }, { asaas_payment: 'pay_1' })
     ).resolves.toBeUndefined();
+  });
+});
+
+// PCT-02 · SAAS-17: campanha de desconto. A 1ª cobrança sai com desconto e a recorrência volta ao preço cheio.
+describe('campanha de desconto (SAAS-17)', () => {
+  const comAssinatura = (extra: Partial<Adaptador> = {}) =>
+    adaptador('asaas', {
+      criarCobranca: vi.fn(async () => ({
+        gateway: 'asaas' as const,
+        forma: 'pix' as const,
+        paymentIds: { asaas_payment: 'pay_1', asaas_subscription: 'sub_1' },
+        customerId: 'cus_1',
+        subscriptionId: 'sub_1',
+        dados: { type: 'pix' as const, gateway: 'asaas' as const, pixCode: '000201' },
+      })),
+      atualizarValorAssinatura: vi.fn(async () => {}),
+      ...extra,
+    });
+  const camp = { campanhaId: 'camp-1', desconto: 80, valor: 320, valorRecorrencia: 400 };
+
+  it('cobra o valor com desconto, grava a campanha na fatura e põe a recorrência no preço cheio', async () => {
+    const asaas = comAssinatura();
+    const { deps, faturas } = ambiente({ asaas });
+    const r = await iniciarCobranca(deps, pedido({ kind: 'troca_plano', ...camp }));
+    expect((asaas.criarCobranca as any).mock.calls[0][1]).toMatchObject({
+      modo: 'assinatura',
+      valor: 320,
+    });
+    expect(faturas.get(r.faturaId)).toMatchObject({
+      amount: 320,
+      campaign_id: 'camp-1',
+      discount_amount: 80,
+      valor_recorrencia: 400,
+    });
+    // só os ciclos seguintes mudam: a cobrança já gerada (a de 320) não pode ir para 400
+    expect(asaas.atualizarValorAssinatura).toHaveBeenCalledWith('sub_1', 400, {
+      cobrancasPendentes: false,
+    });
+  });
+
+  it('sem diferença (campanha de vários ciclos) não mexe na recorrência', async () => {
+    const asaas = comAssinatura();
+    const { deps } = ambiente({ asaas });
+    await iniciarCobranca(deps, pedido({ kind: 'troca_plano', ...camp, valorRecorrencia: 320 }));
+    expect(asaas.atualizarValorAssinatura).not.toHaveBeenCalled();
+  });
+
+  it('sem campanha a fatura não leva campanha nem desconto e nada é ajustado', async () => {
+    const asaas = comAssinatura();
+    const { deps, faturas } = ambiente({ asaas });
+    const r = await iniciarCobranca(deps, pedido({ kind: 'troca_plano', valor: 400 }));
+    expect(faturas.get(r.faturaId)).not.toHaveProperty('campaign_id');
+    expect(faturas.get(r.faturaId)).not.toHaveProperty('discount_amount');
+    expect(asaas.atualizarValorAssinatura).not.toHaveBeenCalled();
+  });
+
+  it('se o gateway recusar voltar ao preço cheio, a assinatura é cancelada e a fatura também (nunca fica com desconto para sempre)', async () => {
+    const asaas = comAssinatura({
+      atualizarValorAssinatura: vi.fn(async () => {
+        throw new Error('400');
+      }),
+    });
+    const { deps, faturas } = ambiente({ asaas });
+    await expect(iniciarCobranca(deps, pedido({ kind: 'troca_plano', ...camp }))).rejects.toThrow();
+    expect(asaas.cancelarAssinatura).toHaveBeenCalledWith('sub_1');
+    expect([...faturas.values()][0].status).toBe('cancelado');
+  });
+
+  it('Asaas: updatePendingPayments vai falso quando a campanha pede (e continua verdadeiro por padrão)', async () => {
+    const f = vi.fn(async () => json({ id: 'sub_1' }));
+    const a = criarAdaptadorAsaas(cfg, f as any);
+    await a.atualizarValorAssinatura!('sub_1', 400, { cobrancasPendentes: false });
+    expect(JSON.parse((f.mock.calls[0] as any)[1].body)).toEqual({
+      value: 400,
+      updatePendingPayments: false,
+    });
+  });
+
+  it('cartão: a fatura leva a campanha e a recorrência prevista', async () => {
+    const pagarme = adaptador('pagarme', { cobrarCartao: vi.fn() });
+    const { deps, faturas } = ambiente({ pagarme }, 'pk_test_x');
+    const r = await iniciarCobranca(
+      deps,
+      pedido({ kind: 'troca_plano', forma: 'cartao', ...camp })
+    );
+    expect(faturas.get(r.faturaId)).toMatchObject({
+      amount: 320,
+      campaign_id: 'camp-1',
+      discount_amount: 80,
+      valor_recorrencia: 400,
+    });
+  });
+
+  describe('cartão: pagar a fatura da campanha', () => {
+    const fatura = (extra: Record<string, unknown> = {}) =>
+      ({
+        id: 'fat-1',
+        tenant_id: 't1',
+        amount: 320,
+        status: 'pendente',
+        due_date: '2026-12-12',
+        gateway: 'pagarme',
+        forma: 'cartao',
+        kind: 'troca_plano',
+        plan_name: 'Plano 400',
+        gateway_payment_ids: {},
+        valor_recorrencia: 400,
+        ...extra,
+      }) as any;
+    const cartao = (extra: Partial<Adaptador> = {}) =>
+      adaptador('pagarme', {
+        cobrarCartao: vi.fn(async () => ({
+          gateway: 'pagarme' as const,
+          forma: 'cartao' as const,
+          paymentIds: { pagarme_subscription: 'sub_pm' },
+          customerId: 'cus_pm',
+          subscriptionId: 'sub_pm',
+          dados: {
+            type: 'cartao' as const,
+            gateway: 'pagarme' as const,
+            situacao: 'processando' as const,
+          },
+        })),
+        atualizarValorAssinatura: vi.fn(async () => {}),
+        ...extra,
+      });
+    const tenant = { id: 't1', nome: 'ZZ02', documento: '12345678909', gateway_ids: {} } as any;
+
+    it('cobra o valor com desconto e depois põe a recorrência no preço cheio', async () => {
+      const pagarme = cartao();
+      const { deps, faturas } = ambiente({ pagarme }, 'pk_test_x');
+      faturas.set('fat-1', { id: 'fat-1' });
+      await pagarFatura(
+        deps,
+        tenant,
+        fatura(),
+        'cartao',
+        new Date(),
+        'tok_1',
+        '11999999999',
+        {} as any
+      );
+      expect((pagarme.cobrarCartao as any).mock.calls[0][1]).toMatchObject({ valor: 320 });
+      expect(pagarme.atualizarValorAssinatura).toHaveBeenCalledWith('sub_pm', 400);
+    });
+
+    it('se o gateway recusar o ajuste, o pagamento vale e o aviso fica na fatura', async () => {
+      const pagarme = cartao({
+        atualizarValorAssinatura: vi.fn(async () => {
+          throw new Error('422');
+        }),
+      });
+      const { deps, faturas } = ambiente({ pagarme }, 'pk_test_x');
+      faturas.set('fat-1', { id: 'fat-1' });
+      await expect(
+        pagarFatura(deps, tenant, fatura(), 'cartao', new Date(), 'tok_1', '11999999999', {} as any)
+      ).resolves.toMatchObject({ gateway: 'pagarme' });
+      expect(String(faturas.get('fat-1')!.notes)).toMatch(/ATENÇÃO.*sub_pm.*400/);
+    });
+
+    it('sem valor de recorrência diferente não chama o gateway', async () => {
+      const pagarme = cartao();
+      const { deps, faturas } = ambiente({ pagarme }, 'pk_test_x');
+      faturas.set('fat-1', { id: 'fat-1' });
+      await pagarFatura(
+        deps,
+        tenant,
+        fatura({ valor_recorrencia: null }),
+        'cartao',
+        new Date(),
+        'tok_1',
+        '11999999999',
+        {} as any
+      );
+      expect(pagarme.atualizarValorAssinatura).not.toHaveBeenCalled();
+    });
   });
 });

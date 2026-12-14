@@ -100,6 +100,50 @@ describe('textoDaTroca', () => {
     expect(t.podeConfirmar).toBe(true);
   });
 
+  it('início de ciclo com campanha de 1 mês: mostra o desconto, o valor sem ele e que a cobrança seguinte volta ao cheio', () => {
+    const t = textoDaTroca({
+      ...base,
+      tipo: 'inicio',
+      valor_agora: 320,
+      valor_cheio: 400,
+      desconto: 80,
+      valor_proximo_ciclo: 400,
+      campanha: { id: 'c1', nome: 'Lançamento', percentual: 20, duracao_meses: 1, ciclos: 1 },
+    });
+    const todo = txt(t.linhas.join(' '));
+    expect(todo).toContain('Desconto da campanha Lançamento: −R$ 80,00');
+    expect(todo).toContain('R$ 400,00 sem desconto');
+    expect(todo).toContain('Cobrança de R$ 320,00');
+    expect(todo).toContain('só nesta cobrança');
+    expect(todo).toContain('a seguinte será de R$ 400,00');
+  });
+
+  it('início de ciclo com campanha de vários meses: diz por quantos meses vale e quando volta ao cheio', () => {
+    const t = textoDaTroca({
+      ...base,
+      tipo: 'inicio',
+      valor_agora: 320,
+      valor_cheio: 400,
+      desconto: 80,
+      valor_proximo_ciclo: 320,
+      campanha: { id: 'c1', nome: 'Safra', percentual: 20, duracao_meses: 3, ciclos: 3 },
+    });
+    const todo = txt(t.linhas.join(' '));
+    expect(todo).toContain('vale por 3 meses');
+    expect(todo).toContain('depois a cobrança volta a R$ 400,00');
+  });
+
+  it('início de ciclo sem campanha não fala em desconto', () => {
+    const t = textoDaTroca({
+      ...base,
+      tipo: 'inicio',
+      valor_agora: 400,
+      desconto: 0,
+      campanha: null,
+    });
+    expect(txt(t.linhas.join(' '))).not.toContain('Desconto');
+  });
+
   it('manter com troca agendada: oferece cancelar o agendamento; sem agendamento não há o que fazer', () => {
     const agendada = textoDaTroca({
       ...base,
