@@ -20,15 +20,7 @@
 -- ── 1. Lote de saída ────────────────────────────────────────────────────────────────────────────
 ALTER TABLE public.animais ADD COLUMN IF NOT EXISTS lote_saida_id uuid;
 
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'animais_lote_saida_id_fkey') THEN
-        ALTER TABLE public.animais
-            ADD CONSTRAINT animais_lote_saida_id_fkey
-            FOREIGN KEY (lote_saida_id) REFERENCES public.lotes(id) ON DELETE SET NULL;
-    END IF;
-END $$;
-
+-- Sem chave estrangeira de propósito: uma segunda FK animais->lotes torna ambíguo o embed lotes(nome) do PostgREST (PGRST201).
 CREATE INDEX IF NOT EXISTS idx_animais_lote_saida
     ON public.animais (tenant_id, lote_saida_id) WHERE lote_saida_id IS NOT NULL;
 

@@ -6,6 +6,7 @@
 --       supabase/tests/_pct04_preambulo.sql supabase/tests/cenario_pct14_motor_custo.sql > t.sql
 --   npx supabase db query --linked -f t.sql        (o preâmbulo abre o BEGIN; a exceção final desfaz tudo)
 -- Contra o banco já migrado: só preâmbulo + este arquivo.
+-- ATENÇÃO: os dados ZZ14 (lote, animais ZZ14-*) já existem ao vivo no Elite Agro desde 09/12/2026; para rodar este cenário, apague-os antes (chave duplicada).
 --
 -- Dados ZZ14 (Elite Agro): lote A com 4 animais de R$ 1.000. Custos esperados por animal:
 --   A1 = 1000 + trato 9,50 + vacina 3,00 + exame 10,00 (R$ 40 ÷ 4) + sal do lote 5,00 (R$ 20 ÷ 4) + sal direto 6,00 = 1.033,50
@@ -186,6 +187,8 @@ BEGIN
   -- ── visão antiga removida ──
   SELECT count(*) INTO v_n FROM pg_views WHERE viewname = 'vw_custeio_cabeca_diario';
   PERFORM zz04_log('INT-02: vw_custeio_cabeca_diario removida', v_n = 0, v_n::text);
+  SELECT count(*) INTO v_n FROM pg_constraint WHERE conrelid = 'public.animais'::regclass AND confrelid = 'public.lotes'::regclass;
+  PERFORM zz04_log('PostgREST: só uma FK animais->lotes (senão o embed lotes(nome) fica ambíguo, PGRST201)', v_n = 1, v_n::text);
 END
 $c$;
 

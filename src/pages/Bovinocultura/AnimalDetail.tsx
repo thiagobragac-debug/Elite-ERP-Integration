@@ -1345,7 +1345,7 @@ export const AnimalDetail: React.FC = () => {
                     <AnimatedNumber value={custoDossie.sanidade} isCurrency={true} />
                   </span>
                   {(financialData?.health || []).some(
-                    (h: any) => Number(h.valor_total_aplicado || 0) === 0
+                    (h: any) => !!h.produto_id && Number(h.valor_total_aplicado || 0) === 0
                   ) && (
                     <div
                       style={{

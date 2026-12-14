@@ -872,7 +872,10 @@ export const confinamento: ReportHandler = async (
           valor: Number(r.valor || 0),
         }));
       } catch (e) {
-        console.error('confinamento: custo do ciclo indisponível', e);
+        // 42501 = perfil sem Financeiro: o custo some de propósito, não é falha para registrar.
+        if ((e as { code?: string })?.code !== '42501') {
+          console.error('confinamento: custo do ciclo indisponível', e);
+        }
         lancamentosCusto = null;
       }
     }
