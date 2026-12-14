@@ -32,6 +32,26 @@ export const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+/**
+ * Lê a organização com o celular padrão: se o celular de cobrança estiver vazio, o Asaas recebe o WhatsApp da matriz
+ * (cadastro inicial não pede um dado a mais).
+ */
+export async function carregarTenantParaCobranca(supabase: any, tenantId: string) {
+  const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenantId).single();
+  if (!tenant) {
+    return null;
+  }
+  const { data: matriz } = await supabase
+    .from('unidades')
+    .select('telefone')
+    .eq('tenant_id', tenantId)
+    .ilike('tipo', 'matriz')
+    .not('telefone', 'is', null)
+    .limit(1)
+    .maybeSingle();
+  return { ...tenant, celular_padrao: matriz?.telefone ?? null };
+}
+
 /** SAAS-14: sem CPF/CNPJ o gateway recusa a cobrança; a tela abre os dados de cobrança em vez de mostrar erro de gateway. */
 export function exigirDocumentoValido(tenant: { document?: string | null }): Response | null {
   const d = String(tenant?.document ?? '').replace(/\D/g, '');
@@ -220,7 +240,7 @@ export async function iniciarCobrancaDePlano(
   }
 
   const supabase = clienteServico();
-  const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenantId).single();
+  const tenant = await carregarTenantParaCobranca(supabase, tenantId);
   if (!tenant) {
     return respostaJson({ error: 'Organização não encontrada.' }, 404);
   }
@@ -331,7 +351,7 @@ export async function trocarDePlano(req: Request) {
   }
 
   const supabase = clienteServico();
-  const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenantId).single();
+  const tenant = await carregarTenantParaCobranca(supabase, tenantId);
   if (!tenant) {
     return respostaJson({ error: 'Organização não encontrada.' }, 404);
   }
@@ -535,7 +555,7 @@ export async function gerenciarAddon(req: Request) {
   }
 
   const supabase = clienteServico();
-  const { data: tenant } = await supabase.from('tenants').select('*').eq('id', tenantId).single();
+  const tenant = await carregarTenantParaCobranca(supabase, tenantId);
   if (!tenant) {
     return respostaJson({ error: 'Organização não encontrada.' }, 404);
   }

@@ -1427,6 +1427,23 @@ describe('celular de cobrança no Asaas (sem ele o Asaas recusa o estorno)', () 
     expect(r.paymentIds).toMatchObject({ asaas_payment: 'pay_1' });
   });
 
+  it('sem celular de cobrança usa o WhatsApp da matriz; o de cobrança tem prioridade', async () => {
+    const { f, chamadas } = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, f as any).criarCobranca(
+      tenant({ settings: {}, celular_padrao: '(62) 98888-7777' }) as any,
+      pedido
+    );
+    expect(chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBe('62988887777');
+    const outra = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, outra.f as any).criarCobranca(
+      tenant({ celular_padrao: '(62) 98888-7777' }) as any,
+      pedido
+    );
+    expect(outra.chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBe(
+      '62999998888'
+    );
+  });
+
   it('sem celular ou com celular inválido não manda mobilePhone', async () => {
     for (const settings of [{}, { cobranca: { celular: '123' } }]) {
       const { f, chamadas } = fakeAsaas();

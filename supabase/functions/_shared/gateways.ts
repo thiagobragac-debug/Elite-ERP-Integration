@@ -53,15 +53,22 @@ export interface TenantCobranca {
   gateway_ids?: Record<string, any> | null;
   /** `settings.cobranca.celular` guarda o celular de cobrança (o Asaas exige para estornar). */
   settings?: Record<string, any> | null;
+  /** WhatsApp da matriz, usado quando o celular de cobrança não foi informado. */
+  celular_padrao?: string | null;
 }
 
 /** Celular de cobrança só com dígitos (DDD + número), ou null se não for um celular válido. */
 export const celularDe = (tenant: TenantCobranca): string | null => {
-  let d = soDigitos(tenant.settings?.cobranca?.celular);
-  if (d.startsWith('55') && d.length > 11) {
-    d = d.slice(2);
+  for (const bruto of [tenant.settings?.cobranca?.celular, tenant.celular_padrao]) {
+    let d = soDigitos(bruto);
+    if (d.startsWith('55') && d.length > 11) {
+      d = d.slice(2);
+    }
+    if (/^[1-9][0-9]9[0-9]{8}$/.test(d)) {
+      return d;
+    }
   }
-  return /^[1-9][0-9]9[0-9]{8}$/.test(d) ? d : null;
+  return null;
 };
 
 /** CPF/CNPJ só com dígitos, vindo da coluna `document` (ou do apelido `documento`). */

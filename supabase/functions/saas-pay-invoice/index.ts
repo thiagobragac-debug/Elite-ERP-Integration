@@ -1,7 +1,13 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { normalizarForma } from '../_shared/cobranca.ts';
 import { ErroCobranca, normalizarEndereco, pagarFatura } from '../_shared/gateways.ts';
-import { clienteServico, corsHeaders, montarDeps, respostaJson } from '../_shared/cobranca-edge.ts';
+import {
+  carregarTenantParaCobranca,
+  clienteServico,
+  corsHeaders,
+  montarDeps,
+  respostaJson,
+} from '../_shared/cobranca-edge.ts';
 import { exigirAdminDoTenant } from '../_shared/exigir-admin-tenant.ts';
 
 // SAAS-07 — "Pagar agora" / "Gerar novo link": reabre o pagamento de uma fatura existente SEM criar outra
@@ -33,11 +39,7 @@ serve(async (req) => {
       return negado;
     }
 
-    const { data: tenant } = await supabase
-      .from('tenants')
-      .select('*')
-      .eq('id', fatura.tenant_id)
-      .single();
+    const tenant = await carregarTenantParaCobranca(supabase, fatura.tenant_id);
     if (!tenant) {
       return respostaJson({ error: 'Organização não encontrada.' }, 404);
     }
