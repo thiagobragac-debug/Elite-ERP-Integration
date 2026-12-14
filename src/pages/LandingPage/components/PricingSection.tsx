@@ -107,104 +107,21 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           </div>
         ) : (
           <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => {
-                document
-                  .getElementById('plans-container')
-                  ?.scrollBy({ left: -350, behavior: 'smooth' });
-              }}
-              style={{
-                position: 'absolute',
-                left: -20,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                zIndex: 10,
-                background: 'var(--landing-glass-10)',
-                border: '1px solid var(--landing-glass-20)',
-                borderRadius: '50%',
-                width: 48,
-                height: 48,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'rgb(var(--landing-text-main))',
-                cursor: 'pointer',
-                backdropFilter: 'blur(10px)',
-              }}
-            >
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polyline points="15 18 9 12 15 6"></polyline>
-              </svg>
-            </button>
-
-            <button
-              onClick={() => {
-                document
-                  .getElementById('plans-container')
-                  ?.scrollBy({ left: 350, behavior: 'smooth' });
-              }}
-              style={{
-                position: 'absolute',
-                right: -20,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                zIndex: 10,
-                background: 'var(--landing-glass-10)',
-                border: '1px solid var(--landing-glass-20)',
-                borderRadius: '50%',
-                width: 48,
-                height: 48,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'rgb(var(--landing-text-main))',
-                cursor: 'pointer',
-                backdropFilter: 'blur(10px)',
-              }}
-            >
-              <svg
-                width="24"
-                height="24"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>
-
             <div
               id="plans-container"
               style={{
-                display: 'flex',
-                overflowX: 'auto',
-                scrollSnapType: 'x mandatory',
-                gap: 30,
-                paddingTop: 24, // added so top badges aren't clipped
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                gap: 24,
+                paddingTop: 24, // espaço para a etiqueta que fica sobre o card
                 paddingBottom: 20,
-                scrollbarWidth: 'none',
-                msOverflowStyle: 'none',
+                alignItems: 'stretch',
               }}
             >
               {/* Highlight Card: Plano Prenhez */}
               <div
                 style={{
-                  minWidth: 320,
-                  maxWidth: 380,
-                  flex: '0 0 auto',
-                  scrollSnapAlign: 'center',
+                  minWidth: 0,
                   background:
                     'linear-gradient(135deg, rgba(var(--landing-brand),0.15) 0%, rgba(var(--landing-bg-main),0.8) 100%)',
                   border: '2px solid rgb(var(--landing-brand))',
@@ -260,8 +177,8 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     TRIAL COMPLETO DE 14 DIAS
                   </p>
                   <p style={{ fontSize: 13, color: 'var(--landing-glass-60)', lineHeight: 1.5 }}>
-                    Não tem certeza de qual plano escolher? Teste a plataforma completa sem
-                    limitações por 14 dias gratuitamente e decida depois.
+                    Não tem certeza de qual plano escolher? Teste a plataforma por 14 dias
+                    gratuitamente e decida depois.
                   </p>
                 </div>
 
@@ -298,7 +215,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     }}
                   >
                     <span style={{ color: 'rgb(var(--landing-brand))', fontWeight: 900 }}>✓</span>
-                    <span>Usuários e Animais Ilimitados no Trial</span>
+                    <span>Depois dos 14 dias, acesso somente leitura até contratar um plano</span>
                   </div>
                   <div
                     style={{
@@ -333,14 +250,41 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 </Link>
               </div>
 
-              {plans.map((plan: any, idx: number) => (
+              {plans.length === 0 && (
                 <div
-                  key={plan.id || idx}
                   style={{
                     minWidth: 320,
                     maxWidth: 380,
                     flex: '0 0 auto',
-                    scrollSnapAlign: 'center',
+                    border: '1px solid var(--landing-glass-07)',
+                    borderRadius: 24,
+                    padding: '40px 32px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 14,
+                    justifyContent: 'center',
+                  }}
+                >
+                  <h3 style={{ fontSize: 20, fontWeight: 900, margin: 0 }}>Planos sob consulta</h3>
+                  <p style={{ fontSize: 13, color: 'var(--landing-glass-60)', lineHeight: 1.6 }}>
+                    Não foi possível carregar a tabela de preços agora. Comece pelo teste gratuito
+                    ou fale com a nossa equipe.
+                  </p>
+                  <a
+                    href="#lead-contact-form"
+                    className="btn-ghost"
+                    style={{ textAlign: 'center' }}
+                  >
+                    FALAR COM ESPECIALISTA
+                  </a>
+                </div>
+              )}
+
+              {plans.map((plan: any, idx: number) => (
+                <div
+                  key={plan.id || idx}
+                  style={{
+                    minWidth: 0,
                     background: plan.isPopular
                       ? 'linear-gradient(135deg, rgba(var(--landing-brand),0.08) 0%, rgba(var(--landing-bg-main),0.6) 100%)'
                       : 'var(--landing-glass-02)',

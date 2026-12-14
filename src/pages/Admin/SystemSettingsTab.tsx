@@ -30,6 +30,8 @@ import { supabase } from '../../lib/supabase';
 import { logAudit } from '../../utils/audit';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
+import { KPI_IDS_DISPONIVEIS } from '../Dashboard/kpiCatalog';
+import { lerMetricas, salvarMetricas } from '../Dashboard/metricsStorage';
 
 type SettingTab = 'system' | 'bi' | 'canvas' | 'governance';
 
@@ -87,8 +89,8 @@ const AVAILABLE_METRICS: Metric[] = [
   },
   {
     id: 'ebitda',
-    name: 'EBITDA Projetado',
-    cat: 'Estratégico',
+    name: 'Resultado do Mês',
+    cat: 'Financeiro',
     icon: Zap,
     value: '24.2%',
     trend: '+0.8%',
@@ -124,6 +126,26 @@ const AVAILABLE_METRICS: Metric[] = [
     trend: '-1.5%',
     isPositive: true,
     color: '#16a34a',
+  },
+  {
+    id: 'ecc',
+    name: 'Condição Corporal (ECC)',
+    cat: 'Reprodução',
+    icon: Activity,
+    value: '8%',
+    trend: '-2%',
+    isPositive: true,
+    color: '#0ea5e9',
+  },
+  {
+    id: 'valor_rebanho',
+    name: 'Valor do Rebanho a Mercado',
+    cat: 'Estratégico',
+    icon: Zap,
+    value: 'R$ 1,2 mi',
+    trend: '+1.4%',
+    isPositive: true,
+    color: '#0891b2',
   },
   {
     id: 'prenhez',
@@ -377,16 +399,9 @@ export const SystemSettingsTab: React.FC<{
   const [saveScope, setSaveScope] = useState<'global' | 'personal'>('global');
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [selectedMetrics, setSelectedMetrics] = useState<string[]>(() => {
-    const savedLocal = localStorage.getItem('tauze_selected_metrics');
-    if (savedLocal) {
-      try {
-        const parsed = JSON.parse(savedLocal);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      } catch (e) {
-        // JSON inválido no cache local: ignora e usa o padrão
-      }
+    const salvas = lerMetricas(tenant?.id, userProfile?.id);
+    if (salvas) {
+      return salvas;
     }
     return ['gmd', 'lotacao', 'caixa'];
   });
@@ -424,7 +439,7 @@ export const SystemSettingsTab: React.FC<{
       // Sincronizar com o banco de dados se disponível e não houver cache local prioritário
       const dbMetrics =
         userProfile?.settings?.selected_metrics || tenant?.settings?.selected_metrics;
-      if (dbMetrics && !localStorage.getItem('tauze_selected_metrics')) {
+      if (dbMetrics && !lerMetricas(tenant?.id, userProfile?.id)) {
         setSelectedMetrics(dbMetrics as string[]);
       }
 
@@ -466,7 +481,7 @@ export const SystemSettingsTab: React.FC<{
     setIsSaving(true);
     setSaveSuccess(false);
 
-    localStorage.setItem('tauze_selected_metrics', JSON.stringify(selectedMetrics));
+    salvarMetricas(tenant?.id, userProfile?.id, selectedMetrics);
 
     if (tenant?.id) {
       const table = saveScope === 'global' ? 'tenants' : 'profiles';
@@ -1088,7 +1103,7 @@ export const SystemSettingsTab: React.FC<{
                     <h3>Seletor de Métricas</h3>
                   </div>
                   <div className="metrics-list-clean">
-                    {AVAILABLE_METRICS.map((m) => (
+                    {AVAILABLE_METRICS.filter((m) => KPI_IDS_DISPONIVEIS.has(m.id)).map((m) => (
                       <button
                         key={m.id}
                         className={`metric-option-item ${selectedMetrics.includes(m.id) ? 'active' : ''}`}

@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /$
+Allow: /termos
+Allow: /privacidade
+Allow: /cadastro
+Disallow: /painel
+Disallow: /admin
+Disallow: /saas
+Disallow: /bovinocultura
+Disallow: /financeiro
+Disallow: /estoque
+Disallow: /frota
+Disallow: /compras
+Disallow: /vendas
+Disallow: /mercado
