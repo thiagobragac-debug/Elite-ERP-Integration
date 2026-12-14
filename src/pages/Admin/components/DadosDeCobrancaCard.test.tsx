@@ -2,15 +2,17 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-const { rpc, maybeSingle } = vi.hoisted(() => ({
+const { rpc, maybeSingle, invoke } = vi.hoisted(() => ({
   rpc: vi.fn(),
   maybeSingle: vi.fn(),
+  invoke: vi.fn(),
 }));
 
 vi.mock('../../../lib/supabase', () => ({
   supabase: {
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }) }),
     rpc,
+    functions: { invoke },
   },
 }));
 vi.mock('react-hot-toast', () => ({ default: { success: vi.fn(), error: vi.fn() } }));
@@ -19,6 +21,8 @@ import { DadosDeCobrancaCard } from './DadosDeCobrancaCard';
 
 beforeEach(() => {
   rpc.mockReset();
+  invoke.mockReset();
+  invoke.mockResolvedValue({ data: {}, error: null });
   maybeSingle.mockReset();
 });
 
@@ -102,6 +106,10 @@ describe('DadosDeCobrancaCard (SAAS-14)', () => {
     expect(rpc).toHaveBeenCalledWith(
       'tenant_atualizar_dados_cobranca',
       expect.objectContaining({ p_endereco: { celular: '62999998888' } })
+    );
+    // depois de salvar, o celular segue para o cliente que já existe no gateway
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('saas-sync-cliente', { body: { tenant_id: 't1' } })
     );
   });
 });

@@ -21,6 +21,7 @@ import {
 } from '../../supabase/functions/_shared/cobranca.ts';
 import {
   FORMAS_NO_SITE as _x,
+  atualizarClienteAsaas,
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   baseApiAsaas,
@@ -1454,5 +1455,39 @@ describe('celular de cobrança no Asaas (sem ele o Asaas recusa o estorno)', () 
       await criarAdaptadorAsaas(cfg, f as any).criarCobranca(tenant({ settings }) as any, pedido);
       expect(chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBeUndefined();
     }
+  });
+});
+
+describe('atualizarClienteAsaas (celular em cliente que já existe)', () => {
+  const comCelular = {
+    id: 't1',
+    gateway_ids: { asaas: { customerId: 'cus_9' } },
+    settings: { cobranca: { celular: '(62) 99999-8888' } },
+  } as any;
+  it('manda PUT com o celular só em dígitos', async () => {
+    const f = vi.fn(async () => json({ id: 'cus_9' }));
+    expect(await atualizarClienteAsaas(cfg, comCelular, f as any)).toBe(true);
+    const [url, init] = f.mock.calls[0] as any;
+    expect(String(url)).toContain('/customers/cus_9');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body)).toEqual({ mobilePhone: '62999998888' });
+  });
+  it('usa o WhatsApp da matriz quando não há celular de cobrança', async () => {
+    const f = vi.fn(async () => json({ id: 'cus_9' }));
+    const t = { ...comCelular, settings: {}, celular_padrao: '62988887777' };
+    expect(await atualizarClienteAsaas(cfg, t, f as any)).toBe(true);
+    expect(JSON.parse((f.mock.calls[0] as any)[1].body)).toEqual({ mobilePhone: '62988887777' });
+  });
+  it('sem cliente no Asaas ou sem celular válido não chama o gateway', async () => {
+    const f = vi.fn();
+    expect(await atualizarClienteAsaas(cfg, { ...comCelular, gateway_ids: {} }, f as any)).toBe(
+      false
+    );
+    expect(await atualizarClienteAsaas(cfg, { ...comCelular, settings: {} }, f as any)).toBe(false);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('gateway recusando vira erro (a Edge devolve 502 sem derrubar o salvar)', async () => {
+    const f = vi.fn(async () => json({ errors: [{ description: 'x' }] }, 400));
+    await expect(atualizarClienteAsaas(cfg, comCelular, f as any)).rejects.toThrow();
   });
 });

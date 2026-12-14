@@ -220,6 +220,35 @@ const BILLING_ASAAS: Record<Forma, string> = {
   cartao: 'CREDIT_CARD',
 };
 
+/**
+ * Completa o cadastro de um cliente que já existe no Asaas (celular). Devolve false quando não há o que enviar.
+ * Sem celular válido no cadastro o Asaas recusa o estorno das cobranças desse cliente.
+ */
+export async function atualizarClienteAsaas(
+  cfg: ConfigGateways,
+  tenant: TenantCobranca,
+  fetchImpl: FetchFn = fetch
+): Promise<boolean> {
+  const customerId = tenant.gateway_ids?.asaas?.customerId;
+  const celular = celularDe(tenant);
+  if (!customerId || !celular || !cfg.asaasKey) {
+    return false;
+  }
+  const res = await fetchImpl(`${baseApiAsaas(cfg.asaasUrl)}/customers/${customerId}`, {
+    method: 'PUT',
+    headers: {
+      access_token: cfg.asaasKey,
+      'Content-Type': 'application/json',
+      'User-Agent': 'tauze-erp',
+    },
+    body: JSON.stringify({ mobilePhone: celular }),
+  });
+  if (!res.ok) {
+    throw new Error(`Asaas respondeu ${res.status}`);
+  }
+  return true;
+}
+
 export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fetch): Adaptador {
   const base = baseApiAsaas(cfg.asaasUrl);
   const chamar = async (metodo: string, caminho: string, corpo?: unknown) => {

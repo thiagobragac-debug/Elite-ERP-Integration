@@ -99,6 +99,10 @@ export const DadosDeCobrancaCard: React.FC<Props> = ({ tenantId, aoCarregar, abr
         throw error;
       }
       toast.success('Dados de cobrança salvos.');
+      // Leva o celular ao cliente que já existe no gateway (melhor esforço: não atrapalha o salvar).
+      void Promise.resolve(
+        supabase.functions?.invoke?.('saas-sync-cliente', { body: { tenant_id: tenantId } })
+      ).catch(() => null);
       setSalvo(true);
       setAberto(false);
       aoCarregar?.(true);

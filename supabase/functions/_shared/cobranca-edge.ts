@@ -13,6 +13,7 @@ import {
 } from './cobranca.ts';
 import {
   MSG_SEM_DOCUMENTO,
+  atualizarClienteAsaas,
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   atualizarValorDaAssinatura,
@@ -857,6 +858,34 @@ export async function cancelarAssinaturaDoTenant(req: Request) {
  * pagamento, mas só o webhook do gateway ajustava o valor da recorrência. Esta função refaz esse ajuste a partir do
  * banco (fn_saas_sincronizar_valor_ciclo), então repetir é seguro. Só SAAS_ADMIN. Corpo: { tenant_id }.
  */
+/** Salvou os dados de cobrança: leva o celular ao cliente que já existe no Asaas (melhor esforço). */
+export async function sincronizarClienteGateway(req: Request) {
+  const corpo = await req.json().catch(() => ({}));
+  const tenantId = corpo?.tenant_id;
+  if (!tenantId) {
+    return respostaJson({ error: 'Informe o tenant_id.' }, 400);
+  }
+  const negado = await exigirAdminDoTenant(req, corsHeaders, tenantId);
+  if (negado) {
+    return negado;
+  }
+  const supabase = clienteServico();
+  const tenant = await carregarTenantParaCobranca(supabase, tenantId);
+  if (!tenant) {
+    return respostaJson({ error: 'Organização não encontrada.' }, 404);
+  }
+  try {
+    const enviado = await atualizarClienteAsaas(configGatewaysDoAmbiente(), tenant);
+    return respostaJson({ atualizado: enviado });
+  } catch (e) {
+    console.error('Não consegui atualizar o cliente no Asaas:', e);
+    return respostaJson(
+      { atualizado: false, error: 'O gateway não aceitou o celular agora.' },
+      502
+    );
+  }
+}
+
 export async function sincronizarRecorrencia(req: Request) {
   if (!(await chamadorEhSaasAdmin(req))) {
     return respostaJson({ error: 'Somente a administração da plataforma pode fazer isso.' }, 403);
