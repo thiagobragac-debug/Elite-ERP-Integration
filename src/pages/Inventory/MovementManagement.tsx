@@ -81,6 +81,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { ConsumoPorCentroCusto } from './ConsumoPorCentroCusto';
 import { documentoDeOrigem, podeEstornarPelaTela } from '../../lib/estoqueDeposito';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 
@@ -773,7 +774,7 @@ export const MovementManagement: React.FC = () => {
               setPage(1);
             }}
           >
-            Análise de Fluxo
+            Consumo por centro de custo
           </button>
         </div>
 
@@ -850,81 +851,87 @@ export const MovementManagement: React.FC = () => {
       </div>
 
       <div className="management-content">
-        <ModernTable
-          mobileCards
-          emptyState={
-            !searchTerm &&
-            filterValues.type === 'all' &&
-            filterValues.minAmount === 0 &&
-            filterValues.maxAmount === 1000000 &&
-            !filterValues.dateStart &&
-            !filterValues.dateEnd ? (
-              <EmptyState
-                title={
-                  activeTab === 'LOG' ? 'Nenhum movimento registrado' : 'Nenhuma análise disponível'
-                }
-                description={
-                  activeTab === 'LOG'
-                    ? 'O log de movimentações está vazio no momento.'
-                    : 'Não há dados suficientes para a análise de fluxo.'
-                }
-                actionLabel={activeTab === 'LOG' && podeEscrever ? 'Lançar Entrada' : undefined}
-                onAction={
-                  activeTab === 'LOG' && podeEscrever ? () => handleOpenCreate('in') : undefined
-                }
-                icon={ArrowRightLeft}
-              />
-            ) : (
-              <EmptyState
-                title="Nenhum registro encontrado"
-                description="Sua busca não retornou resultados."
-                icon={Search}
-              />
-            )
-          }
-          data={movements}
-          columns={columns}
-          loading={loading}
-          hideHeader={true}
-          totalCount={totalCount}
-          currentPage={page}
-          onPageChange={setPage}
-          itemsPerPage={pageSize}
-          searchPlaceholder="Buscar por item, referência ou responsável..."
-          actions={(item) => (
-            <div className="modern-actions">
-              <button
-                className="action-dot info"
-                onClick={() => handleViewDetails(item)}
-                title="Detalhes"
-              >
-                <History size={18} />
-              </button>
-              {podeEstornar &&
-                (podeEstornarPelaTela(item) ? (
-                  <button
-                    className="action-dot warning"
-                    onClick={() => handleEstornar(item)}
-                    title="Estornar (Reverso)"
-                    style={{ background: '#f59e0b15', color: '#f59e0b' }}
-                  >
-                    <ArrowRightLeft size={18} />
-                  </button>
-                ) : (
-                  <span
-                    style={{
-                      fontSize: '11px',
-                      color: 'hsl(var(--text-muted))',
-                      whiteSpace: 'nowrap',
-                    }}
-                    title="Este lançamento veio de outro documento. Desfaça pelo documento e o estoque volta sozinho."
-                  >
-                    Desfazer em {documentoDeOrigem(item)?.modulo}
-                  </span>
-                ))}
-            </div>
-          )}
-        />
+        {activeTab === 'ANALYSIS' ? (
+          <ConsumoPorCentroCusto />
+        ) : (
+          <ModernTable
+            mobileCards
+            emptyState={
+              !searchTerm &&
+              filterValues.type === 'all' &&
+              filterValues.minAmount === 0 &&
+              filterValues.maxAmount === 1000000 &&
+              !filterValues.dateStart &&
+              !filterValues.dateEnd ? (
+                <EmptyState
+                  title={
+                    activeTab === 'LOG'
+                      ? 'Nenhum movimento registrado'
+                      : 'Nenhuma análise disponível'
+                  }
+                  description={
+                    activeTab === 'LOG'
+                      ? 'O log de movimentações está vazio no momento.'
+                      : 'Não há dados suficientes para a análise de fluxo.'
+                  }
+                  actionLabel={activeTab === 'LOG' && podeEscrever ? 'Lançar Entrada' : undefined}
+                  onAction={
+                    activeTab === 'LOG' && podeEscrever ? () => handleOpenCreate('in') : undefined
+                  }
+                  icon={ArrowRightLeft}
+                />
+              ) : (
+                <EmptyState
+                  title="Nenhum registro encontrado"
+                  description="Sua busca não retornou resultados."
+                  icon={Search}
+                />
+              )
+            }
+            data={movements}
+            columns={columns}
+            loading={loading}
+            hideHeader={true}
+            totalCount={totalCount}
+            currentPage={page}
+            onPageChange={setPage}
+            itemsPerPage={pageSize}
+            searchPlaceholder="Buscar por item, referência ou responsável..."
+            actions={(item) => (
+              <div className="modern-actions">
+                <button
+                  className="action-dot info"
+                  onClick={() => handleViewDetails(item)}
+                  title="Detalhes"
+                >
+                  <History size={18} />
+                </button>
+                {podeEstornar &&
+                  (podeEstornarPelaTela(item) ? (
+                    <button
+                      className="action-dot warning"
+                      onClick={() => handleEstornar(item)}
+                      title="Estornar (Reverso)"
+                      style={{ background: '#f59e0b15', color: '#f59e0b' }}
+                    >
+                      <ArrowRightLeft size={18} />
+                    </button>
+                  ) : (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        color: 'hsl(var(--text-muted))',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title="Este lançamento veio de outro documento. Desfaça pelo documento e o estoque volta sozinho."
+                    >
+                      Desfazer em {documentoDeOrigem(item)?.modulo}
+                    </span>
+                  ))}
+              </div>
+            )}
+          />
+        )}
       </div>
 
       <MovementForm

@@ -44,6 +44,19 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (comSaldo) {
     return comSaldo[1].trim();
   }
+  const loteObrigatorio = /LOTE_OBRIGATORIO: (.*)$/s.exec(m);
+  if (loteObrigatorio) {
+    return loteObrigatorio[1].trim();
+  }
+  if (m.includes('MOTIVO_OBRIGATORIO')) {
+    return 'informe o motivo da divergência de cada item que será ajustado.';
+  }
+  if (m.includes('AUTOAPROVACAO')) {
+    return 'quem fez a contagem não pode aprovar o próprio inventário. Peça a outro aprovador.';
+  }
+  if (m.includes('INVENTARIO_AGUARDANDO')) {
+    return 'esta contagem já foi enviada e aguarda aprovação.';
+  }
   if (m.includes('INVENTARIO_VAZIO')) {
     return 'nenhum item foi contado: o inventário não pode ser concluído vazio.';
   }

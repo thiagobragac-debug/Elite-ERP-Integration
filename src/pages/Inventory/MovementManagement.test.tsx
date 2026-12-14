@@ -147,7 +147,7 @@ describe('MovementManagement', () => {
   it('handles tab switches between Log and Analysis', () => {
     renderComponent();
     const logTab = screen.getByText('Log de Movimentos');
-    const analysisTab = screen.getByText('Análise de Fluxo');
+    const analysisTab = screen.getByText('Consumo por centro de custo');
 
     expect(logTab).toHaveClass('active');
     expect(analysisTab).not.toHaveClass('active');

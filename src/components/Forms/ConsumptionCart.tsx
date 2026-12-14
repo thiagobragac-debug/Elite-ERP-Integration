@@ -273,7 +273,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .from('produtos')
         .select(
           `
-          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
+          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, controla_lote, categoria_id, carencia_abate_dias, carencia_leite_dias,
           categorias_sistema!produtos_categoria_id_fkey(nome)
         `
         )
@@ -882,6 +882,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             value={item.lote || ''}
                             onChange={(lote) => handleUpdateItem(item.id, { lote })}
                             listaId={`lotes-${item.id}`}
+                            obrigatorio={
+                              !!products.find((p) => p.id === item.produto_id)?.controla_lote
+                            }
                           />
                         ) : (
                           <SeletorLoteSaida
