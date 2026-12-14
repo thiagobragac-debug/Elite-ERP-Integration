@@ -14,7 +14,9 @@ const formatCurrency = (val: number) => {
 };
 
 const formatDate = (dateStr: string) => {
-  if (!dateStr) return '';
+  if (!dateStr) {
+    return '';
+  }
   return new Date(dateStr).toLocaleDateString('pt-BR');
 };
 
@@ -23,7 +25,9 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
   onClose,
   invoice,
 }) => {
-  if (!isOpen || !invoice) return null;
+  if (!isOpen || !invoice) {
+    return null;
+  }
 
   const isPaid = invoice.status === 'PAID';
   const isOverdue = invoice.status === 'OVERDUE';
@@ -108,9 +112,18 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
                     </p>
                   </div>
                   <span className="text-slate-300 font-medium">
-                    {formatCurrency(invoice.amount)}
+                    {formatCurrency(Number(invoice.amount) + Number(invoice.discount_amount || 0))}
                   </span>
                 </div>
+
+                {Number(invoice.discount_amount) > 0 && (
+                  <div className="flex justify-between items-center pb-4 border-b border-slate-800">
+                    <p className="text-sm text-emerald-400">Desconto da campanha</p>
+                    <span className="text-emerald-400 font-medium">
+                      − {formatCurrency(Number(invoice.discount_amount))}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex justify-between items-center pt-2">
                   <span className="text-lg font-bold text-white">Total Geral</span>

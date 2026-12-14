@@ -1,7 +1,11 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CreditCard, FileText, QrCode, X } from 'lucide-react';
-import { ROTULO_FORMA, type FormaPagamento } from '../../../utils/cobrancaCliente';
+import {
+  ROTULO_FORMA,
+  formasHabilitadas,
+  type FormaPagamento,
+} from '../../../utils/cobrancaCliente';
 
 interface Props {
   isOpen: boolean;
@@ -34,9 +38,30 @@ export const EscolherFormaPagamentoModal: React.FC<Props> = ({
   onEscolher,
   onClose,
 }) => {
+  // Só aparecem os meios que o dono deixou ligados (a Edge Function recusa os desligados de qualquer forma).
+  const [ligadas, setLigadas] = useState<Record<FormaPagamento, boolean>>({
+    pix: true,
+    boleto: true,
+    cartao: true,
+  });
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    let ativo = true;
+    void formasHabilitadas().then((f) => {
+      if (ativo) {
+        setLigadas(f);
+      }
+    });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen]);
   if (!isOpen) {
     return null;
   }
+  const opcoes = OPCOES.filter((o) => ligadas[o.forma]);
   return createPortal(
     <div
       role="dialog"
@@ -95,7 +120,12 @@ export const EscolherFormaPagamentoModal: React.FC<Props> = ({
           </button>
         </div>
         <div style={{ padding: '0 24px 24px', display: 'grid', gap: 10 }}>
-          {OPCOES.map((o) => (
+          {opcoes.length === 0 && (
+            <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-secondary))' }}>
+              Nenhuma forma de pagamento está disponível no momento. Fale com o suporte.
+            </p>
+          )}
+          {opcoes.map((o) => (
             <button
               key={o.forma}
               disabled={carregando}

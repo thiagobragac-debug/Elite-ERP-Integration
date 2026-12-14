@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { CountdownTimer } from '../../../components/UI/CountdownTimer';
+import { campanhaValeParaPlano, precoComDesconto, seloDaCampanha } from '../../../utils/campanha';
 
 interface PricingSectionProps {
   plans: any[];
@@ -91,7 +92,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       fontWeight: 600,
                     }}
                   >
-                    {activeCampaign.discount_percentage}% OFF em todos os planos
+                    {seloDaCampanha(activeCampaign)}
                   </div>
                 </div>
               </div>
@@ -335,7 +336,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       {plan.name}
                     </h3>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                      {activeCampaign && plan.price > 0 && (
+                      {campanhaValeParaPlano(activeCampaign, plan.id) && plan.price > 0 && (
                         <span
                           style={{
                             fontSize: 14,
@@ -352,13 +353,15 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                           style={{
                             fontSize: 'clamp(32px, 4vw, 42px)',
                             fontWeight: 900,
-                            color: activeCampaign ? '#f59e0b' : 'rgb(var(--landing-text-main))',
+                            color: campanhaValeParaPlano(activeCampaign, plan.id)
+                              ? '#f59e0b'
+                              : 'rgb(var(--landing-text-main))',
                           }}
                         >
                           {plan.price === 0
                             ? 'Grátis'
-                            : activeCampaign
-                              ? `R$ ${(plan.price * (1 - activeCampaign.discount_percentage / 100)).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
+                            : campanhaValeParaPlano(activeCampaign, plan.id)
+                              ? `R$ ${precoComDesconto(plan.price, activeCampaign).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`
                               : `R$ ${plan.price.toLocaleString('pt-BR')}`}
                         </span>
                         {plan.price !== 0 && (

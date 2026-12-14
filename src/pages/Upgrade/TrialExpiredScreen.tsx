@@ -1,16 +1,49 @@
-import React from 'react';
+import React, { useState } from 'react';
+import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import { Lock, Zap, Shield, TrendingUp, CheckCircle, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTenantCore } from '../../contexts/TenantContext';
+import { useSystemSettings } from '../../contexts/SystemSettingsContext';
+import { exportarTodosOsDados } from '../../utils/cobrancaCliente';
 
-export const TrialExpiredScreen: React.FC = () => {
+interface TrialExpiredScreenProps {
+  /** "Só consultar meus dados": fecha o muro nesta sessão (o servidor já deixa só leitura). */
+  onConsultar?: () => void;
+}
+
+export const TrialExpiredScreen: React.FC<TrialExpiredScreenProps> = ({ onConsultar }) => {
   const navigate = useNavigate();
   const { tenant } = useTenantCore();
+  const { settings } = useSystemSettings();
+  const nomeDoSistema = settings.system_name || 'o sistema';
+  const [exportando, setExportando] = useState(false);
+
+  // SAAS-10: os dados são do cliente mesmo com o teste vencido.
+  const baixarMeusDados = async () => {
+    if (!tenant?.id) {
+      return;
+    }
+    setExportando(true);
+    try {
+      const r = await exportarTodosOsDados(tenant.id);
+      toast.success('Seus dados estão prontos. O download começou.');
+      const a = document.createElement('a');
+      a.href = r.url;
+      a.rel = 'noopener';
+      a.download = 'meus-dados-tauze.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e: any) {
+      toast.error(e?.message || 'Não foi possível gerar a exportação agora.');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   const handleUpgrade = () => {
-    // Redireciona para o módulo interno de faturamento/assinaturas
-    navigate('/configuracoes/assinatura');
+    navigate('/admin/assinatura');
   };
 
   return (
@@ -34,11 +67,12 @@ export const TrialExpiredScreen: React.FC = () => {
           </div>
 
           <h1 className="text-3xl font-bold text-slate-100 mb-3 tracking-tight">
-            O tempo voa quando o rebanho cresce!
+            Seu teste grátis terminou
           </h1>
           <p className="text-slate-400 mb-8 text-lg leading-relaxed">
-            Seu passe VIP (Porteira Aberta) chegou ao fim. Para continuar gerenciando a fazenda{' '}
-            <strong>{tenant?.nome}</strong> sem interrupções, assine agora o plano Confinamento.
+            Seu teste grátis de 14 dias terminou. Seus dados estão guardados: você continua podendo
+            consultar tudo de <strong>{tenant?.nome}</strong>. Para voltar a lançar, escolha um
+            plano.
           </p>
 
           <button
@@ -46,20 +80,38 @@ export const TrialExpiredScreen: React.FC = () => {
             className="group relative flex items-center justify-center gap-3 w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-lg py-4 px-6 rounded-xl transition-all duration-200 shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:shadow-[0_0_30px_rgba(16,185,129,0.5)]"
           >
             <Zap size={20} className="text-slate-900 fill-slate-900" />
-            Fazer Upgrade Agora
+            Ver planos
             <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
           </button>
 
+          {onConsultar && (
+            <button
+              type="button"
+              onClick={onConsultar}
+              className="mt-3 w-full py-3 px-6 rounded-xl border border-slate-700 text-slate-300 font-semibold hover:bg-slate-800 transition-colors"
+            >
+              Só consultar meus dados
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={baixarMeusDados}
+            disabled={exportando}
+            className="mt-3 w-full py-3 px-6 rounded-xl border border-slate-700 text-slate-300 font-semibold hover:bg-slate-800 transition-colors disabled:opacity-60"
+          >
+            {exportando ? 'Preparando o arquivo…' : 'Baixar todos os meus dados'}
+          </button>
+
           <div className="mt-6 text-sm text-slate-500 text-center">
-            Pagamento seguro processado direto pelo Elite ERP. Cancelamento fácil a qualquer
-            momento.
+            Pagamento seguro pelo {nomeDoSistema}. Cancelamento fácil a qualquer momento.
           </div>
         </div>
 
         {/* Painel Direito - Benefícios do Upgrade */}
         <div className="p-10 bg-slate-950/40 flex flex-col justify-center relative">
           <h2 className="text-xl font-semibold text-slate-200 mb-6 flex items-center gap-2">
-            O que você ganha com o Plano Confinamento:
+            O que você ganha ao assinar:
           </h2>
 
           <div className="space-y-6">

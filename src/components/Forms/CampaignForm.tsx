@@ -59,7 +59,9 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
   });
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
 
     setFormData({
       name: initialData.name || '',
@@ -74,11 +76,12 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
         : '',
       is_active: initialData.is_active !== undefined ? initialData.is_active : true,
       target_plan_ids: initialData.target_plan_ids || [],
-      discountType: initialData.settings?.discountType ?? 'percent',
-      discountAmount: initialData.settings?.discountAmount ?? '',
+      discountType: 'percent',
+      discountAmount: '',
       couponCode: initialData.settings?.couponCode ?? '',
-      duration: initialData.settings?.duration ?? 'once',
-      durationInMonths: initialData.settings?.durationInMonths ?? '',
+      duration: Number(initialData.duracao_meses) > 1 ? 'repeating' : 'once',
+      durationInMonths:
+        Number(initialData.duracao_meses) > 1 ? String(initialData.duracao_meses) : '',
       maxRedemptions: initialData.settings?.maxRedemptions ?? '',
     });
   }, [isOpen, initialData]);
@@ -178,7 +181,6 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                   onChange={(e) => setFormData({ ...formData, discountType: e.target.value })}
                 >
                   <option value="percent">% Percentual</option>
-                  <option value="fixed">$ Fixo (R$)</option>
                 </select>
                 {formData.discountType === 'percent' ? (
                   <div style={{ position: 'relative', flexGrow: 1 }}>
@@ -283,7 +285,6 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                 options={[
                   { value: 'once', label: 'Uma vez (Apenas primeira fatura)' },
                   { value: 'repeating', label: 'Múltiplos meses (Recorrente com limite)' },
-                  { value: 'forever', label: 'Para Sempre (Enquanto durar a assinatura)' },
                 ]}
               />
             </div>
@@ -297,6 +298,7 @@ export const CampaignForm: React.FC<CampaignFormProps> = ({
                   className="tauze-input"
                   type="number"
                   min="2"
+                  max="24"
                   value={formData.durationInMonths}
                   onChange={(e) => setFormData({ ...formData, durationInMonths: e.target.value })}
                   placeholder="Ex: 6 (Aplica durante 6 faturas)"

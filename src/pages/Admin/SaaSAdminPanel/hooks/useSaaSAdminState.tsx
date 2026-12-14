@@ -547,7 +547,7 @@ export const useSaaSAdminState = () => {
     const totalTenants = tenantsList.length;
     const totalUsers = tenantsList.reduce((acc, t) => acc + (Number(t.users) || 0), 0);
     const mrr = tenantsList.reduce((acc, t) => {
-      if (t.status !== 'Ativo') {
+      if (t.status !== 'ativo') {
         return acc;
       }
 
@@ -564,7 +564,7 @@ export const useSaaSAdminState = () => {
       }
       return acc + (Number(plan?.price) || 0);
     }, 0);
-    const activeTenants = tenantsList.filter((t) => t.status === 'Ativo').length;
+    const activeTenants = tenantsList.filter((t) => t.status === 'ativo').length;
     const health = totalTenants > 0 ? (activeTenants / totalTenants) * 100 : 100;
 
     // Novas métricas financeiras (Dashboard Financeiro Master)
@@ -617,7 +617,7 @@ export const useSaaSAdminState = () => {
   }, [invoicesList]);
 
   const churnRate = React.useMemo(() => {
-    const suspendedCount = tenantsList.filter((t) => t.status === 'Suspenso').length;
+    const suspendedCount = tenantsList.filter((t) => t.status === 'suspenso').length;
     return tenantsList.length > 0 ? (suspendedCount / tenantsList.length) * 100 : 0;
   }, [tenantsList]);
 
@@ -663,7 +663,7 @@ export const useSaaSAdminState = () => {
     const list: any[] = [];
     const overdueInvoices = invoicesList.filter((inv) => inv.status === 'atrasado');
     const pendingInvoices = invoicesList.filter((inv) => inv.status === 'pendente');
-    const suspendedTenants = tenantsList.filter((t) => t.status === 'Suspenso');
+    const suspendedTenants = tenantsList.filter((t) => t.status === 'suspenso');
 
     if (suspendedTenants.length > 0) {
       suspendedTenants.forEach((t, i) => {
@@ -1069,6 +1069,11 @@ export const useSaaSAdminState = () => {
                 cartao: normalizarGatewayTela(routingData.default_card_gateway, 'pagarme'),
                 pix: normalizarGatewayTela(routingData.default_pix_gateway, 'asaas'),
                 boleto: normalizarGatewayTela(routingData.default_boleto_gateway, 'asaas'),
+                ligadas: {
+                  cartao: routingData.card_enabled !== false,
+                  pix: routingData.pix_enabled !== false,
+                  boleto: routingData.boleto_enabled !== false,
+                },
                 reserve: {
                   cartao: routingData.reserve_card_gateway ?? 'none',
                   pix: routingData.reserve_pix_gateway ?? 'none',
@@ -1129,6 +1134,9 @@ export const useSaaSAdminState = () => {
             default_card_gateway: gatewaySettings.routing.cartao,
             default_pix_gateway: gatewaySettings.routing.pix,
             default_boleto_gateway: gatewaySettings.routing.boleto,
+            card_enabled: gatewaySettings.routing.ligadas?.cartao !== false,
+            pix_enabled: gatewaySettings.routing.ligadas?.pix !== false,
+            boleto_enabled: gatewaySettings.routing.ligadas?.boleto !== false,
             reserve_card_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.cartao),
             reserve_pix_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.pix),
             reserve_boleto_gateway: reservaParaBanco(gatewaySettings.routing.reserve?.boleto),

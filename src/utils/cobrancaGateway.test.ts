@@ -8,6 +8,7 @@ import {
   normalizarForma,
   normalizarGateway,
   mensagemDeRecusa,
+  formaDesligada,
   ordemDeGateways,
   planoPodeSerContratado,
   ROTEAMENTO_PADRAO,
@@ -20,6 +21,7 @@ import {
 } from '../../supabase/functions/_shared/cobranca.ts';
 import {
   FORMAS_NO_SITE as _x,
+  atualizarClienteAsaas,
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   baseApiAsaas,
@@ -87,6 +89,38 @@ describe('roteamento por forma com gateway reserva (D-01)', () => {
     expect(normalizarForma('cartão')).toBe('cartao');
     expect(normalizarForma('credit_card')).toBe('cartao');
     expect(normalizarForma('dinheiro')).toBeNull();
+  });
+});
+
+describe('meios de pagamento ligados e desligados pelo dono (PCT-02)', () => {
+  it('a configuração lê as chaves pix_enabled, boleto_enabled e card_enabled; ausente = ligado', () => {
+    expect(roteamentoDeConfiguracao({}).desligadas).toBeUndefined();
+    expect(roteamentoDeConfiguracao(null).desligadas).toBeUndefined();
+    const cfg = roteamentoDeConfiguracao({
+      pix_enabled: true,
+      boleto_enabled: false,
+      card_enabled: false,
+    });
+    expect(cfg.desligadas).toEqual(['boleto', 'cartao']);
+    expect(formaDesligada('boleto', cfg)).toBe(true);
+    expect(formaDesligada('pix', cfg)).toBe(false);
+  });
+
+  it('um meio desligado não tem gateway na ordem; os outros seguem normais', () => {
+    const cfg = roteamentoDeConfiguracao({ boleto_enabled: false });
+    expect(ordemDeGateways('boleto', cfg, ambos)).toEqual([]);
+    expect(ordemDeGateways('pix', cfg, ambos)).toEqual(['asaas']);
+    expect(ordemDeGateways('cartao', cfg, ambos)).toEqual(['pagarme']);
+  });
+
+  it('iniciarCobranca recusa o meio desligado com aviso claro e sem criar fatura nem chamar o gateway', async () => {
+    const criar = vi.fn(async () => resultado('asaas'));
+    const asaas = adaptadorFalso('asaas', criar as any);
+    const { deps, faturas } = ambienteFalso({ asaas });
+    deps.roteamento = roteamentoDeConfiguracao({ pix_enabled: false });
+    await expect(iniciarCobranca(deps, pedido())).rejects.toThrow(/não está disponível/);
+    expect(faturas.size).toBe(0);
+    expect(criar).not.toHaveBeenCalled();
   });
 });
 
@@ -299,6 +333,10 @@ describe('eventos normalizados (idempotência e tipos)', () => {
     expect(
       normalizarEventoPagarme({ id: 'h3', type: 'charge.refunded', data: { id: 'ch' } })!.tipo
     ).toBe('estornado');
+    // estorno parcial não desfaz o upgrade nem o módulo: o evento é ignorado
+    expect(
+      normalizarEventoPagarme({ id: 'h3p', type: 'charge.partial_canceled', data: { id: 'ch' } })
+    ).toBeNull();
     expect(
       normalizarEventoPagarme({ id: 'h4', type: 'subscription.canceled', data: { id: 'sub_pm' } })
     ).toMatchObject({
@@ -1325,5 +1363,131 @@ describe('Pagar.me: invoice.paid e charge.paid do mesmo pagamento compartilham i
     expect(fat!.paymentIds).toEqual(expect.arrayContaining(['in_1', 'ch_1']));
     expect(cob!.paymentIds).toEqual(expect.arrayContaining(['in_1', 'ch_1']));
     expect(fat!.subscriptionId).toBe('sub_1');
+  });
+});
+
+describe('celular de cobrança no Asaas (sem ele o Asaas recusa o estorno)', () => {
+  const pedido = {
+    modo: 'avulsa' as const,
+    forma: 'pix' as const,
+    valor: 10,
+    descricao: 'x',
+    vencimento: '2026-12-12',
+    diaCobranca: 1,
+    faturaId: 'f',
+  };
+  const fakeAsaas = () => {
+    const chamadas: { m: string; u: string; corpo?: any }[] = [];
+    const f = vi.fn(async (url: any, init: any) => {
+      const u = String(url);
+      chamadas.push({ m: init.method, u, corpo: init.body ? JSON.parse(init.body) : undefined });
+      if (u.includes('/pixQrCode')) {
+        return json({ payload: 'pix', encodedImage: 'img' });
+      }
+      return json({ id: u.endsWith('/customers') ? 'cus_1' : 'pay_1' });
+    });
+    return { f, chamadas };
+  };
+  const tenant = (extra: any = {}) => ({
+    id: 't1',
+    nome: 'QA',
+    document: '52998224725',
+    settings: { cobranca: { celular: '(62) 99999-8888' } },
+    ...extra,
+  });
+
+  it('cliente novo nasce com o celular só com dígitos', async () => {
+    const { f, chamadas } = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, f as any).criarCobranca(tenant() as any, pedido);
+    expect(chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBe('62999998888');
+  });
+
+  it('cliente que já existe recebe o celular por PUT e a cobrança segue', async () => {
+    const { f, chamadas } = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, f as any).criarCobranca(
+      tenant({ gateway_ids: { asaas: { customerId: 'cus_9' } } }) as any,
+      pedido
+    );
+    const put = chamadas.find((c) => c.m === 'PUT');
+    expect(put!.u).toContain('/customers/cus_9');
+    expect(put!.corpo).toEqual({ mobilePhone: '62999998888' });
+    expect(chamadas.some((c) => c.u.endsWith('/payments'))).toBe(true);
+  });
+
+  it('falha ao completar o cadastro não barra a cobrança', async () => {
+    const f = vi.fn(async (url: any, init: any) => {
+      const u = String(url);
+      if (init.method === 'PUT') {
+        return json({ errors: [{ description: 'celular inválido' }] }, 400);
+      }
+      if (u.includes('/pixQrCode')) {
+        return json({ payload: 'pix', encodedImage: 'img' });
+      }
+      return json({ id: 'pay_1' });
+    });
+    const r = await criarAdaptadorAsaas(cfg, f as any).criarCobranca(
+      tenant({ gateway_ids: { asaas: { customerId: 'cus_9' } } }) as any,
+      pedido
+    );
+    expect(r.paymentIds).toMatchObject({ asaas_payment: 'pay_1' });
+  });
+
+  it('sem celular de cobrança usa o WhatsApp da matriz; o de cobrança tem prioridade', async () => {
+    const { f, chamadas } = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, f as any).criarCobranca(
+      tenant({ settings: {}, celular_padrao: '(62) 98888-7777' }) as any,
+      pedido
+    );
+    expect(chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBe('62988887777');
+    const outra = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, outra.f as any).criarCobranca(
+      tenant({ celular_padrao: '(62) 98888-7777' }) as any,
+      pedido
+    );
+    expect(outra.chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBe(
+      '62999998888'
+    );
+  });
+
+  it('sem celular ou com celular inválido não manda mobilePhone', async () => {
+    for (const settings of [{}, { cobranca: { celular: '123' } }]) {
+      const { f, chamadas } = fakeAsaas();
+      await criarAdaptadorAsaas(cfg, f as any).criarCobranca(tenant({ settings }) as any, pedido);
+      expect(chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBeUndefined();
+    }
+  });
+});
+
+describe('atualizarClienteAsaas (celular em cliente que já existe)', () => {
+  const comCelular = {
+    id: 't1',
+    gateway_ids: { asaas: { customerId: 'cus_9' } },
+    settings: { cobranca: { celular: '(62) 99999-8888' } },
+  } as any;
+  it('manda PUT com o celular só em dígitos', async () => {
+    const f = vi.fn(async () => json({ id: 'cus_9' }));
+    expect(await atualizarClienteAsaas(cfg, comCelular, f as any)).toBe(true);
+    const [url, init] = f.mock.calls[0] as any;
+    expect(String(url)).toContain('/customers/cus_9');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body)).toEqual({ mobilePhone: '62999998888' });
+  });
+  it('usa o WhatsApp da matriz quando não há celular de cobrança', async () => {
+    const f = vi.fn(async () => json({ id: 'cus_9' }));
+    const t = { ...comCelular, settings: {}, celular_padrao: '62988887777' };
+    expect(await atualizarClienteAsaas(cfg, t, f as any)).toBe(true);
+    expect(JSON.parse((f.mock.calls[0] as any)[1].body)).toEqual({ mobilePhone: '62988887777' });
+  });
+  it('sem cliente no Asaas ou sem celular válido não chama o gateway', async () => {
+    const f = vi.fn();
+    expect(await atualizarClienteAsaas(cfg, { ...comCelular, gateway_ids: {} }, f as any)).toBe(
+      false
+    );
+    expect(await atualizarClienteAsaas(cfg, { ...comCelular, settings: {} }, f as any)).toBe(false);
+    expect(f).not.toHaveBeenCalled();
+  });
+  it('gateway recusando vira erro (a Edge devolve 502 sem derrubar o salvar)', async () => {
+    const f = vi.fn(async () => json({ errors: [{ description: 'x' }] }, 400));
+    await expect(atualizarClienteAsaas(cfg, comCelular, f as any)).rejects.toThrow();
   });
 });

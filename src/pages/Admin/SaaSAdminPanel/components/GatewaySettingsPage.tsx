@@ -192,6 +192,29 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
                       {titulo}
                     </span>
                   </div>
+                  <label
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      fontSize: 12,
+                      marginBottom: 12,
+                      color: 'hsl(var(--text-primary))',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={gatewaySettings?.routing?.ligadas?.[forma] !== false}
+                      onChange={(e) =>
+                        updateGatewayField('routing', 'ligadas', {
+                          ...(gatewaySettings?.routing?.ligadas ?? {}),
+                          [forma]: e.target.checked,
+                        })
+                      }
+                    />
+                    Oferecer aos clientes
+                  </label>
                   <label style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>Principal</label>
                   <select
                     value={gatewaySettings?.routing?.[forma] || padrao.principal}

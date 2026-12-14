@@ -11,6 +11,8 @@ export const FORMAS: Forma[] = ['pix', 'boleto', 'cartao'];
 export interface Roteamento {
   principal: Record<Forma, GatewayId>;
   reserva: Record<Forma, GatewayId | null>;
+  /** Meios que o dono desligou no painel: não são oferecidos nem aceitos (PCT-02). Ausente = todos ligados. */
+  desligadas?: Forma[];
 }
 
 /** Padrão da decisão D-01: Pix e boleto → Asaas (reserva Pagar.me); cartão recorrente → Pagar.me (reserva Asaas). */
@@ -51,6 +53,18 @@ export function normalizarForma(valor: unknown): Forma | null {
 }
 
 /** Monta o roteamento a partir da linha de saas_payment_settings; valor ausente ou Stripe cai no padrão. */
+/** Coluna de saas_payment_settings que liga/desliga cada meio de pagamento. */
+const COLUNA_LIGADA: Record<Forma, string> = {
+  pix: 'pix_enabled',
+  boleto: 'boleto_enabled',
+  cartao: 'card_enabled',
+};
+
+/** O dono desligou este meio no painel? */
+export function formaDesligada(forma: Forma, cfg: Roteamento): boolean {
+  return cfg.desligadas?.includes(forma) ?? false;
+}
+
 export function roteamentoDeConfiguracao(
   linha: Record<string, unknown> | null | undefined
 ): Roteamento {
@@ -71,6 +85,9 @@ export function roteamentoDeConfiguracao(
     const p = normalizarGateway(linha[colPrincipal]);
     if (p) {
       cfg.principal[forma] = p;
+    }
+    if (linha[COLUNA_LIGADA[forma]] === false) {
+      cfg.desligadas = [...(cfg.desligadas ?? []), forma];
     }
     const reservaBruta = linha[colReserva];
     if (reservaBruta === null || reservaBruta === '' || reservaBruta === 'none') {
@@ -96,6 +113,9 @@ export function ordemDeGateways(
   disponiveis: ReadonlySet<GatewayId>
 ): GatewayId[] {
   const ordem: GatewayId[] = [];
+  if (formaDesligada(forma, cfg)) {
+    return ordem;
+  }
   for (const g of [cfg.principal[forma], cfg.reserva[forma]]) {
     // Só gateways que cobram essa forma DENTRO do sistema (sem mandar o cliente para outro site).
     if (g && FORMAS_NO_SITE[g].includes(forma) && disponiveis.has(g) && !ordem.includes(g)) {
@@ -322,7 +342,8 @@ export function normalizarEventoPagarme(p: Obj): EventoNormalizado | null {
     ['charge.payment_failed', 'charge.overdue', 'invoice.payment_failed'].includes(tipoBruto)
   ) {
     tipo = 'atrasado';
-  } else if (['charge.refunded', 'charge.partial_canceled'].includes(tipoBruto)) {
+  } else if (tipoBruto === 'charge.refunded') {
+    // charge.partial_canceled (estorno parcial) fica de fora de propósito: devolver parte do valor não desfaz o upgrade.
     tipo = 'estornado';
   } else if (tipoBruto === 'subscription.canceled') {
     tipo = 'assinatura_cancelada';
