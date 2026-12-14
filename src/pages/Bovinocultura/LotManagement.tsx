@@ -57,6 +57,7 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
+import { formatarReais, numeroOuNulo, type ResultadoLote } from '../../utils/resultadoLote';
 
 const EMPTY_TAB_TEXT: Record<string, string> = {
   ATIVO: 'Não há lotes ativos nesta fazenda.',
@@ -291,11 +292,10 @@ export const LotManagement: React.FC = () => {
 
   const finalizeLotMutation = useMutation({
     mutationFn: async (lot: any) => {
-      const { error } = await supabase
-        .from('lotes')
-        .update({ status: 'FINALIZADO' })
-        .eq('id', lot.id)
-        .eq('tenant_id', activeTenantId);
+      // PCT-15 (REB-18): o servidor apura o resultado, grava o retrato e muda o status numa transação só.
+      const { data: resultado, error } = await supabase.rpc('lote_finalizar', {
+        p_lote_id: lot.id,
+      });
       if (error) {
         throw error;
       }
@@ -311,11 +311,19 @@ export const LotManagement: React.FC = () => {
           new_data: { status: 'FINALIZADO' },
         });
       }
+      return resultado as ResultadoLote | null;
     },
-    onSuccess: () => {
+    onSuccess: (resultado) => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['resultado-lote'] });
+      queryClient.invalidateQueries({ queryKey: ['resultado-lotes'] });
       setIsLoteDetailsOpen(false);
-      toast.success('Lote finalizado. Ele passa a aparecer na aba Finalizados.');
+      const margem = numeroOuNulo(resultado?.margem);
+      toast.success(
+        margem !== null
+          ? `Lote encerrado. Resultado: ${formatarReais(margem)} de margem. Ele passa a aparecer na aba Finalizados.`
+          : 'Lote encerrado. Ele passa a aparecer na aba Finalizados.'
+      );
     },
     onError: (err: any) => {
       toast.error(`Erro ao finalizar lote: ${err.message}`);
@@ -343,9 +351,9 @@ export const LotManagement: React.FC = () => {
     }
 
     const isConfirmed = await confirm({
-      title: 'Finalizar lote',
-      description: `Finalizar o lote "${lot.nome}"? O ciclo é encerrado e o lote deixa de receber animais. O histórico é mantido.`,
-      confirmText: 'Finalizar',
+      title: 'Encerrar lote',
+      description: `Encerrar o lote "${lot.nome}"? O resultado (custo da @ produzida, custo por cabeça/dia e margem) é calculado e guardado, e o lote deixa de receber animais. O histórico é mantido.`,
+      confirmText: 'Encerrar lote',
       cancelText: 'Cancelar',
       variant: 'warning',
     });
@@ -1830,7 +1838,12 @@ export const LotManagement: React.FC = () => {
         lote={lotToView}
         tenantId={activeTenantId}
         onVerAnimais={handleViewAnimals}
-        onFinalizar={can('bovinocultura_lotes', 'write') ? handleFinalize : undefined}
+        onFinalizar={
+          can('bovinocultura_lotes', 'write') && can('financeiro', 'read')
+            ? handleFinalize
+            : undefined
+        }
+        podeVerFinanceiro={can('financeiro', 'read')}
       />
 
       <AnimalListModal

@@ -68,6 +68,9 @@ export interface ParcelaCompra {
    * nome, a conta é vinculada a ele; senão o nome fica só na descrição.
    */
   parceiroNome?: string;
+  /** Numeração da parcela do vendedor (a entrada conta como parcela): o servidor grava no título (PCT-15/VIVO-03). */
+  parcela_num?: number;
+  parcela_total?: number;
 }
 
 /**
@@ -153,7 +156,13 @@ export const gerarParcelasCompra = (
 
   if (input.forma_pagamento === 'avista') {
     return [
-      { descricao: `${base} - À vista`, valor_total: liquido, data_vencimento: input.data_compra },
+      {
+        descricao: `${base} - À vista`,
+        valor_total: liquido,
+        data_vencimento: input.data_compra,
+        parcela_num: 1,
+        parcela_total: 1,
+      },
     ];
   }
 
@@ -164,7 +173,13 @@ export const gerarParcelasCompra = (
 
   if (input.forma_pagamento === 'prazo') {
     return [
-      { descricao: `${base} - Parcela 1/1`, valor_total: liquido, data_vencimento: primeiro },
+      {
+        descricao: `${base} - Parcela 1/1`,
+        valor_total: liquido,
+        data_vencimento: primeiro,
+        parcela_num: 1,
+        parcela_total: 1,
+      },
     ];
   }
 
@@ -174,12 +189,17 @@ export const gerarParcelasCompra = (
   const intervalo = Math.max(1, Math.floor(num(input.intervalo_parcelas_dias)) || 30);
   const restante = round2(liquido - entrada);
   const out: ParcelaCompra[] = [];
+  // A entrada é a parcela 1 quando existe; o total conta entrada + parcelas.
+  const temEntrada = entrada > 0;
+  const total = (temEntrada ? 1 : 0) + (restante > 0 ? n : 0);
 
-  if (entrada > 0) {
+  if (temEntrada) {
     out.push({
       descricao: `${base} - Entrada`,
       valor_total: entrada,
       data_vencimento: input.data_compra,
+      parcela_num: 1,
+      parcela_total: total,
     });
   }
   if (restante > 0) {
@@ -192,6 +212,8 @@ export const gerarParcelasCompra = (
         descricao: `${base} - Parcela ${i + 1}/${n}`,
         valor_total: valor,
         data_vencimento: addDays(primeiro, i * intervalo),
+        parcela_num: i + 1 + (temEntrada ? 1 : 0),
+        parcela_total: total,
       });
     }
   }

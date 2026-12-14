@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Layers } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { formatarReais, type ResultadoLote } from '../../../utils/resultadoLote';
 
 interface LinhaLote {
   lote_id: string;
@@ -33,6 +34,8 @@ const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curren
 export const CustoPorLote: React.FC = () => {
   const { activeTenantId, activeFarmId } = useFarmFilter();
   const [linhas, setLinhas] = useState<LinhaLote[] | null>(null);
+  // Resultado do lote (PCT-15): a mesma conta do detalhe do lote, da margem do romaneio e do painel.
+  const [resultados, setResultados] = useState<Record<string, ResultadoLote>>({});
 
   useEffect(() => {
     if (!activeTenantId) {
@@ -44,6 +47,19 @@ export const CustoPorLote: React.FC = () => {
       .then(({ data, error }) => {
         if (ativo) {
           setLinhas(error ? [] : ((data as LinhaLote[]) || []).map((l) => ({ ...l })));
+        }
+      });
+    supabase
+      .rpc('resultado_lotes', { p_fazenda_id: activeFarmId || null })
+      .then(({ data, error }) => {
+        if (ativo) {
+          const mapa: Record<string, ResultadoLote> = {};
+          if (!error) {
+            ((data as unknown as ResultadoLote[]) || []).forEach((r) => {
+              mapa[r.lote_id] = r;
+            });
+          }
+          setResultados(mapa);
         }
       });
     return () => {
@@ -59,7 +75,8 @@ export const CustoPorLote: React.FC = () => {
       <p style={{ margin: '0 0 16px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
         O custo dos animais soma compra, trato, sanidade e demais custos de todos os animais que
         passaram pelo lote (vendidos e baixados também) e já inclui o custo dos que morreram. As
-        colunas de contas mostram o que foi lançado no Financeiro com o lote informado.
+        colunas de contas mostram o que foi lançado no Financeiro com o lote informado. A arroba
+        produzida e a margem usam a mesma conta do detalhe do lote.
       </p>
       {linhas === null ? (
         <div style={{ fontSize: 13 }}>Carregando...</div>
@@ -77,6 +94,9 @@ export const CustoPorLote: React.FC = () => {
               <th style={{ padding: 6 }}>Hoje</th>
               <th style={{ padding: 6 }}>Custo dos animais</th>
               <th style={{ padding: 6 }}>Custo/cabeça</th>
+              <th style={{ padding: 6 }}>Custo da @ produzida</th>
+              <th style={{ padding: 6 }}>Custo cabeça-dia</th>
+              <th style={{ padding: 6 }}>Margem do lote</th>
               <th style={{ padding: 6 }}>Contas do lote</th>
               <th style={{ padding: 6 }}>Receitas</th>
               <th style={{ padding: 6 }}>Resultado das contas</th>
@@ -103,6 +123,33 @@ export const CustoPorLote: React.FC = () => {
                 </td>
                 <td style={{ padding: 6 }}>
                   {l.custo_por_cabeca !== null ? brl(Number(l.custo_por_cabeca)) : '—'}
+                </td>
+                <td
+                  style={{ padding: 6 }}
+                  title={
+                    resultados[l.lote_id]?.principal_sem_perdas
+                      ? 'Sem perdas por morte (opção da fazenda)'
+                      : 'Com perdas por morte'
+                  }
+                >
+                  {formatarReais(resultados[l.lote_id]?.custo_arroba_produzida)}
+                </td>
+                <td style={{ padding: 6 }}>
+                  {formatarReais(resultados[l.lote_id]?.custo_cabeca_dia)}
+                </td>
+                <td
+                  style={{
+                    padding: 6,
+                    fontWeight: 800,
+                    color: Number(resultados[l.lote_id]?.margem) < 0 ? '#e11d48' : '#059669',
+                  }}
+                  title={
+                    resultados[l.lote_id]?.fechado
+                      ? 'Lote encerrado: valores guardados no encerramento'
+                      : 'Parcial: o lote ainda não foi encerrado'
+                  }
+                >
+                  {resultados[l.lote_id] ? formatarReais(resultados[l.lote_id]?.margem) : '—'}
                 </td>
                 <td style={{ padding: 6 }}>{brl(Number(l.despesas))}</td>
                 <td style={{ padding: 6 }}>{brl(Number(l.receitas))}</td>
