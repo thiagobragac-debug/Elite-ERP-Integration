@@ -24,6 +24,8 @@ export interface UserProfile {
   settings: Record<string, unknown> | null;
   avatar_url: string | null;
   perfil_id: string | null;
+  /** Fazendas que o usuário pode ver/gravar; nulo ou vazio = todas (ADM-01). */
+  fazendas_permitidas?: string[] | null;
   perfis_usuario?: {
     permissoes: Record<string, string[]> | string[] | null;
   } | null;
@@ -72,13 +74,17 @@ export interface Farm {
 export const ADMIN_ROLES: UserRole[] = ['SAAS_ADMIN', 'ADMIN', 'Administrador'];
 
 export function isAdminRole(role: UserRole | null | undefined | string): boolean {
-  if (!role) return false;
+  if (!role) {
+    return false;
+  }
   const normalized = role.toUpperCase();
   return ADMIN_ROLES.includes(normalized as UserRole) || normalized === 'ADMINISTRADOR';
 }
 
 export function getRoleLabel(role: UserRole | null | undefined | string): string {
-  if (!role) return 'Usuário';
+  if (!role) {
+    return 'Usuário';
+  }
   const normalized = role.toUpperCase();
   switch (normalized) {
     case 'SAAS_ADMIN':
