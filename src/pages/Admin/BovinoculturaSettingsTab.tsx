@@ -22,6 +22,9 @@ const LIMITES = {
   mesSecaFim: { min: 1, max: 12, nome: 'Mês de fim da seca' },
   capacidadeSecaPct: { min: 20, max: 100, nome: 'Capacidade na seca' },
   carenciaAdubacaoDias: { min: 0, max: 180, nome: 'Carência após adubação' },
+  // Resultado do lote (PCT-15): lidos no servidor por fn_pecuaria_parametro.
+  custoArrobaSemPerdas: { min: 0, max: 1, nome: 'Custo da @ produzida (com ou sem perdas)' },
+  diariaOperacionalConfinamento: { min: 0, max: 500, nome: 'Diária operacional do confinamento' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -47,6 +50,8 @@ export const BovinoculturaSettingsTab: React.FC<{
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
     carenciaAdubacaoDias: 30,
+    custoArrobaSemPerdas: 0,
+    diariaOperacionalConfinamento: 0,
   });
 
   const fetchSettings = async () => {
@@ -86,6 +91,8 @@ export const BovinoculturaSettingsTab: React.FC<{
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
           carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
+          custoArrobaSemPerdas: configBovinocultura.custoArrobaSemPerdas ?? 0,
+          diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
         });
       }
     } catch (error) {
@@ -251,6 +258,76 @@ export const BovinoculturaSettingsTab: React.FC<{
             >
               Utilizado para converter Kg Vivo em Arroba Produzida. (Padrão do sistema: 52%; faixa
               aceita: 40 a 65%)
+            </span>
+          </div>
+        </div>
+
+        {/* Resultado do lote (PCT-15) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
+            Resultado do Lote
+          </h3>
+          <div className="tauze-input-group">
+            <label className="tauze-label">Número principal do custo da @ produzida</label>
+            <select
+              className="tauze-input"
+              value={formData.custoArrobaSemPerdas}
+              onChange={(e) =>
+                setFormData({ ...formData, custoArrobaSemPerdas: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Com perdas por morte (padrão)</option>
+              <option value={1}>Sem perdas por morte</option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Os dois números são sempre calculados e aparecem no detalhe do lote; aqui você escolhe
+              qual vira o principal no painel e no Financeiro.
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Diária operacional do confinamento (R$/cab/dia)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.diariaOperacionalConfinamento}
+              onChange={(e) =>
+                setFormData({ ...formData, diariaOperacionalConfinamento: Number(e.target.value) })
+              }
+              min={LIMITES.diariaOperacionalConfinamento.min}
+              max={LIMITES.diariaOperacionalConfinamento.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Mão de obra, depreciação e demais custos fixos do curral. Entra no custo do ciclo ao
+              encerrar. 0 = não informado.
             </span>
           </div>
         </div>

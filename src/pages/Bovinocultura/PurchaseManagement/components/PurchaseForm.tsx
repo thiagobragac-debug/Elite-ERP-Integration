@@ -1099,6 +1099,21 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             parceiroPorNome.set(x.nome.trim().toLowerCase(), x.id)
           );
         }
+        // PCT-15 (VIVO-03): transportadora/corretor digitados e ainda não cadastrados viram parceiros (fornecedores),
+        // para o título nascer com o terceiro (CPF/CNPJ completa-se depois no cadastro).
+        for (const nome of nomesParceiros) {
+          if (parceiroPorNome.has(nome.toLowerCase())) {
+            continue;
+          }
+          const { data: novo } = await supabase
+            .from('parceiros')
+            .insert({ tenant_id: activeTenantId, nome, is_supplier: true, status: 'ATIVO' })
+            .select('id')
+            .single();
+          if (novo?.id) {
+            parceiroPorNome.set(nome.toLowerCase(), novo.id);
+          }
+        }
         // O custo é da fazenda que recebe os animais (não da fazenda aberta na tela).
         contasPayload = parcelas.map((p) => ({
           fazenda_id: fazendaId,
@@ -1108,6 +1123,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           descricao: p.descricao,
           valor_total: p.valor_total,
           data_vencimento: p.data_vencimento,
+          parcela_num: p.parcela_num ?? null,
+          parcela_total: p.parcela_total ?? null,
         }));
       }
 
