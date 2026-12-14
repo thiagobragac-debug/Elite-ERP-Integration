@@ -23,6 +23,10 @@ const AuditManagement = React.lazy(() =>
   import('../pages/Inventory/AuditManagement').then((m) => ({ default: m.AuditManagement }))
 );
 
+const LotesValidades = React.lazy(() =>
+  import('../pages/Inventory/LotesValidades').then((m) => ({ default: m.LotesValidades }))
+);
+
 const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
   <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
 );
@@ -81,6 +85,14 @@ export const estoqueRoutes = (
       element={
         <React.Suspense fallback={S('Carregando movimentações...')}>
           <MovementManagement />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="lotes"
+      element={
+        <React.Suspense fallback={S('Carregando lotes e validades...')}>
+          <LotesValidades />
         </React.Suspense>
       }
     />

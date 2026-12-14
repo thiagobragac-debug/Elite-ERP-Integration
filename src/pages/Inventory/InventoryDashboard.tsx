@@ -96,7 +96,9 @@ export const InventoryDashboard: React.FC = () => {
         .is('deleted_at', null);
       query = applyFarmFilter(query);
       const { data, error } = await query;
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -120,7 +122,9 @@ export const InventoryDashboard: React.FC = () => {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data;
     },
     enabled: isReady,
@@ -138,7 +142,9 @@ export const InventoryDashboard: React.FC = () => {
         .limit(6);
       query = applyFarmFilter(query);
       const { data, error } = await query;
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -158,7 +164,9 @@ export const InventoryDashboard: React.FC = () => {
         p_tenant_id: activeTenantId,
         p_warehouse_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -178,7 +186,9 @@ export const InventoryDashboard: React.FC = () => {
         p_tenant_id: activeTenantId,
         p_warehouse_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -201,7 +211,9 @@ export const InventoryDashboard: React.FC = () => {
         .eq('status_estoque', 'CRITICO');
       query = applyFarmFilter(query);
       const { data, error } = await query.limit(4);
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       // A view não traz o estoque mínimo: o painel mostrava "mínimo: 0" para todo item crítico.
       const ids = (data || []).map((p: any) => p.produto_id).filter(Boolean);
       const minimos: Record<string, number> = {};
@@ -279,6 +291,7 @@ export const InventoryDashboard: React.FC = () => {
         sparkline: [],
       },
       {
+        rota: '/estoque/lotes?faixa=ate30',
         label: 'Vencimentos Próximos',
         value: `${maturityCount} itens`,
         icon: FlaskConical,
@@ -311,6 +324,24 @@ export const InventoryDashboard: React.FC = () => {
       value: m?.tipo === 'ENTRADA' || m?.tipo === 'in' ? 'Entrada' : 'Saída',
     }));
   }, [movements]);
+
+  // Uma única solicitação com todos os itens críticos da fazenda (EST-11).
+  const solicitarReposicao = async () => {
+    if (!activeFarmId || isGlobalMode) {
+      toast.error('Selecione uma fazenda específica para solicitar a reposição.');
+      return;
+    }
+    const { error } = await supabase.rpc('gerar_solicitacao_reposicao', {
+      p_tenant_id: activeTenantId,
+      p_fazenda_id: activeFarmId,
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Solicitação de compra criada com os itens para reposição.');
+    navigate('/compras/solicitacao');
+  };
 
   // Import React useMemo
   return (
@@ -391,6 +422,9 @@ export const InventoryDashboard: React.FC = () => {
                 change={stat.change}
                 trend={stat.trend === 'up' ? 'up' : undefined}
                 sparkline={stat.sparkline}
+                onClick={
+                  (stat as any).rota ? () => navigate((stat as any).rota as string) : undefined
+                }
               />
             ))}
       </div>
@@ -458,8 +492,8 @@ export const InventoryDashboard: React.FC = () => {
                   <div className="asset-card-actions">
                     <button
                       className="asset-btn"
-                      onClick={() => navigate('/compras/solicitacao')}
-                      title="Abre as solicitações de compra para pedir a reposição deste item"
+                      onClick={solicitarReposicao}
+                      title="Gera uma única solicitação de compra com todos os itens abaixo do ponto de reposição desta fazenda, até o estoque máximo de cada um"
                     >
                       SOLICITAR COMPRA
                     </button>

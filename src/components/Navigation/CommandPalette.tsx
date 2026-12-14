@@ -517,6 +517,13 @@ const COMMANDS: CommandItem[] = [
     path: '/estoque/inventario',
     category: 'Estoque',
   },
+  {
+    id: 'estoque-lotes',
+    title: 'Lotes e validades',
+    icon: FileText,
+    path: '/estoque/lotes',
+    category: 'Estoque',
+  },
 
   // Financeiro
   {

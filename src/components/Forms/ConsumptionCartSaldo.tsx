@@ -90,7 +90,9 @@ export const CampoLoteEntrada: React.FC<{
   value: string;
   onChange: (lote: string) => void;
   listaId: string;
-}> = ({ produtoId, depositoId, value, onChange, listaId }) => {
+  /** Produto que controla lote: lote e validade são obrigatórios na entrada. */
+  obrigatorio?: boolean;
+}> = ({ produtoId, depositoId, value, onChange, listaId, obrigatorio }) => {
   const { data } = useSaldoELotes(produtoId, depositoId);
   const lotes = data?.lotes || [];
   return (
@@ -98,11 +100,13 @@ export const CampoLoteEntrada: React.FC<{
       <input
         type="text"
         className="tauze-input"
-        style={{ height: '36px' }}
+        style={{ height: '36px', ...(obrigatorio && !value ? { borderColor: '#ef4444' } : {}) }}
         list={listaId}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        placeholder={lotes.length ? 'Novo ou existente' : 'Ex: L123'}
+        placeholder={
+          obrigatorio ? 'Lote obrigatório' : lotes.length ? 'Novo ou existente' : 'Ex: L123'
+        }
       />
       <datalist id={listaId}>
         {lotes.map((l) => (
