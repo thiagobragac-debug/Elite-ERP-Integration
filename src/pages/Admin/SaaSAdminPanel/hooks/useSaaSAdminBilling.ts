@@ -155,6 +155,19 @@ export const useSaaSAdminBilling = (user?: any) => {
         throw error;
       }
 
+      // Upgrade e módulo extra mudam o valor da recorrência; só o webhook do gateway fazia esse ajuste.
+      if (['upgrade', 'addon'].includes(invoice.kind)) {
+        const { data: ajuste, error: erroAjuste } = await supabase.functions.invoke(
+          'saas-sync-recorrencia',
+          { body: { tenant_id: invoice.tenant_id } }
+        );
+        if (erroAjuste || ajuste?.error) {
+          toast.error(
+            'Baixa feita, mas o valor da recorrência no gateway não foi atualizado. Ajuste no painel do gateway.'
+          );
+        }
+      }
+
       await fetchInvoices();
 
       await logAudit({

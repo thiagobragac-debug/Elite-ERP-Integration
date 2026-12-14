@@ -831,3 +831,57 @@ export async function cancelarAssinaturaDoTenant(req: Request) {
     );
   }
 }
+
+/**
+ * Baixa manual de fatura de upgrade ou módulo extra (feita pelo dono da plataforma no painel): o banco já aplicou o
+ * pagamento, mas só o webhook do gateway ajustava o valor da recorrência. Esta função refaz esse ajuste a partir do
+ * banco (fn_saas_sincronizar_valor_ciclo), então repetir é seguro. Só SAAS_ADMIN. Corpo: { tenant_id }.
+ */
+export async function sincronizarRecorrencia(req: Request) {
+  if (!(await chamadorEhSaasAdmin(req))) {
+    return respostaJson({ error: 'Somente a administração da plataforma pode fazer isso.' }, 403);
+  }
+  const corpo = await req.json().catch(() => ({}));
+  const tenantId = corpo?.tenant_id;
+  if (!tenantId) {
+    return respostaJson({ error: 'Informe o tenant_id.' }, 400);
+  }
+  const supabase = clienteServico();
+  const { data: alvo, error } = await supabase.rpc('fn_saas_sincronizar_valor_ciclo', {
+    p_tenant: tenantId,
+  });
+  if (error) {
+    console.error('Não consegui calcular o valor da recorrência:', error);
+    return respostaJson({ error: 'Não foi possível calcular o valor da recorrência.' }, 500);
+  }
+  if (!alvo?.subscriptionId) {
+    return respostaJson({ atualizada: false, motivo: 'sem_recorrencia_no_gateway' });
+  }
+  try {
+    const deps = await montarDeps(supabase);
+    await atualizarValorDaAssinatura(deps, alvo.gateway, alvo.subscriptionId, Number(alvo.valor));
+    await supabase
+      .from('saas_audit_logs')
+      .insert([
+        {
+          action_type: 'RECORRENCIA_AJUSTADA_BAIXA_MANUAL',
+          target_tenant_id: tenantId,
+          details: { gateway: alvo.gateway, valor: Number(alvo.valor) },
+        },
+      ])
+      .then(
+        () => null,
+        () => null
+      );
+    return respostaJson({ atualizada: true, valor: Number(alvo.valor), gateway: alvo.gateway });
+  } catch (e) {
+    console.error('Não consegui ajustar a recorrência no gateway:', e);
+    return respostaJson(
+      {
+        error:
+          'A baixa foi feita, mas o gateway recusou o novo valor da recorrência. Ajuste no painel do gateway.',
+      },
+      502
+    );
+  }
+}
