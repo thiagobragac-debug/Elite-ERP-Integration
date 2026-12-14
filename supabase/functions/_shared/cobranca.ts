@@ -342,7 +342,8 @@ export function normalizarEventoPagarme(p: Obj): EventoNormalizado | null {
     ['charge.payment_failed', 'charge.overdue', 'invoice.payment_failed'].includes(tipoBruto)
   ) {
     tipo = 'atrasado';
-  } else if (['charge.refunded', 'charge.partial_canceled'].includes(tipoBruto)) {
+  } else if (tipoBruto === 'charge.refunded') {
+    // charge.partial_canceled (estorno parcial) fica de fora de propósito: devolver parte do valor não desfaz o upgrade.
     tipo = 'estornado';
   } else if (tipoBruto === 'subscription.canceled') {
     tipo = 'assinatura_cancelada';

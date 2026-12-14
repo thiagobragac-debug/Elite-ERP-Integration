@@ -74,6 +74,26 @@ BEGIN
   v_res := v_res || E'\nUpgrade antigo (sem plano anterior registrado) não reverte e deixa registro: '
         || CASE WHEN v_txt = 'Plano Recria' AND EXISTS (SELECT 1 FROM saas_audit_logs WHERE target_tenant_id = v_t AND action_type = 'UPGRADE_ESTORNADO_SEM_REVERSAO' AND details ->> 'motivo' ILIKE '%não registrado%') THEN 'OK' ELSE 'FALHA ' || v_txt END;
 
+  -- uso acima do limite do plano anterior: não reverte (limite do Cria reduzido só dentro desta transação)
+  DELETE FROM saas_invoices WHERE tenant_id = v_t;
+  UPDATE tenants SET plano = 'Plano Cria', valid_until = now() + interval '15 days' WHERE id = v_t;
+  INSERT INTO saas_invoices (tenant_id, plan_name, amount, status, due_date, gateway, kind, target_plan_id, payment_id, gateway_payment_ids, updated_at)
+    VALUES (v_t, 'Plano Recria', 100, 'pendente', current_date, 'asaas', 'upgrade', v_recria, 'ZZ02-PAY-ES6', '{"asaas_payment":"ZZ02-PAY-ES6"}'::jsonb, now());
+  PERFORM fn_saas_processar_evento('asaas', 'ZZ02-EV-ES6', 'pago', ARRAY['ZZ02-PAY-ES6'], NULL, NULL, NULL, NULL, 100, '{}'::jsonb);
+  INSERT INTO tenant_membros (user_id, tenant_id, role)
+    SELECT u.id, v_t, 'USER' FROM auth.users u
+     WHERE NOT EXISTS (SELECT 1 FROM tenant_membros m WHERE m.user_id = u.id AND m.tenant_id = v_t) LIMIT 2;
+  SELECT count(*)::int INTO v_n FROM tenant_membros m WHERE m.tenant_id = v_t AND upper(COALESCE(m.role::text, '')) <> 'SAAS_ADMIN';
+  IF v_n >= 2 THEN
+    UPDATE saas_plans SET users_limit = v_n - 1, animals_limit = 0, farms_limit = 0 WHERE name = 'Plano Cria';
+    PERFORM fn_saas_processar_evento('asaas', 'ZZ02-EV-ES7', 'estornado', ARRAY['ZZ02-PAY-ES6'], NULL, NULL, NULL, NULL, 100, '{}'::jsonb);
+    SELECT plano INTO v_txt FROM tenants WHERE id = v_t;
+    v_res := v_res || E'\nSe o uso atual não cabe no plano anterior, o estorno não reverte: '
+          || CASE WHEN v_txt = 'Plano Recria' AND EXISTS (SELECT 1 FROM saas_audit_logs WHERE target_tenant_id = v_t AND action_type = 'UPGRADE_ESTORNADO_SEM_REVERSAO' AND details ->> 'motivo' ILIKE '%uso acima%') THEN 'OK' ELSE 'FALHA ' || coalesce(v_txt, 'NULL') END;
+  ELSE
+    v_res := v_res || E'\n(sem 2 usuários no tenant de teste; caso de uso acima do limite não exercitado): OK';
+  END IF;
+
   v_res := v_res || E'\n\nFALHAS: ' || (length(v_res) - length(replace(v_res, ': FALHA', ''))) / length(': FALHA');
   RAISE EXCEPTION E'RELATÓRIO PCT-02 estorno de upgrade:%', v_res;
 END

@@ -332,6 +332,10 @@ describe('eventos normalizados (idempotência e tipos)', () => {
     expect(
       normalizarEventoPagarme({ id: 'h3', type: 'charge.refunded', data: { id: 'ch' } })!.tipo
     ).toBe('estornado');
+    // estorno parcial não desfaz o upgrade nem o módulo: o evento é ignorado
+    expect(
+      normalizarEventoPagarme({ id: 'h3p', type: 'charge.partial_canceled', data: { id: 'ch' } })
+    ).toBeNull();
     expect(
       normalizarEventoPagarme({ id: 'h4', type: 'subscription.canceled', data: { id: 'sub_pm' } })
     ).toMatchObject({
