@@ -1,0 +1,125 @@
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { supabase } from '../../lib/supabase';
+import { useTenant } from '../../contexts/TenantContext';
+import { usePermissions } from '../../hooks/usePermissions';
+
+/** Parâmetros do estoque que antes só mudavam por SQL (EST-19). */
+export const EstoqueParametrosTab: React.FC = () => {
+  const { activeTenantId } = useTenant();
+  const { can } = usePermissions();
+  const queryClient = useQueryClient();
+  const podeEditar = can('admin_config', 'write');
+  const [edit, setEdit] = useState<{ negativo?: boolean; vencido?: boolean; limite?: string }>({});
+  const [salvando, setSalvando] = useState(false);
+
+  const { data: settings } = useQuery({
+    queryKey: ['estoque_parametros', activeTenantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('tenants')
+        .select('settings')
+        .eq('id', activeTenantId)
+        .maybeSingle();
+      if (error) {
+        throw error;
+      }
+      return (data?.settings || {}) as Record<string, any>;
+    },
+    enabled: !!activeTenantId,
+  });
+
+  const negativo = edit.negativo ?? settings?.allow_negative_stock === true;
+  const vencido = edit.vencido ?? settings?.permitir_consumo_vencido === true;
+  const limite = edit.limite ?? String(Number(settings?.inventario_aprovacao_acima_de || 0));
+  const setNegativo = (v: boolean) => setEdit((e) => ({ ...e, negativo: v }));
+  const setVencido = (v: boolean) => setEdit((e) => ({ ...e, vencido: v }));
+  const setLimite = (v: string) => setEdit((e) => ({ ...e, limite: v }));
+
+  const salvar = async () => {
+    const valor = Number(limite.replace(',', '.'));
+    if (!(valor >= 0)) {
+      toast.error('O limite de aprovação deve ser um valor em reais, zero ou maior.');
+      return;
+    }
+    setSalvando(true);
+    const { error } = await supabase.rpc('atualizar_parametros_estoque', {
+      p_settings: {
+        allow_negative_stock: negativo,
+        permitir_consumo_vencido: vencido,
+        inventario_aprovacao_acima_de: valor,
+      },
+    });
+    setSalvando(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Parâmetros do estoque salvos.');
+    setEdit({});
+    queryClient.invalidateQueries({ queryKey: ['estoque_parametros'] });
+  };
+
+  const linha: React.CSSProperties = { display: 'flex', gap: 10, alignItems: 'flex-start' };
+  return (
+    <div
+      className="hub-content"
+      style={{ display: 'flex', flexDirection: 'column', gap: 18, maxWidth: 720 }}
+    >
+      <label style={linha}>
+        <input
+          type="checkbox"
+          checked={negativo}
+          disabled={!podeEditar}
+          onChange={(e) => setNegativo(e.target.checked)}
+        />
+        <span>
+          <strong>Permitir saldo negativo</strong>
+          <br />
+          <small>Desligado (recomendado): a saída acima do saldo é barrada.</small>
+        </span>
+      </label>
+      <label style={linha}>
+        <input
+          type="checkbox"
+          checked={vencido}
+          disabled={!podeEditar}
+          onChange={(e) => setVencido(e.target.checked)}
+        />
+        <span>
+          <strong>Permitir consumo de lote vencido</strong>
+          <br />
+          <small>Desligado (recomendado): lote vencido só sai com o motivo "Vencimento".</small>
+        </span>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Inventário: aprovar só acima de (R$)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="0"
+          step="0.01"
+          value={limite}
+          disabled={!podeEditar}
+          onChange={(e) => setLimite(e.target.value)}
+        />
+        <small>
+          Zero: todo inventário com diferença espera a aprovação de outra pessoa. Acima de zero:
+          perdas + sobras até esse valor concluem sem aprovação.
+        </small>
+      </label>
+      {podeEditar && (
+        <button
+          className="btn-primary"
+          style={{ alignSelf: 'flex-start' }}
+          disabled={salvando}
+          onClick={salvar}
+        >
+          {salvando ? 'Salvando...' : 'Salvar parâmetros'}
+        </button>
+      )}
+    </div>
+  );
+};

@@ -54,7 +54,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   actionId,
   depositos = [],
 }) => {
-  const { tenant, activeTenantId } = useTenant();
+  const { tenant, activeTenantId, activeFarm } = useTenant();
   const [categories, setCategories] = useState<
     { id: string; nome: string; tipo_item?: string; parent_id?: string | null }[]
   >([]);
@@ -75,6 +75,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       lote_compra: '',
       prazo_reposicao_dias: '',
       controla_lote: false,
+      pf_minimo: '',
+      pf_ponto_pedido: '',
+      pf_maximo: '',
       estoque_atual: '0',
       deposito_inicial_id: '',
       lote_inicial: '',
@@ -294,6 +297,9 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         lote_compra: initialData.lote_compra?.toString() || '',
         prazo_reposicao_dias: initialData.prazo_reposicao_dias?.toString() || '',
         controla_lote: !!initialData.controla_lote,
+        pf_minimo: initialData.limites_fazenda?.estoque_minimo?.toString() || '',
+        pf_ponto_pedido: initialData.limites_fazenda?.ponto_pedido?.toString() || '',
+        pf_maximo: initialData.limites_fazenda?.estoque_maximo?.toString() || '',
         estoque_atual: initialData.estoque_atual?.toString() || '0',
         deposito_inicial_id: '',
         lote_inicial: '',
@@ -974,6 +980,47 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   }
                 />
               </div>
+
+              {initialData && activeFarm && (
+                <div
+                  className="tauze-field-group"
+                  style={{
+                    gridColumn: '1 / -1',
+                    border: '1px dashed #cbd5e1',
+                    borderRadius: 8,
+                    padding: 12,
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 12 }}>
+                    Limites só da fazenda {activeFarm.name} (opcional)
+                  </span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                    {(
+                      [
+                        ['pf_minimo', 'Mínimo'],
+                        ['pf_ponto_pedido', 'Ponto de pedido'],
+                        ['pf_maximo', 'Máximo'],
+                      ] as const
+                    ).map(([campo, rotulo]) => (
+                      <input
+                        key={campo}
+                        className="tauze-input"
+                        style={{ flex: '1 1 140px' }}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder={`${rotulo} (igual ao do item)`}
+                        title={rotulo}
+                        value={(formData as any)[campo]}
+                        onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
+                      />
+                    ))}
+                  </div>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>
+                    Em branco vale o limite do item. Cada fazenda pode ter o seu.
+                  </span>
+                </div>
+              )}
 
               <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
                 <label

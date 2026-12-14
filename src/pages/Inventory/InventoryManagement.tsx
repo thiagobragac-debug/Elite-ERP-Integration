@@ -314,7 +314,7 @@ export const InventoryManagement: React.FC = () => {
     // preencher carência, custo padrão, CEST, origem e status com o valor padrão e o salvar
     // gravava esses padrões por cima (carência de abate 35 → 0 ao mudar só o estoque mínimo).
     // Por isso a edição sempre parte do cadastro completo, lido agora do banco.
-    const [cadastro, historico, embalagens] = await Promise.all([
+    const [cadastro, historico, embalagens, limitesFazenda] = await Promise.all([
       supabase
         .from('produtos')
         .select('*')
@@ -331,6 +331,16 @@ export const InventoryManagement: React.FC = () => {
         .select('*')
         .eq('tenant_id', activeTenantId)
         .eq('produto_id', product.id),
+      // Limites próprios desta fazenda (quando houver; só com uma fazenda selecionada).
+      !isGlobalMode && activeFarmId
+        ? supabase
+            .from('produto_parametros_fazenda')
+            .select('estoque_minimo, ponto_pedido, estoque_maximo')
+            .eq('tenant_id', activeTenantId)
+            .eq('fazenda_id', activeFarmId)
+            .eq('produto_id', product.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
     if (cadastro.error || !cadastro.data) {
       console.error('[Inventory] Erro ao carregar o item para edição:', cadastro.error);
@@ -342,6 +352,7 @@ export const InventoryManagement: React.FC = () => {
       categoria: product.categoria,
       hasHistory: historico.count ? historico.count > 0 : false,
       embalagens: embalagens.data || [],
+      limites_fazenda: (limitesFazenda as any)?.data || null,
       cadastroCompleto: true,
     });
     setIsModalOpen(true);
@@ -482,6 +493,21 @@ export const InventoryManagement: React.FC = () => {
           .eq('tenant_id', activeTenantId);
         if (error) {
           throw error;
+        }
+        // Limites da fazenda selecionada (em branco = vale o limite do item).
+        if (!isGlobalMode && activeFarmId && data.tipo !== 'servico') {
+          const num = (v: any) => (String(v ?? '').trim() === '' ? null : Number(v));
+          const { error: pfErr } = await supabase.rpc('salvar_parametros_fazenda', {
+            p_tenant_id: activeTenantId,
+            p_fazenda_id: activeFarmId,
+            p_produto_id: selectedProduct.id,
+            p_minimo: num(data.pf_minimo),
+            p_ponto_pedido: num(data.pf_ponto_pedido),
+            p_maximo: num(data.pf_maximo),
+          });
+          if (pfErr) {
+            throw pfErr;
+          }
         }
       } else {
         const { data: newProd, error } = await supabase.from('produtos').insert([payload]).select();
