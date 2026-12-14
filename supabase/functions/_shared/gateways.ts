@@ -51,7 +51,18 @@ export interface TenantCobranca {
   documento?: string | null;
   email?: string | null;
   gateway_ids?: Record<string, any> | null;
+  /** `settings.cobranca.celular` guarda o celular de cobrança (o Asaas exige para estornar). */
+  settings?: Record<string, any> | null;
 }
+
+/** Celular de cobrança só com dígitos (DDD + número), ou null se não for um celular válido. */
+export const celularDe = (tenant: TenantCobranca): string | null => {
+  let d = soDigitos(tenant.settings?.cobranca?.celular);
+  if (d.startsWith('55') && d.length > 11) {
+    d = d.slice(2);
+  }
+  return /^[1-9][0-9]9[0-9]{8}$/.test(d) ? d : null;
+};
 
 /** CPF/CNPJ só com dígitos, vindo da coluna `document` (ou do apelido `documento`). */
 const documentoDe = (tenant: TenantCobranca): string =>
@@ -250,15 +261,25 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
       if (documento.length !== 11 && documento.length !== 14) {
         throw new ErroCobranca(MSG_SEM_DOCUMENTO, 422, 'document');
       }
+      const celular = celularDe(tenant);
       let customerId: string | null = tenant.gateway_ids?.asaas?.customerId ?? null;
       if (!customerId) {
         const c = await chamar('POST', '/customers', {
           name: tenant.nome || 'Cliente Tauze',
           cpfCnpj: documento,
           email: tenant.email || undefined,
+          mobilePhone: celular ?? undefined,
           externalReference: tenant.id,
         });
         customerId = c.id;
+      } else if (celular) {
+        // Cliente criado antes de haver celular: completa o cadastro (sem isso o Asaas recusa o estorno).
+        // Falha aqui não pode barrar a cobrança.
+        try {
+          await chamar('PUT', `/customers/${customerId}`, { mobilePhone: celular });
+        } catch {
+          /* melhor esforço */
+        }
       }
       const ids: Record<string, string> = {};
       let paymentId: string | null;

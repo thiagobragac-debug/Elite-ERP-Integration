@@ -82,4 +82,26 @@ describe('DadosDeCobrancaCard (SAAS-14)', () => {
     expect(aoCarregar).not.toHaveBeenCalledWith(true);
     expect(screen.getByLabelText(/CPF ou CNPJ/)).toBeTruthy();
   });
+
+  it('celular com DDD vai na RPC (dentro de p_endereco) e celular inválido não salva', async () => {
+    maybeSingle.mockResolvedValue({ data: { document: null, email: null, settings: {} } });
+    rpc.mockResolvedValue({ data: {}, error: null });
+    render(<DadosDeCobrancaCard tenantId="t1" />);
+    fireEvent.change(await screen.findByLabelText(/CPF ou CNPJ/), {
+      target: { value: '529.982.247-25' },
+    });
+    fireEvent.change(screen.getByLabelText(/Celular com DDD/), { target: { value: '123' } });
+    fireEvent.click(screen.getByRole('button', { name: /Salvar dados de cobrança/ }));
+    expect(await screen.findByText('Informe o celular com DDD (11 dígitos).')).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Celular com DDD/), {
+      target: { value: '(62) 99999-8888' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Salvar dados de cobrança/ }));
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    expect(rpc).toHaveBeenCalledWith(
+      'tenant_atualizar_dados_cobranca',
+      expect.objectContaining({ p_endereco: { celular: '62999998888' } })
+    );
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  celularValido,
   ENDERECO_VAZIO,
   argumentosDaRpc,
   documentoValido,
@@ -118,7 +119,36 @@ describe('formularioDeTenant', () => {
       document: '',
       razaoSocial: '',
       email: '',
+      celular: '',
       endereco: ENDERECO_VAZIO,
+    });
+  });
+  it('lê o celular de settings.cobranca', () => {
+    expect(formularioDeTenant({ settings: { cobranca: { celular: '62999998888' } } }).celular).toBe(
+      '62999998888'
+    );
+  });
+});
+
+describe('celular de cobrança', () => {
+  it('aceita 11 dígitos com DDD e o +55 na frente', () => {
+    expect(celularValido('(62) 99999-8888')).toBe(true);
+    expect(celularValido('+55 62 99999-8888')).toBe(true);
+  });
+  it('recusa fixo, curto e DDD zerado', () => {
+    expect(celularValido('6233334444')).toBe(false);
+    expect(celularValido('99999-8888')).toBe(false);
+    expect(celularValido('05999998888')).toBe(false);
+  });
+  it('vazio é permitido; preenchido errado dá erro', () => {
+    expect(validarDadosDeCobranca({ ...base, celular: '' })).toEqual([]);
+    expect(validarDadosDeCobranca({ ...base, celular: '123' })).toEqual([
+      'Informe o celular com DDD (11 dígitos).',
+    ]);
+  });
+  it('vai na RPC dentro de p_endereco, só com dígitos, mesmo sem endereço', () => {
+    expect(argumentosDaRpc({ ...base, celular: '(62) 99999-8888' }, 't1').p_endereco).toEqual({
+      celular: '62999998888',
     });
   });
 });

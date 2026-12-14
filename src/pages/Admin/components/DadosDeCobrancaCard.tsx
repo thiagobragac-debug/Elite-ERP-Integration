@@ -30,6 +30,7 @@ export const DadosDeCobrancaCard: React.FC<Props> = ({ tenantId, aoCarregar, abr
     document: '',
     razaoSocial: '',
     email: '',
+    celular: '',
     endereco: { ...ENDERECO_VAZIO },
   });
   const [carregando, setCarregando] = useState(true);
@@ -186,6 +187,19 @@ export const DadosDeCobrancaCard: React.FC<Props> = ({ tenantId, aoCarregar, abr
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
               placeholder="financeiro@suafazenda.com.br"
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor="cobranca-celular">
+              Celular com DDD
+            </label>
+            <input
+              id="cobranca-celular"
+              className="tauze-input"
+              inputMode="tel"
+              value={form.celular ?? ''}
+              onChange={(e) => setForm({ ...form, celular: e.target.value })}
+              placeholder="(62) 99999-9999"
             />
           </div>
           <div className="tauze-input-grid grid-col-3">

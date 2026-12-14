@@ -1360,3 +1360,78 @@ describe('Pagar.me: invoice.paid e charge.paid do mesmo pagamento compartilham i
     expect(fat!.subscriptionId).toBe('sub_1');
   });
 });
+
+describe('celular de cobrança no Asaas (sem ele o Asaas recusa o estorno)', () => {
+  const pedido = {
+    modo: 'avulsa' as const,
+    forma: 'pix' as const,
+    valor: 10,
+    descricao: 'x',
+    vencimento: '2026-12-12',
+    diaCobranca: 1,
+    faturaId: 'f',
+  };
+  const fakeAsaas = () => {
+    const chamadas: { m: string; u: string; corpo?: any }[] = [];
+    const f = vi.fn(async (url: any, init: any) => {
+      const u = String(url);
+      chamadas.push({ m: init.method, u, corpo: init.body ? JSON.parse(init.body) : undefined });
+      if (u.includes('/pixQrCode')) {
+        return json({ payload: 'pix', encodedImage: 'img' });
+      }
+      return json({ id: u.endsWith('/customers') ? 'cus_1' : 'pay_1' });
+    });
+    return { f, chamadas };
+  };
+  const tenant = (extra: any = {}) => ({
+    id: 't1',
+    nome: 'QA',
+    document: '52998224725',
+    settings: { cobranca: { celular: '(62) 99999-8888' } },
+    ...extra,
+  });
+
+  it('cliente novo nasce com o celular só com dígitos', async () => {
+    const { f, chamadas } = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, f as any).criarCobranca(tenant() as any, pedido);
+    expect(chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBe('62999998888');
+  });
+
+  it('cliente que já existe recebe o celular por PUT e a cobrança segue', async () => {
+    const { f, chamadas } = fakeAsaas();
+    await criarAdaptadorAsaas(cfg, f as any).criarCobranca(
+      tenant({ gateway_ids: { asaas: { customerId: 'cus_9' } } }) as any,
+      pedido
+    );
+    const put = chamadas.find((c) => c.m === 'PUT');
+    expect(put!.u).toContain('/customers/cus_9');
+    expect(put!.corpo).toEqual({ mobilePhone: '62999998888' });
+    expect(chamadas.some((c) => c.u.endsWith('/payments'))).toBe(true);
+  });
+
+  it('falha ao completar o cadastro não barra a cobrança', async () => {
+    const f = vi.fn(async (url: any, init: any) => {
+      const u = String(url);
+      if (init.method === 'PUT') {
+        return json({ errors: [{ description: 'celular inválido' }] }, 400);
+      }
+      if (u.includes('/pixQrCode')) {
+        return json({ payload: 'pix', encodedImage: 'img' });
+      }
+      return json({ id: 'pay_1' });
+    });
+    const r = await criarAdaptadorAsaas(cfg, f as any).criarCobranca(
+      tenant({ gateway_ids: { asaas: { customerId: 'cus_9' } } }) as any,
+      pedido
+    );
+    expect(r.paymentIds).toMatchObject({ asaas_payment: 'pay_1' });
+  });
+
+  it('sem celular ou com celular inválido não manda mobilePhone', async () => {
+    for (const settings of [{}, { cobranca: { celular: '123' } }]) {
+      const { f, chamadas } = fakeAsaas();
+      await criarAdaptadorAsaas(cfg, f as any).criarCobranca(tenant({ settings }) as any, pedido);
+      expect(chamadas.find((c) => c.u.endsWith('/customers'))!.corpo.mobilePhone).toBeUndefined();
+    }
+  });
+});
