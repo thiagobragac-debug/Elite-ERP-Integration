@@ -47,6 +47,7 @@ function buildSparkline(
   });
 }
 import {
+  Check,
   Fuel,
   Plus,
   Search,
@@ -127,6 +128,108 @@ const passaFiltroConsumo = (status: StatusConsumo | undefined, filtro: string) =
   return filtro === 'efficient' ? status === 'NORMAL' || status === 'BAIXO' : status === 'ALTO';
 };
 
+/** Corrige um abastecimento guardado no aparelho e recusado (data, leitura e litros por item) e reenvia com o mesmo id. */
+const CorrigirAbastecimentoGuardado: React.FC<{
+  item: { registro: AbastecimentoGuardado; ultimoErro?: string | null } | null;
+  onClose: () => void;
+  onSalvar: (registro: AbastecimentoGuardado) => Promise<void>;
+}> = ({ item, onClose, onSalvar }) => {
+  const p = item?.registro.payload;
+  const [data, setData] = useState<string>(p?.data || '');
+  const [medidor, setMedidor] = useState<string>(
+    p?.valor_medidor != null ? String(p.valor_medidor) : ''
+  );
+  const [qtds, setQtds] = useState<string[]>(
+    (p?.itens || []).map((i: any) => String(i.quantidade))
+  );
+  const [salvando, setSalvando] = useState(false);
+  if (!item || !p) {
+    return null;
+  }
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!data || qtds.some((q) => !(Number(q) > 0))) {
+      toast.error('Informe a data e a quantidade (maior que zero) de cada item.');
+      return;
+    }
+    setSalvando(true);
+    try {
+      await onSalvar({
+        ...item.registro,
+        payload: {
+          ...p,
+          data,
+          valor_medidor: medidor === '' ? null : medidor,
+          itens: (p.itens || []).map((i: any, n: number) => ({
+            ...i,
+            quantidade: Number(qtds[n]),
+          })),
+        },
+      });
+    } finally {
+      setSalvando(false);
+    }
+  };
+  return (
+    <SidePanel
+      isOpen
+      onClose={onClose}
+      onSubmit={enviar}
+      title="Corrigir abastecimento guardado"
+      subtitle={item.registro.maquina_nome}
+      icon={Fuel}
+      loading={salvando}
+      submitLabel="Corrigir e reenviar"
+      iconSubmit={Check}
+    >
+      <section className="tauze-form-section" style={{ marginBottom: 0 }}>
+        {item.ultimoErro && (
+          <div
+            style={{ color: '#b91c1c', fontWeight: 600, fontSize: '13px', marginBottom: '12px' }}
+          >
+            Motivo da recusa: {item.ultimoErro}
+          </div>
+        )}
+        <div className="tauze-input-grid grid-col-2">
+          <div className="tauze-field-group">
+            <label className="tauze-label">Data</label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={data}
+              onChange={(e) => setData(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Leitura do medidor</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.1"
+              value={medidor}
+              onChange={(e) => setMedidor(e.target.value)}
+            />
+          </div>
+          {qtds.map((q, n) => (
+            <div className="tauze-field-group" key={n}>
+              <label className="tauze-label">Quantidade (item {n + 1})</label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                step="0.1"
+                value={q}
+                onChange={(e) => setQtds((l) => l.map((x, i) => (i === n ? e.target.value : x)))}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+    </SidePanel>
+  );
+};
+
 export const FuelManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -174,6 +277,7 @@ export const FuelManagement: React.FC = () => {
     },
     aoEntregar: invalidarAbastecimentos,
   });
+  const [corrigindoId, setCorrigindoId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -928,6 +1032,7 @@ export const FuelManagement: React.FC = () => {
           }))}
           onReenviar={(id) => (id ? fila.reenviarUm(id) : fila.enviarTudo())}
           onDescartar={fila.descartar}
+          onCorrigir={setCorrigindoId}
         />
       )}
 
@@ -999,6 +1104,17 @@ export const FuelManagement: React.FC = () => {
           />
         )}
       </div>
+
+      <CorrigirAbastecimentoGuardado
+        key={corrigindoId || 'nenhum'}
+        item={fila.itens.find((i) => i.id === corrigindoId) || null}
+        onClose={() => setCorrigindoId(null)}
+        onSalvar={async (registro) => {
+          fila.guardar(registro);
+          await fila.reenviarUm(registro.id);
+          setCorrigindoId(null);
+        }}
+      />
 
       <FuelForm
         isOpen={isModalOpen}

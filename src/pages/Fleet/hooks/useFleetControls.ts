@@ -755,6 +755,15 @@ export const useChecklists = () => {
     aoEntregar: invalidar,
   });
 
+  /** Corrige um checklist guardado (recusado) e reenvia com o mesmo id. */
+  const corrigirGuardado = async (d: DadosChecklist) => {
+    if (!activeTenantId) {
+      return;
+    }
+    fila.guardar({ ...d, tenant_id: activeTenantId });
+    await fila.reenviarUm(d.id);
+  };
+
   const salvar = useMutation({
     mutationFn: async (d: DadosChecklist) => {
       try {
@@ -802,6 +811,7 @@ export const useChecklists = () => {
     checklists,
     loading,
     fila,
+    corrigirGuardado,
     saveChecklist: salvar.mutate,
     isSaving: salvar.isPending,
     deleteChecklist: excluir.mutate,
