@@ -3,6 +3,7 @@
 // token direto com o Pagar.me). Nada leva o cliente para fora do site.
 import { supabase } from '../lib/supabase';
 import type { AcaoAddon, SimulacaoAddon, TipoAddon } from './addons';
+import type { ResumoCancelamento } from './encerramentoDaConta';
 import type { Excedente, SimulacaoTroca, TipoTroca } from './trocaDePlano';
 
 export type FormaPagamento = 'pix' | 'boleto' | 'cartao';
@@ -317,4 +318,65 @@ export function faturaTemCobrancaNoGateway(fatura: {
   gateway_payment_ids?: Record<string, string> | null;
 }): boolean {
   return Object.keys(fatura.gateway_payment_ids ?? {}).length > 0;
+}
+
+const PADRAO_CANCELAR = 'Não foi possível cancelar agora. Tente de novo em instantes.';
+
+/** SAAS-10 — antes de cancelar: até quando o acesso vale e por quanto tempo os dados ficam (nada é gravado). */
+export async function simularCancelamento(tenantId: string): Promise<ResumoCancelamento> {
+  const { data, error } = await supabase.functions.invoke('saas-cancel-subscription', {
+    body: { tenant_id: tenantId, dry_run: true },
+  });
+  if (error) {
+    throw new Error(await mensagemDoErro(error, PADRAO_CANCELAR));
+  }
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+  if (!data?.acesso_ate) {
+    throw new Error(PADRAO_CANCELAR);
+  }
+  return data as ResumoCancelamento;
+}
+
+/** SAAS-10 — cancela a assinatura: o acesso segue até o fim do período pago. */
+export async function cancelarAssinatura(tenantId: string): Promise<ResumoCancelamento> {
+  const { data, error } = await supabase.functions.invoke('saas-cancel-subscription', {
+    body: { tenant_id: tenantId },
+  });
+  if (error) {
+    throw new Error(await mensagemDoErro(error, PADRAO_CANCELAR));
+  }
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+  return data as ResumoCancelamento;
+}
+
+export interface ExportacaoPronta {
+  url: string;
+  expira_em: string;
+  tabelas: number;
+  linhas: number;
+  tamanho_bytes: number;
+  tabelas_com_erro?: string[];
+}
+
+const PADRAO_EXPORTAR = 'Não foi possível gerar a exportação agora. Tente de novo em instantes.';
+
+/** SAAS-10 — "Exportar todos os meus dados": ZIP com um CSV por tabela e link válido por 24 h. */
+export async function exportarTodosOsDados(tenantId: string): Promise<ExportacaoPronta> {
+  const { data, error } = await supabase.functions.invoke('tenant-export', {
+    body: { tenant_id: tenantId },
+  });
+  if (error) {
+    throw new Error(await mensagemDoErro(error, PADRAO_EXPORTAR));
+  }
+  if (data?.error) {
+    throw new Error(String(data.error));
+  }
+  if (!data?.url) {
+    throw new Error(PADRAO_EXPORTAR);
+  }
+  return data as ExportacaoPronta;
 }

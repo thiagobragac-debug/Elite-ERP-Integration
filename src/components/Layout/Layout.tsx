@@ -47,6 +47,7 @@ export const Layout: React.FC = () => {
     location.pathname.startsWith('/admin/perfil');
   const isLocked = !isSuporte && statusCliente === 'suspenso' && !naRotaDeRegularizar;
   const isReadOnly = !isSuporte && statusCliente === 'somente_leitura';
+  const isCancelled = !isSuporte && statusCliente === 'cancelado';
   // Teste grátis tem o muro próprio (e o servidor não bloqueia por atraso): fatura de checkout vencida não vira aviso.
   const emTeste = String(tenant?.plano ?? '')
     .toLowerCase()
@@ -124,6 +125,7 @@ export const Layout: React.FC = () => {
         <div className="page-container">
           {isOverdue && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
           {isReadOnly && <BillingBanner status="readonly" daysOverdue={daysOverdue} />}
+          {isCancelled && <BillingBanner status="cancelled" />}
           {isLocked && (
             <BillingBanner
               status="lock"

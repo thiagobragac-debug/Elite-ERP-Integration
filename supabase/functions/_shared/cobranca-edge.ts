@@ -16,6 +16,7 @@ import {
   criarAdaptadorAsaas,
   criarAdaptadorPagarme,
   atualizarValorDaAssinatura,
+  cancelarAssinaturaDoCliente,
   cancelarCobrancaAvulsa,
   cancelarTrocasEmAberto,
   ErroCobranca,
@@ -733,6 +734,99 @@ export async function gerenciarAddon(req: Request) {
     console.error('Erro no módulo extra:', e);
     return respostaJson(
       { error: 'Não foi possível concluir agora. Tente de novo em instantes.' },
+      500
+    );
+  }
+}
+
+/** Quem está chamando (id do usuário do token); usado só para a trilha de auditoria. */
+export async function usuarioDaRequisicao(
+  req: Request
+): Promise<{ id: string; email: string | null } | null> {
+  const url = Deno.env.get('SUPABASE_URL') ?? '';
+  const anon = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
+  const auth = req.headers.get('Authorization') ?? '';
+  const asUser = createClient(url, anon, { global: { headers: { Authorization: auth } } });
+  const { data } = await asUser.auth.getUser();
+  return data?.user ? { id: data.user.id, email: data.user.email ?? null } : null;
+}
+
+/**
+ * SAAS-10 — o cliente cancela a assinatura. O acesso segue até o fim do período já pago; depois a conta vira só consulta.
+ * Corpo: { tenant_id, dry_run?: boolean }. Com dry_run devolve o resumo (até quando vale, até quando os dados ficam).
+ * Ordem: 1) derruba a recorrência no gateway (404 conta como sucesso; falha aborta SEM mexer no banco);
+ *        2) grava o cancelamento no banco. Se o passo 2 falhar, repetir é seguro (o passo 1 é idempotente).
+ */
+export async function cancelarAssinaturaDoTenant(req: Request) {
+  const corpo = await req.json().catch(() => ({}));
+  const tenantId = corpo?.tenant_id;
+  if (!tenantId) {
+    return respostaJson({ error: 'Informe o tenant_id.' }, 400);
+  }
+  const negado = await exigirAdminDoTenant(req, corsHeaders, tenantId);
+  if (negado) {
+    return negado;
+  }
+
+  const supabase = clienteServico();
+  const { data: resumo, error: erroResumo } = await supabase.rpc('fn_saas_simular_cancelamento', {
+    p_tenant: tenantId,
+  });
+  if (erroResumo || !resumo) {
+    return respostaJson({ error: 'Organização não encontrada.' }, 404);
+  }
+  if (corpo?.dry_run === true) {
+    return respostaJson(resumo);
+  }
+  if (!resumo.tem_assinatura_paga) {
+    return respostaJson({ error: 'Não há assinatura paga para cancelar.' }, 409);
+  }
+  if (resumo.ja_cancelado) {
+    return respostaJson({ ...resumo, ja_cancelado: true });
+  }
+
+  try {
+    const { data: tenant } = await supabase
+      .from('tenants')
+      .select('gateway_ids')
+      .eq('id', tenantId)
+      .single();
+    const { data: pendentes } = await supabase
+      .from('saas_invoices')
+      .select('id, gateway_payment_ids')
+      .eq('tenant_id', tenantId)
+      .eq('status', 'pendente');
+    const deps = await montarDeps(supabase);
+    await cancelarAssinaturaDoCliente(deps, tenant ?? {}, pendentes ?? []);
+
+    const usuario = await usuarioDaRequisicao(req);
+    const { data: feito, error } = await supabase.rpc('fn_saas_cancelar_assinatura', {
+      p_tenant: tenantId,
+      p_usuario: usuario?.id ?? null,
+    });
+    if (error) {
+      console.error('Gateway cancelado, mas o banco recusou:', error);
+      return respostaJson(
+        {
+          error:
+            'A cobrança recorrente foi cancelada, mas não consegui registrar agora. Clique em cancelar de novo para concluir.',
+        },
+        500
+      );
+    }
+    return respostaJson({
+      ...resumo,
+      ...feito,
+      acesso_ate: feito?.acesso_ate ?? resumo.acesso_ate,
+      dados_guardados_ate: resumo.dados_guardados_ate,
+    });
+  } catch (e) {
+    if (e instanceof ErroCobranca) {
+      return respostaJson({ error: e.message }, e.status);
+    }
+    console.error('Erro ao cancelar a assinatura:', e);
+    return respostaJson(
+      { error: 'Não foi possível cancelar agora. Tente de novo em instantes.' },
       500
     );
   }

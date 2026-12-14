@@ -157,6 +157,14 @@ export interface Adaptador {
 
 type FetchFn = typeof fetch;
 
+/** DELETE de algo que já não existe no gateway (404) não é erro: o que se queria (sumir) já aconteceu. */
+function naoEncontradoViraSucesso(e: unknown) {
+  if ((e as { status?: number } | null)?.status === 404) {
+    return;
+  }
+  throw e;
+}
+
 const soDigitos = (v: unknown) => String(v ?? '').replace(/\D/g, '');
 
 async function lerJson(res: Response): Promise<any> {
@@ -208,7 +216,7 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
     const obj = await lerJson(res);
     if (!res.ok || obj?.errors) {
       const msg = obj?.errors?.[0]?.description ?? `Asaas respondeu ${res.status}`;
-      throw new Error(msg);
+      throw Object.assign(new Error(msg), { status: res.status });
     }
     return obj;
   };
@@ -316,11 +324,12 @@ export function criarAdaptadorAsaas(cfg: ConfigGateways, fetchImpl: FetchFn = fe
     },
 
     async cancelarAssinatura(subscriptionId) {
-      await chamar('DELETE', `/subscriptions/${subscriptionId}`);
+      // 404 = já não existe (cancelada antes, ou apagada no painel): o objetivo está cumprido.
+      await chamar('DELETE', `/subscriptions/${subscriptionId}`).catch(naoEncontradoViraSucesso);
     },
 
     async cancelarCobranca(paymentId) {
-      await chamar('DELETE', `/payments/${paymentId}`);
+      await chamar('DELETE', `/payments/${paymentId}`).catch(naoEncontradoViraSucesso);
     },
 
     async atualizarValorAssinatura(subscriptionId, valor, opcoes) {
@@ -356,7 +365,10 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
       const detalhe = obj?.errors ? JSON.stringify(obj.errors) : undefined;
       // Mensagem + campos recusados: o motivo bruto só vai para log e observações da fatura, nunca para o cliente.
       const partes = [obj?.message, detalhe ?? JSON.stringify(obj).slice(0, 220)].filter(Boolean);
-      throw new Error(partes.length ? partes.join(' | ') : `Pagar.me respondeu ${res.status}`);
+      throw Object.assign(
+        new Error(partes.length ? partes.join(' | ') : `Pagar.me respondeu ${res.status}`),
+        { status: res.status }
+      );
     }
     return obj;
   };
@@ -531,7 +543,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
     },
 
     async cancelarAssinatura(subscriptionId) {
-      await chamar('DELETE', `/subscriptions/${subscriptionId}`);
+      await chamar('DELETE', `/subscriptions/${subscriptionId}`).catch(naoEncontradoViraSucesso);
     },
 
     // ATENÇÃO — confirmar no sandbox: edição do item da assinatura (PUT /subscriptions/{id}/items/{item_id}).
@@ -632,6 +644,73 @@ export async function cancelarCobrancaAvulsa(
   } catch (e) {
     console.error('Não consegui cancelar a cobrança antiga no Asaas:', pagamento, motivo(e));
   }
+}
+
+/**
+ * SAAS-10 — cliente cancelou a assinatura: derruba a recorrência no gateway (404 conta como sucesso) e as cobranças
+ * avulsas ainda abertas, para nada ser cobrado depois do cancelamento.
+ * A recorrência é OBRIGATÓRIA: se o gateway não responde, lança erro e o banco NÃO marca cancelado (senão o cliente
+ * cancelaria na tela e continuaria sendo cobrado). As cobranças avulsas são melhor esforço (o banco já as cancela).
+ */
+export async function cancelarAssinaturaDoCliente(
+  deps: Pick<DepsCobranca, 'adaptadores'>,
+  tenant: { gateway_ids?: Record<string, any> | null },
+  faturasAbertas: Array<{ gateway_payment_ids?: Record<string, string> | null }>
+): Promise<{ assinaturaCancelada: boolean }> {
+  const assinatura = tenant.gateway_ids?.assinatura as
+    | { gateway?: string; subscriptionId?: string }
+    | undefined;
+  let assinaturaCancelada = false;
+  if (assinatura?.gateway && assinatura?.subscriptionId) {
+    const adaptador = deps.adaptadores[assinatura.gateway as GatewayId];
+    if (!adaptador) {
+      throw new ErroCobranca(
+        'Não foi possível cancelar agora: o gateway da assinatura está indisponível. Tente de novo em alguns minutos.',
+        503
+      );
+    }
+    try {
+      await adaptador.cancelarAssinatura(assinatura.subscriptionId);
+      assinaturaCancelada = true;
+    } catch (e) {
+      console.error(
+        'Não consegui cancelar a assinatura no gateway:',
+        assinatura.gateway,
+        motivo(e)
+      );
+      throw new ErroCobranca(
+        'Não foi possível cancelar agora no gateway de pagamento. Nada foi alterado; tente de novo em alguns minutos.',
+        502
+      );
+    }
+  }
+  for (const f of faturasAbertas) {
+    const ids = f.gateway_payment_ids ?? {};
+    await cancelarCobrancaAvulsa(deps, ids);
+    // Assinatura avulsa nascida de uma cobrança ainda não paga (ex.: troca de plano aberta): também cai.
+    for (const [chave, valor] of Object.entries(ids)) {
+      const dono =
+        chave === 'asaas_subscription'
+          ? 'asaas'
+          : chave === 'pagarme_subscription'
+            ? 'pagarme'
+            : null;
+      if (!dono || !deps.adaptadores[dono] || valor === assinatura?.subscriptionId) {
+        continue;
+      }
+      try {
+        await deps.adaptadores[dono]!.cancelarAssinatura(valor);
+      } catch (e) {
+        console.error(
+          'Não consegui cancelar a assinatura aberta no gateway:',
+          dono,
+          valor,
+          motivo(e)
+        );
+      }
+    }
+  }
+  return { assinaturaCancelada };
 }
 
 /** Faturas abertas anteriores do mesmo tipo deixam de valer (e suas assinaturas não cobram à toa). */

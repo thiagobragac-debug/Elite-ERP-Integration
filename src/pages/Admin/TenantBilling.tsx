@@ -21,6 +21,7 @@ import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
+import { EncerramentoDaContaCard } from './components/EncerramentoDaContaCard';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { isValidUUID } from '../../utils/validation';
@@ -814,6 +815,10 @@ export const TenantBilling: React.FC = () => {
           aoCarregar={setDocumentoOk}
           abrirSinal={sinalDadosCobranca}
         />
+      )}
+
+      {tenant?.id && isValidUUID(tenant.id) && (
+        <EncerramentoDaContaCard tenantId={tenant.id} aoMudar={() => setRecarregar((n) => n + 1)} />
       )}
 
       <div

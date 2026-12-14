@@ -35,6 +35,13 @@ describe('BillingBanner (SAAS-06)', () => {
     expect(screen.queryByText(/mensalidade da sua assinatura está em atraso/i)).toBeNull();
   });
 
+  it('assinatura cancelada (SAAS-10): avisa que é só consulta e leva a escolher um plano', () => {
+    renderBanner({ status: 'cancelled' });
+    expect(screen.getByText(/Assinatura cancelada/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /voltar a assinar/i }));
+    expect(navigate).toHaveBeenCalledWith('/admin/assinatura');
+  });
+
   it('modo consulta mostra os dias de atraso e leva ao pagamento', () => {
     renderBanner({ status: 'readonly', daysOverdue: 9 });
     expect(screen.getByText(/9 dias de atraso/i)).toBeTruthy();

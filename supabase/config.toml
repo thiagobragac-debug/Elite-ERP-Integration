@@ -15,3 +15,7 @@ verify_jwt = false
 
 [functions.market-push-alerta]
 verify_jwt = false
+
+# SAAS-10: chamada só pelo agendador do banco (segredo x-cron-key), sem login de usuário.
+[functions.saas-purge-tenants]
+verify_jwt = false

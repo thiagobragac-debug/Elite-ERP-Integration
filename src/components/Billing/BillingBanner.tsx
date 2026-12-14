@@ -6,8 +6,8 @@ import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { useAuth } from '../../contexts/AuthContext';
 
 interface BillingBannerProps {
-  /** warning: venceu e ainda lança · readonly: só consulta · lock: acesso suspenso */
-  status: 'warning' | 'readonly' | 'lock';
+  /** warning: venceu e ainda lança · readonly: só consulta · lock: acesso suspenso · cancelled: assinatura cancelada (SAAS-10) */
+  status: 'warning' | 'readonly' | 'lock' | 'cancelled';
   daysOverdue?: number;
   /** 'manual' = suspenso pela administração da plataforma; o resto é falta de pagamento */
   motivo?: string | null;
@@ -85,6 +85,33 @@ export const BillingBanner: React.FC<BillingBannerProps> = ({
             </button>
           </div>
         </motion.div>
+      </div>
+    );
+  }
+
+  if (status === 'cancelled') {
+    return (
+      <div className="bg-slate-800 text-white px-6 py-3 flex items-center justify-between gap-4 shadow-lg">
+        <div className="flex items-center gap-4">
+          <div className="w-8 h-8 bg-white/20 rounded-lg flex items-center justify-center">
+            <Eye size={18} />
+          </div>
+          <div>
+            <span className="font-black text-sm block leading-tight">Assinatura cancelada</span>
+            <p className="text-sm font-bold opacity-90">
+              Sua conta está só para consulta e para baixar seus dados. Para voltar a lançar,
+              escolha um plano.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => navigate('/admin/assinatura')}
+          className="bg-white text-slate-800 px-6 py-2 rounded-xl font-black text-sm flex items-center gap-2 hover:bg-slate-100 transition-colors"
+        >
+          Voltar a assinar
+          <ArrowRight size={14} />
+        </button>
       </div>
     );
   }

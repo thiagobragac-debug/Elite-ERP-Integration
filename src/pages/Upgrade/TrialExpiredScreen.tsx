@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
+import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import { Lock, Zap, Shield, TrendingUp, CheckCircle, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useTenantCore } from '../../contexts/TenantContext';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
+import { exportarTodosOsDados } from '../../utils/cobrancaCliente';
 
 interface TrialExpiredScreenProps {
   /** "Só consultar meus dados": fecha o muro nesta sessão (o servidor já deixa só leitura). */
@@ -15,6 +17,30 @@ export const TrialExpiredScreen: React.FC<TrialExpiredScreenProps> = ({ onConsul
   const { tenant } = useTenantCore();
   const { settings } = useSystemSettings();
   const nomeDoSistema = settings.system_name || 'o sistema';
+  const [exportando, setExportando] = useState(false);
+
+  // SAAS-10: os dados são do cliente mesmo com o teste vencido.
+  const baixarMeusDados = async () => {
+    if (!tenant?.id) {
+      return;
+    }
+    setExportando(true);
+    try {
+      const r = await exportarTodosOsDados(tenant.id);
+      toast.success('Seus dados estão prontos. O download começou.');
+      const a = document.createElement('a');
+      a.href = r.url;
+      a.rel = 'noopener';
+      a.download = 'meus-dados-tauze.zip';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (e: any) {
+      toast.error(e?.message || 'Não foi possível gerar a exportação agora.');
+    } finally {
+      setExportando(false);
+    }
+  };
 
   const handleUpgrade = () => {
     navigate('/admin/assinatura');
@@ -67,6 +93,15 @@ export const TrialExpiredScreen: React.FC<TrialExpiredScreenProps> = ({ onConsul
               Só consultar meus dados
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={baixarMeusDados}
+            disabled={exportando}
+            className="mt-3 w-full py-3 px-6 rounded-xl border border-slate-700 text-slate-300 font-semibold hover:bg-slate-800 transition-colors disabled:opacity-60"
+          >
+            {exportando ? 'Preparando o arquivo…' : 'Baixar todos os meus dados'}
+          </button>
 
           <div className="mt-6 text-sm text-slate-500 text-center">
             Pagamento seguro pelo {nomeDoSistema}. Cancelamento fácil a qualquer momento.
