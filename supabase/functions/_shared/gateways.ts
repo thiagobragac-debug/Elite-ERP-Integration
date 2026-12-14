@@ -370,7 +370,7 @@ export function criarAdaptadorPagarme(cfg: ConfigGateways, fetchImpl: FetchFn = 
       throw new ErroCobranca('O Pagar.me cobra só cartão, dentro do sistema.', 422);
     },
 
-    async cobrarCartao(tenant, pedido) {
+    async cobrarCartao(tenant, pedido): Promise<ResultadoCobranca> {
       if (!pedido.cardToken) {
         throw new ErroCobranca('Dados do cartão não informados.', 400);
       }
