@@ -1,5 +1,5 @@
 -- PCT-05 (ADM-01 / EST-12 itens 1 e 3 / COM-11 item 4) — RPCs respeitam as fazendas permitidas do usuário.
--- Depende de 20261224100000_pct05_restricao_por_fazenda.sql (helpers auth_helpers.*).
+-- Depende de 20261224105000_pct05_restricao_por_fazenda.sql (helpers auth_helpers.*).
 -- Reescritas a partir da definição VIVA (14/12/2026):
 --   registrar_movimentacao_estoque  — a fazenda do lançamento é a do depósito (o payload não manda); origem e destino
 --                                     precisam estar nas fazendas permitidas (EST-12 item 3)
