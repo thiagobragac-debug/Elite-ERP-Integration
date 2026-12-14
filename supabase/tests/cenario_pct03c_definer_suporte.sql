@@ -294,7 +294,8 @@ BEGIN
   v_res := v_res || E'\n[ADMIN do cliente A] as RPCs negam o cliente do super admin: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   -- posições 1..22 = leituras e a numeração de documentos (sem fn_pode_modulo): o trial do cliente 123 já venceu e
   -- fn_pode_modulo barra as escritas de qualquer usuário dele (posições 23+). Ao inserir comando, manter essa ordem.
-  v_txt := public.zz03_rodar(v_cmds[1:22] || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
+  -- proximo_numero_documento fica de fora: desde o PCT-04e a numeração exige o módulo Vendas, que o ADMIN do cliente 123 não tem
+  v_txt := public.zz03_rodar(ARRAY(SELECT c FROM unnest(v_cmds[1:22]) c WHERE c NOT LIKE '%proximo_numero_documento%') || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
   v_res := v_res || E'\n[ADMIN do cliente A] o próprio cliente segue funcionando (leituras): ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   SELECT count(*) INTO v_n FROM profiles_view WHERE tenant_id = v_b;
   v_res := v_res || E'\n[ADMIN do cliente A] profiles_view não lista o cliente B (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
