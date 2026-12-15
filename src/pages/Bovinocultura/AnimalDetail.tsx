@@ -1038,7 +1038,7 @@ export const AnimalDetail: React.FC = () => {
                   ? `Saiu em ${new Date(`${animal.baixa_data}T00:00:00`).toLocaleDateString('pt-BR')}`
                   : 'Fora do rebanho'}
                 {animal.baixa_tipo
-                  ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase()}`
+                  ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase().replace('transferencia', 'transferência')}`
                   : ''}
                 {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
                 {animal.data_nascimento

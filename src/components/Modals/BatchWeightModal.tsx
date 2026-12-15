@@ -598,8 +598,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     return ((data || []) as any[]).filter((a) => !chip || soDigitos(a.brinco_eletronico) === chip);
   };
 
-  const handleRfidScan = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleRfidScan = async () => {
     const texto = rfidSearch.trim();
     if (!texto || buscandoLeitura) {
       return;
@@ -1036,6 +1035,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 
   return (
     <SidePanel
+      // Enter em qualquer campo não envia o formulário (recarregaria a página).
+      onSubmit={(e) => e.preventDefault()}
       isOpen={isOpen}
       onClose={onClose}
       title="Lançamento Rápido em Massa (Modo Curral)"
@@ -1552,10 +1553,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 </span>
               )}
             </div>
-            <form
-              onSubmit={handleRfidScan}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-            >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span
                 style={{
                   fontSize: '11px',
@@ -1579,6 +1577,14 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 id="leitura-bastao"
                 value={rfidSearch}
                 onChange={(e) => setRfidSearch(e.target.value)}
+                // Sem <form> próprio: dentro do painel (que já é um form) o Enter do leitor
+                // recarregava a página e perdia os pesos digitados.
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleRfidScan();
+                  }
+                }}
                 style={{
                   padding: '6px 12px',
                   borderRadius: '8px',
@@ -1591,7 +1597,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                   outline: 'none',
                 }}
               />
-            </form>
+            </div>
           </div>
         )}
 

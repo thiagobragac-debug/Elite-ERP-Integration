@@ -1705,6 +1705,9 @@ export const AnimalManagement: React.FC = () => {
                                 >
                                   {a.raca || 'Nelore'} • {ageText} •{' '}
                                   <span style={{ color: 'hsl(var(--brand))' }}>{category}</span>
+                                  {complementoDoBrinco(a) && (
+                                    <span>• {complementoDoBrinco(a)}</span>
+                                  )}
                                 </div>
                               </div>
 
