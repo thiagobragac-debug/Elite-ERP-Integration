@@ -355,7 +355,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               }}
             >
               Mão de obra, arrendamento e depreciação por cabeça ao dia. Entra no custo da @
-              produzida e na margem do lote e do painel. 0 = não informado.
+              produzida e na margem do lote e do painel. 0 = não informado. Se a folha já é dividida
+              entre os lotes no Financeiro, não some aqui de novo.
             </span>
           </div>
         </div>
