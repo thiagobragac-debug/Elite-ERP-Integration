@@ -28,6 +28,7 @@ import {
 import { DateInput } from '../../../components/Form/DateInput';
 import toast from 'react-hot-toast';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { getTodayStr, formatDateBR } from '../../../utils/date';
 import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
@@ -40,9 +41,6 @@ interface BatchReproModalProps {
   activeFarmId: string;
   tenantId: string;
 }
-
-/** Período de espera pós-parto antes de cobrir/inseminar de novo (dias). */
-const ESPERA_POS_PARTO_DIAS = 45;
 
 /** sexo_permitido vem como FEMEA/MACHO/MISTO (às vezes com acento); sem valor = aceita. */
 function loteAceitaFemeas(sexoPermitido?: string | null): boolean {
@@ -59,15 +57,15 @@ function loteAceitaFemeas(sexoPermitido?: string | null): boolean {
  * período de espera. "Lactação" por si só NÃO impede — em corte, a vaca com
  * bezerro ao pé é exatamente a que se insemina na estação seguinte.
  */
-function motivoInelegivel(animal: any, tipo: string): string | null {
+function motivoInelegivel(animal: any, tipo: string, esperaPosPartoDias: number): string | null {
   if (tipo !== 'IATF' && tipo !== 'Monta') {
     return null;
   }
   if (animal.fase_atual === 'Prenha') {
     return 'Prenha';
   }
-  if (animal.diasPosParto != null && animal.diasPosParto < ESPERA_POS_PARTO_DIAS) {
-    return `Parto há ${animal.diasPosParto} d (< ${ESPERA_POS_PARTO_DIAS})`;
+  if (animal.diasPosParto != null && animal.diasPosParto < esperaPosPartoDias) {
+    return `Parto há ${animal.diasPosParto} d (< ${esperaPosPartoDias})`;
   }
   return null;
 }
@@ -80,6 +78,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   tenantId,
 }) => {
   const { applyFarmFilter } = useFarmFilter();
+  // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
+  const { diasMinimosPosParto } = useParametrosPecuaria();
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLotId, setSelectedLotId] = useState('');
   const [eventType, setEventType] = useState('IATF');
@@ -216,7 +216,12 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           cria: novaCria(),
         };
       });
-      setLotAnimals(base.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) })));
+      setLotAnimals(
+        base.map((a) => ({
+          ...a,
+          selected: !motivoInelegivel(a, eventType, diasMinimosPosParto),
+        }))
+      );
     }
   };
 
@@ -229,7 +234,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     setLotAnimals((prev) =>
       prev.length === 0
         ? prev
-        : prev.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) }))
+        : prev.map((a) => ({
+            ...a,
+            selected: !motivoInelegivel(a, eventType, diasMinimosPosParto),
+          }))
     );
   }
 
@@ -761,7 +769,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                 <span style={{ fontWeight: 400, color: 'hsl(var(--text-muted))' }}>
                                   ({item.categoria || '-'})
                                 </span>
-                                {motivoInelegivel(item, eventType) && (
+                                {motivoInelegivel(item, eventType, diasMinimosPosParto) && (
                                   <span
                                     style={{
                                       marginLeft: 8,
@@ -773,7 +781,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                       padding: '2px 6px',
                                     }}
                                   >
-                                    {motivoInelegivel(item, eventType)}
+                                    {motivoInelegivel(item, eventType, diasMinimosPosParto)}
                                   </span>
                                 )}
                               </span>

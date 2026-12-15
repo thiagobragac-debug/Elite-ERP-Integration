@@ -412,7 +412,12 @@ export interface ParametrosPecuaria {
   ajusteCocho: AjusteCocho;
   /** Fêmeas por touro na monta natural acima das quais a estação de monta avisa. */
   relacaoTouroVaca: number;
+  /** Período de espera pós-parto (dias): o servidor lê o mesmo valor em fn_matrizes_inaptas_cobertura. */
+  diasMinimosPosParto: number;
 }
+
+/** Mesmo padrão do servidor (fn_pecuaria_parametro 'diasMinimosPosParto'). */
+export const DIAS_MINIMOS_POS_PARTO_PADRAO = 30;
 
 /** Touro adulto a campo cobre bem 25 a 30 fêmeas; acima disso a chance de falha aumenta. */
 export const RELACAO_TOURO_VACA_PADRAO = 30;
@@ -461,6 +466,9 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
       reducaoAltaPct: numEntre(c.cochoReducaoAltaPct, 0, 30, AJUSTE_COCHO_PADRAO.reducaoAltaPct),
     },
     relacaoTouroVaca: numEntre(c.relacaoTouroVaca, 5, 100, RELACAO_TOURO_VACA_PADRAO),
+    diasMinimosPosParto: Math.round(
+      numEntre(c.diasMinimosPosParto, 0, 120, DIAS_MINIMOS_POS_PARTO_PADRAO)
+    ),
   };
 }
 
