@@ -58,6 +58,16 @@ BEGIN
   SELECT despesas INTO v_y FROM custo_animais_resumo(v_t, NULL, la) r JOIN animais a ON a.id = r.animal_id WHERE a.brinco = 'ZZ16-BEZ';
   PERFORM zz04_log('D-06: bezerro antes da desmama não recebe e o lote não perde valor', round(v_x, 2) = 3000 AND v_y = 0, v_x || ' / ' || v_y);
 
+  -- desmama real antes do padrão de 205 dias: passa a receber a partir dela, e o lote não perde valor
+  UPDATE animais SET data_desmama = v_mes + v_dias - 5 WHERE tenant_id = v_t AND brinco = 'ZZ16-BEZ';
+  SELECT sum(despesas) INTO v_x FROM custo_animais_resumo(v_t, NULL, la);
+  SELECT despesas INTO v_y FROM custo_animais_resumo(v_t, NULL, la) r JOIN animais a ON a.id = r.animal_id WHERE a.brinco = 'ZZ16-BEZ';
+  PERFORM zz04_log('D-06: desmamado de verdade recebe só os 5 dias depois da desmama', round(v_x, 2) = 3000 AND round(v_y, 2) = round(3000.0 * 5 / (30 * v_dias + 15), 2), v_x || ' / ' || v_y);
+  -- desmama tardia: o motor zera até lá, e o rateio não pode mandar nada para ele
+  UPDATE animais SET data_nascimento = v_mes - 400, data_desmama = v_hoje + 30 WHERE tenant_id = v_t AND brinco = 'ZZ16-BEZ';
+  SELECT sum(despesas) INTO v_x FROM custo_animais_resumo(v_t, NULL, la);
+  PERFORM zz04_log('D-06: desmama tardia não faz despesa sumir do lote', round(v_x, 2) = 3000, v_x::text);
+
   -- rateio por percentual
   INSERT INTO contas_pagar (tenant_id, fazenda_id, descricao, valor_total, data_vencimento, status, categoria_id, data_emissao)
     VALUES (v_t, v_f, 'ZZ16 Arrendamento', 1000, v_hoje, 'PENDENTE', v_en, v_mes) RETURNING id INTO t2;
@@ -272,6 +282,11 @@ BEGIN
   INSERT INTO contas_pagar (tenant_id, fazenda_id, descricao, valor_total, data_vencimento, status, financiamento_id, data_emissao)
     SELECT v_t, v_f, 'ZZ16 parcela', 12000, '2025-03-20', 'PENDENTE', id, '2025-01-10' FROM f;
 
+  -- perda em trânsito entre fazendas: 10 kg × R$ 4 em abril/2025
+  INSERT INTO transferencias_estoque (tenant_id, origem_deposito_id, destino_deposito_id, origem_fazenda_id, status, recebido_em, itens)
+    SELECT v_t, d.id, d.id, v_f, 'RECEBIDA', '2025-04-10 12:00-03', '[{"perda_transito": 10, "custo_unitario": 4}]'::jsonb
+      FROM depositos d WHERE d.tenant_id = v_t AND d.fazenda_id = v_f LIMIT 1;
+
   SELECT jsonb_object_agg(grupo || '|' || linha, s) INTO v_j FROM (SELECT grupo, linha, sum(valor) AS s FROM financeiro_dre('2025-01-01', '2025-04-30', v_f) GROUP BY 1, 2) q;
   PERFORM zz04_log('REL-02: receita bruta da venda 100.000 (não o líquido)', (v_j->>'RECEITA|Venda de Animais')::numeric = 100000, v_j->>'RECEITA|Venda de Animais');
   PERFORM zz04_log('REL-02: dedução do Funrural 1.500', (v_j->>'DEDUCAO|Funrural sobre a venda de animais')::numeric = 1500, NULL);
@@ -281,6 +296,7 @@ BEGIN
      AND (v_j->>'DESPESA|Nutrição Animal')::numeric = 200, v_j::text);
   PERFORM zz04_log('INT-09: ração vira custo no consumo (300) e na venda (200)', (v_j->>'INSUMO|Sem categoria do produto')::numeric = 300 AND (v_j->>'CUSTO_PRODUTOS|Produtos vendidos (custo médio)')::numeric = 200, v_j::text);
   PERFORM zz04_log('D-06: mortalidade em linha própria (2.000)', (v_j->>'PERDA|Animais mortos, descartados ou extraviados (valor de compra)')::numeric = 2000, NULL);
+  PERFORM zz04_log('PCT-34: perda em trânsito entre fazendas aparece nas perdas (40)', (v_j->>'PERDA|Perdas e ajustes de estoque')::numeric = 40, v_j->>'PERDA|Perdas e ajustes de estoque');
   PERFORM zz04_log('REL-02: despesa por categoria, sem categoria sinalizada e juro do financiamento', (v_j->>'DESPESA|ZZ16 Energia')::numeric = 500 AND (v_j->>'DESPESA|Sem categoria')::numeric = 70
      AND (v_j->>'FIN_DESPESA|Juros de financiamentos (estimado)')::numeric = 2000, v_j::text);
   PERFORM zz04_log('REL-02: sem_categoria marcado só onde falta', (SELECT bool_and(sem_categoria = (linha = 'Sem categoria')) FROM financeiro_dre('2025-01-01', '2025-04-30', v_f)), NULL);
