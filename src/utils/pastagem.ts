@@ -496,3 +496,33 @@ export function centroideTexto(pontos: PontoLatLng[]): string {
   const lng = pontos.reduce((s, p) => s + p[1], 0) / pontos.length;
   return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
 }
+
+// ---------------------------------------------------------------------------
+// PCT-19b: assistente de piquetes. Rotação: cada piquete fica ocupado D dias e descansa (N − 1) × D dias,
+// então para um descanso desejado R e ocupação D precisam de N = ⌈R / D⌉ + 1 piquetes.
+// ---------------------------------------------------------------------------
+export interface SugestaoPiquetes {
+  piquetes: number;
+  areaPorPiqueteHa: number | null;
+  descansoReal: number;
+  cabecasPorPiquete?: number;
+}
+
+export function sugerirPiquetes(p: {
+  areaHa?: unknown;
+  diasOcupacao?: unknown;
+  diasDescanso?: unknown;
+}): SugestaoPiquetes | null {
+  const ocup = numeroOuNull(p.diasOcupacao);
+  const desc = numeroOuNull(p.diasDescanso);
+  if (!ocup || ocup <= 0 || !desc || desc <= 0) {
+    return null;
+  }
+  const n = Math.ceil(desc / ocup) + 1;
+  const area = numeroOuNull(p.areaHa);
+  return {
+    piquetes: n,
+    areaPorPiqueteHa: area && area > 0 ? Math.round((area / n) * 100) / 100 : null,
+    descansoReal: (n - 1) * ocup,
+  };
+}
