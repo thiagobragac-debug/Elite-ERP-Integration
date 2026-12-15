@@ -789,6 +789,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
                     >
                       <input
                         type="checkbox"
+                        style={{ width: 'auto' }}
                         checked={manterPasto}
                         onChange={(e) => setManterPasto(e.target.checked)}
                       />
