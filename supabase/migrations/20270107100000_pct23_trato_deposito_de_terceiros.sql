@@ -2,7 +2,7 @@
 -- O razão já grava essa saída com custo zero (fn_movimentacao_deposito_terceiros); sem isto, fn_trato_custo_em caía no
 -- custo médio do cadastro e o animal recebia um custo que o estoque não registrou.
 -- Vale para lançar e para mudar a data (apply_nutrition_feed e alterar_data_trato usam esta função).
--- Depende da 20270106100000_est29 (fn_deposito_de_terceiros) e da 20270106110000_pct23. Parte da definição viva.
+-- Depende da 20270106100001_est29 (fn_deposito_de_terceiros) e da 20270106110000_pct23. Parte da definição viva.
 CREATE OR REPLACE FUNCTION public.fn_trato_custo_em(p_tenant_id uuid, p_produto_id uuid, p_deposito_id uuid, p_data date)
  RETURNS numeric
  LANGUAGE plpgsql
