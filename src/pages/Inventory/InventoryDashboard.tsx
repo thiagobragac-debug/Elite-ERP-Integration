@@ -299,7 +299,9 @@ export const InventoryDashboard: React.FC = () => {
         progress: maturityCount > 0 ? 100 : 0,
         trend: maturityCount > 0 ? ('up' as const) : ('none' as const),
         change:
-          expiredCount > 0 ? `${expiredCount} com lote vencido` : 'Lotes que vencem em 30 dias',
+          expiredCount > 0
+            ? `${expiredCount} com lote vencido`
+            : `Lotes que vencem em ${data.dias_alerta_vencimento || 30} dias`,
         sparkline: [],
       },
       {
