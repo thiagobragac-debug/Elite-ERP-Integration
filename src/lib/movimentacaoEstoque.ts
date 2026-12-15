@@ -13,6 +13,8 @@ export function camposDeSaida(formData: any) {
   const centro = formData?.centro_custo || null;
   return {
     motivo: formData?.motivo || null,
+    // EST-22: perda e vencimento levam a justificativa (o servidor confere o mínimo de 10 caracteres).
+    justificativa: String(formData?.observacao || '').trim() || null,
     centro_custo: centro,
     detalhe_centro_custo: formData?.sub_centro_custo || null,
     maquina_id: centro === 'frota' && formData?.maquina_id ? formData.maquina_id : null,
@@ -105,15 +107,57 @@ export function montarPayloadsMovimentacao(
   return { payloads };
 }
 
-/** Envia os payloads um a um; interrompe no primeiro erro. */
+/**
+ * Envia todos os itens numa única transação (EST-28): se um falhar, nenhum fica gravado.
+ * Antes cada item era uma chamada e o terceiro erro deixava os dois primeiros no razão.
+ */
 export async function registrarMovimentacoes(payloads: any[]) {
-  const finalData: any[] = [];
-  for (const payload of payloads) {
-    const { data, error } = await supabase.rpc('registrar_movimentacao_estoque', { payload });
-    if (error || (data && !data.success)) {
+  // EST-17: transferência para OUTRA fazenda não é instantânea — vai em trânsito até o recebimento.
+  const destinos = Array.from(
+    new Set(
+      payloads
+        .filter((p) => p.tipo === 'TRANSFERENCIA' && p.deposito_destino_id)
+        .map((p) => p.deposito_destino_id as string)
+    )
+  );
+  const fazendaDoDestino = new Map<string, string>();
+  if (destinos.length > 0) {
+    const { data: deps } = await supabase
+      .from('depositos')
+      .select('id, fazenda_id')
+      .in('id', destinos);
+    (deps || []).forEach((d: any) => fazendaDoDestino.set(d.id, d.fazenda_id));
+  }
+  const emTransito = (p: any) =>
+    p.tipo === 'TRANSFERENCIA' &&
+    !!p.deposito_destino_id &&
+    !!fazendaDoDestino.get(p.deposito_destino_id) &&
+    fazendaDoDestino.get(p.deposito_destino_id) !== p.fazenda_id;
+  const diretos = payloads.filter((p) => !emTransito(p));
+  const docs = new Map<string, any[]>();
+  payloads.filter(emTransito).forEach((p) => {
+    const k = `${p.deposito_id}>${p.deposito_destino_id}`;
+    docs.set(k, [...(docs.get(k) || []), p]);
+  });
+
+  let itens: any[] = [];
+  if (diretos.length > 0) {
+    const { data, error } = await supabase.rpc('registrar_movimentacoes_estoque', {
+      payloads: diretos,
+    });
+    if (error || !data?.success) {
       throw error || new Error(data?.error || 'Erro ao registrar movimentação');
     }
-    finalData.push(data);
+    itens = (data.itens || []) as any[];
   }
-  return finalData;
+  for (const grupo of docs.values()) {
+    const { data, error } = await supabase.rpc('enviar_transferencia_estoque', {
+      p_payloads: grupo,
+    });
+    if (error || !data?.success) {
+      throw error || new Error(data?.error || 'Erro ao enviar a transferência');
+    }
+    itens.push(data);
+  }
+  return itens;
 }

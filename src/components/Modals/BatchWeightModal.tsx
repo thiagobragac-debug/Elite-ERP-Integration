@@ -30,6 +30,8 @@ import { chunk, fetchAllRows } from '../../utils/supabasePaging';
 import { salvarPesagens, type PesagemRow } from '../../lib/offlineJobHandlers';
 import { withTimeout } from '../../lib/offlineJobs';
 import { cacheGet, cacheSet, fmtSalvoEm } from '../../lib/offlineCache';
+import { chipDaLeitura, localizarAnimalPorLeitura } from '../../utils/leituraBastao';
+import { soDigitos } from '../../utils/sisbov';
 import {
   FILTRO_ANIMAL_PESAVEL,
   GMD_MAX_PLAUSIVEL,
@@ -57,6 +59,7 @@ interface WeightRow {
   /** Fazenda do próprio animal (a pesagem é gravada nela, não na fazenda ativa). */
   fazenda_id?: string | null;
   brinco: string;
+  brinco_eletronico?: string | null;
   lastWeight: number;
   lastDate: string | null;
   newWeight: string;
@@ -80,6 +83,9 @@ interface WeightRow {
   sexo?: string | null;
   categoria?: string | null;
 }
+
+const COLUNAS_ANIMAL_PESAGEM =
+  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id';
 
 /** dd/mm/aaaa a partir de 'AAAA-MM-DD' (sem deslocamento de fuso). */
 function fmtDia(iso: string): string {
@@ -116,6 +122,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   // Smart Corral States
   const [activeFocusedIndex, setActiveFocusedIndex] = useState<number | null>(null);
   const [rfidSearch, setRfidSearch] = useState('');
+  const [buscandoLeitura, setBuscandoLeitura] = useState(false);
 
   // Track which row is being typed (for visual state)
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
@@ -193,6 +200,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   // (stableSeq). Antes qualquer leitura instável preenchia a linha e, ao focar outra
   // linha, o último peso era copiado para ela (o efeito reexecutava por causa do foco).
   const lastAppliedSeqRef = useRef(scaleState.stableSeq);
+  /** Peso estável que já foi para alguma linha: não vale para o próximo animal lido pelo bastão. */
+  const usadoSeqRef = useRef(0);
   useEffect(() => {
     if (!isOpen || scaleState.status !== 'CONNECTED') {
       // marca como consumido: ao reabrir, um peso antigo não é aplicado
@@ -211,8 +220,11 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       return;
     }
     lastAppliedSeqRef.current = scaleState.stableSeq;
+    usadoSeqRef.current = scaleState.stableSeq;
     const newWeight = scaleState.stableWeight.toFixed(1);
     queueMicrotask(() => {
+      // Peso entregue: o próximo só entra na linha do próximo animal lido ou clicado.
+      setActiveFocusedIndex(null);
       setRows((prev) => {
         if (targetIdx >= prev.length) {
           return prev;
@@ -284,6 +296,112 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     return true;
   };
 
+  /** Linhas da grade a partir dos animais: última pesagem e data de entrada de cada um. */
+  const montarLinhas = async (animData: any[]): Promise<WeightRow[]> => {
+    const animIds: string[] = animData.map((a: any) => a.id);
+
+    // Última pesagem de cada animal, em blocos de 200 animais, cada bloco paginado
+    const lastWeighingsMap: Record<string, any> = {};
+    const blocks = await Promise.all(
+      chunk(animIds, 200).map((ids) =>
+        fetchAllRows<any>(
+          (from, to) =>
+            supabase
+              .from('pesagens')
+              .select('animal_id, peso, data_pesagem')
+              .eq('tenant_id', activeTenantId)
+              .in('animal_id', ids)
+              .order('data_pesagem', { ascending: false })
+              .order('id', { ascending: false })
+              .range(from, to) as any
+        )
+      )
+    );
+    blocks.flat().forEach((w: any) => {
+      // ordem decrescente: a 1ª ocorrência de cada animal é a mais recente
+      if (!lastWeighingsMap[w.animal_id]) {
+        lastWeighingsMap[w.animal_id] = w;
+      }
+    });
+
+    // Entrada do animal = data da compra (lotes_compra) ou, sem compra, o cadastro.
+    const compraIds = Array.from(
+      new Set(animData.map((a: any) => a.lote_compra_id).filter(Boolean))
+    ) as string[];
+    const dataCompra: Record<string, string> = {};
+    const compraBlocks = await Promise.all(
+      chunk(compraIds, 200).map(async (ids) => {
+        const { data } = await supabase
+          .from('lotes_compra')
+          .select('id, data_compra')
+          .eq('tenant_id', activeTenantId)
+          .in('id', ids);
+        return data || [];
+      })
+    );
+    compraBlocks.flat().forEach((c: any) => {
+      if (c.data_compra) {
+        dataCompra[c.id] = String(c.data_compra).split('T')[0];
+      }
+    });
+
+    const validAnimals = (animData || []).filter(
+      (a: any) => a.brinco && a.brinco.trim().length >= 2
+    );
+    const invalidCount = (animData || []).length - validAnimals.length;
+    if (invalidCount > 0) {
+      toast(`${invalidCount} animal(is) com brinco inválido foram ocultados da listagem.`, {
+        icon: '⚠️',
+      });
+    }
+
+    return validAnimals.map((a: any) => {
+      const lastW = lastWeighingsMap[a.id];
+      const lastWeight = lastW
+        ? Number(lastW.peso)
+        : a.peso_atual
+          ? Number(a.peso_atual)
+          : Number(a.peso_inicial || 0);
+      const lastDate = lastW ? lastW.data_pesagem : null;
+      const cadastroDia = a.created_at
+        ? new Date(new Date(a.created_at).getTime() - new Date().getTimezoneOffset() * 60000)
+            .toISOString()
+            .split('T')[0]
+        : null;
+      let entrada: string | null =
+        (a.lote_compra_id && dataCompra[a.lote_compra_id]) || cadastroDia;
+      // Histórico já existente nunca vira "inválido" (o servidor faz o mesmo).
+      const ultimoDia = lastDate ? String(lastDate).split('T')[0] : null;
+      if (ultimoDia && (!entrada || ultimoDia < entrada)) {
+        entrada = ultimoDia;
+      }
+
+      return {
+        animal_id: a.id,
+        fazenda_id: a.fazenda_id ?? null,
+        brinco: a.brinco,
+        brinco_eletronico: a.brinco_eletronico ?? null,
+        lastWeight,
+        lastDate,
+        newWeight: '',
+        evolucao: 0,
+        gmd: 0,
+        hasGmd: false,
+        isTypoWarning: false,
+        isTimeTravelWarning: false,
+        entrada,
+        dateError: null,
+        outOfRange: false,
+        arrobas: 0,
+        diasParaAbate: null,
+        isAbate: false,
+        raca: a.raca,
+        sexo: a.sexo,
+        categoria: a.categoria,
+      };
+    });
+  };
+
   const fetchAnimals = async (loteId: string) => {
     const seq = ++animalsSeqRef.current;
     setLoadingAnimals(true);
@@ -310,9 +428,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       const animData = await fetchAllRows<any>((from, to) => {
         let q = supabase
           .from('animais')
-          .select(
-            'id, brinco, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id'
-          )
+          .select(COLUNAS_ANIMAL_PESAGEM)
           .eq('tenant_id', activeTenantId)
           // Animais excluídos (soft-delete) não aparecem na pesagem em massa.
           .is('deleted_at', null)
@@ -331,107 +447,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       });
 
       if (animData && animData.length > 0) {
-        const animIds: string[] = animData.map((a: any) => a.id);
-
-        // Última pesagem de cada animal, em blocos de 200 animais, cada bloco paginado
-        const lastWeighingsMap: Record<string, any> = {};
-        const blocks = await Promise.all(
-          chunk(animIds, 200).map((ids) =>
-            fetchAllRows<any>(
-              (from, to) =>
-                supabase
-                  .from('pesagens')
-                  .select('animal_id, peso, data_pesagem')
-                  .eq('tenant_id', activeTenantId)
-                  .in('animal_id', ids)
-                  .order('data_pesagem', { ascending: false })
-                  .order('id', { ascending: false })
-                  .range(from, to) as any
-            )
-          )
-        );
-        blocks.flat().forEach((w: any) => {
-          // ordem decrescente: a 1ª ocorrência de cada animal é a mais recente
-          if (!lastWeighingsMap[w.animal_id]) {
-            lastWeighingsMap[w.animal_id] = w;
-          }
-        });
-
-        // Entrada do animal = data da compra (lotes_compra) ou, sem compra, o cadastro.
-        const compraIds = Array.from(
-          new Set(animData.map((a: any) => a.lote_compra_id).filter(Boolean))
-        ) as string[];
-        const dataCompra: Record<string, string> = {};
-        const compraBlocks = await Promise.all(
-          chunk(compraIds, 200).map(async (ids) => {
-            const { data } = await supabase
-              .from('lotes_compra')
-              .select('id, data_compra')
-              .eq('tenant_id', activeTenantId)
-              .in('id', ids);
-            return data || [];
-          })
-        );
-        compraBlocks.flat().forEach((c: any) => {
-          if (c.data_compra) {
-            dataCompra[c.id] = String(c.data_compra).split('T')[0];
-          }
-        });
-
-        const validAnimals = (animData || []).filter(
-          (a: any) => a.brinco && a.brinco.trim().length >= 2
-        );
-        const invalidCount = (animData || []).length - validAnimals.length;
-        if (invalidCount > 0) {
-          toast(`${invalidCount} animal(is) com brinco inválido foram ocultados da listagem.`, {
-            icon: '⚠️',
-          });
-        }
-
-        const initialRows: WeightRow[] = validAnimals.map((a: any) => {
-          const lastW = lastWeighingsMap[a.id];
-          const lastWeight = lastW
-            ? Number(lastW.peso)
-            : a.peso_atual
-              ? Number(a.peso_atual)
-              : Number(a.peso_inicial || 0);
-          const lastDate = lastW ? lastW.data_pesagem : null;
-          const cadastroDia = a.created_at
-            ? new Date(new Date(a.created_at).getTime() - new Date().getTimezoneOffset() * 60000)
-                .toISOString()
-                .split('T')[0]
-            : null;
-          let entrada: string | null =
-            (a.lote_compra_id && dataCompra[a.lote_compra_id]) || cadastroDia;
-          // Histórico já existente nunca vira "inválido" (o servidor faz o mesmo).
-          const ultimoDia = lastDate ? String(lastDate).split('T')[0] : null;
-          if (ultimoDia && (!entrada || ultimoDia < entrada)) {
-            entrada = ultimoDia;
-          }
-
-          return {
-            animal_id: a.id,
-            fazenda_id: a.fazenda_id ?? null,
-            brinco: a.brinco,
-            lastWeight,
-            lastDate,
-            newWeight: '',
-            evolucao: 0,
-            gmd: 0,
-            hasGmd: false,
-            isTypoWarning: false,
-            isTimeTravelWarning: false,
-            entrada,
-            dateError: null,
-            outOfRange: false,
-            arrobas: 0,
-            diasParaAbate: null,
-            isAbate: false,
-            raca: a.raca,
-            sexo: a.sexo,
-            categoria: a.categoria,
-          };
-        });
+        const initialRows = await montarLinhas(animData);
 
         initialRows.sort((a, b) => a.brinco.localeCompare(b.brinco, undefined, { numeric: true }));
         if (seq === animalsSeqRef.current) {
@@ -519,44 +535,130 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     }
   };
 
-  const handleRfidScan = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rfidSearch.trim()) {
+  /** Leva a leitura para a linha do animal. */
+  const irParaLinha = (indice: number) => {
+    setRfidSearch('');
+    setActiveFocusedIndex(indice);
+    const balanca = scaleState.status === 'CONNECTED';
+    if (balanca) {
+      // Curral com balança: lê → pesa → próximo, sem tirar o cursor do campo do bastão.
+      // Peso já estável na balança e ainda não usado é deste animal; senão a linha espera o próximo.
+      const { stableWeight, stableSeq, currentWeight } = scaleState;
+      if (
+        stableWeight !== null &&
+        stableWeight > 0 &&
+        stableSeq !== usadoSeqRef.current &&
+        currentWeight !== null &&
+        Math.abs(currentWeight - stableWeight) < 0.5
+      ) {
+        usadoSeqRef.current = stableSeq;
+        setRows((prev) =>
+          prev.map((r, i) =>
+            i === indice ? recalcRow({ ...r, newWeight: stableWeight.toFixed(1) }, defaultDate) : r
+          )
+        );
+        setActiveFocusedIndex(null);
+      }
+    }
+    setTimeout(() => {
+      const linha = document.getElementById(`weight-input-${indice}`) as HTMLInputElement | null;
+      linha?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (balanca) {
+        document.getElementById('leitura-bastao')?.focus();
+      } else if (linha) {
+        linha.focus();
+        linha.select();
+      }
+    }, 100);
+  };
+
+  /** Animal que não está na grade: procura no rebanho e oferece incluir nesta pesagem. */
+  const buscarForaDaGrade = async (texto: string) => {
+    const chip = chipDaLeitura(texto);
+    let q = supabase
+      .from('animais')
+      .select(`${COLUNAS_ANIMAL_PESAGEM}, lotes(nome)`)
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .or(FILTRO_ANIMAL_PESAVEL);
+    if (!isGlobalMode && activeFarm?.id) {
+      q = q.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
+    }
+    q = chip
+      ? // O chip é gravado com ou sem espaços ("076 0000 1234 5678").
+        q.ilike(
+          'brinco_eletronico',
+          `%${chip.slice(0, 3)}%${chip.slice(3, 7)}%${chip.slice(7, 11)}%${chip.slice(11)}%`
+        )
+      : q.ilike('brinco', texto.trim().replace(/[\\%_]/g, '\\$&'));
+    const { data, error } = await q.limit(5);
+    if (error) {
+      throw error;
+    }
+    return ((data || []) as any[]).filter((a) => !chip || soDigitos(a.brinco_eletronico) === chip);
+  };
+
+  const handleRfidScan = async () => {
+    const texto = rfidSearch.trim();
+    if (!texto || buscandoLeitura) {
+      return;
+    }
+    const local = localizarAnimalPorLeitura(rows, texto);
+    if (local.tipo === 'varios') {
+      toast.error(
+        `"${texto}" corresponde a ${local.quantidade} animais. Digite o brinco completo.`
+      );
+      return;
+    }
+    if (local.tipo === 'achou') {
+      irParaLinha(local.indice);
       return;
     }
 
-    const query = rfidSearch.trim().toLowerCase();
-    // Brinco exato tem prioridade; "contém" só vale quando é único (antes "R10" caía em "BR10"
-    // e o peso ia para o animal errado).
-    let foundIndex = rows.findIndex((r) => r.brinco.toLowerCase() === query);
-    if (foundIndex === -1) {
-      const parciais = rows
-        .map((r, i) => (r.brinco.toLowerCase().includes(query) ? i : -1))
-        .filter((i) => i >= 0);
-      if (parciais.length > 1) {
+    setBuscandoLeitura(true);
+    try {
+      const achados = await buscarForaDaGrade(texto);
+      if (achados.length === 0) {
         toast.error(
-          `⚠️ "${rfidSearch}" corresponde a ${parciais.length} animais. Digite o brinco completo.`
+          chipDaLeitura(texto)
+            ? `Nenhum animal do rebanho tem o chip ${texto}. Confira a leitura ou cadastre o brinco eletrônico no animal.`
+            : `Brinco "${texto}" não encontrado nesta lista nem no rebanho.`
         );
         return;
       }
-      foundIndex = parciais.length === 1 ? parciais[0] : -1;
-    }
-
-    if (foundIndex !== -1) {
-      setActiveFocusedIndex(foundIndex);
-      setTimeout(() => {
-        const targetInput = document.getElementById(
-          `weight-input-${foundIndex}`
-        ) as HTMLInputElement | null;
-        if (targetInput) {
-          targetInput.focus();
-          targetInput.select();
-          targetInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 100);
-      setRfidSearch('');
-    } else {
-      toast.error(`⚠️ Brinco RFID "${rfidSearch}" não encontrado neste lote.`);
+      if (achados.length > 1) {
+        toast.error(
+          `Há ${achados.length} animais com o brinco "${texto}" em fazendas diferentes. Escolha a fazenda ou leia o chip.`
+        );
+        return;
+      }
+      const animal = achados[0];
+      // Lista salva no aparelho antes desta versão não tem o chip: o animal pode já estar na grade.
+      const jaNaGrade = rows.findIndex((r) => r.animal_id === animal.id);
+      if (jaNaGrade >= 0) {
+        irParaLinha(jaNaGrade);
+        return;
+      }
+      const ok = await confirm({
+        title: `Animal ${animal.brinco}`,
+        description: `${animal.lotes?.nome ? `É do lote ${animal.lotes.nome}` : 'Está sem lote'} e não está nesta lista. Incluir nesta pesagem?`,
+        confirmText: 'Incluir',
+        cancelText: 'Não incluir',
+      });
+      if (!ok) {
+        return;
+      }
+      const [nova] = await montarLinhas([animal]);
+      if (nova) {
+        setRows((prev) => [...prev, nova]);
+        irParaLinha(rows.length);
+      }
+    } catch (err: any) {
+      toast.error(
+        `"${texto}" não está nesta lista, e não foi possível procurar no rebanho: ${err?.message || 'sem conexão'}.`
+      );
+    } finally {
+      setBuscandoLeitura(false);
     }
   };
 
@@ -933,6 +1035,8 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
 
   return (
     <SidePanel
+      // Enter em qualquer campo não envia o formulário (recarregaria a página).
+      onSubmit={(e) => e.preventDefault()}
       isOpen={isOpen}
       onClose={onClose}
       title="Lançamento Rápido em Massa (Modo Curral)"
@@ -1449,10 +1553,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                 </span>
               )}
             </div>
-            <form
-              onSubmit={handleRfidScan}
-              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-            >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span
                 style={{
                   fontSize: '11px',
@@ -1464,26 +1565,39 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                   gap: '4px',
                 }}
               >
-                <Award size={12} /> Bastão RFID:
+                <Award size={12} /> Bastão ou brinco:
               </span>
               <input
                 type="text"
-                placeholder="Digite Brinco e dê Enter"
+                placeholder={
+                  buscandoLeitura ? 'Procurando…' : 'Leia o chip ou digite o brinco e Enter'
+                }
+                aria-label="Leitura do bastão ou brinco"
+                disabled={buscandoLeitura}
+                id="leitura-bastao"
                 value={rfidSearch}
                 onChange={(e) => setRfidSearch(e.target.value)}
+                // Sem <form> próprio: dentro do painel (que já é um form) o Enter do leitor
+                // recarregava a página e perdia os pesos digitados.
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleRfidScan();
+                  }
+                }}
                 style={{
                   padding: '6px 12px',
                   borderRadius: '8px',
                   fontSize: '11px',
                   fontWeight: 700,
-                  width: '200px',
+                  width: '260px',
                   background: 'hsl(var(--bg-card))',
                   border: '1px solid hsl(var(--border))',
                   color: 'hsl(var(--text-main))',
                   outline: 'none',
                 }}
               />
-            </form>
+            </div>
           </div>
         )}
 

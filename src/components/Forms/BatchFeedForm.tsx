@@ -120,7 +120,9 @@ const hojeLocal = (): string =>
 const fmtBrl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 function calcSugerido(lote: LoteData, dieta: Dieta | null): number | null {
-  if (!dieta || !dieta.consumo_esperado || !lote.num_animais) return null;
+  if (!dieta || !dieta.consumo_esperado || !lote.num_animais) {
+    return null;
+  }
   const isSalMineral = dieta.tipo === 'Sal Mineral';
   if (isSalMineral) {
     // consumo_esperado em g/cabeça/dia → converter para kg
@@ -178,7 +180,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   // ─── Reset on open ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário ao abrir o modal
     setEtapa(0);
     setStepError(null);
@@ -200,7 +204,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   // rotulado como kg). Agora consulta o saldo do depósito escolhido e converte
   // para kg; se a RPC ainda não existir no banco, cai no total (marcado aprox.).
   useEffect(() => {
-    if (!isOpen || etapa !== 2 || !selectedDieta || !depositoId) return;
+    if (!isOpen || etapa !== 2 || !selectedDieta || !depositoId) {
+      return;
+    }
     const produtoIds = Array.from(
       new Set(
         (selectedDieta.ingredientes || [])
@@ -223,7 +229,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         p_deposito_id: depositoId,
         p_produto_ids: produtoIds,
       });
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
       const next: Record<string, SaldoInsumo> = {};
       if (!error && Array.isArray(data)) {
         data.forEach((r: any) => {
@@ -235,7 +243,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         });
       } else {
         produtos.forEach((p) => {
-          if (!produtoIds.includes(String(p.id))) return;
+          if (!produtoIds.includes(String(p.id))) {
+            return;
+          }
           const f = fatorKg(p.unidade_medida);
           next[String(p.id)] = {
             saldoKg: f == null ? null : Number(p.estoque_atual || 0) * f,
@@ -255,7 +265,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   // ─── Re-calculate suggestions when diet changes ────────────────────────────
   useEffect(() => {
-    if (items.length === 0) return;
+    if (items.length === 0) {
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- recalcula sugestões quando a dieta muda
     setItems((prev) =>
       prev.map((item) => {
@@ -286,14 +298,26 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
             applyFarmFilter(
               supabase
                 .from('animais')
-                .select('id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual')
+                .select(
+                  'id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual, lote_compra:lote_compra_id(status)'
+                )
                 .eq('tenant_id', activeTenantId)
-                .ilike('status', 'ativo')
+                // Animal em quarentena come desde o primeiro dia (mesma regra do servidor).
+                .in('status', ['ATIVO', 'QUARENTENA'])
                 .is('deleted_at', null)
                 .order('id', { ascending: true }) as any
             ) as any
           ).range(a, b)
-        ).then((data) => ({ data, error: null })),
+        ).then((data) => ({
+          // Compra que ainda não chegou: o animal não está na fazenda para comer.
+          data: data.filter(
+            (a) =>
+              !['PENDENTE', 'EM_TRANSITO'].includes(
+                String(a.lote_compra?.status ?? '').toUpperCase()
+              )
+          ),
+          error: null,
+        })),
         applyFarmFilter(
           supabase
             .from('dietas')
@@ -373,7 +397,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const updateItem = (id: string, field: string, value: any) => {
     setItems((prev) =>
       prev.map((item) => {
-        if (item.id !== id) return item;
+        if (item.id !== id) {
+          return item;
+        }
         const updated = { ...item, [field]: value };
         if (field === 'lote_id') {
           const lote = lotes.find((l) => String(l.id) === String(value));
@@ -388,12 +414,14 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const handleLoadAllLotes = () => {
     const existing = new Set(items.map((i) => i.lote_id));
     const candidatos = lotes.filter((l) => !existing.has(String(l.id)));
-    // Lote sem animais ativos não recebe trato (o servidor recusa): não carrega,
+    // Lote sem animais ativos ou em quarentena não recebe trato (o servidor recusa): não carrega,
     // senão o usuário teria que apagar a linha à mão antes de conseguir avançar.
     const toAdd = candidatos.filter((l) => (l.num_animais ?? 0) > 0);
     const vazios = candidatos.length - toAdd.length;
     if (vazios > 0) {
-      toast(`${vazios} lote(s) sem animais ativos não foram carregados.`, { icon: 'ℹ️' });
+      toast(`${vazios} lote(s) sem animais ativos ou em quarentena não foram carregados.`, {
+        icon: 'ℹ️',
+      });
     }
     const newLines: FeedLine[] = toAdd.map((l) => ({
       id: `${l.id}-${Date.now()}`,
@@ -416,14 +444,18 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   // ─── Stock breakdown for review ────────────────────────────────────────────
   const stockBreakdown = useMemo(() => {
-    if (!selectedDieta || items.length === 0) return [];
+    if (!selectedDieta || items.length === 0) {
+      return [];
+    }
 
     const ingredientes = selectedDieta.ingredientes || [];
     const totalProporcao = ingredientes.reduce(
       (s: number, c: any) => s + Number(c.quantidade || 0),
       0
     );
-    if (totalProporcao <= 0) return [];
+    if (totalProporcao <= 0) {
+      return [];
+    }
 
     const totalKg = items.reduce((s, i) => s + (parseFloat(i.quantidade_kg) || 0), 0);
 
@@ -461,7 +493,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     [items]
   );
   const custoTotal = useMemo(() => {
-    if (!selectedDieta?.custo_por_kg) return 0;
+    if (!selectedDieta?.custo_por_kg) {
+      return 0;
+    }
     return totalKg * Number(selectedDieta.custo_por_kg);
   }, [totalKg, selectedDieta]);
 
@@ -479,10 +513,18 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   // ─── Stepper validation ────────────────────────────────────────────────────
   const validateStep = (step: Etapa): string | null => {
     if (step === 0) {
-      if (!dataTrato) return 'A data do trato é obrigatória.';
-      if (dataTrato > hojeLocal()) return 'A data do trato não pode estar no futuro.';
-      if (!dietaId) return 'Selecione a dieta fornecida.';
-      if (!depositoId) return 'Selecione o depósito de origem.';
+      if (!dataTrato) {
+        return 'A data do trato é obrigatória.';
+      }
+      if (dataTrato > hojeLocal()) {
+        return 'A data do trato não pode estar no futuro.';
+      }
+      if (!dietaId) {
+        return 'Selecione a dieta fornecida.';
+      }
+      if (!depositoId) {
+        return 'Selecione o depósito de origem.';
+      }
       if (selectedDieta && dietaBloqueadaNaData(selectedDieta, dataTrato)) {
         return `A dieta "${selectedDieta.nome}" só pode ser usada a partir de ${fmtDataBR(selectedDieta.data_vigencia)} (vigência bloqueante).`;
       }
@@ -491,14 +533,18 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       }
     }
     if (step === 1) {
-      if (items.length === 0) return 'Adicione pelo menos um lote/animal.';
+      if (items.length === 0) {
+        return 'Adicione pelo menos um lote/animal.';
+      }
       const incomplete = items.some(
         (i) =>
           (mode === 'LOTE' ? !i.lote_id : !i.animal_id) ||
           !i.quantidade_kg ||
           parseFloat(i.quantidade_kg) <= 0
       );
-      if (incomplete) return 'Preencha lote e quantidade em todas as linhas.';
+      if (incomplete) {
+        return 'Preencha lote e quantidade em todas as linhas.';
+      }
       const chaves = items.map((i) => (mode === 'LOTE' ? i.lote_id : i.animal_id));
       if (new Set(chaves).size !== chaves.length) {
         return mode === 'LOTE'
@@ -512,7 +558,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         });
         if (vazio) {
           const l = lotes.find((x) => String(x.id) === String(vazio.lote_id));
-          return `O lote "${l?.nome}" não tem animais ativos. Remova a linha ou aloque animais antes do trato.`;
+          return `O lote "${l?.nome}" não tem animais ativos nem em quarentena. Remova a linha ou aloque animais antes do trato.`;
         }
       }
     }
@@ -540,7 +586,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
     // Trava de reentrada: setLoading é assíncrono; sem a ref, dois cliques rápidos
     // enviavam o trato duas vezes (e baixavam o estoque duas vezes).
-    if (submittingRef.current) return;
+    if (submittingRef.current) {
+      return;
+    }
 
     if (hasStockIssue) {
       toast.error('Saldo insuficiente em um ou mais ingredientes. Revise as quantidades.');
@@ -593,12 +641,16 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           };
         });
 
-      if (payloads.length === 0) throw new Error('Nenhum lote preenchido corretamente.');
+      if (payloads.length === 0) {
+        throw new Error('Nenhum lote preenchido corretamente.');
+      }
       await onSubmit(payloads);
     } catch (err: any) {
       // Erros do servidor já são exibidos por quem recebeu o onSubmit; aqui só
       // as validações locais (ex.: nenhum lote preenchido).
-      if (err?.message === 'Nenhum lote preenchido corretamente.') toast.error(err.message);
+      if (err?.message === 'Nenhum lote preenchido corretamente.') {
+        toast.error(err.message);
+      }
     } finally {
       // eslint-disable-next-line require-atomic-updates -- trava anti-duplo-envio: reset deliberado ao fim do await
       submittingRef.current = false;
@@ -644,7 +696,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 onClick={() => {
                   let canGo = true;
                   for (let i = 0; i < idx; i++) {
-                    if (!etapaCompleta(i as Etapa)) canGo = false;
+                    if (!etapaCompleta(i as Etapa)) {
+                      canGo = false;
+                    }
                   }
                   if (canGo) {
                     setStepError(null);
@@ -925,7 +979,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                       key={m}
                       type="button"
                       onClick={async () => {
-                        if (m === mode) return;
+                        if (m === mode) {
+                          return;
+                        }
                         if (items.length > 0) {
                           const isConfirmed = await confirm({
                             title: 'Atenção',
@@ -935,7 +991,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             cancelText: 'Cancelar',
                             variant: 'danger',
                           });
-                          if (!isConfirmed) return;
+                          if (!isConfirmed) {
+                            return;
+                          }
                         }
                         setMode(m);
                         setItems([]);

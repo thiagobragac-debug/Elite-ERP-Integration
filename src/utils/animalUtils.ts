@@ -8,9 +8,13 @@
  * @returns Idade em meses (number)
  */
 export function calculateIdadeMeses(dataNascimento: string | null | undefined): number {
-  if (!dataNascimento) return 0;
+  if (!dataNascimento) {
+    return 0;
+  }
   const birthDate = new Date(dataNascimento);
-  if (isNaN(birthDate.getTime())) return 0;
+  if (isNaN(birthDate.getTime())) {
+    return 0;
+  }
 
   return Math.floor((new Date().getTime() - birthDate.getTime()) / (1000 * 3600 * 24 * 30.44));
 }
@@ -202,7 +206,9 @@ export function totalParaPaginacao(
  * @param dias - intervalo em dias entre as pesagens
  */
 export function calculateGMD(pesoInicial: number, pesoAtual: number, dias: number): number {
-  if (dias <= 0) return 0;
+  if (dias <= 0) {
+    return 0;
+  }
   // Perda de peso aparece como GMD NEGATIVO (rebanho emagrecendo na seca não pode virar "0" nem sumir).
   return Number(((pesoAtual - pesoInicial) / dias).toFixed(3));
 }
@@ -218,8 +224,12 @@ export function calculateDiasParaAbate(
   pesoMeta: number,
   gmdMedio: number
 ): number {
-  if (pesoAtual >= pesoMeta) return 0;
-  if (gmdMedio <= 0) return 999; // Indefinido se não há ganho
+  if (pesoAtual >= pesoMeta) {
+    return 0;
+  }
+  if (gmdMedio <= 0) {
+    return 999;
+  } // Indefinido se não há ganho
   return Math.ceil((pesoMeta - pesoAtual) / gmdMedio);
 }
 
@@ -234,7 +244,9 @@ export function calculateCustoArrobaProduzida(
   pesoGanhoKg: number,
   rendimentoCarcaca: number = 50
 ): number {
-  if (pesoGanhoKg <= 0) return 0;
+  if (pesoGanhoKg <= 0) {
+    return 0;
+  }
 
   // Exemplo: se rendimento = 50%, multiplicador = 0.5. Arroba padrão = 15kg carcaça.
   // 1 Arroba (15kg) / 0.5 = 30kg de peso vivo para gerar 1 Arroba.
@@ -242,4 +254,45 @@ export function calculateCustoArrobaProduzida(
   const arrobasPuxadas = pesoGanhoKg / kgVivoPorArroba;
 
   return Number((custoTotal / arrobasPuxadas).toFixed(2));
+}
+
+/** Status de quem ainda está no rebanho; é só entre eles que o brinco de manejo não se repete (por fazenda). */
+export const STATUS_REBANHO_VIVO = ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'] as const;
+
+export function animalNoRebanho(status: unknown): boolean {
+  return (STATUS_REBANHO_VIVO as readonly string[]).includes(statusDoAnimal(status));
+}
+
+/**
+ * Complemento do brinco para animal que já saiu: o número volta a ser usado na safra seguinte, então
+ * "#100" sozinho não diz mais qual animal é. Devolve '' para quem está no rebanho.
+ */
+export function complementoDoBrinco(a: {
+  status?: unknown;
+  data_nascimento?: string | null;
+  baixa_data?: string | null;
+}): string {
+  if (animalNoRebanho(a.status)) {
+    return '';
+  }
+  const partes: string[] = [];
+  if (a.data_nascimento) {
+    partes.push(`nasc. ${String(a.data_nascimento).slice(0, 4)}`);
+  }
+  if (a.baixa_data) {
+    partes.push(`saiu em ${String(a.baixa_data).slice(0, 10).split('-').reverse().join('/')}`);
+  }
+  return partes.join(' · ');
+}
+
+/** Traduz os erros de índice único do cadastro de animais; devolve null se for outro erro. */
+export function mensagemBrincoRepetido(mensagem: string | null | undefined): string | null {
+  const m = String(mensagem ?? '');
+  if (m.includes('ux_animais_tenant_rfid')) {
+    return 'Já existe outro animal com este brinco eletrônico (RFID). Confira o número do chip.';
+  }
+  if (m.includes('ux_animais_brinco_rebanho_vivo') || m.includes('ux_animais_tenant_brinco')) {
+    return 'Já existe um animal vivo com este brinco nesta fazenda. O número só fica livre quando o animal sai do rebanho.';
+  }
+  return null;
 }

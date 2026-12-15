@@ -33,6 +33,8 @@ interface LocationSectionProps {
   loadingPastos: boolean;
   /** Pasto atual do animal em edição: manter nele não é uma nova alocação, então não é bloqueado. */
   pastoOriginalId?: string | null;
+  /** Animal que já tem fazenda: só troca pelo romaneio de transferência (o servidor recusa igual). */
+  fazendaTravada?: boolean;
 }
 
 export const LocationSection: React.FC<LocationSectionProps> = ({
@@ -45,6 +47,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
   loadingLotes,
   loadingPastos,
   pastoOriginalId,
+  fazendaTravada = false,
 }) => {
   const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const pastoSelecionado = pastos.find((p) => String(p.id) === String(formData.pasto_id));
@@ -56,14 +59,14 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
     <div className="tauze-input-grid grid-col-3">
       <div className="tauze-field-group">
         <label className="tauze-label">
-          <Building2 size={14} /> Fazenda de Destino
+          <Building2 size={14} /> {fazendaTravada ? 'Fazenda' : 'Fazenda de Destino'}
         </label>
         <SearchableSelect
           value={formData.fazenda_id}
           onChange={(val: any) =>
             setFormData({ ...formData, fazenda_id: val, pasto_id: '', lote_id: '' })
           }
-          disabled={loadingFazendas}
+          disabled={loadingFazendas || fazendaTravada}
           options={[
             {
               value: '',
@@ -72,6 +75,11 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
             ...fazendas.map((f) => ({ value: String(f.id), label: f.nome })),
           ]}
         />
+        {fazendaTravada && (
+          <span style={{ fontSize: '11px', marginTop: '4px', color: 'hsl(var(--text-muted))' }}>
+            Para mudar de fazenda, faça um romaneio do tipo Transferência.
+          </span>
+        )}
       </div>
 
       <div className="tauze-field-group">

@@ -204,4 +204,23 @@ describe('AnimalForm', () => {
     const brincoInput = screen.getByPlaceholderText('Ex: 1234-A') as HTMLInputElement;
     expect(brincoInput.value).toBe('123-A');
   });
+
+  it('na edição a fazenda fica travada e aponta o romaneio; no cadastro novo, não', async () => {
+    const aviso = /romaneio do tipo Transferência/i;
+    const { unmount } = render(
+      <AnimalForm
+        isOpen={true}
+        onClose={mockOnClose}
+        onSubmit={mockOnSubmit}
+        initialData={{ id: 'a1', brinco: '123-A', sexo: 'M', raca: 'Nelore', fazenda_id: 'farm-1' }}
+      />
+    );
+    const campo = (await screen.findByText(aviso)).closest('.tauze-field-group') as HTMLElement;
+    await waitFor(() =>
+      expect(campo.querySelector('select, input')).toHaveProperty('disabled', true)
+    );
+    unmount();
+    render(<AnimalForm isOpen={true} onClose={mockOnClose} onSubmit={mockOnSubmit} />);
+    expect(screen.queryByText(aviso)).toBeNull();
+  });
 });
