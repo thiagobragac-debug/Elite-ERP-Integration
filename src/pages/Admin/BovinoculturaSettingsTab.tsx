@@ -25,6 +25,7 @@ const LIMITES = {
   // Resultado do lote (PCT-15): lidos no servidor por fn_pecuaria_parametro.
   custoArrobaSemPerdas: { min: 0, max: 1, nome: 'Custo da @ produzida (com ou sem perdas)' },
   diariaOperacionalConfinamento: { min: 0, max: 500, nome: 'Diária operacional do confinamento' },
+  custoFixoCabDia: { min: 0, max: 1000, nome: 'Custo fixo por cabeça/dia' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -52,6 +53,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     carenciaAdubacaoDias: 30,
     custoArrobaSemPerdas: 0,
     diariaOperacionalConfinamento: 0,
+    custoFixoCabDia: 0,
   });
 
   const fetchSettings = async () => {
@@ -93,6 +95,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
           custoArrobaSemPerdas: configBovinocultura.custoArrobaSemPerdas ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
+          custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
         });
       }
     } catch (error) {
@@ -328,6 +331,31 @@ export const BovinoculturaSettingsTab: React.FC<{
             >
               Mão de obra, depreciação e demais custos fixos do curral. Entra no custo do ciclo ao
               encerrar. 0 = não informado.
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Custo fixo por cabeça/dia (R$)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.custoFixoCabDia}
+              onChange={(e) =>
+                setFormData({ ...formData, custoFixoCabDia: Number(e.target.value) })
+              }
+              min={LIMITES.custoFixoCabDia.min}
+              max={LIMITES.custoFixoCabDia.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Mão de obra, arrendamento e depreciação por cabeça ao dia. Entra no custo da @
+              produzida e na margem do lote e do painel. 0 = não informado.
             </span>
           </div>
         </div>
