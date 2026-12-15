@@ -618,9 +618,9 @@ import { usePersistentState } from '../../hooks/usePersistentState';
           transition={{ delay: 0.9, duration: 0.6 }}
           style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}
         >
-          <Pill icon="🌐" text="Offline-first" />
+          <Pill icon="🌐" text="Pesagem sem sinal" />
           <Pill icon="📡" text="RFID Integrado" delay={0.1} />
-          <Pill icon="🏦" text="Open Finance" delay={0.2} />
+          <Pill icon="🏦" text="Conciliação OFX" delay={0.2} />
           <Pill icon="🤖" text="IA Agrobovinocultura" delay={0.3} />
         </motion.div>
       </div>

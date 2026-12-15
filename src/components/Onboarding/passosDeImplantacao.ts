@@ -4,6 +4,7 @@ export interface ContagensDeImplantacao {
   lotes: number;
   animais: number;
   contas: number;
+  depositos: number;
   movimentosEstoque: number;
   usuarios: number;
 }
@@ -74,9 +75,19 @@ export const montarPassos = (c: ContagensDeImplantacao): PassoDeImplantacao[] =>
     feito: c.contas > 0,
   },
   {
+    id: 'depositos',
+    titulo: 'Cadastre o depósito',
+    descricao:
+      'Galpão ou almoxarifado onde o estoque fica: o saldo inicial precisa de um depósito.',
+    href: '/estoque/deposito',
+    acao: 'Abrir depósitos',
+    feito: c.depositos > 0,
+  },
+  {
     id: 'estoque',
     titulo: 'Lance o estoque inicial',
-    descricao: 'Cadastre os insumos e dê a entrada do saldo que já está no depósito.',
+    descricao:
+      'Ao cadastrar cada insumo, informe a quantidade, o depósito e o custo: a entrada do saldo sai junto.',
     href: '/estoque/insumo',
     acao: 'Abrir insumos',
     feito: c.movimentosEstoque > 0,
