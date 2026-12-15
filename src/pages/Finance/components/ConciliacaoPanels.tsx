@@ -34,6 +34,8 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
 }) => {
   const [escolhido, setEscolhido] = useState<string>('');
   const [aceitar, setAceitar] = useState(false);
+  const [varios, setVarios] = useState(false);
+  const [marcados, setMarcados] = useState<string[]>([]);
   const [busca, setBusca] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -41,6 +43,8 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
     if (linha) {
       queueMicrotask(() => {
         setEscolhido('');
+        setVarios(false);
+        setMarcados([]);
         setAceitar(false);
         setBusca('');
       });
@@ -67,8 +71,44 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
   const diferenca =
     linha && sel ? Math.round((Math.abs(linha.valor) - Number(sel.valor_total)) * 100) / 100 : 0;
 
+  const somaMarcados = candidatos
+    .filter((c) => marcados.includes(c.t.id))
+    .reduce((s, c) => s + Number(c.t.valor_total), 0);
+  const difVarios = linha ? Math.round((Math.abs(linha.valor) - somaMarcados) * 100) / 100 : 0;
+
+  const confirmarVarios = async () => {
+    if (!linha) {
+      return;
+    }
+    if (marcados.length < 2 || difVarios !== 0) {
+      toast.error('Marque ao menos dois títulos que somem exatamente o valor do lançamento.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const { error } = await supabase.rpc('financeiro_conciliar_linha_varios', {
+        p_linha_id: linha.id,
+        p_titulos: marcados,
+      });
+      if (error) {
+        throw error;
+      }
+      toast.success(`Lançamento conciliado com ${marcados.length} títulos, todos baixados.`);
+      onDone();
+      onClose();
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const confirmar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
+    if (varios) {
+      await confirmarVarios();
+      return;
+    }
     if (!linha || !sel) {
       toast.error('Escolha o título que corresponde a este lançamento.');
       return;
@@ -117,6 +157,20 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
             ? 'Saída do banco: escolha a conta a pagar que foi paga.'
             : 'Entrada no banco: escolha a conta a receber que foi recebida.'}
         </p>
+        <label
+          style={{ display: 'flex', gap: 8, margin: '0 0 12px', fontSize: 12, fontWeight: 600 }}
+        >
+          <input
+            type="checkbox"
+            checked={varios}
+            onChange={(e) => {
+              setVarios(e.target.checked);
+              setMarcados([]);
+              setEscolhido('');
+            }}
+          />
+          Este lançamento paga vários títulos de uma vez (ex.: um PIX para 3 boletos)
+        </label>
         <div className="tauze-search-wrapper" style={{ marginBottom: 12 }}>
           <Search size={16} className="s-icon" />
           <input
@@ -148,12 +202,24 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
                 background: escolhido === t.id ? 'hsl(var(--brand) / 0.08)' : 'transparent',
               }}
             >
-              <input
-                type="radio"
-                name="titulo"
-                checked={escolhido === t.id}
-                onChange={() => setEscolhido(t.id)}
-              />
+              {varios ? (
+                <input
+                  type="checkbox"
+                  checked={marcados.includes(t.id)}
+                  onChange={(e) =>
+                    setMarcados((m) =>
+                      e.target.checked ? [...m, t.id] : m.filter((x) => x !== t.id)
+                    )
+                  }
+                />
+              ) : (
+                <input
+                  type="radio"
+                  name="titulo"
+                  checked={escolhido === t.id}
+                  onChange={() => setEscolhido(t.id)}
+                />
+              )}
               <div style={{ flex: 1, fontSize: 12 }}>
                 <div style={{ fontWeight: 700 }}>{t.descricao || 'Sem descrição'}</div>
                 <div style={{ color: 'hsl(var(--text-muted))' }}>
@@ -170,7 +236,15 @@ export const ConciliarLinhaPanel: React.FC<ConciliarProps> = ({
           ))}
         </div>
 
-        {sel && diferenca !== 0 && (
+        {varios && linha && (
+          <div style={{ marginTop: 14, fontSize: 12, fontWeight: 700 }}>
+            Marcados: {marcados.length} · soma {brl(somaMarcados)} de {brl(Math.abs(linha.valor))}
+            {marcados.length > 0 &&
+              (difVarios === 0 ? ' — confere.' : ` — faltam ${brl(difVarios)}.`)}
+          </div>
+        )}
+
+        {!varios && sel && diferenca !== 0 && (
           <div
             style={{
               marginTop: 14,

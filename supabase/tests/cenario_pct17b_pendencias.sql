@@ -86,4 +86,26 @@ SELECT zz04_espera('FIN-06b: o mesmo dia regrava sem duplicar',
 SELECT zz04_espera_adm('FIN-06b: uma linha por conta e data',
   $q$SELECT count(*) FROM extrato_saldos WHERE conta_bancaria_id = '17000000-0000-0000-0000-0000000000b1'$q$, 2);
 
+-- ── FIN-06 fase 2: um lançamento do extrato concilia com vários títulos ──
+SELECT zz04_adm($q$INSERT INTO contas_pagar (id, tenant_id, fornecedor_id, descricao, valor_total, valor_original, data_vencimento, data_emissao, status) VALUES
+  ('17000000-0000-0000-0000-0000000000e2','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000f1','ZZ17b boleto 1',300,300,current_date + 5,current_date,'PENDENTE'),
+  ('17000000-0000-0000-0000-0000000000e3','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000f1','ZZ17b boleto 2',200,200,current_date + 5,current_date,'PENDENTE'),
+  ('17000000-0000-0000-0000-0000000000e4','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000f1','ZZ17b boleto 3',150,150,current_date + 5,current_date,'PENDENTE')$q$);
+SELECT zz04_adm($q$INSERT INTO extrato_linhas (id, tenant_id, conta_bancaria_id, data, descricao, valor, chave, arquivo) VALUES
+  ('17000000-0000-0000-0000-000000000e11','95f3aceb-a6ea-4654-b2c4-95e219f048d3','17000000-0000-0000-0000-0000000000b1',current_date,'ZZ17b PIX 3 boletos',-650,'ZZ17b-1','zz17b.ofx')$q$);
+SELECT zz04_espera('FIN-06c: soma diferente do extrato é recusada',
+  $q$SELECT financeiro_conciliar_linha_varios('17000000-0000-0000-0000-000000000e11', ARRAY['17000000-0000-0000-0000-0000000000e2','17000000-0000-0000-0000-0000000000e3']::uuid[])$q$, false, 'SOMA');
+SELECT zz04_espera('FIN-06c: um título só é recusado (usa a conciliação normal)',
+  $q$SELECT financeiro_conciliar_linha_varios('17000000-0000-0000-0000-000000000e11', ARRAY['17000000-0000-0000-0000-0000000000e2']::uuid[])$q$, false, 'ao menos dois');
+SELECT zz04_espera('FIN-06c: 300 + 200 + 150 = 650 concilia a linha com os 3 títulos',
+  $q$SELECT financeiro_conciliar_linha_varios('17000000-0000-0000-0000-000000000e11', ARRAY['17000000-0000-0000-0000-0000000000e2','17000000-0000-0000-0000-0000000000e3','17000000-0000-0000-0000-0000000000e4']::uuid[])$q$, true);
+SELECT zz04_espera_adm('FIN-06c: os 3 títulos ficam PAGOS',
+  $q$SELECT count(*) FROM contas_pagar WHERE id IN ('17000000-0000-0000-0000-0000000000e2','17000000-0000-0000-0000-0000000000e3','17000000-0000-0000-0000-0000000000e4') AND status = 'PAGO'$q$, 3);
+SELECT zz04_espera_adm('FIN-06c: a linha fica CONCILIADA e há 3 vínculos',
+  $q$SELECT (SELECT count(*) FROM extrato_linha_titulos WHERE linha_id = '17000000-0000-0000-0000-000000000e11') + (SELECT count(*) FROM extrato_linhas WHERE id = '17000000-0000-0000-0000-000000000e11' AND status = 'CONCILIADA')$q$, 4);
+SELECT zz04_espera('FIN-06c: desfazer estorna as 3 baixas',
+  $q$SELECT financeiro_desfazer_linha('17000000-0000-0000-0000-000000000e11')$q$, true);
+SELECT zz04_espera_adm('FIN-06c: os 3 títulos voltam PENDENTE, a linha PENDENTE e sem vínculos',
+  $q$SELECT (SELECT count(*) FROM contas_pagar WHERE id IN ('17000000-0000-0000-0000-0000000000e2','17000000-0000-0000-0000-0000000000e3','17000000-0000-0000-0000-0000000000e4') AND status = 'PENDENTE') + (SELECT count(*) FROM extrato_linhas WHERE id = '17000000-0000-0000-0000-000000000e11' AND status = 'PENDENTE') + (SELECT count(*) FROM extrato_linha_titulos)$q$, 4);
+
 SELECT zz04_fim();
