@@ -173,7 +173,7 @@ export interface HealthPayload {
  */
 export const executarManejoSanitario: JobHandler = async (job) => {
   const payload = job.payload as HealthPayload;
-  let itens = payload.itens;
+  let { itens } = payload;
 
   try {
     if (job.sentOnce) {
@@ -316,6 +316,8 @@ export interface RemanejamentoPayload {
   tenantId: string;
   userId: string;
   gtaConfirmada: boolean;
+  /** PCT-19: true = os animais ficam no pasto em que estão (não acompanham o pasto do lote de destino). */
+  manterPasto?: boolean;
   chave: string;
 }
 
@@ -334,6 +336,7 @@ export const executarRemanejamento: JobHandler = async (job) => {
         p_tenant_id: p.tenantId,
         p_user_id: p.userId,
         p_gta_confirmada: p.gtaConfirmada,
+        p_manter_pasto: p.manterPasto ?? false,
       } as never) as unknown as PromiseLike<
         ResultadoSupabase & { data?: { success?: boolean; error?: string } | null }
       >,
