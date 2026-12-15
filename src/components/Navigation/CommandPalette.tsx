@@ -541,6 +541,13 @@ const COMMANDS: CommandItem[] = [
     category: 'Financeiro',
   },
   {
+    id: 'fin-dre',
+    title: 'Resultado (DRE)',
+    icon: TrendingUp,
+    path: '/financeiro/dre',
+    category: 'Financeiro',
+  },
+  {
     id: 'fin-contas',
     title: 'Contas Bancária',
     icon: Building2,

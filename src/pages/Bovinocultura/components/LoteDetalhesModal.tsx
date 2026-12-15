@@ -310,7 +310,15 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                       compra {formatarReais(resultado.custo_aquisicao)} · trato{' '}
                       {formatarReais(resultado.custo_nutricao)} · sanidade{' '}
                       {formatarReais(resultado.custo_sanidade)}
+                      {Number(resultado.custo_despesas) > 0 &&
+                        ` · despesas ${formatarReais(resultado.custo_despesas)}`}
                     </div>
+                    {Number(resultado.despesas_sem_animais) > 0 && (
+                      <div style={{ fontSize: 11, color: '#d97706', marginTop: 4 }}>
+                        {formatarReais(resultado.despesas_sem_animais)} em despesas de mês sem
+                        animais no lote: confira a data de emissão
+                      </div>
+                    )}
                   </div>
                   <div style={cartao}>
                     <div style={rotulo}>Cabeças</div>

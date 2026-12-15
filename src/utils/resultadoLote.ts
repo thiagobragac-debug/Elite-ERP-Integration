@@ -24,6 +24,10 @@ export interface ResultadoLote {
   custo_nutricao?: number | string | null;
   custo_sanidade?: number | string | null;
   custo_outros?: number | string | null;
+  /** Parte de custo_outros que veio de despesas do Financeiro rateadas no lote (PCT-16). */
+  custo_despesas?: number | string | null;
+  /** Despesa lançada no lote em mês sem nenhum animal nele: não entrou no custo (PCT-16). */
+  despesas_sem_animais?: number | string | null;
   custo_total_com_perdas?: number | string | null;
   custo_perdas?: number | string | null;
   custo_vendidos?: number | string | null;

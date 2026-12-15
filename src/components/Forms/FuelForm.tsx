@@ -26,6 +26,7 @@ import { ConsumptionCart } from './ConsumptionCart';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usePermissions } from '../../hooks/usePermissions';
 import { medidorAtual, unidadeMedidor } from '../../utils/manutencaoFrota';
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
 import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
@@ -52,6 +53,9 @@ export const FuelForm: React.FC<FuelFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
+  const { can } = usePermissions();
+  // pagar na hora mexe no saldo da conta, e não lançar deixa a despesa fora: só quem lança no Financeiro
+  const podeFinanceiro = can('financeiro', 'write');
 
   const INITIAL_FUEL_FORM = {
     machine_id: '',
@@ -62,8 +66,8 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     fornecedor_id: '',
     numero_recibo: '',
     tanque_cheio: false,
-    // posto: pago na hora (padrão) ou a prazo, que gera conta a pagar no Financeiro
-    a_prazo: false,
+    // posto: pago na hora, a prazo ou fora do Financeiro (PCT-16)
+    pagamento_posto: 'VISTA' as 'VISTA' | 'PRAZO' | 'NAO_LANCAR',
   };
 
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -100,7 +104,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
         fornecedor_id: initialData.fornecedor_id || '',
         numero_recibo: initialData.numero_recibo || '',
         tanque_cheio: initialData.tanque_cheio ?? false,
-        a_prazo: !!initialData.conta_pagar_id,
+        pagamento_posto: initialData.conta_pagar_id ? 'PRAZO' : 'NAO_LANCAR',
       });
     });
   }, [initialData, isOpen, actionId]);
@@ -175,6 +179,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   }, [isOpen]);
 
   const lastMeterValue = formData.machine_id ? lastMeterValueRaw : null;
+  const pagamentoPosto = podeFinanceiro ? formData.pagamento_posto || 'VISTA' : 'PRAZO';
 
   useEffect(() => {
     const fetchLastMeter = async (machineId: string) => {
@@ -237,11 +242,17 @@ export const FuelForm: React.FC<FuelFormProps> = ({
       await onSubmit({
         ...formData,
         items,
-        // só abastecimento novo, em posto e a prazo gera conta a pagar
+        // só abastecimento novo e em posto gera conta a pagar (a prazo ou já paga)
         conta_pagar:
-          !initialData && !formData.is_interno && formData.a_prazo
-            ? { vencimento: contaPagar.vencimento, metodo: contaPagar.metodo }
-            : null,
+          initialData || formData.is_interno || pagamentoPosto === 'NAO_LANCAR'
+            ? null
+            : pagamentoPosto === 'VISTA'
+              ? {
+                  a_vista: true,
+                  conta_bancaria_id: contaPagar.contaBancariaId || null,
+                  metodo: contaPagar.metodo,
+                }
+              : { vencimento: contaPagar.vencimento, metodo: contaPagar.metodo },
       });
       clearDraft();
     } finally {
@@ -623,47 +634,42 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     </div>
                     {!initialData && (
                       <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-                        <label
+                        {podeFinanceiro && (
+                          <>
+                            <label className="tauze-label">Como foi pago</label>
+                            <SearchableSelect
+                              value={pagamentoPosto}
+                              onChange={(v: any) =>
+                                setFormData({ ...formData, pagamento_posto: v })
+                              }
+                              options={[
+                                {
+                                  value: 'VISTA',
+                                  label: 'Pago na hora (sai da conta ou do caixa)',
+                                },
+                                { value: 'PRAZO', label: 'A prazo (conta a pagar para o posto)' },
+                                { value: 'NAO_LANCAR', label: 'Não lançar no Financeiro' },
+                              ]}
+                            />
+                          </>
+                        )}
+                        <p
                           style={{
-                            display: 'flex',
-                            alignItems: 'flex-start',
-                            gap: '10px',
-                            cursor: 'pointer',
-                            padding: '12px',
-                            borderRadius: '8px',
-                            border: '1px solid hsl(var(--border))',
-                            marginBottom: formData.a_prazo ? '12px' : 0,
+                            fontSize: '12px',
+                            color: 'hsl(var(--text-muted))',
+                            margin: '6px 0 12px',
                           }}
                         >
-                          <input
-                            type="checkbox"
-                            checked={!!formData.a_prazo}
-                            onChange={(e) =>
-                              setFormData({ ...formData, a_prazo: e.target.checked })
-                            }
-                            style={{
-                              width: '18px',
-                              height: '18px',
-                              marginTop: '2px',
-                              accentColor: 'hsl(var(--brand))',
-                            }}
-                          />
-                          <span style={{ display: 'flex', flexDirection: 'column' }}>
-                            <span style={{ fontWeight: 600, fontSize: '14px' }}>
-                              A prazo (gera conta a pagar para o posto)
-                            </span>
-                            <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
-                              Deixe desmarcado se foi pago na hora. Marcado, o valor entra no
-                              Financeiro como &quot;Combustível&quot;, no centro de custo desta
-                              máquina.
-                            </span>
-                          </span>
-                        </label>
-                        {formData.a_prazo && (
+                          {pagamentoPosto === 'NAO_LANCAR'
+                            ? 'O valor fica só no custo da máquina. O saldo da conta e o resultado da fazenda não mudam.'
+                            : 'O valor entra no Financeiro como "Combustível", no centro de custo desta máquina, com a data do abastecimento.'}
+                        </p>
+                        {pagamentoPosto !== 'NAO_LANCAR' && (
                           <ContaPagarCampos
-                            valor={contaPagar}
+                            valor={{ ...contaPagar, aVista: pagamentoPosto === 'VISTA' }}
                             onChange={setContaPagar}
                             semFornecedor
+                            semEscolhaPagamento
                           />
                         )}
                       </div>

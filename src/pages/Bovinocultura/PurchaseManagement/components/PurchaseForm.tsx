@@ -34,6 +34,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
+import { FreteVinculado } from '../../../../components/Frete/FreteVinculado';
 import { useTenantFarm } from '../../../../contexts/TenantContext';
 import { supabase } from '../../../../lib/supabase';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
@@ -2122,9 +2123,15 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       }}
                     >
                       {formData.frete_por_conta === 'FOB'
-                        ? 'FOB: o frete entra no custo do lote e gera uma conta a pagar da transportadora.'
+                        ? 'FOB: o frete entra no custo do lote e gera uma conta a pagar da transportadora. Não lance este frete de novo em Frota.'
                         : 'CIF: frete por conta do vendedor — não entra no custo (altere em Etapa 3).'}
                     </p>
+                    <FreteVinculado
+                      compraId={initialData?.id}
+                      freteNaCompra={
+                        formData.frete_por_conta === 'FOB' && Number(formData.valor_frete) > 0
+                      }
+                    />
                   </div>
                 </div>
               </div>

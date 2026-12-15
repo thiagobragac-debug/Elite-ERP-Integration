@@ -16,7 +16,7 @@ import {
   buscarUltimaPesagem,
   calcularPrenhez,
 } from '../../../hooks/report-handlers/livestockOverview';
-import { montarDre } from '../../../hooks/report-handlers/financeiroDre';
+import { montarDre, type LinhaServidorDre } from '../../../utils/dre';
 import {
   diaNum,
   isoDeDiaNum,
@@ -308,10 +308,8 @@ export function useExecutiveData() {
       const em7 = isoDeDiaNum(diaNum(hoje) + 7);
       const desde30 = isoDeDiaNum(diaNum(hoje) - 30);
       const abertos = ['PENDENTE', 'ABERTO', 'PARCIAL', 'pendente', 'aberto', 'parcial'];
-      const colsComp = 'valor_total, valor_original, status, data_emissao, created_at';
-      const filtroMes = `data_emissao.gte.${mesIni},and(data_emissao.is.null,created_at.gte.${mesIni})`;
 
-      const [contas, movs, recMes, pagMes, pagAb, recAb] = await Promise.all([
+      const [contas, movs, dreMes, pagAb, recAb] = await Promise.all([
         applyTenantFilter(supabase.from('contas_bancarias').select('saldo_atual')),
         applyTenantFilter(
           supabase
@@ -320,15 +318,11 @@ export function useExecutiveData() {
             .gte('data', desde30)
             .limit(5000)
         ),
-        applyFarmFilter(
-          supabase.from('contas_receber').select(colsComp).or(filtroMes).limit(20000)
-        ),
-        applyFarmFilter(
-          supabase
-            .from('contas_pagar')
-            .select(`${colsComp}, financiamento_id`)
-            .or(filtroMes)
-            .limit(20000)
+        // Resultado do mês: a mesma conta de Financeiro > Resultado (DRE), uma chamada por fazenda do escopo
+        Promise.all(
+          escopos.map((f) =>
+            supabase.rpc('financeiro_dre', { p_inicio: mesIni, p_fim: hoje, p_fazenda: f })
+          )
         ),
         applyFarmFilter(
           supabase
@@ -349,12 +343,14 @@ export function useExecutiveData() {
       ]);
 
       const saldo = ((contas.data as any[]) || []).reduce((s, c) => soma(s, c.saldo_atual), 0);
-      const dre = montarDre(
-        (recMes.data as any[]) || [],
-        (pagMes.data as any[]) || [],
-        mesIni,
-        hoje
-      );
+      // se a conta falhar, o card fica sem dado; o saldo e os títulos continuam aparecendo
+      const dre = dreMes.some((r) => r.error)
+        ? null
+        : montarDre(
+            dreMes.flatMap((r) => (r.data || []) as unknown as LinhaServidorDre[]),
+            mesIni,
+            hoje
+          );
       const saldoAberto = (t: any) => Number(t.valor_total || 0) - Number(t.valor_baixado || 0);
       const agrega = (lista: any[]) => ({
         qtd: lista.length,
@@ -366,11 +362,11 @@ export function useExecutiveData() {
           saldo,
           spark: sparkSaldo(saldo, (movs.data as any[]) || [], hoje),
         },
-        resultadoMes: {
-          receita: dre.receita,
-          despesas: dre.despesas,
+        resultadoMes: dre && {
+          receita: dre.receitaLiquida,
+          despesas: Math.round((dre.receitaLiquida - dre.resultado) * 100) / 100,
           resultado: dre.resultado,
-          margem: dre.margem,
+          margem: dre.margemPct,
         },
         titulos: {
           pagarVencidas: agrega(pagar.filter((t) => t.data_vencimento < hoje)),
