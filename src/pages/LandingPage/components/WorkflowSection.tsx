@@ -190,8 +190,8 @@ export const WorkflowSection: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {[
                 [
-                  'Offline-first',
-                  'Lançamentos de campo ficam guardados quando falta sinal e sincronizam ao voltar à rede.',
+                  'Lançamentos no curral sem sinal',
+                  'Pesagem em lote, manejo sanitário, trato e remanejamento ficam na fila do aparelho e sincronizam ao voltar à rede.',
                 ],
                 [
                   'Suporte em português real',
@@ -254,7 +254,7 @@ export const WorkflowSection: React.FC = () => {
               },
               {
                 icon: '🔒',
-                title: 'Dados 100% seus',
+                title: 'Seus dados são seus',
                 desc: 'Exportação dos seus dados em PDF e Excel quando quiser',
               },
               {

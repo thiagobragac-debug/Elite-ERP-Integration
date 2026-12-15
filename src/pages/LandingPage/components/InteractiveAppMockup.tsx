@@ -138,13 +138,13 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
     {
       emoji: '🚜',
       label: 'Frota',
-      tag: 'Telemetria',
-      title: 'Telemetria de máquinas e controle de diesel em tempo real',
-      desc: 'Monitore consumo de combustível, horímetros e alertas de manutenção de toda a frota. Detecta anomalias de diesel e gera ordens de serviço automáticas.',
+      tag: 'Frota',
+      title: 'Controle de diesel e manutenção da frota',
+      desc: 'Registre abastecimentos e horímetros, acompanhe o consumo por máquina e controle as manutenções da frota.',
       bullets: [
-        'Rastreamento GPS e horímetro offline-first',
-        'Detecção de consumo anômalo de diesel',
-        'OS automáticas por horimetria — sem agenda manual',
+        'Abastecimentos e horímetro por máquina',
+        'Consumo por hora e por máquina, com alerta de consumo fora do padrão',
+        'Manutenções preventivas e corretivas com histórico',
       ],
       color: '#f59e0b',
       demo: (
@@ -251,12 +251,12 @@ export const InteractiveAppMockup: React.FC<InteractiveAppMockupProps> = ({
       emoji: '💰',
       label: 'Finanças',
       tag: 'Conciliação',
-      title: 'Conciliação bancária automática via Open Finance',
-      desc: 'Conecte seus bancos via API e elimine a conferência manual de extratos. O sistema casa lançamentos automaticamente e aponta divergências em segundos.',
+      title: 'Conciliação bancária por extrato OFX',
+      desc: 'Importe o extrato do seu banco e deixe o sistema sugerir o casamento com contas a pagar e a receber, apontando as divergências.',
       bullets: [
-        'API com 6 bancos parceiros — BB, Itaú, Bradesco, Sicredi, Cresol, BTG',
-        'Match automático por valor, data e histórico',
-        'Relatório de compliance e auditoria completa',
+        'Importação de extrato OFX de qualquer banco',
+        'Sugestão de casamento por valor, data e histórico',
+        'Trilha de auditoria dos lançamentos conciliados',
       ],
       color: '#3b82f6',
       demo: (
