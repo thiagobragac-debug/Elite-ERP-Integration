@@ -3,6 +3,8 @@
  * Mantidas aqui para a tela, o formulário e as ações de linha usarem a mesma conta.
  */
 
+import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
+
 export type FormaPagamento = 'avista' | 'prazo' | 'entrada_parcelas' | 'troca';
 
 const num = (v: unknown): number => {
@@ -247,7 +249,19 @@ export const validarCompra = (f: {
   data_pesagem?: string;
   /** Forma de negociação: só @ e kg dependem do peso de balança. */
   forma_negociacao?: string;
+  /** CPF/CNPJ opcionais de quem será cadastrado na hora (transportadora, corretor). */
+  transportadora_doc?: string;
+  corretor_doc?: string;
 }): ValidacaoCompra | null => {
+  for (const [rotulo, doc, etapa] of [
+    ['da transportadora', f.transportadora_doc, 'destino'],
+    ['do corretor', f.corretor_doc, 'negociacao'],
+  ] as const) {
+    const msg = validarCpfCnpj(doc);
+    if (msg) {
+      return { etapa, mensagem: `CPF/CNPJ ${rotulo}: ${msg}` };
+    }
+  }
   if (!f.fornecedor_id) {
     return { etapa: 'negociacao', mensagem: 'Selecione um fornecedor (Etapa 1).' };
   }

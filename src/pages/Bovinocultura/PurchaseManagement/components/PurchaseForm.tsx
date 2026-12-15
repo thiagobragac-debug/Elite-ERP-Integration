@@ -42,6 +42,7 @@ import toast from 'react-hot-toast';
 import { showValidationAlert } from '../../../../utils/validationAlert';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { formatCpfCnpj, isValidCNPJ, isValidCPF } from '../../../../utils/validators';
+import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 import {
   custoTotalAquisicao,
   descricaoStatusInicial,
@@ -129,6 +130,9 @@ const INITIAL_FORM = {
   idade_media_meses: '' as string,
   finalidade: '' as string,
   transportadora: '' as string,
+  // PCT-15: CPF/CNPJ opcional, usado só se a transportadora/corretor for cadastrado na hora
+  transportadora_doc: '' as string,
+  corretor_doc: '' as string,
   motorista: '' as string,
   placa_veiculo: '' as string,
   valor_frete: '' as string,
@@ -1113,9 +1117,23 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           if (parceiroPorNome.has(nome.toLowerCase())) {
             continue;
           }
+          const docBruto =
+            nome === formData.transportadora.trim()
+              ? formData.transportadora_doc
+              : nome === formData.nome_corretor.trim()
+                ? formData.corretor_doc
+                : '';
+          const docDigitos = String(docBruto || '').replace(/\D/g, '');
+          const docValido = docDigitos.length > 0 && validarCpfCnpj(docDigitos) === null;
           const { data: novo } = await supabase
             .from('parceiros')
-            .insert({ tenant_id: activeTenantId, nome, is_supplier: true, status: 'ATIVO' })
+            .insert({
+              tenant_id: activeTenantId,
+              nome,
+              is_supplier: true,
+              status: 'ATIVO',
+              ...(docValido ? { cnpj_cpf: formatCpfCnpj(docDigitos) } : {}),
+            })
             .select('id')
             .single();
           if (novo?.id) {
@@ -1816,6 +1834,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                     placeholder="Opcional"
                     value={formData.nome_corretor}
                     onChange={(e) => set('nome_corretor', e.target.value)}
+                  />
+                </div>
+                <div className="tauze-field-group">
+                  <label className="tauze-label">CPF/CNPJ do corretor</label>
+                  <input
+                    type="text"
+                    className="tauze-input"
+                    placeholder="Opcional (completa o cadastro)"
+                    value={formData.corretor_doc}
+                    onChange={(e) => set('corretor_doc', e.target.value)}
                   />
                 </div>
                 <div className="tauze-field-group">
@@ -2629,6 +2657,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       placeholder="Nome / CNPJ"
                       value={formData.transportadora}
                       onChange={(e) => set('transportadora', e.target.value)}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">CPF/CNPJ da transportadora</label>
+                    <input
+                      type="text"
+                      className="tauze-input"
+                      placeholder="Opcional (completa o cadastro)"
+                      value={formData.transportadora_doc}
+                      onChange={(e) => set('transportadora_doc', e.target.value)}
                     />
                   </div>
                   <div className="tauze-field-group">

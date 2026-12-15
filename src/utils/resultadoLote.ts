@@ -20,6 +20,11 @@ export interface ResultadoLote {
   cabecas_atuais?: number;
   vendidas?: number;
   perdas_qtd?: number;
+  /** Animais vivos que saíram do lote sem lote novo (soltura): o custo deles segue no lote. */
+  cabecas_soltas?: number;
+  /** Custos do lote fora dos animais: custo fixo por cabeça-dia e diária operacional do confinamento. */
+  custo_fixo_lote?: number | string | null;
+  custo_operacional_confinamento?: number | string | null;
   custo_aquisicao?: number | string | null;
   custo_nutricao?: number | string | null;
   custo_sanidade?: number | string | null;

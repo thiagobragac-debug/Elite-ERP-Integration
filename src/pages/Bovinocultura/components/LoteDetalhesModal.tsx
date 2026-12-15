@@ -326,8 +326,26 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                     <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
                       {resultado.vendidas ?? 0} vendidas · {resultado.perdas_qtd ?? 0} perdas ·{' '}
                       {resultado.cabecas_atuais ?? 0} no lote
+                      {Number(resultado.cabecas_soltas) > 0 &&
+                        ` · ${resultado.cabecas_soltas} soltas vivas`}
                     </div>
                   </div>
+                  {(Number(resultado.custo_fixo_lote) > 0 ||
+                    Number(resultado.custo_operacional_confinamento) > 0) && (
+                    <div style={cartao}>
+                      <div style={rotulo}>Custos do lote (fora dos animais)</div>
+                      <div style={valor}>
+                        {formatarReais(
+                          Number(resultado.custo_fixo_lote ?? 0) +
+                            Number(resultado.custo_operacional_confinamento ?? 0)
+                        )}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
+                        fixo {formatarReais(resultado.custo_fixo_lote)} · operacional do
+                        confinamento {formatarReais(resultado.custo_operacional_confinamento)}
+                      </div>
+                    </div>
+                  )}
                   <div style={cartao}>
                     <div style={rotulo}>Perdas por morte</div>
                     <div style={valor}>{formatarReais(resultado.custo_perdas)}</div>
