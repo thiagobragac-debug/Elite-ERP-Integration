@@ -673,6 +673,13 @@ export const QuotationMap: React.FC = () => {
       header: 'Fornecedor contratado',
       accessor: (item: any) => {
         const { vencedor } = item.resumo;
+        if (item.grupo && item.vencedoresTexto) {
+          return (
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>
+              <CheckCircle2 size={12} color="#059669" /> {item.vencedoresTexto}
+            </span>
+          );
+        }
         return vencedor ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span
@@ -948,7 +955,11 @@ export const QuotationMap: React.FC = () => {
               {item.status === 'closed' && !item.pedido && (
                 <button
                   className="action-dot info"
-                  onClick={() => navigate(`/compras/pedido?cotacao=${item.id}`)}
+                  onClick={() =>
+                    item.grupo
+                      ? setGrupoAberto(item.grupo_id)
+                      : navigate(`/compras/pedido?cotacao=${item.id}`)
+                  }
                   title="Gerar pedido de compra com o fornecedor contratado"
                 >
                   <ShoppingCart size={18} />
