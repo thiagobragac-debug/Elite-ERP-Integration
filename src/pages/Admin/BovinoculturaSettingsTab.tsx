@@ -29,6 +29,12 @@ const LIMITES = {
   rateioDespesasUA: { min: 0, max: 1, nome: 'Rateio das despesas' },
   diariaOperacionalConfinamento: { min: 0, max: 500, nome: 'Diária operacional do confinamento' },
   custoFixoCabDia: { min: 0, max: 1000, nome: 'Custo fixo por cabeça/dia' },
+  // Mercado (PCT-36, MER-11): desconto que traz oferta a prazo a valor à vista.
+  taxaDescontoPrazoMes: {
+    min: 0,
+    max: 10,
+    nome: 'Taxa para trazer oferta a prazo a valor à vista',
+  },
   // Leitura de cocho (PCT-23): as mesmas faixas de resolverParametrosPecuaria.
   cochoAumentoPct: { min: 0, max: 20, nome: 'Aumento com cocho limpo' },
   cochoReducaoLevePct: { min: 0, max: 20, nome: 'Redução com sobra moderada' },
@@ -63,6 +69,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     rateioDespesasUA: 0,
     diariaOperacionalConfinamento: 0,
     custoFixoCabDia: 0,
+    taxaDescontoPrazoMes: 1,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -110,6 +117,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           rateioDespesasUA: configBovinocultura.rateioDespesasUA ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
           custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
+          taxaDescontoPrazoMes: configBovinocultura.taxaDescontoPrazoMes ?? 1,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -402,6 +410,42 @@ export const BovinoculturaSettingsTab: React.FC<{
               Mão de obra, arrendamento e depreciação por cabeça ao dia. Entra no custo da @
               produzida e na margem do lote e do painel. 0 = não informado. Se a folha já é dividida
               entre os lotes no Financeiro, não some aqui de novo.
+            </span>
+          </div>
+        </div>
+
+        {/* Mercado: ofertas a prazo (PCT-36, MER-11) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">Taxa para oferta a prazo (% ao mês)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.taxaDescontoPrazoMes}
+              onChange={(e) =>
+                setFormData({ ...formData, taxaDescontoPrazoMes: Number(e.target.value) })
+              }
+              min={LIMITES.taxaDescontoPrazoMes.min}
+              max={LIMITES.taxaDescontoPrazoMes.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Traz o preço de uma oferta com prazo para o valor à vista, na comparação das ofertas e
+              no preço da praça. Padrão 1% ao mês.
             </span>
           </div>
         </div>

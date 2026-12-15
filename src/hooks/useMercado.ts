@@ -6,8 +6,14 @@ import type { PrecoPraca } from '../lib/precoPraca';
 export interface FonteMercado {
   coletaAtiva: boolean;
   rotulo: string;
+  /** Nome curto para frases e rótulos de tela: "CEPEA" ou "cotação do cliente" (PCT-36). */
+  rotuloCurto: string;
 }
-const FONTE_PADRAO: FonteMercado = { coletaAtiva: true, rotulo: 'CEPEA/ESALQ-USP' };
+const FONTE_PADRAO: FonteMercado = {
+  coletaAtiva: true,
+  rotulo: 'CEPEA/ESALQ-USP',
+  rotuloCurto: 'CEPEA',
+};
 
 /** Fonte das cotações: coleta automática ligada ou só os preços do cliente (MER-01). */
 export function useFonteMercado(): FonteMercado {
@@ -19,7 +25,12 @@ export function useFonteMercado(): FonteMercado {
       if (error || !d) {
         return FONTE_PADRAO;
       }
-      return { coletaAtiva: d.coleta_ativa !== false, rotulo: d.rotulo || FONTE_PADRAO.rotulo };
+      const coletaAtiva = d.coleta_ativa !== false;
+      return {
+        coletaAtiva,
+        rotulo: d.rotulo || FONTE_PADRAO.rotulo,
+        rotuloCurto: coletaAtiva ? 'CEPEA' : 'cotação do cliente',
+      };
     },
   });
   return data ?? FONTE_PADRAO;

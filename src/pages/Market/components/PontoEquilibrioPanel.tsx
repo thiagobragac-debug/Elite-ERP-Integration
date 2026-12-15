@@ -379,7 +379,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
               {gmdEd === null && gmdSugerido !== null && 'GMD das pesagens dos últimos 30 dias. '}
               {custoDiaEd === null &&
                 custoDiaSugerido !== null &&
-                'Custo/dia médio por cabeça desde a entrada, sem a compra.'}
+                `Custo/dia médio por cabeça desde a entrada, sem a compra, com base em ${e.animais_na_base} ${Number(e.animais_na_base) === 1 ? 'animal' : 'animais'}.`}
             </div>
           </div>
         )}

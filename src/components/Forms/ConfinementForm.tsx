@@ -30,6 +30,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useCepea } from '../../contexts/CepeaContext';
+import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
@@ -65,6 +66,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   const { applyFarmFilter } = useFarmFilter();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const { live: cepea } = useCepea();
+  const fonteMercado = useFonteMercado();
   // Cotação da @ usada na estimativa: CEPEA/ESALQ do dia; sem ela, referência fixa.
   const cotacaoCepea = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
   const [lots, setLots] = useState<any[]>([]);
@@ -733,7 +735,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           })}
                           /@
                           {cotacaoCepea
-                            ? ` CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}`
+                            ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
                             : ' fixa, sem cotação'}
                           ):{' '}
                           <strong style={{ color: '#10b981' }}>
