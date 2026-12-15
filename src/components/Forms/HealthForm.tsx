@@ -1,4 +1,5 @@
 import { showValidationAlert } from '../../utils/validationAlert';
+import { TIPOS_MANEJO_FORM, normalizarTipoManejo } from '../../constants/sanidade';
 import { getTodayStr } from '../../utils/date';
 import {
   addDaysISO,
@@ -223,7 +224,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
     if (initialData) {
       setFormData({
-        tipo: initialData.tipo || 'vacina',
+        tipo: normalizarTipoManejo(initialData.tipo) || 'vacina',
         titulo: initialData.titulo || '',
         animal_id: initialData.animal_id || '',
         lote_id: initialData.lote_id || '',
@@ -853,7 +854,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         ...prev,
                         titulo: prev.titulo?.trim() ? prev.titulo : item.nome,
                         tipo:
-                          item.tipo && ['vacina', 'medicamento', 'cirurgia'].includes(item.tipo)
+                          item.tipo && TIPOS_MANEJO_FORM.some((t) => t.value === item.tipo)
                             ? item.tipo
                             : prev.tipo,
                       }));
@@ -870,11 +871,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   <SearchableSelect
                     value={formData.tipo}
                     onChange={(val: any) => setFormData({ ...formData, tipo: val })}
-                    options={[
-                      { value: `vacina`, label: `Vacina` },
-                      { value: `medicamento`, label: `Medicamento / Vermífugo` },
-                      { value: `cirurgia`, label: `Cirurgia / Procedimento` },
-                    ]}
+                    options={TIPOS_MANEJO_FORM.map((t) => ({ value: t.value, label: t.label }))}
                   />
                 </div>
 

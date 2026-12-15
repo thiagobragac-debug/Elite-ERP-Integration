@@ -32,6 +32,17 @@ const fmt = (v: unknown, casas = 1, sufixo = ''): string => {
   return `${n.toFixed(casas).replace('.', ',')}${sufixo}`;
 };
 
+// SAN-08: morbidade e mortalidade do lote nos últimos 90 dias (RPC sanidade_indicadores_lote).
+const JANELA_SANIDADE_DIAS = 90;
+const dataISO = (diasAtras: number): string =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000 - diasAtras * 86400000)
+    .toISOString()
+    .split('T')[0];
+const pct = (n: unknown, qtd: unknown): string =>
+  `${Number(n || 0)
+    .toFixed(1)
+    .replace('.', ',')}% (${Number(qtd || 0)})`;
+
 const cartao: React.CSSProperties = {
   padding: '14px 16px',
   background: 'hsl(var(--bg-main)/0.4)',
@@ -118,6 +129,33 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
         return [] as any[];
       }
       return (data || []) as any[];
+    },
+  });
+
+  // Falha silenciosa (perfil sem acesso à sanidade): só some a seção.
+  const { data: saude } = useQuery({
+    queryKey: ['lote-saude', tenantId, loteId],
+    enabled: isOpen && !!loteId && !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc('sanidade_indicadores_lote', {
+        p_lote_id: loteId,
+        p_inicio: dataISO(JANELA_SANIDADE_DIAS),
+        p_fim: dataISO(0),
+      });
+      if (error) {
+        return null;
+      }
+      const linha = Array.isArray(data) ? data[0] : data;
+      return (linha ?? null) as {
+        casos: number;
+        animais_com_caso: number;
+        morbidade_pct: number;
+        mortes: number;
+        mortalidade_pct: number;
+        casos_retratados: number;
+        retratamento_pct: number;
+        custo_por_caso: number;
+      } | null;
     },
   });
 
@@ -309,6 +347,33 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
               </span>
             ))}
           </div>
+        )}
+
+        {saude && (
+          <>
+            <div style={tituloSecao}>
+              Saúde do lote · últimos {JANELA_SANIDADE_DIAS} dias
+              {saude.casos === 0 && saude.mortes === 0 ? ' · sem casos clínicos nem mortes' : ''}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+              <div style={cartao}>
+                <div style={rotulo}>Morbidade</div>
+                <div style={valor}>{pct(saude.morbidade_pct, saude.animais_com_caso)}</div>
+              </div>
+              <div style={cartao}>
+                <div style={rotulo}>Mortalidade</div>
+                <div style={valor}>{pct(saude.mortalidade_pct, saude.mortes)}</div>
+              </div>
+              <div style={cartao}>
+                <div style={rotulo}>Retratamento</div>
+                <div style={valor}>{pct(saude.retratamento_pct, saude.casos_retratados)}</div>
+              </div>
+              <div style={cartao}>
+                <div style={rotulo}>Custo por caso</div>
+                <div style={valor}>{brl(Number(saude.custo_por_caso) || 0)}</div>
+              </div>
+            </div>
+          </>
         )}
 
         {maquinario.length > 0 && (

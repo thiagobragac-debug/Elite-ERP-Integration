@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { TIPOS_MANEJO_FORM } from '../../../constants/sanidade';
 import {
   Scale,
   HeartPulse,
@@ -79,7 +80,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
 
   // States for Sanitary (Sanidade)
   const [healthData, setHealthData] = useState(() => ({
-    tipo: 'VACINA',
+    tipo: 'vacina',
     data_manejo: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
       .toISOString()
       .split('T')[0],
@@ -106,7 +107,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setErrorMsg(null);
       // Se for apenas 1 animal, pré-preenche o peso. Em lote, cada animal tem o seu campo (em branco).
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+
       setPesosPorAnimal({});
       setLinhaErro({});
       const defaultPeso =
@@ -119,7 +120,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         observacao: '',
       });
       setHealthData({
-        tipo: 'VACINA',
+        tipo: 'vacina',
         data_manejo: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
           .toISOString()
           .split('T')[0],
@@ -599,12 +600,10 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               value={healthData.tipo}
               onChange={(val) => setHealthData({ ...healthData, tipo: val })}
               disabled={isSubmitting}
-              options={[
-                { value: 'VACINA', label: 'Vacina' },
-                { value: 'VERMIFUGO', label: 'Vermífugo' },
-                { value: 'MEDICAMENTO', label: 'Medicamento' },
-                { value: 'TRATAMENTO', label: 'Tratamento' },
-              ]}
+              options={TIPOS_MANEJO_FORM.filter((t) => t.value !== 'cirurgia').map((t) => ({
+                value: t.value,
+                label: t.label,
+              }))}
             />
           </div>
 

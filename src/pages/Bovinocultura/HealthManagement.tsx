@@ -40,7 +40,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { HealthProtocolsModal } from './components/HealthProtocolsModal';
 import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
 import { CasosClinicosModal } from './components/CasosClinicosModal';
-import { tipoPadraoDaCategoria } from '../../constants/sanidade';
+import { normalizarTipoManejo, tipoPadraoDaCategoria } from '../../constants/sanidade';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
 import toast from 'react-hot-toast';
@@ -394,7 +394,10 @@ export const HealthManagement: React.FC = () => {
               textTransform: 'uppercase',
             }}
           >
-            <HeartPulse size={12} color={item.tipo === 'VACINA' ? '#6366f1' : '#10b981'} />
+            <HeartPulse
+              size={12}
+              color={normalizarTipoManejo(item.tipo) === 'vacina' ? '#6366f1' : '#10b981'}
+            />
             {item.tipo} {item.via_aplicacao ? `• ${item.via_aplicacao}` : ''}
           </div>
         </div>

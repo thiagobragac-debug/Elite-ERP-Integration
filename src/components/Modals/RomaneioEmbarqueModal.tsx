@@ -539,6 +539,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
 
   const [currentStep, setCurrentStep] = useState<1 | 2>(1);
   const [saving, setSaving] = useState(false);
+  // SAN-09: o servidor travou o embarque por manejo obrigatório pendente; quem pode libera com justificativa.
+  const [pendenciaSanitaria, setPendenciaSanitaria] = useState<string | null>(null);
+  const [justificativaSanitaria, setJustificativaSanitaria] = useState('');
   // Preço diferente por categoria (boi, vaca, novilha...): o valor é a soma por categoria.
   const [usarPrecoCategoria, setUsarPrecoCategoria] = useState(false);
   const [precosCategoria, setPrecosCategoria] = useState<Record<string, string>>({});
@@ -914,7 +917,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   };
 
   // ── Save ─────────────────────────────────────────────────────────────────
-  const saveRomaneio = async () => {
+  const saveRomaneio = async (justificativa?: string) => {
     if (!activeFarmId || !activeTenantId) {
       toast.error('Fazenda ou Tenant não selecionados.');
       return;
@@ -1059,6 +1062,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               data_embarque: formData.data_embarque,
             },
             tipo_destino: formData.tipo_destino,
+            override_sanitario: justificativa ? { justificativa } : undefined,
             animaisQtd: animaisSelecionados.length,
             valorTotal: valor_estimado,
             preco_por_arroba: Math.round(preco * 100) / 100,
@@ -1115,7 +1119,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       onClose();
     } catch (error: any) {
       console.error(error);
-      toast.error(`Erro ao salvar romaneio: ${error.message}`);
+      if (String(error?.message || '').startsWith('Bloqueio sanitário (calendário)')) {
+        setPendenciaSanitaria(error.message);
+      } else {
+        toast.error(`Erro ao salvar romaneio: ${error.message}`);
+      }
     } finally {
       setSaving(false);
     }
@@ -1223,9 +1231,54 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
             padding: '16px 24px',
             borderTop: '1px solid hsl(var(--border))',
             justifyContent: 'flex-end',
+            flexWrap: 'wrap',
             background: 'hsl(var(--bg-main))',
           }}
         >
+          {pendenciaSanitaria && (
+            <div
+              role="alert"
+              style={{
+                flexBasis: '100%',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: 12,
+                borderRadius: 8,
+                border: '1px solid hsl(var(--warning, 38 92% 50%))',
+              }}
+            >
+              <strong>Embarque travado pelo calendário sanitário</strong>
+              <span style={{ fontSize: 13 }}>{pendenciaSanitaria}</span>
+              <textarea
+                className="tauze-input"
+                rows={2}
+                placeholder="Justificativa para liberar (mín. 10 caracteres; fica gravada e auditada)"
+                value={justificativaSanitaria}
+                onChange={(e) => setJustificativaSanitaria(e.target.value)}
+              />
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="glass-btn"
+                  onClick={() => {
+                    setPendenciaSanitaria(null);
+                    setJustificativaSanitaria('');
+                  }}
+                >
+                  Voltar e revisar
+                </button>
+                <button
+                  type="button"
+                  className="primary-btn"
+                  disabled={saving || justificativaSanitaria.trim().length < 10}
+                  onClick={() => saveRomaneio(justificativaSanitaria.trim())}
+                >
+                  Liberar e embarcar
+                </button>
+              </div>
+            </div>
+          )}
           <button type="button" onClick={onClose} className="glass-btn" disabled={saving}>
             CANCELAR
           </button>
@@ -1253,7 +1306,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           ) : (
             <button
               type="button"
-              onClick={saveRomaneio}
+              onClick={() => saveRomaneio()}
               className="primary-btn"
               disabled={saving || !formData.gta_numero || !formData.destino || !formData.comprador}
             >
