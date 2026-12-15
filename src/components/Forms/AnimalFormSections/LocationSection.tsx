@@ -1,5 +1,6 @@
 import React from 'react';
-import { Building2, Award, MapPin, AlertTriangle } from 'lucide-react';
+import { Building2, Award, MapPin, AlertTriangle, CalendarDays } from 'lucide-react';
+import { getTodayStr } from '../../../utils/date';
 import { SearchableSelect } from '../SearchableSelect';
 import { PASTURE_STATUS, carenciaDoPasto } from '../../../constants/livestock';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
@@ -35,6 +36,11 @@ interface LocationSectionProps {
   pastoOriginalId?: string | null;
   /** Animal que já tem fazenda: só troca pelo romaneio de transferência (o servidor recusa igual). */
   fazendaTravada?: boolean;
+  /**
+   * Edição: lote e pasto não se trocam aqui (PCT-20/REB-04). A troca tem de passar por Remanejar, que
+   * valida o destino e grava o histórico de movimentação.
+   */
+  isEdit?: boolean;
 }
 
 export const LocationSection: React.FC<LocationSectionProps> = ({
@@ -48,6 +54,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
   loadingPastos,
   pastoOriginalId,
   fazendaTravada = false,
+  isEdit = false,
 }) => {
   const { carenciaAdubacaoDias } = useParametrosPecuaria();
   const pastoSelecionado = pastos.find((p) => String(p.id) === String(formData.pasto_id));
@@ -96,7 +103,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
               pasto_id: selectedLote?.pasto_id ? String(selectedLote.pasto_id) : formData.pasto_id,
             });
           }}
-          disabled={!formData.fazenda_id || loadingLotes}
+          disabled={isEdit || !formData.fazenda_id || loadingLotes}
           options={[
             {
               value: '',
@@ -109,6 +116,11 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
             ...lotes.map((l) => ({ value: String(l.id), label: l.nome })),
           ]}
         />
+        {isEdit && (
+          <span style={{ fontSize: '11px', marginTop: '4px', color: 'hsl(var(--text-muted))' }}>
+            Para mudar, use Remanejar (Lotes).
+          </span>
+        )}
       </div>
 
       <div className="tauze-field-group">
@@ -118,7 +130,7 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
         <SearchableSelect
           value={formData.pasto_id}
           onChange={(val: any) => setFormData({ ...formData, pasto_id: val })}
-          disabled={!formData.fazenda_id || loadingPastos}
+          disabled={isEdit || !formData.fazenda_id || loadingPastos}
           options={[
             {
               value: '',
@@ -138,6 +150,11 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
             })),
           ]}
         />
+        {isEdit && (
+          <span style={{ fontSize: '11px', marginTop: '4px', color: 'hsl(var(--text-muted))' }}>
+            Para mudar, use Remanejar (Pastos).
+          </span>
+        )}
         {motivoSelecionado && (
           <div
             role="alert"
@@ -157,6 +174,23 @@ export const LocationSection: React.FC<LocationSectionProps> = ({
             </span>
           </div>
         )}
+      </div>
+
+      <div className="tauze-field-group">
+        <label className="tauze-label">
+          <CalendarDays size={14} /> Data de entrada na fazenda *
+        </label>
+        <input
+          type="date"
+          className="tauze-input"
+          value={formData.data_entrada || ''}
+          min={formData.data_nascimento || undefined}
+          max={getTodayStr()}
+          onChange={(e) => setFormData({ ...formData, data_entrada: e.target.value })}
+        />
+        <span style={{ fontSize: '11px', marginTop: '4px', color: 'hsl(var(--text-muted))' }}>
+          Nascimento ou chegada. Pesagens anteriores a esta data são recusadas.
+        </span>
       </div>
     </div>
   );

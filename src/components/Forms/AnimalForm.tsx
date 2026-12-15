@@ -97,6 +97,9 @@ const getInitialForm = (tenantSettings?: any) => ({
   sexo: 'M',
   data_nascimento: '',
   idade_meses: '',
+  data_entrada: getTodayStr(),
+  castrado: false,
+  data_castracao: '',
   fazenda_id: '',
   lote_id: '',
   pasto_id: '',
@@ -254,6 +257,10 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         sexo: initialData.sexo || 'M',
         data_nascimento: initialData.data_nascimento || '',
         idade_meses: initialData.idade_meses || '',
+        // Animal anterior ao PCT-20 pode ter a coluna vazia: a leitura cai no dia do cadastro
+        data_entrada: String(initialData.data_entrada || initialData.created_at || '').slice(0, 10),
+        castrado: !!initialData.castrado,
+        data_castracao: String(initialData.data_castracao || '').slice(0, 10),
         fazenda_id: initialData.fazenda_id || '',
         lote_id: initialData.lote_id || '',
         pasto_id: initialData.pasto_id || '',
@@ -597,6 +604,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     const peso = parseFloat(String(formData.peso_inicial).replace(',', '.')) || 0;
     const calculada = calculateAnimalCategory(formData.sexo, peso, months, limitesCategoria, {
       finalidade: formData.finalidade,
+      castrado: formData.castrado,
+      partos: initialData?.partos,
     });
     const suggestedCat = calculada === 'N/I' ? '' : calculada;
 
@@ -610,11 +619,27 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     formData.sexo,
     formData.peso_inicial,
     formData.finalidade,
+    formData.castrado,
     categoriaEditadaManualmente,
     pesoBoiGordo,
     pesoVaca,
     idadeVaca,
   ]);
+
+  // Nascido na fazenda entra no dia do nascimento (cadastro novo; o usuário ainda pode mudar a data)
+  React.useEffect(() => {
+    if (initialData || !isOpen) {
+      return;
+    }
+    if (formData.origem === 'Nascido' && formData.data_nascimento) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- data de entrada derivada do nascimento
+      setFormData((prev) =>
+        prev.data_entrada === prev.data_nascimento
+          ? prev
+          : { ...prev, data_entrada: prev.data_nascimento }
+      );
+    }
+  }, [formData.origem, formData.data_nascimento, initialData, isOpen]);
 
   // ── FIX #16: Criação de raça com toast informativo ────────────────────────
   const handleRacaChange = async (val: string) => {
@@ -740,6 +765,20 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       }
     }
 
+    // Data de entrada (REB-05): não futura e não anterior ao nascimento
+    if (!formData.data_entrada) {
+      showValidationAlert('Informe a data de entrada do animal na fazenda.');
+      return;
+    }
+    if (formData.data_entrada > getTodayStr()) {
+      showValidationAlert('A data de entrada não pode ser futura.');
+      return;
+    }
+    if (formData.data_nascimento && formData.data_entrada < formData.data_nascimento) {
+      showValidationAlert('A data de entrada não pode ser anterior ao nascimento.');
+      return;
+    }
+
     // Validação de Regras de Negócio via Zod
     const parsed = animalSchema.safeParse(formData);
     if (!parsed.success) {
@@ -766,7 +805,17 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
     setLoading(true);
     try {
-      await onSubmit(formData);
+      // Categoria escolhida à mão que difere da regra vale como manual (REB-11); senão a regra recalcula.
+      const meses = parseInt(formData.idade_meses) || 0;
+      const pesoCat = parseFloat(String(formData.peso_inicial).replace(',', '.')) || 0;
+      const regra = calculateAnimalCategory(formData.sexo, pesoCat, meses, limitesCategoria, {
+        finalidade: formData.finalidade,
+        castrado: formData.castrado,
+        partos: initialData?.partos,
+      });
+      const categoriaManual =
+        !!formData.categoria && regra !== 'N/I' && formData.categoria !== regra;
+      await onSubmit({ ...formData, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
       toast.dismiss('draft-restore-animal');
     } finally {
@@ -859,6 +908,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           loadingPastos={loadingPastos}
           pastoOriginalId={initialData?.pasto_id}
           fazendaTravada={!!initialData?.fazenda_id}
+          isEdit={!!initialData}
         />
       </section>
 
