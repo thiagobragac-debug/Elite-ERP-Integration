@@ -152,6 +152,23 @@ BEGIN
   SELECT cabecas INTO v_x FROM tratos WHERE id = (v_j->'tratos'->>0)::uuid;
   PERFORM zz04_log('animal em quarentena recebe trato e conta no cocho', v_n = 4 AND v_x = 4, v_n || ' ' || v_x);
 
+  -- 10c) depósito de terceiros (EST-29): o insumo não é nosso, então custo zero no animal e na saída
+  INSERT INTO depositos (tenant_id, fazenda_id, nome, tipo, status, de_terceiros, proprietario_nome)
+    VALUES (v_t, v_f, 'ZZ23 Terceiros', 'Almoxarifado', 'ativo', true, 'ZZ23 Parceiro') RETURNING id INTO v_animal;
+  INSERT INTO movimentacoes_estoque (tenant_id, fazenda_id, produto_id, deposito_id, tipo, quantidade, custo_unitario, data_movimentacao, origem_destino, responsavel)
+    VALUES (v_t, v_f, v_rac, v_animal, 'ENTRADA', 100, 4, v_hoje - 6, 'ZZ23 remessa', 'ZZ23');
+  v_j := apply_nutrition_feed(json_build_array(json_build_object('lote_id', v_lote, 'dieta_id', v_dr, 'deposito_id', v_animal, 'data_trato', v_hoje, 'numero_trato', 6,
+             'insumos', json_build_array(json_build_object('produto_id', v_rac, 'quantidade', 40)))), v_t, v_f, NULL);
+  t4 := (v_j->'tratos'->>0)::uuid;
+  SELECT sum(c.valor_total_aplicado), (SELECT m.custo_unitario FROM movimentacoes_estoque m WHERE m.observacao = 'trato_id:' || t4) INTO v_x, v_y FROM custos_animal c WHERE c.trato_id = t4;
+  PERFORM zz04_log('insumo de terceiros: custo zero no animal e na saída', v_x = 0 AND v_y = 0, v_x || ' / ' || v_y);
+  v_j := alterar_data_trato(v_t, t4, v_hoje - 4);
+  PERFORM zz04_log('insumo de terceiros: mudar a data continua com custo zero', (v_j->>'valor_total')::numeric = 0, v_j::text);
+  SELECT quantidade INTO v_x FROM saldos_estoque WHERE produto_id = v_rac AND deposito_id = v_animal;
+  PERFORM estornar_trato(v_t, t4, 'ZZ23 estorno de teste');
+  SELECT quantidade INTO v_y FROM saldos_estoque WHERE produto_id = v_rac AND deposito_id = v_animal;
+  PERFORM zz04_log('insumo de terceiros: estorno devolve ao depósito do dono', v_x = 60 AND v_y = 100, v_x || ' -> ' || v_y);
+
   -- 11) permissões: quem só lê não escreve; sem nutrição não lê
   PERFORM zz04_perfil('{"bovinocultura_nutricao":["read"]}'::jsonb);
   SET LOCAL ROLE authenticated;

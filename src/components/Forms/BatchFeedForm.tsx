@@ -391,7 +391,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         applyFarmFilter(
           supabase
             .from('depositos')
-            .select('id, nome')
+            .select('id, nome, de_terceiros, proprietario_nome')
             .eq('tenant_id', activeTenantId)
             .eq('status', 'ativo')
             .is('deleted_at', null)
@@ -556,11 +556,11 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     [items]
   );
   const custoTotal = useMemo(() => {
-    if (!selectedDieta?.custo_por_kg) {
+    if (!selectedDieta?.custo_por_kg || selectedDeposito?.de_terceiros) {
       return 0;
     }
     return totalKg * Number(selectedDieta.custo_por_kg);
-  }, [totalKg, selectedDieta]);
+  }, [totalKg, selectedDieta, selectedDeposito]);
 
   const hasStockIssue = useMemo(
     () => stockBreakdown.some((b) => b.insufficiente),
@@ -1030,19 +1030,26 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   <SearchableSelect
                     value={depositoId}
                     onChange={(val: any) => setDepositoId(val)}
-                    options={depositos.map((d) => ({ value: d.id, label: d.nome }))}
+                    options={depositos.map((d) => ({
+                      value: d.id,
+                      label: d.de_terceiros
+                        ? `${d.nome} (de terceiros: ${d.proprietario_nome || 'outro dono'})`
+                        : d.nome,
+                    }))}
                     placeholder="Buscar depósito..."
                   />
                   {selectedDeposito && (
                     <span
                       style={{
                         fontSize: '10px',
-                        color: 'hsl(var(--text-muted))',
+                        color: selectedDeposito.de_terceiros ? '#b45309' : 'hsl(var(--text-muted))',
                         marginTop: '4px',
                         display: 'block',
                       }}
                     >
-                      A baixa de estoque será realizada neste depósito.
+                      {selectedDeposito.de_terceiros
+                        ? `Atenção: este insumo é de ${selectedDeposito.proprietario_nome || 'outro dono'}. A baixa sai do estoque dele e o trato não entra no custo dos animais.`
+                        : 'A baixa de estoque será realizada neste depósito.'}
                     </span>
                   )}
                 </div>
@@ -1580,7 +1587,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               {avisoRepetido}
 
               {/* Custo estimado */}
-              {totalKg > 0 && selectedDieta?.custo_por_kg && (
+              {totalKg > 0 && selectedDieta?.custo_por_kg && !selectedDeposito?.de_terceiros && (
                 <div
                   style={{
                     display: 'flex',
@@ -1923,7 +1930,12 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   >
                     Depósito de Origem
                   </div>
-                  <div style={{ fontWeight: 800 }}>{selectedDeposito?.nome || '—'}</div>
+                  <div style={{ fontWeight: 800 }}>
+                    {selectedDeposito?.nome || '—'}
+                    {selectedDeposito?.de_terceiros
+                      ? ` (de terceiros: ${selectedDeposito.proprietario_nome || 'outro dono'})`
+                      : ''}
+                  </div>
                 </div>
               </div>
 
