@@ -397,7 +397,7 @@ export const ProtocolManagement: React.FC<{
         value: taxaConcep,
         icon: TrendingUp,
         color: 'hsl(258 90% 66%)',
-        subtitle: 'Prenhas ÷ diagnosticadas',
+        subtitle: 'Prenhas ÷ inseminadas no protocolo',
         change:
           inseminadas.length > 0
             ? `${prenhas} de ${inseminadas.length} inseminada(s)`
@@ -694,8 +694,16 @@ export const ProtocolManagement: React.FC<{
   ];
 
   // ── JSX ───────────────────────────────────────────────────────────────────
+  const cartaoConcepcao = stats.find((s) => s.label === 'Taxa Concepção Média');
+
   return (
     <>
+      {/* REP-20: a taxa de concepção dos protocolos (prenhas ÷ inseminadas) já era calculada e nunca aparecia. */}
+      {activeTab === 'PROTOCOLOS' && cartaoConcepcao && !isLoading && (
+        <div className="next-gen-kpi-grid" style={{ marginBottom: '16px' }}>
+          <TauzeStatCard {...cartaoConcepcao} />
+        </div>
+      )}
       {/* Sub-navegação interna: Protocolos ↔ Templates */}
       <div
         style={{
