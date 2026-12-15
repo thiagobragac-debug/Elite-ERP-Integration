@@ -167,6 +167,11 @@ BEGIN
   -- consumo de 150 kg em março/2025 (R$ 300)
   INSERT INTO movimentacoes_estoque (tenant_id, fazenda_id, produto_id, deposito_id, tipo, quantidade, data_movimentacao, origem_destino, centro_custo)
     VALUES (v_t, v_f, v_rac, v_dep, 'SAIDA', 150, '2025-03-05', 'ZZ16 consumo', 'bovinocultura');
+  -- estoque: falta de inventário 10 kg, sobra de inventário 5 kg e perda por umidade 10 kg (R$ 2 o kg)
+  INSERT INTO movimentacoes_estoque (tenant_id, fazenda_id, produto_id, deposito_id, tipo, quantidade, data_movimentacao, origem_destino, origem, custo_unitario)
+    VALUES (v_t, v_f, v_rac, v_dep, 'SAIDA', 10, '2025-04-05', 'ZZ16 inventario falta', 'INVENTARIO', 2),
+           (v_t, v_f, v_rac, v_dep, 'ENTRADA', 5, '2025-04-05', 'ZZ16 inventario sobra', 'INVENTARIO', 2),
+           (v_t, v_f, v_rac, v_dep, 'SAIDA', 10, '2025-04-06', 'Perda por umidade ZZ16', NULL, 2);
 END
 $c$;
 
@@ -296,7 +301,8 @@ BEGIN
      AND (v_j->>'DESPESA|Nutrição Animal')::numeric = 200, v_j::text);
   PERFORM zz04_log('INT-09: ração vira custo no consumo (300) e na venda (200)', (v_j->>'INSUMO|Sem categoria do produto')::numeric = 300 AND (v_j->>'CUSTO_PRODUTOS|Produtos vendidos (custo médio)')::numeric = 200, v_j::text);
   PERFORM zz04_log('D-06: mortalidade em linha própria (2.000)', (v_j->>'PERDA|Animais mortos, descartados ou extraviados (valor de compra)')::numeric = 2000, NULL);
-  PERFORM zz04_log('PCT-34: perda em trânsito entre fazendas aparece nas perdas (40)', (v_j->>'PERDA|Perdas e ajustes de estoque')::numeric = 40, v_j->>'PERDA|Perdas e ajustes de estoque');
+  PERFORM zz04_log('PCT-34: perda em trânsito entre fazendas aparece nas perdas (40)', (v_j->>'PERDA|Perdas em trânsito entre fazendas')::numeric = 40, v_j->>'PERDA|Perdas em trânsito entre fazendas');
+  PERFORM zz04_log('EST-22: falta de inventário 20 e perda por umidade 20; a sobra não abate nem entra', (v_j->>'PERDA|Faltas de inventário')::numeric = 20 AND (v_j->>'PERDA|Perdas e vencimentos')::numeric = 20 AND (v_j->>'INSUMO|Sem categoria do produto')::numeric = 300, v_j::text);
   PERFORM zz04_log('REL-02: despesa por categoria, sem categoria sinalizada e juro do financiamento', (v_j->>'DESPESA|ZZ16 Energia')::numeric = 500 AND (v_j->>'DESPESA|Sem categoria')::numeric = 70
      AND (v_j->>'FIN_DESPESA|Juros de financiamentos (estimado)')::numeric = 2000, v_j::text);
   PERFORM zz04_log('REL-02: sem_categoria marcado só onde falta', (SELECT bool_and(sem_categoria = (linha = 'Sem categoria')) FROM financeiro_dre('2025-01-01', '2025-04-30', v_f)), NULL);
