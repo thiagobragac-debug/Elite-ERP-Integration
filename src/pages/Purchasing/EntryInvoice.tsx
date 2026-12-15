@@ -217,8 +217,20 @@ export const EntryInvoice: React.FC = () => {
       }
 
       // Data already includes parceiros via JOIN - no need for separate query
+      // FIN-09: quanto do título da nota já foi pago (Pago / Parcial / A pagar).
+      const { data: pagto } = await supabase
+        .from('vw_nota_entrada_pagamento')
+        .select('nota_entrada_id, situacao')
+        .in(
+          'nota_entrada_id',
+          data.map((d: any) => d.id)
+        );
+      const situacaoPorNota = new Map(
+        (pagto || []).map((r) => [String(r.nota_entrada_id), String(r.situacao)])
+      );
       const enriched = data.map((d: any) => ({
         ...d,
+        pagamento: situacaoPorNota.get(d.id) || null,
         parceiros: d.parceiros || { nome: 'N/A' },
       }));
 
@@ -766,6 +778,25 @@ export const EntryInvoice: React.FC = () => {
               currency: 'BRL',
             })}
           </span>
+        </div>
+      ),
+      align: 'center' as const,
+    },
+    {
+      header: 'Pagamento',
+      accessor: (item: any) => (
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          {item.pagamento ? (
+            <span className={`status-pill ${item.pagamento === 'PAGO' ? 'active' : 'warning'}`}>
+              {item.pagamento === 'PAGO'
+                ? 'Pago'
+                : item.pagamento === 'PARCIAL'
+                  ? 'Pago em parte'
+                  : 'A pagar'}
+            </span>
+          ) : (
+            <span className="sub-meta">—</span>
+          )}
         </div>
       ),
       align: 'center' as const,

@@ -73,6 +73,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     diariaOperacionalConfinamento: 0,
     custoFixoCabDia: 0,
     taxaDescontoPrazoMes: 1,
+    frotaChecklistBloqueia: 1,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -123,6 +124,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
           custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
           taxaDescontoPrazoMes: configBovinocultura.taxaDescontoPrazoMes ?? 1,
+          frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -453,6 +455,41 @@ export const BovinoculturaSettingsTab: React.FC<{
             >
               Traz o preço de uma oferta com prazo para o valor à vista, na comparação das ofertas e
               no preço da praça. Padrão 1% ao mês.
+            </span>
+          </div>
+        </div>
+
+        {/* Frota: checklist reprovado (PCT-36b) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">Checklist reprovado bloqueia a máquina</label>
+            <select
+              className="tauze-input"
+              value={formData.frotaChecklistBloqueia >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, frotaChecklistBloqueia: Number(e.target.value) })
+              }
+            >
+              <option value={1}>Sim: item crítico reprovado deixa a máquina Quebrada</option>
+              <option value={0}>Não: só abre a ordem de serviço</option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              A máquina volta a Operacional quando a ordem de serviço é concluída, ou quando alguém
+              a libera na tela da máquina informando o motivo.
             </span>
           </div>
         </div>

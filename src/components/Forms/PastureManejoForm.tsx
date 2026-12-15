@@ -211,7 +211,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
           .from('maquinas')
           .select('id, nome')
           .eq('tenant_id', activeTenantId)
-          .is('deleted_at', null)
+          .neq('status', 'inactive')
           .order('nome')
       ),
     ]);

@@ -9802,6 +9802,42 @@ export type Database = {
       };
     };
     Views: {
+      vw_nota_entrada_pagamento: {
+        Row: {
+          em_aberto: number | null;
+          nota_entrada_id: string | null;
+          pago: number | null;
+          situacao: string | null;
+          tenant_id: string | null;
+          total: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      vw_nota_saida_recebimento: {
+        Row: {
+          em_aberto: number | null;
+          nota_saida_id: string | null;
+          pago: number | null;
+          situacao: string | null;
+          tenant_id: string | null;
+          total: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      vw_romaneio_recebimento: {
+        Row: {
+          em_aberto: number | null;
+          romaneio_id: string | null;
+          pago: number | null;
+          situacao: string | null;
+          tenant_id: string | null;
+          total: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       animal_events_timeline: {
         Row: {
           animal_id: string | null;
@@ -10921,6 +10957,14 @@ export type Database = {
       };
       financeiro_ignorar_linha: {
         Args: { p_linha_id: string; p_motivo: string };
+        Returns: undefined;
+      };
+      financeiro_extrato_confronto: {
+        Args: { p_conta_id: string };
+        Returns: Json;
+      };
+      financeiro_extrato_saldo_gravar: {
+        Args: { p_arquivo?: string; p_conta_id: string; p_data: string; p_saldo: number };
         Returns: undefined;
       };
       financeiro_importar_extrato: {
