@@ -219,7 +219,7 @@ export const Reports: React.FC = () => {
       title: 'DRE Gerencial (competência)',
       category: 'finance',
       icon: DollarSign,
-      desc: 'Receitas e despesas do exercício por categoria, pela data de emissão (regime de competência).',
+      desc: 'Resultado do ano por competência: gado e insumo só viram custo quando vendidos ou consumidos. Para escolher o período, use Financeiro > Resultado (DRE).',
       color: '#0ea5e9',
       categoryLabel: 'FINANCEIRO',
       tags: ['Financeiro', 'Fiscal'],

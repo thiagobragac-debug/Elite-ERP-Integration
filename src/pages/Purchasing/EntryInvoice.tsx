@@ -405,86 +405,85 @@ export const EntryInvoice: React.FC = () => {
           throw error;
         }
         return null;
-      } else {
-        // Lançamento atômico no servidor: nota, itens (com lote e validade), entrada no estoque
-        // com custo rateado (frete e despesas), custo do produto e parcelas — numa transação.
-        // Se qualquer passo falha, nada fica gravado.
-        const itens = (data.itens || []).map((item: any) => ({
-          produto_id: item.produto_id || null,
-          descricao: item.nome,
-          quantidade: Number(item.quantidade) || 0,
-          unidade: item.unidade || null,
-          embalagem_fator: Number(item.embalagem_fator) || 1,
-          preco_unitario: Number(item.preco_unitario) || 0,
-          despesa_adicional: Number(item.despesa_adicional) || 0,
-          desconto: Number(item.desconto) || 0,
-          deposito_id: item.deposito_id || null,
-          lote: item.lote || null,
-          data_validade: item.data_validade || null,
-          impostos_xml: item.xml_impostos || null,
-        }));
-
-        let contas: any[] = [];
-        if (data.generate_financial) {
-          if (data.payment_condition === 'vista') {
-            contas = [
-              {
-                descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
-                valor_total:
-                  (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
-                data_vencimento: payload.data_entrada || payload.data_emissao,
-                metodo_pagamento: data.payment_method || 'Boleto',
-              },
-            ];
-          } else if (data.installmentsList && data.installmentsList.length > 0) {
-            contas = data.installmentsList.map((inst: any) => ({
-              descricao: `NF ${payload.numero_nota} - Parcela ${inst.id}`,
-              valor_total: inst.value,
-              data_vencimento: inst.dueDate,
-              metodo_pagamento: data.payment_method || 'Boleto',
-            }));
-          }
-        }
-
-        const { data: resultado, error } = await supabase.rpc('rpc_registrar_nota_entrada', {
-          p_tenant_id: activeFarm?.tenantId || activeTenantId,
-          p_nota: {
-            // id gerado aqui: a origem do razão e o estorno usam o id da nota (fornecedores
-            // diferentes repetem o número da NF).
-            id: crypto.randomUUID(),
-            fazenda_id: activeFarm?.id || activeFarmId,
-            numero_nota: payload.numero_nota,
-            serie: payload.serie,
-            modelo_fiscal: payload.modelo_fiscal,
-            fornecedor_id: payload.fornecedor_id,
-            data_emissao: payload.data_emissao,
-            data_entrada: payload.data_entrada,
-            valor_total: payload.valor_total,
-            valor_liquido: payload.valor_liquido,
-            pedido_id: data.purchase_order_id || null,
-            centro_custo: data.cost_center || null,
-            frete: data.frete || 0,
-            outras_despesas: data.outras_despesas || 0,
-            desconto: data.desconto || 0,
-            funrural_aliquota: data.funrural_aliquota || 0,
-            impostos_xml: data.impostos_xml || null,
-            chave_xml: payload.chave_xml,
-            observacoes: payload.observacoes,
-            iss_retido: payload.iss_retido,
-            irrf_retido: payload.irrf_retido,
-            csll_retido: payload.csll_retido,
-            pis_retido: payload.pis_retido,
-            cofins_retido: payload.cofins_retido,
-            inss_retido: payload.inss_retido,
-          },
-          p_itens: itens,
-          p_contas: contas,
-        });
-        if (error) {
-          throw error;
-        }
-        return resultado as { divergencia?: number; pedido_status?: string } | null;
       }
+      // Lançamento atômico no servidor: nota, itens (com lote e validade), entrada no estoque
+      // com custo rateado (frete e despesas), custo do produto e parcelas — numa transação.
+      // Se qualquer passo falha, nada fica gravado.
+      const itens = (data.itens || []).map((item: any) => ({
+        produto_id: item.produto_id || null,
+        descricao: item.nome,
+        quantidade: Number(item.quantidade) || 0,
+        unidade: item.unidade || null,
+        embalagem_fator: Number(item.embalagem_fator) || 1,
+        preco_unitario: Number(item.preco_unitario) || 0,
+        despesa_adicional: Number(item.despesa_adicional) || 0,
+        desconto: Number(item.desconto) || 0,
+        deposito_id: item.deposito_id || null,
+        lote: item.lote || null,
+        data_validade: item.data_validade || null,
+        impostos_xml: item.xml_impostos || null,
+      }));
+
+      let contas: any[] = [];
+      if (data.generate_financial) {
+        if (data.payment_condition === 'vista') {
+          contas = [
+            {
+              descricao: `NF ${payload.numero_nota} - Parcela Única (À Vista)`,
+              valor_total: (data.valor_liquido || payload.valor_total) - (data.funrural_valor || 0),
+              data_vencimento: payload.data_entrada || payload.data_emissao,
+              metodo_pagamento: data.payment_method || 'Boleto',
+            },
+          ];
+        } else if (data.installmentsList && data.installmentsList.length > 0) {
+          contas = data.installmentsList.map((inst: any) => ({
+            descricao: `NF ${payload.numero_nota} - Parcela ${inst.id}`,
+            valor_total: inst.value,
+            data_vencimento: inst.dueDate,
+            metodo_pagamento: data.payment_method || 'Boleto',
+          }));
+        }
+      }
+
+      const { data: resultado, error } = await supabase.rpc('rpc_registrar_nota_entrada', {
+        p_tenant_id: activeFarm?.tenantId || activeTenantId,
+        p_nota: {
+          // id gerado aqui: a origem do razão e o estorno usam o id da nota (fornecedores
+          // diferentes repetem o número da NF).
+          id: crypto.randomUUID(),
+          fazenda_id: activeFarm?.id || activeFarmId,
+          numero_nota: payload.numero_nota,
+          serie: payload.serie,
+          modelo_fiscal: payload.modelo_fiscal,
+          fornecedor_id: payload.fornecedor_id,
+          data_emissao: payload.data_emissao,
+          data_entrada: payload.data_entrada,
+          valor_total: payload.valor_total,
+          valor_liquido: payload.valor_liquido,
+          pedido_id: data.purchase_order_id || null,
+          centro_custo: data.cost_center || null,
+          categoria_id: data.financial_category_id || null,
+          frete: data.frete || 0,
+          outras_despesas: data.outras_despesas || 0,
+          desconto: data.desconto || 0,
+          funrural_aliquota: data.funrural_aliquota || 0,
+          impostos_xml: data.impostos_xml || null,
+          chave_xml: payload.chave_xml,
+          observacoes: payload.observacoes,
+          iss_retido: payload.iss_retido,
+          irrf_retido: payload.irrf_retido,
+          csll_retido: payload.csll_retido,
+          pis_retido: payload.pis_retido,
+          cofins_retido: payload.cofins_retido,
+          inss_retido: payload.inss_retido,
+        },
+        p_itens: itens,
+        p_contas: contas,
+      });
+      if (error) {
+        throw error;
+      }
+      return resultado as { divergencia?: number; pedido_status?: string } | null;
     },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_invoices'] });

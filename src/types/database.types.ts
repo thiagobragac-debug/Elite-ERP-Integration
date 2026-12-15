@@ -11177,6 +11177,8 @@ export type Database = {
       };
       gerar_conta_pagar_manutencao: {
         Args: {
+          p_conta_bancaria?: string;
+          p_documento?: string;
           p_fornecedor_id: string;
           p_id: string;
           p_metodo?: string;
