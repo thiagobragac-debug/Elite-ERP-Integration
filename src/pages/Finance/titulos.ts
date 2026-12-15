@@ -127,6 +127,10 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('TITULO_JA_E_CUSTO')) {
     return 'Este título já entra no custo do lote por outro caminho (compra de animais, consumo de estoque, máquina ou frete) e não pode ser rateado.';
   }
+  if (msg.includes('TITULO_DE_ORIGEM')) {
+    // O servidor diz de onde o título veio ("este título veio de um romaneio: ...").
+    return msg.replace(/^.*?TITULO_DE_ORIGEM:\s*/s, '');
+  }
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Este título tem adiantamento compensado. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
@@ -347,6 +351,9 @@ export function origemDoTitulo(t: any): string {
   }
   return 'Lançamento manual';
 }
+
+/** O título nasceu em outro módulo (nota, compra, romaneio, frota, financiamento)? Nele o valor, o parceiro e o lote não se editam aqui. */
+export const temOrigem = (t: any): boolean => origemDoTitulo(t) !== 'Lançamento manual';
 
 /** Linha do tempo real do título: emissão, vencimento, origem e cada baixa/estorno do extrato. */
 export async function carregarDossieTitulo(tipo: TipoTitulo, t: any): Promise<ItemDossie[]> {

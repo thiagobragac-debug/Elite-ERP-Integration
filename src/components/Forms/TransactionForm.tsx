@@ -25,6 +25,8 @@ import {
   FORMAS_PAGAMENTO_TITULO,
   validarTitulo,
   traduzirErroFinanceiro,
+  origemDoTitulo,
+  temOrigem,
   type TituloFormData,
 } from '../../pages/Finance/titulos';
 
@@ -81,6 +83,8 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
   // rascunhos antigos não têm os campos novos
   const formData = { ...INITIAL_TRANSACTION_FORM, ...rascunho };
 
+  // Título que veio de outro módulo: valor, parceiro e lote só se mudam pela origem (o servidor também recusa).
+  const travado = !!initialData && temOrigem(initialData);
   const [entities, setEntities] = useState<{ id: string; nome: string }[]>([]);
   const [categories, setCategories] = useState<
     { id: string; nome: string; tipo_financeiro?: 'RECEITA' | 'DESPESA' | null }[]
@@ -321,8 +325,20 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
               min="0.01"
               placeholder="0,00"
               value={formData.value}
+              disabled={travado}
+              title={
+                travado
+                  ? `Título de ${origemDoTitulo(initialData)}: altere o valor pela origem`
+                  : undefined
+              }
               onChange={(e) => setFormData({ ...formData, value: e.target.value })}
             />
+            {travado && (
+              <span style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                Título de {origemDoTitulo(initialData)}: o valor, o{' '}
+                {isPayable ? 'fornecedor' : 'cliente'} e o lote mudam pela origem.
+              </span>
+            )}
           </div>
 
           <div className="tauze-field-group">
@@ -379,6 +395,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
             </label>
             <SearchableSelect
               value={formData.entityId}
+              disabled={travado}
               onChange={(val: any) => setFormData({ ...formData, entityId: val })}
               options={[
                 { value: '', label: `Selecionar ${entityLabel.toLowerCase()}...` },
@@ -443,6 +460,7 @@ export const TransactionForm: React.FC<TransactionFormProps> = ({
             </label>
             <SearchableSelect
               value={formData.loteId}
+              disabled={travado}
               onChange={(val: any) => setFormData({ ...formData, loteId: val })}
               options={[
                 { value: '', label: 'Sem lote (despesa geral)' },

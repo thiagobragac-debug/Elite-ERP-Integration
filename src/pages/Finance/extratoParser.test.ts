@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { lerValor, lerData, lerExtrato, pontuar } from './extratoParser';
+import { lerValor, lerData, lerExtrato, pontuar, casarComMovimentos } from './extratoParser';
 
 describe('lerValor', () => {
   it('entende formato brasileiro e internacional', () => {
@@ -85,5 +85,42 @@ describe('pontuar', () => {
   });
   it('diferença de até 2% pontua, mas abaixo do limite de sugestão automática', () => {
     expect(pontuar({ data: '2026-12-05', descricao: 'x', valor: -505 }, t)).toBe(55);
+  });
+});
+
+describe('casarComMovimentos (FIN-06)', () => {
+  const mov = (id: string, data: string, tipo: 'DEBITO' | 'CREDITO', valor: number) => ({
+    id,
+    data,
+    tipo,
+    valor,
+    descricao: null,
+  });
+
+  it('casa débito de R$ 500 com o pagamento lançado no dia anterior', () => {
+    const r = casarComMovimentos(
+      [{ id: 'l1', data: '2026-12-11', valor: -500 }],
+      [mov('m1', '2026-12-10', 'DEBITO', 500)]
+    );
+    expect(r.get('l1')?.id).toBe('m1');
+  });
+
+  it('não casa sentido contrário, valor diferente ou data a mais de 3 dias', () => {
+    const linhas = [{ id: 'l1', data: '2026-12-11', valor: -500 }];
+    expect(casarComMovimentos(linhas, [mov('m1', '2026-12-11', 'CREDITO', 500)]).size).toBe(0);
+    expect(casarComMovimentos(linhas, [mov('m1', '2026-12-11', 'DEBITO', 499.99)]).size).toBe(0);
+    expect(casarComMovimentos(linhas, [mov('m1', '2026-12-05', 'DEBITO', 500)]).size).toBe(0);
+  });
+
+  it('um movimento serve a uma linha só, a de data mais próxima', () => {
+    const r = casarComMovimentos(
+      [
+        { id: 'l1', data: '2026-12-13', valor: -500 },
+        { id: 'l2', data: '2026-12-11', valor: -500 },
+      ],
+      [mov('m1', '2026-12-11', 'DEBITO', 500)]
+    );
+    expect(r.size).toBe(1);
+    expect(r.get('l2')?.id).toBe('m1');
   });
 });

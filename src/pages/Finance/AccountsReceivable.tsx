@@ -22,6 +22,7 @@ import {
   Paperclip,
   Hourglass,
   Layers,
+  Link2,
   Filter,
   AlertTriangle,
   TrendingDown,
@@ -62,6 +63,8 @@ import {
   estaBaixado,
   estaEmAberto,
   temBaixaParcial,
+  temOrigem,
+  origemDoTitulo,
   diasParaVencer,
   type TituloFormData,
 } from './titulos';
@@ -743,7 +746,17 @@ export const AccountsReceivable: React.FC = () => {
                   <Edit3 size={18} />
                 </button>
               )}
-              {canWrite && !estaBaixado(item.status) && (
+              {canWrite && !estaBaixado(item.status) && temOrigem(item) && (
+                <button
+                  className="action-dot info"
+                  disabled
+                  title={`Título de ${origemDoTitulo(item)}: exclua ou cancele pela origem`}
+                  aria-label="Título de origem: exclusão pela origem"
+                >
+                  <Link2 size={18} />
+                </button>
+              )}
+              {canWrite && !estaBaixado(item.status) && !temOrigem(item) && (
                 <button
                   className="action-dot delete"
                   onClick={() => handleDelete(item.id)}
