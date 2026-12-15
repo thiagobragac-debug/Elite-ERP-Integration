@@ -87,7 +87,12 @@ export const Dre: React.FC = () => {
       [
         {
           header: 'Linha',
-          accessor: (l: LinhaDre) => (l.nivel === 'item' ? `   ${l.linha}` : l.linha),
+          accessor: (l: LinhaDre) =>
+            l.nivel === 'item'
+              ? `   ${l.linha}`
+              : l.nivel === 'info'
+                ? `${l.linha} (não entra no resultado)`
+                : l.linha,
         },
         ...dre.meses.map((m, i) => ({
           header: rotuloMes(m),

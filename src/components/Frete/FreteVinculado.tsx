@@ -42,7 +42,8 @@ export const FreteVinculado: React.FC<{
     },
   });
 
-  if (!origem || !can('frota', 'read')) {
+  // compra FOB sem frete na Frota: o próprio campo já avisa para não lançar de novo
+  if (!origem || !can('frota', 'read') || (freteNaCompra && fretes.length === 0)) {
     return null;
   }
 
@@ -73,9 +74,7 @@ export const FreteVinculado: React.FC<{
         ))
       ) : (
         <span style={{ color: 'hsl(var(--text-muted))' }}>
-          {freteNaCompra
-            ? 'O frete já está no custo desta compra. Não lance de novo em Frota.'
-            : 'Nenhum frete da Frota ligado a este documento.'}
+          Nenhum frete da Frota ligado a este documento.
         </span>
       )}
       {!freteNaCompra && can('frota', 'write') && (
