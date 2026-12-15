@@ -1,6 +1,6 @@
 -- PCT-08 pendência: resumo do mês soma baixa parcial de título aberto; DRE por caixa já a trata (lê o extrato).
 -- Termina em RAISE (rollback). Rodar concatenado à migration se ainda não aplicada:
---   cat supabase/migrations/20270201100000_*.sql supabase/tests/cenario_pct08_resumo_mes_baixa_parcial.sql > t.sql && npx supabase db query --linked -f t.sql
+--   cat supabase/migrations/20270201110000_*.sql supabase/tests/cenario_pct08_resumo_mes_baixa_parcial.sql > t.sql && npx supabase db query --linked -f t.sql
 DO $cenario$
 DECLARE
   v_t uuid := '95f3aceb-a6ea-4654-b2c4-95e219f048d3'; v_u uuid := '4e46f198-1c90-4356-81cd-9a13492ff61c';
