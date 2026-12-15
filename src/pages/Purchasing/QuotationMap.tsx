@@ -287,6 +287,27 @@ export const QuotationMap: React.FC = () => {
 
   const saveQuotationMutation = useMutation({
     mutationFn: async (formData: any) => {
+      // COM-03: solicitação com vários itens grava um mapa por item, todos no mesmo grupo (insert único: a
+      // solicitação continua aprovada durante a gravação).
+      if (!selectedQuotation && Array.isArray(formData.mapas) && formData.mapas.length > 0) {
+        const grupoId = crypto.randomUUID();
+        const linhas = formData.mapas.map((m: any) => ({
+          produto_id: m.item_id,
+          quantidade: parseFloat(m.quantity),
+          unidade: m.unit,
+          dados_fornecedores: m.suppliers,
+          status: 'analyzing',
+          ...insertPayload,
+          solicitacao_id: formData.request_id || null,
+          grupo_id: grupoId,
+          solicitacao_item_idx: m.solicitacao_item_idx,
+        }));
+        const { error: erroGrupo } = await supabase.from('mapas_cotacao').insert(linhas);
+        if (erroGrupo) {
+          throw erroGrupo;
+        }
+        return;
+      }
       const payload = {
         produto_id: formData.item_id,
         quantidade: parseFloat(formData.quantity),
