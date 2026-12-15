@@ -22,9 +22,10 @@ vi.mock('../../hooks/useFarmFilter', () => ({
   }),
 }));
 
+let mockAcoes = ['read', 'write', 'delete'];
 vi.mock('../../hooks/usePermissions', () => ({
   usePermissions: () => ({
-    can: () => true,
+    can: (_modulo: string, acao: string) => mockAcoes.includes(acao),
     hasRole: () => true,
   }),
 }));
@@ -155,6 +156,25 @@ describe('ReproductionManagement', () => {
     expect(screen.getAllByText('Reprodução').length).toBeGreaterThan(0);
     expect(screen.getByText('Estação de Monta')).toBeInTheDocument();
     expect(screen.getByText('80%')).toBeInTheDocument(); // Taxa de Prenhez
+  });
+
+  it('perfil só de leitura não vê botões de lançar, editar nem excluir', () => {
+    mockAcoes = ['read'];
+    try {
+      renderComponent();
+      for (const nome of [
+        /NOVO REGISTRO/i,
+        /LANÇAMENTO LOTE/i,
+        /DESMAMAR LOTE/i,
+        /Nova estação/i,
+      ]) {
+        expect(screen.queryByRole('button', { name: nome })).not.toBeInTheDocument();
+      }
+      expect(screen.queryByTitle('Editar')).not.toBeInTheDocument();
+      expect(screen.queryByTitle('Excluir')).not.toBeInTheDocument();
+    } finally {
+      mockAcoes = ['read', 'write', 'delete'];
+    }
   });
 
   it('filters data by active tab', async () => {

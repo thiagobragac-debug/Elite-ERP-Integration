@@ -524,6 +524,27 @@ const COMMANDS: CommandItem[] = [
     path: '/estoque/lotes',
     category: 'Estoque',
   },
+  {
+    id: 'estoque-ficha',
+    title: 'Ficha do item (kardex)',
+    icon: FileText,
+    path: '/estoque/ficha',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-posicao',
+    title: 'Posição de estoque em data',
+    icon: FileText,
+    path: '/estoque/posicao',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-rastreabilidade',
+    title: 'Rastreabilidade de lote',
+    icon: FileText,
+    path: '/estoque/rastreabilidade',
+    category: 'Estoque',
+  },
 
   // Financeiro
   {

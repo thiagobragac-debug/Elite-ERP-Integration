@@ -30,6 +30,18 @@ const RequisicoesMateriais = React.lazy(() =>
   }))
 );
 
+const FichaItem = React.lazy(() =>
+  import('../pages/Inventory/FichaItem').then((m) => ({ default: m.FichaItem }))
+);
+const PosicaoEstoque = React.lazy(() =>
+  import('../pages/Inventory/PosicaoEstoque').then((m) => ({ default: m.PosicaoEstoque }))
+);
+const RastreabilidadeLote = React.lazy(() =>
+  import('../pages/Inventory/RastreabilidadeLote').then((m) => ({
+    default: m.RastreabilidadeLote,
+  }))
+);
+
 const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
   <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
 );
@@ -94,6 +106,30 @@ export const estoqueRoutes = (
       element={
         <React.Suspense fallback={S('Carregando lotes e validades...')}>
           <LotesValidades />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="ficha"
+      element={
+        <React.Suspense fallback={S('Carregando ficha do item...')}>
+          <FichaItem />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="posicao"
+      element={
+        <React.Suspense fallback={S('Carregando posição de estoque...')}>
+          <PosicaoEstoque />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="rastreabilidade"
+      element={
+        <React.Suspense fallback={S('Carregando rastreabilidade...')}>
+          <RastreabilidadeLote />
         </React.Suspense>
       }
     />
