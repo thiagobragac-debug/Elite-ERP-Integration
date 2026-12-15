@@ -27,6 +27,7 @@ import { DateInput } from '../../components/Form/DateInput';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usaKm } from '../../utils/manutencaoFrota';
+import { MachineMeterAndRelease } from '../../pages/Fleet/components/MachineMeterAndRelease';
 import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
@@ -1097,6 +1098,24 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             </div>
           </div>
         </div>
+
+        {initialData?.id && (
+          <MachineMeterAndRelease
+            maquina={initialData}
+            onChanged={(patch) => {
+              if (patch.status) {
+                setFormData((prev: any) => ({ ...prev, status: patch.status }));
+              }
+              if (patch.leitura !== undefined) {
+                setFormData((prev: any) => ({
+                  ...prev,
+                  horimetro_inicial: String(patch.leitura),
+                  quilometragem_inicial: String(patch.leitura),
+                }));
+              }
+            }}
+          />
+        )}
 
         <div className="tauze-input-grid grid-col-1">
           <div className="tauze-field-group">
