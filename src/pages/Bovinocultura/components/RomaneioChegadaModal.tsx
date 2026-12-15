@@ -87,7 +87,11 @@ export const RomaneioChegadaModal: React.FC<RomaneioChegadaModalProps> = ({
   const dataValida = !!data && data <= hojeISO() && (!dataEmbarque || data >= dataEmbarque);
   const valido = dataValida && pesoValido && obs.length <= 300;
 
-  const statusFinal = STATUS_FINAL[romaneio.tipo_destino] || 'concluído';
+  // Transferência para fazenda do grupo: o animal continua no rebanho, agora na fazenda de destino.
+  const statusFinal =
+    romaneio.tipo_destino === 'TRANSFERENCIA' && romaneio.fazenda_destino_id
+      ? 'ATIVO na fazenda de destino'
+      : STATUS_FINAL[romaneio.tipo_destino] || 'concluído';
   const vivos = Math.max((animais.length || Number(romaneio.animais_qtd) || 0) - mortos.size, 0);
 
   const alternar = (id: string) =>
