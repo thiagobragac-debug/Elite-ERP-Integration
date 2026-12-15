@@ -35,7 +35,9 @@ BEGIN
      'financeiro_conciliar_linha_nova','generate_auto_purchase_request','iniciar_protocolo_reprodutivo','periodo_contabil_fechar',
      'process_romaneio_embarque','rebanho_fechar_periodo','register_health_event','register_pasture_renovation_step','registrar_adiantamento',
      'rpc_confirm_health_event','salvar_protocolo_sanitario_template','get_saldo_insumos_deposito','get_abc_curve','get_stock_coverage')
-     AND p.prosrc NOT LIKE '%pct05-fazenda%';
+     AND p.prosrc NOT LIKE '%pct05-fazenda%'
+     -- funções reescritas depois (PCT-24/34, EST-29) mantêm a guarda escrita à mão, sem a marca
+     AND p.prosrc !~ '(fazenda_efetiva|exige_fazenda|exige_deposito)\(';
   PERFORM public.zz05_log('cobertura: 53 funções da lista com a guarda de fazenda', v_sem = 0, CASE WHEN v_sem = 0 THEN NULL ELSE v_sem || ' funções sem a marca' END);
 
   -- ══ registrar_movimentacao_estoque ══
@@ -103,10 +105,13 @@ BEGIN
   PERFORM public.zz05_espera('restrito A: get_saldo_insumos_deposito do depósito A funciona', format('SELECT * FROM public.get_saldo_insumos_deposito(%L, %L, ARRAY[%L]::uuid[])', t, da, prod), true);
   PERFORM public.zz05_espera('restrito A: get_abc_curve do depósito B é recusada', format('SELECT public.get_abc_curve(%L, %L)', t, db), false, 'FAZENDA_NAO_PERMITIDA');
   PERFORM public.zz05_espera('restrito A: get_abc_curve do depósito A funciona', format('SELECT public.get_abc_curve(%L, %L)', t, da), true);
-  PERFORM public.zz05_log('restrito A: get_abc_curve com "todos os depósitos" devolve lista vazia (sem vazar saldo da B)',
-    public.zz05_texto(format('SELECT public.get_abc_curve(%L, NULL)::text', t)) = '[]');
-  PERFORM public.zz05_log('restrito A: get_stock_coverage com "todos os depósitos" devolve lista vazia',
-    public.zz05_texto(format('SELECT public.get_stock_coverage(%L, NULL)::text', t)) = '[]');
+  -- "todos os depósitos" para restrito = só a fazenda dele (fazenda_efetiva), nunca a B
+  PERFORM public.zz05_log('restrito A: get_abc_curve com "todos os depósitos" equivale à fazenda A (sem a B)',
+    public.zz05_texto(format('SELECT public.get_abc_curve(%L, NULL)::text', t)) = public.zz05_texto(format('SELECT public.get_abc_curve(%L, NULL, %L)::text', t, a)));
+  PERFORM public.zz05_espera('restrito A: get_abc_curve da fazenda B é recusada', format('SELECT public.get_abc_curve(%L, NULL, %L)', t, b), false, 'FAZENDA_NAO_PERMITIDA');
+  PERFORM public.zz05_log('restrito A: get_stock_coverage com "todos os depósitos" equivale à fazenda A (sem a B)',
+    public.zz05_texto(format('SELECT public.get_stock_coverage(%L, NULL)::text', t)) = public.zz05_texto(format('SELECT public.get_stock_coverage(%L, NULL, %L)::text', t, a)));
+  PERFORM public.zz05_espera('restrito A: get_stock_coverage da fazenda B é recusada', format('SELECT public.get_stock_coverage(%L, NULL, %L)', t, b), false, 'FAZENDA_NAO_PERMITIDA');
 
   PERFORM public.zz05_fazendas(ARRAY[a::uuid, b::uuid]);
   PERFORM public.zz05_espera('restrito A+B: get_inventory_kpis sem fazenda pede para escolher', format('SELECT public.get_inventory_kpis(%L, NULL)', t), false, 'FAZENDA_NAO_INFORMADA');
