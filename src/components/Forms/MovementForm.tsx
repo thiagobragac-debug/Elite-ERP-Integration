@@ -502,7 +502,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       }
       subtitle={
         formData.tipo === 'transfer'
-          ? 'Mova insumos entre depósitos da mesma unidade.'
+          ? 'Mova insumos entre depósitos. Para outra fazenda, o destino confere e recebe.'
           : 'Registre a movimentação física (Multi-itens).'
       }
       icon={
