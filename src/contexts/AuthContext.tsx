@@ -27,7 +27,14 @@ interface AuthContextType {
     planName?: string;
     /** Versão dos termos aceita no cadastro (gravada como prova do aceite). */
     termsVersion?: string;
-  }) => Promise<{ error: Error | AuthError | null }>;
+    /** WhatsApp com DDD e UF da fazenda (SAAS-14): contato do período de teste. */
+    telefone?: string;
+    estado?: string;
+  }) => Promise<{
+    error: Error | AuthError | null;
+    /** O Supabase exige confirmar o e-mail antes de entrar: não há sessão, a empresa é criada no primeiro acesso. */
+    needsEmailConfirmation?: boolean;
+  }>;
   logout: () => Promise<void>;
   loading: boolean;
 }
@@ -170,6 +177,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     companyName: string;
     planName?: string;
     termsVersion?: string;
+    telefone?: string;
+    estado?: string;
   }) => {
     try {
       // 1. Criar usuário no auth auth (gera o UUID)
@@ -195,6 +204,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         throw new Error('Falha ao criar usuário. ID não retornado.');
       }
 
+      // Com confirmação de e-mail ligada não há sessão: a RPC não teria quem a chamasse (e deixaria login sem empresa).
+      // O assistente de primeiro acesso (OnboardingGuard) conclui a criação depois que a pessoa confirmar e entrar.
+      if (!authData.session) {
+        return { error: null, needsEmailConfirmation: true };
+      }
+
       // 2. Chamar a RPC transacionada no banco para criar toda a estrutura do Tenant de forma atômica
       const rpcPayload: any = {
         p_user_id: newUserId,
@@ -205,6 +220,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       if (payload.planName) {
         rpcPayload.p_plano = payload.planName;
+      }
+      if (payload.telefone) {
+        rpcPayload.p_telefone = payload.telefone;
+      }
+      if (payload.estado) {
+        rpcPayload.p_estado = payload.estado;
       }
 
       const { error: rpcError } = await supabase.rpc('register_new_tenant', rpcPayload);

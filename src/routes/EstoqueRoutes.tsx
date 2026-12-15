@@ -13,14 +13,21 @@ const InventoryManagement = React.lazy(() =>
 const WarehouseManagement = React.lazy(() =>
   import('../pages/Inventory/WarehouseManagement').then((m) => ({ default: m.WarehouseManagement }))
 );
-const WarehouseDetails = React.lazy(() =>
-  import('../pages/Inventory/WarehouseDetails').then((m) => ({ default: m.WarehouseDetails }))
-);
 const MovementManagement = React.lazy(() =>
   import('../pages/Inventory/MovementManagement').then((m) => ({ default: m.MovementManagement }))
 );
 const AuditManagement = React.lazy(() =>
   import('../pages/Inventory/AuditManagement').then((m) => ({ default: m.AuditManagement }))
+);
+
+const LotesValidades = React.lazy(() =>
+  import('../pages/Inventory/LotesValidades').then((m) => ({ default: m.LotesValidades }))
+);
+
+const RequisicoesMateriais = React.lazy(() =>
+  import('../pages/Inventory/RequisicoesMateriais').then((m) => ({
+    default: m.RequisicoesMateriais,
+  }))
 );
 
 const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
@@ -47,6 +54,14 @@ export const estoqueRoutes = (
       }
     />
     <Route
+      path="requisicoes"
+      element={
+        <React.Suspense fallback={S('Carregando requisições...', 'form')}>
+          <RequisicoesMateriais />
+        </React.Suspense>
+      }
+    />
+    <Route
       path="insumo"
       element={
         <PermissionGuard permission="logistica_armazens">
@@ -67,20 +82,18 @@ export const estoqueRoutes = (
       }
     />
     <Route
-      path="deposito/:id"
-      element={
-        <PermissionGuard permission="logistica_armazens">
-          <React.Suspense fallback={S('Carregando depósito...', 'card')}>
-            <WarehouseDetails />
-          </React.Suspense>
-        </PermissionGuard>
-      }
-    />
-    <Route
       path="movimentacao"
       element={
         <React.Suspense fallback={S('Carregando movimentações...')}>
           <MovementManagement />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="lotes"
+      element={
+        <React.Suspense fallback={S('Carregando lotes e validades...')}>
+          <LotesValidades />
         </React.Suspense>
       }
     />

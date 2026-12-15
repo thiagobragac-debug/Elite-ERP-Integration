@@ -68,6 +68,7 @@ import {
   DollarSign,
   Clock,
   Play,
+  Undo2,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -87,6 +88,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 
 export const AuditManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -94,13 +96,18 @@ export const AuditManagement: React.FC = () => {
   const { can } = usePermissions();
   const podeEscrever = can('logistica', 'write');
   const podeExcluir = can('logistica', 'delete');
+  const podeAprovar = can('logistica', 'approve');
+  // Aprovar / devolver um inventário contado (EST-10).
+  const [decisao, setDecisao] = useState<{ tipo: 'aprovar' | 'devolver'; audit: any } | null>(null);
+  const [textoDecisao, setTextoDecisao] = useState('');
+  const [decidindo, setDecidindo] = useState(false);
   const { activeFarm, isGlobalMode, activeFarmId, activeTenantId, applyFarmFilter } =
     useFarmFilter();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'HISTORY' | 'CRITICAL') || 'HISTORY';
+  const activeTab = (searchParams.get('tab') as 'HISTORY' | 'CRITICAL' | 'APPROVAL') || 'HISTORY';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -170,6 +177,48 @@ export const AuditManagement: React.FC = () => {
 
   const concluidas = recentAudits.filter((a: any) => a.status === 'completed').length;
   const emAndamento = recentAudits.filter((a: any) => a.status === 'in_progress').length;
+  const aguardando = audits.filter((a: any) => a.status === 'counted').length;
+  const passaNaAba = (a: any) =>
+    activeTab === 'HISTORY'
+      ? true
+      : activeTab === 'APPROVAL'
+        ? a.status === 'counted'
+        : Number(a.accuracy || 100) < 95;
+  const rotuloStatus = (s: string) =>
+    s === 'completed' ? 'Concluída' : s === 'counted' ? 'Aguardando aprovação' : 'Em Aberto';
+
+  const confirmarDecisao = async () => {
+    if (!decisao) {
+      return;
+    }
+    if (decisao.tipo === 'devolver' && !textoDecisao.trim()) {
+      toast.error('Explique o que precisa ser recontado.');
+      return;
+    }
+    setDecidindo(true);
+    const { error } = await supabase.rpc(
+      decisao.tipo === 'aprovar' ? 'aprovar_inventario' : 'rejeitar_inventario',
+      {
+        p_auditoria_id: decisao.audit.id,
+        p_tenant_id: activeTenantId,
+        p_motivo: textoDecisao.trim() || null,
+      }
+    );
+    setDecidindo(false);
+    if (error) {
+      toast.error(traduzErroEstoque(error.message));
+      return;
+    }
+    toast.success(
+      decisao.tipo === 'aprovar'
+        ? 'Inventário aprovado: o estoque foi ajustado.'
+        : 'Inventário devolvido para nova contagem.'
+    );
+    setDecisao(null);
+    setTextoDecisao('');
+    queryClient.invalidateQueries({ queryKey: ['audits'] });
+    queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+  };
   // Só inventário concluído tem acuracidade: os em andamento (sem valor) entravam como 0% na média.
   const comAcuracidade = recentAudits.filter(
     (a: any) => a.status === 'completed' && a.accuracy !== null && a.accuracy !== undefined
@@ -336,7 +385,7 @@ export const AuditManagement: React.FC = () => {
       const matchesSearch =
         (a.titulo || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (a.responsavel || '').toLowerCase().includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'HISTORY' ? true : Number(a.accuracy || 100) < 95;
+      const matchesTab = passaNaAba(a);
 
       const matchesStatus = filterValues.status === 'all' || a.status === filterValues.status;
 
@@ -364,7 +413,7 @@ export const AuditManagement: React.FC = () => {
       Titulo: item.titulo,
       Responsavel: item.responsavel || 'N/A',
       Categoria: item.categoria || 'Geral',
-      Status: item.status === 'completed' ? 'Concluída' : 'Em Aberto',
+      Status: rotuloStatus(item.status),
       Acuracidade: item.accuracy ? `${item.accuracy}%` : '0%',
       Itens: item.items_count || 0,
     }));
@@ -591,8 +640,10 @@ export const AuditManagement: React.FC = () => {
       header: 'Status',
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
-          <span className={`status-pill ${item.status === 'completed' ? 'active' : 'info'}`}>
-            {item.status === 'completed' ? 'Concluída' : 'Em Aberto'}
+          <span
+            className={`status-pill ${item.status === 'completed' ? 'active' : item.status === 'counted' ? 'warning' : 'info'}`}
+          >
+            {rotuloStatus(item.status)}
           </span>
         </div>
       ),
@@ -670,6 +721,12 @@ export const AuditManagement: React.FC = () => {
             onClick={() => setActiveTab('CRITICAL')}
           >
             Itens Críticos
+          </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'APPROVAL' ? 'active' : ''}`}
+            onClick={() => setActiveTab('APPROVAL')}
+          >
+            Aguardando aprovação{aguardando > 0 ? ` (${aguardando})` : ''}
           </button>
         </div>
 
@@ -776,7 +833,7 @@ export const AuditManagement: React.FC = () => {
             const matchesSearch =
               (a.titulo || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
               (a.responsavel || '').toLowerCase().includes(searchTerm.toLowerCase());
-            const matchesTab = activeTab === 'HISTORY' ? true : Number(a.accuracy || 100) < 95;
+            const matchesTab = passaNaAba(a);
 
             const matchesStatus = filterValues.status === 'all' || a.status === filterValues.status;
 
@@ -811,7 +868,33 @@ export const AuditManagement: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              {item.status !== 'completed' && podeEscrever && (
+              {item.status === 'counted' && podeAprovar && (
+                <>
+                  <button
+                    className="action-dot edit"
+                    onClick={() => {
+                      setTextoDecisao('');
+                      setDecisao({ tipo: 'aprovar', audit: item });
+                    }}
+                    title="Aprovar e ajustar o estoque"
+                    style={{ backgroundColor: '#ecfdf5', color: '#10b981' }}
+                  >
+                    <CheckCircle2 size={18} />
+                  </button>
+                  <button
+                    className="action-dot edit"
+                    onClick={() => {
+                      setTextoDecisao('');
+                      setDecisao({ tipo: 'devolver', audit: item });
+                    }}
+                    title="Devolver para nova contagem"
+                    style={{ backgroundColor: '#fffbeb', color: '#f59e0b' }}
+                  >
+                    <Undo2 size={18} />
+                  </button>
+                </>
+              )}
+              {item.status !== 'completed' && item.status !== 'counted' && podeEscrever && (
                 <>
                   <button
                     className="action-dot edit"
@@ -859,6 +942,53 @@ export const AuditManagement: React.FC = () => {
         items={historyItems}
         loading={historyLoading}
       />
+
+      {decisao && (
+        <div
+          className="tauze-sidebar-overlay"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        >
+          <div
+            style={{
+              background: 'white',
+              borderRadius: 12,
+              padding: 24,
+              width: 'min(480px, 92vw)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <h3 style={{ margin: 0 }}>
+              {decisao.tipo === 'aprovar' ? 'Aprovar inventário' : 'Devolver para nova contagem'}
+            </h3>
+            <p style={{ margin: 0, color: '#475569', fontSize: 13 }}>
+              {decisao.tipo === 'aprovar'
+                ? `"${decisao.audit.titulo}": ao aprovar, as sobras e faltas viram ajustes no estoque.`
+                : `"${decisao.audit.titulo}" volta para contagem; o estoque não muda.`}
+            </p>
+            <textarea
+              className="tauze-input"
+              style={{ minHeight: 70 }}
+              placeholder={
+                decisao.tipo === 'aprovar'
+                  ? 'Observação da aprovação (opcional)'
+                  : 'O que precisa ser recontado? (obrigatório)'
+              }
+              value={textoDecisao}
+              onChange={(e) => setTextoDecisao(e.target.value)}
+            />
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button className="btn-secondary" onClick={() => setDecisao(null)}>
+                Cancelar
+              </button>
+              <button className="btn-primary" disabled={decidindo} onClick={confirmarDecisao}>
+                {decidindo ? 'Salvando...' : decisao.tipo === 'aprovar' ? 'Aprovar' : 'Devolver'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <AuditExecutionModal
         isOpen={isExecutionModalOpen}

@@ -96,7 +96,9 @@ export const InventoryDashboard: React.FC = () => {
         .is('deleted_at', null);
       query = applyFarmFilter(query);
       const { data, error } = await query;
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -119,8 +121,11 @@ export const InventoryDashboard: React.FC = () => {
       const { data, error } = await supabase.rpc('get_inventory_dashboard_stats', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        p_deposito_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data;
     },
     enabled: isReady,
@@ -138,7 +143,9 @@ export const InventoryDashboard: React.FC = () => {
         .limit(6);
       query = applyFarmFilter(query);
       const { data, error } = await query;
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -157,8 +164,11 @@ export const InventoryDashboard: React.FC = () => {
       const { data, error } = await supabase.rpc('get_abc_curve', {
         p_tenant_id: activeTenantId,
         p_warehouse_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
+        p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -177,8 +187,11 @@ export const InventoryDashboard: React.FC = () => {
       const { data, error } = await supabase.rpc('get_stock_coverage', {
         p_tenant_id: activeTenantId,
         p_warehouse_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
+        p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -201,7 +214,9 @@ export const InventoryDashboard: React.FC = () => {
         .eq('status_estoque', 'CRITICO');
       query = applyFarmFilter(query);
       const { data, error } = await query.limit(4);
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       // A view não traz o estoque mínimo: o painel mostrava "mínimo: 0" para todo item crítico.
       const ids = (data || []).map((p: any) => p.produto_id).filter(Boolean);
       const minimos: Record<string, number> = {};
@@ -279,6 +294,7 @@ export const InventoryDashboard: React.FC = () => {
         sparkline: [],
       },
       {
+        rota: '/estoque/lotes?faixa=ate30',
         label: 'Vencimentos Próximos',
         value: `${maturityCount} itens`,
         icon: FlaskConical,
@@ -286,7 +302,9 @@ export const InventoryDashboard: React.FC = () => {
         progress: maturityCount > 0 ? 100 : 0,
         trend: maturityCount > 0 ? ('up' as const) : ('none' as const),
         change:
-          expiredCount > 0 ? `${expiredCount} com lote vencido` : 'Lotes que vencem em 30 dias',
+          expiredCount > 0
+            ? `${expiredCount} com lote vencido`
+            : `Lotes que vencem em ${data.dias_alerta_vencimento || 30} dias`,
         sparkline: [],
       },
       {
@@ -311,6 +329,24 @@ export const InventoryDashboard: React.FC = () => {
       value: m?.tipo === 'ENTRADA' || m?.tipo === 'in' ? 'Entrada' : 'Saída',
     }));
   }, [movements]);
+
+  // Uma única solicitação com todos os itens críticos da fazenda (EST-11).
+  const solicitarReposicao = async () => {
+    if (!activeFarmId || isGlobalMode) {
+      toast.error('Selecione uma fazenda específica para solicitar a reposição.');
+      return;
+    }
+    const { error } = await supabase.rpc('gerar_solicitacao_reposicao', {
+      p_tenant_id: activeTenantId,
+      p_fazenda_id: activeFarmId,
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success('Solicitação de compra criada com os itens para reposição.');
+    navigate('/compras/solicitacao');
+  };
 
   // Import React useMemo
   return (
@@ -391,6 +427,9 @@ export const InventoryDashboard: React.FC = () => {
                 change={stat.change}
                 trend={stat.trend === 'up' ? 'up' : undefined}
                 sparkline={stat.sparkline}
+                onClick={
+                  (stat as any).rota ? () => navigate((stat as any).rota as string) : undefined
+                }
               />
             ))}
       </div>
@@ -458,8 +497,8 @@ export const InventoryDashboard: React.FC = () => {
                   <div className="asset-card-actions">
                     <button
                       className="asset-btn"
-                      onClick={() => navigate('/compras/solicitacao')}
-                      title="Abre as solicitações de compra para pedir a reposição deste item"
+                      onClick={solicitarReposicao}
+                      title="Gera uma única solicitação de compra com todos os itens abaixo do ponto de reposição desta fazenda, até o estoque máximo de cada um"
                     >
                       SOLICITAR COMPRA
                     </button>
@@ -543,7 +582,20 @@ export const InventoryDashboard: React.FC = () => {
                 Dados insuficientes para cálculo de Curva ABC
               </div>
             )}
-            {abcCurve.map((item: any, i: number) => (
+            {abcCurve.length > 0 && (
+              <div className="act-meta-row" style={{ marginBottom: 8 }}>
+                {(['A', 'B', 'C'] as const).map((c) => {
+                  const grupo = (abcCurve as any[]).filter((x) => x.classification === c);
+                  const pct = grupo.reduce((s, x) => s + Number(x.percentage || 0), 0);
+                  return (
+                    <span key={c}>
+                      <strong>{c}</strong>: {grupo.length} iten(s), {pct.toFixed(0)}% do valor
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {(abcCurve as any[]).slice(0, 5).map((item: any, i: number) => (
               <div key={i} className="activity-item-tauze" style={{ alignItems: 'center' }}>
                 <div
                   className="act-icon-wrapper"
@@ -597,7 +649,7 @@ export const InventoryDashboard: React.FC = () => {
                 Nenhum item em risco imediato de ruptura
               </div>
             )}
-            {stockCoverage.map((item: any, i: number) => (
+            {(stockCoverage as any[]).slice(0, 5).map((item: any, i: number) => (
               <div key={i} className="activity-item-tauze">
                 <div
                   className="act-icon-wrapper"

@@ -23,12 +23,22 @@ import { DateInput } from '../../../components/Form/DateInput';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { fetchAllRows } from '../../../utils/supabasePaging';
+import { CampoLoteFrasco } from '../../../components/Forms/CampoLoteFrasco';
+import { TIPOS_MANEJO } from '../../../constants/sanidade';
+import {
+  carenciaValida,
+  primeiroProblemaDoProtocolo,
+  tipoDaEtapa,
+} from '../../../utils/sanidadeProtocolo';
 
 interface HealthProtocolsModalProps {
   isOpen: boolean;
   onClose: () => void;
   onApply: (protocol: any) => void;
 }
+
+const hojeLocalISO = () =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 
 export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   isOpen,
@@ -48,6 +58,14 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   const [targetType, setTargetType] = useState<'ANIMAL' | 'LOTE'>('ANIMAL');
   const [targetId, setTargetId] = useState('');
   const [stepProdutos, setStepProdutos] = useState<Record<number, string>>({});
+  // SAN-04: por etapa, "sem baixa de estoque" + carência de abate; lote do frasco (D0); quem aplicou.
+  const [stepSemBaixa, setStepSemBaixa] = useState<Record<number, boolean>>({});
+  const [stepCarencia, setStepCarencia] = useState<Record<number, string>>({});
+  const [stepLote, setStepLote] = useState<Record<number, { lote: string; validade: string }>>({});
+  const [veterinario, setVeterinario] = useState('');
+  const [aplicador, setAplicador] = useState('');
+  const [depositoId, setDepositoId] = useState('');
+  const [depositoOptions, setDepositoOptions] = useState<{ value: string; label: string }[]>([]);
   const [animalOptions, setAnimalOptions] = useState<{ value: string; label: string }[]>([]);
   const [loteOptions, setLoteOptions] = useState<{ value: string; label: string }[]>([]);
   const [loadingTargets, setLoadingTargets] = useState(false);
@@ -117,6 +135,28 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     }
   };
 
+  const fetchDepositos = async () => {
+    const tenantId = activeTenantId || activeFarm?.tenantId;
+    if (!tenantId) {
+      return;
+    }
+    let query = supabase
+      .from('depositos')
+      .select('id, nome, fazenda_id, created_at')
+      .eq('tenant_id', tenantId)
+      .eq('status', 'ativo')
+      .is('deleted_at', null);
+    if (activeFarm?.id) {
+      query = query.or(`fazenda_id.eq.${activeFarm.id},fazenda_id.is.null`);
+    }
+    const { data } = await query.order('created_at');
+    const lista = (data || []).map((d: any) => ({ value: d.id, label: d.nome }));
+    setDepositoOptions(lista);
+    setDepositoId((atual) =>
+      atual && lista.some((d) => d.value === atual) ? atual : lista[0]?.value || ''
+    );
+  };
+
   const fetchProtocols = async () => {
     try {
       // Build query for system OR tenant protocols
@@ -153,6 +193,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                     produto_id: step.produto_id,
                     dose: step.dose,
                     via: step.via,
+                    tipo: step.tipo,
+                    sem_baixa: !!step.sem_baixa,
+                    carencia_abate_dias: step.carencia_abate_dias,
                   }))
               : [],
           }))
@@ -217,6 +260,7 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     if (isOpen) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchProducts();
+      fetchDepositos();
       fetchProtocols();
       fetchTargets();
     }
@@ -289,9 +333,15 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
     if (newProtocol.steps.some((st: any) => !String(st.product || '').trim() && !st.produto_id)) {
       return toast.error('Todas as etapas precisam de um produto');
     }
+    // SAN-04: etapa sem produto do estoque só vale com "sem baixa de estoque" e a carência de abate.
+    const problemaEtapa = primeiroProblemaDoProtocolo(newProtocol.steps as any);
+    if (problemaEtapa) {
+      return toast.error(problemaEtapa);
+    }
     // Etapa com produto e sem dose: ao confirmar o manejo agendado o estoque baixaria 1 unidade por animal.
     const semDose = newProtocol.steps.find(
-      (st: any) => (String(st.product || '').trim() || st.produto_id) && !/d/.test(String(st.dose || ''))
+      (st: any) =>
+        (String(st.product || '').trim() || st.produto_id) && !/d/.test(String(st.dose || ''))
     );
     if (semDose) {
       return toast.error(
@@ -321,6 +371,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
           produto_nome: step.product,
           dose: step.dose,
           via: step.via,
+          tipo: tipoDaEtapa(step as any, newProtocol.category),
+          sem_baixa: step.produto_id ? false : !!step.sem_baixa,
+          carencia_abate_dias: step.produto_id ? null : Number(step.carencia_abate_dias),
         })),
       });
       if (error) {
@@ -366,6 +419,10 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
   };
   const produtoDaEtapa = (step: any, idx: number): string =>
     step?.produto_id ? String(step.produto_id) : (stepProdutos[idx] ?? sugestaoProduto(step));
+  const semBaixaDaEtapa = (step: any, idx: number): boolean =>
+    stepSemBaixa[idx] ?? !!step?.sem_baixa;
+  const carenciaDaEtapa = (step: any, idx: number): string | number | null =>
+    stepCarencia[idx] ?? step?.carencia_abate_dias ?? null;
 
   const handleConfirmApplication = () => {
     if (!canWrite) {
@@ -379,10 +436,37 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
       steps: selectedProtocol.steps.map((step: any, idx: number) => {
         const pid = produtoDaEtapa(step, idx);
         const prod = availableProducts.find((p: any) => String(p.value) === pid);
-        return pid ? { ...step, produto_id: pid, product: prod?.label || step.product } : step;
+        const base = {
+          ...step,
+          tipo: tipoDaEtapa(step, selectedProtocol.category),
+          lote_produto: stepLote[idx]?.lote || undefined,
+          validade_produto: stepLote[idx]?.validade || undefined,
+        };
+        return pid
+          ? { ...base, produto_id: pid, product: prod?.label || step.product, sem_baixa: false }
+          : {
+              ...base,
+              produto_id: null,
+              sem_baixa: semBaixaDaEtapa(step, idx),
+              carencia_abate_dias: carenciaDaEtapa(step, idx),
+            };
       }),
     };
-    onApply({ protocol: protocolComEstoque, targetType, targetId, startDate });
+    // SAN-04: etapa sem produto exige "sem baixa de estoque" + carência; do contrário o animal sairia
+    // liberado para o embarque no dia seguinte.
+    const problema = primeiroProblemaDoProtocolo(protocolComEstoque.steps);
+    if (problema) {
+      return toast.error(problema);
+    }
+    onApply({
+      protocol: protocolComEstoque,
+      targetType,
+      targetId,
+      startDate,
+      veterinario: veterinario.trim() || undefined,
+      aplicador: aplicador.trim() || undefined,
+      depositoId: depositoId || undefined,
+    });
     setIsApplying(false);
     onClose();
   };
@@ -527,6 +611,9 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                     onClick={() => {
                       setSelectedProtocol(p);
                       setStepProdutos({});
+                      setStepSemBaixa({});
+                      setStepCarencia({});
+                      setStepLote({});
                       setIsCreating(false);
                       setIsApplying(false);
                       setIsEditingId(null);
@@ -707,53 +794,153 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                     </div>
                   </div>
 
-                  {selectedProtocol?.steps?.some((s: any) => !s.produto_id) && (
-                    <div style={{ marginTop: '16px' }} data-testid="vinculo-estoque">
-                      <div
-                        style={{
-                          fontSize: '10px',
-                          fontWeight: 900,
-                          color: 'hsl(var(--text-muted))',
-                          textTransform: 'uppercase',
-                          marginBottom: '8px',
-                        }}
-                      >
-                        Produto do estoque por etapa
+                  <div style={{ marginTop: '16px' }} data-testid="vinculo-estoque">
+                    <div
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 900,
+                        color: 'hsl(var(--text-muted))',
+                        textTransform: 'uppercase',
+                        marginBottom: '8px',
+                      }}
+                    >
+                      Produto de cada etapa
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        color: 'hsl(var(--text-muted))',
+                        marginBottom: '10px',
+                      }}
+                    >
+                      Escolha o produto do estoque: dele vêm a carência, a baixa do estoque e o
+                      custo. Se o produto não está no estoque, marque "sem baixa de estoque" e
+                      informe a carência de abate (0 se não houver).
+                    </div>
+                    <div className="tauze-input-grid grid-col-3" style={{ marginBottom: '12px' }}>
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">Veterinário / responsável</label>
+                        <input
+                          className="tauze-input"
+                          value={veterinario}
+                          onChange={(e) => setVeterinario(e.target.value)}
+                          placeholder="Nome (opcional)"
+                        />
                       </div>
-                      <div
-                        style={{
-                          fontSize: '11px',
-                          color: 'hsl(var(--text-muted))',
-                          marginBottom: '10px',
-                        }}
-                      >
-                        Etapas com produto baixam o estoque e geram custo quando realizadas. Sem
-                        produto, o manejo é só registrado.
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">Quem aplicou</label>
+                        <input
+                          className="tauze-input"
+                          value={aplicador}
+                          onChange={(e) => setAplicador(e.target.value)}
+                          placeholder="Nome (opcional)"
+                        />
                       </div>
-                      {selectedProtocol.steps.map((step: any, idx: number) =>
-                        step.produto_id ? null : (
-                          <div
-                            key={`vinculo-${idx}`}
-                            className="tauze-field-group"
-                            style={{ marginBottom: '10px' }}
-                          >
-                            <label className="tauze-label">
-                              D{step.day} · {step.product || 'Etapa'}{' '}
-                              {step.dose ? `(${step.dose})` : ''}
-                            </label>
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">Depósito do estoque</label>
+                        <SearchableSelect
+                          options={depositoOptions}
+                          value={depositoId}
+                          onChange={(v: string) => {
+                            setDepositoId(v);
+                            setStepLote({});
+                          }}
+                          placeholder="Depósito"
+                        />
+                      </div>
+                    </div>
+                    {selectedProtocol?.steps?.map((step: any, idx: number) => {
+                      const pid = produtoDaEtapa(step, idx);
+                      const semBaixa = semBaixaDaEtapa(step, idx);
+                      const carencia = carenciaDaEtapa(step, idx);
+                      const realizadaAgora = Number(step.day) === 0 && startDate <= hojeLocalISO();
+                      return (
+                        <div
+                          key={`vinculo-${idx}`}
+                          className="tauze-field-group"
+                          style={{ marginBottom: '12px' }}
+                        >
+                          <label className="tauze-label">
+                            D{step.day} · {step.product || 'Etapa'}{' '}
+                            {step.dose ? `(${step.dose})` : ''}
+                          </label>
+                          {step.produto_id ? (
+                            <div style={{ fontSize: '12px', fontWeight: 600 }}>
+                              {availableProducts.find(
+                                (p) => String(p.value) === String(step.produto_id)
+                              )?.label || step.product}
+                            </div>
+                          ) : (
                             <SearchableSelect
                               options={availableProducts}
-                              value={produtoDaEtapa(step, idx)}
-                              onChange={(v: string) =>
-                                setStepProdutos((prev) => ({ ...prev, [idx]: v }))
-                              }
-                              placeholder="Sem baixa de estoque"
+                              value={pid}
+                              onChange={(v: string) => {
+                                setStepProdutos((prev) => ({ ...prev, [idx]: v }));
+                                setStepLote((prev) => ({
+                                  ...prev,
+                                  [idx]: { lote: '', validade: '' },
+                                }));
+                              }}
+                              placeholder="Escolha o produto do estoque"
                             />
-                          </div>
-                        )
-                      )}
-                    </div>
-                  )}
+                          )}
+                          {!pid && (
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: '12px',
+                                alignItems: 'center',
+                                marginTop: '6px',
+                              }}
+                            >
+                              <label style={{ fontSize: '12px', display: 'flex', gap: '6px' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={semBaixa}
+                                  onChange={(e) =>
+                                    setStepSemBaixa((prev) => ({
+                                      ...prev,
+                                      [idx]: e.target.checked,
+                                    }))
+                                  }
+                                />
+                                Sem baixa de estoque
+                              </label>
+                              {semBaixa && (
+                                <input
+                                  type="number"
+                                  min={0}
+                                  className="tauze-input"
+                                  style={{ height: '32px', width: '190px' }}
+                                  placeholder="Carência de abate (dias)"
+                                  value={carencia ?? ''}
+                                  aria-invalid={!carenciaValida(carencia)}
+                                  onChange={(e) =>
+                                    setStepCarencia((prev) => ({ ...prev, [idx]: e.target.value }))
+                                  }
+                                />
+                              )}
+                            </div>
+                          )}
+                          {pid && realizadaAgora && (
+                            <div style={{ marginTop: '6px' }}>
+                              <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                                Lote do frasco (do estoque)
+                              </div>
+                              <CampoLoteFrasco
+                                produtoId={pid}
+                                depositoId={depositoId}
+                                value={stepLote[idx]?.lote || ''}
+                                onChange={(lote, validade) =>
+                                  setStepLote((prev) => ({ ...prev, [idx]: { lote, validade } }))
+                                }
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
 
                   <div style={{ marginTop: '16px' }}>
                     <div
@@ -1161,6 +1348,54 @@ export const HealthProtocolsModal: React.FC<HealthProtocolsModalProps> = ({
                                   placeholder="Produto"
                                   height="36px"
                                 />
+                                {!(step as any).produto_id && (
+                                  <div style={{ marginTop: '6px', fontSize: '11px' }}>
+                                    <label style={{ display: 'flex', gap: '6px' }}>
+                                      <input
+                                        type="checkbox"
+                                        checked={!!(step as any).sem_baixa}
+                                        onChange={(e) => {
+                                          const steps = [...newProtocol.steps];
+                                          (steps[idx] as any).sem_baixa = e.target.checked;
+                                          setNewProtocol({ ...newProtocol, steps });
+                                        }}
+                                      />
+                                      Sem baixa de estoque
+                                    </label>
+                                    {(step as any).sem_baixa && (
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        className="tauze-input"
+                                        style={{ height: '30px', marginTop: '4px' }}
+                                        placeholder="Carência de abate (dias)"
+                                        value={(step as any).carencia_abate_dias ?? ''}
+                                        onChange={(e) => {
+                                          const steps = [...newProtocol.steps];
+                                          (steps[idx] as any).carencia_abate_dias = e.target.value;
+                                          setNewProtocol({ ...newProtocol, steps });
+                                        }}
+                                      />
+                                    )}
+                                  </div>
+                                )}
+                                <select
+                                  className="tauze-input"
+                                  style={{ height: '30px', marginTop: '6px', fontSize: '11px' }}
+                                  value={(step as any).tipo || ''}
+                                  onChange={(e) => {
+                                    const steps = [...newProtocol.steps];
+                                    (steps[idx] as any).tipo = e.target.value || undefined;
+                                    setNewProtocol({ ...newProtocol, steps });
+                                  }}
+                                >
+                                  <option value="">Natureza: pela categoria</option>
+                                  {TIPOS_MANEJO.map((t) => (
+                                    <option key={t.value} value={t.value}>
+                                      {t.label}
+                                    </option>
+                                  ))}
+                                </select>
                               </td>
                               <td
                                 style={{

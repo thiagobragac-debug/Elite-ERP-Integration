@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Sidebar } from '../Sidebar/Sidebar';
 import { Header } from './Header';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useLocation, Outlet } from 'react-router-dom';
+import { useLocation, useNavigate, Outlet } from 'react-router-dom';
 import { Maximize2, Minimize2, AlertTriangle } from 'lucide-react';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { ProfileSidebar } from '../Navigation/ProfileSidebar';
@@ -12,7 +12,9 @@ import { ImpersonationBar } from './ImpersonationBar';
 import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
 import { OfflineJobsIndicator } from '../OfflineSync/OfflineJobsIndicator';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
-import { useTenantCore } from '../../contexts/TenantContext';
+import { useTenantCore, useTenantProfile } from '../../contexts/TenantContext';
+import { normalizarStatusCliente } from '../../utils/tenantStatus';
+import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
 import './Layout.css';
 import '../../styles/mobile.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
@@ -22,6 +24,7 @@ export const Layout: React.FC = () => {
   useLiveSync();
   usePageLoadTracking(); // Track page load performance for all routes
   const location = useLocation();
+  const navigate = useNavigate();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isKioskMode, setIsKioskMode] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
@@ -34,24 +37,27 @@ export const Layout: React.FC = () => {
   const { tenant, isTrialExpired, trialDaysLeft } = useTenantCore();
   const { settings } = useSystemSettings();
 
-  // Compute billing status from real tenant data
-  const { isOverdue, isLocked, daysOverdue } = useMemo(() => {
-    if (!tenant) return { isOverdue: false, isLocked: false, daysOverdue: 0 };
-    const status = tenant.status?.toLowerCase();
-    if (status === 'suspenso' || status === 'bloqueado') {
-      return { isOverdue: false, isLocked: true, daysOverdue: 0 };
-    }
-    if (tenant.plano_vencimento) {
-      const vencimento = new Date(tenant.plano_vencimento);
-      const hoje = new Date();
-      const diffMs = hoje.getTime() - vencimento.getTime();
-      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-      if (diffDays > 0) {
-        return { isOverdue: true, isLocked: false, daysOverdue: diffDays };
-      }
-    }
-    return { isOverdue: false, isLocked: false, daysOverdue: 0 };
-  }, [tenant]);
+  // Situação da assinatura (SAAS-06): o servidor já recusa escrita em somente_leitura/suspenso; aqui a tela avisa.
+  // O dono do SaaS (sessão de suporte) não vê o muro: ele entra justamente para regularizar.
+  const { userProfile } = useTenantProfile();
+  const isSuporte = userProfile?.role === 'SAAS_ADMIN';
+  const statusCliente = normalizarStatusCliente(tenant?.status);
+  const naRotaDeRegularizar =
+    location.pathname.startsWith('/admin/assinatura') ||
+    location.pathname.startsWith('/admin/perfil');
+  const isLocked = !isSuporte && statusCliente === 'suspenso' && !naRotaDeRegularizar;
+  const isReadOnly = !isSuporte && statusCliente === 'somente_leitura';
+  const isCancelled = !isSuporte && statusCliente === 'cancelado';
+  // Teste grátis tem o muro próprio (e o servidor não bloqueia por atraso): fatura de checkout vencida não vira aviso.
+  const emTeste = String(tenant?.plano ?? '')
+    .toLowerCase()
+    .includes('trial');
+  const diasEmAtraso = useAtrasoDaAssinatura(
+    tenant?.id as string | undefined,
+    !isSuporte && !emTeste && statusCliente !== 'cancelado'
+  );
+  const isOverdue = !isSuporte && statusCliente === 'ativo' && (diasEmAtraso ?? 0) > 0;
+  const daysOverdue = diasEmAtraso ?? 0;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -69,7 +75,9 @@ export const Layout: React.FC = () => {
 
   // Com a gaveta aberta o fundo não rola.
   useEffect(() => {
-    if (!isMobileNavOpen) return;
+    if (!isMobileNavOpen) {
+      return;
+    }
     document.body.classList.add('mobile-nav-open');
     return () => document.body.classList.remove('mobile-nav-open');
   }, [isMobileNavOpen]);
@@ -115,12 +123,19 @@ export const Layout: React.FC = () => {
         <ProfileSidebar isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
 
         <div className="page-container">
-          {isOverdue && !isLocked && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
-          {isLocked && <BillingBanner status="lock" />}
-          {(tenant?.plano as string)?.toLowerCase().includes('trial') &&
+          {isOverdue && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
+          {isReadOnly && <BillingBanner status="readonly" daysOverdue={daysOverdue} />}
+          {isCancelled && <BillingBanner status="cancelled" />}
+          {isLocked && (
+            <BillingBanner
+              status="lock"
+              motivo={tenant?.status_motivo as string | null | undefined}
+            />
+          )}
+          {!isSuporte &&
+            emTeste &&
             trialDaysLeft !== null &&
-            trialDaysLeft <= 3 &&
-            !isTrialExpired && (
+            (trialDaysLeft <= 5 || isTrialExpired) && (
               <div
                 className="global-broadcast-banner"
                 style={{
@@ -142,13 +157,37 @@ export const Layout: React.FC = () => {
                   }}
                 >
                   <AlertTriangle size={18} style={{ flexShrink: 0 }} />
-                  <span>
-                    <strong>Aviso Importante:</strong> Seu acesso VIP (Porteira Aberta) expira em{' '}
-                    <strong>
-                      {trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}
-                    </strong>
-                    . Não perca seus dados, faça o upgrade hoje mesmo!
+                  <span style={{ flex: 1 }}>
+                    {isTrialExpired ? (
+                      <>
+                        <strong>Seu teste grátis terminou.</strong> Você consulta tudo, mas não
+                        consegue lançar nada até escolher um plano.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Seu teste grátis</strong> termina em{' '}
+                        <strong>
+                          {trialDaysLeft} {trialDaysLeft === 1 ? 'dia' : 'dias'}
+                        </strong>
+                        . Escolha um plano para não parar de lançar.
+                      </>
+                    )}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/assinatura')}
+                    style={{
+                      background: '#facc15',
+                      color: '#1c1917',
+                      border: 'none',
+                      borderRadius: '8px',
+                      padding: '6px 14px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Ver planos
+                  </button>
                 </div>
               </div>
             )}

@@ -248,7 +248,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
   const fetchTodayCount = async () => {
     try {
-      if (!activeTenantId) return;
+      if (!activeTenantId) {
+        return;
+      }
       const today = getTodayStr();
 
       // Contador total
@@ -272,7 +274,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         // Deduplica por animal_id, mantendo o mais recente
         const seen = new Set<string>();
         const unique = sessionData.filter((p: any) => {
-          if (seen.has(p.animal_id)) return false;
+          if (seen.has(p.animal_id)) {
+            return false;
+          }
           seen.add(p.animal_id);
           return true;
         });
@@ -302,7 +306,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
         const animal = animals.find((a) => a.id === animalId);
         if (animal) {
           setLastWeighing({
-            peso: animal.peso_inicial,
+            // sem pesagem registrada: a referência é o peso ATUAL do cadastro (cai para o de entrada)
+            peso: animal.peso_atual || animal.peso_inicial,
             data_pesagem: animal.created_at || null,
             isInitial: true,
           });
@@ -323,7 +328,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
   // reset or populate form
   useEffect(() => {
-    if (!isOpen || !initialData) return;
+    if (!isOpen || !initialData) {
+      return;
+    }
     setFormData({
       animal_id: initialData.animal_id || '',
       data_pesagem: initialData.data_pesagem || getTodayStr(),
@@ -506,7 +513,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                               clearDraft();
                               fetchTodayCount();
                               resetForm(saveAndNext);
-                              if (!saveAndNext) onClose();
+                              if (!saveAndNext) {
+                                onClose();
+                              }
                             })
                             .catch(() => {
                               /* erro já exibido pelo pai; mantém o painel aberto */
@@ -1136,7 +1145,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                       </div>
                                     </div>
                                   </div>
-                                  {a.peso_inicial && (
+                                  {(a.peso_atual || a.peso_inicial) && (
                                     <span
                                       style={{
                                         fontSize: '13px',
@@ -1144,7 +1153,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                                         color: '#10b981',
                                       }}
                                     >
-                                      {Number(a.peso_inicial).toFixed(0)} kg
+                                      {Number(a.peso_atual || a.peso_inicial).toFixed(0)} kg
                                     </span>
                                   )}
                                 </div>

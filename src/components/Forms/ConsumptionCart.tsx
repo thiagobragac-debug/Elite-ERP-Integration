@@ -6,6 +6,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
+import { CampoLoteFrasco } from './CampoLoteFrasco';
 
 export interface ConsumptionItem {
   id: string;
@@ -272,7 +273,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .from('produtos')
         .select(
           `
-          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
+          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, controla_lote, categoria_id, carencia_abate_dias, carencia_leite_dias,
           categorias_sistema!produtos_categoria_id_fkey(nome)
         `
         )
@@ -311,6 +312,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
             catData.map((c: any) => c.id)
           );
         }
+      }
+
+      // EST-28: movimentação de estoque só lista item estocável (serviço não tem saldo).
+      if (mode === 'movement') {
+        pQuery = pQuery.neq('is_storable', false).or('tipo.is.null,tipo.eq.produto');
       }
 
       const { data: prodData } = await pQuery.order('nome');
@@ -812,13 +818,13 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           borderBottom: '1px solid hsl(var(--border) / 0.5)',
                         }}
                       >
-                        <input
-                          type="text"
-                          className="tauze-input"
-                          style={{ height: '36px', fontSize: '12px' }}
+                        <CampoLoteFrasco
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
                           value={item.lote || ''}
-                          onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
-                          placeholder="Lote Fab."
+                          onChange={(lote, validade) =>
+                            handleUpdateItem(item.id, { lote, data_validade: validade })
+                          }
                         />
                       </td>
                     </>
@@ -881,6 +887,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             value={item.lote || ''}
                             onChange={(lote) => handleUpdateItem(item.id, { lote })}
                             listaId={`lotes-${item.id}`}
+                            obrigatorio={
+                              !!products.find((p) => p.id === item.produto_id)?.controla_lote
+                            }
                           />
                         ) : (
                           <SeletorLoteSaida

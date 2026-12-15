@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Building2, Map, User, CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -6,6 +7,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { isValidCPF, isValidCNPJ, formatCpfCnpj } from '../../utils/validators';
 import { fetchCNPJ } from '../../utils/brasilApi';
 import toast from 'react-hot-toast';
+import { TERMS_VERSION } from '../../lib/legal';
 
 export const OnboardingWizard = () => {
   const { user } = useAuth();
@@ -24,6 +26,15 @@ export const OnboardingWizard = () => {
   // Farm State
   const [farmName, setFarmName] = useState('');
   const [hectares, setHectares] = useState('');
+
+  // SAAS-14: quem entra pelo Google não passou pela tela de cadastro, então ainda não aceitou os termos.
+  const [aceitouAntes, setAceitouAntes] = useState(true);
+  const [aceitaTermos, setAceitaTermos] = useState(false);
+  useEffect(() => {
+    supabase.auth.getUser().then(({ data }) => {
+      setAceitouAntes(!!data?.user?.user_metadata?.terms_version);
+    });
+  }, []);
 
   const handleDocumentBlur = async () => {
     const cleanDoc = documento.replace(/\D/g, '');
@@ -79,6 +90,10 @@ export const OnboardingWizard = () => {
       toast.error('Nome da Fazenda é obrigatório.');
       return;
     }
+    if (!aceitouAntes && !aceitaTermos) {
+      toast.error('Para concluir, aceite os Termos de Uso e a Política de Privacidade.');
+      return;
+    }
 
     setLoading(true);
     try {
@@ -92,7 +107,18 @@ export const OnboardingWizard = () => {
         p_tamanho_hectares: Number(hectares) || 0,
       });
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
+
+      if (!aceitouAntes) {
+        // prova do aceite, com a versão dos termos; falhar aqui não desfaz a conta já criada
+        await supabase.auth
+          .updateUser({
+            data: { terms_version: TERMS_VERSION, terms_accepted_at: new Date().toISOString() },
+          })
+          .catch((e) => console.error('Não consegui registrar o aceite dos termos:', e));
+      }
 
       toast.success('Conta configurada com sucesso!');
 
@@ -530,6 +556,45 @@ export const OnboardingWizard = () => {
                   className="onboarding-input onboarding-input-no-icon"
                 />
               </div>
+              {!aceitouAntes && (
+                <label
+                  style={{
+                    display: 'flex',
+                    gap: 10,
+                    alignItems: 'flex-start',
+                    marginBottom: 24,
+                    color: 'rgba(255,255,255,0.75)',
+                    fontSize: 13,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={aceitaTermos}
+                    onChange={(e) => setAceitaTermos(e.target.checked)}
+                    style={{ marginTop: 2 }}
+                  />
+                  <span>
+                    Li e aceito os{' '}
+                    <Link
+                      to="/termos"
+                      target="_blank"
+                      style={{ color: 'inherit', textDecoration: 'underline' }}
+                    >
+                      Termos de Uso
+                    </Link>{' '}
+                    e a{' '}
+                    <Link
+                      to="/privacidade"
+                      target="_blank"
+                      style={{ color: 'inherit', textDecoration: 'underline' }}
+                    >
+                      Política de Privacidade
+                    </Link>
+                    .
+                  </span>
+                </label>
+              )}
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button
                   onClick={() => setStep(2)}

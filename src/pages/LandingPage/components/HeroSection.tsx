@@ -95,7 +95,7 @@ const FloatCard: React.FC<{
         marginBottom: 6,
       }}
     >
-      {label}
+      {label} <span style={{ opacity: 0.6, fontWeight: 600 }}>· EXEMPLO</span>
     </div>
     <div
       style={{
@@ -133,6 +133,8 @@ interface HeroSectionProps {
 
 export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dark', setTheme }) => {
   const { settings } = useSystemSettings();
+  const [menuAberto, setMenuAberto] = useState(false);
+  const [menuTop, setMenuTop] = useState(68);
 
   return (
     <>
@@ -208,15 +210,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: 32, alignItems: 'center' }}>
+          <div
+            className={`lp-nav-links${menuAberto ? ' aberto' : ''}`}
+            style={{
+              display: 'flex',
+              gap: 32,
+              alignItems: 'center',
+              ...(menuAberto ? { top: menuTop } : {}),
+            }}
+          >
             {[
               ['Módulos', '#modulos'],
               ['Demonstrativo', '#demo'],
-              ['Resultados', '#resultados'],
               ['Planos', '#planos'],
               ['FAQ', '#faq'],
             ].map(([l, h]) => (
-              <a key={l} href={h} className="nav-link">
+              <a key={l} href={h} className="nav-link" onClick={() => setMenuAberto(false)}>
                 {l}
               </a>
             ))}
@@ -250,15 +259,15 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   >
-                    <circle cx="12" cy="12" r="5"></circle>
-                    <line x1="12" y1="1" x2="12" y2="3"></line>
-                    <line x1="12" y1="21" x2="12" y2="23"></line>
-                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                    <line x1="1" y1="12" x2="3" y2="12"></line>
-                    <line x1="21" y1="12" x2="23" y2="12"></line>
-                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                    <circle cx="12" cy="12" r="5" />
+                    <line x1="12" y1="1" x2="12" y2="3" />
+                    <line x1="12" y1="21" x2="12" y2="23" />
+                    <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+                    <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+                    <line x1="1" y1="12" x2="3" y2="12" />
+                    <line x1="21" y1="12" x2="23" y2="12" />
+                    <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+                    <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
                   </svg>
                 ) : (
                   <svg
@@ -271,7 +280,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   >
-                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
                   </svg>
                 )}
               </button>
@@ -279,6 +288,21 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
             <Link to="/login" className="btn-ghost" style={{ padding: '10px 20px', fontSize: 13 }}>
               Entrar
             </Link>
+            <button
+              type="button"
+              className="lp-burger"
+              aria-label={menuAberto ? 'Fechar menu' : 'Abrir menu'}
+              aria-expanded={menuAberto}
+              onClick={(e) => {
+                const nav = e.currentTarget.closest('nav');
+                if (nav) {
+                  setMenuTop(nav.getBoundingClientRect().bottom);
+                }
+                setMenuAberto((v) => !v);
+              }}
+            >
+              {menuAberto ? '✕' : '☰'}
+            </button>
             <Link
               to="/cadastro"
               className="btn-primary"
@@ -429,8 +453,8 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
               {[
                 'Sem fidelidade',
                 'Suporte em PT-BR',
-                'Funciona offline',
-                'Implantação em 7 dias',
+                'Funciona sem sinal no campo',
+                'Teste grátis de 14 dias',
               ].map((f) => (
                 <div
                   key={f}
@@ -450,7 +474,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
           </div>
 
           {/* Right — floating cards */}
-          <div style={{ position: 'relative', height: 520 }}>
+          <div className="lp-hero-cards" style={{ position: 'relative', height: 520 }}>
             <div
               style={{
                 position: 'absolute',

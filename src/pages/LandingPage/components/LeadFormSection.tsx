@@ -2,6 +2,26 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../../lib/supabase';
 import toast from 'react-hot-toast';
+import { Link } from 'react-router-dom';
+import { trackLanding } from '../../../lib/landingTrack';
+
+const COOLDOWN_KEY = '@tauze_lead_enviado_em';
+const COOLDOWN_MS = 60_000;
+
+/** (11) 91234-5678 — aceita digitação livre e formata enquanto o visitante escreve. */
+const mascararTelefone = (v: string): string => {
+  const d = v.replace(/\D/g, '').slice(0, 11);
+  if (d.length <= 2) {
+    return d;
+  }
+  if (d.length <= 6) {
+    return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  }
+  if (d.length <= 10) {
+    return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  }
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+};
 
 export const LeadFormSection: React.FC = () => {
   const [name, setName] = useState('');
@@ -9,13 +29,30 @@ export const LeadFormSection: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [notes, setNotes] = useState('');
+  const [cabecas, setCabecas] = useState('');
+  const [aceite, setAceite] = useState(false);
+  const [armadilha, setArmadilha] = useState(''); // campo invisível: robô preenche, pessoa não
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (armadilha) {
+      // robô: finge sucesso e não grava
+      setSuccess(true);
+      return;
+    }
     if (!name || !email) {
       toast.error('Por favor, preencha pelo menos Nome e E-mail.');
+      return;
+    }
+    if (!aceite) {
+      toast.error('Para enviar, aceite o uso dos seus dados para contato.');
+      return;
+    }
+    const ultimo = Number(localStorage.getItem(COOLDOWN_KEY) || 0);
+    if (Date.now() - ultimo < COOLDOWN_MS) {
+      toast.error('Recebemos seu contato agora há pouco. Aguarde um minuto para enviar outro.');
       return;
     }
 
@@ -27,15 +64,23 @@ export const LeadFormSection: React.FC = () => {
           email,
           phone: phone || null,
           company_name: companyName || null,
-          notes: notes || null,
+          notes:
+            [cabecas ? `Rebanho: ${cabecas} cabeças` : '', notes].filter(Boolean).join('\n') ||
+            null,
           status: 'Pendente',
         },
       ]);
 
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
 
+      localStorage.setItem(COOLDOWN_KEY, String(Date.now()));
+      trackLanding('lead_enviado', { com_rebanho: !!cabecas });
       toast.success('Contato enviado com sucesso! Retornaremos em breve.');
       setSuccess(true);
+      setAceite(false);
+      setCabecas('');
       setName('');
       setEmail('');
       setPhone('');
@@ -43,7 +88,9 @@ export const LeadFormSection: React.FC = () => {
       setNotes('');
     } catch (err: any) {
       console.error('Erro ao enviar lead:', err);
-      toast.error(`Falha ao enviar contato: ${err.message || 'Erro desconhecido'}`);
+      toast.error(
+        'Não foi possível enviar agora. Tente novamente em instantes ou fale pelo WhatsApp.'
+      );
     } finally {
       setLoading(false);
     }
@@ -223,15 +270,19 @@ export const LeadFormSection: React.FC = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label
+                  htmlFor="lead-phone"
                   style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
                 >
                   Celular / WhatsApp
                 </label>
                 <input
-                  type="text"
+                  id="lead-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   placeholder="(00) 00000-0000"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(mascararTelefone(e.target.value))}
                   style={{
                     background: 'var(--landing-glass-03)',
                     border: '1px solid var(--landing-glass-10)',
@@ -300,6 +351,70 @@ export const LeadFormSection: React.FC = () => {
                 onBlur={(e) => (e.target.style.borderColor = 'var(--landing-glass-10)')}
               />
             </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <label
+                htmlFor="lead-cabecas"
+                style={{ fontSize: '12px', fontWeight: 700, color: 'var(--landing-glass-70)' }}
+              >
+                Quantas cabeças você tem? (opcional)
+              </label>
+              <input
+                id="lead-cabecas"
+                type="text"
+                inputMode="numeric"
+                placeholder="Ex: 800"
+                value={cabecas}
+                onChange={(e) => setCabecas(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                style={{
+                  background: 'var(--landing-glass-03)',
+                  border: '1px solid var(--landing-glass-10)',
+                  borderRadius: '12px',
+                  padding: '12px 16px',
+                  color: 'rgb(var(--landing-text-main))',
+                  fontSize: '14px',
+                  outline: 'none',
+                }}
+              />
+            </div>
+
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              value={armadilha}
+              onChange={(e) => setArmadilha(e.target.value)}
+              style={{ position: 'absolute', left: '-9999px', width: 1, height: 1, opacity: 0 }}
+            />
+
+            <label
+              style={{
+                display: 'flex',
+                gap: 10,
+                alignItems: 'flex-start',
+                fontSize: 12,
+                color: 'var(--landing-glass-60)',
+                lineHeight: 1.5,
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={aceite}
+                onChange={(e) => setAceite(e.target.checked)}
+                style={{ marginTop: 3 }}
+              />
+              <span>
+                Concordo em receber contato da equipe sobre o sistema e com o tratamento dos meus
+                dados conforme a{' '}
+                <Link to="/privacidade" style={{ color: 'rgb(var(--landing-brand))' }}>
+                  Política de Privacidade
+                </Link>
+                .
+              </span>
+            </label>
 
             <button
               type="submit"

@@ -1,47 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -137,19 +96,37 @@ export const InventoryManagement: React.FC = () => {
     'InventoryManagement_showAdvancedFilters',
     false
   );
+  // Aba: todos / só produtos / só serviços (EST-08). Os filtros avançados valem no servidor.
+  const [tipoAba, setTipoAba] = useState<'all' | 'produto' | 'servico'>('all');
   const [filterValues, setFilterValues] = useState({
-    categoria: 'all', // Corrected singular field
     categorias: [] as string[],
     status: 'all',
     minStock: 0,
-    maxStock: 1000000,
+    maxStock: 5000,
     minPrice: 0,
     maxPrice: 1000000,
   });
-  const [requestedProducts, setRequestedProducts] = usePersistentState<Record<string, boolean>>(
-    'InventoryManagement_requestedProducts',
-    {}
-  );
+  const filtrosAtivos =
+    filterValues.categorias.length > 0 ||
+    filterValues.status !== 'all' ||
+    filterValues.minStock > 0 ||
+    filterValues.maxStock < 5000 ||
+    filterValues.minPrice > 0 ||
+    filterValues.maxPrice < 1000000;
+  const semFiltros = !searchTerm && tipoAba === 'all' && !filtrosAtivos;
+  // Parâmetros da listagem (a mesma RPC alimenta a tela e a exportação).
+  const parametrosLista = () => ({
+    p_tenant_id: activeTenantId,
+    p_fazenda_id: isGlobalMode ? null : activeFarmId,
+    p_busca: debouncedSearch || null,
+    p_tipo: tipoAba,
+    p_categorias: filterValues.categorias.length > 0 ? filterValues.categorias : null,
+    p_status: filterValues.status,
+    p_saldo_min: filterValues.minStock > 0 ? filterValues.minStock : null,
+    p_saldo_max: filterValues.maxStock < 5000 ? filterValues.maxStock : null,
+    p_custo_min: filterValues.minPrice > 0 ? filterValues.minPrice : null,
+    p_custo_max: filterValues.maxPrice < 1000000 ? filterValues.maxPrice : null,
+  });
 
   // Server-side pagination
   const [page, setPage] = useState(1);
@@ -157,8 +134,12 @@ export const InventoryManagement: React.FC = () => {
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
-    if (!activeTenantId || isModalOpen || !podeEscrever) return;
-    if (hasDraftForKey(`product_form_${activeTenantId}`)) setIsModalOpen(true);
+    if (!activeTenantId || isModalOpen || !podeEscrever) {
+      return;
+    }
+    if (hasDraftForKey(`product_form_${activeTenantId}`)) {
+      setIsModalOpen(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId, podeEscrever]);
 
@@ -167,83 +148,76 @@ export const InventoryManagement: React.FC = () => {
   const isReady = isGlobalMode ? !!activeTenantId : !!activeFarmId;
 
   // React Query fetch
-  const { data: queryData = { products: [], totalCount: 0 }, isLoading: loading } = useQuery({
+  const { data: queryData = { products: [] as any[], totalCount: 0 }, isLoading: loading } =
+    useQuery({
+      queryKey: [
+        'inventory_products',
+        activeFarmId,
+        activeTenantId,
+        isGlobalMode,
+        page,
+        debouncedSearch,
+        tipoAba,
+        filterValues,
+      ],
+      queryFn: async () => {
+        // Com uma fazenda selecionada o saldo é o dos depósitos DELA; os filtros (aba, categoria,
+        // situação, faixa de saldo e de custo) são aplicados no servidor junto com a paginação.
+        const { data, error } = await supabase.rpc('listar_insumos', {
+          ...parametrosLista(),
+          p_limite: pageSize,
+          p_deslocamento: (page - 1) * pageSize,
+        });
+        if (error) {
+          throw error;
+        }
+        const res: any = data || {};
+        const mapped = (res.rows || []).map((p: any) => ({
+          ...p,
+          categoria: p.categoria || 'Geral',
+        }));
+        return { products: mapped, totalCount: Number(res.total || 0) };
+      },
+      enabled: isReady,
+    });
+
+  // Situação de reposição vem do banco (saldo da fazenda, já pedido e ainda não recebido):
+  // o botão "solicitar compra" volta sozinho quando a compra chega e o estoque cai de novo.
+  const { data: reposicao = {} } = useQuery({
     queryKey: [
-      'inventory_products',
-      activeFarmId,
+      'reposicao_status',
       activeTenantId,
-      isGlobalMode,
-      page,
-      debouncedSearch,
-      filterValues.categoria,
+      activeFarmId,
+      (queryData.products || []).map((p: any) => p.id).join(','),
     ],
     queryFn: async () => {
-      const from = (page - 1) * pageSize;
-      const to = from + pageSize - 1;
-
-      let query = supabase
-        .from('produtos')
-        .select(
-          `
-          id, nome, categoria_id,
-          categorias_sistema!produtos_categoria_id_fkey (
-            nome
-          ),
-          unidade, estoque_atual, estoque_minimo, custo_medio, is_purchasable, is_sellable, is_storable, descricao, ean, ncm, marca, localizacao, tipo, codigo_servico_lc116, codigo_tributacao_nacional, cnae_associado
-        `,
-          { count: 'exact' }
-        )
-        .is('deleted_at', null)
-        .neq('tipo', 'servico')
-        .order('nome', { ascending: true })
-        .range(from, to);
-
-      query = applyTenantFilter(query);
-
-      if (filterValues.categoria !== 'all') {
-        query = query.eq('categorias_sistema.nome', filterValues.categoria);
+      const ids = (queryData.products || [])
+        .filter((p: any) => p.tipo !== 'servico')
+        .map((p: any) => p.id);
+      if (!ids.length) {
+        return {};
       }
-
-      if (debouncedSearch) {
-        query = query.ilike('nome', `%${debouncedSearch}%`);
-      }
-
-      const { data, count, error } = await query;
+      const { data, error } = await supabase.rpc('reposicao_status', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: activeFarmId,
+        p_produto_ids: ids,
+      });
       if (error) {
-        throw error;
+        console.error('[Inventory] Erro ao ler a situação de reposição:', error);
+        return {};
       }
-      // Com uma fazenda selecionada, o saldo mostrado é o dos depósitos DELA. `produtos.estoque_atual`
-      // soma todos os depósitos da empresa: a fazenda A via o estoque da fazenda B.
-      const saldoDaFazenda: Record<string, number> = {};
-      let usarSaldoDaFazenda = false;
-      const ids = (data || []).map((p: any) => p.id);
-      if (!isGlobalMode && activeFarmId && ids.length > 0) {
-        const { data: saldos, error: saldoErr } = await supabase
-          .from('saldos_estoque')
-          .select('produto_id, quantidade, depositos!inner ( fazenda_id )')
-          .eq('tenant_id', activeTenantId)
-          .eq('depositos.fazenda_id', activeFarmId)
-          .in('produto_id', ids);
-        if (saldoErr) {
-          console.error('[Inventory] Erro ao somar o saldo da fazenda:', saldoErr);
-        } else {
-          usarSaldoDaFazenda = true;
-          (saldos || []).forEach((s: any) => {
-            saldoDaFazenda[s.produto_id] =
-              (saldoDaFazenda[s.produto_id] || 0) + Number(s.quantidade || 0);
-          });
-        }
-      }
-      const mapped = (data || []).map((p: any) => ({
-        ...p,
-        estoque_total_empresa: p.estoque_atual,
-        estoque_atual: usarSaldoDaFazenda ? saldoDaFazenda[p.id] || 0 : p.estoque_atual,
-        categoria: p.categorias_sistema?.nome || 'Geral',
-      }));
-      return { products: mapped, totalCount: count || 0 };
+      const mapa: Record<string, any> = {};
+      (data || []).forEach((r: any) => (mapa[r.produto_id] = r));
+      return mapa;
     },
-    enabled: isReady,
+    enabled: isReady && !isGlobalMode && !!activeFarmId && (queryData.products || []).length > 0,
   });
+  const requestedProducts: Record<string, boolean> = Object.fromEntries(
+    Object.entries(reposicao as Record<string, any>).map(([id, r]) => [
+      id,
+      Number(r.em_aberto) > 0 && Number(r.falta) <= 0,
+    ])
+  );
 
   const { data: dashboardData } = useQuery({
     queryKey: ['inventory_dashboard_stats', activeTenantId, activeFarmId, isGlobalMode],
@@ -252,7 +226,9 @@ export const InventoryManagement: React.FC = () => {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data;
     },
     enabled: isReady,
@@ -268,7 +244,9 @@ export const InventoryManagement: React.FC = () => {
         .is('deleted_at', null);
       query = applyFarmFilter(query);
       const { data, error } = await query;
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       return data || [];
     },
     enabled: isReady,
@@ -295,7 +273,7 @@ export const InventoryManagement: React.FC = () => {
     // preencher carência, custo padrão, CEST, origem e status com o valor padrão e o salvar
     // gravava esses padrões por cima (carência de abate 35 → 0 ao mudar só o estoque mínimo).
     // Por isso a edição sempre parte do cadastro completo, lido agora do banco.
-    const [cadastro, historico, embalagens] = await Promise.all([
+    const [cadastro, historico, embalagens, limitesFazenda] = await Promise.all([
       supabase
         .from('produtos')
         .select('*')
@@ -312,6 +290,16 @@ export const InventoryManagement: React.FC = () => {
         .select('*')
         .eq('tenant_id', activeTenantId)
         .eq('produto_id', product.id),
+      // Limites próprios desta fazenda (quando houver; só com uma fazenda selecionada).
+      !isGlobalMode && activeFarmId
+        ? supabase
+            .from('produto_parametros_fazenda')
+            .select('estoque_minimo, ponto_pedido, estoque_maximo')
+            .eq('tenant_id', activeTenantId)
+            .eq('fazenda_id', activeFarmId)
+            .eq('produto_id', product.id)
+            .maybeSingle()
+        : Promise.resolve({ data: null }),
     ]);
     if (cadastro.error || !cadastro.data) {
       console.error('[Inventory] Erro ao carregar o item para edição:', cadastro.error);
@@ -323,6 +311,7 @@ export const InventoryManagement: React.FC = () => {
       categoria: product.categoria,
       hasHistory: historico.count ? historico.count > 0 : false,
       embalagens: embalagens.data || [],
+      limites_fazenda: (limitesFazenda as any)?.data || null,
       cadastroCompleto: true,
     });
     setIsModalOpen(true);
@@ -344,6 +333,23 @@ export const InventoryManagement: React.FC = () => {
               ? Number(data.peso_unitario_kg)
               : null,
         estoque_minimo: data.tipo === 'servico' ? 0 : Number(data.estoque_minimo) || 0,
+        estoque_maximo:
+          data.tipo === 'servico' || String(data.estoque_maximo ?? '') === ''
+            ? null
+            : Number(data.estoque_maximo),
+        ponto_pedido:
+          data.tipo === 'servico' || String(data.ponto_pedido ?? '') === ''
+            ? null
+            : Number(data.ponto_pedido),
+        lote_compra:
+          data.tipo === 'servico' || !(Number(data.lote_compra) > 0)
+            ? null
+            : Number(data.lote_compra),
+        prazo_reposicao_dias:
+          data.tipo === 'servico' || String(data.prazo_reposicao_dias ?? '') === ''
+            ? null
+            : parseInt(data.prazo_reposicao_dias),
+        controla_lote: data.tipo === 'servico' ? false : !!data.controla_lote,
         custo_padrao: custoPadrao,
         is_purchasable: data.is_purchasable,
         is_sellable: data.is_sellable,
@@ -369,6 +375,25 @@ export const InventoryManagement: React.FC = () => {
           data.tipo === 'servico' ? null : parseInt(data.carencia_abate_dias) || 0,
         carencia_leite_dias:
           data.tipo === 'servico' ? null : parseInt(data.carencia_leite_dias) || 0,
+        // EST-14: subcategoria e campos de farmácia veterinária.
+        subcategoria_id: data.subcategoria_id || null,
+        codigo: String(data.codigo || '').trim() || null,
+        principio_ativo:
+          data.tipo === 'servico' ? null : String(data.principio_ativo || '').trim() || null,
+        classe_terapeutica:
+          data.tipo === 'servico' ? null : String(data.classe_terapeutica || '').trim() || null,
+        via_aplicacao: data.tipo === 'servico' ? null : data.via_aplicacao || null,
+        dose_padrao:
+          data.tipo === 'servico' || !(Number(data.dose_padrao) > 0)
+            ? null
+            : Number(data.dose_padrao),
+        dose_unidade:
+          data.tipo === 'servico' ? null : String(data.dose_unidade || '').trim() || null,
+        registro_mapa:
+          data.tipo === 'servico' ? null : String(data.registro_mapa || '').trim() || null,
+        fabricante: data.tipo === 'servico' ? null : String(data.fabricante || '').trim() || null,
+        armazenagem: data.tipo === 'servico' ? null : data.armazenagem || null,
+        exige_receita: data.tipo === 'servico' ? false : !!data.exige_receita,
       };
 
       if (!campos.nome) {
@@ -398,6 +423,22 @@ export const InventoryManagement: React.FC = () => {
           'is_active',
           'carencia_abate_dias',
           'carencia_leite_dias',
+          'controla_lote',
+          'estoque_maximo',
+          'ponto_pedido',
+          'lote_compra',
+          'prazo_reposicao_dias',
+          'subcategoria_id',
+          'codigo',
+          'principio_ativo',
+          'classe_terapeutica',
+          'via_aplicacao',
+          'dose_padrao',
+          'dose_unidade',
+          'registro_mapa',
+          'fabricante',
+          'armazenagem',
+          'exige_receita',
         ]) {
           delete campos[campo];
         }
@@ -442,6 +483,21 @@ export const InventoryManagement: React.FC = () => {
         if (error) {
           throw error;
         }
+        // Limites da fazenda selecionada (em branco = vale o limite do item).
+        if (!isGlobalMode && activeFarmId && data.tipo !== 'servico') {
+          const num = (v: any) => (String(v ?? '').trim() === '' ? null : Number(v));
+          const { error: pfErr } = await supabase.rpc('salvar_parametros_fazenda', {
+            p_tenant_id: activeTenantId,
+            p_fazenda_id: activeFarmId,
+            p_produto_id: selectedProduct.id,
+            p_minimo: num(data.pf_minimo),
+            p_ponto_pedido: num(data.pf_ponto_pedido),
+            p_maximo: num(data.pf_maximo),
+          });
+          if (pfErr) {
+            throw pfErr;
+          }
+        }
       } else {
         const { data: newProd, error } = await supabase.from('produtos').insert([payload]).select();
         if (error) {
@@ -465,6 +521,7 @@ export const InventoryManagement: React.FC = () => {
                 lote: String(data.lote_inicial || '').trim() || null,
                 data_validade: data.validade_inicial || null,
                 origem_destino: 'Estoque inicial (cadastro)',
+                motivo: 'Estoque inicial',
                 responsavel: 'Sistema',
               },
             }
@@ -483,22 +540,46 @@ export const InventoryManagement: React.FC = () => {
 
       // Salvar embalagens
       if (productId && data.embalagens) {
-        await supabase.from('produto_embalagens').delete().eq('produto_id', productId);
-
-        const embalagensToInsert = data.embalagens.map((emb: any) => ({
-          produto_id: productId,
-          descricao: emb.descricao,
-          fator: Number(emb.fator),
-          tenant_id: insertPayload.tenant_id,
-          fazenda_id: insertPayload.fazenda_id,
-        }));
-
-        if (embalagensToInsert.length > 0) {
-          const { error: embErr } = await supabase
+        // EST-15: por diferença. Os ids das embalagens são referenciados em pedidos e solicitações
+        // de compra (itens[].embalagem_id): apagar tudo e regravar quebrava esse vínculo.
+        const atuais = selectedProduct?.embalagens || [];
+        const idsMantidos = new Set(
+          (data.embalagens as any[]).filter((e) => e.id).map((e) => String(e.id))
+        );
+        const removidas = atuais
+          .filter((e: any) => !idsMantidos.has(String(e.id)))
+          .map((e: any) => e.id);
+        if (removidas.length > 0) {
+          const { error: delErr } = await supabase
             .from('produto_embalagens')
-            .insert(embalagensToInsert);
-          if (embErr) {
-            throw embErr;
+            .delete()
+            .in('id', removidas)
+            .eq('produto_id', productId);
+          if (delErr) {
+            throw delErr;
+          }
+        }
+        for (const emb of data.embalagens as any[]) {
+          if (emb.id) {
+            const { error: upErr } = await supabase
+              .from('produto_embalagens')
+              .update({ descricao: emb.descricao, fator: Number(emb.fator) })
+              .eq('id', emb.id)
+              .eq('produto_id', productId);
+            if (upErr) {
+              throw upErr;
+            }
+          } else {
+            const { error: insErr } = await supabase.from('produto_embalagens').insert({
+              produto_id: productId,
+              descricao: emb.descricao,
+              fator: Number(emb.fator),
+              tenant_id: insertPayload.tenant_id,
+              fazenda_id: insertPayload.fazenda_id,
+            });
+            if (insErr) {
+              throw insErr;
+            }
           }
         }
       }
@@ -562,19 +643,6 @@ export const InventoryManagement: React.FC = () => {
     processMovementMutation.mutate(data);
   };
 
-  // Lê todas as páginas de uma consulta (o PostgREST corta em 1000 linhas por resposta).
-  const lerTudo = async (montar: (from: number, to: number) => any): Promise<any[]> => {
-    const TAM = 1000;
-    const todos: any[] = [];
-    for (let from = 0; ; from += TAM) {
-      const { data, error } = await montar(from, from + TAM - 1);
-      if (error) throw error;
-      todos.push(...(data || []));
-      if (!data || data.length < TAM) break;
-    }
-    return todos;
-  };
-
   const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
     const loadingToast = toast.loading('Gerando exportação...');
     const porFazenda = !isGlobalMode && !!activeFarmId;
@@ -583,68 +651,31 @@ export const InventoryManagement: React.FC = () => {
       // O cadastro de insumos é da empresa; com uma fazenda selecionada o saldo exibido (e exportado)
       // é o dos depósitos dela, igual à tela. Filtrar por produtos.fazenda_id (fazenda do cadastro)
       // omitia insumos cadastrados em outra fazenda mas estocados nesta.
-      const produtos = await lerTudo((from, to) => {
-        let q = supabase
-          .from('produtos')
-          .select(
-            `id, nome, categoria_id,
-            categorias_sistema!produtos_categoria_id_fkey ( nome ),
-            unidade, estoque_atual, estoque_minimo, custo_medio, marca, localizacao, tipo`
-          )
-          .eq('tenant_id', activeTenantId)
-          .neq('tipo', 'servico')
-          .is('deleted_at', null)
-          .order('nome', { ascending: true })
-          .range(from, to);
-        if (searchTerm) q = q.ilike('nome', `%${searchTerm}%`);
-        return q;
-      });
-
-      const saldoDaFazenda: Record<string, number> = {};
-      if (porFazenda) {
-        const saldos = await lerTudo((from, to) =>
-          supabase
-            .from('saldos_estoque')
-            .select('produto_id, quantidade, depositos!inner ( fazenda_id )')
-            .eq('tenant_id', activeTenantId)
-            .eq('depositos.fazenda_id', activeFarmId)
-            .order('produto_id', { ascending: true })
-            .range(from, to)
-        );
-        saldos.forEach((s: any) => {
-          saldoDaFazenda[s.produto_id] =
-            (saldoDaFazenda[s.produto_id] || 0) + Number(s.quantidade || 0);
+      // Mesma consulta da tela (mesmos filtros), lida em páginas.
+      const TAM = 500;
+      const filteredData: any[] = [];
+      for (let from = 0; ; from += TAM) {
+        const { data, error } = await supabase.rpc('listar_insumos', {
+          ...parametrosLista(),
+          p_busca: searchTerm || null,
+          p_limite: TAM,
+          p_deslocamento: from,
         });
-      }
-
-      const mapped = produtos.map((p: any) => ({
-        ...p,
-        categoria: p.categorias_sistema?.nome || 'Geral',
-        saldo_empresa: Number(p.estoque_atual || 0),
-        estoque_atual: porFazenda ? saldoDaFazenda[p.id] || 0 : Number(p.estoque_atual || 0),
-      }));
-
-      const filteredData = mapped.filter((p) => {
-        const saldo = Number(p.estoque_atual || 0);
-        const minimo = Number(p.estoque_minimo || 0);
-        const custo = Number(p.custo_medio || 0);
-        const matchesCategoria =
-          filterValues.categoria === 'all' || p.categoria === filterValues.categoria;
-        const matchesCategorias =
-          filterValues.categorias.length === 0 || filterValues.categorias.includes(p.categoria);
-        const matchesStatus =
-          filterValues.status === 'all' ||
-          (filterValues.status === 'critico' ? saldo <= minimo : saldo > minimo);
-        const matchesSaldo =
-          (filterValues.minStock <= 0 || saldo >= filterValues.minStock) &&
-          (filterValues.maxStock >= 1000000 || saldo <= filterValues.maxStock);
-        const matchesCusto =
-          (filterValues.minPrice <= 0 || custo >= filterValues.minPrice) &&
-          (filterValues.maxPrice >= 1000000 || custo <= filterValues.maxPrice);
-        return (
-          matchesCategoria && matchesCategorias && matchesStatus && matchesSaldo && matchesCusto
+        if (error) {
+          throw error;
+        }
+        const rows: any[] = (data as any)?.rows || [];
+        filteredData.push(
+          ...rows.map((p: any) => ({
+            ...p,
+            categoria: p.categoria || 'Geral',
+            saldo_empresa: Number(p.estoque_total_empresa || 0),
+          }))
         );
-      });
+        if (rows.length < TAM) {
+          break;
+        }
+      }
 
       if (filteredData.length === 0) {
         toast.dismiss(loadingToast);
@@ -662,7 +693,9 @@ export const InventoryManagement: React.FC = () => {
           Escopo: escopo,
           Estoque_Atual: item.estoque_atual || 0,
         };
-        if (porFazenda) linha.Estoque_Total_Empresa = item.saldo_empresa;
+        if (porFazenda) {
+          linha.Estoque_Total_Empresa = item.saldo_empresa;
+        }
         linha.Estoque_Minimo = item.estoque_minimo || 0;
         linha.Custo_Medio = item.custo_medio || 0;
         linha.Valor_Total = Number(item.estoque_atual || 0) * Number(item.custo_medio || 0);
@@ -787,8 +820,8 @@ export const InventoryManagement: React.FC = () => {
       }
       return product.id;
     },
-    onSuccess: (productId) => {
-      setRequestedProducts((prev) => ({ ...prev, [productId]: true }));
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['reposicao_status'] });
       toast.success('Solicitação de compra gerada com sucesso!');
     },
     onError: (err: any) => {
@@ -807,7 +840,7 @@ export const InventoryManagement: React.FC = () => {
 
   const requestLoading = {
     ...Object.fromEntries(
-      (products || []).map((p) => [
+      (products || []).map((p: any) => [
         p.id,
         autoPurchaseMutation.isPending && autoPurchaseMutation.variables?.id === p.id,
       ])
@@ -895,7 +928,6 @@ export const InventoryManagement: React.FC = () => {
       trend: 'up' as const,
       change: 'Patrimônio em Insumos',
       periodLabel: 'Atual',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
     {
       label: 'Ruptura de Estoque',
@@ -912,9 +944,9 @@ export const InventoryManagement: React.FC = () => {
           ? 'Itens abaixo do mínimo'
           : 'Sem rupturas',
       periodLabel: 'Ação Necessária',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
     {
+      rota: '/estoque/lotes?faixa=ate30',
       label: 'Maturidade (30d)',
       value: dashboardData ? `${dashboardData.itens_maturidade} itens` : '---',
       icon: FlaskConical,
@@ -927,9 +959,8 @@ export const InventoryManagement: React.FC = () => {
       change:
         dashboardData && Number(dashboardData.itens_vencidos) > 0
           ? `${dashboardData.itens_vencidos} com lote vencido`
-          : 'Lotes que vencem em 30 dias',
+          : `Lotes que vencem em ${dashboardData?.dias_alerta_vencimento || 30} dias`,
       periodLabel: 'Monitoramento Lote',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
     {
       label: 'Giro de Estoque',
@@ -943,7 +974,6 @@ export const InventoryManagement: React.FC = () => {
       trend: 'up' as const,
       change: 'Consumo 90d projetado no ano',
       periodLabel: 'Giro anual',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
   ];
 
@@ -956,6 +986,21 @@ export const InventoryManagement: React.FC = () => {
             <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
               {item.nome}
             </span>
+            {item.is_active === false && (
+              <span
+                style={{
+                  fontSize: '9px',
+                  fontWeight: 800,
+                  color: 'white',
+                  background: '#94a3b8',
+                  padding: '1px 6px',
+                  borderRadius: '4px',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Inativo
+              </span>
+            )}
             {item.tipo === 'servico' && (
               <span
                 style={{
@@ -976,7 +1021,7 @@ export const InventoryManagement: React.FC = () => {
             className="sub-meta"
             style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
           >
-            ID: {item.id?.slice(0, 8).toUpperCase()}
+            {item.codigo ? `Cód: ${item.codigo}` : `ID: ${item.id?.slice(0, 8).toUpperCase()}`}
           </span>
         </div>
       ),
@@ -1049,10 +1094,12 @@ export const InventoryManagement: React.FC = () => {
           );
         }
         const atual = Number(item.estoque_atual || 0);
-        const max = Number(item.estoque_maximo || atual * 2 || 1);
+        const max = Number(item.estoque_maximo || 0);
         const min = Number(item.estoque_minimo || 0);
-        const isCritical = atual < min;
-        const capacityPercent = Math.min(100, (atual / max) * 100);
+        // Crítico = mínimo definido e saldo abaixo dele (igual ao indicador do servidor).
+        const isCritical = min > 0 && atual < min;
+        // EST-28: sem estoque máximo cadastrado não há o que medir: a barra some em vez de mostrar 50%.
+        const capacityPercent = max > 0 ? Math.min(100, (atual / max) * 100) : null;
 
         return (
           <div
@@ -1078,32 +1125,36 @@ export const InventoryManagement: React.FC = () => {
                 <Package size={12} color={isCritical ? '#f43f5e' : '#6366f1'} />
                 {atual} {item.unidade || 'un'}
               </span>
-              <span style={{ color: isCritical ? '#f43f5e' : '#10b981' }}>
-                {capacityPercent.toFixed(0)}%
-              </span>
+              {capacityPercent !== null && (
+                <span style={{ color: isCritical ? '#f43f5e' : '#10b981' }}>
+                  {capacityPercent.toFixed(0)}%
+                </span>
+              )}
             </div>
-            <div
-              style={{
-                height: '6px',
-                width: '100%',
-                backgroundColor: '#f1f5f9',
-                borderRadius: '99px',
-                overflow: 'hidden',
-              }}
-            >
+            {capacityPercent !== null && (
               <div
                 style={{
-                  height: '100%',
-                  transition: 'width 0.5s',
-                  backgroundColor: isCritical
-                    ? '#f43f5e'
-                    : capacityPercent > 80
-                      ? '#10b981'
-                      : '#6366f1',
-                  width: `${capacityPercent}%`,
+                  height: '6px',
+                  width: '100%',
+                  backgroundColor: '#f1f5f9',
+                  borderRadius: '99px',
+                  overflow: 'hidden',
                 }}
-              />
-            </div>
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    transition: 'width 0.5s',
+                    backgroundColor: isCritical
+                      ? '#f43f5e'
+                      : capacityPercent > 80
+                        ? '#10b981'
+                        : '#6366f1',
+                    width: `${capacityPercent}%`,
+                  }}
+                />
+              </div>
+            )}
           </div>
         );
       },
@@ -1258,8 +1309,8 @@ export const InventoryManagement: React.FC = () => {
                 progress={stat.progress}
                 change={stat.change}
                 periodLabel={stat.periodLabel}
-                sparkline={stat.sparkline}
                 trend={stat.trend}
+                onClick={(stat as any).rota ? () => navigate((stat as any).rota) : undefined}
               />
             ))}
       </div>
@@ -1269,15 +1320,15 @@ export const InventoryManagement: React.FC = () => {
           {(
             [
               { key: 'all', label: 'Todos' },
-              { key: 'Insumos', label: 'Insumos' },
-              { key: 'Serviços', label: 'Serviços' },
+              { key: 'produto', label: 'Insumos' },
+              { key: 'servico', label: 'Serviços' },
             ] as const
           ).map(({ key, label }) => (
             <button
               key={key}
-              className={`tauze-tab-item ${filterValues.categoria === key ? 'active' : ''}`}
+              className={`tauze-tab-item ${tipoAba === key ? 'active' : ''}`}
               onClick={() => {
-                setFilterValues((prev) => ({ ...prev, categoria: key }));
+                setTipoAba(key);
                 setPage(1);
               }}
             >
@@ -1369,7 +1420,10 @@ export const InventoryManagement: React.FC = () => {
         isOpen={showAdvancedFilters}
         onClose={() => setShowAdvancedFilters(false)}
         filters={filterValues}
-        setFilters={setFilterValues}
+        setFilters={(f: any) => {
+          setFilterValues(f);
+          setPage(1);
+        }}
       />
 
       <div className="management-content">
@@ -1377,7 +1431,7 @@ export const InventoryManagement: React.FC = () => {
           <ModernTable
             mobileCards
             emptyState={
-              !searchTerm && filterValues.categoria === 'all' ? (
+              semFiltros ? (
                 <EmptyState
                   title="Nenhum item cadastrado"
                   description="Esta unidade ainda não possui insumos ou serviços cadastrados. Cadastre o primeiro item para iniciar o monitoramento."
@@ -1404,7 +1458,8 @@ export const InventoryManagement: React.FC = () => {
             searchPlaceholder="Filtrar base de insumos..."
             actions={(item) => {
               const isCritical =
-                Number(item.estoque_atual || 0) <= Number(item.estoque_minimo || 0);
+                Number(item.estoque_minimo || 0) > 0 &&
+                Number(item.estoque_atual || 0) < Number(item.estoque_minimo || 0);
               const isRequested = requestedProducts[item.id];
               const isLoading = requestLoading[item.id];
 
@@ -1504,11 +1559,7 @@ export const InventoryManagement: React.FC = () => {
                     justifyContent: 'center',
                   }}
                 >
-                  {!searchTerm && filterValues.categoria === 'all' ? (
-                    <Package size={22} />
-                  ) : (
-                    <Search size={22} />
-                  )}
+                  {semFiltros ? <Package size={22} /> : <Search size={22} />}
                 </div>
                 <h3
                   style={{
@@ -1518,9 +1569,7 @@ export const InventoryManagement: React.FC = () => {
                     margin: 0,
                   }}
                 >
-                  {!searchTerm && filterValues.categoria === 'all'
-                    ? 'Nenhum item cadastrado'
-                    : 'Nenhum registro encontrado'}
+                  {semFiltros ? 'Nenhum item cadastrado' : 'Nenhum registro encontrado'}
                 </h3>
                 <p
                   style={{
@@ -1531,11 +1580,11 @@ export const InventoryManagement: React.FC = () => {
                     maxWidth: '260px',
                   }}
                 >
-                  {!searchTerm && filterValues.categoria === 'all'
+                  {semFiltros
                     ? 'Não há insumos ou serviços cadastrados nesta unidade.'
                     : 'Sua busca não retornou resultados.'}
                 </p>
-                {!searchTerm && filterValues.categoria === 'all' && podeEscrever && (
+                {semFiltros && podeEscrever && (
                   <button
                     className="primary-btn"
                     onClick={handleOpenCreate}
@@ -1553,10 +1602,12 @@ export const InventoryManagement: React.FC = () => {
                 )}
               </div>
             ) : (
-              products.map((p) => {
+              products.map((p: any) => {
                 const isService = p.tipo === 'servico';
                 const isCritical =
-                  !isService && Number(p.estoque_atual) <= Number(p.estoque_minimo);
+                  !isService &&
+                  Number(p.estoque_minimo || 0) > 0 &&
+                  Number(p.estoque_atual) < Number(p.estoque_minimo);
 
                 const getIcon = (cat: string) => {
                   if (isService) {

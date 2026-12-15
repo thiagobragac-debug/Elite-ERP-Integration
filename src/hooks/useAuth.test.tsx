@@ -575,6 +575,92 @@ describe('useAuth Hook', () => {
       expect(registrationResult?.error).toBeNull();
     });
 
+    it('com confirmação de e-mail ligada (sem sessão) avisa e não chama a RPC de criação da empresa', async () => {
+      let rpcChamada = false;
+      server.use(
+        http.post('*/auth/v1/signup*', () =>
+          HttpResponse.json({
+            id: 'novo-id',
+            email: 'novo@example.com',
+            aud: 'authenticated',
+            role: 'authenticated',
+          })
+        ),
+        http.post('*/rest/v1/rpc/register_new_tenant*', () => {
+          rpcChamada = true;
+          return HttpResponse.json(null, { status: 204 });
+        })
+      );
+
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      let resultado: any;
+      await act(async () => {
+        resultado = await result.current.registerTenant({
+          email: 'novo@example.com',
+          password: 'SecurePass123!',
+          fullName: 'Novo',
+          companyName: 'Fazenda Nova',
+          telefone: '62912345678',
+          estado: 'GO',
+        });
+      });
+
+      expect(resultado.error).toBeNull();
+      expect(resultado.needsEmailConfirmation).toBe(true);
+      expect(rpcChamada).toBe(false);
+    });
+
+    it('com sessão envia WhatsApp e UF para a RPC de criação da empresa', async () => {
+      let corpoRpc: any = null;
+      server.use(
+        http.post('*/auth/v1/signup*', () =>
+          HttpResponse.json({
+            access_token: 'tok',
+            refresh_token: 'ref',
+            expires_in: 3600,
+            token_type: 'bearer',
+            user: {
+              id: 'novo-id',
+              email: 'novo@example.com',
+              aud: 'authenticated',
+              role: 'authenticated',
+              user_metadata: {},
+              app_metadata: {},
+            },
+          })
+        ),
+        http.post('*/rest/v1/rpc/register_new_tenant*', async ({ request }) => {
+          corpoRpc = await request.json();
+          return HttpResponse.json(null, { status: 204 });
+        })
+      );
+
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      let resultado: any;
+      await act(async () => {
+        resultado = await result.current.registerTenant({
+          email: 'novo@example.com',
+          password: 'SecurePass123!',
+          fullName: 'Novo',
+          companyName: 'Fazenda Nova',
+          telefone: '62912345678',
+          estado: 'GO',
+        });
+      });
+
+      expect(resultado.error).toBeNull();
+      expect(resultado.needsEmailConfirmation).toBeUndefined();
+      expect(corpoRpc).toMatchObject({ p_telefone: '62912345678', p_estado: 'GO' });
+    });
+
     it('should handle registration errors gracefully', async () => {
       // Mock auth signup failure
       server.use(
