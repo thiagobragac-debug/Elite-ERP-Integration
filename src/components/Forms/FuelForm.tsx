@@ -521,6 +521,12 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       .filter((m) => m.tipo !== 'Implemento')
                       .map((m) => ({ value: m.id, label: m.nome }))}
                   />
+                  {selectedMachine?.status === 'broken' && (
+                    <div className="tauze-field-hint" role="alert" style={{ color: '#b91c1c' }}>
+                      Atenção: esta máquina está marcada como Quebrada/bloqueada (checklist
+                      reprovado ou avaria). Confira antes de abastecer.
+                    </div>
+                  )}
                   {selectedMachine && (
                     <div
                       className="tauze-field-hint"
