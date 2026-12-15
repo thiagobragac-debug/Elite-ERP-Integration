@@ -100,7 +100,7 @@ BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_super, 'role', 'authenticated', 'aal', 'aal2')::text, true);
   SET LOCAL ROLE authenticated;
   PERFORM fn_suporte_iniciar_acesso(v_a, 'ZZ03f cenario search_path');
-  FOREACH v_cmd IN ARRAY ARRAY[v_admin_cmds[15], v_admin_cmds[16], v_admin_cmds[17], v_admin_cmds[18], v_admin_cmds[19]] LOOP
+  FOREACH v_cmd IN ARRAY ARRAY[v_admin_cmds[13], v_admin_cmds[14], v_admin_cmds[15], v_admin_cmds[16], v_admin_cmds[17]] LOOP
     v_cmd := format(v_cmd, v_a);
     v_txt := public.zz03f_estado(v_cmd);
     v_res := v_res || E'\n[sessão A] ' || left(regexp_replace(v_cmd, '^SELECT public\.', ''), 34) || ': '
@@ -123,7 +123,7 @@ BEGIN
   RESET ROLE;
   SELECT id INTO v_novo FROM public.tenants WHERE nome = 'ZZ03f demo novo';
   SET LOCAL ROLE authenticated;
-  -- O clone (2 formas) falhava por coluna gerada e por view; corrigido na migration 20270201100000 (cenário cenario_pct03c_clone_tenant). Aqui só se exige que o erro, se houver,
+  -- O clone (2 formas) falhava por coluna gerada e por view; corrigido na migration 20270204100000 (cenário cenario_pct03c_clone_tenant). Aqui só se exige que o erro, se houver,
   -- não seja de objeto inexistente (o que apontaria um nome sem schema fora do novo caminho).
   v_txt := public.zz03f_estado(format('SELECT public.clone_tenant_from_template(%L, ''ZZ03f demo novo'', NULL, true)', v_novo));
   v_res := v_res || E'\n[painel] clone_tenant_from_template(4 args): '

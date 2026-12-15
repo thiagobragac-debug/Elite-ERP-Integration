@@ -52,7 +52,7 @@ BEGIN
   PERFORM public.zz05_espera('Financeiro: ponto de equilíbrio do Mercado continua', format('SELECT public.mercado_ponto_equilibrio(%L, %L)', t, a), true);
   PERFORM public.zz05_espera('Financeiro: custo da @ do hub continua', format('SELECT public.get_dashboard_custo_arroba_produzida(%L, %L)', t, a), true);
   PERFORM public.zz05_espera('Financeiro: custeio do painel continua', format('SELECT public.get_dashboard_custeio(%L, %L)', t, a), true);
-  PERFORM public.zz05_espera_n('armazenamento: sem Administração devolve 0 (a função engole o erro)', format('SELECT public.get_tenant_storage_usage(%L)', t), 0);
+  PERFORM public.zz05_espera_n('armazenamento: sem Administração é recusado (antes engolia o erro e devolvia 0)', format('SELECT public.get_tenant_storage_usage(%L)', t), -1);
 
   PERFORM public.zz05_perfil('{"bovinocultura":["read"]}');
   PERFORM public.zz05_espera('outro cliente continua recusado', format('SELECT public.get_dashboard_resumo(%L)', '8c897dc1-8b07-479d-a3ee-29fd26c2ae7c'), false, 'tenant');

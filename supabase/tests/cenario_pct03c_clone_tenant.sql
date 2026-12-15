@@ -2,7 +2,7 @@
 -- Antes falhava por coluna gerada (custo_total, 428C9) e, na forma de 1 argumento, por view (55000).
 -- Não deixa nada no banco: o DO termina em RAISE EXCEPTION com o relatório (rollback).
 -- Ensaio ANTES de aplicar a migration (ela entra na mesma transação e é desfeita):
---   (echo "BEGIN;"; cat supabase/migrations/20270201100000_pct03c_clone_tenant_colunas_geradas_e_views.sql \
+--   (echo "BEGIN;"; cat supabase/migrations/20270204100000_pct03c_clone_tenant_colunas_geradas_e_views.sql \
 --    supabase/tests/cenario_pct03c_clone_tenant.sql; echo "ROLLBACK;") > t.sql
 --   npx supabase db query --linked -f t.sql
 -- Depois de aplicada, rodar só este arquivo. Dados de teste com prefixo ZZ03.
