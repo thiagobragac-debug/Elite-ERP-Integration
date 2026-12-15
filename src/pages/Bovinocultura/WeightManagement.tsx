@@ -42,6 +42,7 @@ import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { useScale } from '../../contexts/ScaleContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useCepea } from '../../contexts/CepeaContext';
+import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { pesagens as pesagensHandler } from '../../hooks/report-handlers/bovinocultura';
 import {
@@ -85,6 +86,7 @@ const LotPerformanceView: React.FC<{
   // ── Preço da @ (R$/@ de CARCAÇA): por tenant, persistido no localStorage ──
   const priceKey = arrobaPriceStorageKey(tenantId);
   const { live: cepea } = useCepea();
+  const fonteMercado = useFonteMercado();
   const [arrobaPrice, setArrobaPrice] = React.useState<number | null>(() => {
     const stored = localStorage.getItem(priceKey) ?? localStorage.getItem('tauze_arroba_price');
     const n = stored ? Number(stored) : NaN;
@@ -495,7 +497,7 @@ const LotPerformanceView: React.FC<{
                 {cepea?.valorNum ? (
                   <button
                     type="button"
-                    title={`Usar a cotação CEPEA/ESALQ de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
+                    title={`Usar a cotação (${fonteMercado.rotulo}) de ${cepea.data}${sufixoCotacaoVelha(cepea.isoDate) ? ' — cotação desatualizada' : ''}`}
                     onClick={() => {
                       setPriceInput(String(cepea.valorNum));
                     }}
@@ -508,7 +510,7 @@ const LotPerformanceView: React.FC<{
                       fontSize: '11px',
                     }}
                   >
-                    CEPEA {cepea.valor}
+                    {fonteMercado.rotuloCurto} {cepea.valor}
                     {sufixoCotacaoVelha(cepea.isoDate)}
                   </button>
                 ) : null}
@@ -1074,7 +1076,7 @@ export const WeightManagement: React.FC = () => {
   ): Promise<string | null> => {
     const { data: a } = await supabase
       .from('animais')
-      .select('created_at, lote_compra_id')
+      .select('created_at, lote_compra_id, data_entrada')
       .eq('id', animalId)
       .eq('tenant_id', activeTenantId)
       .maybeSingle();
@@ -1086,6 +1088,10 @@ export const WeightManagement: React.FC = () => {
           .toISOString()
           .split('T')[0]
       : null;
+    // Data de entrada informada (PCT-20/REB-05) vale mais que o dia do cadastro
+    if (a.data_entrada) {
+      entrada = String(a.data_entrada).split('T')[0];
+    }
     if (a.lote_compra_id) {
       const { data: lc } = await supabase
         .from('lotes_compra')
@@ -1538,7 +1544,6 @@ export const WeightManagement: React.FC = () => {
         ),
         align: 'left' as const,
       },
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     ],
     []
   );

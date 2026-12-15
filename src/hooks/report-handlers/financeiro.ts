@@ -205,17 +205,34 @@ export const extratoBancario: ReportHandler = async (
   ];
 
   try {
-    const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
+    // Conta bancária costuma ser da empresa (sem fazenda): com uma fazenda ativa, filtrar só por
+    // fazenda_id deixava a lista vazia. Mesma regra do saldo (get_banking_consolidated_balance).
+    let contasQuery = supabase
+      .from('contas_bancarias')
+      .select('*', { count: 'exact' })
+      .eq('tenant_id', tenantId);
+    if (fazendaId) {
+      const { data: faz } = await supabase
+        .from('fazendas')
+        .select('unidade_id')
+        .eq('id', fazendaId)
+        .maybeSingle();
+      contasQuery = contasQuery.or(
+        [
+          `fazenda_id.eq.${fazendaId}`,
+          'is_global.is.true',
+          'and(fazenda_id.is.null,unidade_id.is.null)',
+          ...(faz?.unidade_id ? [`unidade_id.eq.${faz.unidade_id}`] : []),
+        ].join(',')
+      );
+    }
+
     const [contasRes, summaryRes] = await Promise.all([
       withTimeout(
-        supabase
-          .from('contas_bancarias')
-          .select('*', { count: 'exact' })
-          .match(scope)
-          .range(from, to) as unknown as Promise<any>
+        contasQuery.order('banco').order('id').range(from, to) as unknown as Promise<any>
       ),
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {

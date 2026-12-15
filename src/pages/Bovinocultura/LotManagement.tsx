@@ -14,6 +14,7 @@ import {
   Scale,
   Layers,
   ArrowRightLeft,
+  MapPin,
   Trash2,
   Search,
   Filter,
@@ -43,6 +44,7 @@ import { RelocateForm } from '../../components/Forms/RelocateForm';
 import { AssignToLoteForm } from '../../components/Forms/AssignToLoteForm';
 import { AnimalListModal } from '../../components/Modals/AnimalListModal';
 import { LoteDetalhesModal } from './components/LoteDetalhesModal';
+import { MoverLoteDePastoModal } from './components/MoverLoteDePastoModal';
 import { ProcessarLoteModal } from '../../components/Modals/ProcessarLoteModal';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -107,6 +109,7 @@ export const LotManagement: React.FC = () => {
     );
   };
   const [isProcessModalOpen, setIsProcessModalOpen] = useState(false);
+  const [lotToMove, setLotToMove] = useState<any>(null);
   const [lotToProcess, setLotToProcess] = useState<any>(null);
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'LotManagement_showAdvancedFilters',
@@ -1105,6 +1108,16 @@ export const LotManagement: React.FC = () => {
                 >
                   <Eye size={18} />
                 </button>
+                {can('bovinocultura_pastos', 'write') && item.status?.toUpperCase() === 'ATIVO' && (
+                  <button
+                    className="action-dot info"
+                    onClick={() => setLotToMove(item)}
+                    title="Mover de pasto"
+                    aria-label="Mover lote de pasto"
+                  >
+                    <MapPin size={18} />
+                  </button>
+                )}
                 {can('bovinocultura_lotes', 'write') && (
                   <button
                     className="action-dot edit"
@@ -1600,6 +1613,20 @@ export const LotManagement: React.FC = () => {
                         >
                           <Eye size={14} />
                         </button>
+                        {can('bovinocultura_pastos', 'write') &&
+                          l.status?.toUpperCase() === 'ATIVO' && (
+                            <button
+                              className="action-icon-btn"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setLotToMove(l);
+                              }}
+                              title="Mover de pasto"
+                              aria-label="Mover lote de pasto"
+                            >
+                              <MapPin size={14} />
+                            </button>
+                          )}
                         {can('bovinocultura_lotes', 'write') && (
                           <button
                             className="action-icon-btn edit"
@@ -1830,6 +1857,14 @@ export const LotManagement: React.FC = () => {
           refresh();
           setIsAssignModalOpen(false);
         }}
+      />
+
+      <MoverLoteDePastoModal
+        isOpen={!!lotToMove}
+        onClose={() => setLotToMove(null)}
+        onDone={() => refresh()}
+        lote={lotToMove}
+        tenantId={activeTenantId}
       />
 
       <LoteDetalhesModal

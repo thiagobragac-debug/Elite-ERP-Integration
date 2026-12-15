@@ -15,6 +15,7 @@ const RomaneioManagement = React.lazy(() => import('../pages/Bovinocultura/Roman
 const AnimalDetail = React.lazy(() =>
   import('../pages/Bovinocultura/AnimalDetail').then((m) => ({ default: m.AnimalDetail }))
 );
+const RebanhoEvolucao = React.lazy(() => import('../pages/Bovinocultura/RebanhoEvolucao'));
 const LotManagement = React.lazy(() => import('../pages/Bovinocultura/LotManagement'));
 const PastureManagement = React.lazy(() => import('../pages/Bovinocultura/PastureManagement'));
 const WeightManagement = React.lazy(() =>
@@ -78,6 +79,16 @@ export const bovinoculturaRoutes = (
         <PermissionGuard permission="bovinocultura_animais">
           <React.Suspense fallback={S('Carregando animais...')}>
             <AnimalManagement />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="evolucao"
+      element={
+        <PermissionGuard permission="bovinocultura_animais">
+          <React.Suspense fallback={S('Carregando evolução do rebanho...')}>
+            <RebanhoEvolucao />
           </React.Suspense>
         </PermissionGuard>
       }

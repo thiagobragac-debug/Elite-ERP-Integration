@@ -59,6 +59,9 @@ import {
 import {
   calculateIdadeMeses,
   categoriaExibidaDaLinha,
+  eraDoAnimal,
+  rotuloEra,
+  inteiroDeCorte,
   statusDoAnimal,
   animalPodeReceberBaixa,
   complementoDoBrinco,
@@ -72,6 +75,7 @@ import { AnimalFilterModal } from './components/AnimalFilterModal';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { AnimalImportModal } from './components/AnimalImportModal';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
+import { CastracaoDescarteModal, type AcaoCurral } from './components/CastracaoDescarteModal';
 import { QuarentenaModal, type AcaoQuarentena } from './components/QuarentenaModal';
 import { liberarQuarentenaVencida } from './PurchaseManagement/utils/quarentena';
 import { supabase } from '../../lib/supabase';
@@ -113,6 +117,11 @@ interface Animal {
   computed_age_months?: number;
   computed_gain?: number;
   computed_gmd?: number;
+  gmd_data_ini?: string | null;
+  gmd_data_fim?: string | null;
+  gmd_dias?: number | null;
+  castrado?: boolean | null;
+  finalidade?: string | null;
   computed_days_on_farm?: number;
   computed_dias_abate?: number;
   data_estimada_abate?: string;
@@ -154,6 +163,13 @@ const carregarHandlersBovino = () => {
 const statusRotulo = (status: unknown): string =>
   statusDoAnimal(status).replace(/_/g, ' ') || 'N/I';
 
+const fmtDM = (iso?: string | null) => {
+  const [, m, d] = String(iso ?? '')
+    .slice(0, 10)
+    .split('-');
+  return d && m ? `${d}/${m}` : '';
+};
+
 export const AnimalManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -164,6 +180,9 @@ export const AnimalManagement: React.FC = () => {
     acao: AcaoQuarentena;
     animais: Animal[];
   } | null>(null);
+  const [acaoCurral, setAcaoCurral] = useState<{ acao: AcaoCurral; animais: Animal[] } | null>(
+    null
+  );
   const podeExcluir = can('bovinocultura_animais', 'delete');
   const {
     activeFarm,
@@ -191,7 +210,10 @@ export const AnimalManagement: React.FC = () => {
   const selectedAnimalIds = useMemo(() => Object.keys(selectedMap), [selectedMap]);
   const [allFilterSelected, setAllFilterSelected] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
-  const [isImportOpen, setIsImportOpen] = useState(false);
+  // O assistente de primeiros passos (SAAS-15) abre a tela já com a importação de planilha (?importar=1)
+  const [isImportOpen, setIsImportOpen] = useState(
+    () => new URLSearchParams(window.location.search).get('importar') === '1'
+  );
   const [baixaAnimals, setBaixaAnimals] = useState<Animal[]>([]);
   const [isBaixaOpen, setIsBaixaOpen] = useState(false);
   const [activeTab, setActiveTab] = usePersistentState<
@@ -397,6 +419,10 @@ export const AnimalManagement: React.FC = () => {
           quarentena_ate: _qa,
           peso_inicial: _pi,
           tenant_id: _tn,
+          // REB-04: lote, pasto e fazenda não mudam por edição (Remanejar grava o histórico)
+          lote_id: _lt,
+          pasto_id: _ps,
+          fazenda_id: _fz,
           ...camposEditaveis
         } = payload;
         const { error } = await supabase
@@ -420,9 +446,12 @@ export const AnimalManagement: React.FC = () => {
       // Pesagem de entrada: sem ela o primeiro período (entrada até a 1ª pesagem) nunca entrava no
       // GMD e o animal aparecia "Sem pesagem". Compra e importação já faziam isso; o cadastro manual não.
       const pesoEntrada = Number(criado?.peso_inicial);
+      const dataEntrada = String(payload.data_entrada || '').slice(0, 10);
       if (criado?.id && Number.isFinite(pesoEntrada) && pesoEntrada > 0) {
         const d = new Date();
-        const hoje = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const hoje =
+          dataEntrada ||
+          `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const { error: pesErr } = await supabase.from('pesagens').insert([
           {
             tenant_id: activeTenantId,
@@ -492,6 +521,11 @@ export const AnimalManagement: React.FC = () => {
       raca: formData.raca,
       sexo: formData.sexo,
       data_nascimento: formData.data_nascimento || null,
+      data_entrada: formData.data_entrada || null,
+      castrado: formData.sexo === 'M' ? !!formData.castrado : false,
+      data_castracao:
+        formData.sexo === 'M' && formData.castrado ? formData.data_castracao || null : null,
+      categoria_manual: !!formData.categoria_manual,
       // O banco usa o status em MAIÚSCULAS (ATIVO/QUARENTENA); o formulário mostra "Ativo".
       status: String(formData.status || 'ATIVO').toUpperCase(),
       quarentena_ate:
@@ -594,12 +628,18 @@ export const AnimalManagement: React.FC = () => {
           Brinco: item.brinco,
           Brinco_Eletronico: item.brinco_eletronico || '',
           Categoria: categoriaExibidaDaLinha(item, limitesCategoria),
+          Era: rotuloEra(eraDoAnimal(idadeMeses)),
+          Castrado: item.sexo === 'M' ? (item.castrado ? 'Sim' : 'Não') : '',
+          Descarte: String(item.finalidade ?? '').toLowerCase() === 'descarte' ? 'Sim' : '',
           Raca: item.raca,
           Sexo: item.sexo === 'M' ? 'Macho' : item.sexo === 'F' ? 'Fêmea' : 'N/I',
           Idade: item.data_nascimento ? `${idadeMeses} meses` : 'N/I',
           Peso_Atual_kg: pesoAtual > 0 ? pesoAtual : 'Sem pesagem',
           Arrobas_30kg: arrobas,
-          GMD_kg_dia: Number.isFinite(gmd) ? gmd.toFixed(3) : 'N/I',
+          GMD_kg_dia: item.gmd_dias ? gmd.toFixed(3) : 'Sem base',
+          GMD_periodo: item.gmd_dias
+            ? `${String(item.gmd_data_ini).slice(0, 10)} a ${String(item.gmd_data_fim).slice(0, 10)} (${item.gmd_dias} dias)`
+            : '',
           Status: statusRotulo(item.status),
           Lote: item.lote && item.lote !== '---' ? item.lote : 'N/A',
           Data_Nascimento: item.data_nascimento || 'N/I',
@@ -702,7 +742,11 @@ export const AnimalManagement: React.FC = () => {
       const currentWeight = item.computed_weight ?? (item.peso_atual || item.peso_inicial || 0);
       const ageMonths = item.computed_age_months ?? calculateIdadeMeses(item.data_nascimento);
       // Mesma regra da exportação e da busca: respeita categoria_manual, castração e partos
-      const category = categoriaExibidaDaLinha(item, limitesCategoria);
+      const categoriaBase = categoriaExibidaDaLinha(item, limitesCategoria);
+      const category = inteiroDeCorte(item, categoriaBase, Number(ageMonths))
+        ? `${categoriaBase} (inteiro)`
+        : categoriaBase;
+      const era = rotuloEra(eraDoAnimal(Number(ageMonths)));
       const gain = item.computed_gain ?? currentWeight - (item.peso_inicial || 0);
       const daysOnFarm =
         (item.computed_days_on_farm != null
@@ -721,6 +765,8 @@ export const AnimalManagement: React.FC = () => {
         computedWeight: currentWeight,
         computedAgeMonths: ageMonths,
         computedCategory: category,
+        computedEra: era,
+        emDescarte: String(item.finalidade ?? '').toLowerCase() === 'descarte',
         computedGain: gain,
         computedAgeStr: ageStr,
         computedDaysOnFarm: daysOnFarm,
@@ -868,7 +914,8 @@ export const AnimalManagement: React.FC = () => {
                   )}
               </div>
               <span className="sub-meta">
-                {item.raca} • {item.computedCategory}
+                {item.raca} • {item.computedCategory} • {item.computedEra}
+                {item.emDescarte && ' • DESCARTE'}
                 {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
               </span>
             </div>
@@ -963,9 +1010,11 @@ export const AnimalManagement: React.FC = () => {
               </span>
               <span
                 style={{ fontSize: '9px', color: '#64748b' }}
-                title="GMD do animal nos últimos 90 dias. O painel e os lotes usam 30 dias; o dossiê, desde a entrada."
+                title="Mesma regra do painel, dos lotes, da pesagem e do dossiê: ganho entre a pesagem mais recente e uma anterior com pelo menos 21 dias de diferença, dentro da janela configurada."
               >
-                GMD 90d: {gmd.toFixed(2)}kg/d
+                {item.gmd_dias
+                  ? `GMD ${fmtDM(item.gmd_data_ini)}–${fmtDM(item.gmd_data_fim)} · ${item.gmd_dias}d: ${gmd.toFixed(2)}kg/d`
+                  : 'GMD: sem base'}
               </span>
             </div>
           );
@@ -1064,6 +1113,26 @@ export const AnimalManagement: React.FC = () => {
             >
               <Activity size={18} />
               Manejo em Massa ({selectedAnimalIds.length.toLocaleString('pt-BR')})
+            </button>
+          )}
+          {podeEscrever && selectedAnimalIds.length > 0 && (
+            <button
+              className="glass-btn secondary"
+              onClick={() =>
+                setAcaoCurral({ acao: 'CASTRAR', animais: Object.values(selectedMap) })
+              }
+            >
+              Castrar ({selectedAnimalIds.length.toLocaleString('pt-BR')})
+            </button>
+          )}
+          {podeEscrever && selectedAnimalIds.length > 0 && (
+            <button
+              className="glass-btn secondary"
+              onClick={() =>
+                setAcaoCurral({ acao: 'MARCAR_DESCARTE', animais: Object.values(selectedMap) })
+              }
+            >
+              Marcar descarte
             </button>
           )}
           {podeEscrever && selectedAnimalIds.length > 0 && (
@@ -2019,6 +2088,24 @@ export const AnimalManagement: React.FC = () => {
           toast.success(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`);
           setIsBaixaOpen(false);
           setBaixaAnimals([]);
+          limparSelecao();
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+        }}
+      />
+
+      <CastracaoDescarteModal
+        isOpen={!!acaoCurral}
+        onClose={() => setAcaoCurral(null)}
+        acao={acaoCurral?.acao ?? 'CASTRAR'}
+        animals={acaoCurral?.animais ?? []}
+        activeTenantId={activeTenantId || ''}
+        onSuccess={(n, acao) => {
+          toast.success(
+            acao === 'CASTRAR'
+              ? `${n.toLocaleString('pt-BR')} animal(is) castrado(s).`
+              : `${n.toLocaleString('pt-BR')} animal(is) atualizado(s).`
+          );
+          setAcaoCurral(null);
           limparSelecao();
           queryClient.invalidateQueries({ queryKey: ['report'] });
         }}

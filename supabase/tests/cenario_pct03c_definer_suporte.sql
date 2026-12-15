@@ -24,7 +24,6 @@ DECLARE
     'SELECT public.get_inventory_dashboard_stats(%1$L)',
     'SELECT public.get_total_inventory_value(%1$L)',
     'SELECT public.get_abc_curve(%1$L)',
-    'SELECT public.get_livestock_metrics(%1$L)',
     'SELECT public.get_stock_coverage(%1$L)',
     'SELECT public.get_sales_performance(%1$L)',
     'SELECT public.calculate_ebitda(%1$L)',
@@ -33,7 +32,6 @@ DECLARE
     'SELECT public.get_manutencao_stats(%1$L)',
     'SELECT public.get_fleet_fuel_kpis(%1$L)',
     'SELECT public.get_average_weight_latest(%1$L)',
-    'SELECT public.get_average_ecc_latest(%1$L)',
     'SELECT public.get_paddock_support_capacity(%1$L)',
     'SELECT public.get_ia_monte_carlo_projection(%1$L)',
     'SELECT * FROM public.get_certificados_digitais(%1$L)',
@@ -55,7 +53,7 @@ DECLARE
     'SELECT public.upsert_certificado_digital(%1$L, NULL, ''ZZ03'', ''0'', ''x'', ''x'', now())',
     'SELECT public.rpc_excluir_parceiro(%1$L, gen_random_uuid())',
     'SELECT public.generate_auto_purchase_request(gen_random_uuid(), %1$L, NULL)',
-    'SELECT public.gerar_solicitacao_compra_lote(%1$L, ARRAY[gen_random_uuid()], NULL)',
+    'SELECT public.gerar_solicitacao_reposicao(%1$L, gen_random_uuid())',
     'SELECT public.fn_nota_entrada_gerar_titulo(%1$L, gen_random_uuid(), NULL, NULL, ''ZZ03'', 1, current_date, NULL, NULL, NULL)',
     'SELECT public.gerar_conta_pagar_abastecimento(gen_random_uuid(), %1$L, current_date)',
     'SELECT public.gerar_conta_pagar_manutencao(gen_random_uuid(), %1$L, NULL, current_date)',
@@ -92,7 +90,7 @@ DECLARE
     'SELECT public.cancel_romaneio(gen_random_uuid(), %1$L, ''ZZ03'')',
     'SELECT public.cancelar_protocolo_reprodutivo(gen_random_uuid(), %1$L, ''ZZ03'')',
     'SELECT public.conclude_romaneio(gen_random_uuid(), ''x'', %1$L)',
-    'SELECT public.encerrar_ciclo_confinamento(gen_random_uuid(), %1$L, current_date, 1, ''x'', 1, 1, 1, 1, NULL)',
+    'SELECT public.encerrar_ciclo_confinamento(gen_random_uuid(), %1$L, current_date, 1, ''x'', NULL, false)',
     'SELECT public.estornar_movimentacao(gen_random_uuid(), %1$L)',
     'SELECT public.estornar_trato(%1$L, gen_random_uuid(), ''ZZ03'')',
     'SELECT public.executar_etapa_protocolo(gen_random_uuid(), %1$L, gen_random_uuid(), current_date, NULL, ARRAY[]::uuid[])',
@@ -368,6 +366,7 @@ BEGIN
        'fn_mapa_cotacao_exige_approve', 'fn_solicitacao_compra_exige_approve',                -- gatilhos
        'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global',                       -- painel do dono (PCT-03, lista de usuarios)
        'fn_alcada_audita',                                                                   -- so prefixa '[suporte]' na descricao da auditoria (como process_audit_log); o tenant vem do chamador
+       'mercado_fonte_salvar', 'mercado_saude_coleta',                                       -- PCT-29: fonte e saude da coleta de cotacoes sao da plataforma (nao tem cliente)
        'get_tenant_efetivo');                                                                -- helper do PCT-03e: testa is_saas_admin() de proposito
   v_res := v_res || E'\n[cobertura] funções que ainda testam is_saas_admin() sem sessão fora da lista do painel: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
 

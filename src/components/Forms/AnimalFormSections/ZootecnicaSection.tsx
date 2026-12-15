@@ -1,6 +1,7 @@
 import React from 'react';
 import { Beef } from 'lucide-react';
 import { SearchableSelect } from '../SearchableSelect';
+import { getTodayStr } from '../../../utils/date';
 
 interface ZootecnicaSectionProps {
   formData: any;
@@ -77,6 +78,44 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
           ]}
         />
       </div>
+
+      {formData.sexo === 'M' && (
+        <>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Beef size={14} /> Condição reprodutiva
+            </label>
+            <SearchableSelect
+              value={formData.castrado ? 'castrado' : 'inteiro'}
+              onChange={(val: any) =>
+                setFormData({
+                  ...formData,
+                  castrado: val === 'castrado',
+                  data_castracao: val === 'castrado' ? formData.data_castracao : '',
+                })
+              }
+              options={[
+                { value: 'inteiro', label: 'Inteiro' },
+                { value: 'castrado', label: 'Castrado' },
+              ]}
+            />
+          </div>
+          {formData.castrado && (
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Beef size={14} /> Data da castração (opcional)
+              </label>
+              <input
+                type="date"
+                className="tauze-input"
+                value={formData.data_castracao || ''}
+                max={getTodayStr()}
+                onChange={(e) => setFormData({ ...formData, data_castracao: e.target.value })}
+              />
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 };

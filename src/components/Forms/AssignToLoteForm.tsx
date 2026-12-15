@@ -442,6 +442,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [movDate, setMovDate] = useState(todayIso());
   const [motivo, setMotivo] = useState('');
+  const [manterPasto, setManterPasto] = useState(false);
 
   // Filtros
   const [searchTerm, setSearchTerm] = useState('');
@@ -665,6 +666,7 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
         p_motivo: motivo,
         p_tenant_id: activeTenantId,
         p_user_id: user?.id ?? null,
+        p_manter_pasto: manterPasto,
       });
 
       if (error) {
@@ -773,6 +775,27 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
                     >
                       <MapPin size={10} /> {selectedLot.pasto.nome}
                     </span>
+                  )}
+                  {selectedLot.pasto?.nome && (
+                    <label
+                      style={{
+                        flexBasis: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        fontSize: '11px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={manterPasto}
+                        onChange={(e) => setManterPasto(e.target.checked)}
+                      />
+                      {manterPasto
+                        ? 'Os animais ficam no pasto em que estão.'
+                        : `Os animais irão para o pasto ${selectedLot.pasto.nome} (marque para mantê-los no pasto atual).`}
+                    </label>
                   )}
                   {loteRestringeSexo(selectedLot.sexo_permitido) && (
                     <span

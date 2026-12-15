@@ -12,11 +12,13 @@ vi.mock('../../contexts/ConfirmContext', () => ({
   ConfirmProvider: ({ children }: any) => <>{children}</>,
 }));
 
+const farmState = vi.hoisted(() => ({ canCreate: true }));
+
 vi.mock('../../hooks/useFarmFilter', () => ({
   useFarmFilter: () => ({
     activeFarmId: 'farm-1',
     activeTenantId: 'tenant-1',
-    canCreate: true,
+    canCreate: farmState.canCreate,
     insertPayload: { tenant_id: 'tenant-1', fazenda_id: 'farm-1' },
   }),
 }));
@@ -166,6 +168,18 @@ describe('HealthManagement', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    farmState.canCreate = true;
+  });
+
+  it('SAN-14: no modo "todas as fazendas" os botões de lançar ficam desabilitados com a dica', () => {
+    farmState.canCreate = false;
+    renderComponent();
+    const novo = screen.getByRole('button', { name: /NOVO REGISTRO/i });
+    expect(novo).toBeDisabled();
+    expect(novo).toHaveAttribute('title', 'Selecione uma fazenda para lançar');
+    const comDica = screen.getAllByTitle('Selecione uma fazenda para lançar');
+    expect(comDica).toHaveLength(2);
+    comDica.forEach((b) => expect(b).toBeDisabled());
   });
 
   it('renders page headers and stats', () => {

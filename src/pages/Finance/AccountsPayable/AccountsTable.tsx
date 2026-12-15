@@ -14,11 +14,19 @@ import {
   Undo2,
   Paperclip,
   Layers,
+  Link2,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { formatDateBR } from '../../../utils/date';
-import { estaBaixado, estaEmAberto, temBaixaParcial, diasParaVencer } from '../titulos';
+import {
+  estaBaixado,
+  estaEmAberto,
+  temBaixaParcial,
+  diasParaVencer,
+  origemDoTitulo,
+  temOrigem,
+} from '../titulos';
 import type { Account } from './types';
 
 interface AccountsTableProps {
@@ -312,9 +320,19 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               <Edit3 size={18} />
             </button>
           )}
-          {!readOnly && !estaBaixado(item.status) && (
+          {!readOnly && !estaBaixado(item.status) && !temOrigem(item) && (
             <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
               <Trash2 size={18} />
+            </button>
+          )}
+          {!readOnly && !estaBaixado(item.status) && temOrigem(item) && (
+            <button
+              className="action-dot info"
+              disabled
+              title={`Título de ${origemDoTitulo(item)}: exclua ou cancele pela origem`}
+              aria-label="Título de origem: exclusão pela origem"
+            >
+              <Link2 size={18} />
             </button>
           )}
         </div>

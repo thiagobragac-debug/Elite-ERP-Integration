@@ -53,11 +53,15 @@ describe('zootecnia', () => {
     expect(computeGmd(330, '2026-01-02', 300, '2026-01-02')).toBeNull();
     expect(computeGmd(330, '2026-01-01', 300, '2026-01-02')).toBeNull();
     expect(computeGmd(330, '2026-02-01', null, null)).toBeNull();
+    // PCT-20/REB-14: menos de 21 dias entre pesagens não gera GMD (a menos que o chamador baixe o mínimo)
+    expect(computeGmd(310, '2026-01-12', 300, '2026-01-02')).toBeNull();
+    expect(computeGmd(310, '2026-01-12', 300, '2026-01-02', 7)).toBeCloseTo(1.0, 5);
+    expect(computeGmd(310, '2026-01-23', 300, '2026-01-02')).toBeCloseTo(10 / 21, 5);
     expect(computeGmd(330, 'x', 300, '2026-01-02')).toBeNull();
   });
 
   it('GMD negativo é preservado (perda de peso)', () => {
-    expect(computeGmd(290, '2026-01-11', 300, '2026-01-01')).toBeCloseTo(-1, 5);
+    expect(computeGmd(290, '2026-01-11', 300, '2026-01-01', 1)).toBeCloseTo(-1, 5);
   });
 
   it('nível de GMD usa limiares únicos', () => {

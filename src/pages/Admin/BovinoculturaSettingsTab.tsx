@@ -29,10 +29,19 @@ const LIMITES = {
   rateioDespesasUA: { min: 0, max: 1, nome: 'Rateio das despesas' },
   diariaOperacionalConfinamento: { min: 0, max: 500, nome: 'Diária operacional do confinamento' },
   custoFixoCabDia: { min: 0, max: 1000, nome: 'Custo fixo por cabeça/dia' },
+  // Mercado (PCT-36, MER-11): desconto que traz oferta a prazo a valor à vista.
+  taxaDescontoPrazoMes: {
+    min: 0,
+    max: 10,
+    nome: 'Taxa para trazer oferta a prazo a valor à vista',
+  },
   // Leitura de cocho (PCT-23): as mesmas faixas de resolverParametrosPecuaria.
   cochoAumentoPct: { min: 0, max: 20, nome: 'Aumento com cocho limpo' },
   cochoReducaoLevePct: { min: 0, max: 20, nome: 'Redução com sobra moderada' },
   cochoReducaoAltaPct: { min: 0, max: 30, nome: 'Redução com muita sobra' },
+  // GMD (PCT-20): lidos no servidor por fn_gmd_animais.
+  gmdJanelaDias: { min: 30, max: 365, nome: 'Janela do GMD' },
+  gmdIntervaloMinimoDias: { min: 1, max: 60, nome: 'Intervalo mínimo entre pesagens' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -63,9 +72,12 @@ export const BovinoculturaSettingsTab: React.FC<{
     rateioDespesasUA: 0,
     diariaOperacionalConfinamento: 0,
     custoFixoCabDia: 0,
+    taxaDescontoPrazoMes: 1,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
+    gmdJanelaDias: 120,
+    gmdIntervaloMinimoDias: 21,
   });
 
   const fetchSettings = async () => {
@@ -110,11 +122,14 @@ export const BovinoculturaSettingsTab: React.FC<{
           rateioDespesasUA: configBovinocultura.rateioDespesasUA ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
           custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
+          taxaDescontoPrazoMes: configBovinocultura.taxaDescontoPrazoMes ?? 1,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
           cochoReducaoAltaPct:
             configBovinocultura.cochoReducaoAltaPct ?? AJUSTE_COCHO_PADRAO.reducaoAltaPct,
+          gmdJanelaDias: configBovinocultura.gmdJanelaDias ?? 120,
+          gmdIntervaloMinimoDias: configBovinocultura.gmdIntervaloMinimoDias ?? 21,
         });
       }
     } catch (error) {
@@ -406,6 +421,42 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
         </div>
 
+        {/* Mercado: ofertas a prazo (PCT-36, MER-11) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">Taxa para oferta a prazo (% ao mês)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.taxaDescontoPrazoMes}
+              onChange={(e) =>
+                setFormData({ ...formData, taxaDescontoPrazoMes: Number(e.target.value) })
+              }
+              min={LIMITES.taxaDescontoPrazoMes.min}
+              max={LIMITES.taxaDescontoPrazoMes.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Traz o preço de uma oferta com prazo para o valor à vista, na comparação das ofertas e
+              no preço da praça. Padrão 1% ao mês.
+            </span>
+          </div>
+        </div>
+
         {/* Leitura de cocho (PCT-23) */}
         <div
           style={{
@@ -499,6 +550,71 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
         </div>
 
+        {/* GMD */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
+            Ganho médio diário (GMD)
+          </h3>
+          <div
+            className="form-grid-2"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}
+          >
+            <div className="tauze-input-group">
+              <label className="tauze-label">Janela do GMD (dias)</label>
+              <input
+                type="number"
+                className="tauze-input"
+                value={formData.gmdJanelaDias}
+                onChange={(e) =>
+                  setFormData({ ...formData, gmdJanelaDias: Number(e.target.value) })
+                }
+                min={LIMITES.gmdJanelaDias.min}
+                max={LIMITES.gmdJanelaDias.max}
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label">Intervalo mínimo entre pesagens (dias)</label>
+              <input
+                type="number"
+                className="tauze-input"
+                value={formData.gmdIntervaloMinimoDias}
+                onChange={(e) =>
+                  setFormData({ ...formData, gmdIntervaloMinimoDias: Number(e.target.value) })
+                }
+                min={LIMITES.gmdIntervaloMinimoDias.min}
+                max={LIMITES.gmdIntervaloMinimoDias.max}
+              />
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              marginTop: '8px',
+              display: 'block',
+            }}
+          >
+            Uma só conta para Animais, Lotes, Pesagem, Painel e dossiê: ganho entre a pesagem mais
+            recente e uma anterior com pelo menos o intervalo mínimo de diferença, dentro da janela.
+            Pesagens muito próximas medem enchimento do trato digestivo, não ganho. (Padrão: 120 e
+            21 dias)
+          </span>
+        </div>
+
         {/* Machos */}
         <div
           style={{
@@ -569,15 +685,6 @@ export const BovinoculturaSettingsTab: React.FC<{
             style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}
           >
             <div className="tauze-input-group">
-              <label className="tauze-label">Peso Vaca (Kg)</label>
-              <input
-                type="number"
-                className="tauze-input"
-                value={formData.pesoVaca}
-                onChange={(e) => setFormData({ ...formData, pesoVaca: Number(e.target.value) })}
-              />
-            </div>
-            <div className="tauze-input-group">
               <label className="tauze-label">Idade (Meses)</label>
               <input
                 type="number"
@@ -595,8 +702,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               display: 'block',
             }}
           >
-            Fêmea que já pariu, ou acima do peso ou da idade informados, é classificada
-            automaticamente como "Vaca".
+            Fêmea que já pariu, ou acima da idade informada, é classificada automaticamente como
+            "Vaca". O peso não classifica mais fêmea (uma novilha pesada continua novilha).
           </span>
         </div>
 

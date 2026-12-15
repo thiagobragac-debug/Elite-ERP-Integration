@@ -181,7 +181,3 @@ export const eficienciaNoAlvo = (pct: number): boolean => pct >= 95 && pct <= 10
 /** Próximo número livre (1 a 6), dado o que já foi lançado no dia. */
 export const proximoNumeroTrato = (lancados: number[]): number =>
   Math.min(6, (lancados.length ? Math.max(...lancados) : 0) + 1);
-
-/** Parte do fornecido que foi de fato consumida (1 = sem sobra pesada). */
-export const fracaoConsumida = (fornecidoKg: number, sobraKg: number | null | undefined): number =>
-  fornecidoKg > 0 ? Math.max(0, 1 - (Number(sobraKg) || 0) / fornecidoKg) : 1;

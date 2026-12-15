@@ -49,7 +49,6 @@ const INITIAL_RELOCATE_FORM = {
 };
 
 const MOTIVOS = [
-  'Rotação de pasto',
   'Desmama',
   'Separação por categoria',
   'Separação por sexo',
@@ -779,6 +778,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
   };
 
   const tentativaRef = useRef<string>(crypto.randomUUID());
+  const [manterPasto, setManterPasto] = useState(false);
 
   // P1 — Transação atômica via RPC
   const handleSubmit = async () => {
@@ -796,6 +796,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
         p_tenant_id: activeTenantId,
         p_user_id: user?.id,
         p_gta_confirmada: false,
+        p_manter_pasto: manterPasto,
       };
 
       const guardar = async (sentOnce: boolean, motivo: string) => {
@@ -808,6 +809,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
             motivo: motivoEfetivo,
             tenantId: activeTenantId as string,
             gtaConfirmada: false,
+            manterPasto,
             chave,
           },
           {
@@ -1045,6 +1047,27 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                       >
                         <MapPin size={10} /> {tl.pastos.nome}
                       </div>
+                    )}
+                    {tl.pastos?.nome && (
+                      <label
+                        style={{
+                          flexBasis: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          fontSize: '11px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={manterPasto}
+                          onChange={(e) => setManterPasto(e.target.checked)}
+                        />
+                        {manterPasto
+                          ? 'Os animais ficam no pasto em que estão.'
+                          : `Os animais irão para o pasto ${tl.pastos.nome} (marque para mantê-los no pasto atual).`}
+                      </label>
                     )}
                     {loteRestringeSexo(tl.sexo_permitido) && (
                       <div

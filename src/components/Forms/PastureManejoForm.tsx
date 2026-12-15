@@ -1,15 +1,24 @@
-﻿import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-import { Trees, Map, Calendar, Activity, Droplets, Zap, Target, Lock } from 'lucide-react';
+import {
+  Trees,
+  Map,
+  Calendar,
+  Activity,
+  Droplets,
+  Zap,
+  Target,
+  Lock,
+  Package,
+  Ruler,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
-import { useAuth } from '../../contexts/AuthContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
-import { logAudit } from '../../utils/audit';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import {
@@ -20,6 +29,78 @@ import {
 
 /** Tipos de manejo que usam produto químico com carência de bula (dias informados pelo usuário). */
 const TIPOS_COM_CARENCIA_PRODUTO = ['Herbicida', 'Defensivo'];
+
+/** Rótulo da tela → código gravado em pasto_manejos.tipo. */
+export const TIPO_MANEJO_CODIGO: Record<string, string> = {
+  Adubação: 'ADUBACAO',
+  Calagem: 'CALAGEM',
+  Roçada: 'ROCADA',
+  Herbicida: 'HERBICIDA',
+  Defensivo: 'DEFENSIVO',
+  'Medição de altura': 'MEDICAO_ALTURA',
+};
+
+/** Número do campo de texto (aceita vírgula); undefined se vazio ou inválido. */
+export function numeroDoCampo(v: unknown): number | undefined {
+  const t = String(v ?? '')
+    .trim()
+    .replace(',', '.');
+  if (t === '') {
+    return undefined;
+  }
+  const n = Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+/**
+ * Monta o payload de registrar_manejo_pasto. Quantidade informada vale mais que a dose; sem produto, produto,
+ * depósito, dose e quantidade não vão. A data, o custo e a baixa de estoque são decididos no servidor.
+ */
+export function montarPayloadManejo(
+  tenantId: string,
+  f: {
+    pasto_id: string;
+    tipo_manejo: string;
+    data_manejo: string;
+    novo_status: string;
+    carencia_dias: string;
+    observacoes: string;
+    produto_id: string;
+    deposito_id: string;
+    quantidade: string;
+    dose_por_ha: string;
+    area_tratada: string;
+    maquina_id: string;
+    horas_maquina: string;
+    altura_cm: string;
+  },
+  chave?: string
+): Record<string, unknown> {
+  const tipo = TIPO_MANEJO_CODIGO[f.tipo_manejo] ?? 'OUTRO';
+  const medicao = tipo === 'MEDICAO_ALTURA';
+  const comProduto = !medicao && !!f.produto_id;
+  return {
+    tenant_id: tenantId,
+    pasto_id: f.pasto_id,
+    tipo,
+    data_manejo: f.data_manejo,
+    area_tratada_ha: medicao ? undefined : numeroDoCampo(f.area_tratada),
+    produto_id: comProduto ? f.produto_id : undefined,
+    deposito_id: comProduto ? f.deposito_id || undefined : undefined,
+    quantidade: comProduto ? numeroDoCampo(f.quantidade) : undefined,
+    dose_por_ha:
+      comProduto && !numeroDoCampo(f.quantidade) ? numeroDoCampo(f.dose_por_ha) : undefined,
+    maquina_id: !medicao && f.maquina_id ? f.maquina_id : undefined,
+    horas_maquina: !medicao && f.maquina_id ? numeroDoCampo(f.horas_maquina) : undefined,
+    carencia_dias: TIPOS_COM_CARENCIA_PRODUTO.includes(f.tipo_manejo)
+      ? numeroDoCampo(f.carencia_dias)
+      : undefined,
+    altura_cm: medicao ? numeroDoCampo(f.altura_cm) : undefined,
+    novo_status: f.novo_status || undefined,
+    observacoes: f.observacoes.trim() || undefined,
+    chave,
+  };
+}
 
 interface PastureManejoFormProps {
   isOpen: boolean;
@@ -48,6 +129,14 @@ const emptyForm = (pastoId = '') => ({
   novo_status: '' as NovoStatus,
   carencia_dias: '',
   observacoes: '',
+  produto_id: '',
+  deposito_id: '',
+  quantidade: '',
+  dose_por_ha: '',
+  area_tratada: '',
+  maquina_id: '',
+  horas_maquina: '',
+  altura_cm: '',
 });
 
 export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
@@ -58,10 +147,12 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
 }) => {
   const { activeTenantId } = useTenant();
   const { applyFarmFilter, activeFarmId, isGlobalMode } = useFarmFilter();
-  const { user } = useAuth();
   const { confirm } = useConfirm();
   const [loading, setLoading] = useState(false);
   const [pastures, setPastures] = useState<any[]>([]);
+  const [produtos, setProdutos] = useState<any[]>([]);
+  const [depositos, setDepositos] = useState<any[]>([]);
+  const [maquinas, setMaquinas] = useState<any[]>([]);
 
   const [formData, setFormData] = usePersistentState(
     'PastureManejoForm_formData',
@@ -96,10 +187,44 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
     }
   };
 
+  // Insumos do estoque (produto, depósito) e máquinas, para o manejo que baixa estoque e custa.
+  const fetchInsumos = async () => {
+    const [prod, dep, maq] = await Promise.all([
+      applyFarmFilter(
+        supabase
+          .from('produtos')
+          .select('id, nome, unidade, unidade_medida')
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .order('nome')
+      ),
+      applyFarmFilter(
+        supabase
+          .from('depositos')
+          .select('id, nome, fazenda_id')
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .order('nome')
+      ),
+      applyFarmFilter(
+        supabase
+          .from('maquinas')
+          .select('id, nome')
+          .eq('tenant_id', activeTenantId)
+          .is('deleted_at', null)
+          .order('nome')
+      ),
+    ]);
+    setProdutos(prod.data || []);
+    setDepositos(dep.data || []);
+    setMaquinas(maq.data || []);
+  };
+
   useEffect(() => {
     if (isOpen && canFetch) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- carga inicial ao abrir o painel
       fetchPastures();
+      fetchInsumos();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, activeFarmId, isGlobalMode, activeTenantId]);
@@ -122,6 +247,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
       toast.error('A data da intervenção não pode ser futura.');
       return;
     }
+    const medicao = formData.tipo_manejo === 'Medição de altura';
     const comCarenciaProduto = TIPOS_COM_CARENCIA_PRODUTO.includes(formData.tipo_manejo);
     const carenciaDias = parseInt(String(formData.carencia_dias), 10);
     if (comCarenciaProduto && !(carenciaDias >= 1 && carenciaDias <= CARENCIA_PRODUTO_MAX_DIAS)) {
@@ -129,6 +255,20 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
         `Informe a carência do produto em dias, conforme a bula (1 a ${CARENCIA_PRODUTO_MAX_DIAS}).`
       );
       return;
+    }
+    if (medicao && !(numeroDoCampo(formData.altura_cm) ?? 0)) {
+      toast.error('Informe a altura do capim em centímetros.');
+      return;
+    }
+    if (!medicao && formData.produto_id) {
+      if (!formData.deposito_id) {
+        toast.error('Escolha o depósito de onde sai o produto.');
+        return;
+      }
+      if (!numeroDoCampo(formData.quantidade) && !numeroDoCampo(formData.dose_por_ha)) {
+        toast.error('Informe a quantidade do produto ou a dose por hectare.');
+        return;
+      }
     }
     if (emReforma && formData.novo_status) {
       // Em reforma o status é controlado pelo fluxo de Reforma; não pode ser trocado aqui.
@@ -161,64 +301,26 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
         }
       }
 
-      const update: Record<string, any> = {};
-      if (formData.novo_status) {
-        update.status = formData.novo_status;
+      const rpc = await supabase.rpc('registrar_manejo_pasto', {
+        p_payload: montarPayloadManejo(
+          activeTenantId as string,
+          formData,
+          `manejo-${formData.pasto_id}-${Date.now()}`
+        ),
+      });
+      if (rpc.error) {
+        throw rpc.error;
       }
-      // A última adubação nunca "volta no tempo": lançar manejo retroativo não apaga uma data mais nova.
-      if (formData.tipo_manejo === 'Adubação') {
-        const atual: string | null = selectedPasture.data_ultima_fertilizacao;
-        if (!atual || formData.data_manejo >= atual) {
-          update.data_ultima_fertilizacao = formData.data_manejo;
-        }
+      const res = rpc.data as { success?: boolean; error?: string; custo_total?: number } | null;
+      if (!res?.success) {
+        toast.error(res?.error || 'Não foi possível registrar o manejo.');
+        return;
       }
-      // Carência do produto (herbicida/defensivo): fim = data da aplicação + dias da bula.
-      // Nunca encurta uma carência que já termina mais tarde.
-      if (comCarenciaProduto) {
-        const [y, m, d] = formData.data_manejo.split('-').map(Number);
-        const fim = new Date(y, m - 1, d + carenciaDias);
-        const fimIso = `${fim.getFullYear()}-${String(fim.getMonth() + 1).padStart(2, '0')}-${String(fim.getDate()).padStart(2, '0')}`;
-        const atualFim: string | null = selectedPasture.carencia_ate ?? null;
-        if (!atualFim || fimIso > atualFim) {
-          update.carencia_ate = fimIso;
-        }
-      }
-
-      if (Object.keys(update).length > 0) {
-        const { error } = await supabase
-          .from('pastos')
-          .update(update)
-          .eq('id', formData.pasto_id)
-          .eq('tenant_id', activeTenantId);
-        if (error) {
-          throw error;
-        }
-      }
-
-      if (activeTenantId) {
-        const statusTxt = formData.novo_status
-          ? `Status da área: ${STATUS_LABEL[formData.novo_status]}.`
-          : 'Status da área mantido.';
-        await logAudit({
-          tenant_id: activeTenantId,
-          user_id: user?.id,
-          action: 'MANEJO',
-          entity: 'pastos',
-          entity_id: formData.pasto_id,
-          description: `Manejo de Pastagem: ${formData.tipo_manejo} realizado em ${new Date(`${formData.data_manejo}T12:00:00`).toLocaleDateString('pt-BR')} no pasto "${selectedPasture.nome}". ${statusTxt} Obs: ${formData.observacoes || 'Nenhuma'}`,
-          new_data: {
-            ...(formData.novo_status ? { status: formData.novo_status } : {}),
-            tipo_manejo: formData.tipo_manejo,
-            data_manejo: formData.data_manejo,
-            ...(comCarenciaProduto
-              ? {
-                  carencia_dias: carenciaDias,
-                  carencia_ate: update.carencia_ate ?? selectedPasture.carencia_ate,
-                }
-              : {}),
-            observacoes: formData.observacoes,
-          },
-        });
+      if (res.custo_total && res.custo_total > 0) {
+        toast(
+          `Custo lançado no pasto: ${res.custo_total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`,
+          { icon: '💰' }
+        );
       }
 
       toast.success('✅ Manejo registrado.');
@@ -289,6 +391,7 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
                 { value: `Roçada`, label: `Roçada` },
                 { value: `Herbicida`, label: `Herbicida` },
                 { value: `Defensivo`, label: `Defensivo (inseticida/fungicida)` },
+                { value: `Medição de altura`, label: `Medição de altura do capim` },
               ]}
             />
           </div>
@@ -313,6 +416,136 @@ export const PastureManejoForm: React.FC<PastureManejoFormProps> = ({
                 aplicação + dias).
               </p>
             </div>
+          )}
+
+          {formData.tipo_manejo === 'Medição de altura' ? (
+            <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+              <label className="tauze-label">
+                <Ruler size={14} /> Altura do capim (cm){' '}
+                <span style={{ color: 'var(--danger, #ef4444)' }}>*</span>
+              </label>
+              <input
+                type="number"
+                min={1}
+                step="0.5"
+                className="tauze-input"
+                value={formData.altura_cm}
+                onChange={(e) => setFormData({ ...formData, altura_cm: e.target.value })}
+              />
+            </div>
+          ) : (
+            <>
+              <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                <label className="tauze-label">
+                  <Package size={14} /> Produto do estoque (opcional)
+                </label>
+                <SearchableSelect
+                  value={formData.produto_id}
+                  onChange={(val: any) => setFormData({ ...formData, produto_id: val })}
+                  options={[
+                    { value: '', label: 'Sem produto (só registrar)' },
+                    ...produtos.map((pr) => ({
+                      value: String(pr.id),
+                      label: `${pr.nome} (${pr.unidade_medida || pr.unidade || 'un'})`,
+                    })),
+                  ]}
+                />
+              </div>
+              {formData.produto_id && (
+                <>
+                  <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                    <label className="tauze-label">Depósito de onde sai</label>
+                    <SearchableSelect
+                      value={formData.deposito_id}
+                      onChange={(val: any) => setFormData({ ...formData, deposito_id: val })}
+                      options={[
+                        { value: '', label: 'Selecione o depósito...' },
+                        ...depositos
+                          .filter(
+                            (d) =>
+                              !selectedPasture?.fazenda_id ||
+                              d.fazenda_id === selectedPasture.fazenda_id
+                          )
+                          .map((d) => ({ value: String(d.id), label: String(d.nome) })),
+                      ]}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">Quantidade total</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="tauze-input"
+                      placeholder="Ex.: 2000"
+                      value={formData.quantidade}
+                      onChange={(e) => setFormData({ ...formData, quantidade: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">ou Dose por hectare</label>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="tauze-input"
+                      placeholder="Ex.: 100"
+                      value={formData.dose_por_ha}
+                      disabled={!!numeroDoCampo(formData.quantidade)}
+                      onChange={(e) => setFormData({ ...formData, dose_por_ha: e.target.value })}
+                    />
+                  </div>
+                </>
+              )}
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  Área tratada (ha)
+                  {selectedPasture?.area ? ` — pasto: ${selectedPasture.area} ha` : ''}
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  className="tauze-input"
+                  placeholder="Vazio = área inteira do pasto"
+                  value={formData.area_tratada}
+                  onChange={(e) => setFormData({ ...formData, area_tratada: e.target.value })}
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Máquina (opcional)</label>
+                <SearchableSelect
+                  value={formData.maquina_id}
+                  onChange={(val: any) => setFormData({ ...formData, maquina_id: val })}
+                  options={[
+                    { value: '', label: 'Nenhuma' },
+                    ...maquinas.map((m) => ({ value: String(m.id), label: String(m.nome) })),
+                  ]}
+                />
+              </div>
+              {formData.maquina_id && (
+                <div className="tauze-field-group">
+                  <label className="tauze-label">Horas de máquina</label>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className="tauze-input"
+                    value={formData.horas_maquina}
+                    onChange={(e) => setFormData({ ...formData, horas_maquina: e.target.value })}
+                  />
+                </div>
+              )}
+              {formData.produto_id && (
+                <p
+                  style={{
+                    gridColumn: 'span 2',
+                    margin: 0,
+                    fontSize: 11,
+                    color: 'hsl(var(--text-muted))',
+                  }}
+                >
+                  O custo sai do custo médio do produto na data do manejo e a quantidade baixa do
+                  estoque do depósito.
+                </p>
+              )}
+            </>
           )}
 
           <div className="tauze-field-group">

@@ -19,6 +19,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
+import { resolverUnidadeXml } from '../../utils/xmlUnidade';
 import {
   findBestMatches,
   getMatchStatus,
@@ -45,6 +46,17 @@ export interface InsumoItem {
   xml_product_name?: string;
   xml_ncm?: string;
   xml_impostos?: object;
+  // COM-16: unidade e quantidade como vieram no XML (SC, CX...), antes de qualquer conversão.
+  xml_unidade?: string;
+  xml_quantidade?: number;
+  /** Embalagem que o De-Para já aprendeu para este fornecedor e código. */
+  xml_de_para_embalagem_id?: string;
+  /** A conversão da unidade do XML já foi tentada. */
+  unidade_resolvida?: boolean;
+  /** Sem embalagem equivalente: precisa informar quantas unidades do cadastro tem 1 unidade do XML. */
+  unidade_pendente?: boolean;
+  /** Embalagem informada à mão: criada no produto ao gravar a nota. */
+  embalagem_nova?: boolean;
   match_status: MatchStatus;
   match_score?: number;
   match_source?: 'de_para' | 'fuzzy' | 'ncm';
@@ -80,6 +92,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
   const { activeTenantId } = useTenant();
   const [availableProducts, setAvailableProducts] = useState<any[]>([]);
   const [availableEmbalagens, setAvailableEmbalagens] = useState<any[]>([]);
+  const [embalagensCarregadas, setEmbalagensCarregadas] = useState(false);
   const [depositos, setDepositos] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -127,6 +140,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
           setAvailableEmbalagens(embData);
         }
       }
+      setEmbalagensCarregadas(true);
     }
   };
 
@@ -184,7 +198,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
         if (!matched && xmlItem.xml_product_code && supplierId) {
           const { data: deParaData } = await supabase
             .from('produto_fornecedor_de_para')
-            .select('internal_product_id')
+            .select('internal_product_id, embalagem_id')
             .eq('tenant_id', activeTenantId)
             .eq('supplier_id', supplierId)
             .eq('supplier_product_code', xmlItem.xml_product_code)
@@ -205,6 +219,7 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                 match_status: 'confirmed',
                 match_score: 100,
                 match_source: 'de_para',
+                xml_de_para_embalagem_id: (deParaData as any).embalagem_id || undefined,
               };
               matched = true;
             }
@@ -285,6 +300,46 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
     [activeTenantId, availableProducts, supplierId, onChange]
   );
 
+  // COM-16: item do XML já ligado a um produto: converte a unidade do fornecedor (SC, CX, TN...) para
+  // a embalagem do cadastro. Sem equivalente, o item fica pendente até informar o fator.
+  useEffect(() => {
+    if (!embalagensCarregadas) {
+      return;
+    }
+    const alvo = items.filter((i) => i.xml_unidade && i.produto_id && !i.unidade_resolvida);
+    if (alvo.length === 0) {
+      return;
+    }
+    const ids = new Set(alvo.map((i) => i.id));
+    onChange(
+      items.map((i) => {
+        if (!ids.has(i.id)) {
+          return i;
+        }
+        const embs = availableEmbalagens.filter((e) => e.produto_id === i.produto_id);
+        const aprendida = i.xml_de_para_embalagem_id
+          ? embs.find((e) => e.id === i.xml_de_para_embalagem_id)
+          : undefined;
+        const r = aprendida
+          ? {
+              embalagem_id: aprendida.id,
+              embalagem_fator: Number(aprendida.fator),
+              embalagem_nome: aprendida.descricao,
+            }
+          : resolverUnidadeXml(i.xml_unidade, i.unidade, embs);
+        return {
+          ...i,
+          unidade_resolvida: true,
+          unidade_pendente: !!(r as any).pendente,
+          embalagem_id: (r as any).embalagem_id,
+          embalagem_fator: (r as any).embalagem_fator ?? i.embalagem_fator,
+          embalagem_nome: (r as any).embalagem_nome ?? i.embalagem_nome,
+        };
+      })
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, embalagensCarregadas, availableEmbalagens]);
+
   // Quando items chegam do XML OU produtos ficam disponíveis, dispara o matching
   // Usa processedIds ref para garantir que cada item é processado apenas UMA vez
   useEffect(() => {
@@ -327,6 +382,8 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
         supplier_product_code: item.xml_product_code || null,
         supplier_product_name: item.xml_product_name,
         internal_product_id: item.produto_id,
+        unidade_fornecedor: item.xml_unidade || null,
+        embalagem_id: item.embalagem_id || null,
       };
 
       const { data: existing } = await supabase
@@ -412,6 +469,11 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
       is_storable: product.is_storable,
       // Se era XML, marca como suggested aguardando confirmação
       match_status: item?.xml_product_name ? 'suggested' : 'manual',
+      unidade_resolvida: false,
+      unidade_pendente: false,
+      embalagem_id: undefined,
+      embalagem_fator: undefined,
+      embalagem_nome: undefined,
       match_score: undefined,
       match_source: 'fuzzy',
     });
@@ -834,6 +896,30 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
 
                   {/* EMBALAGEM */}
                   <td data-label="Embalagem">
+                    {item.unidade_pendente && (
+                      <div style={{ fontSize: '10px', color: '#b45309', marginBottom: 4 }}>
+                        XML em {item.xml_unidade}, cadastro em {item.unidade}: quantos{' '}
+                        {item.unidade} tem 1 {item.xml_unidade}?
+                        <input
+                          type="number"
+                          min="0"
+                          step="any"
+                          className="tauze-table-input centered"
+                          aria-label={`Quantos ${item.unidade} tem 1 ${item.xml_unidade}`}
+                          onChange={(e) => {
+                            const n = parseFloat(e.target.value);
+                            if (n > 0) {
+                              handleUpdateItem(item.id, {
+                                embalagem_fator: n,
+                                embalagem_nome: item.xml_unidade,
+                                embalagem_nova: true,
+                                unidade_pendente: false,
+                              });
+                            }
+                          }}
+                        />
+                      </div>
+                    )}
                     <select
                       className="tauze-table-input"
                       value={item.embalagem_id || ''}

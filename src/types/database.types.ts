@@ -10796,6 +10796,10 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      estornar_conclusao_romaneio: {
+        Args: { p_id: string; p_motivo: string; p_tenant_id: string };
+        Returns: Json;
+      };
       estornar_compensacao: {
         Args: { p_id: string; p_motivo: string };
         Returns: Json;
@@ -10868,6 +10872,10 @@ export type Database = {
           p_linha_id: string;
           p_titulo_id: string;
         };
+        Returns: Json;
+      };
+      financeiro_conciliar_linha_movimento: {
+        Args: { p_linha_id: string; p_movimento_id: string };
         Returns: Json;
       };
       financeiro_conciliar_linha_nova: {
@@ -11220,10 +11228,6 @@ export type Database = {
         Returns: Json;
       };
       get_auth_tenant: { Args: Record<PropertyKey, never>; Returns: string };
-      get_average_ecc_latest: {
-        Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
-        Returns: number;
-      };
       get_average_weight_latest: {
         Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
         Returns: number;
@@ -11332,10 +11336,6 @@ export type Database = {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
-      get_livestock_metrics: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_lot_weight_performance: {
         Args: { p_fazenda_id?: string; p_lote_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11361,6 +11361,10 @@ export type Database = {
         Returns: Json;
       };
       get_my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string };
+      get_nutricao_indicadores: {
+        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Returns: Json;
+      };
       get_paddock_lotation_summary: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11741,20 +11745,6 @@ export type Database = {
       rpc_excluir_parceiro: {
         Args: { p_parceiro_id: string; p_tenant_id: string };
         Returns: Json;
-      };
-      rpc_execute_protocol_step: {
-        Args: {
-          p_animais_aplicados: string[];
-          p_data_realizada: string;
-          p_etapa_id: string;
-          p_fazenda_id: string;
-          p_notas: string;
-          p_observacoes_evento: string;
-          p_pulados: Json;
-          p_tenant_id: string;
-          p_tipo_evento: string;
-        };
-        Returns: undefined;
       };
       rpc_importar_animais: {
         Args: { p_fazenda_id: string; p_linhas: Json; p_tenant_id: string };
