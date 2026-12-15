@@ -244,3 +244,45 @@ describe('validarCompra — data da pesagem', () => {
     expect(validarCompra({ ...base, data_pesagem: '2026-01-10' })).toBeNull();
   });
 });
+
+describe('validarCompra — CPF/CNPJ de quem é cadastrado na hora (PCT-15)', () => {
+  const base = {
+    fornecedor_id: 'f1',
+    data_compra: '2026-01-10',
+    gta_emissao: '',
+    gta_validade: '',
+    data_chegada: '',
+    quantidade_cabecas: '10',
+    peso_total_kg: '3000',
+    preco_arroba: '',
+    valor_total: '50000',
+    valor_desconto: '',
+    integracao_financeira: 'existing',
+    forma_pagamento: 'avista',
+    valor_entrada: '',
+    num_parcelas: '1',
+    data_primeiro_vencimento: '',
+    fazenda_destino_id: 'faz',
+    placa_veiculo: '',
+  };
+
+  it('documento vazio passa (campo opcional)', () => {
+    expect(validarCompra({ ...base, transportadora_doc: '', corretor_doc: '' })).toBeNull();
+  });
+
+  it('CNPJ da transportadora inválido é recusado na etapa do destino', () => {
+    const r = validarCompra({ ...base, transportadora_doc: '11.111.111/1111-11' });
+    expect(r?.etapa).toBe('destino');
+    expect(r?.mensagem).toContain('transportadora');
+  });
+
+  it('CPF do corretor com poucos dígitos é recusado na etapa da negociação', () => {
+    const r = validarCompra({ ...base, corretor_doc: '123' });
+    expect(r?.etapa).toBe('negociacao');
+    expect(r?.mensagem).toContain('corretor');
+  });
+
+  it('CPF válido passa', () => {
+    expect(validarCompra({ ...base, corretor_doc: '529.982.247-25' })).toBeNull();
+  });
+});

@@ -197,6 +197,7 @@ const menuItems: NavItem[] = [
         permission: 'financeiro_dashboard',
       },
       { title: 'Fluxo de Caixa', href: '/financeiro/fluxo' },
+      { title: 'Resultado (DRE)', href: '/financeiro/dre' },
       { title: 'Contas Bancária', href: '/financeiro/contas', permission: 'financeiro_bancos' },
       { title: 'Contas a Pagar', href: '/financeiro/pagar', permission: 'financeiro_operacoes' },
       {

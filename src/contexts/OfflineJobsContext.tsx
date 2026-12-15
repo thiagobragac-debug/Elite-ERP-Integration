@@ -70,7 +70,11 @@ export const OfflineJobsProvider: React.FC<{ children: React.ReactNode }> = ({ c
         const r = await processQueue(uid, { handlers: jobHandlers });
         if (r.done > 0) {
           toast.success(`${r.done} envio(s) guardado(s) no aparelho foram sincronizados.`);
-          queryClient.invalidateQueries({ queryKey: ['report'] });
+          // Sem isto o histórico de tratos seguia sem o trato enviado (cache de 10 min) e dava a
+          // impressão de que ele se perdeu.
+          ['report', 'tratosHistory', 'cochoDia', 'insumosList'].forEach((k) =>
+            queryClient.invalidateQueries({ queryKey: [k] })
+          );
         }
         if (r.rejected > 0) {
           toast.error(

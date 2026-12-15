@@ -307,8 +307,8 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Competência do mês',
     modulos: ['Financeiro & Banco'],
     financeiro: true,
-    href: '/financeiro/intelligence',
-    hint: 'Abrir Financeiro',
+    href: '/financeiro/dre',
+    hint: 'Abrir o resultado (DRE)',
     build: ({ d }) => {
       const r = d.resultadoMes;
       if (!r || (r.receita === 0 && r.despesas === 0)) {
@@ -316,7 +316,7 @@ export const KPI_CATALOGO: KpiDef[] = [
       }
       return {
         value: fmtMoeda(r.resultado),
-        subtitle: `Receitas ${fmtMoeda(r.receita)} − despesas ${fmtMoeda(r.despesas)}`,
+        subtitle: `Receitas ${fmtMoeda(r.receita)} − custos e despesas ${fmtMoeda(r.despesas)}`,
         change: r.margem === null ? 'Sem receita no mês' : `Margem ${virg(r.margem, 1)}%`,
         trend: r.resultado >= 0 ? 'up' : 'down',
         progress: r.margem === null ? 0 : Math.max(0, Math.min(100, Math.round(r.margem))),

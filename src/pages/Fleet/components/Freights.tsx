@@ -1,10 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { BarChart3, Check, Edit3, Plus, Trash2, Truck } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
+import {
+  ContaPagarCampos,
+  faltaNaContaPagar,
+  type DadosContaPagar,
+} from '../../../components/Forms/ContaPagarCampos';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { usaKm } from '../../../utils/manutencaoFrota';
@@ -12,10 +18,13 @@ import { usePermissions } from '../../../hooks/usePermissions';
 import { useOperators } from '../hooks/useOperators';
 import { FreightReport } from './FreightReport';
 import {
+  BASES_COBRANCA,
   TIPOS_FRETE,
   useFreights,
+  type BaseCobranca,
   type DadosFrete,
   type Frete,
+  type OrigemFrete,
   type TipoFrete,
 } from '../hooks/useFreights';
 
@@ -45,7 +54,8 @@ const COR_TIPO: Record<TipoFrete, string> = {
  * a receber. O custo de compra e interno vai para os animais do lote; o de venda é despesa de venda.
  */
 export const Freights: React.FC = () => {
-  const { fretes, cpv, opcoes, loading, salvar, salvando, excluir, vencimentos } = useFreights();
+  const { fretes, cpv, opcoes, opcoesProntas, loading, salvar, salvando, excluir, vencimentos } =
+    useFreights();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   const podeEscrever = can('frota', 'write');
@@ -58,6 +68,32 @@ export const Freights: React.FC = () => {
   } | null>(null);
   const [chave, setChave] = useState(0);
   const [relatorio, setRelatorio] = useState(false);
+  // "Lançar frete na Frota" da compra ou do romaneio abre o formulário com a origem já escolhida
+  const [origemInicial, setOrigemInicial] = useState<{ compra?: string; romaneio?: string }>({});
+  const [params, setParams] = useSearchParams();
+  const compraUrl = params.get('frete_compra');
+  const romaneioUrl = params.get('frete_romaneio');
+
+  useEffect(() => {
+    if ((!compraUrl && !romaneioUrl) || !podeEscrever || !opcoesProntas) {
+      return;
+    }
+    queueMicrotask(() => {
+      setEmEdicao(null);
+      setOrigemInicial({ compra: compraUrl || undefined, romaneio: romaneioUrl || undefined });
+      setChave((n) => n + 1);
+      setAberto(true);
+      setParams(
+        (p) => {
+          const n = new URLSearchParams(p);
+          n.delete('frete_compra');
+          n.delete('frete_romaneio');
+          return n;
+        },
+        { replace: true }
+      );
+    });
+  }, [compraUrl, romaneioUrl, podeEscrever, opcoesProntas, setParams]);
 
   const mesAtual = getTodayStr().slice(0, 7);
   const resumo = useMemo(() => {
@@ -74,12 +110,14 @@ export const Freights: React.FC = () => {
 
   const novo = () => {
     setEmEdicao(null);
+    setOrigemInicial({});
     setChave((n) => n + 1);
     setAberto(true);
   };
 
   const editar = async (f: Frete) => {
     const venc = await vencimentos(f);
+    setOrigemInicial({});
     setEmEdicao({ f, venc });
     setChave((n) => n + 1);
     setAberto(true);
@@ -235,11 +273,13 @@ export const Freights: React.FC = () => {
                   {f.origem} → {f.destino}
                 </span>
                 <span className="sub-meta" style={{ fontSize: '11px' }}>
+                  {f.origem_documento ? `${f.origem_documento} · ` : ''}
                   {f.lote_nome ? `Lote ${f.lote_nome}` : 'Sem lote'}
                   {f.cabecas ? ` · ${f.cabecas} cab.` : ''}
                   {f.maquina_nome ? ` · ${f.maquina_nome}` : ''}
                   {f.transportadora_nome ? ` · ${f.transportadora_nome}` : ''}
                   {f.cliente_nome ? ` · ${f.cliente_nome}` : ''}
+                  {f.gta_numero ? ` · GTA ${f.gta_numero}` : ''}
                 </span>
               </div>
             ),
@@ -255,6 +295,7 @@ export const Freights: React.FC = () => {
                   {Number(f.custo_proprio) > 0 && Number(f.valor_terceiro) > 0 ? ' · ' : ''}
                   {Number(f.valor_terceiro) > 0 ? `terceiro ${brl(Number(f.valor_terceiro))}` : ''}
                   {f.custo_por_cabeca ? ` · ${brl(Number(f.custo_por_cabeca))}/cab.` : ''}
+                  {f.custo_por_arroba ? ` · ${brl(Number(f.custo_por_arroba))}/@` : ''}
                 </span>
               </div>
             ),
@@ -313,10 +354,29 @@ export const Freights: React.FC = () => {
         item={emEdicao?.f || null}
         venc={emEdicao?.venc || null}
         opcoes={opcoes}
+        origemInicial={origemInicial}
         isSaving={salvando}
         onClose={() => setAberto(false)}
         onSubmit={(d) => {
-          salvar(d, { onSuccess: () => setAberto(false) });
+          salvar(d, {
+            onSuccess: () => setAberto(false),
+            onError: async (err: any) => {
+              if (!String(err?.message || '').startsWith('FRETE_POSSIVEL_DUPLICADO')) {
+                return;
+              }
+              const ok = await confirm({
+                title: 'Este frete já pode estar na compra',
+                description:
+                  'O lote escolhido tem uma compra recente com o frete já somado no custo dos animais. Lançar o mesmo frete aqui conta o valor duas vezes. É outro frete?',
+                confirmText: 'Sim, é outro frete',
+                cancelText: 'Voltar',
+                variant: 'warning',
+              });
+              if (ok) {
+                salvar({ ...d, confirma_outro_frete: true }, { onSuccess: () => setAberto(false) });
+              }
+            },
+          });
         }}
       />
     </div>
@@ -332,31 +392,51 @@ interface FormProps {
     lotes: any[];
     transportadoras: { id: string; nome: string }[];
     clientes: { id: string; nome: string }[];
+    compras: OrigemFrete[];
+    romaneios: OrigemFrete[];
   };
+  origemInicial: { compra?: string; romaneio?: string };
   isSaving: boolean;
   onClose: () => void;
   onSubmit: (d: DadosFrete) => void;
 }
-
-const METODOS = ['Boleto', 'PIX', 'Transferência', 'Dinheiro'];
 
 const FreightForm: React.FC<FormProps> = ({
   isOpen,
   item,
   venc,
   opcoes,
+  origemInicial,
   isSaving,
   onClose,
   onSubmit,
 }) => {
   const { ativos: operadoresAtivos } = useOperators();
-  const [tipo, setTipo] = useState<TipoFrete>(item?.tipo || 'COMPRA');
-  const [data, setData] = useState(item?.data || getTodayStr());
+  const inicial =
+    opcoes.compras.find((c) => c.id === origemInicial.compra) ||
+    opcoes.romaneios.find((r) => r.id === origemInicial.romaneio) ||
+    null;
+  const [tipo, setTipo] = useState<TipoFrete>(
+    item?.tipo || (origemInicial.romaneio ? 'VENDA' : 'COMPRA')
+  );
+  const [data, setData] = useState(() => {
+    const hoje = getTodayStr();
+    const d = item?.data || (inicial?.data ? String(inicial.data).slice(0, 10) : hoje);
+    return d > hoje ? hoje : d;
+  });
+  const [origemDocId, setOrigemDocId] = useState(
+    item?.compra_id || item?.romaneio_id || origemInicial.compra || origemInicial.romaneio || ''
+  );
+  const [gta, setGta] = useState(item?.gta_numero || inicial?.gta || '');
+  const [documento, setDocumento] = useState(item?.documento || '');
+  const [base, setBase] = useState<BaseCobranca>(item?.base_cobranca || 'VIAGEM');
+  const [km, setKm] = useState(item?.km ? String(item.km) : '');
+  const [unitario, setUnitario] = useState(item?.valor_unitario ? String(item.valor_unitario) : '');
   const [origem, setOrigem] = useState(item?.origem || '');
-  const [destino, setDestino] = useState(item?.destino || '');
-  const [loteId, setLoteId] = useState(item?.lote_id || '');
-  const [cabecas, setCabecas] = useState(item?.cabecas ? String(item.cabecas) : '');
-  const [peso, setPeso] = useState(item?.peso_kg ? String(item.peso_kg) : '');
+  const [destino, setDestino] = useState(item?.destino || inicial?.destino || '');
+  const [loteId, setLoteId] = useState(item?.lote_id || inicial?.lote_id || '');
+  const [cabecas, setCabecas] = useState(String(item?.cabecas || inicial?.cabecas || ''));
+  const [peso, setPeso] = useState(String(item?.peso_kg || inicial?.peso_kg || ''));
   const [maquinaId, setMaquinaId] = useState(item?.maquina_id || '');
   const [uso, setUso] = useState(item?.uso ? String(item.uso) : '');
   const [operador, setOperador] = useState(item?.operador || '');
@@ -364,8 +444,13 @@ const FreightForm: React.FC<FormProps> = ({
   const [valorTerc, setValorTerc] = useState(
     item && Number(item.valor_terceiro) > 0 ? String(item.valor_terceiro) : ''
   );
-  const [vencPagar, setVencPagar] = useState(venc?.pagar || '');
-  const [metodo, setMetodo] = useState(venc?.metodo || 'Boleto');
+  // frete de transportadora vai para o Financeiro, a prazo ou pago na hora; desmarcar é exceção (PCT-16)
+  const [comTitulo, setComTitulo] = useState(item ? !!venc?.pagar : true);
+  const [contaPagar, setContaPagar] = useState<DadosContaPagar>({
+    fornecedorId: '',
+    vencimento: venc?.pagar || somaDias(getTodayStr(), 30),
+    metodo: venc?.metodo || 'Boleto',
+  });
   const [clienteId, setClienteId] = useState(item?.cliente_id || '');
   const [valorCobr, setValorCobr] = useState(
     item && Number(item.valor_cobrado) > 0 ? String(item.valor_cobrado) : ''
@@ -376,10 +461,36 @@ const FreightForm: React.FC<FormProps> = ({
   const maquina = opcoes.maquinas.find((m) => m.id === maquinaId);
   const emKm = usaKm(maquina?.tipo_medidor);
   const prestacao = tipo === 'PRESTACAO';
+  const origens = tipo === 'COMPRA' ? opcoes.compras : tipo === 'VENDA' ? opcoes.romaneios : [];
+  const origemDoc = origens.find((o) => o.id === origemDocId) || null;
+  const freteNaCompra = tipo === 'COMPRA' && !!origemDoc?.freteNaCompra;
+  // prévia do total: o servidor refaz a conta (a arroba usa o rendimento de carcaça da fazenda)
+  const qtdBase =
+    base === 'KM' ? Number(km) : base === 'CABECA' ? Number(cabecas) : (Number(peso) * 0.52) / 15;
+  const totalTerceiro =
+    base === 'VIAGEM' ? Number(valorTerc) || 0 : Math.round(qtdBase * Number(unitario) * 100) / 100;
+
+  const escolheOrigem = (id: string) => {
+    setOrigemDocId(id);
+    const o = origens.find((x) => x.id === id);
+    if (o) {
+      setCabecas(o.cabecas ? String(o.cabecas) : '');
+      setGta(o.gta || '');
+      if (o.lote_id) {
+        setLoteId(o.lote_id);
+      }
+      if (o.peso_kg) {
+        setPeso(String(o.peso_kg));
+      }
+      if (o.destino && !destino) {
+        setDestino(o.destino);
+      }
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const terc = valorTerc === '' ? 0 : Number(valorTerc);
+    const terc = freteNaCompra ? 0 : totalTerceiro;
     const u = uso === '' ? null : Number(uso);
     const cobr = valorCobr === '' ? 0 : Number(valorCobr);
     if (!origem.trim() || !destino.trim()) {
@@ -398,9 +509,26 @@ const FreightForm: React.FC<FormProps> = ({
       toast.error('Informe o custo: caminhão próprio (máquina e uso) ou valor da transportadora.');
       return;
     }
-    if (terc > 0 && vencPagar && !transpId) {
-      toast.error('Selecione a transportadora para gerar a conta a pagar.');
+    if (!freteNaCompra && base !== 'VIAGEM' && Number(unitario) > 0 && !(terc > 0)) {
+      toast.error(
+        base === 'KM'
+          ? 'Informe os km rodados.'
+          : base === 'CABECA'
+            ? 'Informe quantas cabeças foram transportadas.'
+            : 'Informe o peso da carga para calcular as arrobas.'
+      );
       return;
+    }
+    const geraTitulo = terc > 0 && comTitulo;
+    if (geraTitulo) {
+      const falta = faltaNaContaPagar(
+        { ...contaPagar, fornecedorId: transpId },
+        'a transportadora'
+      );
+      if (falta) {
+        toast.error(falta);
+        return;
+      }
     }
     if (prestacao) {
       if (!maquinaId) {
@@ -426,8 +554,16 @@ const FreightForm: React.FC<FormProps> = ({
       operador: operador || null,
       transportadora_id: transpId || null,
       valor_terceiro: terc,
-      vencimento_pagar: terc > 0 && vencPagar ? vencPagar : null,
-      metodo_pagamento: terc > 0 && vencPagar ? metodo : null,
+      vencimento_pagar: geraTitulo && !contaPagar.aVista ? contaPagar.vencimento : null,
+      metodo_pagamento: geraTitulo ? contaPagar.metodo : null,
+      conta_bancaria_id: geraTitulo && contaPagar.aVista ? contaPagar.contaBancariaId : null,
+      compra_id: tipo === 'COMPRA' ? origemDocId || null : null,
+      romaneio_id: tipo === 'VENDA' ? origemDocId || null : null,
+      gta_numero: prestacao ? null : gta || null,
+      documento: documento || null,
+      base_cobranca: freteNaCompra || !(terc > 0) ? 'VIAGEM' : base,
+      km: km ? Number(km) : null,
+      valor_unitario: base === 'VIAGEM' || !unitario ? null : Number(unitario),
       cliente_id: prestacao ? clienteId : null,
       valor_cobrado: prestacao ? cobr : 0,
       vencimento_receber: prestacao && vencReceber ? vencReceber : null,
@@ -465,7 +601,12 @@ const FreightForm: React.FC<FormProps> = ({
                   key={t}
                   type="button"
                   disabled={!!item && item.tipo !== t}
-                  onClick={() => setTipo(t)}
+                  onClick={() => {
+                    setTipo(t);
+                    if (t !== tipo) {
+                      setOrigemDocId('');
+                    }
+                  }}
                   style={{
                     textAlign: 'left',
                     padding: '10px 12px',
@@ -485,6 +626,27 @@ const FreightForm: React.FC<FormProps> = ({
               ))}
             </div>
           </div>
+          {(tipo === 'COMPRA' || tipo === 'VENDA') && (
+            <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+              <label className="tauze-label">
+                {tipo === 'COMPRA' ? 'De qual compra de animais' : 'De qual romaneio de embarque'}
+              </label>
+              <SearchableSelect
+                value={origemDocId}
+                onChange={(v: any) => escolheOrigem(v)}
+                options={[
+                  { value: '', label: 'Nenhum (frete solto)' },
+                  ...origens.map((o) => ({ value: o.id, label: o.rotulo })),
+                ]}
+              />
+              {freteNaCompra && (
+                <div style={{ fontSize: '12px', color: '#d97706', marginTop: '6px' }}>
+                  O frete desta compra já está no custo dos animais. Lance aqui só o caminhão
+                  próprio.
+                </div>
+              )}
+            </div>
+          )}
           <div className="tauze-field-group">
             <label className="tauze-label">Data</label>
             <input
@@ -550,6 +712,14 @@ const FreightForm: React.FC<FormProps> = ({
                   onChange={(e) => setPeso(e.target.value)}
                 />
               </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Número da GTA (opcional)</label>
+                <input
+                  className="tauze-input"
+                  value={gta}
+                  onChange={(e) => setGta(e.target.value)}
+                />
+              </div>
             </>
           )}
         </div>
@@ -611,71 +781,124 @@ const FreightForm: React.FC<FormProps> = ({
         </div>
       </section>
 
-      <section className="tauze-form-section" style={{ ...sec, marginTop: '16px' }}>
-        <div style={{ fontWeight: 800, fontSize: '13px', marginBottom: '8px' }}>
-          Transportadora de fora (opcional)
-        </div>
-        <div className="tauze-input-grid grid-col-2">
-          <div className="tauze-field-group">
-            <label className="tauze-label">Transportadora</label>
-            <SearchableSelect
-              value={transpId}
-              onChange={(v: any) => setTranspId(v)}
-              options={[
-                { value: '', label: 'Nenhuma' },
-                ...opcoes.transportadoras.map((t) => ({ value: t.id, label: t.nome })),
-              ]}
-              placeholder="Selecione..."
-            />
+      {!freteNaCompra && (
+        <section className="tauze-form-section" style={{ ...sec, marginTop: '16px' }}>
+          <div style={{ fontWeight: 800, fontSize: '13px', marginBottom: '8px' }}>
+            Transportadora de fora (opcional)
           </div>
-          <div className="tauze-field-group">
-            <label className="tauze-label">Valor do frete (R$)</label>
-            <input
-              className="tauze-input"
-              type="number"
-              min="0"
-              step="0.01"
-              value={valorTerc}
-              onChange={(e) => setValorTerc(e.target.value)}
-            />
-          </div>
-          {Number(valorTerc) > 0 && (
-            <>
+          <div className="tauze-input-grid grid-col-2">
+            <div className="tauze-field-group">
+              <label className="tauze-label">Transportadora</label>
+              <SearchableSelect
+                value={transpId}
+                onChange={(v: any) => setTranspId(v)}
+                options={[
+                  { value: '', label: 'Nenhuma' },
+                  ...opcoes.transportadoras.map((t) => ({ value: t.id, label: t.nome })),
+                ]}
+                placeholder="Selecione..."
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Como ela cobra</label>
+              <SearchableSelect
+                value={base}
+                onChange={(v: any) => setBase(v)}
+                options={BASES_COBRANCA}
+              />
+            </div>
+            {base === 'VIAGEM' ? (
               <div className="tauze-field-group">
-                <label className="tauze-label">Vencimento (gera conta a pagar)</label>
+                <label className="tauze-label">Valor do frete (R$)</label>
                 <input
                   className="tauze-input"
-                  type="date"
-                  value={vencPagar}
-                  onChange={(e) => setVencPagar(e.target.value)}
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={valorTerc}
+                  onChange={(e) => setValorTerc(e.target.value)}
                 />
-                <button
-                  type="button"
-                  className="glass-btn secondary"
-                  style={{ marginTop: '6px' }}
-                  onClick={() => setVencPagar(somaDias(data, 30))}
-                >
-                  +30 dias
-                </button>
               </div>
+            ) : (
               <div className="tauze-field-group">
-                <label className="tauze-label">Forma de pagamento</label>
-                <SearchableSelect
-                  value={metodo}
-                  onChange={(v: any) => setMetodo(v)}
-                  options={METODOS.map((m) => ({ value: m, label: m }))}
+                <label className="tauze-label">
+                  Valor por {base === 'KM' ? 'km' : base === 'CABECA' ? 'cabeça' : 'arroba'} (R$)
+                </label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={unitario}
+                  onChange={(e) => setUnitario(e.target.value)}
                 />
               </div>
-              <div
-                className="tauze-field-hint"
-                style={{ gridColumn: '1 / -1', fontSize: '12px', color: 'hsl(var(--text-muted))' }}
-              >
-                Sem vencimento, o valor entra só como custo; nada vai para o Contas a Pagar.
+            )}
+            {base === 'KM' && (
+              <div className="tauze-field-group">
+                <label className="tauze-label">Km rodados</label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  value={km}
+                  onChange={(e) => setKm(e.target.value)}
+                />
               </div>
-            </>
-          )}
-        </div>
-      </section>
+            )}
+            <div className="tauze-field-group">
+              <label className="tauze-label">Nº do CT-e ou recibo (opcional)</label>
+              <input
+                className="tauze-input"
+                value={documento}
+                onChange={(e) => setDocumento(e.target.value)}
+              />
+            </div>
+            {base !== 'VIAGEM' && totalTerceiro > 0 && (
+              <div style={{ gridColumn: '1 / -1', fontSize: '13px', fontWeight: 700 }}>
+                Total do frete: {brl(totalTerceiro)}
+                {base === 'ARROBA' ? ` (cerca de ${num(qtdBase)} @)` : ''}
+              </div>
+            )}
+            {totalTerceiro > 0 && (
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    gap: '10px',
+                    alignItems: 'center',
+                    cursor: 'pointer',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    marginBottom: '10px',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={comTitulo}
+                    onChange={(e) => setComTitulo(e.target.checked)}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      flexShrink: 0,
+                      accentColor: 'hsl(var(--brand))',
+                    }}
+                  />
+                  Lançar no Financeiro
+                </label>
+                {comTitulo ? (
+                  <ContaPagarCampos valor={contaPagar} onChange={setContaPagar} semFornecedor />
+                ) : (
+                  <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                    O valor entra só como custo: nada vai para o Contas a Pagar nem para o resultado
+                    da fazenda.
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       {prestacao && (
         <section className="tauze-form-section" style={{ ...sec, marginTop: '16px' }}>

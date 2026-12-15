@@ -11177,6 +11177,8 @@ export type Database = {
       };
       gerar_conta_pagar_manutencao: {
         Args: {
+          p_conta_bancaria?: string;
+          p_documento?: string;
           p_fornecedor_id: string;
           p_id: string;
           p_metodo?: string;
@@ -11540,14 +11542,6 @@ export type Database = {
           p_deposito_id: string;
           p_produto_id: string;
           p_tenant_id: string;
-        };
-        Returns: undefined;
-      };
-      recalcular_custos_animal: {
-        Args: {
-          p_data_inicio: string;
-          p_novo_custo_medio: number;
-          p_produto_id: string;
         };
         Returns: undefined;
       };

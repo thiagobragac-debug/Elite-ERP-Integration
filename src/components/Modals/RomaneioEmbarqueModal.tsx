@@ -316,6 +316,7 @@ const AnimalCard: React.FC<{
 // ─── Component ────────────────────────────────────────────────────────────────
 
 import { SidePanel } from '../Layout/SidePanel';
+import { FreteVinculado } from '../Frete/FreteVinculado';
 
 export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   isOpen,
@@ -2855,6 +2856,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Frete do embarque (PCT-16): lançado na Frota, ligado a este romaneio */}
+                  {isEdit && <FreteVinculado romaneioId={initialData?.id} />}
 
                   {/* SEÇÃO: Financeiro e Data */}
                   <div>

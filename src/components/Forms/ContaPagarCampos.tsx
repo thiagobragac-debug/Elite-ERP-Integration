@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Calendar, CreditCard, Receipt } from 'lucide-react';
+import { Building2, Calendar, CreditCard, FileText, Landmark, Receipt } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
+import { usePermissions } from '../../hooks/usePermissions';
 import { SearchableSelect } from './SearchableSelect';
 import { getTodayStr } from '../../utils/date';
 
@@ -24,6 +25,11 @@ export interface DadosContaPagar {
   fornecedorId: string;
   vencimento: string;
   metodo: string;
+  /** pago na hora: o título nasce e já é baixado nesta conta bancária ou caixa (PCT-16) */
+  aVista?: boolean;
+  contaBancariaId?: string;
+  /** número da nota ou do recibo */
+  documento?: string;
 }
 
 /** YYYY-MM-DD local somado de n dias (padrão de vencimento: 30 dias). */
@@ -48,6 +54,11 @@ export function faltaNaContaPagar(
   if (!d.fornecedorId) {
     return `Informe ${rotuloFornecedor} da conta a pagar.`;
   }
+  if (d.aVista) {
+    return d.contaBancariaId
+      ? null
+      : 'Escolha a conta bancária ou o caixa de onde saiu o dinheiro.';
+  }
   if (!d.vencimento) {
     return 'Informe a data de vencimento da conta a pagar.';
   }
@@ -61,6 +72,10 @@ interface ContaPagarCamposProps {
   rotuloFornecedor?: string;
   /** esconde o seletor de fornecedor quando o documento já tem o seu (ex.: posto do abastecimento) */
   semFornecedor?: boolean;
+  /** mostra o campo da nota ou recibo */
+  comDocumento?: boolean;
+  /** esconde a escolha "a prazo ou pago na hora" quando a tela já pergunta isso */
+  semEscolhaPagamento?: boolean;
 }
 
 export const ContaPagarCampos: React.FC<ContaPagarCamposProps> = ({
@@ -68,8 +83,36 @@ export const ContaPagarCampos: React.FC<ContaPagarCamposProps> = ({
   onChange,
   rotuloFornecedor = 'Fornecedor',
   semFornecedor = false,
+  comDocumento = false,
+  semEscolhaPagamento = false,
 }) => {
   const { activeTenantId } = useTenant();
+  const { can } = usePermissions();
+  // dar baixa mexe no saldo da conta: só quem lança no Financeiro
+  const podeBaixar = can('financeiro', 'write');
+  const [contas, setContas] = useState<{ value: string; label: string }[]>([]);
+
+  useEffect(() => {
+    if (!activeTenantId || !podeBaixar) {
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('contas_bancarias')
+      .select('id, banco, descricao')
+      .eq('tenant_id', activeTenantId)
+      .order('descricao')
+      .then(({ data }) => {
+        if (ativo) {
+          setContas(
+            ((data as any[]) || []).map((c) => ({ value: c.id, label: c.descricao || c.banco }))
+          );
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [activeTenantId, podeBaixar]);
   const [fornecedores, setFornecedores] = useState<{ value: string; label: string }[]>([]);
 
   useEffect(() => {
@@ -124,17 +167,54 @@ export const ContaPagarCampos: React.FC<ContaPagarCamposProps> = ({
           )}
         </div>
       )}
-      <div className="tauze-field-group">
-        <label className="tauze-label">
-          <Calendar size={14} /> Vencimento
-        </label>
-        <input
-          type="date"
-          className="tauze-input"
-          value={valor.vencimento}
-          onChange={(e) => onChange({ ...valor, vencimento: e.target.value })}
-        />
-      </div>
+      {podeBaixar && !semEscolhaPagamento && (
+        <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+          <label className="tauze-label">Pagamento</label>
+          <SearchableSelect
+            value={valor.aVista ? 'VISTA' : 'PRAZO'}
+            onChange={(v: any) => onChange({ ...valor, aVista: v === 'VISTA' })}
+            options={[
+              { value: 'PRAZO', label: 'A prazo (fica em Contas a Pagar)' },
+              { value: 'VISTA', label: 'Pago na hora (já sai da conta ou do caixa)' },
+            ]}
+          />
+        </div>
+      )}
+      {valor.aVista && podeBaixar ? (
+        <div className="tauze-field-group">
+          <label className="tauze-label">
+            <Landmark size={14} /> De qual conta ou caixa saiu
+          </label>
+          <SearchableSelect
+            value={valor.contaBancariaId || ''}
+            onChange={(v: any) => onChange({ ...valor, contaBancariaId: v })}
+            options={contas}
+            placeholder={
+              contas.length === 0 ? 'Nenhuma conta cadastrada' : 'Selecione a conta ou o caixa...'
+            }
+          />
+          {contas.length === 0 && (
+            <div
+              className="tauze-field-hint"
+              style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}
+            >
+              Cadastre a conta ou o caixa em Financeiro &gt; Contas Bancárias.
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="tauze-field-group">
+          <label className="tauze-label">
+            <Calendar size={14} /> Vencimento
+          </label>
+          <input
+            type="date"
+            className="tauze-input"
+            value={valor.vencimento}
+            onChange={(e) => onChange({ ...valor, vencimento: e.target.value })}
+          />
+        </div>
+      )}
       <div className="tauze-field-group">
         <label className="tauze-label">
           <CreditCard size={14} /> Forma de pagamento
@@ -145,6 +225,20 @@ export const ContaPagarCampos: React.FC<ContaPagarCamposProps> = ({
           options={FORMAS_PAGAMENTO.map((f) => ({ value: f, label: f }))}
         />
       </div>
+      {comDocumento && (
+        <div className="tauze-field-group">
+          <label className="tauze-label">
+            <FileText size={14} /> Nº da nota ou recibo
+          </label>
+          <input
+            type="text"
+            className="tauze-input"
+            placeholder="Opcional"
+            value={valor.documento || ''}
+            onChange={(e) => onChange({ ...valor, documento: e.target.value })}
+          />
+        </div>
+      )}
     </div>
   );
 };

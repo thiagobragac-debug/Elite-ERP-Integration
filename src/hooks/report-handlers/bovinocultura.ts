@@ -18,6 +18,7 @@ import {
   carenciaAbateEfetiva,
   toLocalISODate,
 } from '../../utils/zootecnia';
+import { fracaoConsumida } from '../../utils/cocho';
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
@@ -1444,12 +1445,12 @@ export const dietas: ReportHandler = async (
     // ── Queries opcionais: falha silenciosa, nunca quebra os KPIs 1 e 2 ──
     // Paginadas (o PostgREST corta em 1000 linhas: com isso a CA era calculada
     // sobre uma amostra e a "janela de 30 dias" virava "primeiros 1000 tratos").
-    const [nutricaoData, pesagensData] = await Promise.all([
+    const [nutricaoData, pesagensData, sobrasData] = await Promise.all([
       fetchAllRows<any>(
         (a, b) =>
           supabase
             .from('nutricao_animais')
-            .select('id, quantidade_kg, data_consumo, animal_id, dieta_id')
+            .select('id, quantidade_kg, data_consumo, animal_id, dieta_id, trato_id')
             .match(scope)
             .gte('data_consumo', dataInicio)
             .order('id', { ascending: true })
@@ -1470,14 +1471,33 @@ export const dietas: ReportHandler = async (
         1000,
         20000
       ).catch(() => [] as any[]),
+      // Tratos com sobra pesada: o boi comeu o fornecido menos a sobra.
+      fetchAllRows<any>(
+        (a, b) =>
+          (supabase as any)
+            .from('tratos')
+            .select('id, fornecido_kg, sobra_kg')
+            .match(scope)
+            .gt('sobra_kg', 0)
+            .gte('data', dataInicio)
+            .order('id', { ascending: true })
+            .range(a, b),
+        1000,
+        20000
+      ).catch(() => [] as any[]),
     ]);
+    const consumidoPorTrato = new Map<string, number>(
+      sobrasData.map((t: any) => [t.id, fracaoConsumida(Number(t.fornecido_kg), t.sobra_kg)])
+    );
 
     // MS de cada dieta (fração). Dieta sem % de MS cadastrado usa 88% (padrão).
     const msPorDieta = new Map<string, number>();
     for (const d of visao) {
       msPorDieta.set(d.id, d.percentual_ms ? Number(d.percentual_ms) / 100 : 0.88);
     }
-    const msDaLinha = (row: any) => msPorDieta.get(row.dieta_id) ?? 0.88;
+    // Fração que vira consumo de MS: teor de MS da dieta × parte do trato que não sobrou.
+    const msDaLinha = (row: any) =>
+      (msPorDieta.get(row.dieta_id) ?? 0.88) * (consumidoPorTrato.get(row.trato_id) ?? 1);
 
     // Limites de CA configurados pela fazenda (mesmos do simulador).
     const { caLimites } = await fetchParametrosPecuaria(tenantId);

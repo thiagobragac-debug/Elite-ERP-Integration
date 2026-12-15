@@ -124,8 +124,10 @@ export const RatearLotesPanel: React.FC<{
     >
       <section className="tauze-form-section">
         <p style={{ margin: '0 0 12px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
-          Ex.: uma compra de ração usada por dois lotes — informe quanto cabe a cada um. A soma deve
-          fechar 100%.
+          {tipo === 'payable'
+            ? 'Ex.: salário do vaqueiro que cuida de dois lotes — informe quanto cabe a cada um. O valor entra no custo dos animais que estavam no lote no mês da despesa. Ração, gado, combustível e frete não precisam de rateio: já entram no custo pelo consumo, pela compra e pela máquina.'
+            : 'Informe quanto da receita cabe a cada lote.'}{' '}
+          A soma deve fechar 100%.
         </p>
         <div
           style={{ border: '1px solid hsl(var(--border))', borderRadius: 12, overflow: 'hidden' }}
