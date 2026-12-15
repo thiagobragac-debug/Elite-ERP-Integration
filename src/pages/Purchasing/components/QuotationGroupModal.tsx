@@ -39,7 +39,7 @@ export const QuotationGroupModal: React.FC<Props> = ({
   if (!isOpen || !grupo) {
     return null;
   }
-  const mapas = grupo.mapas as any[];
+  const { mapas }: { mapas: any[] } = grupo;
   const abertos = mapas.filter((m) => m.status !== 'closed');
   const fornecedores = grupo.resumo.propostas as any[];
 
