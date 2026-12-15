@@ -36,6 +36,7 @@ import {
   FATOR_CAPACIDADE_SECA,
   areaHectares,
   alturaManejoSugerida,
+  sugerirPiquetes,
   calendarioRotacao,
   capacidadeSugeridaUaHa,
   centroideTexto,
@@ -964,6 +965,31 @@ export const PastureForm: React.FC<PastureFormProps> = ({
                   value={formData.num_piquetes}
                   onChange={(e) => setFormData({ ...formData, num_piquetes: e.target.value })}
                 />
+                <button
+                  type="button"
+                  className="glass-btn secondary"
+                  style={{ marginTop: 6, fontSize: 11 }}
+                  title="Calcula quantos piquetes o descanso desejado pede, pelos dias de ocupação"
+                  onClick={() => {
+                    const s = sugerirPiquetes({
+                      areaHa: formData.area,
+                      diasOcupacao: formData.dias_ocupacao || formData.dias_ocupacao_alvo,
+                      diasDescanso: formData.dias_descanso || formData.dias_descanso_alvo,
+                    });
+                    if (!s) {
+                      toast.error(
+                        'Informe os dias de ocupação e o descanso desejado para calcular os piquetes.'
+                      );
+                      return;
+                    }
+                    setFormData({ ...formData, num_piquetes: String(s.piquetes) });
+                    toast.success(
+                      `${s.piquetes} piquetes${s.areaPorPiqueteHa ? ` de ${s.areaPorPiqueteHa} ha` : ''} dão ${s.descansoReal} dias de descanso.`
+                    );
+                  }}
+                >
+                  Sugerir nº de piquetes
+                </button>
               </div>
 
               <div className="tauze-field-group">

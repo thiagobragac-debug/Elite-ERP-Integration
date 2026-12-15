@@ -15,6 +15,7 @@ import {
   Trash2,
   Activity,
   History,
+  Undo2,
   AlertCircle,
   Sprout,
   UserPlus,
@@ -38,6 +39,7 @@ import { PastureFilterModal } from './components/PastureFilterModal';
 import { PastureForm } from '../../components/Forms/PastureForm';
 import { PastureManejoForm } from '../../components/Forms/PastureManejoForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
+import { EstornarManejoModal } from './components/EstornarManejoModal';
 import { supabase } from '../../lib/supabase';
 import { PastureRenovationForm } from '../../components/Forms/PastureRenovationForm';
 import { PastureRelocateForm } from '../../components/Forms/PastureRelocateForm';
@@ -168,6 +170,9 @@ const PastureManagement: React.FC = () => {
 
   const [isManejoOpen, setIsManejoOpen] = useState(false);
   const [manejoPastureId, setManejoPastureId] = useState<string | undefined>(undefined);
+  const [pastoParaEstorno, setPastoParaEstorno] = useState<{ id: string; nome: string } | null>(
+    null
+  );
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [selectedPastureId, setSelectedPastureId] = useState<string | null>(null);
   const [selectedPastureName, setSelectedPastureName] = useState('');
@@ -1185,6 +1190,13 @@ const PastureManagement: React.FC = () => {
                       <Maximize2 size={18} />
                     </button>
                     <button
+                      className="action-dot"
+                      title="Estornar manejo"
+                      onClick={() => setPastoParaEstorno({ id: item.id, nome: item.nome })}
+                    >
+                      <Undo2 size={18} />
+                    </button>
+                    <button
                       className="action-dot warning"
                       title="Reforma Agronômica"
                       onClick={() => handleOpenRenovation(item)}
@@ -1336,6 +1348,13 @@ const PastureManagement: React.FC = () => {
                               onClick={() => handleOpenManejo(p)}
                             >
                               <Maximize2 size={14} />
+                            </button>
+                            <button
+                              className="action-icon-btn"
+                              title="Estornar manejo"
+                              onClick={() => setPastoParaEstorno({ id: p.id, nome: p.nome })}
+                            >
+                              <Undo2 size={14} />
                             </button>
                             <button
                               className="action-icon-btn warning"
@@ -1559,6 +1578,17 @@ const PastureManagement: React.FC = () => {
         onClose={() => setIsFormOpen(false)}
         onSubmit={handleSubmit}
         initialData={selectedPasture}
+      />
+
+      <EstornarManejoModal
+        isOpen={!!pastoParaEstorno}
+        onClose={() => setPastoParaEstorno(null)}
+        onDone={() => {
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          refresh();
+        }}
+        pasto={pastoParaEstorno}
+        tenantId={activeTenantId}
       />
 
       <PastureManejoForm
