@@ -266,7 +266,9 @@ Banco já migrado (20270116100000 a 130000). Quem pegar o pacote parte da defini
 
 **PCT-15 (resultado do lote)**
 
-- `supabase/tests/cenario_pct15_resultado_lote.sql`, linha 201: chama a assinatura antiga de `encerrar_ciclo_confinamento` (11 argumentos), removida na 20261230140000; o cenário aborta. Trocar por `encerrar_ciclo_confinamento(v_conf2, v_t, v_hoje, 520, 'PASTO', NULL, false)` (com essa troca: 36 verificações, 0 falha).
+- **Cenário SQL com a assinatura antiga: resolvido** no commit f22874b (branch `claude/pct15-resultado-lote-0e99a5`), ainda fora da main. Nada a refazer; falta o merge dessa branch.
+- **Ao juntar essa branch com a do PCT-16:** as duas mexem em `BovinoculturaSettingsTab.tsx`, `LoteDetalhesModal.tsx`, `PurchaseForm.tsx` e `resultadoLote.ts`.
+- **Custo fixo por cabeça/dia × despesas rateadas:** essa branch põe na tela o parâmetro `custoFixoCabDia`. Quem informar o custo fixo e também ratear a folha (componente `DESPESA`) conta o valor duas vezes no resultado do lote. Avisar no texto do campo, como já feito na diária do confinamento.
 
 **PCT-17 (estornos e baixas)**
 
