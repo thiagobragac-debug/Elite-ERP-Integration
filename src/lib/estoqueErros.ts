@@ -36,6 +36,14 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (emContagem) {
     return emContagem[1].trim();
   }
+  // EST-29: estoque de terceiros. O servidor já devolve a frase pronta, depois do código.
+  const terceiros =
+    /(?:PROPRIETARIO_OBRIGATORIO|DEPOSITO_COM_MOVIMENTO|REMESSA_OBRIGATORIA|TRANSFERENCIA_TERCEIROS): (.*)$/s.exec(
+      m
+    );
+  if (terceiros) {
+    return terceiros[1].trim();
+  }
   const retro = /SALDO_RETROATIVO: (.*)$/s.exec(m);
   if (retro) {
     return retro[1].trim();

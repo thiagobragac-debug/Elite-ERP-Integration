@@ -226,3 +226,28 @@ export function acoesRequisicao(acoes: string[]): string[] {
   }
   return Array.from(set);
 }
+
+/** Sugestão de texto para o campo origem/destino de uma entrada em depósito de terceiros (EST-29). */
+export function sugestaoRemessaTerceiros(dono: string | null | undefined): string {
+  const d = (dono || '').trim();
+  return d ? `Remessa de terceiros: ${d} (NF ` : 'Remessa de terceiros: ';
+}
+
+/** Valida os campos de terceiros do depósito; devolve a mensagem de erro ou null se está ok. */
+export function validaDepositoTerceiros(
+  deTerceiros: boolean,
+  proprietario: string | null | undefined
+): string | null {
+  if (deTerceiros && !(proprietario || '').trim()) {
+    return 'Informe de quem é o estoque guardado neste depósito de terceiros.';
+  }
+  return null;
+}
+
+/** Em depósito de terceiros a remessa (origem/destino) é obrigatória e o custo fica zerado. */
+export function remessaTerceirosFaltando(
+  deTerceiros: boolean,
+  origemDestino: string | null | undefined
+): boolean {
+  return deTerceiros && !(origemDestino || '').trim();
+}
