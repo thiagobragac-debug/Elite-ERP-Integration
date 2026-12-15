@@ -58,6 +58,7 @@ export const InventoryFilterModal: React.FC<InventoryFilterModalProps> = ({
     { id: 'all', label: 'Todos', icon: Filter },
     { id: 'critico', label: 'Reposição', icon: AlertTriangle },
     { id: 'normal', label: 'Normal', icon: Check },
+    { id: 'inativo', label: 'Inativos', icon: Filter },
   ];
 
   const toggleCategoria = (cat: string) => {

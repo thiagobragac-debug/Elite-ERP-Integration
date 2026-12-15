@@ -214,8 +214,8 @@ export const WarehouseManagement: React.FC = () => {
     queryFn: async () => {
       let query = supabase.from('fazendas').select('id, nome').eq('tenant_id', activeTenantId);
       query = applyTenantFilter(query);
-      const range = getRange();
-      const { data, error } = await query.range(range.from, range.to);
+      // Sem .range(): a paginação dos depósitos não vale para a lista auxiliar de fazendas (EST-24).
+      const { data, error } = await query;
       if (error) {
         throw error;
       }
@@ -256,8 +256,7 @@ export const WarehouseManagement: React.FC = () => {
         .eq('is_active', true)
         .order('nome');
       query = applyTenantFilter(query);
-      const range = getRange();
-      const { data, error } = await query.range(range.from, range.to);
+      const { data, error } = await query;
       if (error) {
         throw error;
       }
@@ -373,7 +372,7 @@ export const WarehouseManagement: React.FC = () => {
         .is('deleted_at', null)
         .ilike(
           'nome',
-          nome.replace(/[%_]/g, (c) => '\\' + c)
+          nome.replace(/[%_]/g, (c) => `\\${c}`)
         )
         .limit(1);
       if (fazendaDoDeposito) {
@@ -388,7 +387,7 @@ export const WarehouseManagement: React.FC = () => {
         return;
       }
     }
-    const payload = {
+    const payload: Record<string, any> = {
       nome,
       status: formData.get('status'),
       fazenda_id: fazendaDoDeposito,
@@ -405,6 +404,11 @@ export const WarehouseManagement: React.FC = () => {
       custo_operacional: tipo === 'Silo' || tipo === 'Câmara Fria' ? custoOperacional : null,
       tenant_id: activeTenantId,
     };
+
+    // EST-24: na edição, a fazenda só segue no envio quando mudou (o servidor recusa a troca de depósito com histórico).
+    if (selectedWarehouse && selectedWarehouse.fazenda_id === fazendaDoDeposito) {
+      delete payload.fazenda_id;
+    }
 
     // Check if inactivating and verify balance
     if (selectedWarehouse && payload.status === 'inativo' && selectedWarehouse.status === 'ativo') {

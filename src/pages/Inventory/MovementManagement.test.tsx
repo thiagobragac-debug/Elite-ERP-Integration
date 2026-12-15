@@ -59,7 +59,7 @@ vi.mock('@tanstack/react-query', async () => {
             data: [
               {
                 id: '1',
-                tipo: 'in',
+                tipo: 'ENTRADA',
                 quantidade: 50,
                 valor_unitario: 10,
                 data_movimentacao: '2026-06-08',
@@ -68,7 +68,7 @@ vi.mock('@tanstack/react-query', async () => {
               },
               {
                 id: '2',
-                tipo: 'out',
+                tipo: 'SAIDA',
                 quantidade: 20,
                 valor_unitario: 10,
                 data_movimentacao: '2026-06-07',
@@ -77,7 +77,8 @@ vi.mock('@tanstack/react-query', async () => {
               },
               {
                 id: '3',
-                tipo: 'transfer',
+                tipo: 'SAIDA',
+                observacao: 'transfer_id:abc',
                 quantidade: 10,
                 valor_unitario: 50,
                 data_movimentacao: '2026-06-06',
@@ -141,7 +142,7 @@ describe('MovementManagement', () => {
     // Types
     expect(screen.getByText('Entrada')).toBeInTheDocument();
     expect(screen.getByText('Saída')).toBeInTheDocument();
-    expect(screen.getByText('Transf.')).toBeInTheDocument();
+    expect(screen.getByText('Transf. env.')).toBeInTheDocument();
   });
 
   it('handles tab switches between Log and Analysis', () => {

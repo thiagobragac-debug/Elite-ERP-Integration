@@ -47,6 +47,7 @@ import {
   valorPorCategoria,
 } from '../../utils/romaneio';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { fetchAllRows } from '../../utils/supabasePaging';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -81,8 +82,10 @@ interface FormData {
   data_embarque: string;
   destino: string;
   tipo_destino: 'ABATE' | 'VENDA' | 'TRANSFERENCIA';
-  /** Fazenda que recebe os animais quando tipo_destino = TRANSFERENCIA. */
+  /** Fazenda que recebe os animais quando tipo_destino = TRANSFERENCIA, ou DESTINO_EXTERNO. */
   fazenda_destino_id?: string;
+  /** Município/UF da propriedade de terceiro (entra no texto do destino). */
+  municipio_destino?: string;
   gta_numero: string;
   gta_serie: string;
   nfe_numero: string;
@@ -106,6 +109,9 @@ const getTodayStr = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
+
+/** Transferência para propriedade de terceiro (arrendamento, parceria, outro CPF): sem fazenda no sistema. */
+const DESTINO_EXTERNO = 'EXTERNO';
 
 // Sem preço padrão: um R$ 330/@ fixo ficava no formulário e virava venda se ninguém conferisse.
 const PRECO_ARROBA_DEFAULT = '';
@@ -352,7 +358,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   });
 
   // ── Fazendas do tenant (destino de transferência) ────────────────────────
-  const { data: fazendasDestino = [] } = useQuery<{ id: string; nome: string }[]>({
+  const { data: fazendasDestino = [], isSuccess: fazendasCarregadas } = useQuery<
+    { id: string; nome: string }[]
+  >({
     queryKey: ['fazendas_destino_romaneio', activeTenantId, activeFarmId],
     queryFn: async () => {
       if (!activeTenantId) {
@@ -394,87 +402,34 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   });
 
   // ── Fetch animals ────────────────────────────────────────────────────────
-  const { data: realAnimais = [], isLoading: loadingAnimais } = useQuery<Animal[]>({
+  const {
+    data: realAnimais = [],
+    isLoading: loadingAnimais,
+    error: erroAnimais,
+  } = useQuery<Animal[]>({
     queryKey: ['animais_embarque', activeFarmId, activeTenantId],
     queryFn: async () => {
       if (!activeFarmId || !activeTenantId) {
         return [];
       }
 
-      // Carência de ABATE (mesma regra do banco em process_romaneio_embarque):
-      //  - só manejos REALIZADOS geram carência (agendado/cancelado não);
-      //  - vale o maior entre a carência genérica legada e a de abate (a de
-      //    LEITE não se aplica a gado de corte embarcado);
-      //  - identifica o animal pelo que foi realmente tratado: animal direto >
-      //    animais da aplicação (sanidade_animais) > lote, só p/ registros
-      //    antigos sem detalhamento por animal.
-      const { data: sanidades } = await supabase
-        .from('sanidade')
-        .select(
-          'id, lote_id, animal_id, data_manejo, carencia_dias, carencia_abate_dias, sanidade_animais(animal_id)'
-        )
-        .eq('tenant_id', activeTenantId)
-        .eq('fazenda_id', activeFarmId)
-        .eq('status', 'REALIZADO')
-        .is('deleted_at', null);
+      // Uma linha por animal, com a última pesagem e a carência de abate já calculadas pelo servidor
+      // (a mesma regra que bloqueia o embarque). Paginado: o banco devolve no máximo 1.000 por vez e
+      // fazenda maior que isso perdia animais da lista sem aviso.
+      const data = await fetchAllRows<any>(
+        (de, ate) =>
+          supabase
+            .rpc('get_animais_embarque', {
+              p_tenant_id: activeTenantId,
+              p_fazenda_id: activeFarmId,
+            })
+            .range(de, ate) as any
+      );
 
-      const carenciaLotes = new Set<string>();
-      const carenciaAnimais = new Set<string>();
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      sanidades?.forEach((s: any) => {
-        const dias = Math.max(Number(s.carencia_dias) || 0, Number(s.carencia_abate_dias) || 0);
-        if (!s.data_manejo || dias <= 0) {
-          return;
-        }
-        const limitDate = new Date(s.data_manejo);
-        limitDate.setDate(limitDate.getDate() + dias);
-        if (limitDate < today) {
-          return;
-        }
-        const tratados: any[] = s.sanidade_animais || [];
-        if (s.animal_id) {
-          carenciaAnimais.add(s.animal_id);
-        } else if (tratados.length > 0) {
-          tratados.forEach((t) => t.animal_id && carenciaAnimais.add(t.animal_id));
-        } else if (s.lote_id) {
-          carenciaLotes.add(s.lote_id);
-        }
-      });
-
-      const { data, error } = await supabase
-        .from('animais')
-        .select(
-          `
-          id, brinco, raca, sexo, categoria, status, lote_id, peso_inicial, peso_atual,
-          lotes ( nome ),
-          pesagens ( peso, data_pesagem )
-        `
-        )
-        .eq('tenant_id', activeTenantId)
-        .eq('fazenda_id', activeFarmId)
-        .in('status', ['ATIVO', 'Ativo', 'ativo', 'ATIVO_CONFINAMENTO'])
-        .is('deleted_at', null)
-        .is('romaneio_id', null);
-
-      if (error) {
-        throw error;
-      }
-
-      return (data || []).map((a: any) => {
-        const sortedPesagens =
-          a.pesagens && a.pesagens.length > 0
-            ? [...a.pesagens].sort(
-                (x: any, y: any) =>
-                  new Date(y.data_pesagem).getTime() - new Date(x.data_pesagem).getTime()
-              )
-            : [];
+      return data.map((a: any) => {
         // Sem pesagem nem peso de entrada o peso fica 0 (e o embarque é
         // bloqueado até pesar) — antes assumia 450 kg, inventando peso e valor.
-        const peso_atual =
-          sortedPesagens.length > 0
-            ? Number(sortedPesagens[0].peso)
-            : Number(a.peso_atual || a.peso_inicial || 0);
+        const peso_atual = Number(a.peso_atual || 0);
 
         // Categoria zootécnica vem do cadastro (idade/estado reprodutivo). A
         // classificação por peso só é um fallback para registros sem categoria.
@@ -494,12 +449,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           sexo: a.sexo,
           status: a.status,
           lote_id: a.lote_id,
-          lote_nome: a.lotes?.nome,
+          lote_nome: a.lote_nome,
           peso_atual,
-          data_pesagem: sortedPesagens.length > 0 ? sortedPesagens[0].data_pesagem : null,
+          data_pesagem: a.data_ultima_pesagem,
           categoria,
-          em_carencia:
-            carenciaAnimais.has(a.id) || (a.lote_id ? carenciaLotes.has(a.lote_id) : false),
+          em_carencia: !!a.em_carencia,
         };
       });
     },
@@ -621,6 +575,15 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   const valorEstimado = carga.valor.toFixed(2);
   // A carência de abate só impede ABATE/VENDA (mesma regra do banco); transferência não.
   const bloqueiaCarencia = formData.tipo_destino !== 'TRANSFERENCIA';
+  // Sem outra fazenda cadastrada, a transferência só pode ser para propriedade de terceiro.
+  const destinoExterno =
+    formData.tipo_destino === 'TRANSFERENCIA' &&
+    (formData.fazenda_destino_id === DESTINO_EXTERNO ||
+      (!formData.fazenda_destino_id && fazendasCarregadas && fazendasDestino.length === 0));
+  const fazendaDestinoId =
+    formData.tipo_destino === 'TRANSFERENCIA' && !destinoExterno
+      ? formData.fazenda_destino_id || null
+      : null;
   // @ por animal na MESMA base do total (carcaça no abate; viva nos demais).
   const arrobasDe = (kg: number) =>
     carga.abate
@@ -803,7 +766,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       destino: initialData.destino || '',
       // Romaneio antigo sem tipo_destino: começa vazio para o usuário informar.
       tipo_destino: (initialData.tipo_destino || '') as FormData['tipo_destino'],
-      fazenda_destino_id: initialData.fazenda_destino_id || '',
+      fazenda_destino_id:
+        initialData.fazenda_destino_id ||
+        (initialData.tipo_destino === 'TRANSFERENCIA' ? DESTINO_EXTERNO : ''),
       gta_numero: initialData.gta_numero || '',
       gta_serie: initialData.gta_serie || '',
       nfe_numero: initialData.nfe || '',
@@ -956,12 +921,12 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       toast.error('Informe o Tipo de destino do embarque.');
       return;
     }
-    if (
-      formData.tipo_destino === 'TRANSFERENCIA' &&
-      fazendasDestino.length > 0 &&
-      !formData.fazenda_destino_id
-    ) {
+    if (formData.tipo_destino === 'TRANSFERENCIA' && !destinoExterno && !fazendaDestinoId) {
       toast.error('Selecione a fazenda de destino da transferência.');
+      return;
+    }
+    if (destinoExterno && (!formData.destino.trim() || !formData.municipio_destino?.trim())) {
+      toast.error('Informe a propriedade e o município que recebem os animais.');
       return;
     }
     if (bloqueiaCarencia) {
@@ -1045,7 +1010,14 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
             formData: {
               comprador: formData.comprador.trim(),
               comprador_cnpj: formData.comprador_cnpj.trim() || null,
-              destino: formData.destino.trim() || null,
+              destino:
+                [
+                  formData.destino.trim(),
+                  destinoExterno ? (formData.municipio_destino || '').trim() : '',
+                ]
+                  .filter(Boolean)
+                  .join(' — ') || null,
+              fazenda_destino_id: fazendaDestinoId,
               placa_veiculo: formData.placa_veiculo.trim() || null,
               tipo_veiculo: formData.tipo_veiculo || 'TRUCK',
               motorista: formData.motorista.trim() || null,
@@ -1087,19 +1059,6 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
 
       if (rpcError) {
         throw rpcError;
-      }
-
-      if (formData.tipo_destino === 'TRANSFERENCIA' && formData.fazenda_destino_id && romaneioId) {
-        const { error: destErr } = await supabase
-          .from('romaneios')
-          .update({ fazenda_destino_id: formData.fazenda_destino_id })
-          .eq('id', romaneioId)
-          .eq('tenant_id', activeTenantId);
-        if (destErr) {
-          toast.error(
-            `Romaneio criado, mas a fazenda de destino não foi gravada (${destErr.message}). Edite o romaneio e informe-a antes de concluir.`
-          );
-        }
       }
 
       toast.success(
@@ -1191,7 +1150,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       if ((initialData.tipo_destino || formData.tipo_destino) === 'TRANSFERENCIA') {
         const { error: destErr } = await supabase
           .from('romaneios')
-          .update({ fazenda_destino_id: formData.fazenda_destino_id || null })
+          .update({ fazenda_destino_id: fazendaDestinoId })
           .eq('id', initialData.id)
           .eq('tenant_id', activeTenantId);
         if (destErr) {
@@ -1934,7 +1893,9 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                             >
                               {isFilterActive || searchQuery
                                 ? 'Nenhum animal com estes filtros'
-                                : 'Nenhum animal disponível para embarque'}
+                                : erroAnimais
+                                  ? `Não foi possível carregar os animais: ${(erroAnimais as Error).message}`
+                                  : 'Nenhum animal disponível para embarque'}
                             </p>
                             {(isFilterActive || searchQuery) && (
                               <button
@@ -2102,9 +2063,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                         >
                           <option value="ABATE">Abate (frigorífico) — @ de carcaça</option>
                           <option value="VENDA">Venda (animal vivo) — @ viva</option>
-                          <option value="TRANSFERENCIA">
-                            Transferência (outra fazenda do grupo)
-                          </option>
+                          <option value="TRANSFERENCIA">Transferência (sem venda)</option>
                         </select>
                       </div>
 
@@ -2557,7 +2516,10 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                     <div className="tauze-input-grid grid-col-3">
                       <div className="tauze-field-group">
                         <label className="tauze-label">
-                          Nome do Comprador <span style={{ color: '#ef4444' }}>*</span>
+                          {formData.tipo_destino === 'TRANSFERENCIA'
+                            ? 'Nome de quem recebe'
+                            : 'Nome do Comprador'}{' '}
+                          <span style={{ color: '#ef4444' }}>*</span>
                         </label>
                         <input
                           className="tauze-input"
@@ -2659,9 +2621,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           )}
                           <option value="ABATE">Abate (frigorífico)</option>
                           <option value="VENDA">Venda (animal vivo)</option>
-                          <option value="TRANSFERENCIA">
-                            Transferência (outra fazenda do grupo)
-                          </option>
+                          <option value="TRANSFERENCIA">Transferência (sem venda)</option>
                         </select>
                       </div>
                       {formData.tipo_destino === 'TRANSFERENCIA' && (
@@ -2671,23 +2631,57 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           </label>
                           <select
                             className="tauze-input"
-                            value={formData.fazenda_destino_id || ''}
+                            value={
+                              destinoExterno ? DESTINO_EXTERNO : formData.fazenda_destino_id || ''
+                            }
                             onChange={(e) =>
                               setFormData({ ...formData, fazenda_destino_id: e.target.value })
                             }
                             style={{ cursor: 'pointer' }}
                           >
                             <option value="">
-                              {fazendasDestino.length === 0
-                                ? 'Nenhuma outra fazenda cadastrada'
-                                : 'Selecione a fazenda que recebe os animais…'}
+                              {fazendasCarregadas
+                                ? 'Selecione a fazenda que recebe os animais…'
+                                : 'Carregando fazendas…'}
                             </option>
                             {fazendasDestino.map((f) => (
                               <option key={f.id} value={f.id}>
                                 {f.nome}
                               </option>
                             ))}
+                            <option value={DESTINO_EXTERNO}>
+                              Propriedade de terceiro (fora do sistema)
+                            </option>
                           </select>
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              marginTop: '4px',
+                              color: 'hsl(var(--text-muted))',
+                            }}
+                          >
+                            {destinoExterno
+                              ? 'Na chegada, os animais saem do rebanho como transferidos.'
+                              : 'Na chegada, os animais passam para o rebanho dessa fazenda.'}
+                          </span>
+                        </div>
+                      )}
+                      {destinoExterno && !isEdit && (
+                        <div className="tauze-field-group">
+                          <label className="tauze-label" htmlFor="romaneio-municipio-destino">
+                            <MapPin size={13} /> Município / UF{' '}
+                            <span style={{ color: '#ef4444' }}>*</span>
+                          </label>
+                          <input
+                            id="romaneio-municipio-destino"
+                            className="tauze-input"
+                            type="text"
+                            placeholder="Ex: Uberaba/MG"
+                            value={formData.municipio_destino || ''}
+                            onChange={(e) =>
+                              setFormData({ ...formData, municipio_destino: e.target.value })
+                            }
+                          />
                         </div>
                       )}
                     </div>
