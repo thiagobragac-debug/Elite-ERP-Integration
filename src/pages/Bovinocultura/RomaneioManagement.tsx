@@ -622,10 +622,20 @@ export default function RomaneioManagement() {
         sem_lote?: number;
         titulo_removido?: boolean;
         frete_vinculado?: string | null;
+        anexos?: string[];
       } | null;
     },
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       setEstornoTarget(null);
+      // As linhas dos anexos do título já saíram no banco; o arquivo no Storage sai aqui.
+      if (res?.anexos?.length) {
+        const { error: eStorage } = await supabase.storage
+          .from('financeiro-anexos')
+          .remove(res.anexos);
+        if (eStorage) {
+          console.error('[Romaneio] Arquivos do título não removidos do Storage:', eStorage);
+        }
+      }
       queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
       queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
       queryClient.invalidateQueries({ queryKey: ['animais_embarque'] });

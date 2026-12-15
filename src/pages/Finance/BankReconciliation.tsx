@@ -75,6 +75,12 @@ export const BankReconciliation: React.FC = () => {
   const [titulos, setTitulos] = useState<TituloAberto[]>([]);
   // Movimentos da conta já lançados no sistema que ainda não casaram com nenhuma linha do extrato.
   const [movimentos, setMovimentos] = useState<MovimentoLivre[]>([]);
+  const [confronto, setConfronto] = useState<{
+    data: string;
+    saldo_extrato: number;
+    saldo_sistema: number;
+    diferenca: number;
+  } | null>(null);
   const [categorias, setCategorias] = useState<{ id: string; nome: string }[]>([]);
   const [fazendas, setFazendas] = useState<{ id: string; nome: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -283,8 +289,21 @@ export const BankReconciliation: React.FC = () => {
           repetidas > 0 ? `; ${repetidas} já estava(m) importado(s).` : '.'
         }${lido.ignoradas > 0 ? ` ${lido.ignoradas} linha(s) do arquivo foram ignoradas por falta de data ou valor.` : ''}`
       );
+      // O OFX traz o saldo final: guarda para conferir com o saldo do sistema na mesma data.
+      if (lido.saldoFinal) {
+        const { error: eSaldo } = await supabase.rpc('financeiro_extrato_saldo_gravar', {
+          p_conta_id: contaId,
+          p_data: lido.saldoFinal.data,
+          p_saldo: lido.saldoFinal.valor,
+          p_arquivo: arquivo.name,
+        });
+        if (eSaldo) {
+          console.error('[Conciliação] Saldo do extrato não gravado:', eSaldo);
+        }
+      }
       setAba('PENDENTE');
       await carregarLinhas();
+      await carregarConfronto();
     } catch (err) {
       console.error('[Conciliação] Erro ao importar:', err);
       toast.error(traduzirErroFinanceiro(err));
@@ -292,6 +311,19 @@ export const BankReconciliation: React.FC = () => {
       setImportando(false);
     }
   };
+
+  const carregarConfronto = useCallback(async () => {
+    if (!contaId) {
+      setConfronto(null);
+      return;
+    }
+    const { data } = await supabase.rpc('financeiro_extrato_confronto', { p_conta_id: contaId });
+    setConfronto((data as any) || null);
+  }, [contaId]);
+
+  useEffect(() => {
+    carregarConfronto();
+  }, [carregarConfronto, linhas]);
 
   // ------------------------------------------------------------ sugestões (um título só é sugerido a uma linha)
   const sugestoes = useMemo(() => {
@@ -608,6 +640,19 @@ export const BankReconciliation: React.FC = () => {
           periodLabel="Pendentes"
         />
       </div>
+
+      {confronto && (
+        <div
+          className={`status-pill ${Math.abs(confronto.diferenca) < 0.005 ? 'active' : 'warning'}`}
+          style={{ margin: '0 0 12px', display: 'inline-flex', gap: 6 }}
+        >
+          Saldo do extrato em {new Date(`${confronto.data}T12:00:00`).toLocaleDateString('pt-BR')}:{' '}
+          {brl(confronto.saldo_extrato)} · no sistema: {brl(confronto.saldo_sistema)} ·{' '}
+          {Math.abs(confronto.diferenca) < 0.005
+            ? 'conferem'
+            : `diferença de ${brl(Math.abs(confronto.diferenca))}`}
+        </div>
+      )}
 
       <div className="tauze-controls-row">
         <div style={{ minWidth: 280 }}>

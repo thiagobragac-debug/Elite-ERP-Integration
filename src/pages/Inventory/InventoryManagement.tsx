@@ -394,6 +394,7 @@ export const InventoryManagement: React.FC = () => {
         fabricante: data.tipo === 'servico' ? null : String(data.fabricante || '').trim() || null,
         armazenagem: data.tipo === 'servico' ? null : data.armazenagem || null,
         exige_receita: data.tipo === 'servico' ? false : !!data.exige_receita,
+        tipo_combustivel: data.tipo === 'servico' ? null : data.tipo_combustivel || null,
       };
 
       if (!campos.nome) {
@@ -439,6 +440,7 @@ export const InventoryManagement: React.FC = () => {
           'fabricante',
           'armazenagem',
           'exige_receita',
+          'tipo_combustivel',
         ]) {
           delete campos[campo];
         }

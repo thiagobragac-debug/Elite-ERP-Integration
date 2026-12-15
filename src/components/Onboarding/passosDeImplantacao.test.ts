@@ -11,12 +11,13 @@ const vazio: ContagensDeImplantacao = {
   lotes: 0,
   animais: 0,
   contas: 0,
+  depositos: 0,
   movimentosEstoque: 0,
   usuarios: 1,
 };
 
 describe('passosDeImplantacao', () => {
-  it('conta nova: sete passos, nenhum feito, ordem do primeiro dia', () => {
+  it('conta nova: oito passos, nenhum feito, ordem do primeiro dia', () => {
     const p = montarPassos(vazio);
     expect(p.map((x) => x.id)).toEqual([
       'fazenda',
@@ -24,6 +25,7 @@ describe('passosDeImplantacao', () => {
       'lotes',
       'animais',
       'contas',
+      'depositos',
       'estoque',
       'equipe',
     ]);

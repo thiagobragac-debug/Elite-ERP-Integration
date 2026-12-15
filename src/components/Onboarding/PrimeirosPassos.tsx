@@ -12,6 +12,7 @@ type TabelaContada =
   | 'lotes'
   | 'animais'
   | 'contas_bancarias'
+  | 'depositos'
   | 'movimentacoes_estoque'
   | 'profiles';
 
@@ -33,7 +34,7 @@ async function contar(tabela: TabelaContada, tenantId: string, semExcluidos: boo
 
 /**
  * Assistente do primeiro dia (SAAS-15). Fica no topo do painel para quem administra a conta,
- * até concluir os sete passos ou ser dispensado. A dispensa vai em tenants.settings
+ * até concluir os oito passos ou ser dispensado. A dispensa vai em tenants.settings
  * (vale para todos os aparelhos e usuários da empresa), não em localStorage.
  */
 export const PrimeirosPassos: React.FC = () => {
@@ -49,7 +50,7 @@ export const PrimeirosPassos: React.FC = () => {
     staleTime: 60_000,
     queryFn: async () => {
       const t = activeTenantId as string;
-      const [tenantRes, fazendasRes, pastos, lotes, animais, contas, estoque, usuarios] =
+      const [tenantRes, fazendasRes, pastos, lotes, animais, contas, depositos, estoque, usuarios] =
         await Promise.all([
           supabase.from('tenants').select('settings').eq('id', t).maybeSingle(),
           supabase.from('fazendas').select('nome, area_total').eq('tenant_id', t),
@@ -57,6 +58,7 @@ export const PrimeirosPassos: React.FC = () => {
           contar('lotes', t, true),
           contar('animais', t, true),
           contar('contas_bancarias', t, false),
+          contar('depositos', t, false),
           contar('movimentacoes_estoque', t, false),
           contar('profiles', t, false),
         ]);
@@ -75,6 +77,7 @@ export const PrimeirosPassos: React.FC = () => {
           lotes,
           animais,
           contas,
+          depositos,
           movimentosEstoque: estoque,
           usuarios,
         }),

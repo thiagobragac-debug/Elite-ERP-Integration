@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   HandCoins,
   Plus,
@@ -64,6 +64,7 @@ import {
   estaEmAberto,
   temBaixaParcial,
   temOrigem,
+  rotaDaOrigem,
   origemDoTitulo,
   diasParaVencer,
   type TituloFormData,
@@ -73,6 +74,7 @@ import { listarTitulosParaExportar } from '../../hooks/report-handlers/financeir
 export const AccountsReceivable: React.FC = () => {
   const { isGlobalMode, activeFarmId, activeTenantId, canCreate, insertPayload } = useFarmFilter();
   const { confirm } = useConfirm();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   // abre no que importa no dia a dia: o que ainda está em aberto
   const activeTab = (searchParams.get('tab') as 'TODAS' | 'PENDENTE' | 'RECEBIDO') || 'PENDENTE';
@@ -749,9 +751,15 @@ export const AccountsReceivable: React.FC = () => {
               {canWrite && !estaBaixado(item.status) && temOrigem(item) && (
                 <button
                   className="action-dot info"
-                  disabled
-                  title={`Título de ${origemDoTitulo(item)}: exclua ou cancele pela origem`}
-                  aria-label="Título de origem: exclusão pela origem"
+                  disabled={!rotaDaOrigem(item)}
+                  onClick={() => {
+                    const rota = rotaDaOrigem(item);
+                    if (rota) {
+                      navigate(rota);
+                    }
+                  }}
+                  title={`Abrir origem: ${origemDoTitulo(item)}. Exclua ou altere por lá.`}
+                  aria-label="Abrir a origem do título"
                 >
                   <Link2 size={18} />
                 </button>

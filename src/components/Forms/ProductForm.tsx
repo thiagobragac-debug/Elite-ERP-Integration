@@ -121,6 +121,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       fabricante: '',
       armazenagem: '',
       exige_receita: false,
+      tipo_combustivel: '',
       codigo_servico_lc116: '',
       codigo_tributacao_nacional: '',
       cnae_associado: '',
@@ -356,6 +357,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         fabricante: initialData.fabricante || '',
         armazenagem: initialData.armazenagem || '',
         exige_receita: !!initialData.exige_receita,
+        tipo_combustivel: initialData.tipo_combustivel || '',
         codigo_servico_lc116: initialData.codigo_servico_lc116 || '',
         codigo_tributacao_nacional: initialData.codigo_tributacao_nacional || '',
         cnae_associado: initialData.cnae_associado || '',
@@ -945,6 +947,34 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               />
               Exige receita veterinária
             </label>
+          </div>
+        </section>
+      )}
+
+      {formData.tipo === 'produto' && (
+        <section className="tauze-form-section">
+          <div className="tauze-input-grid">
+            <div className="tauze-field-group">
+              <label className="tauze-label">Combustível ou fluido da Frota</label>
+              <select
+                className="tauze-input"
+                value={formData.tipo_combustivel}
+                onChange={(e) => setFormData({ ...formData, tipo_combustivel: e.target.value })}
+              >
+                <option value="">Não é combustível (ou deixar o sistema deduzir pelo nome)</option>
+                <option value="DIESEL">Diesel</option>
+                <option value="DIESEL_S10">Diesel S10</option>
+                <option value="DIESEL_S500">Diesel S500</option>
+                <option value="GASOLINA">Gasolina</option>
+                <option value="ETANOL">Etanol</option>
+                <option value="ARLA">Arla 32</option>
+                <option value="LUBRIFICANTE">Óleo lubrificante</option>
+              </select>
+              <span className="tauze-field-hint">
+                No abastecimento, Arla e lubrificante não entram na média de consumo, e o
+                combustível é conferido com o cadastro da máquina.
+              </span>
+            </div>
           </div>
         </section>
       )}
