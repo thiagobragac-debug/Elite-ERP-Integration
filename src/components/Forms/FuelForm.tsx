@@ -162,7 +162,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     // Fetch Fornecedores
     const { data: fornData } = await supabase
       .from('parceiros')
-      .select('id, fantasia, contato')
+      .select('id, nome, fantasia, contato')
       .eq('tenant_id', activeTenantId)
       .eq('is_supplier', true);
     if (fornData) {
@@ -616,7 +616,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                         placeholder="Selecione o posto..."
                         options={fornecedores.map((f) => ({
                           value: f.id,
-                          label: f.fantasia || f.contato || 'Sem nome',
+                          label: f.fantasia || f.nome || f.contato || 'Sem nome',
                         }))}
                       />
                     </div>

@@ -329,7 +329,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               }}
             >
               Vale para salário, energia, arrendamento e outras contas com lote, ou de categoria
-              marcada para dividir no rebanho (Admin &gt; Categorias &gt; Financeiro).
+              marcada para dividir no rebanho (Financeiro &gt; Categorias Financeiras, aqui em
+              Configurações).
             </span>
           </div>
           <div className="tauze-input-group" style={{ marginTop: '16px' }}>

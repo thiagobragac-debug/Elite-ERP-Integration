@@ -264,8 +264,10 @@ export const Dre: React.FC = () => {
             >
               <AlertTriangle size={18} color="#d97706" />
               <span>
-                {dre.qtdSemCategoria} lançamento(s) sem categoria neste período. Classifique para
-                aparecerem na linha certa e com a natureza no LCDPR.
+                {caixa
+                  ? 'Há pagamentos ou recebimentos de títulos sem categoria neste período.'
+                  : `${dre.qtdSemCategoria} lançamento(s) sem categoria neste período.`}{' '}
+                Classifique para aparecerem na linha certa e com a natureza no LCDPR.
               </span>
               <button
                 type="button"
@@ -356,7 +358,8 @@ export const Dre: React.FC = () => {
 
       <SemCategoriaPanel
         aberto={classificar}
-        inicio={inicio}
+        // no caixa, o título pago no período pode ter sido emitido bem antes
+        inicio={caixa ? '2000-01-01' : inicio}
         fim={fim}
         onClose={() => setClassificar(false)}
       />

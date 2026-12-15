@@ -877,6 +877,12 @@ const FreightForm: React.FC<FormProps> = ({
                     type="checkbox"
                     checked={comTitulo}
                     onChange={(e) => setComTitulo(e.target.checked)}
+                    style={{
+                      width: '18px',
+                      height: '18px',
+                      flexShrink: 0,
+                      accentColor: 'hsl(var(--brand))',
+                    }}
                   />
                   Lançar no Financeiro
                 </label>
