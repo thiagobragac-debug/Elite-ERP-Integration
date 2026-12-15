@@ -11220,10 +11220,6 @@ export type Database = {
         Returns: Json;
       };
       get_auth_tenant: { Args: Record<PropertyKey, never>; Returns: string };
-      get_average_ecc_latest: {
-        Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
-        Returns: number;
-      };
       get_average_weight_latest: {
         Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
         Returns: number;
@@ -11332,10 +11328,6 @@ export type Database = {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
-      get_livestock_metrics: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_lot_weight_performance: {
         Args: { p_fazenda_id?: string; p_lote_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11361,6 +11353,10 @@ export type Database = {
         Returns: Json;
       };
       get_my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string };
+      get_nutricao_indicadores: {
+        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Returns: Json;
+      };
       get_paddock_lotation_summary: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;

@@ -26,17 +26,17 @@ BEGIN
    WHERE n.nspname = 'public' AND p.proname IN (
      'calculate_cash_flow_summary','calculate_ebitda','calculate_fleet_kpis','calculate_herd_gmd','custo_animais_resumo',
      'financeiro_aging','financeiro_custo_por_lote','financeiro_fluxo_caixa','financeiro_projecao_vendas','financeiro_resumo_titulos',
-     'get_animais_em_carencia','get_animal_stats','get_average_ecc_latest','get_average_weight_latest','get_dashboard_carencia_animais',
+     'get_animais_em_carencia','get_animal_stats','get_average_weight_latest','get_dashboard_carencia_animais',
      'get_dashboard_custeio','get_dashboard_gmd','get_dashboard_resumo','get_dashboard_silo','get_finance_summary','get_fleet_fuel_kpis',
      'get_herd_total_weight','get_herd_weekly_performance','get_ia_monte_carlo_projection','get_inventory_dashboard_stats','get_inventory_kpis',
-     'get_livestock_metrics','get_lot_weight_performance','get_lotes_estoque','get_manutencao_stats','get_paddock_lotation_summary',
+     'get_lot_weight_performance','get_lotes_estoque','get_manutencao_stats','get_paddock_lotation_summary',
      'get_paddock_support_capacity','get_reproductive_stats','get_sales_performance','get_sanitary_coverage','get_silo_autonomy',
      'get_total_inventory_value','get_tratos_resumo','periodo_contabil_resumo','apply_nutrition_feed','executar_etapa_protocolo',
      'financeiro_conciliar_linha_nova','generate_auto_purchase_request','iniciar_protocolo_reprodutivo','periodo_contabil_fechar',
      'process_romaneio_embarque','rebanho_fechar_periodo','register_health_event','register_pasture_renovation_step','registrar_adiantamento',
      'rpc_confirm_health_event','salvar_protocolo_sanitario_template','get_saldo_insumos_deposito','get_abc_curve','get_stock_coverage')
      AND p.prosrc NOT LIKE '%pct05-fazenda%';
-  PERFORM public.zz05_log('cobertura: 55 funções da lista com a guarda de fazenda', v_sem = 0, CASE WHEN v_sem = 0 THEN NULL ELSE v_sem || ' funções sem a marca' END);
+  PERFORM public.zz05_log('cobertura: 53 funções da lista com a guarda de fazenda', v_sem = 0, CASE WHEN v_sem = 0 THEN NULL ELSE v_sem || ' funções sem a marca' END);
 
   -- ══ registrar_movimentacao_estoque ══
   PERFORM public.zz05_fazendas(ARRAY[a::uuid]);
