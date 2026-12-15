@@ -98,7 +98,6 @@ export interface HomeData {
   } | null;
   sanidade: { atrasados: number; hoje: number; proximos7: number } | null;
   atividades: Atividade[];
-  onboarding: { animais: number; pastos: number } | null;
   ecc: { avaliados: number; baixo: number } | null;
 }
 
@@ -702,29 +701,6 @@ export function useExecutiveData() {
     },
   });
 
-  // Conta nova (sem animais e sem pastos): mostra checklist de implantação
-  const onboarding = useQuery({
-    ...basePecuaria,
-    queryKey: key('onboarding'),
-    queryFn: async () => {
-      const [a, p] = await Promise.all([
-        applyFarmFilter(
-          supabase
-            .from('animais')
-            .select('id', { count: 'exact', head: true })
-            .is('deleted_at', null)
-        ),
-        applyFarmFilter(
-          supabase
-            .from('pastos')
-            .select('id', { count: 'exact', head: true })
-            .is('deleted_at', null)
-        ),
-      ]);
-      return { animais: a.count ?? 0, pastos: p.count ?? 0 };
-    },
-  });
-
   const consultas = [
     resumo,
     gmd,
@@ -740,7 +716,6 @@ export function useExecutiveData() {
     valorRebanho,
     sanidade,
     atividades,
-    onboarding,
     ecc,
   ];
 
@@ -765,7 +740,6 @@ export function useExecutiveData() {
     cotacao: cotacao.data ?? null,
     sanidade: sanidade.data ?? null,
     atividades: atividades.data ?? [],
-    onboarding: onboarding.data ?? null,
     ecc: ecc.data ?? null,
   };
 
