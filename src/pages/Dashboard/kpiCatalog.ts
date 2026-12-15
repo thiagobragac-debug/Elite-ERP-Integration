@@ -52,8 +52,8 @@ export interface KpiDef {
   /** módulos do plano que liberam o indicador (qualquer um basta) */
   modulos: string[];
   financeiro: boolean;
-  /** só aparece para quem lê Pecuária (dado do rebanho) */
-  pecuaria?: boolean;
+  /** módulo do perfil que lê o dado; sem essa leitura o cartão não aparece (o servidor também recusa) */
+  permissao?: 'bovinocultura' | 'frota';
   href: string;
   hint: string;
   build: (c: KpiCtx) => KpiView;
@@ -80,7 +80,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Hoje',
     modulos: ['Bovinocultura'],
     financeiro: false,
-    pecuaria: true,
+    permissao: 'bovinocultura',
     href: '/bovinocultura/animal',
     hint: 'Abrir Animais',
     build: ({ d }) => {
@@ -113,7 +113,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Últimos 30 dias',
     modulos: ['Bovinocultura'],
     financeiro: false,
-    pecuaria: true,
+    permissao: 'bovinocultura',
     href: '/bovinocultura/pesagem',
     hint: 'Abrir Pesagens',
     build: ({ d, gmdMeta }) => {
@@ -154,7 +154,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Hoje',
     modulos: ['Bovinocultura'],
     financeiro: false,
-    pecuaria: true,
+    permissao: 'bovinocultura',
     href: '/bovinocultura/pasto',
     hint: 'Abrir Pastos',
     build: ({ d }) => {
@@ -199,7 +199,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Último toque',
     modulos: ['Bovinocultura'],
     financeiro: false,
-    pecuaria: true,
+    permissao: 'bovinocultura',
     href: '/bovinocultura/reproducao',
     hint: 'Abrir Reprodução',
     build: ({ d }) => {
@@ -225,7 +225,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Último escore',
     modulos: ['Bovinocultura'],
     financeiro: false,
-    pecuaria: true,
+    permissao: 'bovinocultura',
     href: '/bovinocultura/reproducao',
     hint: 'Abrir Reprodução',
     build: ({ d }) => {
@@ -257,7 +257,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: '12 meses',
     modulos: ['Bovinocultura'],
     financeiro: false,
-    pecuaria: true,
+    permissao: 'bovinocultura',
     href: '/bovinocultura/animal',
     hint: 'Abrir Animais',
     build: ({ d }) => {
@@ -368,6 +368,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Últimos 30 dias',
     modulos: ['Máquina & Frota'],
     financeiro: false,
+    permissao: 'frota',
     href: '/frota/abastecimento',
     hint: 'Abrir Abastecimentos',
     build: ({ d }) => {

@@ -21,8 +21,8 @@ describe('indicadores do painel', () => {
     expect(v?.value).toBe('---');
     expect(v?.vazio).toBe(true);
   });
-  it('cartões do rebanho exigem leitura de Pecuária; os financeiros, não', () => {
-    expect(KPI_CATALOGO.filter((k) => k.pecuaria).map((k) => k.id)).toEqual([
+  it('cartões do rebanho exigem leitura de Pecuária e o de diesel, de Frota', () => {
+    expect(KPI_CATALOGO.filter((k) => k.permissao === 'bovinocultura').map((k) => k.id)).toEqual([
       'rebanho',
       'gmd',
       'lotacao',
@@ -30,5 +30,6 @@ describe('indicadores do painel', () => {
       'ecc',
       'mortalidade',
     ]);
+    expect(kpi('diesel')?.permissao).toBe('frota');
   });
 });

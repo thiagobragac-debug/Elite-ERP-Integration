@@ -92,14 +92,13 @@ export const ExecutiveDashboard: React.FC = () => {
       if (k.financeiro && !podeFinanceiro) {
         return false;
       }
-      // Indicador que só existe com dado do rebanho: exige leitura de Pecuária (o servidor também recusa).
-      if (k.pecuaria && !podePecuaria) {
+      if (k.permissao && !can(k.permissao, 'read')) {
         return false;
       }
       // planoTemModulo: há planos com "Pecuária" e planos com "Bovinocultura" para o mesmo módulo
       return !restrito || k.modulos.some((m) => planoTemModulo(modulosDoPlano, m));
     });
-  }, [tenant, podeFinanceiro, podePecuaria]);
+  }, [tenant, podeFinanceiro, can]);
 
   const kpis = idsEscolhidos
     .map((id) => visiveis.find((k) => k.id === id))

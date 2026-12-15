@@ -73,7 +73,7 @@ export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
     id: '3',
     title: 'Inventário do Rebanho',
     icon: ClipboardList,
-    desc: 'Lista de animais com lote, peso e situação.',
+    desc: 'Lista de animais com lote, peso e situação. Inclui os que já saíram (vendidos, abatidos e mortos).',
     tags: ['Zootécnico', 'Operacional'],
   },
   {

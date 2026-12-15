@@ -171,7 +171,7 @@ export const QuickActions: React.FC<{
       rotulo: 'Pesagem',
       icone: <Scale size={16} />,
       href: '/bovinocultura/pesagem',
-      ok: true,
+      ok: can('bovinocultura_pesagem', 'write'),
     },
     {
       id: 'man',
@@ -192,7 +192,7 @@ export const QuickActions: React.FC<{
       rotulo: 'Novo animal',
       icone: <Plus size={16} />,
       href: '/bovinocultura/animal',
-      ok: true,
+      ok: can('bovinocultura_animais', 'write'),
     },
     {
       id: 'abast',
