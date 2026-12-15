@@ -881,12 +881,14 @@ export const ReproductionManagement: React.FC = () => {
                 DESMAMAR LOTE
               </button>
             )}
-          {activeTab !== 'PROTOCOLOS' && activeTab !== 'TEMPLATES' && (
-            <button className="glass-btn secondary" onClick={() => setIsBatchModalOpen(true)}>
-              <ClipboardCheck size={18} />
-              LANÇAMENTO LOTE
-            </button>
-          )}
+          {activeTab !== 'PROTOCOLOS' &&
+            activeTab !== 'TEMPLATES' &&
+            can('bovinocultura_reproducao', 'write') && (
+              <button className="glass-btn secondary" onClick={() => setIsBatchModalOpen(true)}>
+                <ClipboardCheck size={18} />
+                LANÇAMENTO LOTE
+              </button>
+            )}
 
           {activeTab === 'TEMPLATES'
             ? can('bovinocultura_reproducao', 'write') && (

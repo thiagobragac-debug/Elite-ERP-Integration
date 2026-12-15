@@ -15,7 +15,7 @@ import { supabase } from '../../lib/supabase';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
 import { usePermissions } from '../../hooks/usePermissions';
-import { EtapaCondicao, publicoValido, type PublicoEtapa } from './components/EtapaCondicao';
+import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
 
 // ─────────────────────────────────────────────────────────────────────────────
 interface EtapaDraft {
@@ -148,7 +148,7 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
           tipo_acao: e.tipo_acao,
           instrucao: e.instrucao || null,
           obrigatorio: e.obrigatorio,
-          publico: publicoValido(etapas, idx),
+          publico: e.publico ?? 'TODAS',
           encerra_prenhas: e.tipo_acao === 'diagnostico' && !!e.encerra_prenhas,
           ordem: idx + 1,
         })),
@@ -170,7 +170,7 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
     can('bovinocultura_reproducao', 'write') &&
     form.nome.trim().length > 0 &&
     !!form.tipo &&
-    etapas.every((e) => e.nome_etapa.trim().length > 0);
+    etapas.every((e, i) => e.nome_etapa.trim().length > 0 && !faltaDiagnostico(etapas, i));
   const cor = TIPO_COLOR[form.tipo] || '#10b981'; // green-500 fallback
 
   const STEPS = [

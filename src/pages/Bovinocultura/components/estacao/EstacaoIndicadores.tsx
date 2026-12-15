@@ -82,7 +82,10 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
         },
         {
           rotulo: 'Perda gestacional',
-          o_que: `${qtd(r.abortos, 'aborto lançado|abortos lançados')}; as demais esvaziaram ou passaram do prazo de parir`,
+          o_que:
+            r.perdaGestacional.num === 0
+              ? 'Nenhuma perda registrada'
+              : `${qtd(r.abortos, 'aborto lançado|abortos lançados')}; as demais esvaziaram ou passaram do prazo de parir`,
           valor: pct(r.perdaGestacional.valor),
           conta: conta(
             r.perdaGestacional,

@@ -30,7 +30,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { TemplateForm } from './TemplateForm';
-import { EtapaCondicao, publicoValido, type PublicoEtapa } from './components/EtapaCondicao';
+import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
 interface Template {
@@ -371,7 +371,12 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
       return selectedAnimais.length > 0;
     }
     if (step === 4) {
-      return etapas.length > 0 && etapas.every((e) => e.nome_etapa.trim() && e.data_prevista);
+      return (
+        etapas.length > 0 &&
+        etapas.every(
+          (e, i) => e.nome_etapa.trim() && e.data_prevista && !faltaDiagnostico(etapas, i)
+        )
+      );
     }
     return true;
   }, [step, selectedTemplate, config, selectedAnimais, etapas]);
@@ -398,7 +403,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
           tipo_acao: e.tipo_acao,
           instrucao: e.instrucao || null,
           obrigatorio: e.obrigatorio,
-          publico: publicoValido(etapas, idx),
+          publico: e.publico ?? 'TODAS',
           encerra_prenhas: e.tipo_acao === 'diagnostico' && !!e.encerra_prenhas,
           ordem: idx + 1,
           farmacos:
@@ -1525,6 +1530,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                               </div>
 
                               {(e.tipo_acao === 'diagnostico' ||
+                                faltaDiagnostico(etapas, idx) ||
                                 etapas
                                   .slice(0, idx)
                                   .some((x) => x.tipo_acao === 'diagnostico')) && (

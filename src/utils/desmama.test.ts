@@ -5,7 +5,7 @@ import {
   criasParaEnvio,
   novaCria,
 } from '../pages/Bovinocultura/components/CriasDoParto';
-import { publicoValido } from '../pages/Bovinocultura/components/EtapaCondicao';
+import { faltaDiagnostico } from '../pages/Bovinocultura/components/EtapaCondicao';
 
 describe('peso de desmama ajustado a 205 dias', () => {
   it('nasceu com 32 kg, 190 kg aos 200 dias = 193,95 kg', () => {
@@ -43,12 +43,14 @@ describe('crias do parto', () => {
 });
 
 describe('público da etapa do protocolo', () => {
-  it('só vale depois de um diagnóstico', () => {
+  it('só vazias sem diagnóstico antes é erro; nunca vira todas em silêncio', () => {
     const etapas = [
       { tipo_acao: 'farmaco', publico: 'VAZIAS' as const },
       { tipo_acao: 'diagnostico' },
       { tipo_acao: 'ia', publico: 'VAZIAS' as const },
     ];
-    expect(etapas.map((_, i) => publicoValido(etapas, i))).toEqual(['TODAS', 'TODAS', 'VAZIAS']);
+    expect(etapas.map((_, k) => faltaDiagnostico(etapas, k))).toEqual([true, false, false]);
+    const semDiagnostico = etapas.filter((e) => e.tipo_acao !== 'diagnostico');
+    expect(faltaDiagnostico(semDiagnostico, 1)).toBe(true);
   });
 });

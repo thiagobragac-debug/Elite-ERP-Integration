@@ -11,9 +11,12 @@ interface EtapaBase {
 const temDiagnosticoAntes = (etapas: EtapaBase[], idx: number) =>
   etapas.slice(0, idx).some((e) => e.tipo_acao === 'diagnostico');
 
-/** Público só vale depois de um diagnóstico; se a ordem mudou e não há mais, volta para todas. */
-export const publicoValido = (etapas: EtapaBase[], idx: number): PublicoEtapa =>
-  temDiagnosticoAntes(etapas, idx) ? (etapas[idx].publico ?? 'TODAS') : 'TODAS';
+/**
+ * Etapa "só vazias"/"só prenhas" sem diagnóstico antes (removido ou fora de ordem). Nunca vira "todas"
+ * sozinha: prostaglandina em prenha provoca aborto. A tela avisa e o servidor recusa salvar.
+ */
+export const faltaDiagnostico = (etapas: EtapaBase[], idx: number): boolean =>
+  (etapas[idx].publico ?? 'TODAS') !== 'TODAS' && !temDiagnosticoAntes(etapas, idx);
 
 interface Props {
   etapas: EtapaBase[];
@@ -27,7 +30,8 @@ export const EtapaCondicao: React.FC<Props> = ({ etapas, idx, onPublico, onEncer
   const etapa = etapas[idx];
   const depoisDeDiagnostico = temDiagnosticoAntes(etapas, idx);
   const ehDiagnostico = etapa.tipo_acao === 'diagnostico';
-  if (!depoisDeDiagnostico && !ehDiagnostico) {
+  const falta = faltaDiagnostico(etapas, idx);
+  if (!depoisDeDiagnostico && !ehDiagnostico && !falta) {
     return null;
   }
   return (
@@ -41,13 +45,13 @@ export const EtapaCondicao: React.FC<Props> = ({ etapas, idx, onPublico, onEncer
         color: 'hsl(var(--text-muted))',
       }}
     >
-      {depoisDeDiagnostico && (
+      {(depoisDeDiagnostico || falta) && (
         <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           Aplicar em
           <select
             className="tauze-input"
             style={{ width: 'auto', fontSize: 13 }}
-            value={publicoValido(etapas, idx)}
+            value={etapa.publico ?? 'TODAS'}
             onChange={(e) => onPublico(e.target.value as PublicoEtapa)}
           >
             <option value="TODAS">Todas</option>
@@ -55,6 +59,11 @@ export const EtapaCondicao: React.FC<Props> = ({ etapas, idx, onPublico, onEncer
             <option value="PRENHAS">Só prenhas</option>
           </select>
         </label>
+      )}
+      {falta && (
+        <span role="alert" style={{ color: '#b45309', fontWeight: 600 }}>
+          Falta um diagnóstico antes desta etapa.
+        </span>
       )}
       {ehDiagnostico && (
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
