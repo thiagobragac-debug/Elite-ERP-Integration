@@ -778,7 +778,10 @@ export const MovementManagement: React.FC = () => {
           </button>
         </div>
 
-        <div className="tauze-search-wrapper">
+        <div
+          className="tauze-search-wrapper"
+          style={activeTab === 'ANALYSIS' ? { display: 'none' } : undefined}
+        >
           <Search size={18} className="s-icon" />
           <input
             type="text"
@@ -792,7 +795,10 @@ export const MovementManagement: React.FC = () => {
           />
         </div>
 
-        <div className="tauze-filter-group">
+        <div
+          className="tauze-filter-group"
+          style={activeTab === 'ANALYSIS' ? { display: 'none' } : undefined}
+        >
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
             title="Filtros Avançados"
