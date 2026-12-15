@@ -1138,6 +1138,16 @@ export const AnimalManagement: React.FC = () => {
           {podeEscrever && selectedAnimalIds.length > 0 && (
             <button
               className="glass-btn secondary"
+              onClick={() =>
+                setAcaoCurral({ acao: 'DESMARCAR_DESCARTE', animais: Object.values(selectedMap) })
+              }
+            >
+              Desmarcar descarte
+            </button>
+          )}
+          {podeEscrever && selectedAnimalIds.length > 0 && (
+            <button
+              className="glass-btn secondary"
               onClick={() => abrirBaixa(Object.values(selectedMap))}
             >
               <Skull size={18} />
@@ -1773,7 +1783,14 @@ export const AnimalManagement: React.FC = () => {
                                   }}
                                 >
                                   {a.raca || 'Nelore'} • {ageText} •{' '}
-                                  <span style={{ color: 'hsl(var(--brand))' }}>{category}</span>
+                                  <span style={{ color: 'hsl(var(--brand))' }}>{category}</span> •{' '}
+                                  {a.computedEra}
+                                  {a.emDescarte && (
+                                    <span style={{ color: '#b45309', fontWeight: 800 }}>
+                                      {' '}
+                                      • DESCARTE
+                                    </span>
+                                  )}
                                   {complementoDoBrinco(a) && (
                                     <span>• {complementoDoBrinco(a)}</span>
                                   )}

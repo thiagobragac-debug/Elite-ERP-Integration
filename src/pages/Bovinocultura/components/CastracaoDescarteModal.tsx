@@ -135,6 +135,7 @@ export const CastracaoDescarteModal: React.FC<Props> = ({
       submitLabel="Confirmar"
       loading={salvando}
       submitDisabled={bloqueado}
+      submitDisabledHint="Preencha os campos obrigatórios e selecione animais elegíveis"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {castrar && (

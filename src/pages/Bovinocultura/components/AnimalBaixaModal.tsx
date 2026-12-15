@@ -150,6 +150,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       submitLabel="Confirmar baixa"
       loading={salvando}
       submitDisabled={bloqueado}
+      submitDisabledHint="Preencha tipo, data e causa para confirmar"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div className="tauze-field-group">

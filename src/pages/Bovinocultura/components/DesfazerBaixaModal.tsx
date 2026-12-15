@@ -77,6 +77,7 @@ export const DesfazerBaixaModal: React.FC<DesfazerBaixaModalProps> = ({
       submitLabel="Desfazer baixa"
       loading={salvando}
       submitDisabled={bloqueado}
+      submitDisabledHint="Informe o motivo do estorno (mínimo 5 letras)"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <div style={{ fontSize: '13px', lineHeight: 1.6 }}>
