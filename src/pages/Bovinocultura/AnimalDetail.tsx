@@ -389,7 +389,7 @@ export const AnimalDetail: React.FC = () => {
       if (animal) {
         return [
           {
-            date: animal.created_at,
+            date: animal.data_entrada || animal.created_at,
             type: 'ENTRADA',
             category: 'entrada',
             desc: 'Entrada na fazenda (Compra/Nascimento)',
@@ -422,7 +422,7 @@ export const AnimalDetail: React.FC = () => {
 
     if (animal) {
       mappedEvents.push({
-        date: animal.created_at,
+        date: animal.data_entrada || animal.created_at,
         type: 'ENTRADA',
         category: 'entrada',
         desc: 'Entrada na fazenda (Compra/Nascimento)',
@@ -1765,7 +1765,11 @@ export const AnimalDetail: React.FC = () => {
                           {event.type}
                         </span>
                         <span className="event-date">
-                          {event.date ? new Date(event.date).toLocaleDateString('pt-BR') : '—'}
+                          {event.date
+                            ? (
+                                parseLocalDate(event.date) ?? new Date(event.date)
+                              ).toLocaleDateString('pt-BR')
+                            : '—'}
                         </span>
                       </div>
                       <p className="event-desc">{event.desc}</p>
@@ -1818,7 +1822,7 @@ export const AnimalDetail: React.FC = () => {
           queryClient.invalidateQueries({ queryKey: ['report'] });
           toast.success(
             semLote > 0
-              ? '✅ Baixa desfeita. O lote ou pasto de antes não puderam receber o animal: ele voltou sem lote.'
+              ? '✅ Baixa desfeita. O animal voltou sem lote: não tinha lote ou o de antes não pôde recebê-lo.'
               : '✅ Baixa desfeita: o animal voltou ao lote e ao pasto de antes.'
           );
         }}
