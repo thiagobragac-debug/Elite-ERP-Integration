@@ -651,10 +651,10 @@ export const FuelManagement: React.FC = () => {
         Medidor: item.valor_medidor || '-',
         Consumo: item.trecho
           ? `${item.trecho.consumo.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${unidade}`
-          : '-',
+          : '',
         Situacao_Consumo: item.trecho
           ? ROTULO_STATUS_CONSUMO[item.trecho.status as StatusConsumo]
-          : '-',
+          : '',
       };
     });
 
