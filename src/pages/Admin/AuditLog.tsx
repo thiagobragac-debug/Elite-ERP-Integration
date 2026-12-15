@@ -507,7 +507,7 @@ export const AuditLog: React.FC = () => {
       const { error } = await supabase
         .from('pedidos_venda')
         .update({
-          numero: formData.numero,
+          numero_pedido: formData.numero,
           cliente_id: formData.cliente_id || formData.parceiro_id,
           data_pedido: formData.data_pedido,
           data_entrega_prevista: formData.data_entrega_prevista || null,
@@ -1683,7 +1683,7 @@ export const AuditLog: React.FC = () => {
             const { error } = await supabase
               .from('pedidos_venda')
               .update({
-                numero: formData.numero,
+                numero_pedido: formData.numero,
                 cliente_id: formData.cliente_id || formData.parceiro_id,
                 data_pedido: formData.data_pedido,
                 data_entrega_prevista: formData.data_entrega_prevista || null,
