@@ -7,6 +7,9 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { chunk } from '../../../utils/supabasePaging';
+import { addDaysISO } from '../../../utils/zootecnia';
+import { formatDateBR } from '../../../utils/date';
 
 interface ProtocolStepExecutorProps {
   isOpen: boolean;
@@ -26,6 +29,16 @@ const hojeLocal = () => {
 const MOTIVOS_PULO = ['Doença', 'Saiu do Lote', 'Morte', 'Recusa', 'Outro'];
 const UNIDADES = ['mL', 'mg', 'UI', 'mcg', 'doses', 'comprimido'];
 const PRODUTO_LIVRE = '__livre__';
+/** O servidor procura a cobertura da matriz até aqui antes do toque. */
+const JANELA_COBERTURA_DIAS = 150;
+const METODOS = ['Ultrassonografia', 'Palpação Retal'];
+
+type Resultado = 'Prenha' | 'Vazia' | 'Duvidosa';
+interface Diagnostico {
+  resultado: Resultado | '';
+  dias: string;
+}
+const SEM_DIAGNOSTICO: Diagnostico = { resultado: '', dias: '' };
 
 interface FarmacoExec {
   key: string;
@@ -74,19 +87,64 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
   const [animalStatus, setAnimalStatus] = useState<
     Record<string, { status: 'aplicado' | 'pulado'; motivo?: string }>
   >({});
-  // Resultado do diagnóstico por animal ('Prenha' | 'Vazia')
-  const [resultados, setResultados] = useState<Record<string, 'Prenha' | 'Vazia'>>({});
+  const [diagnosticos, setDiagnosticos] = useState<Record<string, Diagnostico>>({});
+  const [metodo, setMetodo] = useState(METODOS[0]);
+  const [tecnicoDiag, setTecnicoDiag] = useState('');
+  const [idadePadrao, setIdadePadrao] = useState('');
   const [farmacos, setFarmacos] = useState<FarmacoExec[]>([]);
 
   const isFarmaco = etapa?.tipo_acao === 'farmaco';
   const isDiag = etapa?.tipo_acao === 'diagnostico';
   const isIA = etapa?.tipo_acao === 'ia';
 
-  // Só animais que continuam no protocolo (pulado em etapa obrigatória sai das seguintes).
+  // Só animais que continuam no protocolo e fazem parte do público da etapa (mesma regra do
+  // servidor): fármaco/IA "só vazias" exige toque Vazia; o re-diagnóstico inclui a duvidosa.
+  const publico: string = etapa?.publico ?? 'TODAS';
   const animaisAtivos = useMemo(
-    () => animais.filter((pa) => (pa.status ?? 'ativo') === 'ativo'),
-    [animais]
+    () =>
+      animais.filter((pa) => {
+        if ((pa.status ?? 'ativo') !== 'ativo') {
+          return false;
+        }
+        if (publico === 'VAZIAS') {
+          return isDiag ? pa.resultado_final !== 'Prenha' : pa.resultado_final === 'Vazia';
+        }
+        return publico === 'PRENHAS' ? pa.resultado_final === 'Prenha' : true;
+      }),
+    [animais, publico, isDiag]
   );
+  const todosParticipantes: any[] = protocolo?.protocolo_animais || [];
+  const encerradas = todosParticipantes.filter((pa) => pa.status === 'concluido').length;
+
+  // Última IATF/monta de cada matriz: com ela a idade da gestação é opcional; sem ela, obrigatória.
+  const idsAtivos = useMemo(() => animaisAtivos.map((pa) => pa.animal_id), [animaisAtivos]);
+  const { data: coberturas = {} } = useQuery<Record<string, string>>({
+    queryKey: ['protocolo_exec_coberturas', etapa?.id, dataRealizada, idsAtivos.length],
+    enabled: !!activeTenantId && isOpen && isDiag && !!dataRealizada && idsAtivos.length > 0,
+    queryFn: async () => {
+      const mapa: Record<string, string> = {};
+      for (const ids of chunk(idsAtivos, 150)) {
+        const { data, error } = await supabase
+          .from('eventos_reprodutivos')
+          .select('animal_id, data_evento')
+          .eq('tenant_id', activeTenantId!)
+          .in('tipo_evento', ['IATF', 'Monta'])
+          .or('status.eq.completed,status.is.null')
+          .is('deleted_at', null)
+          .gte('data_evento', addDaysISO(dataRealizada, -JANELA_COBERTURA_DIAS) ?? dataRealizada)
+          .lte('data_evento', dataRealizada)
+          .in('animal_id', ids)
+          .order('data_evento', { ascending: true });
+        if (error) {
+          throw error;
+        }
+        for (const e of data ?? []) {
+          mapa[e.animal_id] = e.data_evento;
+        }
+      }
+      return mapa;
+    },
+  });
 
   const { data: produtos = [] } = useQuery<ProdutoOpt[]>({
     queryKey: ['protocolo_exec_produtos', activeTenantId],
@@ -134,7 +192,9 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     if (isOpen) {
       queueMicrotask(() => {
         setAnimalStatus({});
-        setResultados({});
+        setDiagnosticos({});
+        setTecnicoDiag('');
+        setIdadePadrao('');
         setNotas('');
         setReagendar(true);
         setIaTouro('');
@@ -236,10 +296,57 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
     return null;
   })();
 
-  const erroDiag =
-    isDiag && aplicados.some((pa) => !resultados[pa.animal_id])
-      ? 'Informe o resultado (Prenha ou Vazia) de todos os animais diagnosticados.'
-      : null;
+  const diagDe = (animalId: string) => diagnosticos[animalId] ?? SEM_DIAGNOSTICO;
+  const updDiag = (animalId: string, patch: Partial<Diagnostico>) =>
+    setDiagnosticos((prev) => ({
+      ...prev,
+      [animalId]: { ...(prev[animalId] ?? SEM_DIAGNOSTICO), ...patch },
+    }));
+  const marcarRestantes = (resultado: Resultado) =>
+    setDiagnosticos((prev) => {
+      const next = { ...prev };
+      aplicados.forEach((pa) => {
+        if (!next[pa.animal_id]?.resultado) {
+          next[pa.animal_id] = { ...(next[pa.animal_id] ?? SEM_DIAGNOSTICO), resultado };
+        }
+      });
+      return next;
+    });
+  const aplicarIdadePadrao = () =>
+    setDiagnosticos((prev) => {
+      const next = { ...prev };
+      aplicados.forEach((pa) => {
+        const d = next[pa.animal_id];
+        if (d?.resultado === 'Prenha' && !d.dias) {
+          next[pa.animal_id] = { ...d, dias: idadePadrao };
+        }
+      });
+      return next;
+    });
+
+  const erroDiag = (() => {
+    if (!isDiag) {
+      return null;
+    }
+    const semResultado = aplicados.filter((pa) => !diagDe(pa.animal_id).resultado).length;
+    if (semResultado > 0) {
+      return `Falta o resultado de ${semResultado} matriz(es).`;
+    }
+    for (const pa of aplicados) {
+      const d = diagDe(pa.animal_id);
+      if (d.resultado !== 'Prenha') {
+        continue;
+      }
+      const brinco = pa.animais?.brinco || '?';
+      if (!d.dias && !coberturas[pa.animal_id]) {
+        return `Informe os dias de gestação da ${brinco}: ela não tem IATF nem monta lançada nos últimos ${JANELA_COBERTURA_DIAS} dias.`;
+      }
+      if (d.dias && !(Number(d.dias) >= 25 && Number(d.dias) <= 300)) {
+        return `Dias de gestação da ${brinco} precisam ficar entre 25 e 300.`;
+      }
+    }
+    return null;
+  })();
 
   const bloqueio = dataFutura
     ? 'A data de realização não pode ser futura.'
@@ -263,7 +370,22 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
           animal_id: pa.animal_id,
           motivo: getStatus(pa.animal_id).motivo || 'Outro',
         })),
-        p_resultados: isDiag ? resultados : {},
+        p_resultados: isDiag
+          ? Object.fromEntries(
+              aplicados.map((pa) => {
+                const d = diagDe(pa.animal_id);
+                return [
+                  pa.animal_id,
+                  {
+                    resultado: d.resultado,
+                    dias_gestacao: d.resultado === 'Prenha' && d.dias ? Number(d.dias) : null,
+                    metodo,
+                    tecnico: tecnicoDiag.trim() || null,
+                  },
+                ];
+              })
+            )
+          : {},
         p_farmacos: isFarmaco
           ? farmacos.map((f) => ({
               nome: f.nome.trim(),
@@ -285,9 +407,12 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
       if (error) {
         throw error;
       }
-      return data as { protocolo_concluido?: boolean } | null;
+      return data as { protocolo_concluido?: boolean; prenhas_encerradas?: number } | null;
     },
     onSuccess: (r) => {
+      if (r?.prenhas_encerradas) {
+        toast.success(`${r.prenhas_encerradas} prenha(s) encerrada(s) no protocolo.`);
+      }
       if (r?.protocolo_concluido) {
         toast.success('Última etapa concluída: protocolo encerrado.');
       }
@@ -445,6 +570,92 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
                   Vale para todas as matrizes inseminadas nesta etapa. O touro informado vira o pai
                   do bezerro no parto.
                 </span>
+              </div>
+            )}
+
+            {/* Diagnóstico: método, técnico e atalhos de preenchimento */}
+            {isDiag && (
+              <div className="form-section" style={{ marginTop: '12px' }}>
+                <div className="tauze-input-grid grid-col-2" style={{ gap: '12px' }}>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label" htmlFor="diag-metodo">
+                      Método
+                    </label>
+                    <select
+                      id="diag-metodo"
+                      className="tauze-input"
+                      value={metodo}
+                      onChange={(e) => setMetodo(e.target.value)}
+                    >
+                      {METODOS.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label" htmlFor="diag-tecnico">
+                      Quem tocou
+                    </label>
+                    <input
+                      id="diag-tecnico"
+                      className="tauze-input"
+                      maxLength={80}
+                      placeholder={protocolo?.tecnico_resp || 'Veterinário ou técnico'}
+                      value={tecnicoDiag}
+                      onChange={(e) => setTecnicoDiag(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    marginTop: '10px',
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => marcarRestantes('Prenha')}
+                  >
+                    Restantes prenhas
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => marcarRestantes('Vazia')}
+                  >
+                    Restantes vazias
+                  </button>
+                  <input
+                    type="number"
+                    min={25}
+                    max={300}
+                    className="tauze-input"
+                    style={{ width: 90 }}
+                    aria-label="Dias de gestação para todas as prenhas sem idade"
+                    placeholder="Dias"
+                    value={idadePadrao}
+                    onChange={(e) => setIdadePadrao(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    disabled={!idadePadrao}
+                    onClick={aplicarIdadePadrao}
+                  >
+                    Usar nas prenhas sem idade
+                  </button>
+                </div>
+                <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', margin: '8px 0 0' }}>
+                  Os dias de gestação definem a previsão de parto e separam a prenhez de IATF da de
+                  touro. Com IATF ou monta lançada, pode deixar em branco.
+                  {etapa.encerra_prenhas && ' As prenhas encerram o protocolo nesta etapa.'}
+                </p>
               </div>
             )}
 
@@ -642,6 +853,15 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
               </p>
             )}
 
+            {publico !== 'TODAS' && (
+              <p style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', margin: '0 0 12px' }}>
+                Etapa só para {publico === 'VAZIAS' ? 'vazias' : 'prenhas'}.
+                {encerradas > 0 && ` ${encerradas} prenha(s) encerrada(s) no diagnóstico.`}
+                {animaisAtivos.length === 0 &&
+                  ' Nenhuma matriz se encaixa; confirme para seguir com o protocolo.'}
+              </p>
+            )}
+
             {/* Lista de animais */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               {animaisAtivos.map((pa: any) => {
@@ -703,26 +923,40 @@ export const ProtocolStepExecutor: React.FC<ProtocolStepExecutorProps> = ({
 
                     {/* Resultado do diagnóstico */}
                     {isDiag && !isPulado && (
-                      <select
-                        className="form-input"
-                        style={{
-                          padding: '2px 8px',
-                          fontSize: '11px',
-                          height: '28px',
-                          minWidth: '100px',
-                        }}
-                        value={resultados[pa.animal_id] || ''}
-                        onChange={(e) =>
-                          setResultados((prev) => ({
-                            ...prev,
-                            [pa.animal_id]: e.target.value as 'Prenha' | 'Vazia',
-                          }))
-                        }
-                      >
-                        <option value="">Resultado...</option>
-                        <option value="Prenha">Prenha</option>
-                        <option value="Vazia">Vazia</option>
-                      </select>
+                      <>
+                        {diagDe(pa.animal_id).resultado === 'Prenha' && (
+                          <input
+                            type="number"
+                            min={25}
+                            max={300}
+                            className="form-input"
+                            style={{ padding: '2px 8px', fontSize: '12px', height: 30, width: 110 }}
+                            aria-label={`Dias de gestação da ${animal?.brinco}`}
+                            placeholder={coberturas[pa.animal_id] ? 'Dias' : 'Dias *'}
+                            title={
+                              coberturas[pa.animal_id]
+                                ? `Em branco usa a cobertura de ${formatDateBR(coberturas[pa.animal_id])}`
+                                : 'Obrigatório: sem IATF ou monta lançada'
+                            }
+                            value={diagDe(pa.animal_id).dias}
+                            onChange={(e) => updDiag(pa.animal_id, { dias: e.target.value })}
+                          />
+                        )}
+                        <select
+                          className="form-input"
+                          style={{ padding: '2px 8px', fontSize: '12px', height: 30, width: 120 }}
+                          aria-label={`Resultado da ${animal?.brinco}`}
+                          value={diagDe(pa.animal_id).resultado}
+                          onChange={(e) =>
+                            updDiag(pa.animal_id, { resultado: e.target.value as Resultado | '' })
+                          }
+                        >
+                          <option value="">Resultado...</option>
+                          <option value="Prenha">Prenha</option>
+                          <option value="Vazia">Vazia</option>
+                          <option value="Duvidosa">Duvidosa</option>
+                        </select>
+                      </>
                     )}
 
                     {/* Motivo se pulado */}

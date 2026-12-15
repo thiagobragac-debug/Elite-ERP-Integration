@@ -26,6 +26,13 @@ import { AsyncSearchableSelect, type Option } from './AsyncSearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { toast } from 'react-hot-toast';
 import { reproductionEventSchema } from '../../schemas/reproduction';
+import {
+  CriasDoParto,
+  criasParaEnvio,
+  erroDasCrias,
+  novaCria,
+  type CriaParto,
+} from '../../pages/Bovinocultura/components/CriasDoParto';
 import { DateInput } from '../../components/Form/DateInput';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -153,8 +160,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       resultado: '',
       resultado_diagnostico: 'Prenha',
       dias_gestacao: '',
-      sexo_cria: 'Macho',
-      id_cria: '',
+      // Vazio = uma cria viva com brinco provisório (o padrão do parto).
+      crias: [] as CriaParto[],
+      cadastrar_crias: true,
       touro: '',
       ecc: '', // vazio = não avaliado (antes gravava "3" em todo evento)
       observacoes: '',
@@ -163,7 +171,6 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       partida_semen: '',
       metodo_diagnostico: 'Palpação Retal',
       numero_fetos: 'Simples',
-      peso_nascimento: '',
       retencao_placenta: false,
       dificuldade_parto: 1,
       teat_sealant: false,
@@ -196,8 +203,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         // O banco devolve número; o schema (zod) e os inputs trabalham com texto —
         // sem isso, TODA edição falhava na validação ("Expected string").
         dias_gestacao: initialData.dias_gestacao != null ? String(initialData.dias_gestacao) : '',
-        sexo_cria: initialData.sexo_cria || 'Macho',
-        id_cria: initialData.id_cria || '',
+        crias: [],
+        cadastrar_crias: true,
         touro: initialData.touro || '',
         ecc: initialData.ecc?.toString() || '',
         observacoes: initialData.observacoes || '',
@@ -206,8 +213,6 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         partida_semen: initialData.partida_semen || '',
         metodo_diagnostico: initialData.metodo_diagnostico || 'Palpação Retal',
         numero_fetos: initialData.numero_fetos || 'Simples',
-        peso_nascimento:
-          initialData.peso_nascimento != null ? String(initialData.peso_nascimento) : '',
         retencao_placenta: initialData.retencao_placenta || false,
         dificuldade_parto: initialData.dificuldade_parto || 1,
         teat_sealant: initialData.teat_sealant || false,
@@ -219,6 +224,51 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     }
     queueMicrotask(() => setProdutosCarregados(false));
   }, [initialData, isOpen, actionId]);
+
+  // Edição de parto: traz as crias que ele cadastrou. Até carregar (ou se falhar), o parto é salvo
+  // sem mexer nas crias.
+  const [criasCarregadas, setCriasCarregadas] = useState(false);
+  useEffect(() => {
+    queueMicrotask(() => setCriasCarregadas(false));
+    if (!isOpen || !initialData?.id || initialData.tipo_evento !== 'Parto' || !activeTenantId) {
+      return;
+    }
+    let cancelado = false;
+    supabase
+      .from('animais')
+      .select('id, brinco, sexo, peso_inicial')
+      .eq('tenant_id', activeTenantId)
+      .eq('parto_evento_id', initialData.id)
+      .is('deleted_at', null)
+      .order('created_at')
+      .then(({ data, error }) => {
+        if (cancelado || error) {
+          return;
+        }
+        const vivas: CriaParto[] = (data ?? []).map((a) => ({
+          animal_id: a.id,
+          vivo: true,
+          sexo: a.sexo === 'F' ? 'Fêmea' : 'Macho',
+          brinco: a.brinco,
+          peso: a.peso_inicial ? String(a.peso_inicial) : '',
+        }));
+        const semCadastro = Math.max(0, (initialData.crias_vivas ?? 0) - vivas.length);
+        const mortas = initialData.resultado === 'Natimorto' ? 0 : (initialData.crias_mortas ?? 0);
+        setFormData((prev) => ({
+          ...prev,
+          crias: [
+            ...vivas,
+            ...Array.from({ length: semCadastro }, novaCria),
+            ...Array.from({ length: mortas }, () => ({ ...novaCria(), vivo: false })),
+          ],
+          cadastrar_crias: semCadastro === 0,
+        }));
+        setCriasCarregadas(true);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, initialData?.id, actionId, activeTenantId]);
 
   // Edição: carrega os fármacos JÁ aplicados neste evento (sanidade + baixa de estoque).
   // Só depois de carregar é seguro mandar a lista como substituição; se a leitura falhar,
@@ -325,6 +375,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     { id: 'produtos', label: '3. Fármacos', icon: Syringe, color: '#f59e0b' },
   ];
 
+  const [aptidaoLeite, setAptidaoLeite] = useState(false);
   // Raça do animal selecionado — define a duração da gestação (previsão de parto).
   useEffect(() => {
     if (!formData.animal_id || !activeTenantId) {
@@ -338,7 +389,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     let cancelado = false;
     supabase
       .from('animais')
-      .select('brinco, raca, fase_atual')
+      .select('brinco, raca, fase_atual, aptidao_id')
       .eq('tenant_id', activeTenantId)
       .eq('id', formData.animal_id)
       .maybeSingle()
@@ -351,6 +402,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
           data?.brinco ? `${data.brinco} - ${data.raca || 'Sem Raça Especificada'}` : undefined
         );
         setFaseAnimal((data as { fase_atual?: string | null } | null)?.fase_atual ?? null);
+        setAptidaoLeite(data?.aptidao_id === 'leite');
       });
     let q = supabase
       .from('eventos_reprodutivos')
@@ -374,6 +426,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     };
   }, [formData.animal_id, activeTenantId, initialData?.id]);
 
+  const crias = formData.crias?.length ? formData.crias : [novaCria()];
   const isDadosDone = formData.animal_id.trim().length > 0;
   // "Concluída" depende do tipo: antes o diagnóstico vinha pré-selecionado e a
   // etapa 2 já aparecia como feita sem o usuário tocar em nada.
@@ -405,6 +458,16 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const comCria =
+      formData.tipo_evento === 'Parto' &&
+      formData.resultado !== 'Aborto' &&
+      formData.resultado !== 'Natimorto';
+    const erroCria = comCria ? erroDasCrias(crias) : null;
+    if (erroCria) {
+      toast.error(erroCria);
+      return;
+    }
+
     // Validar com Zod
     const result = reproductionEventSchema.safeParse(formData);
 
@@ -435,6 +498,8 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     try {
       await onSubmit({
         ...formData,
+        // Na edição, só manda as crias se conseguiu ler as que já existem.
+        crias: comCria && (!initialData?.id || criasCarregadas) ? criasParaEnvio(crias) : null,
         data_parto_previsto: reproductionStats.prevPartoISO || null,
         produtos: produtosAplicados.filter((p) => p.produto_id),
         // Edição com os fármacos já carregados: a lista substitui a aplicação anterior.
@@ -743,7 +808,10 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                         { value: `Palpação`, label: `Toque / Palpação` },
                         { value: `Parto`, label: `Parto` },
                         { value: `Monta`, label: `Monta Natural` },
-                        { value: `Secagem`, label: `Secagem` },
+                        // Secagem é manejo de leite: em corte o fim da lactação é a desmama.
+                        ...(aptidaoLeite || formData.tipo_evento === 'Secagem'
+                          ? [{ value: `Secagem`, label: `Secagem` }]
+                          : []),
                       ]}
                     />
                   </div>
@@ -1121,55 +1189,14 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                       )}
                       {formData.resultado !== 'Aborto' && formData.resultado !== 'Natimorto' && (
                         <>
-                          <div className="tauze-field-group">
-                            <label className="tauze-label">
-                              <Baby size={14} /> Sexo da Cria
-                            </label>
-                            <SearchableSelect
-                              value={formData.sexo_cria}
-                              onChange={(val: any) => setFormData({ ...formData, sexo_cria: val })}
-                              options={[
-                                { value: `Macho`, label: `Macho` },
-                                { value: `Fêmea`, label: `Fêmea` },
-                              ]}
+                          {(!initialData?.id || criasCarregadas) && (
+                            <CriasDoParto
+                              crias={crias}
+                              onChange={(v) => setFormData({ ...formData, crias: v })}
+                              cadastrar={formData.cadastrar_crias !== false}
+                              onCadastrar={(v) => setFormData({ ...formData, cadastrar_crias: v })}
                             />
-                          </div>
-                          <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-                            <label className="tauze-label">
-                              <Hash size={14} /> ID / Brinco da Cria (Opcional)
-                            </label>
-                            <input
-                              className="tauze-input"
-                              type="text"
-                              placeholder="Identificação do novo bezerro..."
-                              value={formData.id_cria}
-                              onChange={(e) =>
-                                setFormData({ ...formData, id_cria: e.target.value })
-                              }
-                            />
-                            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                              {formData.id_cria.trim()
-                                ? 'O bezerro será cadastrado automaticamente (mãe, lote, pasto e genealogia).'
-                                : 'Preencha o brinco para cadastrar o bezerro junto com o parto.'}
-                            </span>
-                          </div>
-                          <div className="tauze-field-group">
-                            <label className="tauze-label">
-                              <Target size={14} /> Peso ao Nascer (kg)
-                            </label>
-                            <input
-                              className="tauze-input"
-                              type="number"
-                              step="0.1"
-                              min={1}
-                              max={90}
-                              placeholder="Ex: 35.5"
-                              value={formData.peso_nascimento}
-                              onChange={(e) =>
-                                setFormData({ ...formData, peso_nascimento: e.target.value })
-                              }
-                            />
-                          </div>
+                          )}
                           <div
                             className="tauze-field-group"
                             style={{ display: 'flex', alignItems: 'center' }}

@@ -1105,8 +1105,9 @@ export const AnimalDetail: React.FC = () => {
             marginTop: '8px',
           }}
         >
-          {animal.raca} | {animal.sexo === 'M' ? 'Macho' : 'Fêmea'} | Lote:{' '}
-          {animal.lotes?.nome || 'Sem Lote'}
+          {animal.raca}
+          {animal.composicao_racial ? ` (${animal.composicao_racial})` : ''} |{' '}
+          {animal.sexo === 'M' ? 'Macho' : 'Fêmea'} | Lote: {animal.lotes?.nome || 'Sem Lote'}
         </p>
       </header>
 
@@ -1188,7 +1189,28 @@ export const AnimalDetail: React.FC = () => {
         />
       </div>
 
-      {desmama205 && (
+      {(animal?.data_desmama || animal?.brinco_provisorio || animal?.raca_a_confirmar) && (
+        <div style={{ margin: '-4px 0 16px', fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+          {[
+            animal.data_desmama &&
+              `Desmamado em ${parseLocalDate(animal.data_desmama)?.toLocaleDateString('pt-BR')}${
+                animal.peso_desmama ? ` com ${formatNumber(Number(animal.peso_desmama))} kg` : ''
+              }${
+                animal.peso_ajustado_205
+                  ? ` (ajustado a 205 dias: ${formatNumber(Number(animal.peso_ajustado_205))} kg${
+                      animal.peso_ajustado_estimado ? ', com 30 kg ao nascer estimados' : ''
+                    })`
+                  : ''
+              }.`,
+            animal.brinco_provisorio && 'Brinco provisório: troque na marcação.',
+            animal.raca_a_confirmar && 'Raça a confirmar: o pai não tem raça cadastrada.',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </div>
+      )}
+
+      {desmama205 && !animal?.data_desmama && (
         <div
           style={{
             margin: '-4px 0 16px',
