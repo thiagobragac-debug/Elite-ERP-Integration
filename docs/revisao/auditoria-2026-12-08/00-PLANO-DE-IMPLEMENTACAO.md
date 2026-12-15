@@ -335,6 +335,17 @@ O PCT-14 deixou estes itens, já com o motor pronto (`vw_custo_animal_lancamento
 
 **Fica de fora (e por quê):** EST-22 anexo de foto e linha de perdas no DRE; EST-26 limites numéricos do plano (não existem em `saas_plans`); EST-25 chave `logistica_requisicao` no cadastro de perfis do front e leitor de código por câmera (o servidor já aceita a chave; USB funciona como teclado); EST-21 contagem às cegas impressa e EST-15 contagem por embalagem na tela de inventário; EST-23 telas de Ficha do item e Posição em data (RPCs prontas); EST-24 aba de lotes/validades no modal do depósito; EST-29 demais itens (reserva, receituário, terceiros, sêmen, contagem cíclica, etiquetas) como roteiro; EST-29 item 8 (faixa de alertas) e tela da rastreabilidade (RPC pronta).
 
+**Fechamento do front do PCT-34 (15/12/2026, só front, sem migration):**
+
+- Telas novas sobre as RPCs já aplicadas: **Ficha do item** (`/estoque/ficha`: saldo por depósito, lotes e kardex com saldo e custo médio corridos, filtro de período, exportação), **Posição em data** (`/estoque/posicao`, `get_posicao_estoque`, com busca, totais e exportação) e **Rastreabilidade de lote** (`/estoque/rastreabilidade`, `get_rastreabilidade_lote`: produto + lote até os animais). Entradas no menu e na paleta de comandos.
+- EST-24: aba **Lotes e validades** no modal de saldo do depósito (`get_lotes_deposito`).
+- EST-29 item 8: **faixa de alertas** no dashboard (vencidos, abaixo do mínimo, a vencer, inventários aguardando aprovação, transferências em trânsito, requisições abertas; cada alerta leva à tela certa).
+- EST-21/15: no modal de contagem do inventário, botão **Imprimir folha** (contagem às cegas: produto, lote e validade, sem saldo do sistema) e **contar por embalagem** (usa `produto_embalagens`: caixas × fator vira a quantidade na unidade).
+- EST-25: chave `logistica_requisicao` no cadastro de perfis ("Estoque: só requisitar materiais"); a coluna "Criar/Editar" grava também a ação `create`, que é a que o servidor pede.
+- Lógica pura em `src/lib/estoqueConsultas.ts` com testes (`estoqueConsultas.test.ts`).
+
+**Continua de fora:** leitor de código por câmera, anexo de foto, linha de perdas no DRE, limites numéricos do plano, demais itens do EST-29 (roteiro). A contagem por embalagem depende de a leitura de `produto_embalagens` estar liberada para o perfil (senão a contagem segue só na unidade do produto).
+
 ## Pendências encaminhadas entre pacotes (14/12/2026)
 
 - **PCT-02 / PCT-30 (revisto pelo PCT-04 em 14/12):** a hipótese "fn_pode_modulo ignora add-on" não se confirmou: o servidor nunca decide módulo por plano nem por add-on (só o front, em `TenantContext.tsx`); add-on no servidor só vale para limites, e `saas_tenant_addons` está vazia. Se um dia o módulo precisar ser bloqueado no servidor por plano/add-on, é regra nova (plano × módulo), com pacote próprio. Se aparecer "tela libera e servidor recusa", conferir primeiro o perfil do usuário.
