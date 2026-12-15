@@ -296,7 +296,7 @@ async function main() {
   for (let i = 0; i < novos.length; i += 500) {
     const lote = novos
       .slice(i, i + 500)
-      .map((r) => ({ indicator: r.indicador, date: r.data, value: r.valor }));
+      .map((r) => ({ indicator: r.indicador, date: r.data, value: r.valor, fonte: 'PLANILHA' }));
     const { error } = await sb
       .from('market_quotes')
       .upsert(lote, { onConflict: 'indicator,date', ignoreDuplicates: true });

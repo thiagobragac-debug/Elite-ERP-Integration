@@ -8,6 +8,7 @@ import {
   CheckSquare,
   Square,
   Save,
+  Printer,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -17,6 +18,7 @@ import { formatDateBR } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { SearchableSelect } from '../Forms/SearchableSelect';
 import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
+import { folhaContagemHtml, qtdPorEmbalagem } from '../../lib/estoqueConsultas';
 
 interface AuditExecutionModalProps {
   isOpen: boolean;
@@ -45,6 +47,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
   // State for extra items added by the user
   const [extraItems, setExtraItems] = useState<any[]>([]);
   const [buscandoExtra, setBuscandoExtra] = useState(false);
+  // Contagem por embalagem (EST-15): quantidade de caixas/frascos × fator vira a quantidade na unidade.
+  const [emb, setEmb] = useState<Record<string, { id: string; qtd: string }>>({});
+
   // Revisão das divergências: motivo obrigatório por item antes de enviar (EST-10).
   const [revisando, setRevisando] = useState(false);
   const [motivos, setMotivos] = useState<Record<string, { motivo: string; detalhe: string }>>({});
@@ -244,6 +249,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       setRecarregou(null);
       setRevisando(false);
       setMotivos({});
+      setEmb({});
     }
   }
 
@@ -272,6 +278,48 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
 
     return list.sort((a, b) => a.nome.localeCompare(b.nome));
   }, [expectedItems, extraItems]);
+
+  const idsProdutos = useMemo(
+    () => Array.from(new Set(allItems.map((i) => i.produto_id))),
+    [allItems]
+  );
+  const { data: embalagens = [] } = useQuery({
+    queryKey: ['audit_embalagens', audit?.id, idsProdutos.join(',')],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('produto_embalagens')
+        .select('id, produto_id, descricao, fator')
+        .in('produto_id', idsProdutos);
+      // Sem permissão de leitura, a contagem segue só na unidade do produto.
+      return error ? [] : ((data || []) as any[]);
+    },
+    enabled: isOpen && idsProdutos.length > 0,
+  });
+
+  const imprimirFolha = () => {
+    const html = folhaContagemHtml(
+      {
+        deposito: depositoNome || 'Depósito',
+        categoria: audit?.categoria || 'Todas',
+        data: formatDateBR(audit?.data || new Date().toISOString().slice(0, 10)),
+      },
+      allItems.map((i) => ({
+        nome: i.nome,
+        unidade: i.unidade,
+        lote: i.lote,
+        validade: i.data_validade,
+      }))
+    );
+    const w = window.open('', '_blank');
+    if (!w) {
+      toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups e tente de novo.');
+      return;
+    }
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    w.print();
+  };
 
   const filteredItems = useMemo(() => {
     if (!searchTerm) {
@@ -612,6 +660,16 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         >
           {salvando ? 'Salvando...' : 'Salvar contagem'}
         </button>
+        <button
+          type="button"
+          className="icon-btn-secondary"
+          onClick={imprimirFolha}
+          disabled={allItems.length === 0}
+          title="Imprimir folha de contagem às cegas (sem o saldo do sistema)"
+          style={{ width: 'auto', padding: '0 14px', fontWeight: 700 }}
+        >
+          <Printer size={16} /> Imprimir folha
+        </button>
       </div>
 
       {buscandoExtra && (
@@ -812,6 +870,62 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                           {item.unidade}
                         </span>
                       </div>
+                      {!isZeroed &&
+                        (() => {
+                          const opcoes = embalagens.filter(
+                            (x: any) => x.produto_id === item.produto_id
+                          );
+                          if (opcoes.length === 0) {
+                            return null;
+                          }
+                          const atual = emb[item.key] || { id: '', qtd: '' };
+                          const aplicar = (id: string, qtdTxt: string) => {
+                            setEmb((prev) => ({ ...prev, [item.key]: { id, qtd: qtdTxt } }));
+                            const o = opcoes.find((x: any) => x.id === id);
+                            const total = o ? qtdPorEmbalagem(qtdTxt, Number(o.fator)) : null;
+                            if (total !== null) {
+                              updateCount(item.key, 'quantidade', String(total));
+                            }
+                          };
+                          return (
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 6,
+                                marginTop: 6,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <select
+                                className="tauze-input"
+                                aria-label="Contar por embalagem"
+                                value={atual.id}
+                                onChange={(e) => aplicar(e.target.value, atual.qtd)}
+                                style={{ width: 130, margin: 0, padding: '2px 6px', fontSize: 11 }}
+                              >
+                                <option value="">Contar por embalagem…</option>
+                                {opcoes.map((o: any) => (
+                                  <option key={o.id} value={o.id}>
+                                    {o.descricao} (×{Number(o.fator)})
+                                  </option>
+                                ))}
+                              </select>
+                              {atual.id && (
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  aria-label="Quantidade de embalagens"
+                                  placeholder="Qtd. emb."
+                                  value={atual.qtd}
+                                  onChange={(e) => aplicar(atual.id, e.target.value)}
+                                  className="tauze-input"
+                                  style={{ width: 80, margin: 0, padding: '2px 6px', fontSize: 11 }}
+                                />
+                              )}
+                            </div>
+                          );
+                        })()}
                     </td>
                     <td
                       style={{

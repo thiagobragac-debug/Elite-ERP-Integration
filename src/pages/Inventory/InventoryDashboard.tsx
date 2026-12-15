@@ -70,6 +70,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import toast from 'react-hot-toast';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { formatDateBR } from '../../utils/date';
+import { montarAlertasEstoque } from '../../lib/estoqueConsultas';
 
 export const InventoryDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -127,6 +128,41 @@ export const InventoryDashboard: React.FC = () => {
         throw error;
       }
       return data;
+    },
+    enabled: isReady,
+  });
+
+  // Pendências operacionais para a faixa de alertas (EST-29 item 8). Falha de uma contagem não derruba o painel.
+  const { data: pendencias } = useQuery({
+    queryKey: ['inventory_pendencias', activeTenantId, activeFarmId, isGlobalMode],
+    queryFn: async () => {
+      const contar = async (tabela: string, filtro: (q: any) => any) => {
+        let q: any = supabase
+          .from(tabela)
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', activeTenantId);
+        q = filtro(q);
+        const { count, error } = await q;
+        return error ? 0 : count || 0;
+      };
+      const fazenda = !isGlobalMode && activeFarmId ? activeFarmId : null;
+      const [inventarios, requisicoes, transito] = await Promise.all([
+        contar('auditorias_estoque', (q) => {
+          const r = q.eq('status', 'counted');
+          return fazenda ? r.eq('fazenda_id', fazenda) : r;
+        }),
+        contar('requisicoes_estoque', (q) => {
+          const r = q.eq('status', 'ABERTA');
+          return fazenda ? r.eq('fazenda_id', fazenda) : r;
+        }),
+        contar('transferencias_estoque', (q) => {
+          const r = q.eq('status', 'EM_TRANSITO');
+          return fazenda
+            ? r.or(`origem_fazenda_id.eq.${fazenda},destino_fazenda_id.eq.${fazenda}`)
+            : r;
+        }),
+      ]);
+      return { inventarios, requisicoes, transito };
     },
     enabled: isReady,
   });
@@ -320,6 +356,19 @@ export const InventoryDashboard: React.FC = () => {
     ];
   }, [dashboardData]);
 
+  const alertas = useMemo(() => {
+    const d: any = Array.isArray(dashboardData) ? dashboardData[0] : dashboardData || {};
+    return montarAlertasEstoque({
+      itensRuptura: Number(d.itens_ruptura || 0),
+      itensVencidos: Number(d.itens_vencidos || 0),
+      itensAVencer: Number(d.itens_maturidade || 0),
+      diasAlerta: Number(d.dias_alerta_vencimento || 30),
+      inventariosAguardando: pendencias?.inventarios,
+      requisicoesAbertas: pendencias?.requisicoes,
+      transferenciasEmTransito: pendencias?.transito,
+    });
+  }, [dashboardData, pendencias]);
+
   const recentMovements = useMemo(() => {
     return movements.map((m: any) => ({
       type: m?.tipo === 'ENTRADA' || m?.tipo === 'in' ? 'in' : 'out',
@@ -410,6 +459,41 @@ export const InventoryDashboard: React.FC = () => {
           }
         }
       `}</style>
+
+      {!loading && alertas.length > 0 && (
+        <div
+          role="region"
+          aria-label="Alertas do estoque"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 20 }}
+        >
+          {alertas.map((a) => {
+            const cor =
+              a.nivel === 'critico' ? '#dc2626' : a.nivel === 'atencao' ? '#d97706' : '#2563eb';
+            return (
+              <button
+                key={a.chave}
+                type="button"
+                onClick={() => navigate(a.rota)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 14px',
+                  borderRadius: 999,
+                  border: `1px solid ${cor}`,
+                  background: `${cor}14`,
+                  color: cor,
+                  fontWeight: 700,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                <AlertTriangle size={14} /> {a.texto}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="next-gen-kpi-grid">
         {loading

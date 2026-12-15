@@ -5,7 +5,9 @@ import toast from 'react-hot-toast';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
-import { useLatestMarketQuote } from '../../hooks/useMarketData';
+import { usePrecoPraca } from '../../hooks/useMercado';
+import { FonteRodape } from './components/FonteRodape';
+import { AVISO_SEM_BASE, descreverPrecoPraca, referenciaDaPraca } from '../../lib/precoPraca';
 import { dataBR, formatarCotacao, hojeISO, lerNumeroBR } from '../../lib/marketIndicators';
 
 interface OfertaRow {
@@ -56,7 +58,7 @@ export const MarketOfertas: React.FC = () => {
   const qc = useQueryClient();
   const podeCriar = can('mercado', 'write');
   const podeExcluir = can('mercado', 'delete');
-  const { data: cepea } = useLatestMarketQuote('boi_gordo_cepea');
+  const { data: precoPraca } = usePrecoPraca();
 
   const [comprador, setComprador] = useState('');
   const [praca, setPraca] = useState('');
@@ -127,6 +129,7 @@ export const MarketOfertas: React.FC = () => {
       setValidade('');
       setObs('');
       qc.invalidateQueries({ queryKey: ['market_ofertas'] });
+      qc.invalidateQueries({ queryKey: ['market'] }); // a oferta entra no preço da praça
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -141,6 +144,7 @@ export const MarketOfertas: React.FC = () => {
     onSuccess: () => {
       toast.success('Oferta excluída.');
       qc.invalidateQueries({ queryKey: ['market_ofertas'] });
+      qc.invalidateQueries({ queryKey: ['market'] }); // a oferta entra no preço da praça
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -151,7 +155,7 @@ export const MarketOfertas: React.FC = () => {
     [ofertas, soVigentes, hoje]
   );
 
-  // Melhor oferta vigente de boi gordo (a CEPEA/ESALQ também é boi gordo, em R$/@).
+  // Melhor oferta vigente de boi gordo, em R$/@ como o indicador.
   const melhor = useMemo(
     () =>
       ofertas
@@ -159,8 +163,10 @@ export const MarketOfertas: React.FC = () => {
         .sort((a, b) => b.preco - a.preco)[0],
     [ofertas, hoje]
   );
-  const valorCepea = cepea ? Number((cepea as any).value) : null;
-  const spread = melhor && valorCepea ? melhor.preco - valorCepea : null;
+  const referencia = referenciaDaPraca(precoPraca);
+  const temBase = precoPraca?.base !== null && precoPraca?.base !== undefined;
+  const nomeReferencia = temBase ? 'indicador ajustado à sua praça' : 'indicador de São Paulo';
+  const spread = melhor && referencia !== null ? melhor.preco - referencia : null;
 
   return (
     <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -168,7 +174,7 @@ export const MarketOfertas: React.FC = () => {
         <h1 style={{ margin: 0 }}>Ofertas por praça e frigorífico</h1>
         <p style={{ margin: '4px 0 0', color: 'hsl(var(--text-muted))' }}>
           Preços que compradores da sua região estão pagando, lançados pela equipe. Servem para
-          comparar com o indicador CEPEA.
+          comparar com o indicador e entram no preço da sua praça.
         </p>
       </header>
 
@@ -194,18 +200,16 @@ export const MarketOfertas: React.FC = () => {
         </div>
         <div className="glass-card" style={{ padding: 16 }}>
           <div style={{ fontSize: '0.8rem', color: 'hsl(var(--text-muted))' }}>
-            CEPEA (boi gordo)
+            Preço da sua praça (boi gordo)
           </div>
           <div style={{ fontSize: '1.6rem', fontWeight: 700 }}>
-            {valorCepea ? formatarCotacao(valorCepea) : '---'}
+            {formatarCotacao(precoPraca?.valor)}
           </div>
-          <div style={{ fontSize: '0.8rem' }}>
-            {cepea ? `Dado de ${dataBR((cepea as any).date)}` : 'Sem cotação'}
-          </div>
+          <div style={{ fontSize: '0.8rem' }}>{descreverPrecoPraca(precoPraca)}</div>
         </div>
         <div className="glass-card" style={{ padding: 16 }}>
           <div style={{ fontSize: '0.8rem', color: 'hsl(var(--text-muted))' }}>
-            Oferta contra CEPEA
+            Melhor oferta contra o indicador
           </div>
           <div
             style={{
@@ -221,12 +225,18 @@ export const MarketOfertas: React.FC = () => {
           <div style={{ fontSize: '0.8rem' }}>
             {spread === null
               ? 'Falta oferta ou cotação'
-              : spread >= 0
-                ? 'Acima do indicador'
-                : 'Abaixo do indicador'}
+              : `${spread >= 0 ? 'Acima' : 'Abaixo'} do ${nomeReferencia} (${formatarCotacao(referencia)})`}
           </div>
         </div>
       </section>
+
+      {precoPraca && !temBase && referencia !== null && (
+        <p role="status" style={{ margin: 0, fontSize: '0.85rem', color: '#b45309' }}>
+          {precoPraca.fazenda_id
+            ? `${AVISO_SEM_BASE} Informe a base em Intelligence Hub › Preço da sua praça.`
+            : 'Escolha uma fazenda para comparar com o preço da praça dela.'}
+        </p>
+      )}
 
       {podeCriar && (
         <form
@@ -404,6 +414,8 @@ export const MarketOfertas: React.FC = () => {
           </div>
         )}
       </section>
+
+      <FonteRodape data={precoPraca?.indicador_data} />
     </div>
   );
 };

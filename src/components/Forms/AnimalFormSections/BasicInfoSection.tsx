@@ -2,6 +2,8 @@ import React from 'react';
 import { Hash, Info, CircleDot, User2, Calendar, Activity, Tag, Scale } from 'lucide-react';
 import { DateInput } from '../../Form/DateInput';
 import { SearchableSelect } from '../SearchableSelect';
+import { DIAS_QUARENTENA_PADRAO, somarDias } from '../../../utils/quarentena';
+import { getTodayStr } from '../../../utils/date';
 
 interface BasicInfoSectionProps {
   formData: any;
@@ -44,13 +46,17 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
             value={formData.brinco}
             onChange={(e) => {
               setFormData({ ...formData, brinco: e.target.value.toUpperCase() });
-              if (duplicateBrinco) setDuplicateBrinco(false);
+              if (duplicateBrinco) {
+                setDuplicateBrinco(false);
+              }
             }}
             onBlur={handleBrincoBlur}
             required
           />
           {duplicateBrinco && (
-            <span className="tauze-field-error">⚠ Brinco já cadastrado — verifique o número</span>
+            <span className="tauze-field-error">
+              ⚠ Já existe um animal vivo com este brinco nesta fazenda
+            </span>
           )}
         </div>
 
@@ -242,7 +248,7 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
               <span
                 style={{ fontSize: '10px', color: 'hsl(var(--text-muted))', marginLeft: '4px' }}
               >
-                (Apenas via Manejo)
+                (muda na lista de animais)
               </span>
             )}
           </label>
@@ -268,12 +274,39 @@ export const BasicInfoSection: React.FC<BasicInfoSectionProps> = ({
                   pointerEvents: isEdit ? 'none' : 'auto',
                   opacity: isEdit ? 0.6 : 1,
                 }}
-                onClick={() => !isEdit && setFormData({ ...formData, status: value })}
+                onClick={() =>
+                  !isEdit &&
+                  setFormData({
+                    ...formData,
+                    status: value,
+                    quarentena_ate:
+                      value === 'Quarentena'
+                        ? formData.quarentena_ate ||
+                          somarDias(getTodayStr(), DIAS_QUARENTENA_PADRAO)
+                        : '',
+                  })
+                }
               >
                 {value}
               </div>
             ))}
           </div>
+          {!isEdit && String(formData.status || '').toLowerCase() === 'quarentena' && (
+            <div style={{ marginTop: '8px' }}>
+              <label className="tauze-label" htmlFor="animal-quarentena-ate">
+                <Calendar size={14} /> Quarentena até
+              </label>
+              <DateInput
+                id="animal-quarentena-ate"
+                type="date"
+                className="tauze-input"
+                value={formData.quarentena_ate || ''}
+                min={somarDias(getTodayStr(), 1)}
+                onChange={(e: any) => setFormData({ ...formData, quarentena_ate: e.target.value })}
+                required
+              />
+            </div>
+          )}
         </div>
       </div>
 

@@ -18,9 +18,10 @@ export function useLatestMarketQuote(indicator: string, enabled = true) {
     queryKey: ['market', 'latest', indicator],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('market_quotes')
+        .from('vw_mercado_cotacoes')
         .select('*')
         .eq('indicator', indicator)
+        .eq('principal', true)
         .order('date', { ascending: false })
         .limit(1)
         .single();
@@ -49,8 +50,9 @@ export function useLatestMarketQuotes(limit = 20, enabled = true) {
     queryKey: ['market', 'latest', 'all', limit],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('market_quotes')
+        .from('vw_mercado_cotacoes')
         .select('indicator, value, date')
+        .eq('principal', true)
         .order('date', { ascending: false })
         .limit(limit);
 

@@ -15,6 +15,10 @@ const ROTULOS: Record<TipoAlertaRepro, { titulo: string; detalhe: (dias: number)
     titulo: 'Diagnóstico pendente',
     detalhe: (d) => `coberta há ${d} dias, sem toque`,
   },
+  RETOQUE: {
+    titulo: 'Repetir o toque',
+    detalhe: (d) => (d === 0 ? 'duvidosa hoje' : `duvidosa há ${d} dia(s)`),
+  },
   SEM_RECOBERTURA: {
     titulo: 'Sem nova cobertura',
     detalhe: (d) => `há ${d} dias sem cobertura`,
@@ -25,6 +29,7 @@ const ORDEM: TipoAlertaRepro[] = [
   'PARTO_ATRASADO',
   'PARTO_PROXIMO',
   'DIAGNOSTICO_PENDENTE',
+  'RETOQUE',
   'SEM_RECOBERTURA',
 ];
 

@@ -17,6 +17,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
+import { situacaoLote } from '../../../lib/estoqueConsultas';
 
 interface WarehouseStockModalProps {
   isOpen: boolean;
@@ -35,8 +36,9 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const { activeTenantId } = useTenant();
-  const [activeTab, setActiveTab] = useState<'stock' | 'history'>('stock');
+  const [activeTab, setActiveTab] = useState<'stock' | 'history' | 'lotes'>('stock');
   const [searchTerm, setSearchTerm] = useState('');
+  const [lotes, setLotes] = useState<any[]>([]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -47,6 +49,16 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
       const posicao = await carregarPosicaoDoDeposito(activeTenantId, warehouseId);
       setHistory(posicao.history);
       setStockItems(posicao.stockItems);
+      // EST-20/21: lotes e validades do depósito (a aba só mostra o que tem saldo).
+      const { data: l, error: errLotes } = await supabase.rpc('get_lotes_deposito', {
+        p_tenant_id: activeTenantId,
+        p_deposito_id: warehouseId,
+        p_produto_id: null,
+      });
+      if (errLotes) {
+        throw errLotes;
+      }
+      setLotes(((l || []) as any[]).filter((x) => Number(x.quantidade) > 0));
     } catch (error) {
       console.error('Erro ao carregar a posição do depósito:', error);
       toast.error('Não foi possível carregar o estoque deste depósito. Tente novamente.');
@@ -74,6 +86,45 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
   const filteredHistory = history.filter((item) =>
     item.produtos?.nome?.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const filteredLotes = lotes
+    .filter((l) => `${l.produto_nome} ${l.lote}`.toLowerCase().includes(searchTerm.toLowerCase()))
+    .map((l, i) => ({ ...l, id: `${l.produto_id}|${l.lote}|${i}` }));
+
+  const lotesColumns = [
+    {
+      header: 'Insumo',
+      accessor: (l: any) => <b>{l.produto_nome}</b>,
+      align: 'left' as const,
+    },
+    { header: 'Lote', accessor: (l: any) => l.lote },
+    {
+      header: 'Validade',
+      accessor: (l: any) =>
+        l.validade
+          ? new Date(`${l.validade}T12:00:00`).toLocaleDateString('pt-BR')
+          : 'Sem validade',
+    },
+    {
+      header: 'Situação',
+      accessor: (l: any) => {
+        const sit = situacaoLote(l.dias_para_vencer);
+        return sit === 'vencido'
+          ? 'Vencido'
+          : sit === 'vence_logo'
+            ? `Vence em ${l.dias_para_vencer} dia(s)`
+            : sit === 'ok'
+              ? 'Dentro da validade'
+              : '—';
+      },
+    },
+    {
+      header: 'Qtd.',
+      accessor: (l: any) =>
+        Number(l.quantidade).toLocaleString('pt-BR', { maximumFractionDigits: 3 }),
+      align: 'right' as const,
+    },
+  ];
 
   const stockColumns = [
     {
@@ -276,6 +327,13 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
               >
                 Extrato (Histórico)
               </button>
+              <button
+                className={`tauze-tab-item ${activeTab === 'lotes' ? 'active' : ''}`}
+                onClick={() => setActiveTab('lotes')}
+                style={{ flex: 1 }}
+              >
+                Lotes e validades
+              </button>
             </div>
 
             <div
@@ -304,7 +362,21 @@ export const WarehouseStockModal: React.FC<WarehouseStockModalProps> = ({
               borderRadius: '16px',
             }}
           >
-            {activeTab === 'stock' ? (
+            {activeTab === 'lotes' ? (
+              <ModernTable
+                mobileCards
+                emptyState={
+                  <EmptyState
+                    title="Nenhum lote com saldo"
+                    description="Nenhum lote com saldo neste depósito."
+                    icon={Search}
+                  />
+                }
+                data={filteredLotes}
+                columns={lotesColumns}
+                loading={loading}
+              />
+            ) : activeTab === 'stock' ? (
               <ModernTable
                 mobileCards
                 emptyState={

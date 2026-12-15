@@ -4,6 +4,7 @@ import {
   Filter,
   Check,
   Heart,
+  Scale,
   Baby,
   Thermometer,
   Calendar,
@@ -38,6 +39,7 @@ export const ReproductionFilterModal: React.FC<ReproductionFilterModalProps> = (
     { id: 'Monta', label: 'Monta Natural', icon: Activity },
     { id: 'Palpação', label: 'Palpação/Toque', icon: Thermometer },
     { id: 'Parto', label: 'Parto', icon: Baby },
+    { id: 'Desmama', label: 'Desmama', icon: Scale },
     { id: 'Secagem', label: 'Secagem', icon: Heart },
   ];
 

@@ -8,36 +8,44 @@ import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePersistentState } from '../../../hooks/usePersistentState';
-import {
-  DIAS_TOQUE_APOS_FIM_ESTACAO,
-  indicadoresEstacao,
-  type EventoCobertura,
-} from '../../../utils/reproducao';
-import { fetchAllRows } from '../../../utils/supabasePaging';
-import { addDaysISO } from '../../../utils/zootecnia';
-import { formatDateBR } from '../../../utils/date';
+import { resumoEstacao } from '../../../utils/estacaoMonta';
+import { formatDateBR, getTodayStr } from '../../../utils/date';
+import { EstacaoMatrizes } from './estacao/EstacaoMatrizes';
+import { EstacaoTouros } from './estacao/EstacaoTouros';
+import { EstacaoIndicadores } from './estacao/EstacaoIndicadores';
+import { pct, type Estacao, type FatosEstacao } from './estacao/tipos';
+import './estacao/Estacao.css';
 
-interface Estacao {
-  id: string;
-  nome: string;
-  data_inicio: string;
-  data_fim: string;
-  meta_prenhez_pct: number | null;
-  observacoes: string | null;
-}
+const FORM_VAZIO = {
+  nome: '',
+  data_inicio: '',
+  data_fim: '',
+  meta: '',
+  metaDesmama: '',
+  observacoes: '',
+};
 
-const FORM_VAZIO = { nome: '', data_inicio: '', data_fim: '', meta: '', observacoes: '' };
+const ABAS = [
+  { id: 'RESUMO', rotulo: 'Resumo' },
+  { id: 'MATRIZES', rotulo: 'Matrizes' },
+  { id: 'TOUROS', rotulo: 'Touros' },
+  { id: 'INDICADORES', rotulo: 'Indicadores' },
+] as const;
+type Aba = (typeof ABAS)[number]['id'];
 
-const SITUACAO_ROTULO = {
-  FUTURA: 'Ainda não começou',
-  EM_ANDAMENTO: 'Em andamento',
-  ENCERRADA: 'Encerrada',
-} as const;
+const lerMeta = (texto: string, nome: string): number | null => {
+  const t = texto.trim().replace(',', '.');
+  if (!t) {
+    return null;
+  }
+  const n = Number(t);
+  if (!Number.isFinite(n) || n < 0 || n > 100) {
+    throw new Error(`A meta de ${nome} deve ficar entre 0 e 100%.`);
+  }
+  return n;
+};
 
-const pct = (v: number | null) =>
-  v === null ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
-
-/** Estações de monta: janela de datas em que as matrizes são expostas ao touro/IATF e seus indicadores. */
+/** Estações de monta: matrizes expostas, touros e resultado da cobertura até a desmama. */
 export const EstacaoMontaPanel: React.FC = () => {
   const { can } = usePermissions();
   const { confirm } = useConfirm();
@@ -48,6 +56,7 @@ export const EstacaoMontaPanel: React.FC = () => {
   const podeExcluir = can('bovinocultura_reproducao', 'delete') && canCreate;
 
   const [escolhidaId, setEscolhidaId] = usePersistentState<string>('EstacaoMonta_escolhida', '');
+  const [aba, setAba] = usePersistentState<Aba>('EstacaoMonta_aba', 'RESUMO');
   const [painelAberto, setPainelAberto] = useState(false);
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [form, setForm] = useState(FORM_VAZIO);
@@ -60,7 +69,9 @@ export const EstacaoMontaPanel: React.FC = () => {
       const { data, error } = await applyFarmFilter(
         supabase
           .from('estacoes_monta')
-          .select('id, nome, data_inicio, data_fim, meta_prenhez_pct, observacoes')
+          .select(
+            'id, fazenda_id, nome, data_inicio, data_fim, meta_prenhez_pct, meta_desmama_pct, observacoes'
+          )
           .is('deleted_at', null)
           .order('data_inicio', { ascending: false })
       );
@@ -76,46 +87,38 @@ export const EstacaoMontaPanel: React.FC = () => {
     [estacoes, escolhidaId]
   );
 
-  // Eventos da janela da estação e dos toques até 150 dias depois do fim. Em blocos de 1.000
-  // (o PostgREST corta a resposta nesse número sem avisar) e com teto de data, para que o toque
-  // de uma estação seguinte não entre na conta de uma estação encerrada.
-  const { data: eventos = [], isLoading: carregandoEventos } = useQuery<EventoCobertura[]>({
-    queryKey: [
-      'estacao_monta_eventos',
-      activeTenantId,
-      activeFarmId,
-      isGlobalMode,
-      estacao?.id,
-      estacao?.data_inicio,
-      estacao?.data_fim,
-    ],
-    enabled: !!activeTenantId && !!estacao,
+  // Uma linha por matriz exposta, montada no servidor (sem o corte de 1.000 linhas da API).
+  const {
+    data: fatos,
+    isLoading: carregandoFatos,
+    error: erroFatos,
+  } = useQuery<FatosEstacao>({
+    queryKey: ['estacao_monta_fatos', estacao?.id, estacao?.data_inicio, estacao?.data_fim],
+    enabled: !!estacao,
     queryFn: async () => {
-      const limite =
-        addDaysISO(estacao!.data_fim, DIAS_TOQUE_APOS_FIM_ESTACAO) ?? estacao!.data_fim;
-      return fetchAllRows<EventoCobertura>((de, ate) =>
-        applyFarmFilter(
-          supabase
-            .from('eventos_reprodutivos')
-            .select(
-              'animal_id, tipo_evento, resultado, data_evento, status, dias_gestacao, data_cobertura'
-            )
-            .is('deleted_at', null)
-            .in('tipo_evento', ['IATF', 'Monta', 'Palpação'])
-            .gte('data_evento', estacao!.data_inicio)
-            .lte('data_evento', limite)
-            .order('data_evento', { ascending: true })
-            .order('id', { ascending: true })
-            .range(de, ate)
-        )
-      );
+      const { data, error } = await supabase.rpc('estacao_monta_fatos', {
+        p_estacao_id: estacao!.id,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as FatosEstacao;
     },
   });
+  const recarregar = () => queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
 
+  const hoje = getTodayStr();
   const ind = useMemo(
-    () => (estacao ? indicadoresEstacao(eventos, estacao, new Date()) : null),
-    [estacao, eventos]
+    () => (estacao && fatos ? resumoEstacao(fatos.matrizes, estacao, hoje) : null),
+    [estacao, fatos, hoje]
   );
+  const situacao = !estacao
+    ? ''
+    : hoje < estacao.data_inicio
+      ? 'Ainda não começou'
+      : hoje <= estacao.data_fim
+        ? 'Em andamento'
+        : 'Encerrada';
 
   const abrirNova = () => {
     setEditandoId(null);
@@ -129,6 +132,7 @@ export const EstacaoMontaPanel: React.FC = () => {
       data_inicio: e.data_inicio,
       data_fim: e.data_fim,
       meta: e.meta_prenhez_pct === null ? '' : String(e.meta_prenhez_pct),
+      metaDesmama: e.meta_desmama_pct === null ? '' : String(e.meta_desmama_pct),
       observacoes: e.observacoes ?? '',
     });
     setPainelAberto(true);
@@ -146,15 +150,12 @@ export const EstacaoMontaPanel: React.FC = () => {
       if (form.data_fim < form.data_inicio) {
         throw new Error('O fim da estação não pode ser anterior ao início.');
       }
-      const meta = form.meta.trim() === '' ? null : parseFloat(form.meta.replace(',', '.'));
-      if (meta !== null && (!Number.isFinite(meta) || meta < 0 || meta > 100)) {
-        throw new Error('A meta de prenhez deve ficar entre 0 e 100%.');
-      }
       const campos = {
         nome,
         data_inicio: form.data_inicio,
         data_fim: form.data_fim,
-        meta_prenhez_pct: meta,
+        meta_prenhez_pct: lerMeta(form.meta, 'prenhez'),
+        meta_desmama_pct: lerMeta(form.metaDesmama, 'desmama'),
         observacoes: form.observacoes.trim() || null,
       };
       if (editandoId) {
@@ -183,6 +184,7 @@ export const EstacaoMontaPanel: React.FC = () => {
       setEscolhidaId(id);
       setPainelAberto(false);
       queryClient.invalidateQueries({ queryKey: ['estacoes_monta'] });
+      recarregar();
     },
     onError: (e: any) => {
       toast.error(
@@ -218,38 +220,11 @@ export const EstacaoMontaPanel: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['estacoes_monta'] });
   };
 
-  const cartao = (rotulo: string, valor: string, dica?: string, destaque?: boolean) => (
-    <div
-      key={rotulo}
-      title={dica}
-      style={{
-        flex: '1 1 130px',
-        minWidth: 120,
-        padding: '10px 14px',
-        borderRadius: 12,
-        border: '1px solid hsl(var(--border))',
-        background: 'hsl(var(--bg-card))',
-      }}
-    >
-      <div
-        style={{
-          fontSize: 10,
-          fontWeight: 700,
-          textTransform: 'uppercase',
-          color: 'hsl(var(--text-muted))',
-        }}
-      >
-        {rotulo}
-      </div>
-      <div
-        style={{
-          fontSize: 20,
-          fontWeight: 800,
-          color: destaque ? 'hsl(var(--brand))' : 'hsl(var(--text-main))',
-        }}
-      >
-        {valor}
-      </div>
+  const cartao = (rotulo: string, valor: string, conta?: string, destaque?: boolean) => (
+    <div key={rotulo} className={`estacao-cartao ${destaque ? 'destaque' : ''}`}>
+      <div className="rotulo">{rotulo}</div>
+      <div className="valor">{valor}</div>
+      {conta && <div className="conta">{conta}</div>}
     </div>
   );
 
@@ -319,66 +294,106 @@ export const EstacaoMontaPanel: React.FC = () => {
         <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
           {isGlobalMode
             ? 'Selecione uma fazenda para ver ou criar estações de monta.'
-            : 'Nenhuma estação cadastrada. Crie uma para acompanhar as matrizes expostas e a taxa de prenhez do período.'}
+            : 'Nenhuma estação cadastrada. Crie uma e inclua os lotes postos com touro ou em IATF para acompanhar da prenhez à desmama.'}
         </p>
       ) : (
         <>
           <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
             {formatDateBR(estacao.data_inicio)} a {formatDateBR(estacao.data_fim)} ·{' '}
-            <strong>{ind ? SITUACAO_ROTULO[ind.situacao] : '—'}</strong>
+            <strong>{situacao}</strong>
             {estacao.meta_prenhez_pct !== null && (
               <> · Meta de prenhez {pct(estacao.meta_prenhez_pct)}</>
             )}
           </div>
-          {carregandoEventos || !ind ? (
-            <p style={{ margin: 0, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
-              Calculando indicadores…
+          <div className="tauze-tab-group" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
+            {ABAS.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                className={`tauze-tab-item ${aba === a.id ? 'active' : ''}`}
+                onClick={() => setAba(a.id)}
+              >
+                {a.rotulo}
+              </button>
+            ))}
+          </div>
+          {erroFatos ? (
+            <p className="estacao-aviso atencao">
+              Não foi possível carregar as matrizes da estação: {(erroFatos as Error).message}
             </p>
+          ) : carregandoFatos || !fatos || !ind ? (
+            <p className="estacao-aviso">Carregando…</p>
+          ) : aba === 'MATRIZES' ? (
+            <EstacaoMatrizes
+              key={estacao.id}
+              estacao={estacao}
+              fatos={fatos}
+              podeEscrever={podeEscrever}
+              aoMudar={recarregar}
+            />
+          ) : aba === 'TOUROS' ? (
+            <EstacaoTouros
+              key={estacao.id}
+              estacao={estacao}
+              fatos={fatos}
+              podeEscrever={podeEscrever}
+              aoMudar={recarregar}
+            />
+          ) : aba === 'INDICADORES' ? (
+            <EstacaoIndicadores
+              estacao={estacao}
+              fatos={fatos}
+              podeEscrever={podeEscrever}
+              aoMudar={recarregar}
+            />
           ) : (
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {cartao(
-                'Matrizes expostas',
-                String(ind.expostas),
-                'Cobertas por IATF ou monta dentro da estação'
-              )}
-              {cartao('Prenhas', String(ind.prenhas))}
-              {cartao(
-                'Taxa de prenhez',
-                pct(ind.taxaPrenhezPct),
-                'Prenhas ÷ (expostas − as que ainda estão no prazo do toque)',
-                true
-              )}
-              {cartao('Vazias', String(ind.vazias))}
-              {cartao(
-                'Aguardando toque',
-                String(ind.aguardandoDiagnostico),
-                'Cobertas há menos de 30 dias'
-              )}
-              {cartao(
-                'Sem toque lançado',
-                String(ind.semDiagnostico),
-                'Cobertas há mais de 30 dias e sem diagnóstico: lance o toque'
-              )}
-              {cartao(
-                'IATF',
-                `${ind.iatf.prenhas}/${ind.iatf.expostas}`,
-                'Prenhas / expostas por IATF'
-              )}
-              {cartao(
-                'Monta natural',
-                `${ind.monta.prenhas}/${ind.monta.expostas}`,
-                'Prenhas / expostas por monta natural'
-              )}
-            </div>
-          )}
-          {ind &&
-            estacao.meta_prenhez_pct !== null &&
-            ind.taxaPrenhezPct !== null &&
-            ind.taxaPrenhezPct < estacao.meta_prenhez_pct && (
-              <div style={{ fontSize: 12, color: '#f59e0b' }}>
-                Taxa abaixo da meta de {pct(estacao.meta_prenhez_pct)}.
+            <>
+              <div className="estacao-cartoes">
+                {cartao(
+                  'Expostas',
+                  String(ind.expostas),
+                  ind.foraDoCalculo > 0 ? `${ind.foraDoCalculo} fora do cálculo` : undefined
+                )}
+                {cartao(
+                  'Inseminadas',
+                  String(ind.servico.num),
+                  ind.servico.valor !== null ? `${pct(ind.servico.valor)} das expostas` : undefined
+                )}
+                {cartao(
+                  'Prenhas',
+                  String(ind.prenhas),
+                  `${ind.prenhasIatf} de IATF · ${ind.prenhasTouro} de touro`
+                )}
+                {cartao(
+                  'Taxa de prenhez',
+                  pct(ind.prenhez.valor),
+                  ind.semToque > 0 ? `parcial: ${ind.semToque} sem toque` : 'prenhas ÷ expostas',
+                  true
+                )}
+                {ind.vazias > 0 && cartao('Vazias', String(ind.vazias), 'ainda expostas')}
+                {cartao('Falhadas', String(ind.falhadas), 'candidatas a descarte')}
+                {cartao(
+                  'Touros',
+                  String(new Set(fatos.touros.map((x) => x.animal_id ?? x.identificacao)).size),
+                  'na estação'
+                )}
               </div>
-            )}
+              {ind.expostas === 0 && (
+                <p className="estacao-aviso">
+                  Nenhuma matriz na estação ainda. Na aba Matrizes, inclua os lotes postos com
+                  touro.
+                </p>
+              )}
+              {estacao.meta_prenhez_pct !== null &&
+                ind.prenhez.valor !== null &&
+                ind.semToque === 0 &&
+                ind.prenhez.valor < estacao.meta_prenhez_pct && (
+                  <p className="estacao-aviso atencao">
+                    Taxa de prenhez abaixo da meta de {pct(estacao.meta_prenhez_pct)}.
+                  </p>
+                )}
+            </>
+          )}
           {estacao.observacoes && (
             <div style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
               {estacao.observacoes}
@@ -440,18 +455,33 @@ export const EstacaoMontaPanel: React.FC = () => {
               />
             </div>
           </div>
-          <div className="tauze-field-group">
-            <label className="tauze-label" htmlFor="estacao-meta">
-              Meta de prenhez (%) <span style={{ fontWeight: 400 }}>(opcional)</span>
-            </label>
-            <input
-              id="estacao-meta"
-              className="tauze-input"
-              inputMode="decimal"
-              placeholder="Ex.: 80"
-              value={form.meta}
-              onChange={(e) => setForm({ ...form, meta: e.target.value })}
-            />
+          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+            <div className="tauze-field-group" style={{ flex: '1 1 160px' }}>
+              <label className="tauze-label" htmlFor="estacao-meta">
+                Meta de prenhez (%) <span style={{ fontWeight: 400 }}>(opcional)</span>
+              </label>
+              <input
+                id="estacao-meta"
+                className="tauze-input"
+                inputMode="decimal"
+                placeholder="Ex.: 80"
+                value={form.meta}
+                onChange={(e) => setForm({ ...form, meta: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group" style={{ flex: '1 1 160px' }}>
+              <label className="tauze-label" htmlFor="estacao-meta-desmama">
+                Meta de desmama (%) <span style={{ fontWeight: 400 }}>(opcional)</span>
+              </label>
+              <input
+                id="estacao-meta-desmama"
+                className="tauze-input"
+                inputMode="decimal"
+                placeholder="Ex.: 70"
+                value={form.metaDesmama}
+                onChange={(e) => setForm({ ...form, metaDesmama: e.target.value })}
+              />
+            </div>
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label" htmlFor="estacao-obs">

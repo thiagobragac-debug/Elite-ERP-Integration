@@ -483,9 +483,10 @@ export function useExecutiveData() {
     enabled: !!tenantId,
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('market_quotes')
+        .from('vw_mercado_cotacoes')
         .select('date, value')
         .eq('indicator', 'boi_gordo_cepea')
+        .eq('principal', true)
         .order('date', { ascending: false })
         .limit(30);
       if (error || !data?.length) {
