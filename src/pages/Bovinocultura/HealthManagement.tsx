@@ -3,7 +3,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   HeartPulse,
   Plus,
@@ -86,6 +86,15 @@ export const HealthManagement: React.FC = () => {
     useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
+  const navigate = useNavigate();
+  const idProtocoloReprodutivo = (item: HealthRecord): string | null => {
+    // SAN-15: o manejo de protocolo reprodutivo é do protocolo (a baixa acontece na etapa).
+    const ref = /\[PROTOCOLO:([0-9a-f-]{36})\]/i.exec(String(item.observacao || ''));
+    if (item.origem === 'PROTOCOLO_REPRODUTIVO' || ref) {
+      return ref ? ref[1] : '';
+    }
+    return null;
+  };
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -656,7 +665,8 @@ export const HealthManagement: React.FC = () => {
           const { error: confirmError } = await supabase.rpc('rpc_confirm_health_event', {
             p_id: selectedEvent.id,
             p_tenant_id: activeTenantId,
-            p_fazenda_id: activeFarmId,
+            // SAN-14: no modo "todas as fazendas" vale a fazenda do próprio registro.
+            p_fazenda_id: (selectedEvent.fazenda_id as string | null) || activeFarmId,
           });
           if (confirmError) {
             console.error(
@@ -933,13 +943,23 @@ export const HealthManagement: React.FC = () => {
             RESERVAS E RECEITAS
           </button>
           {can('bovinocultura_sanidade', 'write') && (
-            <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
+            <button
+              className="glass-btn secondary"
+              disabled={!canCreate}
+              title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+              onClick={() => setIsProtocolsModalOpen(true)}
+            >
               <ShieldCheck size={18} />
               PROTOCOLOS
             </button>
           )}
           {can('bovinocultura_sanidade', 'write') && (
-            <button className="primary-btn" onClick={handleOpenCreate}>
+            <button
+              className="primary-btn"
+              disabled={!canCreate}
+              title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+              onClick={handleOpenCreate}
+            >
               <Plus size={18} />
               NOVO REGISTRO
             </button>
@@ -1070,7 +1090,23 @@ export const HealthManagement: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              {can('bovinocultura_sanidade', 'write') && (
+              {idProtocoloReprodutivo(item) !== null && (
+                <button
+                  className="action-dot info"
+                  onClick={() => {
+                    const id = idProtocoloReprodutivo(item);
+                    navigate(
+                      id
+                        ? `/bovinocultura/reproducao/protocolos/${id}`
+                        : '/bovinocultura/reproducao/protocolos'
+                    );
+                  }}
+                  title="Abrir protocolo (a baixa é feita pela etapa do protocolo)"
+                >
+                  <ShieldCheck size={18} />
+                </button>
+              )}
+              {idProtocoloReprodutivo(item) === null && can('bovinocultura_sanidade', 'write') && (
                 <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}

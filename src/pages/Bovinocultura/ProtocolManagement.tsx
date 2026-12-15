@@ -50,7 +50,12 @@ interface Protocolo {
   data_fim_monta?: string;
   observacoes?: string;
   protocolo_etapas?: EtapaProtocolo[];
-  protocolo_animais?: { id: string; status?: string | null; resultado_final?: string | null }[];
+  protocolo_animais?: {
+    id: string;
+    status?: string | null;
+    resultado_final?: string | null;
+    etapa_saida_id?: string | null;
+  }[];
   template?: { nome: string };
 }
 
@@ -62,6 +67,7 @@ interface EtapaProtocolo {
   data_realizada?: string;
   status: string;
   ordem: number;
+  tipo_acao?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -169,8 +175,8 @@ export const ProtocolManagement: React.FC<{
           `
           *,
           template:protocolo_templates(nome),
-          protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem),
-          protocolo_animais(id, status, resultado_final)
+          protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem, tipo_acao),
+          protocolo_animais(id, status, resultado_final, etapa_saida_id)
         `
         )
         .order('created_at', { ascending: false });
@@ -327,16 +333,31 @@ export const ProtocolManagement: React.FC<{
     }).length;
     const atrasadas = pendentes.filter((e) => String(e.data_prevista).slice(0, 10) < hoje).length;
 
-    // Taxa de concepção: animais prenhas ÷ animais diagnosticados (resultado_final gravado na
-    // etapa de diagnóstico), em todos os protocolos que não foram cancelados.
-    const diagnosticados = protocolos
+    // Taxa de concepção (REP-20): prenhas ÷ INSEMINADAS. Inseminada = matriz de protocolo não cancelado cuja
+    // etapa de IA foi realizada e que não saiu do protocolo antes dela (quem saiu antes do toque continua no
+    // denominador: o protocolo falhou com ela). Antes dividia pelas diagnosticadas e a perda sumia da taxa.
+    const inseminadas = protocolos
       .filter((p) => p.status !== 'cancelado')
-      .flatMap((p) => p.protocolo_animais || [])
-      .filter((a) => a.resultado_final === 'Prenha' || a.resultado_final === 'Vazia');
-    const prenhas = diagnosticados.filter((a) => a.resultado_final === 'Prenha').length;
+      .flatMap((p) => {
+        const ia = (p.protocolo_etapas || []).find(
+          (e) => e.tipo_acao === 'ia' && e.status === 'realizada'
+        );
+        if (!ia) {
+          return [];
+        }
+        const ordemPorEtapa = new Map((p.protocolo_etapas || []).map((e) => [e.id, e.ordem]));
+        return (p.protocolo_animais || []).filter((a) => {
+          if (a.status !== 'excluido') {
+            return true;
+          }
+          const ordemSaida = a.etapa_saida_id ? ordemPorEtapa.get(a.etapa_saida_id) : undefined;
+          return ordemSaida !== undefined && ordemSaida > ia.ordem;
+        });
+      });
+    const prenhas = inseminadas.filter((a) => a.resultado_final === 'Prenha').length;
     const concluidos = protocolos.filter((p) => p.status === 'concluido');
     const taxaConcep =
-      diagnosticados.length > 0 ? `${Math.round((prenhas / diagnosticados.length) * 100)}%` : '---';
+      inseminadas.length > 0 ? `${Math.round((prenhas / inseminadas.length) * 100)}%` : '---';
 
     return [
       {
@@ -378,8 +399,8 @@ export const ProtocolManagement: React.FC<{
         color: 'hsl(258 90% 66%)',
         subtitle: 'Prenhas ÷ diagnosticadas',
         change:
-          diagnosticados.length > 0
-            ? `${prenhas} de ${diagnosticados.length} diagnosticada(s)`
+          inseminadas.length > 0
+            ? `${prenhas} de ${inseminadas.length} inseminada(s)`
             : concluidos.length > 0
               ? `${concluidos.length} concluído(s), sem diagnóstico`
               : 'Sem diagnósticos',
