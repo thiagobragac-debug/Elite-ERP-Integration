@@ -931,8 +931,10 @@ export const NutritionManagement: React.FC = () => {
             {Number(item.quantidade_kg).toFixed(2)} kg
           </span>
           {item.sobra_kg != null && (
-            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-              sobra {Number(item.sobra_kg).toFixed(1)} kg
+            <span
+              style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', whiteSpace: 'nowrap' }}
+            >
+              sobra {Number(item.sobra_kg).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} kg
             </span>
           )}
         </div>

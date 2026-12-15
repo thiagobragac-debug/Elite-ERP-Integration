@@ -469,6 +469,9 @@
 
   .modern-table.mobile-cards td.actions-cell {
     justify-content: flex-end;
+    /* a célula de ações tem 100px fixos na tabela: com 3 botões, o primeiro saía da tela */
+    position: static;
+    width: 100%;
   }
 
   .modern-table.mobile-cards .table-wrapper,

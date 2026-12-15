@@ -73,6 +73,11 @@ describe('previsto do dia', () => {
       previstoDoDia({ ...lote, num_animais: 3 }, dieta, cocho({ leitura: null }))?.kg
     ).toBeCloseTo(735);
   });
+  it('dia com trato faltando é completado pela média: 1 de 2 tratos com 490 kg = 980 no dia', () => {
+    const c = cocho({ leitura: null });
+    c.base = { ...c.base!, fornecido_kg: 490, tratos: 1 };
+    expect(previstoDoDia(lote, dieta, c)?.kg).toBeCloseTo(980);
+  });
   it('dieta trocada volta ao consumo esperado da dieta nova', () => {
     expect(previstoDoDia(lote, { ...dieta, id: 'd2' }, cocho({ leitura: null }))?.kg).toBeCloseTo(
       80

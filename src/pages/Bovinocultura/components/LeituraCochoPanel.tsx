@@ -212,10 +212,12 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
               fontSize: '13px',
               color: 'hsl(var(--text-main))',
               cursor: 'pointer',
+              whiteSpace: 'nowrap',
             }}
           >
             <input
               type="checkbox"
+              style={{ width: '16px', height: '16px', margin: 0, flexShrink: 0 }}
               checked={soConfinados}
               onChange={(e) => setSoConfinados(e.target.checked)}
             />
@@ -229,7 +231,11 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
           rotulo="Cochos lidos no dia"
           valor={`${lidos} de ${lotes.length}`}
           detalhe={
-            lotes.length > 0 && lidos === lotes.length ? 'Leitura completa' : 'Faltam os demais'
+            lotes.length === 0
+              ? 'Nenhum lote com animais'
+              : lidos === lotes.length
+                ? 'Leitura completa'
+                : `Falta ler ${lotes.length - lidos}`
           }
         />
         <Resumo
@@ -261,6 +267,7 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
             icon={ClipboardCheck}
           />
         }
+        mobileCards
         data={lotes.map((l) => ({ ...l, id: l.lote_id }))}
         columns={colunas}
         loading={isLoading}

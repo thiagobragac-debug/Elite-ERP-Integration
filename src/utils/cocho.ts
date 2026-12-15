@@ -156,7 +156,13 @@ export function previstoDoDia(
     const cabBase = Number(base.cabecas) || 0;
     const cabHoje = lote.num_animais || 0;
     const porCabeca = cabBase > 0 && cabHoje > 0 ? cabHoje / cabBase : 1;
-    return { kg: Number(base.fornecido_kg) * porCabeca * fator, origem: 'cocho', ajustePct };
+    // Dia com trato faltando (1 de 2 lançado): completa pela média por trato, senão a base sairia pela metade.
+    const completa = base.tratos > 0 ? Math.max(1, base.tratos_no_dia / base.tratos) : 1;
+    return {
+      kg: Number(base.fornecido_kg) * completa * porCabeca * fator,
+      origem: 'cocho',
+      ajustePct,
+    };
   }
   const teorico = consumoTeoricoDia(lote, dieta);
   return teorico == null ? null : { kg: teorico * fator, origem: 'teorico', ajustePct };

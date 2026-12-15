@@ -106,7 +106,9 @@ export const LeituraCochoModal: React.FC<LeituraCochoModalProps> = ({
                 cursor: 'pointer',
               }}
             >
-              <span style={{ width: '24px', fontSize: '16px', fontWeight: 800 }}>{n.nota}</span>
+              <span style={{ width: '24px', flexShrink: 0, fontSize: '16px', fontWeight: 800 }}>
+                {n.nota}
+              </span>
               <span style={{ fontSize: '13px' }}>
                 <strong>{n.titulo}</strong>
                 <span style={{ color: 'hsl(var(--text-muted))' }}> · {n.descricao}</span>
