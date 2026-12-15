@@ -247,12 +247,13 @@ O resto pode entrar com clientes usando, desde que o caminho mínimo esteja vali
 
 O PCT-14 deixou estes itens, já com o motor pronto (`vw_custo_animal_lancamentos`, `custo_animais_resumo`, `custo_lotes_lancamentos`, `fn_fase_custo_em`). Quem pegar o pacote abre o trabalho a partir daqui.
 
-**PCT-15 (resultado do lote)**
+**PCT-15 (resultado do lote): resolvido em 15/12/2026** (migrations 20261230100000 a 160000, já no banco vivo; conferido pelo PCT-14 na rodada de pendências)
 
-- **Bezerro nascido com custo zero até a desmama (D-06):** o motor ainda NÃO zera o custo do nascido; ele entra pelas linhas normais (trato, sanidade). Implementar na visão (ou na função) e testar com um nascimento.
-- **Número principal por fazenda:** o painel devolve `custo_arroba` (com perdas, padrão) e `custo_arroba_sem_perdas`; falta a opção por fazenda de qual vira o número principal.
-- **`resultado_lote()`:** deve ler `custo_animais_resumo` (lote do custo = `COALESCE(lote_id, lote_saida_id)`), nunca somar tabelas por conta própria.
-- **Animal solto vivo do lote** (pasto, remanejo) sai do custo do lote antigo, porque o custo segue o animal. Para o resultado do lote ficar completo, decidir se a saída viva também grava `lote_saida_id` (recomendação do PCT-14: gravar só na baixa, como está, e o resultado do lote ler o histórico de movimentação para o período em que o animal esteve no lote).
+- **Bezerro nascido com custo zero até a desmama (D-06):** feito, parâmetro `diasDesmama` (padrão 205) em `custo_animais_resumo` e `custo_animal_itens`.
+- **Número principal com ou sem perdas:** feito. Parâmetro `custoArrobaSemPerdas` (0/1, padrão 0 = com perdas) em `fazendas.configuracoes.pecuaria`, lido por `fn_pecuaria_parametro` no painel, em `resultado_lote()` e na margem; há campo na tela Administração › Bovinocultura (`BovinoculturaSettingsTab`). Observação: o leitor passa o tenant, não a fazenda, então a escolha vale por cliente; se o dono quiser uma por fazenda, ajustar `fn_pecuaria_parametro`.
+- **`resultado_lote()`:** feito, lê `custo_animais_resumo`.
+- **Animal solto vivo do lote:** o PCT-15 decidiu diferente da recomendação do PCT-14: `trg_animais_lote_saida` também grava `lote_saida_id` na soltura (animal vivo sem lote).
+- **Cenário do PCT-14 reexecutado em 15/12/2026** contra o banco de hoje (depois dos PCT-15, 16, 21, 22 e 23): 42 verificações, 0 falhas, em rollback. Só mudou a chamada de `encerrar_ciclo_confinamento` (assinatura nova de 7 argumentos).
 
 **PCT-16 (competência e despesas)**
 

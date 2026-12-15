@@ -6,7 +6,7 @@
 --       supabase/tests/_pct04_preambulo.sql supabase/tests/cenario_pct14_motor_custo.sql > t.sql
 --   npx supabase db query --linked -f t.sql        (o preâmbulo abre o BEGIN; a exceção final desfaz tudo)
 -- Contra o banco já migrado: só preâmbulo + este arquivo.
--- ATENÇÃO: os dados ZZ14 (lote, animais ZZ14-*) já existem ao vivo no Elite Agro desde 09/12/2026; para rodar este cenário, apague-os antes (chave duplicada).
+-- ATENÇÃO: os dados ZZ14 (lote, animais ZZ14-*) já existem ao vivo no Elite Agro; para rodar este cenário contra o banco vivo, ensaie antes a limpeza (apagar filhos, inativar animais, lote e produtos ZZ14, tudo na mesma transação) senão dá chave duplicada. Reexecutado em 15/12/2026: 42 verificações, 0 falhas.
 --
 -- Dados ZZ14 (Elite Agro): lote A com 4 animais de R$ 1.000. Custos esperados por animal:
 --   A1 = 1000 + trato 9,50 + vacina 3,00 + exame 10,00 (R$ 40 ÷ 4) + sal do lote 5,00 (R$ 20 ÷ 4) + sal direto 6,00 = 1.033,50
@@ -169,10 +169,10 @@ BEGIN
   SELECT count(*) INTO v_n FROM vw_custo_animal_lancamentos WHERE animal_id IN (b1, b2) AND componente = 'SANIDADE' AND fase = 'CONFINAMENTO';
   PERFORM zz04_log('visão: 4 lançamentos de sanidade em CONFINAMENTO (m2 e m4 × 2 animais)', v_n = 4, v_n::text);
 
-  -- ── CONF: o servidor calcula o custo do ciclo (m2 e m4 dentro da janela = 2 × 6 = 12), ignora o enviado ──
-  PERFORM encerrar_ciclo_confinamento(v_conf, v_t, v_hoje - 1, 450, 'PASTO', 1.1, 5, 3, 999999, NULL, false);
+  -- ── CONF: o servidor calcula o custo do ciclo (m2 e m4 dentro da janela = 2 × 6 = 12); a assinatura atual (PCT-15) nem recebe o custo ──
+  PERFORM encerrar_ciclo_confinamento(v_conf, v_t, v_hoje - 1, 450, 'PASTO', NULL, false);
   SELECT custo_total_ciclo INTO v_x FROM confinamento WHERE id = v_conf;
-  PERFORM zz04_log('CONF: custo do ciclo vem do servidor (12,00), não os 999.999 enviados', v_x = 12, v_x::text);
+  PERFORM zz04_log('CONF: custo do ciclo vem do servidor (12,00)', v_x = 12, v_x::text);
   PERFORM register_health_event(json_build_array(json_build_object('tipo','vacina','titulo','ZZ14 m5','data_manejo', v_hoje,
     'produto','ZZ14 Vacina','produto_id', v_pv,'dose','0.6 ml','lote_id', v_lote2,'status','REALIZADO','deposito_id', v_dep)), v_t, v_f);
   SELECT id INTO v_m5 FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ14 m5';
