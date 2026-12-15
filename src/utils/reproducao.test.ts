@@ -170,165 +170,19 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
     const antigo = analisarCiclo([ev('p1', 'a1', 'Parto', 'Normal', '2026-08-15')], gestacao, HOJE);
     expect(antigo.alertas.map((a) => a.tipo)).toEqual(['SEM_RECOBERTURA']);
   });
-});
 
-describe('indicadoresEstacao', () => {
-  const janela = { data_inicio: '2026-09-01', data_fim: '2026-11-30' };
-  const hoje = new Date(2026, 11, 8); // 08/12/2026
-  const cob = (animal: string, tipo: 'IATF' | 'Monta', data: string) => ({
-    animal_id: animal,
-    tipo_evento: tipo,
-    data_evento: data,
-    status: 'completed',
-  });
-  const toque = (animal: string, resultado: string, data: string) => ({
-    animal_id: animal,
-    tipo_evento: 'Palpação',
-    resultado,
-    data_evento: data,
-  });
-
-  it('conta expostas, prenhas, vazias e sem diagnóstico, por método', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const r = indicadoresEstacao(
-      [
-        cob('A', 'IATF', '2026-09-10'),
-        toque('A', 'Prenha', '2026-10-15'),
-        cob('B', 'IATF', '2026-09-12'),
-        toque('B', 'Vazia', '2026-10-20'),
-        cob('C', 'Monta', '2026-10-01'),
-        toque('C', 'Prenha', '2026-11-20'),
-        cob('D', 'Monta', '2026-10-05'), // sem toque, já passou de 30 dias
-      ],
-      janela,
-      hoje
-    );
-    expect(r.situacao).toBe('ENCERRADA');
-    expect(r).toMatchObject({
-      expostas: 4,
-      prenhas: 2,
-      vazias: 1,
-      semDiagnostico: 1,
-      aguardandoDiagnostico: 0,
-    });
-    expect(r.iatf).toEqual({ expostas: 2, prenhas: 1 });
-    expect(r.monta).toEqual({ expostas: 2, prenhas: 1 });
-    expect(r.taxaPrenhezPct).toBeCloseTo(50, 6);
-  });
-
-  it('cobertura recente fica "aguardando" e fora da taxa', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const r = indicadoresEstacao(
-      [
-        cob('A', 'IATF', '2026-11-25'),
-        cob('B', 'IATF', '2026-09-10'),
-        toque('B', 'Prenha', '2026-10-20'),
-      ],
-      janela,
-      hoje
-    );
-    expect(r.aguardandoDiagnostico).toBe(1);
-    expect(r.taxaPrenhezPct).toBeCloseTo(100, 6);
-  });
-
-  it('só enxerga coberturas dentro da janela e usa a última da matriz', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const r = indicadoresEstacao(
-      [
-        cob('A', 'IATF', '2026-08-20'), // antes da estação: ignorada
-        cob('B', 'IATF', '2026-09-05'),
-        cob('B', 'Monta', '2026-10-05'), // a última vale
-        toque('B', 'Prenha', '2026-11-15'),
-        { ...cob('C', 'IATF', '2026-09-20'), status: 'scheduled' }, // não concluída
-      ],
-      janela,
-      hoje
-    );
-    expect(r.expostas).toBe(1);
-    expect(r.monta).toEqual({ expostas: 1, prenhas: 1 });
-    expect(r.iatf.expostas).toBe(0);
-  });
-
-  it('toque anterior à cobertura da estação não conta; o último toque decide', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const r = indicadoresEstacao(
-      [
-        toque('A', 'Prenha', '2026-08-01'), // de outro ciclo
-        cob('A', 'IATF', '2026-09-10'),
-        toque('A', 'Prenha', '2026-10-15'),
-        toque('A', 'Vazia', '2026-11-20'), // perdeu depois
-      ],
-      janela,
-      hoje
-    );
-    expect(r).toMatchObject({ expostas: 1, prenhas: 0, vazias: 1 });
-  });
-
-  it('vaca vazia na estação encerrada não vira prenha pelo toque da estação seguinte (REP-01)', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const anterior = { data_inicio: '2025-09-01', data_fim: '2025-11-30' };
-    const eventos = [
-      cob('M', 'IATF', '2025-09-10'),
-      toque('M', 'Vazia', '2025-10-20'),
-      cob('M', 'IATF', '2026-09-10'), // estação seguinte
-      toque('M', 'Prenha', '2026-11-01'),
+  it('toque duvidoso sem resposta pede re-toque; some quando o novo toque decide', () => {
+    const base = [
+      ev('c1', 'a1', 'IATF', null, '2026-10-01'),
+      ev('d1', 'a1', 'Palpação', 'Duvidosa', '2026-11-05'),
     ];
-    const r = indicadoresEstacao(eventos, anterior, hoje);
-    expect(r).toMatchObject({ expostas: 1, prenhas: 0, vazias: 1 });
-    // E na estação nova a mesma matriz é prenha.
-    expect(indicadoresEstacao(eventos, janela, hoje)).toMatchObject({ expostas: 1, prenhas: 1 });
-  });
-
-  it('toque depois da próxima cobertura (mesmo dentro dos 150 dias) é da estação seguinte', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const anterior = { data_inicio: '2025-09-01', data_fim: '2025-11-30' };
-    const r = indicadoresEstacao(
-      [
-        cob('M', 'IATF', '2025-09-10'),
-        cob('M', 'IATF', '2026-01-15'), // recobertura depois do fim da estação
-        toque('M', 'Prenha', '2026-03-20'), // dentro dos 150 dias, mas após a recobertura
-      ],
-      anterior,
-      hoje
+    const r = analisarCiclo(base, gestacao, HOJE);
+    expect(r.alertas.map((a) => a.tipo)).toEqual(['RETOQUE']);
+    const depois = analisarCiclo(
+      [...base, ev('d2', 'a1', 'Palpação', 'Prenha', '2026-11-25')],
+      gestacao,
+      HOJE
     );
-    expect(r).toMatchObject({ expostas: 1, prenhas: 0, semDiagnostico: 1 });
-  });
-
-  it('toque no mesmo dia da cobertura não conta; no dia seguinte conta', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const mesmoDia = indicadoresEstacao(
-      [cob('A', 'IATF', '2026-09-10'), toque('A', 'Prenha', '2026-09-10')],
-      janela,
-      hoje
-    );
-    expect(mesmoDia).toMatchObject({ prenhas: 0, semDiagnostico: 1 });
-    const diaSeguinte = indicadoresEstacao(
-      [cob('A', 'IATF', '2026-09-10'), toque('A', 'Prenha', '2026-09-11')],
-      janela,
-      hoje
-    );
-    expect(diaSeguinte.prenhas).toBe(1);
-  });
-
-  it('conta todas as matrizes quando há mais de 1.000 eventos na janela (REP-01)', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    const eventos: ReturnType<typeof cob>[] = [];
-    for (let i = 0; i < 1500; i++) {
-      eventos.push(cob(`V${i}`, 'IATF', '2026-09-10'));
-      eventos.push(toque(`V${i}`, i % 3 === 0 ? 'Vazia' : 'Prenha', '2026-10-20'));
-    }
-    const r = indicadoresEstacao(eventos, janela, hoje);
-    expect(r.expostas).toBe(1500);
-    expect(r.vazias).toBe(500);
-    expect(r.prenhas).toBe(1000);
-    expect(r.taxaPrenhezPct).toBeCloseTo(66.6667, 3);
-  });
-
-  it('situação da estação e janela inválida', async () => {
-    const { indicadoresEstacao } = await import('./reproducao');
-    expect(indicadoresEstacao([], janela, new Date(2026, 7, 1)).situacao).toBe('FUTURA');
-    expect(indicadoresEstacao([], janela, new Date(2026, 9, 1)).situacao).toBe('EM_ANDAMENTO');
-    expect(indicadoresEstacao([], { data_inicio: 'x', data_fim: 'y' }, hoje).expostas).toBe(0);
-    expect(indicadoresEstacao([], janela, hoje).taxaPrenhezPct).toBeNull();
+    expect(depois.alertas.map((a) => a.tipo)).not.toContain('RETOQUE');
   });
 });

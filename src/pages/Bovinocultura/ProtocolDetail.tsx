@@ -121,7 +121,8 @@ export const ProtocolDetail: React.FC = () => {
     [protocolo]
   );
   const todosParticipantes: any[] = protocolo?.protocolo_animais || [];
-  const foraDoProtocolo = todosParticipantes.length - animais.length;
+  const encerradasPrenhas = todosParticipantes.filter((pa) => pa.status === 'concluido').length;
+  const foraDoProtocolo = todosParticipantes.length - animais.length - encerradasPrenhas;
 
   const proximaEtapa = etapas.find((e) => e.status === 'pendente');
 
@@ -156,7 +157,9 @@ export const ProtocolDetail: React.FC = () => {
   const etapasRealizadas = etapas.filter((e) => e.status === 'realizada').length;
   const pct = totalEtapas > 0 ? Math.round((etapasRealizadas / totalEtapas) * 100) : 0;
   const totalAnimais = animais.length;
-  const diagnosticados = todosParticipantes.filter((a) => !!a.resultado_final).length;
+  const diagnosticados = todosParticipantes.filter((a) =>
+    ['Prenha', 'Vazia'].includes(a.resultado_final)
+  ).length;
   const prenhas = todosParticipantes.filter((a) => a.resultado_final === 'Prenha').length;
 
   const animalColumns = [
@@ -210,6 +213,13 @@ export const ProtocolDetail: React.FC = () => {
           return (
             <span className="status-pill success" style={{ fontSize: '10px' }}>
               Ativo
+            </span>
+          );
+        }
+        if (pa.status === 'concluido') {
+          return (
+            <span className="status-pill success" style={{ fontSize: '10px' }}>
+              Concluído: {pa.motivo_saida?.toLowerCase() || 'prenha'}
             </span>
           );
         }
@@ -278,10 +288,13 @@ export const ProtocolDetail: React.FC = () => {
             icon: <Beef size={22} />,
             label: 'Animais',
             value: totalAnimais,
-            sub:
-              foraDoProtocolo > 0
-                ? `matrizes ativas · ${foraDoProtocolo} fora do protocolo`
-                : 'matrizes inscritas',
+            sub: [
+              'matrizes ativas',
+              encerradasPrenhas > 0 && `${encerradasPrenhas} encerrada(s) prenha(s)`,
+              foraDoProtocolo > 0 && `${foraDoProtocolo} fora do protocolo`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
             color: 'hsl(142 71% 45%)',
           },
           {
@@ -443,6 +456,11 @@ export const ProtocolDetail: React.FC = () => {
                     }}
                   >
                     <div style={{ fontWeight: 800, fontSize: '13px' }}>{etapa.nome_etapa}</div>
+                    {etapa.publico && etapa.publico !== 'TODAS' && (
+                      <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                        {etapa.publico === 'VAZIAS' ? 'Só vazias' : 'Só prenhas'}
+                      </div>
+                    )}
                     <div
                       style={{
                         fontSize: '11px',

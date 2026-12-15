@@ -31,6 +31,7 @@ import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { getTodayStr, formatDateBR } from '../../../utils/date';
 import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
+import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 
 interface BatchReproModalProps {
   isOpen: boolean;
@@ -92,6 +93,8 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const [totalLancado, setTotalLancado] = useState(0);
   const [touro, setTouro] = useState('');
   const [inseminador, setInseminador] = useState('');
+  const [metodo, setMetodo] = useState('Ultrassonografia');
+  const [cadastrarCrias, setCadastrarCrias] = useState(true);
 
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
@@ -154,7 +157,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
         (from, to) =>
           supabase
             .from('animais')
-            .select('id, brinco, raca, categoria, fase_atual')
+            .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
             .eq('lote_id', lotId)
             .ilike('status', 'ativo')
             .eq('sexo', 'F')
@@ -210,6 +213,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           diagnostico: 'Prenha',
           dias_gestacao: '',
           condicao_parto: 'Normal',
+          cria: novaCria(),
         };
       });
       setLotAnimals(base.map((a) => ({ ...a, selected: !motivoInelegivel(a, eventType) })));
@@ -257,6 +261,17 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       }
     }
 
+    if (eventType === 'Parto') {
+      const vivas = selectedAnimals.filter(
+        (a) => a.condicao_parto !== 'Aborto' && a.condicao_parto !== 'Natimorto'
+      );
+      const erro = erroDasCrias(vivas.map((a) => a.cria));
+      if (erro) {
+        toast.error(erro);
+        return;
+      }
+    }
+
     setLoading(true);
 
     try {
@@ -268,6 +283,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           data_evento: eventDate,
           resultado_diagnostico: animal.diagnostico,
           dias_gestacao: animal.dias_gestacao,
+          metodo_diagnostico: metodo,
           tecnico: inseminador,
           status: 'completed',
           fazenda_id: activeFarmId,
@@ -279,6 +295,11 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
           tipo_evento: eventType,
           data_evento: eventDate,
           resultado: animal.condicao_parto,
+          crias:
+            animal.condicao_parto === 'Aborto'
+              ? undefined
+              : criasParaEnvio([{ ...animal.cria, vivo: animal.condicao_parto !== 'Natimorto' }]),
+          cadastrar_crias: cadastrarCrias,
           tecnico: inseminador,
           status: 'completed',
           fazenda_id: activeFarmId,
@@ -506,9 +527,20 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                 <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                   <label className="tauze-label">Tipo de Manejo Coletivo</label>
                   <div
-                    style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))',
+                      gap: '8px',
+                    }}
                   >
-                    {['IATF', 'Monta', 'Palpação', 'Parto', 'Secagem'].map((type) => (
+                    {[
+                      'IATF',
+                      'Monta',
+                      'Palpação',
+                      'Parto',
+                      // Secagem é manejo de leite: só aparece se o lote tem vaca de leite.
+                      ...(lotAnimals.some((a) => a.aptidao_id === 'leite') ? ['Secagem'] : []),
+                    ].map((type) => (
                       <button
                         key={type}
                         type="button"
@@ -614,6 +646,43 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                       onChange={(e) => setInseminador(e.target.value)}
                     />
                   </div>
+                )}
+
+                {eventType === 'Palpação' && (
+                  <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+                    <label className="tauze-label" htmlFor="lote-metodo">
+                      Método do diagnóstico
+                    </label>
+                    <select
+                      id="lote-metodo"
+                      className="tauze-input"
+                      value={metodo}
+                      onChange={(e) => setMetodo(e.target.value)}
+                    >
+                      <option value="Ultrassonografia">Ultrassonografia</option>
+                      <option value="Palpação Retal">Palpação retal</option>
+                    </select>
+                  </div>
+                )}
+                {eventType === 'Parto' && (
+                  <label
+                    style={{
+                      gridColumn: 'span 2',
+                      display: 'flex',
+                      gap: 8,
+                      alignItems: 'center',
+                      fontSize: 13,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      style={{ width: 16, height: 16, flex: 'none' }}
+                      checked={cadastrarCrias}
+                      onChange={(e) => setCadastrarCrias(e.target.checked)}
+                    />
+                    Cadastrar as crias no rebanho (sem brinco recebem um provisório). Parto de
+                    gêmeos: lance pelo Novo registro.
+                  </label>
                 )}
 
                 {/* TABELA DE CHECKLIST INDIVIDUAL */}
@@ -783,11 +852,56 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                                       >
                                         <option value="Normal">Normal</option>
                                         <option value="Distocia">Distocia (Difícil)</option>
+                                        <option value="Natimorto">Nasceu morto</option>
                                         <option value="Aborto">Aborto</option>
                                       </select>
                                     );
                                   },
                                 },
+                                ...(['sexo', 'peso', 'brinco'] as const).map((campo) => ({
+                                  header: { sexo: 'Sexo', peso: 'Peso (kg)', brinco: 'Brinco' }[
+                                    campo
+                                  ],
+                                  width: '110px',
+                                  accessor: (item: any) => {
+                                    const semCria =
+                                      !item.selected ||
+                                      item.condicao_parto === 'Aborto' ||
+                                      item.condicao_parto === 'Natimorto';
+                                    const props = {
+                                      className: 'tauze-input',
+                                      style: { padding: '4px', height: '30px', fontSize: '12px' },
+                                      'aria-label': `${campo} da cria de ${item.brinco}`,
+                                      disabled: semCria || (campo === 'brinco' && !cadastrarCrias),
+                                      value: item.cria[campo],
+                                      onChange: (
+                                        e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+                                      ) =>
+                                        setLotAnimals((prev) =>
+                                          prev.map((a) =>
+                                            a.id === item.id
+                                              ? {
+                                                  ...a,
+                                                  cria: { ...a.cria, [campo]: e.target.value },
+                                                }
+                                              : a
+                                          )
+                                        ),
+                                    };
+                                    return campo === 'sexo' ? (
+                                      <select {...props}>
+                                        <option value="Macho">Macho</option>
+                                        <option value="Fêmea">Fêmea</option>
+                                      </select>
+                                    ) : (
+                                      <input
+                                        {...props}
+                                        inputMode={campo === 'peso' ? 'decimal' : undefined}
+                                        placeholder={campo === 'brinco' ? 'Provisório' : ''}
+                                      />
+                                    );
+                                  },
+                                })),
                               ]
                             : []),
                         ]}

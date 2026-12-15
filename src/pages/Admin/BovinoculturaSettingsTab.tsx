@@ -17,6 +17,7 @@ const LIMITES = {
   diasMinimosPosParto: { min: 0, max: 120, nome: 'Dias mínimos pós-parto' },
   idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
   pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
+  relacaoTouroVaca: { min: 5, max: 100, nome: 'Fêmeas por touro' },
   // Seca dos pastos (mesmas faixas de resolverParametrosPecuaria).
   mesSecaInicio: { min: 1, max: 12, nome: 'Mês de início da seca' },
   mesSecaFim: { min: 1, max: 12, nome: 'Mês de fim da seca' },
@@ -48,6 +49,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     diasMinimosPosParto: 30,
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
+    relacaoTouroVaca: 30,
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
@@ -91,6 +93,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           diasMinimosPosParto: configBovinocultura.diasMinimosPosParto ?? 30,
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
+          relacaoTouroVaca: configBovinocultura.relacaoTouroVaca ?? 30,
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
@@ -566,6 +569,22 @@ export const BovinoculturaSettingsTab: React.FC<{
                 }
               />
             </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-touro-vaca">
+                Fêmeas por touro (máximo)
+              </label>
+              <input
+                id="cfg-touro-vaca"
+                type="number"
+                min={5}
+                max={100}
+                className="tauze-input"
+                value={formData.relacaoTouroVaca}
+                onChange={(e) =>
+                  setFormData({ ...formData, relacaoTouroVaca: Number(e.target.value) })
+                }
+              />
+            </div>
           </div>
           <span
             style={{
@@ -577,7 +596,8 @@ export const BovinoculturaSettingsTab: React.FC<{
           >
             Fêmea prenha nunca entra em protocolo nem recebe nova cobertura. Além disso, o sistema
             recusa a recém-parida e a novilha abaixo destes mínimos. Use 0 para desligar uma regra
-            (o peso mínimo vem desligado: em geral 60 a 65% do peso adulto da raça).
+            (o peso mínimo vem desligado: em geral 60 a 65% do peso adulto da raça). Acima do máximo
+            de fêmeas por touro a estação de monta só avisa.
           </span>
         </div>
 
