@@ -7,7 +7,12 @@ import { useTenant } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { usePrecoPraca } from '../../hooks/useMercado';
 import { FonteRodape } from './components/FonteRodape';
-import { AVISO_SEM_BASE, descreverPrecoPraca, referenciaDaPraca } from '../../lib/precoPraca';
+import {
+  AVISO_SEM_BASE,
+  descreverPrecoPraca,
+  referenciaDaPraca,
+  valorAVista,
+} from '../../lib/precoPraca';
 import { dataBR, formatarCotacao, hojeISO, lerNumeroBR } from '../../lib/marketIndicators';
 
 interface OfertaRow {
@@ -59,6 +64,7 @@ export const MarketOfertas: React.FC = () => {
   const podeCriar = can('mercado', 'write');
   const podeExcluir = can('mercado', 'delete');
   const { data: precoPraca } = usePrecoPraca();
+  const taxaMes = Number(precoPraca?.taxa_mensal_pct ?? 1);
 
   const [comprador, setComprador] = useState('');
   const [praca, setPraca] = useState('');
@@ -160,13 +166,14 @@ export const MarketOfertas: React.FC = () => {
     () =>
       ofertas
         .filter((o) => o.categoria === 'BOI_GORDO' && estaVigente(o, hoje))
-        .sort((a, b) => b.preco - a.preco)[0],
-    [ofertas, hoje]
+        .sort((a, b) => valorAVista(b, taxaMes) - valorAVista(a, taxaMes))[0],
+    [ofertas, hoje, taxaMes]
   );
   const referencia = referenciaDaPraca(precoPraca);
   const temBase = precoPraca?.base !== null && precoPraca?.base !== undefined;
   const nomeReferencia = temBase ? 'indicador ajustado à sua praça' : 'indicador de São Paulo';
-  const spread = melhor && referencia !== null ? melhor.preco - referencia : null;
+  const melhorAVista = melhor ? valorAVista(melhor, taxaMes) : null;
+  const spread = melhorAVista !== null && referencia !== null ? melhorAVista - referencia : null;
 
   return (
     <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -187,14 +194,14 @@ export const MarketOfertas: React.FC = () => {
       >
         <div className="glass-card" style={{ padding: 16 }}>
           <div style={{ fontSize: '0.8rem', color: 'hsl(var(--text-muted))' }}>
-            Melhor oferta vigente (boi gordo)
+            Melhor oferta vigente (boi gordo, a valor à vista)
           </div>
           <div style={{ fontSize: '1.6rem', fontWeight: 700 }}>
-            {melhor ? formatarCotacao(melhor.preco) : '---'}
+            {melhorAVista !== null ? formatarCotacao(melhorAVista) : '---'}
           </div>
           <div style={{ fontSize: '0.8rem' }}>
             {melhor
-              ? `${melhor.comprador}${melhor.praca ? ` · ${melhor.praca}` : ''}`
+              ? `${melhor.comprador}${melhor.praca ? ` · ${melhor.praca}` : ''}${melhor.prazo_dias > 0 ? ` · ${melhor.prazo_dias} d, a valor à vista` : ''}`
               : 'Nenhuma oferta vigente'}
           </div>
         </div>

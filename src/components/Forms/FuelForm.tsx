@@ -57,7 +57,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   actionId,
 }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId } = useFarmFilter();
   const { can } = usePermissions();
   // pagar na hora mexe no saldo da conta, e não lançar deixa a despesa fora: só quem lança no Financeiro
   const podeFinanceiro = can('financeiro', 'write');
@@ -118,9 +118,20 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const fetchData = async () => {
     // Máquinas que podem ser abastecidas: tudo menos as baixadas (máquina na oficina também
     // recebe combustível para teste e deslocamento).
-    const { data: mData } = await applyFarmFilter(
-      supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId)
-    ).neq('status', 'inactive');
+    // PCT-36 (FRO-20): todas as máquinas do cliente (a do grupo abastece na bomba de outra
+    // fazenda); as da fazenda ativa vêm primeiro.
+    const { data: mDataTodas } = await supabase
+      .from('maquinas')
+      .select('*')
+      .eq('tenant_id', activeTenantId)
+      .neq('status', 'inactive');
+    const mData = mDataTodas
+      ? [...mDataTodas].sort(
+          (a: any, b: any) =>
+            Number(b.fazenda_id === activeFarmId) - Number(a.fazenda_id === activeFarmId) ||
+            String(a.nome).localeCompare(String(b.nome))
+        )
+      : mDataTodas;
     if (mData) {
       const transformed = mData.map((m: any) => ({
         ...m,

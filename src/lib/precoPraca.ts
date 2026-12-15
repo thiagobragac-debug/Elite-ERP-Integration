@@ -50,3 +50,15 @@ export function descreverPrecoPraca(p: PrecoPraca | null | undefined): string {
 /** Referência para comparar ofertas: o indicador ajustado pela base. Ofertas não entram, para não comparar com elas mesmas. */
 export const referenciaDaPraca = (p: PrecoPraca | null | undefined): number | null =>
   p && p.indicador_valor !== null ? Number(p.indicador_valor) + Number(p.base ?? 0) : null;
+
+/** Traz o preço de uma oferta com prazo para o valor à vista, à taxa mensal do cliente (MER-11). */
+export function valorAVista(
+  o: { preco: number; prazo_dias: number },
+  taxaMensalPct: number
+): number {
+  const prazo = Number(o.prazo_dias) || 0;
+  if (prazo <= 0 || !(taxaMensalPct > 0)) {
+    return o.preco;
+  }
+  return o.preco / Math.pow(1 + taxaMensalPct / 100, prazo / 30);
+}

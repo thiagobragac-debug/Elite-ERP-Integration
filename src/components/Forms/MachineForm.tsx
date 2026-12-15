@@ -590,7 +590,6 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                 { value: 'Diesel S10', label: 'Diesel S10' },
                 { value: 'Gasolina', label: 'Gasolina' },
                 { value: 'Etanol', label: 'Etanol' },
-                { value: 'Arla 32', label: 'Arla 32' },
               ]}
             />
           </div>
