@@ -181,6 +181,8 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     },
   });
   const animaisAtuais: number | null = initialData?.id ? (animaisAtuaisRaw ?? null) : null;
+  // REB-02: lote com animais só troca de pasto por "Mover de pasto" (o servidor também recusa o UPDATE direto).
+  const pastoTravado = !!initialData?.id && (animaisAtuais ?? 0) > 0;
 
   const draftKey = useMemo(() => {
     if (!activeTenantId) {
@@ -722,7 +724,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <SearchableSelect
               value={formData.pasto_id}
               onChange={(val: any) => setFormData({ ...formData, pasto_id: val })}
-              disabled={!formData.fazenda_id || loadingPastos}
+              disabled={!formData.fazenda_id || loadingPastos || pastoTravado}
               options={[
                 {
                   value: '',
@@ -743,8 +745,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 color: 'hsl(var(--text-muted))',
               }}
             >
-              Só sugere o pasto ao cadastrar animais deste lote. A lotação real do pasto vem do
-              pasto de cada animal (Associar / Remanejar).
+              {pastoTravado
+                ? 'O lote tem animais: para trocar o pasto use "Mover de pasto" na lista de lotes (leva os animais e grava o histórico).'
+                : 'Os animais associados ao lote vão para este pasto (dá para manter o pasto atual ao associar). A lotação real do pasto vem do pasto de cada animal.'}
             </span>
           </div>
           <div className="tauze-field-group">

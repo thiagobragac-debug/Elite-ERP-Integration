@@ -58,51 +58,6 @@ export async function contarAnimaisNoPasto(tenantId: string, pastoId: string): P
   return count || 0;
 }
 
-export interface MovimentacaoPastoRow {
-  animal_id: string;
-  pasto_origem_id: string | null;
-  pasto_destino_id: string | null;
-  data_entrada: string | null;
-  data_saida: string | null;
-  motivo: string;
-}
-
-/**
- * Grava o histórico (tabela pasto_movimentacoes). Falha NUNCA derruba a movimentação já
- * feita: se a migration ainda não foi aplicada só registra no console.
- */
-export async function registrarMovimentacoesPasto(
-  tenantId: string,
-  fazendaId: string | null,
-  userId: string | null | undefined,
-  rows: MovimentacaoPastoRow[]
-): Promise<boolean> {
-  if (rows.length === 0) {
-    return true;
-  }
-  try {
-    for (const bloco of chunk(rows, 500)) {
-      // eslint-disable-next-line no-await-in-loop
-      const { error } = await supabase.from('pasto_movimentacoes').insert(
-        bloco.map((r) => ({
-          tenant_id: tenantId,
-          fazenda_id: fazendaId,
-          user_id: userId || null,
-          ...r,
-        }))
-      );
-      if (error) {
-        console.warn('[pasto_movimentacoes] histórico não gravado:', error.message);
-        return false;
-      }
-    }
-    return true;
-  } catch (err) {
-    console.warn('[pasto_movimentacoes] histórico não gravado:', err);
-    return false;
-  }
-}
-
 /** Troca o status do pasto (descanso/pastejo). Retorna true se gravou. */
 export async function atualizarStatusPasto(
   tenantId: string,

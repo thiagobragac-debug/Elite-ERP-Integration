@@ -518,6 +518,50 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
       };
     });
 
+    // PCT-19: ocupação/descanso MEDIDOS, altura do capim e custo de manejo realizado (12 meses). Se as
+    // migrations ainda não foram aplicadas, a lista segue sem esses campos.
+    try {
+      const ids = pastos.map((p: any) => p.id);
+      if (ids.length > 0) {
+        const desde = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+        const [ocupRes, manejosRes] = await Promise.all([
+          withTimeout(
+            supabase
+              .from('vw_pasto_ocupacao')
+              .select(
+                'pasto_id, modulo, ocupado_desde, vazio_desde, dias_ocupado, dias_descanso, dias_ocupacao_alvo, dias_descanso_alvo, altura_entrada_cm, altura_saida_cm, ultima_altura_cm, ultima_altura_em, ultima_altura_momento'
+              )
+              .in('pasto_id', ids) as unknown as Promise<any>
+          ),
+          withTimeout(
+            supabase
+              .from('pasto_manejos')
+              .select('pasto_id, custo_total')
+              .eq('tenant_id', tenantId)
+              .in('pasto_id', ids)
+              .gte('data_manejo', desde)
+              .is('deleted_at', null) as unknown as Promise<any>
+          ),
+        ]);
+        const ocupPorPasto = new Map<string, any>(
+          ((!ocupRes.error && ocupRes.data) || []).map((o: any) => [o.pasto_id, o])
+        );
+        const custoPorPasto = new Map<string, number>();
+        for (const m of (!manejosRes.error && manejosRes.data) || []) {
+          custoPorPasto.set(
+            m.pasto_id,
+            (custoPorPasto.get(m.pasto_id) || 0) + Number(m.custo_total || 0)
+          );
+        }
+        for (const p of pastos) {
+          const { pasto_id: _ignorado, ...o } = ocupPorPasto.get(p.id) || {};
+          Object.assign(p, o, { manutencao_realizada_12m: custoPorPasto.get(p.id) || 0 });
+        }
+      }
+    } catch (err) {
+      console.warn('[pastagens] ocupação medida indisponível:', err);
+    }
+
     // KPIs: o RPC novo traz o total da fazenda inteira (não só desta página).
     // Se a migração ainda não foi aplicada (RPC sem `ua_total`), calcula pelas linhas.
     const summary = summaryRes.data;

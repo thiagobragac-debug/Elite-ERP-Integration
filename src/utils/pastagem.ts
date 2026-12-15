@@ -191,6 +191,117 @@ export function calendarioRotacao(
 }
 
 // ---------------------------------------------------------------------------
+// Altura de manejo e ocupação/descanso medidos (REB-19)
+// ---------------------------------------------------------------------------
+
+/** Altura de referência (cm) de entrada e saída do gado por forrageira. Ponto de partida: o produtor ajusta no pasto. */
+export const ALTURA_MANEJO_CM: Record<string, { entrada: number; saida: number }> = {
+  marandu: { entrada: 30, saida: 15 },
+  brizantha: { entrada: 30, saida: 15 },
+  brachiaria: { entrada: 25, saida: 12 },
+  braquiaria: { entrada: 25, saida: 12 },
+  decumbens: { entrada: 25, saida: 12 },
+  humidicola: { entrada: 20, saida: 10 },
+  mombaca: { entrada: 90, saida: 45 },
+  tanzania: { entrada: 70, saida: 35 },
+  panicum: { entrada: 70, saida: 35 },
+  massai: { entrada: 50, saida: 25 },
+  tifton: { entrada: 25, saida: 10 },
+  cynodon: { entrada: 25, saida: 10 },
+  capim_elefante: { entrada: 100, saida: 50 },
+  elefante: { entrada: 100, saida: 50 },
+};
+
+/** Alturas sugeridas (entrada/saída, cm) para a forrageira, ou null se não houver referência. */
+export function alturaManejoSugerida(
+  tipoCapim: unknown
+): { entrada: number; saida: number } | null {
+  const chave = normalizaForrageira(tipoCapim);
+  if (!chave) {
+    return null;
+  }
+  if (ALTURA_MANEJO_CM[chave]) {
+    return ALTURA_MANEJO_CM[chave];
+  }
+  const achadas = Object.keys(ALTURA_MANEJO_CM).filter((k) => chave.includes(k));
+  const parcial = achadas.find((k) => !GENEROS_GENERICOS.has(k)) ?? achadas[0];
+  return parcial ? ALTURA_MANEJO_CM[parcial] : null;
+}
+
+export type SituacaoOcupacao =
+  | 'ocupado' // há animais e existe registro de quando entraram
+  | 'descanso' // sem animais e com a data da última saída
+  | 'sem_registro'; // sem movimentação registrada: nada a medir
+
+export interface OcupacaoReal {
+  situacao: SituacaoOcupacao;
+  /** Dias de ocupação (ocupado) ou de descanso (descanso). */
+  dias: number;
+  /** Alvo configurado no pasto (dias_ocupacao_alvo ou dias_descanso_alvo); null se não houver. */
+  alvo: number | null;
+  /** Ocupado além do alvo. */
+  passouDoAlvo: boolean;
+  /** Em descanso e já cumpriu o alvo: pode receber o gado. */
+  prontoParaEntrar: boolean;
+  /** Texto curto para o card, ex.: "Ocupado há 5 dias (alvo 7)". */
+  texto: string;
+}
+
+function diasTxt(n: number): string {
+  return `${n} ${n === 1 ? 'dia' : 'dias'}`;
+}
+
+/**
+ * Ocupação e descanso MEDIDOS (de vw_pasto_ocupacao: dias_ocupado/dias_descanso vêm das datas reais de entrada e
+ * saída dos animais). Sem nenhuma movimentação registrada devolve 'sem_registro' e quem chama pode cair no
+ * calendário teórico.
+ */
+export function ocupacaoReal(p: {
+  cabecas?: unknown;
+  dias_ocupado?: unknown;
+  dias_descanso?: unknown;
+  dias_ocupacao_alvo?: unknown;
+  dias_descanso_alvo?: unknown;
+}): OcupacaoReal {
+  const cab = Number(p.cabecas) || 0;
+  const ocupado = numeroOuNull(p.dias_ocupado);
+  const descanso = numeroOuNull(p.dias_descanso);
+  const alvoOcup = numeroOuNull(p.dias_ocupacao_alvo);
+  const alvoDesc = numeroOuNull(p.dias_descanso_alvo);
+  if (cab > 0 && ocupado !== null) {
+    const alvo = alvoOcup && alvoOcup > 0 ? alvoOcup : null;
+    return {
+      situacao: 'ocupado',
+      dias: ocupado,
+      alvo,
+      passouDoAlvo: alvo !== null && ocupado > alvo,
+      prontoParaEntrar: false,
+      texto: `Ocupado há ${diasTxt(ocupado)}${alvo !== null ? ` (alvo ${alvo})` : ''}`,
+    };
+  }
+  if (cab === 0 && descanso !== null) {
+    const alvo = alvoDesc && alvoDesc > 0 ? alvoDesc : null;
+    const pronto = alvo !== null && descanso >= alvo;
+    return {
+      situacao: 'descanso',
+      dias: descanso,
+      alvo,
+      passouDoAlvo: false,
+      prontoParaEntrar: pronto,
+      texto: `Em descanso há ${diasTxt(descanso)}${alvo !== null ? ` (alvo ${alvo})` : ''}${pronto ? ' — pronto para entrar' : ''}`,
+    };
+  }
+  return {
+    situacao: 'sem_registro',
+    dias: 0,
+    alvo: null,
+    passouDoAlvo: false,
+    prontoParaEntrar: false,
+    texto: '',
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Escala de degradação
 // ---------------------------------------------------------------------------
 
@@ -281,6 +392,10 @@ export interface CustoPasto {
   manutencaoAno: number | null;
   /** R$/UA/ano de manutenção sobre a UA alocada; null sem animais. */
   manutencaoUaAno: number | null;
+  /** R$ realmente lançados em manejos (estoque + máquina) nos últimos 12 meses; null se nenhum. */
+  manutencaoRealizada12m: number | null;
+  /** R$/ha dos manejos dos últimos 12 meses; null sem área ou sem manejo. */
+  manutencaoRealizadaHa12m: number | null;
 }
 
 function numeroOuNull(v: unknown): number | null {
@@ -297,16 +412,22 @@ export function custoDoPasto(pasto: {
   ua_alocada?: unknown;
   custo_formacao_ha?: unknown;
   custo_manutencao_ha_ano?: unknown;
+  /** Soma de pasto_manejos.custo_total dos últimos 12 meses (REB-16). */
+  manutencao_realizada_12m?: unknown;
 }): CustoPasto {
   const area = numeroOuNull(pasto.area);
   const manHa = numeroOuNull(pasto.custo_manutencao_ha_ano);
   const ua = numeroOuNull(pasto.ua_alocada);
+  const realizada = numeroOuNull(pasto.manutencao_realizada_12m);
   const manutencaoAno = area && area > 0 && manHa !== null ? area * manHa : null;
   return {
     manutencaoHaAno: manHa,
     formacaoHa: numeroOuNull(pasto.custo_formacao_ha),
     manutencaoAno,
     manutencaoUaAno: manutencaoAno !== null && ua && ua > 0 ? manutencaoAno / ua : null,
+    manutencaoRealizada12m: realizada !== null && realizada > 0 ? realizada : null,
+    manutencaoRealizadaHa12m:
+      realizada !== null && realizada > 0 && area && area > 0 ? realizada / area : null,
   };
 }
 

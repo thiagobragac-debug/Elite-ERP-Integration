@@ -35,6 +35,7 @@ import {
   DEGRADACAO_NIVEIS,
   FATOR_CAPACIDADE_SECA,
   areaHectares,
+  alturaManejoSugerida,
   calendarioRotacao,
   capacidadeSugeridaUaHa,
   centroideTexto,
@@ -120,6 +121,11 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     nivel_degradacao: '',
     custo_formacao_ha: '',
     custo_manutencao_ha_ano: '',
+    modulo: '',
+    altura_entrada_cm: '',
+    altura_saida_cm: '',
+    dias_ocupacao_alvo: '',
+    dias_descanso_alvo: '',
     poligono: null as [number, number][] | null,
   };
 
@@ -198,6 +204,11 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       nivel_degradacao: initialData.nivel_degradacao?.toString() || '',
       custo_formacao_ha: initialData.custo_formacao_ha?.toString() || '',
       custo_manutencao_ha_ano: initialData.custo_manutencao_ha_ano?.toString() || '',
+      modulo: initialData.modulo || '',
+      altura_entrada_cm: initialData.altura_entrada_cm?.toString() || '',
+      altura_saida_cm: initialData.altura_saida_cm?.toString() || '',
+      dias_ocupacao_alvo: initialData.dias_ocupacao_alvo?.toString() || '',
+      dias_descanso_alvo: initialData.dias_descanso_alvo?.toString() || '',
       poligono: Array.isArray(initialData.poligono) ? initialData.poligono : null,
     });
   }, [isOpen, initialData]);
@@ -460,6 +471,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
   };
 
   const isRotacionado = formData.sistema_pastejo === 'Rotacionado';
+  const alturaRef = alturaManejoSugerida(formData.tipo_capim);
   const isDiferido = formData.sistema_pastejo === 'Diferido';
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -769,6 +781,59 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               onChange={(e) =>
                 setFormData({ ...formData, custo_manutencao_ha_ano: e.target.value })
               }
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Módulo de rotação (opcional)</label>
+            <input
+              className="tauze-input"
+              placeholder="Ex.: Módulo 1 (piquetes que giram juntos)"
+              value={formData.modulo}
+              onChange={(e) => setFormData({ ...formData, modulo: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Altura de entrada do gado (cm)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.5"
+              placeholder={alturaRef ? `Referência: ${alturaRef.entrada}` : ''}
+              value={formData.altura_entrada_cm}
+              onChange={(e) => setFormData({ ...formData, altura_entrada_cm: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Altura de saída do gado (cm)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.5"
+              placeholder={alturaRef ? `Referência: ${alturaRef.saida}` : ''}
+              value={formData.altura_saida_cm}
+              onChange={(e) => setFormData({ ...formData, altura_saida_cm: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Prazo de ocupação (dias)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              value={formData.dias_ocupacao_alvo}
+              onChange={(e) => setFormData({ ...formData, dias_ocupacao_alvo: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Descanso desejado (dias)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              value={formData.dias_descanso_alvo}
+              onChange={(e) => setFormData({ ...formData, dias_descanso_alvo: e.target.value })}
             />
           </div>
         </div>

@@ -6,6 +6,7 @@ import {
   custoDoPasto,
   degradacaoInfo,
   estacaoDoAno,
+  ocupacaoReal,
   situacaoOperacional,
   statusInconsistente,
 } from '../../../utils/pastagem';
@@ -28,7 +29,9 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
   const maquinarioPorPasto = usePastoMaquinario();
   const seca = { mesSecaInicio, mesSecaFim, capacidadeSecaPct };
   const estacao = estacaoDoAno(new Date(), seca);
-  const calendario = calendarioRotacao(pasto);
+  const ocupacao = ocupacaoReal({ ...pasto, cabecas: pasto.cabecas_alocadas });
+  // Calendário teórico só quando não há nenhuma movimentação registrada para medir.
+  const calendario = ocupacao.situacao === 'sem_registro' ? calendarioRotacao(pasto) : null;
   const degradacao = degradacaoInfo(pasto.nivel_degradacao);
   const inconsistencia = statusInconsistente(pasto);
   const situacao = situacaoOperacional(pasto);
@@ -39,6 +42,48 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
   const acimaDaEstacao = estacao === 'seca' && capacidadeSeca > 0 && uaAlocada > capacidadeSeca;
 
   const linhas: { chave: string; node: React.ReactNode }[] = [];
+
+  if (ocupacao.situacao !== 'sem_registro') {
+    linhas.push({
+      chave: 'ocupacao',
+      node: (
+        <span
+          style={
+            ocupacao.passouDoAlvo
+              ? { color: '#d97706', fontWeight: 700 }
+              : ocupacao.prontoParaEntrar
+                ? { color: '#16a34a', fontWeight: 700 }
+                : undefined
+          }
+        >
+          {ocupacao.texto}
+          {pasto.modulo ? ` · módulo ${pasto.modulo}` : ''}
+        </span>
+      ),
+    });
+  }
+
+  if (pasto.ultima_altura_cm) {
+    const alvo =
+      pasto.ultima_altura_momento === 'SAIDA' ? pasto.altura_saida_cm : pasto.altura_entrada_cm;
+    linhas.push({
+      chave: 'altura',
+      node: (
+        <>
+          Capim: {Number(pasto.ultima_altura_cm)} cm
+          {pasto.ultima_altura_momento === 'ENTRADA'
+            ? ' na entrada'
+            : pasto.ultima_altura_momento === 'SAIDA'
+              ? ' na saída'
+              : ''}
+          {pasto.ultima_altura_em
+            ? ` (${new Date(`${pasto.ultima_altura_em}T12:00:00`).toLocaleDateString('pt-BR')})`
+            : ''}
+          {alvo ? ` · referência ${Number(alvo)} cm` : ''}
+        </>
+      ),
+    });
+  }
 
   if (calendario) {
     linhas.push({
@@ -97,6 +142,20 @@ export const PastureDetalhesManejo: React.FC<{ pasto: any }> = ({ pasto }) => {
         <>
           Manutenção {brl(custo.manutencaoHaAno)}/ha/ano
           {custo.manutencaoUaAno !== null ? ` · ${brl(custo.manutencaoUaAno)}/UA/ano` : ''}
+        </>
+      ),
+    });
+  }
+
+  if (custo.manutencaoRealizada12m !== null) {
+    linhas.push({
+      chave: 'custo-realizado',
+      node: (
+        <>
+          Manejos realizados (12 meses): {brl(custo.manutencaoRealizada12m)}
+          {custo.manutencaoRealizadaHa12m !== null
+            ? ` · ${brl(custo.manutencaoRealizadaHa12m)}/ha`
+            : ''}
         </>
       ),
     });
