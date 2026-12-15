@@ -13,6 +13,8 @@ export function camposDeSaida(formData: any) {
   const centro = formData?.centro_custo || null;
   return {
     motivo: formData?.motivo || null,
+    // EST-22: perda e vencimento levam a justificativa (o servidor confere o mínimo de 10 caracteres).
+    justificativa: String(formData?.observacao || '').trim() || null,
     centro_custo: centro,
     detalhe_centro_custo: formData?.sub_centro_custo || null,
     maquina_id: centro === 'frota' && formData?.maquina_id ? formData.maquina_id : null,
@@ -105,15 +107,14 @@ export function montarPayloadsMovimentacao(
   return { payloads };
 }
 
-/** Envia os payloads um a um; interrompe no primeiro erro. */
+/**
+ * Envia todos os itens numa única transação (EST-28): se um falhar, nenhum fica gravado.
+ * Antes cada item era uma chamada e o terceiro erro deixava os dois primeiros no razão.
+ */
 export async function registrarMovimentacoes(payloads: any[]) {
-  const finalData: any[] = [];
-  for (const payload of payloads) {
-    const { data, error } = await supabase.rpc('registrar_movimentacao_estoque', { payload });
-    if (error || (data && !data.success)) {
-      throw error || new Error(data?.error || 'Erro ao registrar movimentação');
-    }
-    finalData.push(data);
+  const { data, error } = await supabase.rpc('registrar_movimentacoes_estoque', { payloads });
+  if (error || !data?.success) {
+    throw error || new Error(data?.error || 'Erro ao registrar movimentação');
   }
-  return finalData;
+  return (data.itens || []) as any[];
 }

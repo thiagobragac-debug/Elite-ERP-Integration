@@ -18,7 +18,16 @@ export function usePersistentState<T>(
   key: string,
   initialValue: T
 ): [T, (value: T | ((val: T) => T)) => void] {
-  const { activeTenantId } = useTenantCore();
+  // Fora do provedor (telas isoladas/testes) o rascunho fica só na sessão.
+  const activeTenantId = (() => {
+    try {
+      // useContext roda sempre (mesma ordem de hooks); só o erro do provedor ausente é engolido.
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      return useTenantCore().activeTenantId;
+    } catch {
+      return null;
+    }
+  })();
   const isComplex =
     typeof initialValue === 'object' &&
     !Array.isArray(initialValue) &&

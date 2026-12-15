@@ -73,6 +73,15 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (periodo) {
     return `${periodo[1].trim()} Reabra o período em Administração para lançar ou alterar.`;
   }
+  if (m.includes('ux_produtos_nome_tenant')) {
+    return 'já existe um item com esse nome.';
+  }
+  if (m.includes('ux_produtos_ean_tenant')) {
+    return 'já existe um item com esse código de barras.';
+  }
+  if (m.includes('ux_produtos_codigo_tenant')) {
+    return 'já existe um item com esse código interno.';
+  }
   if (m.includes('DATA_RETROATIVA')) {
     return (
       /DATA_RETROATIVA: (.*)$/s.exec(m)?.[1].trim() ??
