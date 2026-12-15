@@ -115,7 +115,7 @@ export const MachineMeterAndRelease: React.FC<Props> = ({ maquina, onChanged }) 
           />
           <button
             type="button"
-            className="tauze-btn tauze-btn-secondary"
+            className="glass-btn secondary"
             style={{ marginTop: 8 }}
             disabled={salvando}
             onClick={liberar}
@@ -149,7 +149,7 @@ export const MachineMeterAndRelease: React.FC<Props> = ({ maquina, onChanged }) 
         </div>
         <button
           type="button"
-          className="tauze-btn tauze-btn-secondary"
+          className="glass-btn secondary"
           style={{ marginTop: 8 }}
           disabled={salvando}
           onClick={trocar}

@@ -491,6 +491,12 @@ const UsageForm: React.FC<UsageFormProps> = ({
                 placeholder="Selecione a máquina..."
               />
             )}
+            {!item && motorizadas.find((m) => m.id === maquinaId)?.status === 'broken' && (
+              <div className="tauze-field-hint" role="alert" style={{ color: '#b91c1c' }}>
+                Atenção: esta máquina está marcada como Quebrada/bloqueada (checklist reprovado ou
+                avaria). Confira antes de apontar o uso.
+              </div>
+            )}
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Data</label>
