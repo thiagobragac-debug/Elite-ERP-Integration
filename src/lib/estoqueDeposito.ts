@@ -125,8 +125,13 @@ export function documentoDeOrigem(mov: LancamentoOrigem): { modulo: string } | n
   return null;
 }
 
-/** O botão "Estornar" da tela de Movimentações só vale para lançamento avulso. */
-export const podeEstornarPelaTela = (mov: LancamentoOrigem) => documentoDeOrigem(mov) === null;
+/** Linha que já é o contra-lançamento de um estorno (observação `estorno_de:<id>`): não se estorna de novo. */
+export const ehLinhaDeEstorno = (mov: { observacao?: string | null }) =>
+  String(mov.observacao || '').startsWith('estorno_de:');
+
+/** O botão "Estornar" da tela de Movimentações só vale para lançamento avulso que não seja estorno. */
+export const podeEstornarPelaTela = (mov: LancamentoOrigem) =>
+  !ehLinhaDeEstorno(mov) && documentoDeOrigem(mov) === null;
 
 /** Entrada = soma ao saldo do depósito. */
 export const ehEntrada = (tipo?: string | null) => String(tipo || '').toUpperCase() === 'ENTRADA';
