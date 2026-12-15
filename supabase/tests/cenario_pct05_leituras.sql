@@ -35,7 +35,7 @@ BEGIN
    WHERE p.pronamespace = 'public'::regnamespace
      AND p.proname IN ('calculate_lotes_gmd','custo_lotes_lancamentos','custo_animal_itens','estacao_monta_fatos','previa_encerramento_confinamento',
                        'romaneio_lotes_zerados','fn_reposicao_item','fn_saldo_do_lote','rpc_estoque_disponivel','get_total_bank_balance','financeiro_livro_caixa')
-     AND p.prosrc NOT LIKE '%pct05-fazenda%';
+     AND p.prosrc NOT LIKE '%pct05-fazenda%' AND p.prosrc NOT LIKE '%pct12-fazenda%';  -- calculate_lotes_gmd: filtro do PCT-12
   PERFORM public.zz05_log('cobertura: 11 funções de leitura com a guarda de fazenda', v_sem = 0, CASE WHEN v_sem = 0 THEN NULL ELSE v_sem || ' sem a marca' END);
 
   -- ══ restrito à A ══

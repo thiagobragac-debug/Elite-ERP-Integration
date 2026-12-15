@@ -48,7 +48,8 @@ BEGIN
        WHERE n.nspname = 'public' AND p.proname = v_item.nome AND p.prokind = 'f'
          AND p.proargnames @> ARRAY[v_item.param]
     LOOP
-      IF position('/*pct05-fazenda*/' IN v_def) > 0 THEN CONTINUE; END IF;
+      -- já guardada por nós (marca pct05) ou pelo PCT-12 (marca pct12-fazenda, ex.: calculate_lotes_gmd): não duplica
+      IF position('/*pct05-fazenda*/' IN v_def) > 0 OR position('pct12-fazenda' IN v_def) > 0 THEN CONTINUE; END IF;
       v_novo := regexp_replace(v_def, '(\n[ \t]*begin\M)', E'\\1 /*pct05-fazenda*/ ' || replace(v_item.guarda, '\', '\\') || E'\n', 'i');
       IF v_novo = v_def THEN
         RAISE EXCEPTION 'PCT-05: não achei o BEGIN principal de %', v_item.nome;
