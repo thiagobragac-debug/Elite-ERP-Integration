@@ -8,7 +8,7 @@ import { useTenantCore } from '../../../../contexts/TenantContext';
 interface AcessoSuporteLinha {
   id: string;
   created_at: string;
-  tipo: 'inicio' | 'fim' | 'mfa';
+  tipo: 'inicio' | 'fim' | 'mfa' | 'acao';
   motivo: string | null;
   expira_em: string | null;
   origem: string | null;
@@ -25,6 +25,20 @@ const formatarDataHora = (iso: string | null): string =>
         minute: '2-digit',
       })
     : '—';
+
+const ACOES_DO_SUPORTE: Record<string, string> = {
+  usuario_inativado_ou_reativado: 'Suporte inativou ou reativou o acesso de uma pessoa',
+  acesso_de_usuario_alterado: 'Suporte alterou o tipo de acesso, perfil ou cargo de uma pessoa',
+  periodo_contabil_reaberto: 'Suporte reabriu um período contábil',
+  periodo_do_rebanho_reaberto: 'Suporte reabriu um período do rebanho',
+  alcada_de_contrato_alterada: 'Suporte alterou a alçada de aprovação de contratos',
+  lgpd_anonimizacao_agendada: 'Suporte agendou a anonimização de um titular (LGPD)',
+  lgpd_titular_anonimizado: 'Suporte anonimizou um titular (LGPD)',
+  lgpd_dados_do_titular_exportados: 'Suporte exportou os dados de um titular (LGPD)',
+};
+
+const descreverAcao = (acao: string | null): string =>
+  (acao && ACOES_DO_SUPORTE[acao]) || 'Suporte executou uma ação na conta';
 
 const descreverFim = (origem: string | null): string =>
   origem === 'expirado' ? 'Acesso encerrado: o prazo acabou' : 'Acesso encerrado pelo suporte';
@@ -109,6 +123,15 @@ export const SupportAccessTab: React.FC = () => {
             <div style={{ fontWeight: 700, marginTop: '4px' }}>
               Suporte redefiniu a verificação em duas etapas de {linha.detalhe || 'um usuário'}
             </div>
+          ) : linha.tipo === 'acao' ? (
+            <>
+              <div style={{ fontWeight: 700, marginTop: '4px' }}>
+                {descreverAcao(linha.detalhe)}
+              </div>
+              <div style={{ marginTop: '4px', fontSize: '13px' }}>
+                Motivo do acesso: {linha.motivo || 'não informado'}
+              </div>
+            </>
           ) : (
             <div style={{ fontWeight: 700, marginTop: '4px' }}>{descreverFim(linha.origem)}</div>
           )}
