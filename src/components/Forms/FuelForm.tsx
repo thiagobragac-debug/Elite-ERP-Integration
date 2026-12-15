@@ -13,8 +13,6 @@ import {
   Package,
   Calculator,
   AlertCircle,
-  TrendingDown,
-  TrendingUp,
   Gauge,
   CheckCircle2,
   ChevronRight,
@@ -28,6 +26,13 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { medidorAtual, unidadeMedidor } from '../../utils/manutencaoFrota';
+import {
+  classePillConsumo,
+  descreverConsumo,
+  previaConsumo,
+  ROTULO_STATUS_CONSUMO,
+  type LancamentoConsumo,
+} from '../../pages/Fleet/utils/consumo';
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
 import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
 import toast from 'react-hot-toast';
@@ -87,6 +92,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const [operadores, setOperadores] = useState<any[]>([]);
   const [fornecedores, setFornecedores] = useState<any[]>([]);
   const [lastMeterValueRaw, setLastMeterValue] = useState<number | null>(null);
+  const [historicoConsumo, setHistoricoConsumo] = useState<LancamentoConsumo[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -204,28 +210,60 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     }
   }, [formData.machine_id, machines]);
 
+  // Histórico da máquina para a prévia de consumo (mesma regra da tela de Abastecimentos)
+  useEffect(() => {
+    if (!formData.machine_id) {
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('abastecimentos')
+      .select('id, data, valor_medidor, litros, tanque_cheio, created_at, responsavel')
+      .eq('maquina_id', formData.machine_id)
+      .order('data', { ascending: false })
+      .limit(300)
+      .then(({ data }) => {
+        if (ativo) {
+          setHistoricoConsumo((data as LancamentoConsumo[]) || []);
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [formData.machine_id]);
+
   const selectedMachine = React.useMemo(
     () => (formData.machine_id ? machines.find((m) => m.id === formData.machine_id) : undefined),
     [formData.machine_id, machines]
   );
 
-  // Calcula consumo em tempo real
-  const currentConsumption = React.useMemo(() => {
+  // Prévia do consumo deste abastecimento: tanque cheio a tanque cheio, com os parciais do intervalo
+  const previa = React.useMemo(() => {
     const totalLiters = items.reduce((acc, item) => acc + (parseFloat(item.quantidade) || 0), 0);
     if (!selectedMachine || !formData.meter_value || totalLiters <= 0) {
       return null;
     }
-    const diff = Number(formData.meter_value) - Number(lastMeterValue || 0);
-    if (diff <= 0) {
-      return null;
-    }
-
-    // (L/h) or (km/L)
-    if (selectedMachine.unidade_medida === 'horas') {
-      return totalLiters / diff; // L/h (maior = pior)
-    }
-    return diff / totalLiters; // km/L (menor = pior)
-  }, [selectedMachine, formData.meter_value, items]);
+    return previaConsumo(
+      historicoConsumo,
+      {
+        id: initialData?.id ?? null,
+        data: formData.date,
+        valor_medidor: formData.meter_value,
+        litros: totalLiters,
+        tanque_cheio: !!formData.tanque_cheio,
+        created_at: new Date().toISOString(),
+      },
+      selectedMachine
+    );
+  }, [
+    selectedMachine,
+    formData.meter_value,
+    formData.date,
+    formData.tanque_cheio,
+    items,
+    historicoConsumo,
+    initialData,
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -695,7 +733,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
               />
 
               {/* Termômetro de Consumo */}
-              {currentConsumption !== null && selectedMachine?.consumo_estimado > 0 && (
+              {previa && (
                 <div
                   style={{
                     marginTop: '24px',
@@ -714,101 +752,54 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       textTransform: 'uppercase',
                     }}
                   >
-                    Análise de Consumo (Viagem)
+                    Consumo desde o último tanque cheio
                   </h5>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <div>
-                      <span style={{ fontSize: '24px', fontWeight: 800 }}>
-                        {currentConsumption.toFixed(2)}
-                      </span>
+                  {previa.trecho ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <div>
+                        <span style={{ fontSize: '24px', fontWeight: 800 }}>
+                          {previa.trecho.consumo.toLocaleString('pt-BR', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '14px',
+                            color: 'hsl(var(--text-muted))',
+                            marginLeft: '4px',
+                          }}
+                        >
+                          {previa.unidade}
+                        </span>
+                      </div>
                       <span
-                        style={{
-                          fontSize: '14px',
-                          color: 'hsl(var(--text-muted))',
-                          marginLeft: '4px',
-                        }}
+                        className={`status-pill ${classePillConsumo(previa.trecho.status)}`}
+                        title={descreverConsumo(
+                          previa.trecho.consumo,
+                          previa.trecho.referencia,
+                          previa.trecho.desvio,
+                          previa.unidade
+                        )}
                       >
-                        {selectedMachine.unidade_medida === 'horas' ? 'L/h' : 'km/L'}
+                        {ROTULO_STATUS_CONSUMO[previa.trecho.status]}
                       </span>
                     </div>
-
-                    {selectedMachine.unidade_medida === 'horas' ? (
-                      currentConsumption > selectedMachine.consumo_estimado * 1.1 ? (
-                        <div
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: '20px',
-                            background: 'rgba(239,68,68,0.1)',
-                            color: '#ef4444',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <TrendingUp size={14} /> Alto Consumo (Meta:{' '}
-                          {selectedMachine.consumo_estimado}
-                          L/h)
-                        </div>
-                      ) : (
-                        <div
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: '20px',
-                            background: 'rgba(16,185,129,0.1)',
-                            color: '#10b981',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <CheckCircle2 size={14} /> Dentro do Padrão
-                        </div>
-                      )
-                    ) : currentConsumption < selectedMachine.consumo_estimado * 0.9 ? (
-                      <div
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: '20px',
-                          background: 'rgba(239,68,68,0.1)',
-                          color: '#ef4444',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <TrendingDown size={14} /> Baixo Rendimento (Meta:{' '}
-                        {selectedMachine.consumo_estimado}km/L)
-                      </div>
-                    ) : (
-                      <div
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: '20px',
-                          background: 'rgba(16,185,129,0.1)',
-                          color: '#10b981',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <CheckCircle2 size={14} /> Dentro do Padrão
-                      </div>
-                    )}
-                  </div>
+                  ) : (
+                    <span style={{ fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
+                      {previa.motivo === 'SEM_CHEIO'
+                        ? 'Marque "Tanque cheio" para medir o consumo: ele só vale de um tanque cheio até o próximo.'
+                        : previa.motivo === 'SEM_LEITURA'
+                          ? 'Informe a leitura do medidor para medir o consumo.'
+                          : 'Ainda não há um tanque cheio anterior com leitura para comparar.'}
+                    </span>
+                  )}
                 </div>
               )}
             </div>

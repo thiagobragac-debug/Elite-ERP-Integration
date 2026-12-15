@@ -7,6 +7,7 @@ import {
   desvioConsumo,
   faixasDaMaquina,
   mediana,
+  previaConsumo,
   trechoPorAbastecimento,
   trechosDeConsumo,
   type LancamentoConsumo,
@@ -280,5 +281,61 @@ describe('analisarFrota / trechoPorAbastecimento', () => {
     expect(porLog.get('e')?.consumo).toBeCloseTo(10, 6);
     expect(porLog.has('a')).toBe(false);
     expect(porLog.has('d')).toBe(false);
+  });
+});
+
+describe('previaConsumo — aviso ao digitar o abastecimento', () => {
+  const caminhao = { tipo_medidor: 'Odômetro', consumo_estimado: 3.0 };
+  const hist = [
+    lanc('a', '2026-11-01', 100000, 400, true),
+    lanc('p', '2026-11-10', 100200, 80, false),
+  ];
+
+  it('caminhão: tanque cheio a 100.440 km com 120 L (+80 L do parcial) = 2,2 km/L, consumo alto', () => {
+    const p = previaConsumo(
+      hist,
+      { ...lanc('n', '2026-11-20', 100440, 120, true), id: null },
+      caminhao
+    );
+    expect(p.motivo).toBeNull();
+    expect(p.unidade).toBe('km/L');
+    expect(p.trecho?.consumo).toBeCloseTo(2.2, 6);
+    expect(p.trecho?.status).toBe('ALTO');
+  });
+
+  it('trator: cheio (1.000 h) → parcial 50 L → este cheio com 150 L a 1.020 h = 10 L/h, dentro do esperado', () => {
+    const t = { tipo_medidor: 'Horímetro', consumo_estimado: 10 };
+    const h = [lanc('a', '2026-11-01', 1000, 300, true), lanc('b', '2026-11-05', 1010, 50, false)];
+    const p = previaConsumo(h, { ...lanc('n', '2026-11-10', 1020, 150, true), id: null }, t);
+    expect(p.trecho?.consumo).toBeCloseTo(10, 6);
+    expect(p.trecho?.status).toBe('NORMAL');
+  });
+
+  it('sem tanque cheio não mede (e diz por quê)', () => {
+    expect(previaConsumo(hist, lanc('n', '2026-11-20', 100440, 120, false), caminhao).motivo).toBe(
+      'SEM_CHEIO'
+    );
+  });
+
+  it('sem leitura do medidor não mede', () => {
+    expect(previaConsumo(hist, lanc('n', '2026-11-20', null, 120, true), caminhao).motivo).toBe(
+      'SEM_LEITURA'
+    );
+  });
+
+  it('sem tanque cheio anterior não há trecho', () => {
+    const p = previaConsumo(
+      [lanc('p', '2026-11-10', 100200, 80, false)],
+      lanc('n', '2026-11-20', 100440, 120, true),
+      caminhao
+    );
+    expect(p.motivo).toBe('SEM_TRECHO');
+    expect(p.trecho).toBeNull();
+  });
+
+  it('ao editar, o próprio registro sai do histórico', () => {
+    const h = [...hist, lanc('n', '2026-11-20', 100440, 120, true)];
+    const p = previaConsumo(h, lanc('n', '2026-11-20', 100440, 120, true), caminhao);
+    expect(p.trecho?.consumo).toBeCloseTo(2.2, 6);
   });
 });
