@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('./supabase', () => ({ supabase: {} }));
 
 import { montarPayloadsMovimentacao, ehDoacao } from './movimentacaoEstoque';
-import { documentoDeOrigem, podeEstornarPelaTela } from './estoqueDeposito';
+import { documentoDeOrigem, podeEstornarPelaTela, ehLinhaDeEstorno } from './estoqueDeposito';
 import { traduzErroEstoque } from './estoqueErros';
 
 const fazenda = { id: 'f1', tenantId: 't1' };
@@ -100,6 +100,14 @@ describe('INT-19: estorno pela tela só para lançamento avulso', () => {
       expect(podeEstornarPelaTela({ origem_destino: od })).toBe(true);
     }
     expect(podeEstornarPelaTela({ origem_destino: null })).toBe(true);
+    // linha de estorno (contra-lançamento): o botão não aparece
+    const estorno = {
+      origem_destino: 'Estorno de movimentação abc12345',
+      observacao: 'estorno_de:abc',
+    };
+    expect(ehLinhaDeEstorno(estorno)).toBe(true);
+    expect(podeEstornarPelaTela(estorno)).toBe(false);
+    expect(ehLinhaDeEstorno({ observacao: null })).toBe(false);
     expect(
       podeEstornarPelaTela({
         origem_destino: 'Remanejamento Estratégico [Transferência → destino]',

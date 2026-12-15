@@ -76,6 +76,7 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useLatestMarketQuotes } from '../../hooks/useMarketData';
+import { useFonteMercado } from '../../hooks/useMercado';
 import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicators';
 
 export const SalesDashboard: React.FC = () => {
@@ -192,6 +193,7 @@ export const SalesDashboard: React.FC = () => {
     },
   });
 
+  const fonteMercado = useFonteMercado();
   const marketInsight = useMemo(() => {
     const boiGordo = cepeaData?.find((c: CepeaQuote) => c.indicator === 'boi_gordo_cepea');
     return boiGordo ? { cepeaValue: Number(boiGordo.value), date: boiGordo.date } : null;
@@ -583,7 +585,7 @@ export const SalesDashboard: React.FC = () => {
               <div className="insight-item info">
                 <TrendingUp size={16} />
                 <div className="insight-text">
-                  <strong>Referência de mercado:</strong> CEPEA Boi Gordo a{' '}
+                  <strong>Referência de mercado:</strong> {fonteMercado.rotuloCurto} Boi Gordo a{' '}
                   <strong>{formatarCotacao(marketInsight.cepeaValue)}</strong> (
                   {dataBR(marketInsight.date)}). Compare com o preço das suas vendas na Calculadora
                   de Base.
@@ -596,8 +598,8 @@ export const SalesDashboard: React.FC = () => {
                 <div className="insight-text">
                   <strong>Seu último acerto:</strong> {contextoVendas.ultimoAcerto.codigo} a{' '}
                   {formatarCotacao(Number(contextoVendas.ultimoAcerto.preco_acerto))}/@ de carcaça (
-                  {dataBR(contextoVendas.ultimoAcerto.acerto_data)}), contra o CEPEA de{' '}
-                  {formatarCotacao(marketInsight.cepeaValue)} (
+                  {dataBR(contextoVendas.ultimoAcerto.acerto_data)}), contra o{' '}
+                  {fonteMercado.rotuloCurto} de {formatarCotacao(marketInsight.cepeaValue)} (
                   {Number(contextoVendas.ultimoAcerto.preco_acerto) >= marketInsight.cepeaValue
                     ? 'acima'
                     : 'abaixo'}{' '}

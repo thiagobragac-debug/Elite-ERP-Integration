@@ -1,5 +1,7 @@
 -- Cenário PCT-09 (follow-up): a saída de estoque do manejo sanitário acompanha a edição da data do manejo.
--- Usa o manejo 'ZZ10 Vivo04 data' (Elite Agro; REALIZADO, baixa de 3 un do depósito 'ZZ-TESTE Depósito').
+-- Cria o próprio produto, lote, animais e manejo (REALIZADO, baixa de 3 un do depósito 'ZZ-TESTE Depósito') dentro da transação:
+-- não depende de dados vivos de teste (revisto em 15/12/2026; antes usava o manejo 'ZZ10 Vivo04 data' e falhava com o histórico vivo).
+-- Precondição do passo 1: data do manejo (02/12) diferente da data da saída (06/12); o gatilho é desligado só para montar isso (rollback desfaz).
 -- Termina em RAISE (rollback). Rodar com a migration já aplicada, ou concatenada a ela:
 --   cat supabase/migrations/20261220200000_*.sql supabase/tests/cenario_sanidade_saida_acompanha_data_pct09.sql > /tmp/t.sql
 --   npx supabase db query --linked -f /tmp/t.sql
@@ -8,13 +10,28 @@ DO $cenario$
 DECLARE
   v_t uuid := '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
   v_u uuid := '4e46f198-1c90-4356-81cd-9a13492ff61c';
-  v_s uuid := '0893bd25-f929-4ce7-81d5-e88e9d8cd7b6';
+  v_s uuid;
+  v_f uuid := 'c6fa2af6-8eaf-4c91-81e7-268e189b5d8b';
+  v_lote uuid;
   v_dep uuid := 'd3ffdec3-784b-4fcc-b61a-ec2e8a7358fa';
   v_p uuid; v_res text := ''; v_q0 numeric; v_q numeric; v_n int; v_d date; v_c numeric; v_cm numeric; v_mov uuid; r jsonb;
 BEGIN
   ALTER TABLE public.movimentacoes_estoque ALTER COLUMN created_at SET DEFAULT clock_timestamp();
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u, 'role', 'authenticated')::text, true);
-  SELECT produto_id INTO v_p FROM movimentacoes_estoque WHERE origem_destino LIKE '%[REF:' || v_s || ']%' LIMIT 1;
+  -- Dados próprios do cenário (nada depende de dados vivos de teste; tudo some no rollback).
+  INSERT INTO produtos (tenant_id, fazenda_id, nome, unidade, is_storable, custo_medio, carencia_abate_dias, carencia_dias, carencia_leite_dias)
+    VALUES (v_t, v_f, 'ZZ10X Vacina Cenario', 'ml', true, 5, 0, 0, 0) RETURNING id INTO v_p;
+  INSERT INTO movimentacoes_estoque (tenant_id, fazenda_id, produto_id, deposito_id, tipo, quantidade, custo_unitario, data_movimentacao, origem_destino, responsavel)
+    VALUES (v_t, v_f, v_p, v_dep, 'ENTRADA', 500, 5, '2026-11-19', 'ZZ10X entrada A', 'ZZ10X');
+  INSERT INTO lotes (tenant_id, fazenda_id, nome) VALUES (v_t, v_f, 'ZZ10X Lote') RETURNING id INTO v_lote;
+  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES
+    (v_t, v_f, 'ZZ10X-1', v_lote, 'ATIVO', 300), (v_t, v_f, 'ZZ10X-2', v_lote, 'ATIVO', 310), (v_t, v_f, 'ZZ10X-3', v_lote, 'ATIVO', 320);
+  PERFORM register_health_event(json_build_array(json_build_object('tipo','vacina','titulo','ZZ10X manejo saida','data_manejo','2026-12-06',
+    'produto','ZZ10X Vacina Cenario','produto_id', v_p,'dose','1 ml','lote_id', v_lote,'status','REALIZADO','deposito_id', v_dep)), v_t, v_f);
+  SELECT id INTO v_s FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ10X manejo saida';
+  ALTER TABLE public.sanidade DISABLE TRIGGER trg_sanidade_data_move_filhos;
+  UPDATE sanidade SET data_manejo = '2026-12-02' WHERE id = v_s;
+  ALTER TABLE public.sanidade ENABLE TRIGGER trg_sanidade_data_move_filhos;
   SELECT quantidade INTO v_q0 FROM saldos_estoque WHERE produto_id = v_p AND deposito_id = v_dep;
 
   -- 1) data do manejo (02/12) diferente da data da saída (06/12): nada a mover

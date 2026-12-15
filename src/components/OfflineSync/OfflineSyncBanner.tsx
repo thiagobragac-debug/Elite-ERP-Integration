@@ -33,32 +33,58 @@ export const OfflineSyncBanner: React.FC = () => {
     return null;
   }
 
+  // O projeto não usa Tailwind: sem estilo próprio a faixa entrava no fluxo da página e espremia o conteúdo.
   return (
     <div
-      className={`fixed top-0 left-0 right-0 z-50 px-4 py-3 text-sm ${
-        isOnline ? 'bg-blue-500 text-white' : 'bg-yellow-500 text-gray-900'
-      } shadow-md`}
+      role="status"
+      aria-live="polite"
+      style={{
+        position: 'fixed',
+        left: 12,
+        right: 12,
+        bottom: 12,
+        zIndex: 9999,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 12,
+        flexWrap: 'wrap',
+        padding: '10px 16px',
+        borderRadius: 12,
+        fontSize: 13,
+        fontWeight: 600,
+        boxShadow: '0 4px 16px rgba(0,0,0,.25)',
+        background: isOnline ? '#2563eb' : '#facc15',
+        color: isOnline ? '#fff' : '#111827',
+      }}
     >
-      <div className="container mx-auto flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <WifiOff className="w-4 h-4" />
-          <span>
-            {isOnline
-              ? `Você está online. ${pendingCount} operação(ões) pendente(s) de sincronização.`
-              : `Você está offline. ${pendingCount} operação(ões) serão sincronizadas quando voltar online.`}
-          </span>
-        </div>
-
-        {isOnline && pendingCount > 0 && (
-          <button
-            onClick={() => syncQueue()}
-            className="flex items-center gap-1 px-3 py-1 bg-white bg-opacity-20 hover:bg-opacity-30 rounded transition-colors"
-          >
-            <RefreshCw className="w-3 h-3" />
-            Sincronizar Agora
-          </button>
-        )}
-      </div>
+      <WifiOff size={16} />
+      <span>
+        {isOnline
+          ? `Você está online. ${pendingCount} operação(ões) pendente(s) de sincronização.`
+          : `Você está offline. ${pendingCount} operação(ões) serão sincronizadas quando voltar online.`}
+      </span>
+      {isOnline && pendingCount > 0 && (
+        <button
+          type="button"
+          onClick={() => syncQueue()}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 4,
+            padding: '4px 12px',
+            borderRadius: 8,
+            border: 'none',
+            cursor: 'pointer',
+            background: 'rgba(255,255,255,.25)',
+            color: 'inherit',
+            fontWeight: 700,
+          }}
+        >
+          <RefreshCw size={12} />
+          Sincronizar Agora
+        </button>
+      )}
     </div>
   );
 };

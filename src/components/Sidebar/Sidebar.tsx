@@ -98,6 +98,11 @@ const menuItems: NavItem[] = [
         permission: 'bovinocultura_dashboard',
       },
       { title: 'Animais', href: '/bovinocultura/animal', permission: 'bovinocultura_animais' },
+      {
+        title: 'Evolução do rebanho',
+        href: '/bovinocultura/evolucao',
+        permission: 'bovinocultura_animais',
+      },
       { title: 'Lotes', href: '/bovinocultura/lote', permission: 'bovinocultura_lotes' },
       { title: 'Pastos', href: '/bovinocultura/pasto', permission: 'bovinocultura_pastos' },
       {

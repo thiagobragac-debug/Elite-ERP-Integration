@@ -1506,7 +1506,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                       const sameDay =
                         !!lastDateStr &&
                         lastWeightVal > 0 &&
-                        computeGmd(1, formData.data_pesagem, 1, lastDateStr) === null &&
+                        computeGmd(1, formData.data_pesagem, 1, lastDateStr, 1) === null &&
                         !!parseLocalDate(lastDateStr);
                       return (
                         <>

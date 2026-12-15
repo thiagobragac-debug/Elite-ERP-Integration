@@ -118,6 +118,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   const { applyFarmFilter } = useFarmFilter();
   const [products, setProducts] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
+  // Depósito de terceiros: a saída não tem custo para a fazenda (EST-29), então a estimativa também é zero.
+  const comCustoDoDeposito = <T extends { deposito_id?: string; custo_medio?: number }>(i: T): T =>
+    deposits.find((d) => d.id === i.deposito_id)?.de_terceiros ? { ...i, custo_medio: 0 } : i;
   const [loading, setLoading] = useState(false);
   // Saldo por "depósito|produto" (na unidade do produto) — só com alvo coletivo.
   const [saldos, setSaldos] = useState<Record<string, number>>({});
@@ -1070,7 +1073,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                   targetAnimals &&
                   item.produto_id &&
                   (() => {
-                    const { totalQty, custoTotal } = calcConsumoTotal(item, targetAnimals);
+                    const { totalQty, custoTotal } = calcConsumoTotal(
+                      comCustoDoDeposito(item),
+                      targetAnimals
+                    );
                     const saldo = saldos[`${item.deposito_id}|${item.produto_id}`];
                     const temSaldo = typeof saldo === 'number';
                     // Mesmo produto+depósito em outras linhas também sai do mesmo saldo.
@@ -1315,7 +1321,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
               {fmtBRL(
                 items.reduce(
                   (acc, curr) =>
-                    acc + calcConsumoTotal(curr, comAlvo ? targetAnimals : null).custoTotal,
+                    acc +
+                    calcConsumoTotal(comCustoDoDeposito(curr), comAlvo ? targetAnimals : null)
+                      .custoTotal,
                   0
                 )
               )}

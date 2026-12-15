@@ -17,10 +17,12 @@ import {
   MapPin,
   Info,
   DollarSign,
+  Undo2,
 } from 'lucide-react';
 import { formatDateBR } from '../../utils/date';
 import {
   animalPodeReceberBaixa,
+  baixaManualEstornavel,
   mensagemBrincoRepetido,
   calculateGMD,
   calculateDiasParaAbate,
@@ -36,6 +38,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeModal';
 import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { QuickManejoModal } from './components/QuickManejoModal';
+import { DesfazerBaixaModal } from './components/DesfazerBaixaModal';
 import { CostStatementModal } from '../../components/Modals/CostStatementModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -99,6 +102,11 @@ const AnimatedNumber = ({ value, isCurrency = false }: { value: number; isCurren
   return <>{new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(displayValue)}</>;
 };
 
+const fmtDiaMes = (iso: string) => {
+  const [, m, d] = String(iso).slice(0, 10).split('-');
+  return `${d}/${m}`;
+};
+
 export const AnimalDetail: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -121,6 +129,7 @@ export const AnimalDetail: React.FC = () => {
     'AnimalDetail_isManejoModalOpen',
     false
   );
+  const [isDesfazerBaixaOpen, setIsDesfazerBaixaOpen] = useState(false);
   const [isExtratoModalOpen, setIsExtratoModalOpen] = usePersistentState(
     'AnimalDetail_isExtratoModalOpen',
     false
@@ -146,6 +155,33 @@ export const AnimalDetail: React.FC = () => {
       return data;
     },
     enabled: !!id,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  // GMD da janela (regra única do servidor: fn_gmd_animais, mesma de Animais, Lotes e Pesagem)
+  const { data: gmdJanela } = useQuery({
+    queryKey: ['animal_gmd_janela', id],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_gmd_animais', {
+        p_tenant: activeTenantId,
+        p_animal_ids: [id],
+      });
+      if (error) {
+        return null;
+      }
+      const r = (data as any[] | null)?.[0];
+      if (!r || !(Number(r.dias) > 0)) {
+        return null;
+      }
+      return {
+        gmd: Number(r.ganho_kg) / Number(r.dias),
+        dias: Number(r.dias),
+        ini: String(r.data_ini),
+        fim: String(r.data_fim),
+      };
+    },
+    enabled: !!id && !!activeTenantId,
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -195,7 +231,7 @@ export const AnimalDetail: React.FC = () => {
         const sanidadeIds = [...new Set(saRes.data.map((r: any) => r.sanidade_id).filter(Boolean))];
         const { data: sanidadeRows, error: sanErr } = await supabase
           .from('sanidade')
-          .select('id, titulo, tipo, carencia_dias, status, observacao')
+          .select('id, titulo, tipo, carencia_dias, carencia_abate_dias, status, observacao')
           .eq('tenant_id', activeTenantId)
           .is('deleted_at', null)
           .in('id', sanidadeIds);
@@ -443,9 +479,14 @@ export const AnimalDetail: React.FC = () => {
     if (String(formData.brinco_eletronico || '').replace(/\D/g, '').length >= 15) {
       payload.brinco_eletronico = formData.brinco_eletronico;
     }
-    if (formData.fazenda_id) {
-      payload.fazenda_id = formData.fazenda_id;
+    // Fazenda, lote e pasto não mudam por edição (PCT-20/REB-04): Remanejar e Romaneio gravam o histórico.
+    if (formData.data_entrada) {
+      payload.data_entrada = formData.data_entrada;
     }
+    payload.castrado = formData.sexo === 'M' ? !!formData.castrado : false;
+    payload.data_castracao =
+      formData.sexo === 'M' && formData.castrado ? formData.data_castracao || null : null;
+    payload.categoria_manual = !!formData.categoria_manual;
     const pesoInicial = parseFloat(formData.peso_inicial);
     if (Number.isFinite(pesoInicial) && pesoInicial > 0) {
       payload.peso_inicial = pesoInicial;
@@ -481,13 +522,18 @@ export const AnimalDetail: React.FC = () => {
     let maxVencimento: Date | null = null;
 
     for (const h of financialData.health as any[]) {
-      if (h.sanidade?.carencia_dias > 0 && h.data_aplicacao) {
+      // SAN-10: vale a maior das duas colunas (a mesma regra do servidor); a edição só mexia em carencia_abate_dias.
+      const carenciaDias = Math.max(
+        Number(h.sanidade?.carencia_dias) || 0,
+        Number(h.sanidade?.carencia_abate_dias) || 0
+      );
+      if (carenciaDias > 0 && h.data_aplicacao) {
         const dataApl = parseLocalDate(h.data_aplicacao);
         if (!dataApl) {
           continue;
         }
         const ultimoDiaBloqueado = new Date(dataApl);
-        ultimoDiaBloqueado.setDate(ultimoDiaBloqueado.getDate() + Number(h.sanidade.carencia_dias));
+        ultimoDiaBloqueado.setDate(ultimoDiaBloqueado.getDate() + carenciaDias);
         if (ultimoDiaBloqueado >= hoje && (!maxVencimento || ultimoDiaBloqueado > maxVencimento)) {
           maxVencimento = ultimoDiaBloqueado;
         }
@@ -1041,6 +1087,11 @@ export const AnimalDetail: React.FC = () => {
                   ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase().replace('transferencia', 'transferência')}`
                   : ''}
                 {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
+                {animal.baixa_peso_kg ? ` · ${animal.baixa_peso_kg} kg` : ''}
+                {animal.baixa_valor
+                  ? ` · ${Number(animal.baixa_valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                  : ''}
+                {animal.baixa_documento ? ` · doc. ${animal.baixa_documento}` : ''}
                 {animal.data_nascimento
                   ? ` · nasc. ${String(animal.data_nascimento).slice(0, 4)}`
                   : ''}
@@ -1088,6 +1139,11 @@ export const AnimalDetail: React.FC = () => {
             >
               <FileText size={18} />
             </button>
+            {can('bovinocultura_animais', 'delete') && baixaManualEstornavel(animal) && (
+              <button className="glass-btn secondary" onClick={() => setIsDesfazerBaixaOpen(true)}>
+                <Undo2 size={18} /> DESFAZER BAIXA
+              </button>
+            )}
             {podeEscrever && animalPodeReceberBaixa(animal.status) && (
               <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
                 <Activity size={18} /> NOVO MANEJO
@@ -1125,14 +1181,18 @@ export const AnimalDetail: React.FC = () => {
           interpolate={false}
         />
         <TauzeStatCard
-          label="GMD Médio Real"
-          value={`${realGmd.toFixed(3)} kg`}
+          label="GMD"
+          value={gmdJanela ? `${gmdJanela.gmd.toFixed(3)} kg` : 'Sem base'}
           icon={TrendingUp}
-          color={realGmd > 0.8 ? '#10b981' : '#f59e0b'}
-          progress={realGmd * 100}
-          change={realGmd > 0.8 ? 'Meta Atingida' : 'Abaixo da Meta'}
-          trend={realGmd > 0.7 ? 'up' : 'down'}
-          periodLabel="Desde a Entrada"
+          color={(gmdJanela?.gmd ?? 0) > 0.8 ? '#10b981' : '#f59e0b'}
+          progress={(gmdJanela?.gmd ?? 0) * 100}
+          change={`Permanência: ${realGmd.toFixed(3)} kg/dia`}
+          trend={(gmdJanela?.gmd ?? 0) > 0.7 ? 'up' : 'down'}
+          periodLabel={
+            gmdJanela
+              ? `${fmtDiaMes(gmdJanela.ini)} a ${fmtDiaMes(gmdJanela.fim)} · ${gmdJanela.dias} dias`
+              : 'Menos de 21 dias entre pesagens'
+          }
           sparkline={gmdHistory}
           interpolate={false}
         />
@@ -1746,6 +1806,22 @@ export const AnimalDetail: React.FC = () => {
         onSubmit={handleEditSubmit}
         initialData={animal}
         loading={isSubmitting}
+      />
+      <DesfazerBaixaModal
+        isOpen={isDesfazerBaixaOpen}
+        onClose={() => setIsDesfazerBaixaOpen(false)}
+        animals={animal ? [animal] : []}
+        activeTenantId={activeTenantId || ''}
+        onSuccess={(_n, semLote) => {
+          setIsDesfazerBaixaOpen(false);
+          queryClient.invalidateQueries({ queryKey: ['animal', id] });
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          toast.success(
+            semLote > 0
+              ? '✅ Baixa desfeita. O lote ou pasto de antes não puderam receber o animal: ele voltou sem lote.'
+              : '✅ Baixa desfeita: o animal voltou ao lote e ao pasto de antes.'
+          );
+        }}
       />
       <QuickManejoModal
         isOpen={isManejoModalOpen && podeEscrever && animalPodeReceberBaixa(animal.status)}

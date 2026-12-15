@@ -44,6 +44,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
   const [data, setData] = useState(getTodayStr());
   const [causa, setCausa] = useState('');
   const [observacao, setObservacao] = useState('');
+  const [peso, setPeso] = useState('');
+  const [valor, setValor] = useState('');
+  const [documento, setDocumento] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -56,6 +59,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       setData(getTodayStr());
       setCausa('');
       setObservacao('');
+      setPeso('');
+      setValor('');
+      setDocumento('');
       setErro(null);
     }
   }
@@ -81,7 +87,19 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
   const tipoInfo = TIPOS_BAIXA.find((t) => t.id === tipo)!;
   // Morte exige a causa (o servidor também recusa): sem ela não há análise de mortalidade.
   const causaFaltando = tipo === 'MORTE' && causa.trim().length < 3;
-  const bloqueado = elegiveis.length === 0 || dataInvalida || excedeLimite || causaFaltando;
+  // Peso, valor e documento são por animal: só aparecem na baixa de um animal (o servidor recusa em lote)
+  const individual = elegiveis.length === 1;
+  const pesoNum = parseFloat(peso.replace(',', '.'));
+  const valorNum = parseFloat(valor.replace(',', '.'));
+  const pesoFaltando = tipo === 'ABATE_INTERNO' && individual && !(pesoNum > 0);
+  const loteSemPeso = tipo === 'ABATE_INTERNO' && elegiveis.length > 1;
+  const bloqueado =
+    elegiveis.length === 0 ||
+    dataInvalida ||
+    excedeLimite ||
+    causaFaltando ||
+    pesoFaltando ||
+    loteSemPeso;
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -98,6 +116,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
         p_data: data,
         p_motivo: observacao.trim() || null,
         p_causa: causa.trim() || null,
+        p_peso_kg: individual && pesoNum > 0 ? pesoNum : null,
+        p_valor: individual && valorNum >= 0 && valor.trim() !== '' ? valorNum : null,
+        p_documento: individual ? documento.trim() || null : null,
       });
       if (error) {
         throw error;
@@ -195,6 +216,50 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
           )}
         </div>
 
+        {individual && tipo !== 'DOACAO' && (
+          <div className="tauze-input-grid grid-col-3">
+            <div className="tauze-field-group">
+              <label className="tauze-label">Peso (kg){tipo === 'ABATE_INTERNO' ? ' *' : ''}</label>
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                placeholder={tipo === 'ABATE_INTERNO' ? 'Obrigatório' : 'Opcional'}
+                value={peso}
+                onChange={(e) => setPeso(e.target.value)}
+              />
+            </div>
+            {(tipo === 'ABATE_INTERNO' || tipo === 'MORTE' || tipo === 'ROUBO_EXTRAVIO') && (
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  {tipo === 'ABATE_INTERNO' ? 'Valor (R$)' : 'Indenização (R$)'}
+                </label>
+                <input
+                  className="tauze-input"
+                  inputMode="decimal"
+                  placeholder="Opcional"
+                  value={valor}
+                  onChange={(e) => setValor(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="tauze-field-group">
+              <label className="tauze-label">Nº do laudo / B.O.</label>
+              <input
+                className="tauze-input"
+                maxLength={60}
+                placeholder="Opcional"
+                value={documento}
+                onChange={(e) => setDocumento(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+        {loteSemPeso && (
+          <div style={{ color: '#ef4444', fontSize: '12px' }}>
+            O abate interno exige o peso de cada animal: registre um animal por vez.
+          </div>
+        )}
+
         <div className="tauze-field-group">
           <label className="tauze-label">Observação</label>
           <textarea
@@ -248,7 +313,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
         </div>
 
         <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}>
-          A baixa não tem botão de desfazer nesta tela. Confira o tipo e a data antes de confirmar.
+          Se lançar errado, a baixa manual pode ser desfeita no dossiê do animal (Desfazer baixa).
+          Descarte não é baixa: use "Marcar para descarte" na lista; o animal segue no rebanho até
+          ser vendido ou abatido.
         </div>
 
         {erro && (

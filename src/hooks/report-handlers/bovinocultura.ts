@@ -18,7 +18,12 @@ import {
   carenciaAbateEfetiva,
   toLocalISODate,
 } from '../../utils/zootecnia';
-import { fracaoConsumida } from '../../utils/cocho';
+import {
+  cartaoConsumoMs,
+  cartaoConversao,
+  cartaoSuplemento,
+  type IndicadoresNutricao,
+} from '../../utils/indicadoresNutricao';
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
@@ -512,6 +517,50 @@ export const pastagens: ReportHandler = async (tenantId, fazendaId, page = 1, pa
         ua_alocada: ua,
       };
     });
+
+    // PCT-19: ocupação/descanso MEDIDOS, altura do capim e custo de manejo realizado (12 meses). Se as
+    // migrations ainda não foram aplicadas, a lista segue sem esses campos.
+    try {
+      const ids = pastos.map((p: any) => p.id);
+      if (ids.length > 0) {
+        const desde = new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10);
+        const [ocupRes, manejosRes] = await Promise.all([
+          withTimeout(
+            supabase
+              .from('vw_pasto_ocupacao')
+              .select(
+                'pasto_id, modulo, ocupado_desde, vazio_desde, dias_ocupado, dias_descanso, dias_ocupacao_alvo, dias_descanso_alvo, altura_entrada_cm, altura_saida_cm, ultima_altura_cm, ultima_altura_em, ultima_altura_momento'
+              )
+              .in('pasto_id', ids) as unknown as Promise<any>
+          ),
+          withTimeout(
+            supabase
+              .from('pasto_manejos')
+              .select('pasto_id, custo_total')
+              .eq('tenant_id', tenantId)
+              .in('pasto_id', ids)
+              .gte('data_manejo', desde)
+              .is('deleted_at', null) as unknown as Promise<any>
+          ),
+        ]);
+        const ocupPorPasto = new Map<string, any>(
+          ((!ocupRes.error && ocupRes.data) || []).map((o: any) => [o.pasto_id, o])
+        );
+        const custoPorPasto = new Map<string, number>();
+        for (const m of (!manejosRes.error && manejosRes.data) || []) {
+          custoPorPasto.set(
+            m.pasto_id,
+            (custoPorPasto.get(m.pasto_id) || 0) + Number(m.custo_total || 0)
+          );
+        }
+        for (const p of pastos) {
+          const { pasto_id: _ignorado, ...o } = ocupPorPasto.get(p.id) || {};
+          Object.assign(p, o, { manutencao_realizada_12m: custoPorPasto.get(p.id) || 0 });
+        }
+      }
+    } catch (err) {
+      console.warn('[pastagens] ocupação medida indisponível:', err);
+    }
 
     // KPIs: o RPC novo traz o total da fazenda inteira (não só desta página).
     // Se a migração ainda não foi aplicada (RPC sem `ua_total`), calcula pelas linhas.
@@ -1437,157 +1486,26 @@ export const dietas: ReportHandler = async (
       )
     ).sort() as string[];
 
-    // ── Janela operacional: últimos 30 dias (data local, não UTC) ─────────
-    const trintaDiasAtras = new Date();
-    trintaDiasAtras.setDate(trintaDiasAtras.getDate() - 30);
-    const dataInicio = toLocalISODate(trintaDiasAtras);
-
-    // ── Queries opcionais: falha silenciosa, nunca quebra os KPIs 1 e 2 ──
-    // Paginadas (o PostgREST corta em 1000 linhas: com isso a CA era calculada
-    // sobre uma amostra e a "janela de 30 dias" virava "primeiros 1000 tratos").
-    const [nutricaoData, pesagensData, sobrasData] = await Promise.all([
-      fetchAllRows<any>(
-        (a, b) =>
-          supabase
-            .from('nutricao_animais')
-            .select('id, quantidade_kg, data_consumo, animal_id, dieta_id, trato_id')
-            .match(scope)
-            .gte('data_consumo', dataInicio)
-            .order('id', { ascending: true })
-            .range(a, b) as any,
-        1000,
-        20000
-      ).catch(() => [] as any[]),
-      fetchAllRows<any>(
-        (a, b) =>
-          supabase
-            .from('pesagens')
-            .select('id, animal_id, data_pesagem, peso')
-            .match(scope)
-            .gte('data_pesagem', dataInicio)
-            .order('data_pesagem', { ascending: true })
-            .order('id', { ascending: true })
-            .range(a, b) as any,
-        1000,
-        20000
-      ).catch(() => [] as any[]),
-      // Tratos com sobra pesada: o boi comeu o fornecido menos a sobra.
-      fetchAllRows<any>(
-        (a, b) =>
-          (supabase as any)
-            .from('tratos')
-            .select('id, fornecido_kg, sobra_kg')
-            .match(scope)
-            .gt('sobra_kg', 0)
-            .gte('data', dataInicio)
-            .order('id', { ascending: true })
-            .range(a, b),
-        1000,
-        20000
-      ).catch(() => [] as any[]),
+    // ── Conversão alimentar, consumo de MS e suplemento: calculados no servidor ─
+    // (get_nutricao_indicadores: só dieta total entra na CA, com intervalo e cobertura mínimos).
+    // Se a consulta falhar, os dois primeiros cartões continuam valendo.
+    const [indicadores, { caLimites }] = await Promise.all([
+      withTimeout(
+        (supabase as any).rpc('get_nutricao_indicadores', {
+          p_tenant_id: tenantId,
+          p_fazenda_id: fazendaId ?? null,
+        }) as Promise<any>
+      )
+        .then((r: any) => {
+          if (r.error) {
+            console.error('[dietas] indicadores de nutrição indisponíveis', r.error);
+          }
+          return r.error ? null : ((r.data as IndicadoresNutricao) ?? null);
+        })
+        .catch(() => null),
+      // Limites de CA configurados pela fazenda (mesmos do simulador).
+      fetchParametrosPecuaria(tenantId),
     ]);
-    const consumidoPorTrato = new Map<string, number>(
-      sobrasData.map((t: any) => [t.id, fracaoConsumida(Number(t.fornecido_kg), t.sobra_kg)])
-    );
-
-    // MS de cada dieta (fração). Dieta sem % de MS cadastrado usa 88% (padrão).
-    const msPorDieta = new Map<string, number>();
-    for (const d of visao) {
-      msPorDieta.set(d.id, d.percentual_ms ? Number(d.percentual_ms) / 100 : 0.88);
-    }
-    // Fração que vira consumo de MS: teor de MS da dieta × parte do trato que não sobrou.
-    const msDaLinha = (row: any) =>
-      (msPorDieta.get(row.dieta_id) ?? 0.88) * (consumidoPorTrato.get(row.trato_id) ?? 1);
-
-    // Limites de CA configurados pela fazenda (mesmos do simulador).
-    const { caLimites } = await fetchParametrosPecuaria(tenantId);
-
-    // ── KPI 3: Conversão Alimentar (CA = MS consumida / ganho de peso) ────
-    // Só entram animais com ≥2 pesagens e ganho positivo, e o consumo contado é o
-    // DELES entre a 1ª e a última pesagem (antes somava o trato de todos os
-    // animais e dividia só pelo ganho de quem tinha pesagem, inflando a CA).
-    let caReal: number | null = null;
-    let caLabel = 'Sem lançamentos nos últimos 30 dias';
-
-    if (nutricaoData.length > 0 && pesagensData.length > 0) {
-      const pesagensPorAnimal = new Map<string, { data: string; peso: number }[]>();
-      for (const p of pesagensData) {
-        if (!p.animal_id || !(Number(p.peso) > 0)) {
-          continue;
-        }
-        const arr = pesagensPorAnimal.get(p.animal_id) || [];
-        arr.push({ data: String(p.data_pesagem).slice(0, 10), peso: Number(p.peso) });
-        pesagensPorAnimal.set(p.animal_id, arr);
-      }
-      const consumoPorAnimal = new Map<string, { data: string; ms: number }[]>();
-      for (const n of nutricaoData) {
-        const arr = consumoPorAnimal.get(n.animal_id) || [];
-        arr.push({
-          data: String(n.data_consumo).slice(0, 10),
-          ms: Number(n.quantidade_kg || 0) * msDaLinha(n),
-        });
-        consumoPorAnimal.set(n.animal_id, arr);
-      }
-
-      let totalMS = 0;
-      let totalGanho = 0;
-      let animaisAvaliados = 0;
-      for (const [animalId, pesos] of pesagensPorAnimal) {
-        if (pesos.length < 2) {
-          continue;
-        }
-        const ordenadas = [...pesos].sort((a, b) => a.data.localeCompare(b.data));
-        const ini = ordenadas[0];
-        const fim = ordenadas[ordenadas.length - 1];
-        const ganho = fim.peso - ini.peso;
-        if (ini.data === fim.data || ganho <= 0) {
-          continue;
-        }
-        const ms = (consumoPorAnimal.get(animalId) || [])
-          .filter((c) => c.data >= ini.data && c.data <= fim.data)
-          .reduce((s, c) => s + c.ms, 0);
-        if (ms <= 0) {
-          continue;
-        }
-        totalMS += ms;
-        totalGanho += ganho;
-        animaisAvaliados += 1;
-      }
-
-      if (totalMS > 0 && totalGanho > 0) {
-        caReal = totalMS / totalGanho;
-        caLabel = `Últimos 30 dias · ${animaisAvaliados} animal(is) pesado(s) · base MS da dieta`;
-      } else {
-        caLabel = 'Aguardando pesagens (≥2) com ganho no período';
-      }
-    }
-
-    // ── KPI 4: Consumo Médio Diário MS por cabeça ─────────────────────────
-    // Média por animal-dia efetivamente tratado (antes dividia por animais×dias
-    // distintos, o que subestimava quando nem todo animal era tratado todo dia).
-    let consumoMedioDM: number | null = null;
-    let consumoDMLabel = 'Sem lançamentos nos últimos 30 dias';
-
-    if (nutricaoData.length > 0) {
-      const animaisUnicos = new Set(nutricaoData.map((r: any) => r.animal_id)).size;
-      const diasUnicos = new Set(nutricaoData.map((r: any) => r.data_consumo)).size;
-      const animalDias = new Set(nutricaoData.map((r: any) => `${r.animal_id}|${r.data_consumo}`))
-        .size;
-
-      if (animalDias > 0) {
-        const totalMS = nutricaoData.reduce(
-          (acc: number, row: any) => acc + Number(row.quantidade_kg || 0) * msDaLinha(row),
-          0
-        );
-        consumoMedioDM = totalMS / animalDias;
-        consumoDMLabel = `${animaisUnicos} animais · ${diasUnicos} dias`;
-      }
-    }
-
-    const sparklineConsumo =
-      nutricaoData.length > 0
-        ? buildSparkline(nutricaoData, 'data_consumo', 'quantidade_kg')
-        : buildSparkline(visao, 'created_at', null);
 
     return {
       data: dietasData,
@@ -1627,35 +1545,24 @@ export const dietas: ReportHandler = async (
         },
         {
           label: 'Conversão Alimentar (CA)',
-          subtitle: caLabel,
-          sparkline: sparklineConsumo,
-          value: caReal !== null ? `${caReal.toFixed(2)} : 1` : 'Sem dados',
-          change:
-            caReal !== null
-              ? caReal <= caLimites.excelente
-                ? '✓ Excelente'
-                : caReal <= caLimites.adequado
-                  ? '⚠ Adequado'
-                  : '⚑ Revisar dieta'
-              : 'Lançar tratos + pesagens',
-          trend:
-            caReal !== null
-              ? caReal <= caLimites.adequado
-                ? ('up' as const)
-                : ('down' as const)
-              : ('neutral' as const),
+          ...cartaoConversao(indicadores, caLimites),
+          sparkline: [],
           icon: TrendingUp,
           color: 'hsl(var(--success))',
         },
         {
-          label: 'Consumo Médio DM',
-          subtitle: consumoDMLabel,
-          sparkline: sparklineConsumo,
-          value: consumoMedioDM !== null ? `${consumoMedioDM.toFixed(2)} kg/cab/dia` : 'Sem dados',
-          change: consumoMedioDM !== null ? 'Últimos 30 dias' : 'Lançar tratos para calcular',
-          trend: 'neutral' as const,
+          label: 'Consumo de MS (dieta total)',
+          ...cartaoConsumoMs(indicadores),
+          sparkline: [],
           icon: Activity,
           color: 'hsl(var(--brand))',
+        },
+        {
+          label: 'Suplemento a Pasto',
+          ...cartaoSuplemento(indicadores),
+          sparkline: [],
+          icon: Activity,
+          color: 'hsl(var(--info))',
         },
       ],
     };
@@ -1954,7 +1861,9 @@ export const animais: ReportHandler = async (
         {
           label: 'GMD Médio',
           subtitle:
-            gmdGlobal !== 0 ? 'Últimas pesagens do rebanho' : 'Cadastre pesagens para calcular',
+            gmdGlobal !== 0
+              ? 'Mesma regra de Lotes, Pesagem e dossiê (janela configurada)'
+              : 'Cadastre pesagens (21+ dias entre si) para calcular',
           sparkline: buildSparkline(pageRows, 'created_at', null),
           value: gmdGlobal !== 0 ? `${gmdGlobal.toFixed(3)} kg/dia` : '---',
           change:
@@ -2826,9 +2735,9 @@ export const pesagens: ReportHandler = async (
           color: 'hsl(var(--brand))',
         },
         {
-          label: 'GMD Médio (30 dias)',
+          label: 'GMD Médio do rebanho',
           subtitle: _lastPesagemDate
-            ? `Pesagens dos últimos 30 dias · última em ${_lastPesagemDate}`
+            ? `Janela configurada, pesagens com 21+ dias entre si · última em ${_lastPesagemDate}`
             : 'Sem base de cálculo',
           sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
           value: gmdGlobal !== 0 ? `${gmdGlobal.toFixed(3)} kg/dia` : '---',

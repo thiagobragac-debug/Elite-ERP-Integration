@@ -128,7 +128,7 @@ interface ProtocolFormProps {
 export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) => {
   const { confirm } = useConfirm();
   const queryClient = useQueryClient();
-  const { activeTenantId, activeFarmId } = useFarmFilter();
+  const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
 
   const [step, setStep] = useState(1);
 
@@ -289,7 +289,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   // Busca individual no SERVIDOR (a lista inteira passava de 1000 linhas e era cortada).
   const termoBusca = useDebounce(animalSearch.trim(), 300);
   const { data: animaisBusca = [], isFetching: buscandoAnimais } = useQuery<Animal[]>({
-    queryKey: ['animais_busca_protocolo', activeTenantId, termoBusca],
+    queryKey: ['animais_busca_protocolo', activeTenantId, activeFarmId, termoBusca],
     enabled: !!activeTenantId && (selMode === 'individual' || selMode === 'hibrido'),
     queryFn: async () => {
       let q = supabase
@@ -299,6 +299,8 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
         .eq('sexo', 'F')
         .eq('status', 'ATIVO')
         .is('deleted_at', null);
+      // REP-14: a busca individual respeita a fazenda selecionada (protocolo é de uma fazenda só).
+      q = applyFarmFilter(q);
       if (termoBusca) {
         // vírgula, parênteses e curingas quebram a sintaxe do filtro .or() do PostgREST
         const t = termoBusca.replace(/[,()%*\\:"']/g, ' ').trim();

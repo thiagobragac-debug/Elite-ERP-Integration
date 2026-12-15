@@ -5,8 +5,6 @@ import {
   Beef,
   Boxes,
   CalendarClock,
-  CheckCircle2,
-  Circle,
   Clock,
   Fuel,
   HeartPulse,
@@ -171,7 +169,7 @@ export const QuickActions: React.FC<{
       rotulo: 'Pesagem',
       icone: <Scale size={16} />,
       href: '/bovinocultura/pesagem',
-      ok: true,
+      ok: can('bovinocultura_pesagem', 'write'),
     },
     {
       id: 'man',
@@ -192,7 +190,7 @@ export const QuickActions: React.FC<{
       rotulo: 'Novo animal',
       icone: <Plus size={16} />,
       href: '/bovinocultura/animal',
-      ok: true,
+      ok: can('bovinocultura_animais', 'write'),
     },
     {
       id: 'abast',
@@ -378,41 +376,5 @@ export const ActivityFeed: React.FC<{ itens: Atividade[]; erro: boolean }> = ({ 
         </div>
       ))}
     </>
-  );
-};
-
-// ── Checklist de implantação (conta sem dados) ───────────────────────────────
-
-export const OnboardingChecklist: React.FC<{
-  animais: number;
-  pastos: number;
-  temPesagem: boolean;
-}> = ({ animais, pastos, temPesagem }) => {
-  const navigate = useNavigate();
-  const passos = [
-    {
-      ok: pastos > 0,
-      rotulo: 'Cadastrar os pastos (área e capacidade)',
-      href: '/bovinocultura/pasto',
-    },
-    { ok: animais > 0, rotulo: 'Cadastrar ou importar o rebanho', href: '/bovinocultura/animal' },
-    { ok: temPesagem, rotulo: 'Lançar a primeira pesagem', href: '/bovinocultura/pesagem' },
-    { ok: false, rotulo: 'Cadastrar uma conta bancária', href: '/financeiro/contas' },
-  ];
-  return (
-    <section className="onboarding-card" aria-label="Primeiros passos">
-      <h3>Comece por aqui</h3>
-      <p>Os indicadores aparecem conforme você lança os dados. Quatro passos para começar:</p>
-      <ul>
-        {passos.map((p) => (
-          <li key={p.rotulo}>
-            <button type="button" onClick={() => navigate(p.href)}>
-              {p.ok ? <CheckCircle2 size={18} color="#10b981" /> : <Circle size={18} />}
-              <span className={p.ok ? 'feito' : ''}>{p.rotulo}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 };

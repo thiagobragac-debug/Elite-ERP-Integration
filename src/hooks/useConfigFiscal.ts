@@ -9,6 +9,8 @@ export interface ConfigFiscal {
   regime_tributario: 'simples' | 'presumido' | 'real' | null;
   usa_lcdpr: boolean;
   funrural_retem_compra: boolean;
+  /** COM-06: empresa que aproveita crédito de IPI e ICMS-ST não os soma ao custo. */
+  credita_ipi_st_compras?: boolean;
   funrural_aliquota_compra: number | null;
   rat_aliquota_compra: number | null;
   senar_aliquota_compra: number | null;
@@ -31,7 +33,7 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   tipo_pessoa: null,
   regime_tributario: null,
   usa_lcdpr: false,
-  funrural_retem_compra: true,
+  funrural_retem_compra: false,
   funrural_aliquota_compra: null,
   rat_aliquota_compra: null,
   senar_aliquota_compra: null,

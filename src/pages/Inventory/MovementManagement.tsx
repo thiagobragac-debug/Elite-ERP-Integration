@@ -46,6 +46,7 @@ import { ConsumoPorCentroCusto } from './ConsumoPorCentroCusto';
 import {
   documentoDeOrigem,
   podeEstornarPelaTela,
+  ehLinhaDeEstorno,
   rotuloMotivo,
   rotuloMovimentacao,
 } from '../../lib/estoqueDeposito';
@@ -966,6 +967,7 @@ export const MovementManagement: React.FC = () => {
                   <History size={18} />
                 </button>
                 {podeEstornar &&
+                  !ehLinhaDeEstorno(item) &&
                   (podeEstornarPelaTela(item) ? (
                     <button
                       className="action-dot warning"
