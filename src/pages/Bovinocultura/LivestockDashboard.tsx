@@ -32,7 +32,6 @@ import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import './LivestockDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
-import { OnboardingChecklist } from './components/OnboardingChecklist';
 
 export const LivestockDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -339,8 +338,6 @@ export const LivestockDashboard: React.FC = () => {
           </button>
         </div>
       </header>
-
-      <OnboardingChecklist />
 
       {carenciaAberta && (
         <div

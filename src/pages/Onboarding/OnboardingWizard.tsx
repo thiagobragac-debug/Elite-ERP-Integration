@@ -124,7 +124,7 @@ export const OnboardingWizard = () => {
 
       // Forçar refresh para atualizar contextos e redirecionar
       setTimeout(() => {
-        window.location.href = '/dashboard';
+        window.location.href = '/painel';
       }, 1500);
     } catch (err: any) {
       console.error(err);

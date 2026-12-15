@@ -15,7 +15,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
   const defaultFaqs = [
     {
       q: 'O sistema funciona sem internet no campo?',
-      a: 'Sim. O Tauze foi construído offline-first. Lançamentos de campo ficam guardados no aparelho quando falta sinal e são enviados automaticamente quando a conexão volta.',
+      a: 'Em parte. Pesagem em lote, manejo sanitário, trato, eventos reprodutivos e remanejamento de animais, além do checklist diário da frota, ficam guardados no aparelho quando falta sinal e são enviados quando a conexão volta. Para a lista de animais estar disponível, abra a pesagem em lote com sinal antes de ir ao curral. Abastecimento e as demais telas ainda precisam de internet.',
     },
     {
       q: 'Como funciona a conciliação bancária?',

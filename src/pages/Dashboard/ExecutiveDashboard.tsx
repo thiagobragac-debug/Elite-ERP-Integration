@@ -12,13 +12,8 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useExecutiveData } from './hooks/useExecutiveData';
 import { KPI_CATALOGO, KPI_PADRAO, type KpiView } from './kpiCatalog';
 import { chaveMetricas, lerMetricas } from './metricsStorage';
-import {
-  ActivityFeed,
-  OnboardingChecklist,
-  QuickActions,
-  StrategicInsights,
-  TodayPanel,
-} from './components/HomeBlocks';
+import { ActivityFeed, QuickActions, StrategicInsights, TodayPanel } from './components/HomeBlocks';
+import { PrimeirosPassos } from '../../components/Onboarding/PrimeirosPassos';
 import { planoTemModulo } from '../../utils/planModules';
 import './ExecutiveDashboard.css';
 
@@ -136,7 +131,6 @@ export const ExecutiveDashboard: React.FC = () => {
   const nomeFazenda = isGlobalMode
     ? 'Todas as fazendas'
     : (activeFarm as { name?: string } | null)?.name;
-  const contaVazia = !!d.onboarding && d.onboarding.animais === 0 && d.onboarding.pastos === 0;
 
   return (
     <div className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}>
@@ -184,13 +178,7 @@ export const ExecutiveDashboard: React.FC = () => {
         </div>
       )}
 
-      {contaVazia && d.onboarding && (
-        <OnboardingChecklist
-          animais={d.onboarding.animais}
-          pastos={d.onboarding.pastos}
-          temPesagem={!!d.ultimaPesagem}
-        />
-      )}
+      <PrimeirosPassos />
 
       {!isTVMode && <QuickActions canCreate={canCreate} can={can} />}
 

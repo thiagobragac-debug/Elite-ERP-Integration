@@ -210,7 +210,10 @@ export const AnimalManagement: React.FC = () => {
   const selectedAnimalIds = useMemo(() => Object.keys(selectedMap), [selectedMap]);
   const [allFilterSelected, setAllFilterSelected] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
-  const [isImportOpen, setIsImportOpen] = useState(false);
+  // O assistente de primeiros passos (SAAS-15) abre a tela já com a importação de planilha (?importar=1)
+  const [isImportOpen, setIsImportOpen] = useState(
+    () => new URLSearchParams(window.location.search).get('importar') === '1'
+  );
   const [baixaAnimals, setBaixaAnimals] = useState<Animal[]>([]);
   const [isBaixaOpen, setIsBaixaOpen] = useState(false);
   const [activeTab, setActiveTab] = usePersistentState<
