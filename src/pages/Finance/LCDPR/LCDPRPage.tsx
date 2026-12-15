@@ -39,7 +39,7 @@ import {
 } from './utils/lcdprFileBuilder';
 import { montarLCDPRInput, mapearImoveis } from './utils/lcdprMapeamento';
 import { LCDPRTerceiros } from './LCDPRTerceiros';
-import { combinarTitulosEBaixas } from './utils/lcdprBaixas';
+import { colunasTituloDaBaixa, combinarTitulosEBaixas } from './utils/lcdprBaixas';
 import {
   montarLancamentosImportados,
   removerColunasOpcionais,
@@ -503,12 +503,7 @@ export const LCDPRPage: React.FC = () => {
         ['contas_receber', idsReceberBaixa],
       ] as const) {
         const linhas = await porLotes<any>(ids, (lote) =>
-          supabase
-            .from(tabela)
-            .select(
-              'id, descricao, categoria_id, fazenda_id, conta_bancaria_id, cliente_id, fornecedor_id'
-            )
-            .in('id', lote)
+          supabase.from(tabela).select(colunasTituloDaBaixa(tabela)).in('id', lote)
         );
         linhas.forEach((t) => titulosDasBaixas.set(String(t.id), t));
       }
