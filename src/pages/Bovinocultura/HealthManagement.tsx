@@ -928,6 +928,12 @@ export const HealthManagement: React.FC = () => {
         Produto: item.produto,
         Dosagem: item.dose,
         Status: item.status,
+        Tipo: item.tipo || '',
+        Via: (item.via_aplicacao as string) || '',
+        'Lote do frasco': (item.lote_produto as string) || '',
+        Validade: item.validade_produto ? fmtDateBR(item.validade_produto as string) : '',
+        Veterinário: (item.veterinario as string) || '',
+        Custo: Number(item.custo ?? 0),
         'Carência abate': dias > 0 ? `${dias} dias` : 'Isento',
         'Liberado a partir de': lib ? lib.dataLiberacao.toLocaleDateString('pt-BR') : '—',
       };
