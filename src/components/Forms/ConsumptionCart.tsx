@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
+import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { SearchableSelect } from './SearchableSelect';
 import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -115,7 +116,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   exemploCategoria = 'Medicamentos ou Vacinas',
 }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId } = useFarmFilter();
   const [products, setProducts] = useState<any[]>([]);
   const [deposits, setDeposits] = useState<any[]>([]);
   // Depósito de terceiros: a saída não tem custo para a fazenda (EST-29), então a estimativa também é zero.
@@ -265,7 +266,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     setLoading(true);
     try {
       // 1. Fetch Deposits
-      const { data: depData } = await applyFarmFilter(
+      const depRes = await applyFarmFilter(
         supabase
           .from('depositos')
           .select('id, nome, de_terceiros, proprietario_nome')
@@ -274,6 +275,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .eq('status', 'ativo')
         .is('deleted_at', null)
         .order('nome');
+      const { data: depData } = await listaComCache<any>(
+        chaveListaCampo('carrinho_depositos', activeTenantId, activeFarmId),
+        depRes
+      );
       if (depData) {
         setDeposits(depData);
       }
@@ -329,7 +334,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         pQuery = pQuery.neq('is_storable', false).or('tipo.is.null,tipo.eq.produto');
       }
 
-      const { data: prodData } = await pQuery.order('nome');
+      const prodRes = await pQuery.order('nome');
+      const { data: prodData } = await listaComCache<any>(
+        chaveListaCampo('carrinho_produtos', activeTenantId, filterModule, mode),
+        prodRes
+      );
       if (prodData) {
         setProducts(prodData);
       }
