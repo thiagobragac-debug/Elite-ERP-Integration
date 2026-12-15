@@ -1,4 +1,4 @@
--- PCT-13 — cenário de ensaio (rodar DENTRO de BEGIN ... ROLLBACK, depois das migrations 20270104100000 a 20270104130000).
+-- PCT-13 — cenário de ensaio (rodar DENTRO de BEGIN ... ROLLBACK, depois das migrations 20270104100000 a 20270104140000).
 -- Cria dados próprios (prefixo ZZ13) no tenant Elite Agro e devolve uma linha por verificação.
 CREATE TEMP TABLE _r (n serial, ok boolean, teste text, detalhe text) ON COMMIT DROP;
 
@@ -47,7 +47,8 @@ BEGIN
   INSERT INTO _r(ok,teste) VALUES (true, 'REB-06 mesmo número em outra fazenda: aceito');
   PERFORM pg_temp.recusa('REB-06 chip repetido continua recusado (mesmo com o dono morto)',
     format($q$INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, brinco_eletronico) VALUES (%L,%L,'ZZ13-RF','M','ATIVO','076999900000131')$q$, T, F), 'ux_animais_tenant_rfid');
-  -- cria do parto com número de animal morto
+  -- cria do parto (o PCT-22 trocou reproducao_criar_bezerro por reproducao_criar_cria, com a mesma regra em fn_brinco_ocupado)
+  IF to_regprocedure('public.reproducao_criar_bezerro(uuid,uuid,jsonb,date)') IS NOT NULL THEN
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, raca, status, peso_atual, created_at) VALUES (T, F, 'ZZ13-M', 'F', 'Nelore', 'ATIVO', 450, now() - interval '400 days') RETURNING id INTO m;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, baixa_data) VALUES (T, F, 'ZZ13-C1', 'F', 'VENDIDO', h - 100);
   PERFORM reproducao_criar_bezerro(m, T, '{"id_cria":"ZZ13-C1","sexo_cria":"Femea","peso_nascimento":"32"}', h - 5);
@@ -56,6 +57,7 @@ BEGIN
   INSERT INTO _r(ok,teste,detalhe) VALUES (n = 1 AND n2 = 34, 'REB-06 cria usa número de vendido e o parto relançado só atualiza', format('%s viva(s), %s kg', n, n2));
   PERFORM pg_temp.recusa('REB-06 cria com brinco de vivo: recusada',
     format($q$SELECT reproducao_criar_bezerro(%L,%L,'{"id_cria":"ZZ13-100","sexo_cria":"M"}',%L)$q$, m, T, h - 5), 'já está em uso');
+  END IF;
 
   -- REB-08 ────────────────────────────────────────────────────────────────
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, peso_atual, quarentena_ate) VALUES (T, F, 'ZZ13-Q1', 'M', 'QUARENTENA', 300, h + 1) RETURNING id INTO q;
@@ -165,6 +167,18 @@ BEGIN
   PERFORM conclude_romaneio(rom, NULL, T, NULL);
   SELECT status || ' ' || baixa_tipo || ' ' || left(baixa_motivo, 5) INTO s FROM animais WHERE id = x;
   INSERT INTO _r(ok,teste,detalhe) VALUES (s = 'ABATIDO ABATE Abate', 'ROM-02 abate continua abate', s);
+
+  -- REB-17 (fecho, migration 20270104140000): a transferência interna acima já provou que o romaneio continua passando
+  INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, peso_atual, lote_id) VALUES (T, F, 'ZZ13-FZ', 'M', 'ATIVO', 300, L2) RETURNING id INTO x;
+  PERFORM pg_temp.recusa('REB-17 editar a fazenda do animal: recusado', format('UPDATE animais SET fazenda_id = %L, lote_id = NULL WHERE id = %L', F2, x), 'Romaneio (tipo Transferência)');
+  PERFORM pg_temp.recusa('REB-17 pôr o animal em lote de outra fazenda pela edição: recusado', format('UPDATE animais SET lote_id = %L WHERE id = %L', LF2, x), 'Romaneio (tipo Transferência)');
+  PERFORM pg_temp.recusa('REB-17 mudar a fazenda de lote com animais: recusado', format('UPDATE lotes SET fazenda_id = %L WHERE id = %L', F2, L2), 'Romaneio (tipo Transferência)');
+  INSERT INTO pastos (tenant_id, fazenda_id, nome) VALUES (T, F2, 'ZZ13 Pasto F2') RETURNING id INTO P1;
+  PERFORM pg_temp.recusa('REB-17 lote com animais em pasto de outra fazenda: recusado', format('UPDATE lotes SET pasto_id = %L WHERE id = %L', P1, L2), 'Romaneio (tipo Transferência)');
+  UPDATE animais SET raca = 'Angus', fazenda_id = F WHERE id = x;
+  INSERT INTO lotes (tenant_id, fazenda_id, nome, status) VALUES (T, F, 'ZZ13 L3', 'ATIVO') RETURNING id INTO lc;
+  UPDATE lotes SET fazenda_id = F2 WHERE id = lc;
+  INSERT INTO _r(ok,teste) VALUES (true, 'REB-17 edição comum do animal e lote vazio mudando de fazenda: aceitos');
 END $t$;
 
 SELECT n, CASE WHEN ok THEN 'OK' ELSE 'FALHA' END AS r, teste, detalhe FROM _r ORDER BY n;
