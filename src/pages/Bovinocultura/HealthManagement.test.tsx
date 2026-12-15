@@ -65,6 +65,19 @@ vi.mock('../../hooks/useReportData', () => ({
           dataLiberacao: '2026-06-23',
           data_manejo: '2026-06-08',
         },
+        {
+          id: '3',
+          titulo: 'Reforço Brucelose',
+          produto: 'Vacina Reforço X',
+          tipo: 'VACINA',
+          dose: '5ml',
+          targetName: 'Lote Cria',
+          targetType: 'LOTE',
+          status: 'PENDENTE',
+          carencia_dias: 0,
+          isBlocked: false,
+          data_manejo: '2020-01-01',
+        },
       ],
       stats: [
         { label: 'Manejos no Mês', value: 20 },
@@ -171,6 +184,12 @@ describe('HealthManagement', () => {
     farmState.canCreate = true;
   });
 
+  it('SAN-20: manejo agendado vencido aparece como ATRASADO e sem "LIBERADO"', () => {
+    renderComponent();
+    expect(screen.getByText('ATRASADO')).toBeInTheDocument();
+    expect(screen.getAllByText('LIBERADO')).toHaveLength(1); // só o REALIZADO sem carência
+  });
+
   it('SAN-14: no modo "todas as fazendas" os botões de lançar ficam desabilitados com a dica', () => {
     farmState.canCreate = false;
     renderComponent();
@@ -195,8 +214,8 @@ describe('HealthManagement', () => {
     // Default is 'MANEJOS'
     expect(screen.getByText('Bovilis')).toBeInTheDocument();
 
-    // Click "Protocolos Ativos" tab
-    const protocolosTab = screen.getByText('Protocolos Ativos');
+    // Click "De protocolos" tab
+    const protocolosTab = screen.getByText('De protocolos');
     fireEvent.click(protocolosTab);
 
     await waitFor(() => {

@@ -63,7 +63,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   const { applyFarmFilter } = useFarmFilter();
   const [animais, setAnimais] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const { diasGestacao } = useParametrosPecuaria();
+  const { diasGestacao, diasMinimosPosParto } = useParametrosPecuaria();
   const [racaAnimal, setRacaAnimal] = useState<string | null>(null);
   const [faseAnimal, setFaseAnimal] = useState<string | null>(null);
   const [rotuloAnimal, setRotuloAnimal] = useState<string | undefined>(undefined);
@@ -573,9 +573,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     if (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') {
       if (ultimoParto) {
         const d = diasAte(ultimoParto.data_evento);
-        if (d >= 0 && d < 45) {
+        if (d >= 0 && d < diasMinimosPosParto) {
           avisos.push(
-            `Parto ${haDias(d)}: abaixo do período de espera pós-parto (45–60 dias). Fertilidade reduzida.`
+            `Parto ${haDias(d)}: abaixo do período de espera pós-parto (${diasMinimosPosParto} dias, configurado na fazenda). Fertilidade reduzida.`
           );
         }
       }

@@ -45,6 +45,14 @@ describe('carência de adubação configurável', () => {
   });
 });
 
+describe('prazo pós-parto configurável (REP-13)', () => {
+  it('usa 30 dias como padrão do servidor e respeita o configurado', () => {
+    expect(resolverParametrosPecuaria(null).diasMinimosPosParto).toBe(30);
+    expect(resolverParametrosPecuaria({ diasMinimosPosParto: 40 }).diasMinimosPosParto).toBe(40);
+    expect(resolverParametrosPecuaria({ diasMinimosPosParto: 999 }).diasMinimosPosParto).toBe(30);
+  });
+});
+
 describe('seca configurável: parâmetros', () => {
   it('padrão abril a setembro, 60%', () => {
     const p = resolverParametrosPecuaria(null);

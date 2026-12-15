@@ -61,6 +61,12 @@ import { calcConsumoTotal } from '../../components/Forms/ConsumptionCart';
 /** Data 'YYYY-MM-DD' -> dd/mm/aaaa sem deslocamento de fuso; '—' se vazia. */
 const fmtDia = (raw?: string | null): string => (raw ? fmtDateBR(raw) : '—');
 
+/** Hoje (data local, não UTC) em AAAA-MM-DD. */
+const hojeISO = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 interface HealthRecord {
   id: string;
   animal_id?: string;
@@ -235,10 +241,6 @@ export const HealthManagement: React.FC = () => {
       toast.error(`❌ Erro ao aplicar protocolo: ${err.message}`);
     },
   });
-
-  const handleDeleteConfirmed = (id: string) => {
-    deleteHealthMutation.mutate(id);
-  };
 
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
@@ -469,6 +471,10 @@ export const HealthManagement: React.FC = () => {
     {
       header: 'Segurança (Carência)',
       accessor: (item: any) => {
+        // SAN-20: carência é do manejo já realizado; agendado/cancelado não está "liberado" de nada.
+        if (item.status !== 'REALIZADO') {
+          return <span style={{ color: '#94a3b8', fontWeight: 700 }}>—</span>;
+        }
         if (item.isBlocked) {
           return (
             <div
@@ -569,9 +575,32 @@ export const HealthManagement: React.FC = () => {
             gap: '4px',
           }}
         >
-          <span className={`status-pill ${item.status === 'REALIZADO' ? 'success' : 'pending'}`}>
-            {item.status}
-          </span>
+          {(() => {
+            const atrasado =
+              item.status === 'PENDENTE' && !!item.data_manejo && item.data_manejo < hojeISO();
+            const cls =
+              item.status === 'REALIZADO'
+                ? 'success'
+                : item.status === 'CANCELADO'
+                  ? 'neutral'
+                  : atrasado
+                    ? 'danger'
+                    : 'pending';
+            return (
+              <span
+                className={`status-pill ${cls}`}
+                style={
+                  item.status === 'CANCELADO'
+                    ? { background: '#e2e8f0', color: '#64748b' }
+                    : atrasado
+                      ? { background: '#fee2e2', color: '#dc2626' }
+                      : undefined
+                }
+              >
+                {atrasado ? 'ATRASADO' : item.status}
+              </span>
+            );
+          })()}
           {item.observacao && (
             <span
               style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 600, maxWidth: '100px' }}
@@ -987,7 +1016,7 @@ export const HealthManagement: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'PROTOCOLOS' ? 'active' : ''}`}
             onClick={() => setActiveTab('PROTOCOLOS')}
           >
-            Protocolos Ativos
+            De protocolos
           </button>
         </div>
 

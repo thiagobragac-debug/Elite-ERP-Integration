@@ -416,9 +416,14 @@ export interface ParametrosPecuaria {
   gmdJanelaDias: number;
   /** Intervalo mínimo entre duas pesagens para o GMD valer, em dias. */
   gmdIntervaloMinimoDias: number;
+  /** Período de espera pós-parto (dias): o servidor lê o mesmo valor em fn_matrizes_inaptas_cobertura. */
+  diasMinimosPosParto: number;
 }
 
 export const GMD_JANELA_DIAS_PADRAO = 120;
+
+/** Mesmo padrão do servidor (fn_pecuaria_parametro 'diasMinimosPosParto'). */
+export const DIAS_MINIMOS_POS_PARTO_PADRAO = 30;
 
 /** Touro adulto a campo cobre bem 25 a 30 fêmeas; acima disso a chance de falha aumenta. */
 export const RELACAO_TOURO_VACA_PADRAO = 30;
@@ -469,6 +474,9 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     relacaoTouroVaca: numEntre(c.relacaoTouroVaca, 5, 100, RELACAO_TOURO_VACA_PADRAO),
     gmdJanelaDias: Math.round(numEntre(c.gmdJanelaDias, 30, 365, GMD_JANELA_DIAS_PADRAO)),
     gmdIntervaloMinimoDias: Math.round(numEntre(c.gmdIntervaloMinimoDias, 1, 60, 21)),
+    diasMinimosPosParto: Math.round(
+      numEntre(c.diasMinimosPosParto, 0, 120, DIAS_MINIMOS_POS_PARTO_PADRAO)
+    ),
   };
 }
 
