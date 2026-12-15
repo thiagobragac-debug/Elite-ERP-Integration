@@ -5,6 +5,7 @@ import { CategorySettingsTab } from './CategoryManagement';
 import { SystemSettingsTab } from './SystemSettingsTab';
 import { RoleSettingsTab } from './RoleManagement';
 import { NcmSettingsTab } from '../Inventory/InventorySettings';
+import { EstoqueParametrosTab } from './EstoqueParametrosTab';
 import { CertificateSettingsTab } from './CertificateSettingsTab';
 import { PeriodManagementTab } from './PeriodManagementTab';
 import { RebanhoPeriodTab } from './RebanhoPeriodTab';
@@ -76,6 +77,7 @@ export const ModuleSettings: React.FC = () => {
           { id: 'categorias', label: 'Categorias de Insumo' },
           { id: 'unidades', label: 'Unidades de Medida' },
           { id: 'ncms', label: 'Tabela de NCMs' },
+          { id: 'parametros_estoque', label: 'Parâmetros do Estoque' },
         ];
       case 'financeiro':
         return [
@@ -124,6 +126,7 @@ export const ModuleSettings: React.FC = () => {
     activeSetting === 'fechamento' ||
     activeSetting === 'planos' ||
     activeSetting === 'regras' ||
+    activeSetting === 'parametros_estoque' ||
     activeSetting === 'manutencao';
 
   const getActionLabel = () => {
@@ -345,6 +348,7 @@ export const ModuleSettings: React.FC = () => {
               triggerCreate={triggerCreate}
             />
           )}
+          {activeSetting === 'parametros_estoque' && <EstoqueParametrosTab />}
           {activeSetting === 'ncms' && (
             <NcmSettingsTab
               searchTerm={searchTerm}

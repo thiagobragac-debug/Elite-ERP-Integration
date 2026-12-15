@@ -106,6 +106,7 @@ export const OSPayablePanel: React.FC<OSPayablePanelProps> = ({
           valor={dados}
           onChange={setDados}
           rotuloFornecedor="Oficina / fornecedor"
+          comDocumento
         />
       </section>
     </SidePanel>

@@ -191,7 +191,7 @@ const COMMANDS: CommandItem[] = [
     id: 'admin-aprovacoes',
     title: 'Aprovações',
     icon: Settings,
-    path: '/admin/aprovacoes',
+    path: '/aprovacoes',
     category: 'Administração',
     keywords: ['aprovações', 'approvals', 'aprovar', 'autorizar', 'workflow'],
   },
@@ -517,6 +517,34 @@ const COMMANDS: CommandItem[] = [
     path: '/estoque/inventario',
     category: 'Estoque',
   },
+  {
+    id: 'estoque-lotes',
+    title: 'Lotes e validades',
+    icon: FileText,
+    path: '/estoque/lotes',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-ficha',
+    title: 'Ficha do item (kardex)',
+    icon: FileText,
+    path: '/estoque/ficha',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-posicao',
+    title: 'Posição de estoque em data',
+    icon: FileText,
+    path: '/estoque/posicao',
+    category: 'Estoque',
+  },
+  {
+    id: 'estoque-rastreabilidade',
+    title: 'Rastreabilidade de lote',
+    icon: FileText,
+    path: '/estoque/rastreabilidade',
+    category: 'Estoque',
+  },
 
   // Financeiro
   {
@@ -531,6 +559,13 @@ const COMMANDS: CommandItem[] = [
     title: 'Fluxo de Caixa',
     icon: TrendingUp,
     path: '/financeiro/fluxo',
+    category: 'Financeiro',
+  },
+  {
+    id: 'fin-dre',
+    title: 'Resultado (DRE)',
+    icon: TrendingUp,
+    path: '/financeiro/dre',
     category: 'Financeiro',
   },
   {

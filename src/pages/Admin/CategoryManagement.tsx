@@ -35,6 +35,8 @@ interface Categoria {
   categoria_financeira_id?: string;
   tipo_item?: string;
   parent_id?: string | null;
+  is_custeio_rateio?: boolean | null;
+  tipo_financeiro?: string | null;
 }
 
 export const CategorySettingsTab: React.FC<{
@@ -58,6 +60,7 @@ export const CategorySettingsTab: React.FC<{
     categoria_financeira_id: '',
     tipo_item: 'ambos',
     parent_id: '',
+    is_custeio_rateio: false,
   });
 
   // Removed local modules list
@@ -563,6 +566,7 @@ export const CategorySettingsTab: React.FC<{
       categoria_financeira_id: '',
       tipo_item: 'ambos',
       parent_id: '',
+      is_custeio_rateio: false,
     });
     setIsModalOpen(true);
   };
@@ -591,6 +595,7 @@ export const CategorySettingsTab: React.FC<{
       categoria_financeira_id: cat.categoria_financeira_id || '',
       tipo_item: cat.tipo_item || 'ambos',
       parent_id: cat.parent_id || '',
+      is_custeio_rateio: !!cat.is_custeio_rateio,
     });
     setIsModalOpen(true);
   };
@@ -612,6 +617,7 @@ export const CategorySettingsTab: React.FC<{
           categoria_financeira_id: formData.categoria_financeira_id || null,
           tipo_item: modulo === 'estoque' ? formData.tipo_item : 'ambos',
           parent_id: formData.parent_id || null,
+          is_custeio_rateio: modulo === 'financeiro' && !!formData.is_custeio_rateio,
           updated_at: new Date().toISOString(),
         })
         .eq('id', editItem.id);
@@ -633,6 +639,7 @@ export const CategorySettingsTab: React.FC<{
         categoria_financeira_id: formData.categoria_financeira_id || null,
         tipo_item: modulo === 'estoque' ? formData.tipo_item : 'ambos',
         parent_id: formData.parent_id || null,
+        is_custeio_rateio: modulo === 'financeiro' && !!formData.is_custeio_rateio,
       });
 
       if (!error) {
@@ -1017,6 +1024,67 @@ export const CategorySettingsTab: React.FC<{
                   <option value="frota">Máquinas & Frota</option>
                   <option value="logistica">Logística & Frete</option>
                 </select>
+              </div>
+            )}
+
+            {modulo === 'financeiro' && editItem?.tipo_financeiro !== 'RECEITA' && (
+              <label
+                className="tauze-field-group"
+                style={{ display: 'flex', flexDirection: 'row', gap: '10px', cursor: 'pointer' }}
+              >
+                <input
+                  type="checkbox"
+                  checked={!!formData.is_custeio_rateio}
+                  onChange={(e) =>
+                    setFormData({ ...formData, is_custeio_rateio: e.target.checked })
+                  }
+                  style={{ width: '18px', height: '18px', accentColor: 'hsl(var(--brand))' }}
+                />
+                <span>
+                  <span style={{ fontSize: '13px', fontWeight: 600, display: 'block' }}>
+                    Dividir no custo do rebanho
+                  </span>
+                  <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                    As contas a pagar desta categoria que não têm lote são divididas entre todos os
+                    animais da fazenda no mês. Use para salário, energia, arrendamento; não use para
+                    ração, gado, combustível ou compra de máquina.
+                  </span>
+                </span>
+              </label>
+            )}
+
+            {modulo === 'estoque' && (
+              <div className="tauze-field-group">
+                <label className="tauze-label">Categoria financeira das compras</label>
+                <select
+                  className="tauze-input"
+                  value={formData.categoria_financeira_id}
+                  onChange={(e) =>
+                    setFormData({ ...formData, categoria_financeira_id: e.target.value })
+                  }
+                >
+                  <option value="">Automática (pelo tipo do item)</option>
+                  {categorias
+                    .filter(
+                      (c) =>
+                        c.modulo === 'financeiro' && c.is_active && c.tipo_financeiro !== 'RECEITA'
+                    )
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome}
+                      </option>
+                    ))}
+                </select>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    color: 'hsl(var(--text-muted))',
+                    marginTop: '4px',
+                    display: 'block',
+                  }}
+                >
+                  É a categoria que a conta a pagar da nota recebe (DRE e LCDPR).
+                </span>
               </div>
             )}
 

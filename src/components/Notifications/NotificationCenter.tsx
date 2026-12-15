@@ -19,6 +19,7 @@ import { dataBR, formatarCotacao, indicadorPorId } from '../../lib/marketIndicat
 import { LoadingSkeleton } from '../Feedback/LoadingSkeleton';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
+import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 
 import { isValidUUID } from '../../utils/validation';
@@ -35,6 +36,7 @@ interface Notification {
 
 export const NotificationCenter: React.FC = () => {
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
+  const { userProfile } = useTenant();
   const [open, setOpen] = useState(false);
   // Estado local só do que o usuário fez (dispensar / marcar como lida); a lista vem da query
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
@@ -140,6 +142,56 @@ export const NotificationCenter: React.FC = () => {
           icon: TrendingUp,
         })
       );
+
+      // Coleta de cotações parada ou atrasada: só a administração da plataforma recebe (o servidor recusa os demais)
+      if (userProfile?.role === 'SAAS_ADMIN') {
+        const { data: saude } = await supabase.rpc('mercado_saude_coleta');
+        if (saude?.avisar) {
+          const faltando = (saude.faltando ?? []) as string[];
+          notes.push({
+            id: `coleta-${saude.dia_cobrado}-${saude.falhas_seguidas}`,
+            type: 'alert',
+            title: 'Coleta de cotações com problema',
+            description:
+              faltando.length > 0
+                ? `Sem a cotação de ${dataBR(saude.dia_cobrado)}: ${faltando.map((i) => indicadorPorId(i)?.nome ?? i).join(', ')}.`
+                : `${saude.falhas_seguidas} coletas seguidas sem trazer a cotação do dia.`,
+            time: dataBR(saude.dia_cobrado),
+            read: false,
+            icon: TrendingUp,
+          });
+        }
+      }
+
+      // Alçada: o que espera a decisão de quem está logado e o que passou do SLA da etapa (escalonado para a
+      // administração). Lido do servidor, que aplica as mesmas regras de quem pode decidir. Falha silenciosa.
+      try {
+        const { data: pendencias } = await supabase.rpc('aprovacao_pendencias');
+        (pendencias || []).slice(0, 15).forEach((a: any) => {
+          const valor = Number(a.valor || 0).toLocaleString('pt-BR', {
+            style: 'currency',
+            currency: 'BRL',
+          });
+          const etapa = a.total_etapas > 1 ? ` · etapa ${a.etapa} de ${a.total_etapas}` : '';
+          const sla = a.sla_horas ? ` · prazo de ${a.sla_horas} h` : '';
+          const escalonada = a.papel === 'escalonada';
+          notes.push({
+            id: `aprov-${a.queue_id}-${a.etapa}`,
+            type: a.vencida ? 'alert' : 'warning',
+            title: escalonada
+              ? 'Aprovação vencida sem decisão'
+              : a.vencida
+                ? 'Aprovação com prazo vencido'
+                : 'Aprovação aguardando você',
+            description: `${a.tipo} · ${valor}${etapa}${a.vencida ? sla : ''}${escalonada ? ' — escalonada para a administração.' : '.'}`,
+            time: dataBR(a.desde),
+            read: false,
+            icon: CheckCircle2,
+          });
+        });
+      } catch (e) {
+        console.warn('[Notificações] Pendências de aprovação indisponíveis', e);
+      }
 
       // Frota: serviços do plano preventivo vencidos e CNH de operadores vencida ou a vencer.
       // Falha silenciosa (banco sem as migrations da Frota): só deixa de avisar.

@@ -11,6 +11,7 @@ import {
   tipoOS,
   type StatusOS,
 } from '../../../utils/manutencaoFrota';
+import type { DadosContaPagar } from '../../../components/Forms/ContaPagarCampos';
 
 export type MaintenanceStatus = StatusOS;
 
@@ -125,7 +126,7 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       data_fim: string;
       valor_medidor: number | null;
       responsavel: string;
-      contaPagar: { fornecedorId: string; vencimento: string; metodo: string } | null;
+      contaPagar: DadosContaPagar | null;
     }) => {
       const { data: res, error } = await supabase.rpc('concluir_manutencao_frota', {
         payload: {
@@ -142,6 +143,10 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
                   fornecedor_id: data.contaPagar.fornecedorId,
                   vencimento: data.contaPagar.vencimento,
                   metodo: data.contaPagar.metodo,
+                  documento: data.contaPagar.documento || null,
+                  conta_bancaria_id: data.contaPagar.aVista
+                    ? data.contaPagar.contaBancariaId
+                    : null,
                 },
               }
             : {}),
@@ -167,18 +172,15 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
 
   // Gerar (ou atualizar) a conta a pagar de uma OS já lançada.
   const payableMutation = useMutation({
-    mutationFn: async (data: {
-      id: string;
-      fornecedorId: string;
-      vencimento: string;
-      metodo: string;
-    }) => {
+    mutationFn: async (data: DadosContaPagar & { id: string }) => {
       const { error } = await supabase.rpc('gerar_conta_pagar_manutencao', {
         p_id: data.id,
         p_tenant_id: activeTenantId,
         p_fornecedor_id: data.fornecedorId,
         p_vencimento: data.vencimento,
         p_metodo: data.metodo,
+        p_documento: data.documento || undefined,
+        p_conta_bancaria: data.aVista ? data.contaBancariaId : undefined,
       });
       if (error) {
         throw error;

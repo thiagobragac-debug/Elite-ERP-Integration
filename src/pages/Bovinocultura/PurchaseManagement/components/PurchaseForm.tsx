@@ -34,6 +34,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { SidePanel } from '../../../../components/Layout/SidePanel';
+import { FreteVinculado } from '../../../../components/Frete/FreteVinculado';
 import { useTenantFarm } from '../../../../contexts/TenantContext';
 import { supabase } from '../../../../lib/supabase';
 import { usePersistentState } from '../../../../hooks/usePersistentState';
@@ -41,6 +42,7 @@ import toast from 'react-hot-toast';
 import { showValidationAlert } from '../../../../utils/validationAlert';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { formatCpfCnpj, isValidCNPJ, isValidCPF } from '../../../../utils/validators';
+import { validarCpfCnpj } from '../../../../utils/lcdprCadastro';
 import {
   custoTotalAquisicao,
   descricaoStatusInicial,
@@ -65,7 +67,7 @@ import {
   valorPelaNegociacao,
   type FormaNegociacao,
 } from '../utils/purchaseRules';
-import { calculateAnimalCategory } from '../../../../utils/animalUtils';
+import { STATUS_REBANHO_VIVO, calculateAnimalCategory } from '../../../../utils/animalUtils';
 import { useParametrosPecuaria } from '../../../../hooks/useParametrosPecuaria';
 import { ComparativoCepea } from '../../../../components/Market/ComparativoCepea';
 
@@ -128,6 +130,9 @@ const INITIAL_FORM = {
   idade_media_meses: '' as string,
   finalidade: '' as string,
   transportadora: '' as string,
+  // PCT-15: CPF/CNPJ opcional, usado só se a transportadora/corretor for cadastrado na hora
+  transportadora_doc: '' as string,
+  corretor_doc: '' as string,
   motorista: '' as string,
   placa_veiculo: '' as string,
   valor_frete: '' as string,
@@ -203,16 +208,22 @@ const UF_LIST = [
   'TO',
 ];
 
-// Brincos já cadastrados (ativos) no tenant — o índice único barraria o insert no meio da operação.
-async function brincosJaExistentes(tenantId: string, brincos: string[]): Promise<string[]> {
+// Brincos em uso por animal vivo da fazenda que recebe — o índice único barraria a compra inteira.
+async function brincosJaExistentes(
+  tenantId: string,
+  fazendaId: string | null,
+  brincos: string[]
+): Promise<string[]> {
   const achados: string[] = [];
   for (let i = 0; i < brincos.length; i += 150) {
-    const { data, error } = await supabase
+    let q = supabase
       .from('animais')
       .select('brinco')
       .eq('tenant_id', tenantId)
-      .is('deleted_at', null)
-      .in('brinco', brincos.slice(i, i + 150));
+      .in('status', [...STATUS_REBANHO_VIVO])
+      .is('deleted_at', null);
+    q = fazendaId ? q.eq('fazenda_id', fazendaId) : q.is('fazenda_id', null);
+    const { data, error } = await q.in('brinco', brincos.slice(i, i + 150));
     if (error) {
       throw error;
     }
@@ -235,8 +246,8 @@ interface PurchaseFormProps {
 /** Traduz erros do banco (RPC transacional) em mensagens que o usuário entende. */
 const mensagemErroCompra = (err: any): string => {
   const msg = String(err?.message || err || 'erro desconhecido');
-  if (msg.includes('ux_animais_tenant_brinco')) {
-    return 'Já existe no rebanho um animal com um dos brincos informados.';
+  if (/ux_animais_(brinco_rebanho_vivo|tenant_brinco)/.test(msg)) {
+    return 'Já existe na fazenda de destino um animal vivo com um dos brincos informados.';
   }
   if (msg.includes('PERIOD_CLOSED')) {
     return 'O período contábil da data da compra está fechado. Reabra o período em Administração ou use uma data em período aberto.';
@@ -900,15 +911,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
         }
       }
 
-      // Brincos já existentes no rebanho (índice único por tenant)
+      // Brincos em uso na fazenda de destino (índice único do rebanho vivo, por fazenda)
       if (!isEdit && formData.desm_mode === 'grid') {
         const existentes = await brincosJaExistentes(
           activeTenantId!,
+          formData.fazenda_destino_id || activeFarmId || null,
           gridRows.map((a) => a.brinco.trim())
         );
         if (existentes.length > 0) {
           showValidationAlert(
-            `Estes brincos já existem no rebanho: ${existentes.slice(0, 5).join(', ')}${existentes.length > 5 ? '…' : ''}.`
+            `Estes brincos já são de animais vivos na fazenda de destino: ${existentes.slice(0, 5).join(', ')}${existentes.length > 5 ? '…' : ''}.`
           );
           setActiveEtapa('desmembramento');
           return;
@@ -1099,6 +1111,35 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             parceiroPorNome.set(x.nome.trim().toLowerCase(), x.id)
           );
         }
+        // PCT-15 (VIVO-03): transportadora/corretor digitados e ainda não cadastrados viram parceiros (fornecedores),
+        // para o título nascer com o terceiro (CPF/CNPJ completa-se depois no cadastro).
+        for (const nome of nomesParceiros) {
+          if (parceiroPorNome.has(nome.toLowerCase())) {
+            continue;
+          }
+          const docBruto =
+            nome === formData.transportadora.trim()
+              ? formData.transportadora_doc
+              : nome === formData.nome_corretor.trim()
+                ? formData.corretor_doc
+                : '';
+          const docDigitos = String(docBruto || '').replace(/\D/g, '');
+          const docValido = docDigitos.length > 0 && validarCpfCnpj(docDigitos) === null;
+          const { data: novo } = await supabase
+            .from('parceiros')
+            .insert({
+              tenant_id: activeTenantId,
+              nome,
+              is_supplier: true,
+              status: 'ATIVO',
+              ...(docValido ? { cnpj_cpf: formatCpfCnpj(docDigitos) } : {}),
+            })
+            .select('id')
+            .single();
+          if (novo?.id) {
+            parceiroPorNome.set(nome.toLowerCase(), novo.id);
+          }
+        }
         // O custo é da fazenda que recebe os animais (não da fazenda aberta na tela).
         contasPayload = parcelas.map((p) => ({
           fazenda_id: fazendaId,
@@ -1108,6 +1149,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           descricao: p.descricao,
           valor_total: p.valor_total,
           data_vencimento: p.data_vencimento,
+          parcela_num: p.parcela_num ?? null,
+          parcela_total: p.parcela_total ?? null,
         }));
       }
 
@@ -1794,6 +1837,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                   />
                 </div>
                 <div className="tauze-field-group">
+                  <label className="tauze-label">CPF/CNPJ do corretor</label>
+                  <input
+                    type="text"
+                    className="tauze-input"
+                    placeholder="Opcional (completa o cadastro)"
+                    value={formData.corretor_doc}
+                    onChange={(e) => set('corretor_doc', e.target.value)}
+                  />
+                </div>
+                <div className="tauze-field-group">
                   <label className="tauze-label">
                     <DollarSign size={14} /> Comissão do Corretor (R$)
                   </label>
@@ -2105,9 +2158,15 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       }}
                     >
                       {formData.frete_por_conta === 'FOB'
-                        ? 'FOB: o frete entra no custo do lote e gera uma conta a pagar da transportadora.'
+                        ? 'FOB: o frete entra no custo do lote e gera uma conta a pagar da transportadora. Não lance este frete de novo em Frota.'
                         : 'CIF: frete por conta do vendedor — não entra no custo (altere em Etapa 3).'}
                     </p>
+                    <FreteVinculado
+                      compraId={initialData?.id}
+                      freteNaCompra={
+                        formData.frete_por_conta === 'FOB' && Number(formData.valor_frete) > 0
+                      }
+                    />
                   </div>
                 </div>
               </div>
@@ -2598,6 +2657,16 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       placeholder="Nome / CNPJ"
                       value={formData.transportadora}
                       onChange={(e) => set('transportadora', e.target.value)}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">CPF/CNPJ da transportadora</label>
+                    <input
+                      type="text"
+                      className="tauze-input"
+                      placeholder="Opcional (completa o cadastro)"
+                      value={formData.transportadora_doc}
+                      onChange={(e) => set('transportadora_doc', e.target.value)}
                     />
                   </div>
                   <div className="tauze-field-group">

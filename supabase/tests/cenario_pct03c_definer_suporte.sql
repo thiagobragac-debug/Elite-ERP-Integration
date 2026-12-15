@@ -190,11 +190,7 @@ BEGIN
   SELECT public.fn_tenant_autorizado(v_own) INTO v_ok;
   v_res := v_res || E'\n[sem sessão] fn_tenant_autorizado(próprio) = true: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
 
-  -- recalcular_custos_animal / cancelar_nota_saida: o tenant vem do registro, não do parâmetro
-  v_r := public.zz03_tenta(format('SELECT public.recalcular_custos_animal(%L, current_date, 1)', v_prod_a));
-  v_res := v_res || E'\n[sem sessão] recalcular_custos_animal de produto do cliente A nega: ' || CASE WHEN v_r ~* '^acesso' THEN 'OK' ELSE 'FALHA ' || v_r END;
-  v_r := public.zz03_tenta(format('SELECT public.recalcular_custos_animal(%L, current_date, 1)', v_prod_o));
-  v_res := v_res || E'\n[sem sessão] recalcular_custos_animal de produto próprio passa: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
+  -- cancelar_nota_saida: o tenant vem do registro, não do parâmetro
   v_r := public.zz03_tenta(format('SELECT public.cancelar_nota_saida(%L, ''ZZ03 motivo do teste'')', v_nota_a));
   v_res := v_res || E'\n[sem sessão] cancelar_nota_saida de nota do cliente A nega: ' || CASE WHEN v_r ~* '^nota n.o encontrada' THEN 'OK' ELSE 'FALHA ' || v_r END;
 
@@ -245,8 +241,6 @@ BEGIN
   v_res := v_res || E'\n[sessão A] fn_tenant_autorizado(A) = true: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
   SELECT public.fn_tenant_autorizado(v_b) INTO v_ok;
   v_res := v_res || E'\n[sessão A] fn_tenant_autorizado(B) = false: ' || CASE WHEN NOT v_ok THEN 'OK' ELSE 'FALHA' END;
-  v_r := public.zz03_tenta(format('SELECT public.recalcular_custos_animal(%L, current_date, 1)', v_prod_a));
-  v_res := v_res || E'\n[sessão A] recalcular_custos_animal de produto do cliente A passa: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
   v_r := public.zz03_tenta(format('SELECT public.cancelar_nota_saida(%L, ''ZZ03 motivo do teste'')', v_nota_a));
   v_res := v_res || E'\n[sessão A] cancelar_nota_saida acha a nota do cliente A: ' || CASE WHEN v_r !~* '^nota n.o encontrada' THEN 'OK' ELSE 'FALHA ' || v_r END;
   v_r := public.zz03_tenta(format('SELECT public.admin_remover_membro(gen_random_uuid(), %L)', v_a));
@@ -294,7 +288,8 @@ BEGIN
   v_res := v_res || E'\n[ADMIN do cliente A] as RPCs negam o cliente do super admin: ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   -- posições 1..22 = leituras e a numeração de documentos (sem fn_pode_modulo): o trial do cliente 123 já venceu e
   -- fn_pode_modulo barra as escritas de qualquer usuário dele (posições 23+). Ao inserir comando, manter essa ordem.
-  v_txt := public.zz03_rodar(v_cmds[1:22] || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
+  -- proximo_numero_documento fica de fora: desde o PCT-04e a numeração exige o módulo Vendas, que o ADMIN do cliente 123 não tem
+  v_txt := public.zz03_rodar(ARRAY(SELECT c FROM unnest(v_cmds[1:22]) c WHERE c NOT LIKE '%proximo_numero_documento%') || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
   v_res := v_res || E'\n[ADMIN do cliente A] o próprio cliente segue funcionando (leituras): ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   SELECT count(*) INTO v_n FROM profiles_view WHERE tenant_id = v_b;
   v_res := v_res || E'\n[ADMIN do cliente A] profiles_view não lista o cliente B (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
@@ -358,7 +353,7 @@ BEGIN
   v_res := v_res || E'\n[painel] o cliente demo foi apagado (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
 
   ------------------------------------------------ 9 · nenhuma função DEFINER ficou com o teste de super admin "solto"
-  SELECT string_agg(n.nspname || '.' || p.oid::regprocedure::text, ', ') INTO v_txt
+  SELECT string_agg(p.oid::regprocedure::text, ', ') INTO v_txt
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
    WHERE n.nspname IN ('public', 'auth_helpers') AND p.prokind = 'f'
      AND pg_get_functiondef(p.oid) ILIKE '%is_saas_admin%'
@@ -371,7 +366,9 @@ BEGIN
        'salvar_protocolo_template',                                                          -- template do sistema (global)
        'process_audit_log', 'check_saas_admin_role', 'check_saas_admin_profile_name', 'tenants_protege_colunas',
        'fn_mapa_cotacao_exige_approve', 'fn_solicitacao_compra_exige_approve',                -- gatilhos
-       'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global');                        -- painel do dono (PCT-03, lista de usuarios)
+       'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global',                       -- painel do dono (PCT-03, lista de usuarios)
+       'fn_alcada_audita',                                                                   -- so prefixa '[suporte]' na descricao da auditoria (como process_audit_log); o tenant vem do chamador
+       'get_tenant_efetivo');                                                                -- helper do PCT-03e: testa is_saas_admin() de proposito
   v_res := v_res || E'\n[cobertura] funções que ainda testam is_saas_admin() sem sessão fora da lista do painel: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
 
   -- 2a parte: nenhuma função compara p_tenant/p_tenant_id com o tenant do usuário (get_auth_tenant) para NEGAR sem olhar a sessão

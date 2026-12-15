@@ -1,0 +1,383 @@
+import React, { useMemo, useState } from 'react';
+import { Scale } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { SidePanel } from '../../../components/Layout/SidePanel';
+import { supabase } from '../../../lib/supabase';
+import { useFarmFilter } from '../../../hooks/useFarmFilter';
+import { useConfirm } from '../../../contexts/ConfirmContext';
+import { fetchAllRows } from '../../../utils/supabasePaging';
+import { formatDateBR, getTodayStr } from '../../../utils/date';
+import { addDaysISO } from '../../../utils/zootecnia';
+import { diasEntre } from '../../../utils/estacaoMonta';
+import { IDADE_DESMAMA_DIAS, pesoDesmamaAjustado } from '../../../utils/desmama';
+import { numero } from './estacao/tipos';
+import './estacao/Estacao.css';
+
+interface Bezerro {
+  id: string;
+  brinco: string;
+  sexo: string | null;
+  data_nascimento: string;
+  mae_brinco: string | null;
+  peso_inicial: number | null;
+  lote_id: string | null;
+  data_desmama: string | null;
+  peso_desmama: number | null;
+}
+
+interface Linha {
+  marcado: boolean;
+  peso: string;
+}
+
+/** Mais velho que isto não é mais bezerro de desmama: fica fora da lista. */
+const IDADE_MAXIMA_LISTA = 450;
+const SEM_LOTE = '__sem_lote__';
+
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
+  const { activeTenantId, activeFarmId } = useFarmFilter();
+  const { confirm } = useConfirm();
+  const queryClient = useQueryClient();
+  const hoje = getTodayStr();
+
+  const [data, setData] = useState(hoje);
+  const [loteId, setLoteId] = useState('');
+  const [destinoId, setDestinoId] = useState('');
+  const [linhas, setLinhas] = useState<Record<string, Linha>>({});
+
+  const { data: lotes = [] } = useQuery<{ id: string; nome: string }[]>({
+    queryKey: ['desmama_lotes', activeTenantId, activeFarmId],
+    enabled: isOpen && !!activeFarmId,
+    queryFn: async () => {
+      const { data: rows, error } = await supabase
+        .from('lotes')
+        .select('id, nome, status')
+        .eq('tenant_id', activeTenantId as string)
+        .eq('fazenda_id', activeFarmId as string)
+        .is('deleted_at', null)
+        .order('nome');
+      if (error) {
+        throw error;
+      }
+      return (rows ?? []).filter((l) => l.status === 'ATIVO' || !l.status);
+    },
+  });
+
+  const {
+    data: bezerros = [],
+    isFetching,
+    error: erroLista,
+  } = useQuery<Bezerro[]>({
+    queryKey: ['desmama_bezerros', activeTenantId, activeFarmId, loteId, hoje],
+    enabled: isOpen && !!activeFarmId && !!loteId,
+    queryFn: () =>
+      fetchAllRows<Bezerro>((de, ate) => {
+        const q = supabase
+          .from('animais')
+          .select(
+            'id, brinco, sexo, data_nascimento, mae_brinco, peso_inicial, lote_id, data_desmama, peso_desmama'
+          )
+          .eq('tenant_id', activeTenantId as string)
+          .eq('fazenda_id', activeFarmId as string)
+          .in('status', ['ATIVO', 'QUARENTENA'])
+          .is('deleted_at', null)
+          .gte('data_nascimento', addDaysISO(hoje, -IDADE_MAXIMA_LISTA) ?? hoje);
+        return (loteId === SEM_LOTE ? q.is('lote_id', null) : q.eq('lote_id', loteId))
+          .order('brinco')
+          .order('id')
+          .range(de, ate);
+      }),
+  });
+
+  // Por padrão entra quem está na idade e ainda não foi desmamado; o resto o usuário marca se quiser.
+  const linhaDe = (b: Bezerro): Linha => {
+    const idade = diasEntre(b.data_nascimento, data || hoje);
+    return (
+      linhas[b.id] ?? {
+        marcado:
+          !b.data_desmama && idade >= IDADE_DESMAMA_DIAS.min && idade <= IDADE_DESMAMA_DIAS.max,
+        peso: '',
+      }
+    );
+  };
+  const upd = (b: Bezerro, patch: Partial<Linha>) =>
+    setLinhas((prev) => ({ ...prev, [b.id]: { ...linhaDe(b), ...patch } }));
+
+  const selecionados = bezerros.filter((b) => linhaDe(b).marcado);
+  const semPeso = selecionados.filter((b) => !linhaDe(b).peso.trim()).length;
+  const resumo = useMemo(() => {
+    const ajustados = selecionados
+      .map((b) =>
+        pesoDesmamaAjustado(
+          Number(linhaDe(b).peso.replace(',', '.')),
+          diasEntre(b.data_nascimento, data || hoje),
+          b.peso_inicial
+        )
+      )
+      .filter((v): v is { kg: number; estimado: boolean } => v !== null);
+    return ajustados.length ? ajustados.reduce((t, v) => t + v.kg, 0) / ajustados.length : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bezerros, linhas, data]);
+
+  const fechar = () => {
+    setLinhas({});
+    setLoteId('');
+    setDestinoId('');
+    setData(hoje);
+    onClose();
+  };
+
+  const salvar = useMutation({
+    mutationFn: async () => {
+      if (selecionados.length === 0) {
+        throw new Error('Marque ao menos um bezerro.');
+      }
+      const chamar = (forcar: boolean) =>
+        supabase.rpc('registrar_desmama', {
+          p_tenant_id: activeTenantId,
+          p_fazenda_id: activeFarmId,
+          p_data: data,
+          p_itens: selecionados.map((b) => ({
+            animal_id: b.id,
+            peso: linhaDe(b).peso.replace(',', '.').trim() || null,
+          })),
+          p_lote_destino_id: destinoId || null,
+          p_forcar: forcar,
+        });
+      let { data: r, error } = await chamar(false);
+      if (error?.message?.startsWith('DESMAMA_CONFIRMAR:')) {
+        const ok = await confirm({
+          title: 'Confirmar a desmama destes bezerros?',
+          description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${error.message
+            .replace('DESMAMA_CONFIRMAR:', '')
+            .trim()}.`,
+          confirmText: 'Confirmar',
+          cancelText: 'Voltar',
+        });
+        if (!ok) {
+          return null;
+        }
+        ({ data: r, error } = await chamar(true));
+      }
+      if (error) {
+        throw error;
+      }
+      return r as { desmamados: number; sem_mae: string[] };
+    },
+    onSuccess: (r) => {
+      if (!r) {
+        return;
+      }
+      toast.success(
+        r.desmamados === 1 ? '1 bezerro desmamado.' : `${r.desmamados} bezerros desmamados.`
+      );
+      if (r.sem_mae.length > 0) {
+        toast(
+          `Sem mãe identificada: ${r.sem_mae.slice(0, 10).join(', ')}. A desmama ficou só no bezerro.`,
+          { duration: 8000 }
+        );
+      }
+      for (const chave of ['report', 'estacao_monta_fatos', 'desmama_bezerros']) {
+        queryClient.invalidateQueries({ queryKey: [chave] });
+      }
+      fechar();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  return (
+    <SidePanel
+      isOpen={isOpen}
+      onClose={fechar}
+      onSubmit={(e) => {
+        e.preventDefault();
+        salvar.mutate();
+      }}
+      title="Desmamar lote"
+      subtitle="Data, peso e lote de recria dos bezerros"
+      icon={Scale}
+      size="large"
+      submitLabel={
+        selecionados.length > 0 ? `Desmamar ${selecionados.length} bezerro(s)` : 'Desmamar'
+      }
+      submitDisabled={selecionados.length === 0}
+      loading={salvar.isPending}
+    >
+      <div className="estacao-formulario">
+        {!activeFarmId ? (
+          <p className="estacao-aviso">Escolha uma fazenda para lançar a desmama.</p>
+        ) : (
+          <>
+            <div className="linha">
+              <div className="tauze-field-group">
+                <label className="tauze-label" htmlFor="desmama-lote">
+                  Lote dos bezerros
+                </label>
+                <select
+                  id="desmama-lote"
+                  className="tauze-input"
+                  value={loteId}
+                  onChange={(e) => {
+                    setLoteId(e.target.value);
+                    setLinhas({});
+                  }}
+                >
+                  <option value="">Escolha o lote</option>
+                  {lotes.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.nome}
+                    </option>
+                  ))}
+                  <option value={SEM_LOTE}>Bezerros sem lote</option>
+                </select>
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label" htmlFor="desmama-data">
+                  Data da desmama
+                </label>
+                <input
+                  id="desmama-data"
+                  type="date"
+                  className="tauze-input"
+                  max={hoje}
+                  value={data}
+                  onChange={(e) => setData(e.target.value)}
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label" htmlFor="desmama-destino">
+                  Lote de recria
+                </label>
+                <select
+                  id="desmama-destino"
+                  className="tauze-input"
+                  value={destinoId}
+                  onChange={(e) => setDestinoId(e.target.value)}
+                >
+                  <option value="">Continuam no mesmo lote</option>
+                  {lotes
+                    .filter((l) => l.id !== loteId)
+                    .map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.nome}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+
+            {erroLista ? (
+              <p className="estacao-aviso atencao">
+                Não foi possível carregar os bezerros: {(erroLista as Error).message}
+              </p>
+            ) : loteId && isFetching ? (
+              <p className="estacao-aviso">Carregando…</p>
+            ) : loteId && bezerros.length === 0 ? (
+              <p className="estacao-aviso">
+                Nenhum animal com até 15 meses e data de nascimento informada neste lote.
+              </p>
+            ) : bezerros.length > 0 ? (
+              <>
+                <div className="estacao-rolagem" style={{ maxHeight: 480 }}>
+                  <table className="estacao-tabela">
+                    <thead>
+                      <tr>
+                        <th>
+                          <input
+                            type="checkbox"
+                            aria-label="Marcar todos os bezerros"
+                            checked={selecionados.length === bezerros.length}
+                            onChange={(e) =>
+                              setLinhas(
+                                Object.fromEntries(
+                                  bezerros.map((b) => [
+                                    b.id,
+                                    { ...linhaDe(b), marcado: e.target.checked },
+                                  ])
+                                )
+                              )
+                            }
+                          />
+                        </th>
+                        <th>Bezerro</th>
+                        <th>Mãe</th>
+                        <th className="num">Idade</th>
+                        <th>Peso (kg)</th>
+                        <th className="num">Ajustado 205 d</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bezerros.map((b) => {
+                        const l = linhaDe(b);
+                        const idade = diasEntre(b.data_nascimento, data || hoje);
+                        const aj = pesoDesmamaAjustado(
+                          Number(l.peso.replace(',', '.')),
+                          idade,
+                          b.peso_inicial
+                        );
+                        return (
+                          <tr key={b.id}>
+                            <td>
+                              <input
+                                type="checkbox"
+                                aria-label={`Desmamar ${b.brinco}`}
+                                checked={l.marcado}
+                                onChange={(e) => upd(b, { marcado: e.target.checked })}
+                              />
+                            </td>
+                            <td>
+                              <strong>{b.brinco}</strong>{' '}
+                              <span className="fraco">{b.sexo === 'F' ? 'fêmea' : 'macho'}</span>
+                              {b.data_desmama && (
+                                <div className="fraco">
+                                  já desmamado em {formatDateBR(b.data_desmama)}
+                                  {b.peso_desmama ? ` com ${numero(b.peso_desmama)} kg` : ''}
+                                </div>
+                              )}
+                            </td>
+                            <td>{b.mae_brinco ?? '—'}</td>
+                            <td className="num">{idade} d</td>
+                            <td>
+                              <input
+                                className="tauze-input"
+                                style={{ width: 90 }}
+                                inputMode="decimal"
+                                aria-label={`Peso de ${b.brinco}`}
+                                value={l.peso}
+                                onChange={(e) =>
+                                  upd(b, {
+                                    peso: e.target.value,
+                                    marcado: e.target.value.trim() ? true : l.marcado,
+                                  })
+                                }
+                              />
+                            </td>
+                            <td className="num">
+                              {aj ? `${numero(aj.kg)} kg` : '—'}
+                              {aj?.estimado && <div className="fraco">nascer estimado: 30 kg</div>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="estacao-aviso">
+                  {resumo !== null && `Média ajustada a 205 dias: ${numero(resumo)} kg. `}
+                  {semPeso > 0 &&
+                    `${semPeso} marcado(s) sem peso: entram na taxa de desmama, mas não nos quilos por vaca.`}
+                </p>
+              </>
+            ) : null}
+          </>
+        )}
+      </div>
+    </SidePanel>
+  );
+};

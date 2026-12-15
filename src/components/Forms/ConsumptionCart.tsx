@@ -6,6 +6,8 @@ import { SearchableSelect } from './SearchableSelect';
 import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
+import { CampoLoteFrasco } from './CampoLoteFrasco';
+import { ReservadoDoItem, SeletorReservaLinha } from './ReservaReceitaCampos';
 
 export interface ConsumptionItem {
   id: string;
@@ -28,6 +30,9 @@ export interface ConsumptionItem {
   valor_unitario?: number;
   lote?: string;
   data_validade?: string;
+
+  // EST-29: reserva de estoque que esta saída consome (Sanidade).
+  reserva_id?: string;
 
   // Sanidade coletiva: a `quantidade` é a dose de UM animal ('ANIMAL', padrão) ou a
   // dose por 100 kg de peso vivo ('PV100'). O servidor multiplica pelo nº de animais
@@ -258,7 +263,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     try {
       // 1. Fetch Deposits
       const { data: depData } = await applyFarmFilter(
-        supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
+        supabase
+          .from('depositos')
+          .select('id, nome, de_terceiros, proprietario_nome')
+          .eq('tenant_id', activeTenantId)
       )
         .eq('status', 'ativo')
         .is('deleted_at', null)
@@ -272,7 +280,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .from('produtos')
         .select(
           `
-          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, categoria_id, carencia_abate_dias, carencia_leite_dias,
+          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, controla_lote, categoria_id, carencia_abate_dias, carencia_leite_dias,
           categorias_sistema!produtos_categoria_id_fkey(nome)
         `
         )
@@ -311,6 +319,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
             catData.map((c: any) => c.id)
           );
         }
+      }
+
+      // EST-28: movimentação de estoque só lista item estocável (serviço não tem saldo).
+      if (mode === 'movement') {
+        pQuery = pQuery.neq('is_storable', false).or('tipo.is.null,tipo.eq.produto');
       }
 
       const { data: prodData } = await pQuery.order('nome');
@@ -403,7 +416,23 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       }),
     };
 
-    const newItems = items.map((item) => (item.id === itemId ? { ...item, ...updatedItem } : item));
+    // Trocar o produto da linha descarta o lote, a validade e a reserva do produto anterior: o lote
+    // antigo continuava no estado (e a baixa falhava com "lote não existe no estoque").
+    const newItems = items.map((item) =>
+      item.id === itemId
+        ? {
+            ...item,
+            ...updatedItem,
+            ...(item.produto_id && item.produto_id !== product.id
+              ? {
+                  lote: mode === 'movement' ? '' : undefined,
+                  data_validade: undefined,
+                  reserva_id: undefined,
+                }
+              : {}),
+          }
+        : item
+    );
 
     if (items[items.length - 1].id === itemId) {
       const newItem: ConsumptionItem = {
@@ -781,6 +810,38 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                         />
                       </div>
                     )}
+                    {showHealthFields && item.produto_id && item.deposito_id && (
+                      <div
+                        style={{
+                          fontSize: '10px',
+                          color: 'hsl(var(--text-muted))',
+                          marginTop: '4px',
+                        }}
+                      >
+                        <ReservadoDoItem
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
+                          unidade={item.unidade}
+                        />
+                        {(() => {
+                          const dep = deposits.find((d) => d.id === item.deposito_id);
+                          return dep?.de_terceiros ? (
+                            <div style={{ color: '#b45309', fontWeight: 700 }}>
+                              Depósito de terceiros
+                              {dep.proprietario_nome ? ` (${dep.proprietario_nome})` : ''}: a saída
+                              é permitida, mas o custo do manejo no animal é zero.
+                            </div>
+                          ) : null;
+                        })()}
+                        <SeletorReservaLinha
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
+                          unidade={item.unidade}
+                          value={item.reserva_id || ''}
+                          onChange={(reserva_id) => handleUpdateItem(item.id, { reserva_id })}
+                        />
+                      </div>
+                    )}
                   </td>
 
                   {showHealthFields && (
@@ -812,13 +873,13 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           borderBottom: '1px solid hsl(var(--border) / 0.5)',
                         }}
                       >
-                        <input
-                          type="text"
-                          className="tauze-input"
-                          style={{ height: '36px', fontSize: '12px' }}
+                        <CampoLoteFrasco
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
                           value={item.lote || ''}
-                          onChange={(e) => handleUpdateItem(item.id, { lote: e.target.value })}
-                          placeholder="Lote Fab."
+                          onChange={(lote, validade) =>
+                            handleUpdateItem(item.id, { lote, data_validade: validade })
+                          }
                         />
                       </td>
                     </>
@@ -881,6 +942,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                             value={item.lote || ''}
                             onChange={(lote) => handleUpdateItem(item.id, { lote })}
                             listaId={`lotes-${item.id}`}
+                            obrigatorio={
+                              !!products.find((p) => p.id === item.produto_id)?.controla_lote
+                            }
                           />
                         ) : (
                           <SeletorLoteSaida

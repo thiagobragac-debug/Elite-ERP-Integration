@@ -473,10 +473,6 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
   const [destCapacity, setDestCapacity] = useState<{ current: number; max: number } | null>(null);
   const [showConfirm, setShowConfirm] = useState(false);
 
-  // P4 — Estado de GTA
-  const [requerGTA, setRequerGTA] = useState(false);
-  const [gtaConfirmada, setGtaConfirmada] = useState(false);
-
   // P14 — Carências sanitárias
   const [carencias, setCarencias] = useState<AnimalCarencia[]>([]);
 
@@ -620,23 +616,14 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
     setDestCapacity({ current: count || 0, max });
   };
 
-  // P4 — Verificar se a transferência é entre fazendas diferentes (flag GTA)
-  const checkInterFazendaTransfer = (sourceLotId: string, targetLotId: string) => {
-    if (!sourceLotId || !targetLotId) {
-      setRequerGTA(false);
-      return;
-    }
-    const sourceLot = lots.find((l) => l.id === sourceLotId);
-    const targetLot = lots.find((l) => l.id === targetLotId);
-    const isDifferentFarm =
-      sourceLot?.fazenda_id &&
-      targetLot?.fazenda_id &&
-      sourceLot.fazenda_id !== targetLot.fazenda_id;
-    setRequerGTA(!!isDifferentFarm);
-    if (!isDifferentFarm) {
-      setGtaConfirmada(false);
-    }
-  };
+  // Trocar de fazenda é trânsito de animais: só pelo romaneio de transferência (GTA e transporte).
+  // Aqui o destino fica restrito aos lotes da fazenda do lote de origem; o servidor recusa o resto.
+  const fazendaOrigem = lots.find((l) => l.id === formData.sourceLotId)?.fazenda_id;
+  const ehDeOutraFazenda = (l: any) =>
+    !!fazendaOrigem && !!l?.fazenda_id && l.fazenda_id !== fazendaOrigem;
+  const lotesDestino = lots.filter((l) => !ehDeOutraFazenda(l));
+  const haLotesDeOutraFazenda = lotesDestino.length < lots.length;
+  const destinoEmOutraFazenda = ehDeOutraFazenda(lots.find((l) => l.id === formData.targetLotId));
 
   // ── Efeitos (após as funções que chamam) ──────────────────────────────────
   // Reset ao fechar / carga ao abrir: o estado local acompanha a abertura do painel.
@@ -651,8 +638,6 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
       setShowConfirm(false);
       setAnimals([]);
       setShowAdvancedFilters(false);
-      setRequerGTA(false);
-      setGtaConfirmada(false);
       setCarencias([]);
     } else if (canFetch) {
       fetchLots();
@@ -674,11 +659,8 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
     if (formData.targetLotId) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       fetchTargetCapacity(formData.targetLotId);
-      checkInterFazendaTransfer(formData.sourceLotId, formData.targetLotId);
     } else {
       setDestCapacity(null);
-      setRequerGTA(false);
-      setGtaConfirmada(false);
     }
   }, [formData.targetLotId]);
 
@@ -765,13 +747,12 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
       ? formData.motivoLivre.trim()
       : formData.motivo;
 
-  // P5 — GTA bloqueia submissão se não confirmada
   const canSubmit =
     selectedAnimals.length > 0 &&
     !!formData.targetLotId &&
     !!motivoEfetivo &&
     !(formData.motivo === 'Outro' && !formData.motivoLivre.trim()) &&
-    (!requerGTA || gtaConfirmada);
+    !destinoEmOutraFazenda;
 
   // ── Handlers ──────────────────────────────────────────────────────────────
   const handleOpenConfirm = (e: React.FormEvent) => {
@@ -788,8 +769,10 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
       showValidationAlert('Informe o motivo do remanejamento.');
       return;
     }
-    if (requerGTA && !gtaConfirmada) {
-      showValidationAlert('Confirme que possui a GTA emitida para prosseguir.');
+    if (destinoEmOutraFazenda) {
+      showValidationAlert(
+        'O lote de destino é de outra fazenda. Transferência entre fazendas é feita em Romaneios, tipo Transferência.'
+      );
       return;
     }
     setShowConfirm(true);
@@ -812,7 +795,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
         p_motivo: motivoEfetivo,
         p_tenant_id: activeTenantId,
         p_user_id: user?.id,
-        p_gta_confirmada: gtaConfirmada,
+        p_gta_confirmada: false,
       };
 
       const guardar = async (sentOnce: boolean, motivo: string) => {
@@ -824,7 +807,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
             date: formData.date,
             motivo: motivoEfetivo,
             tenantId: activeTenantId as string,
-            gtaConfirmada,
+            gtaConfirmada: false,
             chave,
           },
           {
@@ -877,7 +860,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
           action: 'TRANSFER_BATCH',
           entity: 'Lote',
           entity_id: formData.sourceLotId,
-          description: `${selectedAnimals.length} animais transferidos de "${formData.sourceLotName}" → "${formData.targetLotName}" | ${motivoEfetivo} | ${formData.date}${requerGTA ? ' | GTA confirmada' : ''}`,
+          description: `${selectedAnimals.length} animais transferidos de "${formData.sourceLotName}" → "${formData.targetLotName}" | ${motivoEfetivo} | ${formData.date}`,
           old_data: { lote_id: formData.sourceLotId },
           new_data: { lote_id: formData.targetLotId, motivo: motivoEfetivo },
         });
@@ -968,8 +951,8 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                 disabled={!canSubmit}
                 title={
                   !canSubmit
-                    ? requerGTA && !gtaConfirmada
-                      ? 'Confirme a GTA para prosseguir'
+                    ? destinoEmOutraFazenda
+                      ? 'O lote de destino é de outra fazenda: use o romaneio de transferência'
                       : 'Selecione animais, lote de destino e motivo'
                     : undefined
                 }
@@ -1007,7 +990,6 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                     sourceLotName: name,
                     targetLotId: f.targetLotId === id ? '' : f.targetLotId,
                   }));
-                  checkInterFazendaTransfer(id, formData.targetLotId);
                 }}
                 placeholder="Buscar lote de origem..."
                 exclude={formData.targetLotId}
@@ -1025,11 +1007,10 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
             {/* Lote de Destino — apenas ATIVOS */}
             <div className="tauze-field-group">
               <LotSearch
-                lots={lots}
+                lots={lotesDestino}
                 value={formData.targetLotId}
                 onChange={(id, name) => {
                   setFormData((f) => ({ ...f, targetLotId: id, targetLotName: name }));
-                  checkInterFazendaTransfer(formData.sourceLotId, id);
                 }}
                 placeholder="Buscar lote de destino..."
                 exclude={formData.sourceLotId}
@@ -1157,12 +1138,13 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
             </div>
           </div>
 
-          {/* P4 — Alerta de GTA (movimentação entre fazendas) */}
-          {requerGTA && (
+          {haLotesDeOutraFazenda && (
             <div className="gta-alert" style={{ marginTop: '16px' }}>
               <div className="gta-alert-header">
                 <ShieldAlert size={16} />
-                Movimentação entre fazendas — Verificação de GTA
+                {destinoEmOutraFazenda
+                  ? 'O lote de destino é de outra fazenda'
+                  : 'Só aparecem lotes da fazenda de origem'}
               </div>
               <p
                 style={{
@@ -1172,18 +1154,12 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                   lineHeight: 1.5,
                 }}
               >
-                A legislação federal (Portaria MAPA) exige{' '}
-                <strong>Guia de Trânsito Animal (GTA)</strong> para movimentação entre propriedades
-                distintas. O não cumprimento pode resultar em autuações e interdição do rebanho.
+                Para levar animais a outra fazenda, faça um romaneio do tipo Transferência: ele
+                registra a GTA e o transporte.{' '}
+                <a href="/bovinocultura/romaneios" style={{ fontWeight: 700 }}>
+                  Abrir Romaneios
+                </a>
               </p>
-              <label className="gta-alert-check">
-                <input
-                  type="checkbox"
-                  checked={gtaConfirmada}
-                  onChange={(e) => setGtaConfirmada(e.target.checked)}
-                />
-                Confirmo que a GTA foi emitida e está disponível para fiscalização
-              </label>
             </div>
           )}
         </section>

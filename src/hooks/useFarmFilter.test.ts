@@ -225,6 +225,47 @@ describe('useFarmFilter', () => {
       expect(mockQuery.in).toHaveBeenCalledWith('fazenda_id', [mockFarmId1, mockFarmId2]);
     });
 
+    it('UX-01: perfil em formato de objeto em Visão Global não lança erro e filtra pelas fazendas', () => {
+      (useTenant as any).mockReturnValue({
+        isGlobalMode: true,
+        activeFarmId: null,
+        activeTenantId: mockTenantId,
+        activeFarm: null,
+        farms: [{ id: mockFarmId1 }, { id: mockFarmId2 }],
+        userProfile: {
+          role: 'USER',
+          perfis_usuario: { permissoes: { bovinocultura: ['read'] } },
+        },
+      });
+
+      const { result } = renderHook(() => useFarmFilter());
+      const mockQuery = createMockQuery();
+
+      expect(() => result.current.applyFarmFilter(mockQuery)).not.toThrow();
+      expect(mockQuery.in).toHaveBeenCalledWith('fazenda_id', [mockFarmId1, mockFarmId2]);
+    });
+
+    it('UX-01: perfil em objeto com global_view usa só o filtro do tenant em Visão Global', () => {
+      (useTenant as any).mockReturnValue({
+        isGlobalMode: true,
+        activeFarmId: null,
+        activeTenantId: mockTenantId,
+        activeFarm: null,
+        farms: [{ id: mockFarmId1 }, { id: mockFarmId2 }],
+        userProfile: {
+          role: 'USER',
+          perfis_usuario: { permissoes: { global_view: ['read'] } },
+        },
+      });
+
+      const { result } = renderHook(() => useFarmFilter());
+      const mockQuery = createMockQuery();
+
+      result.current.applyFarmFilter(mockQuery);
+
+      expect(mockQuery.in).not.toHaveBeenCalled();
+    });
+
     it('should filter by specific fazenda_id when not in global mode', () => {
       (useTenant as any).mockReturnValue({
         isGlobalMode: false,

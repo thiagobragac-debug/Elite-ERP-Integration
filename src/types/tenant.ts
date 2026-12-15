@@ -24,6 +24,8 @@ export interface UserProfile {
   settings: Record<string, unknown> | null;
   avatar_url: string | null;
   perfil_id: string | null;
+  /** Fazendas que o usuário pode ver/gravar; nulo ou vazio = todas (ADM-01). */
+  fazendas_permitidas?: string[] | null;
   perfis_usuario?: {
     permissoes: Record<string, string[]> | string[] | null;
   } | null;

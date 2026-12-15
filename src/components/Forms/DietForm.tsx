@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import toast from 'react-hot-toast';
 import './DietForm.css';
 
 import {
@@ -119,7 +120,9 @@ export const DietForm: React.FC<DietFormProps> = ({
 
   // ─── Reset ao abrir / mudar registro ──────────────────────────────────────
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário ao abrir/trocar registro
     setEtapaAtual(0);
     setStepError(null);
@@ -203,21 +206,36 @@ export const DietForm: React.FC<DietFormProps> = ({
     const ndt = parseFloat(form.ndt) || 0;
     const custoMS = ms > 0 ? custo / (ms / 100) : 0;
     const badges: { icon: React.ElementType; text: string; color: string }[] = [];
-    if (pb > 25) badges.push({ icon: Flame, text: 'Alto Teor Proteico', color: '#eab308' });
-    if (ndt > 75) badges.push({ icon: Zap, text: 'Super Energética', color: '#8b5cf6' });
-    if (ms < 35) badges.push({ icon: Droplets, text: 'Alta Umidade', color: '#3b82f6' });
-    if (ms > 90) badges.push({ icon: ShieldCheck, text: 'Baixo Teor Hídrico', color: '#10b981' });
+    if (pb > 25) {
+      badges.push({ icon: Flame, text: 'Alto Teor Proteico', color: '#eab308' });
+    }
+    if (ndt > 75) {
+      badges.push({ icon: Zap, text: 'Super Energética', color: '#8b5cf6' });
+    }
+    if (ms < 35) {
+      badges.push({ icon: Droplets, text: 'Alta Umidade', color: '#3b82f6' });
+    }
+    if (ms > 90) {
+      badges.push({ icon: ShieldCheck, text: 'Baixo Teor Hídrico', color: '#10b981' });
+    }
     return { custo, custoMS, badges };
   }, [form.custo_por_kg, form.percentual_ms, form.pb, form.ndt]);
 
   // ─── Validação ───────────────────────────────────────────────────────────
   const validate = (step: Etapa): string | null => {
-    if (step === 0 && !form.nome.trim()) return 'O nome da dieta é obrigatório.';
+    if (step === 0 && !form.nome.trim()) {
+      return 'O nome da dieta é obrigatório.';
+    }
     return null;
   };
 
   const handleNext = () => {
-    const err = validate(etapaAtual) ?? (etapaAtual === 1 ? validateIngredientes() : null);
+    const preenchidos = semLinhasVazias(ingredients);
+    if (etapaAtual === 1 && preenchidos.length !== ingredients.length) {
+      setIngredients(preenchidos);
+    }
+    const err =
+      validate(etapaAtual) ?? (etapaAtual === 1 ? validateIngredientes(preenchidos) : null);
     if (err) {
       setStepError(err);
       return;
@@ -231,15 +249,23 @@ export const DietForm: React.FC<DietFormProps> = ({
     setEtapaAtual((s) => Math.max(s - 1, 0) as Etapa);
   };
 
+  // Linha adicionada e deixada em branco não é ingrediente: sai sozinha ao avançar ou salvar.
+  const semLinhasVazias = (lista: ConsumptionItem[]) =>
+    lista.filter((i) => i.produto_id || i.nome?.trim() || Number(i.quantidade) > 0);
+
   // Ingredientes: ao menos um, todos vinculados a um produto do estoque (sem isso o
   // trato não consegue baixar insumo) e com quantidade > 0.
-  const validateIngredientes = (): string | null => {
-    if (ingredients.length === 0) return 'Adicione pelo menos um ingrediente à dieta.';
-    if (ingredients.some((i) => !i.produto_id)) {
+  const validateIngredientes = (lista: ConsumptionItem[]): string | null => {
+    if (lista.length === 0) {
+      return 'Adicione pelo menos um ingrediente à dieta.';
+    }
+    if (lista.some((i) => !i.produto_id)) {
       return 'Há ingrediente sem produto vinculado ao estoque. Remova-o e selecione o insumo na lista.';
     }
-    if (ingredients.some((i) => !(Number(i.quantidade) > 0)))
-      return 'Informe a quantidade de todos os ingredientes.';
+    const semQtd = lista.find((i) => !(Number(i.quantidade) > 0));
+    if (semQtd) {
+      return `Informe a quantidade de "${semQtd.nome || 'ingrediente'}".`;
+    }
     return null;
   };
 
@@ -247,11 +273,15 @@ export const DietForm: React.FC<DietFormProps> = ({
   // (antes o botão rodapé salvava sem nome/ingredientes e a mensagem de consumo
   // aparecia numa etapa que não tinha o campo).
   const handleSave = () => {
+    const preenchidos = semLinhasVazias(ingredients);
+    if (preenchidos.length !== ingredients.length) {
+      setIngredients(preenchidos);
+    }
     const ms = parseFloat(form.percentual_ms);
     const consumo = parseFloat(form.consumo_esperado);
     const problemas: [Etapa, string | null][] = [
       [0, validate(0)],
-      [1, validateIngredientes()],
+      [1, validateIngredientes(preenchidos)],
       [
         1,
         form.tipo !== 'Sal Mineral' && !(ms >= 1 && ms <= 100)
@@ -281,13 +311,15 @@ export const DietForm: React.FC<DietFormProps> = ({
     if (primeiro) {
       setEtapaAtual(primeiro[0]);
       setStepError(primeiro[1]);
+      // O aviso dentro da etapa pode ficar fora da vista (painel rolado): diz também no topo.
+      toast.error(primeiro[1] as string);
       return;
     }
     setStepError(null);
     onSubmit({
       nome: form.nome,
       tipo: form.tipo,
-      ingredientes: ingredients,
+      ingredientes: preenchidos,
       custo_por_kg: form.custo_por_kg,
       percentual_ms: form.percentual_ms,
       descricao: form.descricao,
@@ -301,8 +333,12 @@ export const DietForm: React.FC<DietFormProps> = ({
   };
 
   const etapaCompleta = (e: Etapa): boolean => {
-    if (e === 0) return !!form.nome.trim();
-    if (e === 1) return ingredients.length > 0;
+    if (e === 0) {
+      return !!form.nome.trim();
+    }
+    if (e === 1) {
+      return semLinhasVazias(ingredients).length > 0;
+    }
     return false;
   };
 
@@ -346,7 +382,9 @@ export const DietForm: React.FC<DietFormProps> = ({
                   // Allow clicking if it's a previous step, or if all previous steps are complete
                   let canClick = true;
                   for (let i = 0; i < idx; i++) {
-                    if (!etapaCompleta(i as Etapa)) canClick = false;
+                    if (!etapaCompleta(i as Etapa)) {
+                      canClick = false;
+                    }
                   }
                   if (canClick) {
                     setStepError(null);
@@ -886,7 +924,7 @@ export const DietForm: React.FC<DietFormProps> = ({
                 PRÓXIMO <ArrowRight size={16} />
               </button>
             ) : (
-              <div></div>
+              <div />
             )}
           </div>
         </div>

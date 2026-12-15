@@ -20,15 +20,19 @@ vi.mock('../lib/supabase', () => ({
   supabase: {
     from: vi.fn(() => ({
       select: vi.fn(() => ({
+        // .eq('indicator', x).eq('principal', true)... (uma cotação)
         eq: vi.fn(() => ({
-          order: vi.fn(() => ({
-            limit: vi.fn(() => ({
-              single: vi.fn(() => Promise.resolve({ data: mockMarketQuote, error: null })),
+          eq: vi.fn(() => ({
+            order: vi.fn(() => ({
+              limit: vi.fn(() => ({
+                single: vi.fn(() => Promise.resolve({ data: mockMarketQuote, error: null })),
+              })),
             })),
           })),
-        })),
-        order: vi.fn(() => ({
-          limit: vi.fn(() => Promise.resolve({ data: mockMarketQuotes, error: null })),
+          // .eq('principal', true).order().limit() (várias)
+          order: vi.fn(() => ({
+            limit: vi.fn(() => Promise.resolve({ data: mockMarketQuotes, error: null })),
+          })),
         })),
       })),
     })),

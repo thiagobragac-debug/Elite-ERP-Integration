@@ -4,6 +4,7 @@
  * Todos os componentes que precisam de listas de status, forrageiras,
  * tipos de solo etc. devem importar DAQUI — nunca redefinir localmente.
  */
+import { AJUSTE_COCHO_PADRAO, type AjusteCocho } from '../utils/cocho';
 
 // ---------------------------------------------------------------------------
 // Status do Pasto
@@ -407,7 +408,14 @@ export interface ParametrosPecuaria {
   capacidadeSecaPct: number;
   /** Dias de carência após adubar (o servidor lê o mesmo valor em fn_carencia_adubacao_dias). */
   carenciaAdubacaoDias: number;
+  /** Quanto o próximo trato sobe ou desce conforme a nota do cocho. */
+  ajusteCocho: AjusteCocho;
+  /** Fêmeas por touro na monta natural acima das quais a estação de monta avisa. */
+  relacaoTouroVaca: number;
 }
+
+/** Touro adulto a campo cobre bem 25 a 30 fêmeas; acima disso a chance de falha aumenta. */
+export const RELACAO_TOURO_VACA_PADRAO = 30;
 
 /** Seca no Brasil Central: abril a setembro; o pasto sustenta ~60% da capacidade das águas. */
 export const MES_SECA_INICIO_PADRAO = 4;
@@ -447,6 +455,12 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     carenciaAdubacaoDias: Math.round(
       numEntre(c.carenciaAdubacaoDias, 0, 180, CARENCIA_QUIMICA_DIAS)
     ),
+    ajusteCocho: {
+      aumentoPct: numEntre(c.cochoAumentoPct, 0, 20, AJUSTE_COCHO_PADRAO.aumentoPct),
+      reducaoLevePct: numEntre(c.cochoReducaoLevePct, 0, 20, AJUSTE_COCHO_PADRAO.reducaoLevePct),
+      reducaoAltaPct: numEntre(c.cochoReducaoAltaPct, 0, 30, AJUSTE_COCHO_PADRAO.reducaoAltaPct),
+    },
+    relacaoTouroVaca: numEntre(c.relacaoTouroVaca, 5, 100, RELACAO_TOURO_VACA_PADRAO),
   };
 }
 

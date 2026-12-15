@@ -113,12 +113,12 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
       .eq('tenant_id', activeFarm.tenantId)
       .eq('is_supplier', true)
       .order('nome');
-    // Solicitações ainda sem compra, para preencher item e quantidade.
+    // Só solicitação já aprovada na triagem pode virar cotação (o servidor também confere).
     const { data: rData } = await supabase
       .from('solicitacoes_compra')
       .select('id, titulo, itens, status')
       .eq('tenant_id', activeFarm.tenantId)
-      .in('status', ['pending', 'approved'])
+      .eq('status', 'approved')
       .order('created_at', { ascending: false })
       .limit(100);
     if (pData) {
@@ -305,7 +305,7 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
         <div className="tauze-input-grid grid-col-1" style={{ marginBottom: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <ClipboardList size={14} /> Preencher a partir de uma Solicitação de Compra
+              <ClipboardList size={14} /> Preencher a partir de uma Solicitação de Compra aprovada
             </label>
             <SearchableSelect
               value={formData.request_id}

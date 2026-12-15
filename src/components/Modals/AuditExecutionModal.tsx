@@ -8,6 +8,7 @@ import {
   CheckSquare,
   Square,
   Save,
+  Printer,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -17,6 +18,7 @@ import { formatDateBR } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { SearchableSelect } from '../Forms/SearchableSelect';
 import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
+import { folhaContagemHtml, qtdPorEmbalagem } from '../../lib/estoqueConsultas';
 
 interface AuditExecutionModalProps {
   isOpen: boolean;
@@ -45,6 +47,12 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
   // State for extra items added by the user
   const [extraItems, setExtraItems] = useState<any[]>([]);
   const [buscandoExtra, setBuscandoExtra] = useState(false);
+  // Contagem por embalagem (EST-15): quantidade de caixas/frascos × fator vira a quantidade na unidade.
+  const [emb, setEmb] = useState<Record<string, { id: string; qtd: string }>>({});
+
+  // Revisão das divergências: motivo obrigatório por item antes de enviar (EST-10).
+  const [revisando, setRevisando] = useState(false);
+  const [motivos, setMotivos] = useState<Record<string, { motivo: string; detalhe: string }>>({});
 
   // Nome do depósito para o cabeçalho (antes aparecia o identificador interno).
   const { data: depositoNome } = useQuery({
@@ -239,6 +247,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       setSearchTerm('');
       setBuscandoExtra(false);
       setRecarregou(null);
+      setRevisando(false);
+      setMotivos({});
+      setEmb({});
     }
   }
 
@@ -267,6 +278,48 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
 
     return list.sort((a, b) => a.nome.localeCompare(b.nome));
   }, [expectedItems, extraItems]);
+
+  const idsProdutos = useMemo(
+    () => Array.from(new Set(allItems.map((i) => i.produto_id))),
+    [allItems]
+  );
+  const { data: embalagens = [] } = useQuery({
+    queryKey: ['audit_embalagens', audit?.id, idsProdutos.join(',')],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('produto_embalagens')
+        .select('id, produto_id, descricao, fator')
+        .in('produto_id', idsProdutos);
+      // Sem permissão de leitura, a contagem segue só na unidade do produto.
+      return error ? [] : ((data || []) as any[]);
+    },
+    enabled: isOpen && idsProdutos.length > 0,
+  });
+
+  const imprimirFolha = () => {
+    const html = folhaContagemHtml(
+      {
+        deposito: depositoNome || 'Depósito',
+        categoria: audit?.categoria || 'Todas',
+        data: formatDateBR(audit?.data || new Date().toISOString().slice(0, 10)),
+      },
+      allItems.map((i) => ({
+        nome: i.nome,
+        unidade: i.unidade,
+        lote: i.lote,
+        validade: i.data_validade,
+      }))
+    );
+    const w = window.open('', '_blank');
+    if (!w) {
+      toast.error('O navegador bloqueou a janela de impressão. Libere pop-ups e tente de novo.');
+      return;
+    }
+    w.document.write(html);
+    w.document.close();
+    w.focus();
+    w.print();
+  };
 
   const filteredItems = useMemo(() => {
     if (!searchTerm) {
@@ -338,9 +391,21 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       }
       return data;
     },
-    onSuccess: () => {
+    onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: ['audits'] });
-      toast.success('Auditoria concluída com sucesso!');
+      queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+      const { data } = await supabase
+        .from('auditorias_estoque')
+        .select('status')
+        .eq('id', audit.id)
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
+      toast.success(
+        data?.status === 'counted'
+          ? 'Contagem enviada: o estoque só será ajustado depois da aprovação.'
+          : 'Auditoria concluída com sucesso!'
+      );
+      setRevisando(false);
       onClose();
     },
     onError: (err: any) => {
@@ -368,8 +433,26 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
           lote: item.lote === 'GERAL' ? null : item.lote,
           data_validade: item.data_validade,
           quantidade_encontrada: qty,
+          motivo: motivos[item.key]?.motivo || null,
+          motivo_detalhe: motivos[item.key]?.detalhe || null,
         };
       });
+
+  const saldoDeItem = (key: string) =>
+    Number(
+      (expectedItems as any[]).find((x) => `${x.produto_id}|${x.lote || 'GERAL'}` === key)
+        ?.quantidade || 0
+    );
+  const calcDivergentes = () =>
+    allItems
+      .map((item) => {
+        const st = counts[item.key];
+        const contado =
+          !st || st.confirmado_zero || st.quantidade === '' ? 0 : parseFloat(st.quantidade);
+        return { item, sistema: saldoDeItem(item.key), contado };
+      })
+      .filter((d) => Math.abs(d.contado - d.sistema) > 0.0001);
+  const ajustaEstoque = audit?.ajuste_automatico !== false;
 
   const handleSalvarParcial = async () => {
     const itens = montarItens(true);
@@ -411,20 +494,27 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
 
     // Revisão antes de aplicar: o que divergiu do saldo do sistema. É a chance de recontar os
     // itens divergentes (a contagem cega só revela a diferença aqui).
-    const saldoDe = (key: string) =>
-      Number(
-        (expectedItems as any[]).find((x) => `${x.produto_id}|${x.lote || 'GERAL'}` === key)
-          ?.quantidade || 0
-      );
-    const divergentes = allItems
-      .map((item) => {
-        const st = counts[item.key];
-        const contado =
-          !st || st.confirmado_zero || st.quantidade === '' ? 0 : parseFloat(st.quantidade);
-        return { item, sistema: saldoDe(item.key), contado };
-      })
-      .filter((d) => Math.abs(d.contado - d.sistema) > 0.0001);
-    if (divergentes.length > 0) {
+    const divergentes = calcDivergentes();
+    if (divergentes.length > 0 && ajustaEstoque) {
+      // Ajuste de estoque exige motivo por item: primeiro clique abre a revisão, o segundo envia.
+      if (!revisando) {
+        setRevisando(true);
+        toast('Informe o motivo de cada divergência e confirme de novo.', { icon: '📝' });
+        return;
+      }
+      const faltando = divergentes.find((d) => {
+        const m = motivos[d.item.key];
+        return !m?.motivo || (m.motivo === 'outro' && !m.detalhe?.trim());
+      });
+      if (faltando) {
+        toast.error(
+          `Informe o motivo da divergência de "${faltando.item.nome}"${
+            motivos[faltando.item.key]?.motivo === 'outro' ? ' (descreva em "outro")' : ''
+          }.`
+        );
+        return;
+      }
+    } else if (divergentes.length > 0) {
       const lista = divergentes
         .slice(0, 8)
         .map(
@@ -434,11 +524,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         .join(' • ');
       const ok = await confirm({
         title: `${divergentes.length} item(ns) divergem do sistema`,
-        description: `${lista}${divergentes.length > 8 ? ' • ...' : ''}. ${
-          audit?.ajuste_automatico === false
-            ? 'Este inventário é só conferência: o estoque não será alterado.'
-            : 'Ao confirmar, o estoque será ajustado para a quantidade contada.'
-        } Quer recontar antes?`,
+        description: `${lista}${divergentes.length > 8 ? ' • ...' : ''}. Este inventário é só conferência: o estoque não será alterado. Quer recontar antes?`,
         confirmText: 'Confirmar contagem',
         cancelText: 'Recontar',
         variant: 'warning',
@@ -466,9 +552,82 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       icon={ClipboardCheck}
       loading={loading}
       submitLabel={
-        audit?.ajuste_automatico === false ? 'Finalizar Conferência' : 'Finalizar e Aplicar Ajustes'
+        audit?.ajuste_automatico === false
+          ? 'Finalizar Conferência'
+          : revisando
+            ? 'Confirmar e Enviar para Aprovação'
+            : 'Finalizar Contagem'
       }
     >
+      {revisando && ajustaEstoque && (
+        <div
+          style={{
+            border: '1px solid #f59e0b',
+            background: '#fffbeb',
+            borderRadius: 10,
+            padding: 12,
+            marginBottom: 16,
+          }}
+        >
+          <strong style={{ fontSize: 13 }}>
+            Divergências: diga o motivo de cada uma. O estoque só é ajustado depois da aprovação.
+          </strong>
+          {calcDivergentes().map((d) => (
+            <div
+              key={d.item.key}
+              style={{
+                display: 'flex',
+                gap: 8,
+                alignItems: 'center',
+                marginTop: 8,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ flex: '1 1 220px', fontSize: 12 }}>
+                {d.item.nome}
+                {d.item.lote !== 'GERAL' ? ` (lote ${d.item.lote})` : ''}: sistema {d.sistema},
+                contado {d.contado} {d.item.unidade}
+              </span>
+              <select
+                className="tauze-input"
+                style={{ flex: '0 0 200px', height: 36 }}
+                value={motivos[d.item.key]?.motivo || ''}
+                onChange={(e) =>
+                  setMotivos((prev) => ({
+                    ...prev,
+                    [d.item.key]: {
+                      motivo: e.target.value,
+                      detalhe: prev[d.item.key]?.detalhe || '',
+                    },
+                  }))
+                }
+              >
+                <option value="">Motivo...</option>
+                <option value="erro_lancamento">Erro de lançamento</option>
+                <option value="quebra">Quebra</option>
+                <option value="vencimento">Vencimento</option>
+                <option value="furto_extravio">Furto ou extravio</option>
+                <option value="sobra_medida">Sobra de medida</option>
+                <option value="outro">Outro</option>
+              </select>
+              {motivos[d.item.key]?.motivo === 'outro' && (
+                <input
+                  className="tauze-input"
+                  style={{ flex: '1 1 160px', height: 36 }}
+                  placeholder="Descreva"
+                  value={motivos[d.item.key]?.detalhe || ''}
+                  onChange={(e) =>
+                    setMotivos((prev) => ({
+                      ...prev,
+                      [d.item.key]: { motivo: 'outro', detalhe: e.target.value },
+                    }))
+                  }
+                />
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       <div
         className="tauze-controls-row"
         style={{ padding: 0, border: 'none', marginBottom: '16px' }}
@@ -500,6 +659,16 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
           style={{ width: 'auto', padding: '0 14px', fontWeight: 700 }}
         >
           {salvando ? 'Salvando...' : 'Salvar contagem'}
+        </button>
+        <button
+          type="button"
+          className="icon-btn-secondary"
+          onClick={imprimirFolha}
+          disabled={allItems.length === 0}
+          title="Imprimir folha de contagem às cegas (sem o saldo do sistema)"
+          style={{ width: 'auto', padding: '0 14px', fontWeight: 700 }}
+        >
+          <Printer size={16} /> Imprimir folha
         </button>
       </div>
 
@@ -701,6 +870,62 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
                           {item.unidade}
                         </span>
                       </div>
+                      {!isZeroed &&
+                        (() => {
+                          const opcoes = embalagens.filter(
+                            (x: any) => x.produto_id === item.produto_id
+                          );
+                          if (opcoes.length === 0) {
+                            return null;
+                          }
+                          const atual = emb[item.key] || { id: '', qtd: '' };
+                          const aplicar = (id: string, qtdTxt: string) => {
+                            setEmb((prev) => ({ ...prev, [item.key]: { id, qtd: qtdTxt } }));
+                            const o = opcoes.find((x: any) => x.id === id);
+                            const total = o ? qtdPorEmbalagem(qtdTxt, Number(o.fator)) : null;
+                            if (total !== null) {
+                              updateCount(item.key, 'quantidade', String(total));
+                            }
+                          };
+                          return (
+                            <div
+                              style={{
+                                display: 'flex',
+                                gap: 6,
+                                marginTop: 6,
+                                alignItems: 'center',
+                              }}
+                            >
+                              <select
+                                className="tauze-input"
+                                aria-label="Contar por embalagem"
+                                value={atual.id}
+                                onChange={(e) => aplicar(e.target.value, atual.qtd)}
+                                style={{ width: 130, margin: 0, padding: '2px 6px', fontSize: 11 }}
+                              >
+                                <option value="">Contar por embalagem…</option>
+                                {opcoes.map((o: any) => (
+                                  <option key={o.id} value={o.id}>
+                                    {o.descricao} (×{Number(o.fator)})
+                                  </option>
+                                ))}
+                              </select>
+                              {atual.id && (
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="1"
+                                  aria-label="Quantidade de embalagens"
+                                  placeholder="Qtd. emb."
+                                  value={atual.qtd}
+                                  onChange={(e) => aplicar(atual.id, e.target.value)}
+                                  className="tauze-input"
+                                  style={{ width: 80, margin: 0, padding: '2px 6px', fontSize: 11 }}
+                                />
+                              )}
+                            </div>
+                          );
+                        })()}
                     </td>
                     <td
                       style={{

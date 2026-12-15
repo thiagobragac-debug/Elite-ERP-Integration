@@ -1,4 +1,5 @@
-import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { createClient } from 'jsr:@supabase/supabase-js@2';
+import { classificarColeta, lerWidget, type Cotacao, type FonteCotacao } from './coleta.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -7,25 +8,22 @@ const corsHeaders = {
 
 // ─── Indicadores CEPEA ───────────────────────────────────────────────────────
 const INDICATORS = [
-  { id: 2,  name: 'boi_gordo_cepea',  label: 'Boi Gordo (@)'      },
-  { id: 8,  name: 'bezerro_ms_cepea', label: 'Bezerro MS (cab)'   },
-  { id: 3,  name: 'bezerro_sp_cepea', label: 'Bezerro SP (cab)'   },
-  { id: 77, name: 'milho_cepea',      label: 'Milho (saca 60kg)'  },
+  { id: 2, name: 'boi_gordo_cepea', label: 'Boi Gordo (@)' },
+  { id: 8, name: 'bezerro_ms_cepea', label: 'Bezerro MS (cab)' },
+  { id: 3, name: 'bezerro_sp_cepea', label: 'Bezerro SP (cab)' },
+  { id: 77, name: 'milho_cepea', label: 'Milho (saca 60kg)' },
 ];
 
 // ─── Parâmetros de contingência ──────────────────────────────────────────────
-const MAX_RETRIES      = 3;       // tentativas por indicador
-const RETRY_DELAY_MS   = 4000;    // espera entre tentativas (4s)
-const FETCH_TIMEOUT_MS = 15000;   // timeout por requisição CEPEA
+const MAX_RETRIES = 3; // tentativas por indicador
+const RETRY_DELAY_MS = 4000; // espera entre tentativas (4s)
+const FETCH_TIMEOUT_MS = 15000; // timeout por requisição CEPEA
 
 // ─── Utilitários ─────────────────────────────────────────────────────────────
-const sleep = (ms: number) => new Promise<void>((resolve) => {
-  setTimeout(resolve, ms);
-});
-
-function todayISO(): string {
-  return new Date().toISOString().split('T')[0]; // YYYY-MM-DD UTC
-}
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
 
 // ─── Fetch com timeout ───────────────────────────────────────────────────────
 async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
@@ -41,54 +39,41 @@ async function fetchWithTimeout(url: string, ms: number): Promise<Response> {
   }
 }
 
-// ─── Parser do widget CEPEA ──────────────────────────────────────────────────
-async function fetchIndicator(
-  id: number,
-  indicatorName: string,
-  retries = MAX_RETRIES
-): Promise<{ indicator: string; date: string; value: number } | null> {
-  const url = `https://cepea.org.br/br/widgetproduto.js.php?fonte=arial&tamanho=10&largura=400px&corfundo=transparent&cortexto=333333&corlinha=cccccc&id_indicador[]=${id}`;
-
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const response = await fetchWithTimeout(url, FETCH_TIMEOUT_MS);
-      if (!response.ok) {throw new Error(`HTTP ${response.status}`);}
-
-      const scriptText = await response.text();
-      const tdRegex = /<td[^>]*>(.*?)<\/td>/g;
-      const tds = [...scriptText.matchAll(tdRegex)].map(m =>
-        m[1].replace(/<[^>]*>/g, '').trim()
-      );
-
-      const dateIndex = tds.findIndex(t => /^\d{2}\/\d{2}\/\d{4}$/.test(t));
-      if (dateIndex === -1 || !tds[dateIndex + 2]) {
-        // Widget respondeu mas sem dados (cotação ainda não publicada)
-        if (attempt < retries) {
-          await sleep(RETRY_DELAY_MS);
-          continue;
-        }
-        return null; // exauriu tentativas: sem cotação hoje
-      }
-
-      const dateStr  = tds[dateIndex];
-      const valueStr = tds[dateIndex + 2].replace(/R\$\s*/i, '').trim();
-      if (!valueStr || !/\d/.test(valueStr)) {return null;}
-
-      const [day, month, year] = dateStr.split('/');
-      const isoDate      = `${year}-${month.padStart(2,'0')}-${day.padStart(2,'0')}`;
-      const numericValue = parseFloat(valueStr.replace(/\./g, '').replace(',', '.'));
-      if (isNaN(numericValue) || numericValue <= 0) {return null;}
-
-      return { indicator: indicatorName, date: isoDate, value: numericValue };
-
-    } catch (err: any) {
-      const isLast = attempt === retries;
-      if (!isLast) {await sleep(RETRY_DELAY_MS);}
-      else {return null;}
+// ─── Fonte atual: widget público do CEPEA ────────────────────────────────────
+const fonteWidget: FonteCotacao = {
+  fonte: 'CEPEA_WIDGET',
+  async buscar(indicador: string): Promise<Cotacao | null> {
+    const id = INDICATORS.find((i) => i.name === indicador)?.id;
+    if (!id) {
+      return null;
     }
-  }
-  return null;
-}
+    const url = `https://cepea.org.br/br/widgetproduto.js.php?fonte=arial&tamanho=10&largura=400px&corfundo=transparent&cortexto=333333&corlinha=cccccc&id_indicador[]=${id}`;
+    for (let tentativa = 1; tentativa <= MAX_RETRIES; tentativa++) {
+      try {
+        const resp = await fetchWithTimeout(url, FETCH_TIMEOUT_MS);
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        const lida = lerWidget(indicador, await resp.text());
+        if (lida === 'valor_invalido') {
+          return null;
+        }
+        if (lida !== 'sem_tabela') {
+          return lida;
+        }
+      } catch (err) {
+        console.warn(`[coleta] ${indicador} tentativa ${tentativa}:`, err);
+      }
+      if (tentativa < MAX_RETRIES) {
+        await sleep(RETRY_DELAY_MS);
+      }
+    }
+    return null;
+  },
+};
+
+// Fontes disponíveis; `mercado_fonte.coletor` escolhe qual usar. A licenciada entra aqui (D-03).
+const FONTES: Record<string, FonteCotacao> = { CEPEA_WIDGET: fonteWidget };
 
 // ─── Handler principal ───────────────────────────────────────────────────────
 Deno.serve(async (req) => {
@@ -103,17 +88,25 @@ Deno.serve(async (req) => {
   let igual = cronSecret.length > 0 && cronSecret.length === enviado.length;
   if (igual) {
     let diff = 0;
-    for (let i = 0; i < cronSecret.length; i++) diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    for (let i = 0; i < cronSecret.length; i++) {
+      diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    }
     igual = diff === 0;
   }
   if (!igual) {
-    return new Response(JSON.stringify({ success: false, error: 'unauthorized' }),
-      { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ success: false, error: 'unauthorized' }), {
+      status: 401,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
   }
 
   // Suporte a modo retry: { "retry_only_missing": true }
   let body: any = {};
-  try { body = await req.json(); } catch { /* sem body */ }
+  try {
+    body = await req.json();
+  } catch {
+    /* sem body */
+  }
   const retryOnlyMissing: boolean = body?.retry_only_missing === true;
 
   const supabase = createClient(
@@ -121,121 +114,127 @@ Deno.serve(async (req) => {
     (Deno.env.get('APP_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'))!
   );
 
-  const today     = todayISO();
-  const startedAt = new Date().toISOString();
-  const details: Record<string, any> = {};
-  let ok = 0, failed = 0, skipped = 0;
+  const json = (corpo: unknown, status = 200) =>
+    new Response(JSON.stringify(corpo), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
 
-  // ── Verifica quais indicadores já têm cotação hoje ──────────────────────
+  // ── Configuração da fonte e dia que se espera (Brasília, sem fim de semana e feriado) ──
+  const [cfg, dia] = await Promise.all([
+    supabase.from('mercado_fonte').select('coleta_ativa, coletor').maybeSingle(),
+    supabase.rpc('mercado_dia_util_esperado'),
+  ]);
+  if (cfg.error || dia.error || !cfg.data || !dia.data) {
+    const erro = cfg.error?.message ?? dia.error?.message ?? 'configuração da fonte ausente';
+    await logExecution(supabase, { status: 'error', failed: INDICATORS.length, erro });
+    return json({ success: false, error: erro }, 500);
+  }
+  if (!cfg.data.coleta_ativa) {
+    // Coleta desligada pela administração: não chama o CEPEA.
+    return json({ success: true, status: 'desligada' });
+  }
+  const esperado = String(dia.data);
+  const fonte = FONTES[cfg.data.coletor];
+  if (!fonte) {
+    const erro = `fonte de cotação desconhecida: ${cfg.data.coletor}`;
+    await logExecution(supabase, { status: 'error', failed: INDICATORS.length, esperado, erro });
+    return json({ success: false, error: erro }, 500);
+  }
+
+  // ── O que já está em dia ─────────────────────────────────────────────────
   const { data: existing } = await supabase
     .from('market_quotes')
     .select('indicator')
-    .eq('date', today)
-    .in('indicator', INDICATORS.map(i => i.name));
-
-  const alreadySaved = new Set((existing ?? []).map((r: any) => r.indicator));
-
-  // ── Decide quais buscar ──────────────────────────────────────────────────
-  const toFetch = retryOnlyMissing
-    ? INDICATORS.filter(i => !alreadySaved.has(i.name))
-    : INDICATORS;
-
-  if (toFetch.length === 0) {
-    // Todos os indicadores já foram salvos hoje
-    const msg = `Todos os ${INDICATORS.length} indicadores já estão no histórico para ${today}. Nada a fazer.`;
-    await logExecution(supabase, 'skipped_all', 0, 0, INDICATORS.length, { already_saved: [...alreadySaved] }, null);
-    return new Response(
-      JSON.stringify({ success: true, message: msg, skipped: INDICATORS.length }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    .gte('date', esperado)
+    .in(
+      'indicator',
+      INDICATORS.map((i) => i.name)
     );
+  const emDia = new Set((existing ?? []).map((r: any) => r.indicator));
+
+  // A repescagem só busca o que falta; a coleta normal busca tudo.
+  const pedidos = INDICATORS.map((i) => i.name).filter((n) => !retryOnlyMissing || !emDia.has(n));
+  const pulados = INDICATORS.length - pedidos.length;
+  if (pedidos.length === 0) {
+    await logExecution(supabase, {
+      status: 'skipped_all',
+      skipped: pulados,
+      esperado,
+      details: { already_saved: [...emDia] },
+    });
+    return json({ success: true, status: 'skipped_all', esperado, skipped: pulados });
   }
 
-  // ── Busca em paralelo (com retries individuais) ──────────────────────────
-  const settled = await Promise.allSettled(
-    toFetch.map(ind => fetchIndicator(ind.id, ind.name))
+  // ── Busca em paralelo (cada indicador com suas tentativas) ───────────────
+  const lidas = await Promise.all(
+    pedidos.map((p) => fonte.buscar(p).catch((): Cotacao | null => null))
   );
+  const resumo = classificarColeta(pedidos, lidas, esperado, pulados);
 
-  const results: { indicator: string; date: string; value: number }[] = [];
-
-  settled.forEach((result, i) => {
-    const ind = toFetch[i];
-    if (result.status === 'fulfilled' && result.value) {
-      results.push(result.value);
-      details[ind.name] = { status: 'ok', value: result.value.value, date: result.value.date };
-      ok++;
-    } else {
-      const reason = result.status === 'rejected' ? result.reason?.message : 'sem cotação publicada';
-      details[ind.name] = { status: 'failed', reason };
-      failed++;
-    }
-  });
-
-  // Indicadores que foram pulados (já existiam)
-  INDICATORS.filter(i => alreadySaved.has(i.name)).forEach(ind => {
-    details[ind.name] = { status: 'skipped', reason: 'já salvo hoje' };
-    skipped++;
-  });
-
-  // ── Upsert no banco ──────────────────────────────────────────────────────
-  let dbError: string | null = null;
-  if (results.length > 0) {
+  // ── Grava (a cotação atrasada também: pode ser correção ou dia que faltava) ─
+  const linhas = lidas
+    .filter((c): c is Cotacao => c !== null)
+    .map((c) => ({ ...c, fonte: fonte.fonte }));
+  let erro: string | null = null;
+  if (linhas.length > 0) {
     const { error } = await supabase
       .from('market_quotes')
-      .upsert(results, { onConflict: 'indicator,date' });
-    if (error) {
-      dbError = error.message;
-      failed += results.length;
-      ok = 0;
-      results.forEach(r => {
-        details[r.indicator] = { status: 'db_error', reason: error.message };
-      });
-    }
+      .upsert(linhas, { onConflict: 'indicator,date' });
+    erro = error?.message ?? null;
   }
+  const status = erro ? 'error' : resumo.status;
+  await logExecution(supabase, {
+    status,
+    ok: erro ? 0 : resumo.ok,
+    stale: erro ? 0 : resumo.stale,
+    failed: erro ? pedidos.length : resumo.failed,
+    skipped: pulados,
+    esperado,
+    details: resumo.details,
+    erro,
+  });
 
-  // ── Log da execução ──────────────────────────────────────────────────────
-  const finalStatus = failed > 0 && ok === 0 ? 'error'
-    : failed > 0 ? 'partial'
-    : 'success';
-
-  await logExecution(supabase, finalStatus, ok, failed, skipped, details, dbError);
-
-  return new Response(
-    JSON.stringify({
-      success: failed === 0 || ok > 0,
-      status:  finalStatus,
-      today,
-      ok, failed, skipped,
-      details,
-      ...(dbError ? { db_error: dbError } : {}),
-    }),
+  return json(
     {
-      status: failed > 0 && ok === 0 ? 502 : 200,
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    }
+      success: status === 'success' || status === 'partial',
+      ...resumo,
+      status,
+      esperado,
+      skipped: pulados,
+      ...(erro ? { db_error: erro } : {}),
+    },
+    status === 'error' ? 502 : 200
   );
 });
 
 // ─── Salva log da execução no banco ─────────────────────────────────────────
 async function logExecution(
   supabase: any,
-  status: string,
-  ok: number,
-  failed: number,
-  skipped: number,
-  details: any,
-  errorMessage: string | null
+  l: {
+    status: string;
+    ok?: number;
+    stale?: number;
+    failed?: number;
+    skipped?: number;
+    esperado?: string;
+    details?: unknown;
+    erro?: string | null;
+  }
 ) {
-  try {
-    await supabase.from('market_import_logs').insert({
-      job_name:             'cepea-widget-scraper',
-      status,
-      indicators_ok:        ok,
-      indicators_failed:    failed,
-      indicators_skipped:   skipped,
-      details,
-      error_message:        errorMessage,
-    });
-  } catch (e) {
-    console.error('[logExecution] Falha ao salvar log:', e);
+  // supabase-js devolve o erro em vez de lançar: sem esta checagem o log se perdia em silêncio
+  const { error } = await supabase.from('market_import_logs').insert({
+    job_name: 'cepea-widget-scraper',
+    status: l.status,
+    indicators_ok: l.ok ?? 0,
+    indicators_stale: l.stale ?? 0,
+    indicators_failed: l.failed ?? 0,
+    indicators_skipped: l.skipped ?? 0,
+    dia_util_esperado: l.esperado ?? null,
+    details: l.details ?? null,
+    error_message: l.erro ?? null,
+  });
+  if (error) {
+    console.error('[logExecution] Falha ao salvar log:', error.message);
   }
 }

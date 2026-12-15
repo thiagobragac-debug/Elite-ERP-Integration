@@ -480,12 +480,10 @@ export const AuditLog: React.FC = () => {
       const { error } = await supabase
         .from('pedidos_compra')
         .update({
-          numero: formData.numero,
-          fornecedor_id: formData.fornecedor_id || formData.parceiro_id,
+          // Valor, fornecedor e situação do pedido são da alçada (Compras > Pedidos); aqui só o cabeçalho.
+          numero_pedido: formData.numero,
           data_pedido: formData.data_pedido,
-          data_entrega_prevista: formData.data_entrega_prevista || null,
-          valor_total: parseFloat(formData.valor_total) || 0,
-          status: formData.status,
+          previsao_entrega: formData.data_entrega_prevista || null,
           observacoes: formData.observacoes || null,
         })
         .eq('id', formInitialData.id);
@@ -1655,12 +1653,10 @@ export const AuditLog: React.FC = () => {
             const { error } = await supabase
               .from('pedidos_compra')
               .update({
-                numero: formData.numero,
-                fornecedor_id: formData.fornecedor_id || formData.parceiro_id,
+                // Valor, fornecedor e situação do pedido são da alçada (Compras > Pedidos); aqui só o cabeçalho.
+                numero_pedido: formData.numero,
                 data_pedido: formData.data_pedido,
-                data_entrega_prevista: formData.data_entrega_prevista || null,
-                valor_total: parseFloat(formData.valor_total) || 0,
-                status: formData.status,
+                previsao_entrega: formData.data_entrega_prevista || null,
                 observacoes: formData.observacoes || null,
               })
               .eq('id', formInitialData.id);

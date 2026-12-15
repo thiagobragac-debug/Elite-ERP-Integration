@@ -30,6 +30,7 @@ const Adiantamentos = React.lazy(() =>
 const CreditoRural = React.lazy(() =>
   import('../pages/Finance/CreditoRural').then((m) => ({ default: m.CreditoRural }))
 );
+const Dre = React.lazy(() => import('../pages/Finance/Dre').then((m) => ({ default: m.Dre })));
 const LCDPRPage = React.lazy(() =>
   import('../pages/Finance/LCDPR/LCDPRPage').then((m) => ({ default: m.LCDPRPage }))
 );
@@ -115,6 +116,14 @@ export const financeiroRoutes = (
             <BankReconciliation />
           </React.Suspense>
         </PermissionGuard>
+      }
+    />
+    <Route
+      path="dre"
+      element={
+        <React.Suspense fallback={S('Carregando o resultado...')}>
+          <Dre />
+        </React.Suspense>
       }
     />
     <Route

@@ -22,6 +22,7 @@ import {
   FileText,
   FlaskConical,
   LayoutTemplate,
+  Scale,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -40,6 +41,7 @@ import { BatchReproModal } from './components/BatchReproModal';
 import { ReproductionFilterModal } from './components/ReproductionFilterModal';
 import { ReproductionAlerts } from './components/ReproductionAlerts';
 import { EstacaoMontaPanel } from './components/EstacaoMontaPanel';
+import { DesmamaModal } from './components/DesmamaModal';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
@@ -49,6 +51,7 @@ import { ProtocolManagement } from './ProtocolManagement';
 import { ProtocolForm } from './ProtocolForm';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR, getTodayStr } from '../../utils/date';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 
 interface ReproductionRecord {
   id: string;
@@ -120,6 +123,7 @@ export const ReproductionManagement: React.FC = () => {
   const [isProtocolModalOpen, setIsProtocolModalOpen] = useState(false);
   const [isTemplateFormOpen, setIsTemplateFormOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number | undefined>(undefined);
+  const [isDesmamaOpen, setIsDesmamaOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'ReproductionManagement_isHistoryModalOpen',
@@ -280,6 +284,7 @@ export const ReproductionManagement: React.FC = () => {
     onSuccess: (resultado: any) => {
       tentativaRef.current = crypto.randomUUID();
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
       setIsModalOpen(false);
       if (resultado?.queued) {
         toast.success(
@@ -292,7 +297,7 @@ export const ReproductionManagement: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar evento reprodutivo: ${err.message}`);
+      toast.error(`❌ Erro ao salvar evento reprodutivo: ${traduzErroEstoque(err.message)}`);
     },
   });
 
@@ -333,18 +338,16 @@ export const ReproductionManagement: React.FC = () => {
         ehCobertura || (ehPalpacao && resultado === 'Prenha')
           ? data.data_parto_previsto || null
           : null,
-      peso_nascimento:
-        ehParto && !ehAborto && data.peso_nascimento ? parseFloat(data.peso_nascimento) : null,
       retencao_placenta: ehParto && !ehAborto ? !!data.retencao_placenta : false,
       dificuldade_parto: ehParto && !ehAborto ? Number(data.dificuldade_parto) || null : null,
-      sexo_cria: ehParto && !ehAborto ? data.sexo_cria || null : null,
-      id_cria: ehParto && !ehAborto ? data.id_cria || null : null,
       teat_sealant: tipo === 'Secagem' ? !!data.teat_sealant : false,
       periodo_secagem:
         tipo === 'Secagem' && data.periodo_secagem ? parseInt(data.periodo_secagem, 10) : null,
       ecc: data.ecc ? parseFloat(data.ecc) : null,
-      // Parto vivo com brinco informado cadastra o bezerro (mãe, lote, genealogia, peso).
-      criar_bezerro: ehParto && !ehAborto && !!String(data.id_cria || '').trim(),
+      // Uma linha por cria: o servidor cadastra as vivas (brinco provisório se vier sem), com pai,
+      // raça e peso ao nascer. Nulo = não mexe nas crias já cadastradas.
+      ...(ehParto && data.crias ? { crias: data.crias } : {}),
+      cadastrar_crias: data.cadastrar_crias !== false,
       // Na edição o formulário carrega os fármacos já aplicados; a lista enviada SUBSTITUI
       // a anterior (estorno do estoque + nova baixa), em vez de somar e duplicar.
       substituir_produtos: !!data.substituir_produtos,
@@ -381,6 +384,8 @@ export const ReproductionManagement: React.FC = () => {
           tecnico: d.tecnico || null,
           touro: d.touro || null,
           dias_gestacao: prenha && d.dias_gestacao ? parseInt(d.dias_gestacao, 10) : null,
+          metodo_diagnostico: ehPalpacao ? d.metodo_diagnostico || null : null,
+          ...(d.crias ? { crias: d.crias, cadastrar_crias: d.cadastrar_crias !== false } : {}),
           numero_fetos: null,
           periodo_secagem: d.tipo_evento === 'Secagem' ? (d.periodo_secagem ?? null) : null,
         };
@@ -395,6 +400,7 @@ export const ReproductionManagement: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
       // O modal permanece aberto na etapa "Concluído" (o usuário fecha).
       toast.success('✅ Lançamento em lote salvo!');
     },
@@ -411,17 +417,29 @@ export const ReproductionManagement: React.FC = () => {
 
   const deleteReproMutation = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.rpc('rpc_delete_reproduction_event', {
+      const { data, error } = await supabase.rpc('rpc_delete_reproduction_event', {
         p_event_id: id,
         p_tenant_id: activeTenantId,
       });
       if (error) {
         throw error;
       }
+      return data as { crias_removidas?: string[]; crias_mantidas?: string[] } | null;
     },
-    onSuccess: () => {
+    onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
-      toast.success('✅ Evento reprodutivo excluído!');
+      queryClient.invalidateQueries({ queryKey: ['estacao_monta_fatos'] });
+      toast.success(
+        r?.crias_removidas?.length
+          ? `Evento excluído. Cria removida do rebanho: ${r.crias_removidas.join(', ')}.`
+          : 'Evento reprodutivo excluído.'
+      );
+      if (r?.crias_mantidas?.length) {
+        toast(
+          `Continua no rebanho: ${r.crias_mantidas.join(', ')}. Já tem pesagem, manejo ou movimentação; ajuste no cadastro do animal.`,
+          { duration: 10000 }
+        );
+      }
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao excluir evento: ${err.message}`);
@@ -436,7 +454,13 @@ export const ReproductionManagement: React.FC = () => {
       title: 'Excluir evento reprodutivo?',
       description:
         `${item.tipo_evento} de ${brinco} em ${quando} será removido do histórico e a fase ` +
-        'reprodutiva da matriz será recalculada a partir dos eventos restantes.',
+        `reprodutiva da matriz será recalculada a partir dos eventos restantes.${
+          item.tipo_evento === 'Parto' && item.id_cria
+            ? ' A cria sai do rebanho junto, se ainda não tiver pesagem nem manejo.'
+            : item.tipo_evento === 'Desmama'
+              ? ` O bezerro ${item.id_cria ?? ''} volta a constar como não desmamado.`
+              : ''
+        }`,
       confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -579,10 +603,21 @@ export const ReproductionManagement: React.FC = () => {
           if (e.resultado === 'Aborto') {
             return 'Investigar a causa do aborto e recobrir quando a matriz estiver apta';
           }
+          if (e.resultado !== 'Natimorto') {
+            const desmama = seg.find((x: any) => x.tipo_evento === 'Desmama');
+            if (desmama) {
+              return `Cria desmamada em ${formatDateBR(desmama.data_evento)}`;
+            }
+          }
           return `Recobrir a partir de ${formatDateBR(addDias(e.data_evento, 45))} (espera pós-parto de 45–60 dias)`;
         }
         if (e.tipo_evento === 'Secagem') {
           return 'Acompanhar até o parto';
+        }
+        if (e.tipo_evento === 'Desmama') {
+          return proxCob
+            ? `Recoberta em ${formatDateBR(proxCob.data_evento)}`
+            : 'Recuperar condição corporal para a próxima estação';
         }
         return 'Novo ciclo';
       };
@@ -595,7 +630,10 @@ export const ReproductionManagement: React.FC = () => {
           date: e.data_evento,
           title: `Evento: ${e.tipo_evento}`,
           subtitle: `Próximo passo: ${nextStep} | ECC: ${e.ecc ?? '-'} | ${statusLabel(e.status)}`,
-          value: e.resultado || (e.status === 'completed' ? '—' : statusLabel(e.status)),
+          value:
+            (e.tipo_evento === 'Desmama'
+              ? `${e.id_cria ?? ''}${e.peso_desmama ? ` · ${e.peso_desmama} kg` : ''}`
+              : e.resultado) || (e.status === 'completed' ? '—' : statusLabel(e.status)),
           status: e.status === 'completed' ? 'success' : 'pending',
         };
       });
@@ -686,6 +724,22 @@ export const ReproductionManagement: React.FC = () => {
       );
     }
 
+    if (item.id_cria && (item.tipo_evento === 'Desmama' || item.tipo_evento === 'Parto')) {
+      const peso = item.tipo_evento === 'Desmama' ? item.peso_desmama : null;
+      return (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'center' }}>
+          {item.resultado && (
+            <span className={`status-pill ${item.resultado === 'Distocia' ? 'warning' : 'info'}`}>
+              {item.resultado}
+            </span>
+          )}
+          <span style={{ fontSize: 12, color: '#64748b' }}>
+            {item.id_cria}
+            {peso ? ` · ${Number(peso).toLocaleString('pt-BR')} kg` : ''}
+          </span>
+        </div>
+      );
+    }
     const resultado = item.resultado as string | null;
     if (!resultado) {
       return (
@@ -820,12 +874,22 @@ export const ReproductionManagement: React.FC = () => {
           </p>
         </div>
         <div className="page-actions">
-          {activeTab !== 'PROTOCOLOS' && activeTab !== 'TEMPLATES' && (
-            <button className="glass-btn secondary" onClick={() => setIsBatchModalOpen(true)}>
-              <ClipboardCheck size={18} />
-              LANÇAMENTO LOTE
-            </button>
-          )}
+          {activeTab !== 'PROTOCOLOS' &&
+            activeTab !== 'TEMPLATES' &&
+            can('bovinocultura_reproducao', 'write') && (
+              <button className="glass-btn secondary" onClick={() => setIsDesmamaOpen(true)}>
+                <Scale size={18} />
+                DESMAMAR LOTE
+              </button>
+            )}
+          {activeTab !== 'PROTOCOLOS' &&
+            activeTab !== 'TEMPLATES' &&
+            can('bovinocultura_reproducao', 'write') && (
+              <button className="glass-btn secondary" onClick={() => setIsBatchModalOpen(true)}>
+                <ClipboardCheck size={18} />
+                LANÇAMENTO LOTE
+              </button>
+            )}
 
           {activeTab === 'TEMPLATES'
             ? can('bovinocultura_reproducao', 'write') && (
@@ -1017,7 +1081,7 @@ export const ReproductionManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
-                {can('bovinocultura_reproducao', 'write') && (
+                {can('bovinocultura_reproducao', 'write') && item.tipo_evento !== 'Desmama' && (
                   <button
                     className="action-dot edit"
                     onClick={() => handleOpenEdit(item)}
@@ -1066,6 +1130,8 @@ export const ReproductionManagement: React.FC = () => {
         activeFarmId={activeFarmId || ''}
         tenantId={activeTenantId || ''}
       />
+
+      <DesmamaModal isOpen={isDesmamaOpen} onClose={() => setIsDesmamaOpen(false)} />
 
       <ProtocolForm isOpen={isProtocolModalOpen} onClose={() => setIsProtocolModalOpen(false)} />
     </div>

@@ -19,9 +19,6 @@ export const reproductionEventSchema = z
     touro: z.string().optional(),
     partida_semen: z.string().optional(),
     ecc: z.string().optional(),
-    sexo_cria: z.string().optional(),
-    id_cria: z.string().optional(),
-    peso_nascimento: z.string().optional(),
     retencao_placenta: z.boolean().optional(),
     dificuldade_parto: z.number().optional(),
     periodo_secagem: z.union([z.string(), z.number()]).optional(),
@@ -58,17 +55,6 @@ export const reproductionEventSchema = z
             path: ['dias_gestacao'],
           });
         }
-      }
-    }
-
-    if (data.tipo_evento === 'Parto' && data.peso_nascimento) {
-      const peso = Number(data.peso_nascimento);
-      if (!Number.isFinite(peso) || peso <= 0 || peso > 90) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          message: 'Peso ao nascer deve estar entre 1 e 90 kg.',
-          path: ['peso_nascimento'],
-        });
       }
     }
 

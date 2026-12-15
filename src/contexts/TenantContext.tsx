@@ -26,6 +26,7 @@ import React, {
 } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
+import { podeVisaoGlobal } from '../utils/farmAccess';
 import { setUserContext, setTenantContext } from '../lib/sentry';
 import { identifyUser } from '../lib/analytics';
 import { calcularTeste } from '../utils/trial';
@@ -57,6 +58,8 @@ interface TenantFarmContextType {
   activeCompany: Company | null;
   companies: Company[];
   isGlobalMode: boolean;
+  /** Pode alternar para "Visão Global" (admin ou perfil com global_view, sem restrição de fazendas, 2+ fazendas). */
+  canGlobalView: boolean;
   setActiveFarm: (farm: Farm | null) => void;
   setActiveCompany: (company: Company) => void;
   setGlobalMode: (global: boolean) => void;
@@ -91,13 +94,25 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [companies, setCompanies] = useState<Company[]>([]);
   const [farms, setFarms] = useState<Farm[]>([]);
   const [activeCompany, setActiveCompany] = useState<Company | null>(null);
-  const [activeFarm, setActiveFarmState] = useState<Farm | null>(null);
+  const [fazendaEscolhida, setActiveFarmState] = useState<Farm | null>(null);
   const [tenant, setTenant] = useState<Tenant | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isGlobalMode, setIsGlobalMode] = useState<boolean>(() => {
+  const [globalModeSalvo, setIsGlobalMode] = useState<boolean>(() => {
     return localStorage.getItem('tauze_global_mode') === 'true';
   });
+
+  // UX-01 / ADM-01: Visão Global só para quem pode e só com 2+ fazendas. O modo fica salvo no navegador;
+  // se o usuário perdeu o direito (ou só há uma fazenda), vale a primeira fazenda, sem esperar efeito.
+  const canGlobalView = useMemo(
+    () => farms.length > 1 && podeVisaoGlobal(userProfile),
+    [farms.length, userProfile]
+  );
+  const isGlobalMode = globalModeSalvo && (loading || canGlobalView);
+  const activeFarm = useMemo(
+    () => fazendaEscolhida ?? (isGlobalMode ? null : (farms[0] ?? null)),
+    [fazendaEscolhida, isGlobalMode, farms]
+  );
 
   // ── Computed (memoized para evitar referências novas a cada render) ─────────
   const activeFarmId = useMemo(
@@ -160,7 +175,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       const { data: profileData } = await supabase
         .from('profiles')
         .select(
-          'id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, perfis_usuario(permissoes)'
+          'id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, fazendas_permitidas, perfis_usuario(permissoes)'
         )
         .eq('id', user.id)
         .single();
@@ -421,7 +436,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
           setFarms(mappedFarms);
 
           // Auto-seleciona a primeira fazenda do tenant (se não estiver em visão global)
-          if (mappedFarms.length > 0 && !isGlobalMode) {
+          if (mappedFarms.length > 0 && !globalModeSalvo) {
             setActiveFarmState(mappedFarms[0]);
           } else {
             setActiveFarmState(null);
@@ -444,7 +459,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const { data } = await supabase
       .from('profiles')
       .select(
-        'id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, perfis_usuario(permissoes)'
+        'id, role, tenant_id, full_name, email, settings, avatar_url, perfil_id, fazendas_permitidas, perfis_usuario(permissoes)'
       )
       .eq('id', user?.id)
       .single();
@@ -494,6 +509,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       activeCompany,
       companies,
       isGlobalMode,
+      canGlobalView,
       setActiveFarm,
       setActiveCompany,
       setGlobalMode,
@@ -506,6 +522,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       activeCompany,
       companies,
       isGlobalMode,
+      canGlobalView,
       setActiveFarm,
       setActiveCompany,
       setGlobalMode,

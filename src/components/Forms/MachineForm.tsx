@@ -27,6 +27,7 @@ import { DateInput } from '../../components/Form/DateInput';
 import { showValidationAlert } from '../../utils/validationAlert';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usaKm } from '../../utils/manutencaoFrota';
+import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
 const SectionBadge = ({
@@ -132,6 +133,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     combustivel: 'Diesel',
     capacidade_tanque: '',
     valor_compra: '',
+    data_aquisicao: '',
+    medidor_aquisicao: '',
+    vida_util_uso: '',
+    valor_residual_pct: '',
     potencia: '',
     peso_operacional: '',
     intervalo_revisao: '250',
@@ -254,6 +259,12 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         combustivel: initialData.combustivel || 'Diesel',
         capacidade_tanque: initialData.capacidade_tanque?.toString() || '',
         valor_compra: initialData.valor_compra?.toString() || '',
+        data_aquisicao: initialData.data_aquisicao || '',
+        medidor_aquisicao: initialData.medidor_aquisicao
+          ? String(initialData.medidor_aquisicao)
+          : '',
+        vida_util_uso: initialData.vida_util_uso?.toString() || '',
+        valor_residual_pct: initialData.valor_residual_pct?.toString() || '',
         potencia: initialData.potencia?.toString() || '',
         peso_operacional: initialData.peso_operacional?.toString() || '',
         intervalo_revisao: initialData.intervalo_revisao?.toString() || '250',
@@ -875,6 +886,88 @@ export const MachineForm: React.FC<MachineFormProps> = ({
                 setFormData({ ...formData, consumo_alerta_alto_pct: e.target.value })
               }
             />
+          </div>
+        </div>
+
+        <div className="tauze-input-grid grid-col-2" style={{ marginBottom: '16px' }}>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <DollarSign size={14} /> Data da compra
+            </label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={formData.data_aquisicao}
+              onChange={(e) => setFormData({ ...formData, data_aquisicao: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Activity size={14} /> Leitura na compra (
+              {formData.unidade_medida === 'horas' ? 'h' : 'km'})
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.1"
+              placeholder="0 se comprou novo"
+              value={formData.medidor_aquisicao}
+              onChange={(e) => setFormData({ ...formData, medidor_aquisicao: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Activity size={14} /> Vida útil (
+              {formData.unidade_medida === 'horas' ? 'horas' : 'km'})
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="1"
+              step="1"
+              placeholder={`Padrão: ${padraoDepreciacao(formData.categoria, formData.unidade_medida === 'km').vidaUtil.toLocaleString('pt-BR')}`}
+              value={formData.vida_util_uso}
+              onChange={(e) => setFormData({ ...formData, vida_util_uso: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <DollarSign size={14} /> Valor de revenda esperado (%)
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              max="90"
+              step="1"
+              placeholder={`Padrão: ${padraoDepreciacao(formData.categoria, formData.unidade_medida === 'km').residualPct}`}
+              value={formData.valor_residual_pct}
+              onChange={(e) => setFormData({ ...formData, valor_residual_pct: e.target.value })}
+            />
+          </div>
+          <div
+            className="tauze-field-group"
+            style={{ gridColumn: '1 / -1', fontSize: '13px', fontWeight: 700 }}
+          >
+            {textoDepreciacao({
+              valorCompra: Number(formData.valor_compra) || 0,
+              residualPct:
+                formData.valor_residual_pct === '' ? null : Number(formData.valor_residual_pct),
+              vidaUtil: formData.vida_util_uso === '' ? null : Number(formData.vida_util_uso),
+              medidorAtual: Number(
+                (formData.unidade_medida === 'horas'
+                  ? formData.horimetro_inicial
+                  : formData.quilometragem_inicial) || 0
+              ),
+              medidorAquisicao: Number(formData.medidor_aquisicao) || 0,
+              tipo: formData.categoria,
+              emKm: formData.unidade_medida === 'km',
+            })}
+            <span style={{ fontWeight: 400, color: 'hsl(var(--text-muted))' }}>
+              {' '}
+              Valores em branco usam a referência de mercado para o tipo; confirme com seu contador.
+            </span>
           </div>
         </div>
 

@@ -430,10 +430,7 @@ export const ConfinementManagement: React.FC = () => {
         p_data_fim: data.data_fim,
         p_peso_final: data.peso_final,
         p_destino: data.destino,
-        p_gmd_realizado: data.gmd_realizado,
-        p_dof_real: data.dof_real,
-        p_arrobas_produzidas: data.arrobas_produzidas,
-        p_custo_total_ciclo: data.custo_total_ciclo,
+        // PCT-15 (CONF-01): GMD, dias, @ e custo do ciclo são calculados no servidor; nada disso é enviado.
         p_gta: data.gta,
         p_liberar_animais: data.destino === 'PASTO',
       });

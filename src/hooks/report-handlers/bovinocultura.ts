@@ -18,10 +18,12 @@ import {
   carenciaAbateEfetiva,
   toLocalISODate,
 } from '../../utils/zootecnia';
+import { fracaoConsumida } from '../../utils/cocho';
 import { calcularIndicadoresLote } from '../../utils/loteIndicadores';
 import { getTodayStr } from '../../utils/date';
 import { analisarCiclo, taxaPrenhezSobreExpostas } from '../../utils/reproducao';
 import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { valoresDoTipo } from '../../constants/sanidade';
 import {
   CATEGORIAS_CALCULADAS,
   normalizarTexto,
@@ -224,7 +226,8 @@ export const sanidadeAnimal: ReportHandler = async (
     // Antes só a página de 12 registros era filtrada no navegador.
     const fStatus = filters.status && filters.status !== 'all' ? String(filters.status) : '';
     const fTipo = filters.tipo && filters.tipo !== 'all' ? String(filters.tipo) : '';
-    const fTab = filters.tab === 'PROTOCOLOS';
+    // "Protocolo" já não é um tipo (SAN-05): é a ORIGEM do manejo; o filtro vira a aba de protocolos.
+    const fTab = filters.tab === 'PROTOCOLOS' || fTipo.toLowerCase() === 'protocolo';
     const fStart = /^\d{4}-\d{2}-\d{2}$/.test(String(filters.dateStart ?? ''))
       ? String(filters.dateStart)
       : '';
@@ -234,15 +237,9 @@ export const sanidadeAnimal: ReportHandler = async (
     const fMinCar = Math.max(0, Math.floor(Number(filters.minCarencia) || 0));
     const fTerm = String(filters.searchTerm ?? '').trim();
 
-    // O banco guarda o tipo ora em minúsculas (formulário: vacina/medicamento/cirurgia),
-    // ora em maiúsculas (PROTOCOLO) — o filtro compara sem diferenciar caixa.
-    const TIPOS_ALIAS: Record<string, string[]> = {
-      vacina: ['vacina'],
-      medicamento: ['medicamento', 'curativo', 'tratamento'],
-      cirurgia: ['cirurgia'],
-      protocolo: ['protocolo'],
-    };
-    const fTipos = fTipo ? (TIPOS_ALIAS[fTipo.toLowerCase()] ?? [fTipo.toLowerCase()]) : null;
+    // O banco guarda o tipo ora em minúsculas, ora em maiúsculas (legado) — a fonte única dos
+    // valores e sinônimos é src/constants/sanidade.ts (SAN-11); o filtro compara sem diferenciar caixa.
+    const fTipos = fTipo && fTipo.toLowerCase() !== 'protocolo' ? valoresDoTipo(fTipo) : null;
 
     // Busca, bloqueados e demais filtros rodam no BANCO (sanidade_listar_filtrado): antes os ids
     // voltavam pela URL (limite de 200 por tipo / 1000 linhas / tamanho da URL).
@@ -846,29 +843,37 @@ export const confinamento: ReportHandler = async (
     } catch (e) {
       console.error('confinamento: nutrição indisponível', e);
     }
-    // Sanidade do lote durante o ciclo (manejos REALIZADOS com custo) entra no custo do ciclo.
-    let sanidadeCusto: any[] = [];
+    // Custo do ciclo vem do motor único de custo (PCT-14): nutrição, sanidade, reprodução, estoque,
+    // maquinário e frete lançados nos animais do lote desde a entrada. Sem permissão do Financeiro
+    // a função recusa e o custo do ciclo some (o CPD segue pela nutrição acima).
+    let lancamentosCusto: Array<{
+      lote_id: string;
+      data: string;
+      componente: string;
+      valor: number;
+    }> | null = null;
     if (loteIdsConf.length > 0 && inicioMaisAntigo) {
       try {
-        for (const ids of chunk(loteIdsConf, 40)) {
-          const rows = await fetchAllRows<any>(
-            (from, to) =>
-              supabase
-                .from('sanidade')
-                .select('lote_id, data_manejo, custo')
-                .eq('tenant_id', tenantId)
-                .in('lote_id', ids)
-                .eq('status', 'REALIZADO')
-                .is('deleted_at', null)
-                .gte('data_manejo', inicioMaisAntigo)
-                .order('id', { ascending: true })
-                .range(from, to) as any
-          );
-          sanidadeCusto.push(...rows);
+        const { data, error } = await supabase.rpc('custo_lotes_lancamentos', {
+          p_tenant_id: tenantId,
+          p_lote_ids: loteIdsConf,
+          p_desde: inicioMaisAntigo,
+        });
+        if (error) {
+          throw error;
         }
+        lancamentosCusto = ((data ?? []) as any[]).map((r) => ({
+          lote_id: String(r.lote_id),
+          data: String(r.data),
+          componente: String(r.componente),
+          valor: Number(r.valor || 0),
+        }));
       } catch (e) {
-        console.error('confinamento: custo sanitário indisponível', e);
-        sanidadeCusto = [];
+        // 42501 = perfil sem Financeiro: o custo some de propósito, não é falha para registrar.
+        if ((e as { code?: string })?.code !== '42501') {
+          console.error('confinamento: custo do ciclo indisponível', e);
+        }
+        lancamentosCusto = null;
       }
     }
     const somaValor = (rows: any[]) =>
@@ -958,27 +963,23 @@ export const confinamento: ReportHandler = async (
         // lançado para o lote, usa a média da unidade (cpdOrigem avisa qual).
         const cpdLote = cpdDoCurral(c) ?? undefined;
         const cpd = cpdLote ?? cpdReal;
-        // Custo realmente lançado para o lote durante o ciclo: nutrição + manejos sanitários
-        // realizados (antes só a nutrição entrava, e o ciclo parecia mais barato do que foi).
-        const custoNutricao =
-          !arquivado && c.lote_id
-            ? somaValor(
-                nutricao.filter(
-                  (n: any) =>
-                    n.lote_id === c.lote_id && String(n.data_consumo) >= String(c.data_inicio || '')
-                )
-              )
-            : null;
-        const custoSanidade =
-          !arquivado && c.lote_id
-            ? sanidadeCusto
-                .filter(
-                  (m: any) =>
-                    m.lote_id === c.lote_id && String(m.data_manejo) >= String(c.data_inicio || '')
-                )
-                .reduce((acc: number, m: any) => acc + Number(m.custo || 0), 0)
-            : null;
-        const custoAcumulado = custoNutricao === null ? null : custoNutricao + (custoSanidade ?? 0);
+        // Custo realmente lançado para o lote durante o ciclo, do motor único de custo.
+        const custoDoCiclo = (componentes?: string[]): number | null => {
+          if (arquivado || !c.lote_id || lancamentosCusto === null) {
+            return null;
+          }
+          return lancamentosCusto
+            .filter(
+              (l) =>
+                l.lote_id === c.lote_id &&
+                l.data >= String(c.data_inicio || '') &&
+                (!componentes || componentes.includes(l.componente))
+            )
+            .reduce((acc, l) => acc + l.valor, 0);
+        };
+        const custoNutricao = custoDoCiclo(['NUTRICAO']);
+        const custoSanidade = custoDoCiclo(['SANIDADE']);
+        const custoAcumulado = custoDoCiclo();
         return {
           ...c,
           dof,
@@ -1359,17 +1360,29 @@ export const dietas: ReportHandler = async (
       .is('deleted_at', null)
       // A aba Dietas mostra só formulações (tipo nulo conta como formulação).
       .or('tipo.is.null,tipo.neq.MATERIA_PRIMA');
-    if (busca) q = q.ilike('nome', `%${busca}%`);
-    if (f.status && f.status !== 'all') q = q.eq('status', f.status);
-    if (f.tipo && f.tipo !== 'all') q = q.eq('tipo', f.tipo);
-    if (f.onlyActive) q = q.eq('status', 'active');
-    if (minMS > 0) q = q.gte('percentual_ms', minMS);
+    if (busca) {
+      q = q.ilike('nome', `%${busca}%`);
+    }
+    if (f.status && f.status !== 'all') {
+      q = q.eq('status', f.status);
+    }
+    if (f.tipo && f.tipo !== 'all') {
+      q = q.eq('tipo', f.tipo);
+    }
+    if (f.onlyActive) {
+      q = q.eq('status', 'active');
+    }
+    if (minMS > 0) {
+      q = q.gte('percentual_ms', minMS);
+    }
     // Ordem estável: sem ela a paginação do PostgREST pode repetir/pular linhas.
     q = q.order('nome', { ascending: true }).order('id', { ascending: true });
     q = filtraNoCliente ? q.limit(1000) : q.range(from, to);
 
     const { data, count, error } = await withTimeout(q as unknown as Promise<any>);
-    if (error) throw error;
+    if (error) {
+      throw error;
+    }
 
     let dietasData = (data || []).map(enriquecer);
     let totalFiltrado = count || 0;
@@ -1432,12 +1445,12 @@ export const dietas: ReportHandler = async (
     // ── Queries opcionais: falha silenciosa, nunca quebra os KPIs 1 e 2 ──
     // Paginadas (o PostgREST corta em 1000 linhas: com isso a CA era calculada
     // sobre uma amostra e a "janela de 30 dias" virava "primeiros 1000 tratos").
-    const [nutricaoData, pesagensData] = await Promise.all([
+    const [nutricaoData, pesagensData, sobrasData] = await Promise.all([
       fetchAllRows<any>(
         (a, b) =>
           supabase
             .from('nutricao_animais')
-            .select('id, quantidade_kg, data_consumo, animal_id, dieta_id')
+            .select('id, quantidade_kg, data_consumo, animal_id, dieta_id, trato_id')
             .match(scope)
             .gte('data_consumo', dataInicio)
             .order('id', { ascending: true })
@@ -1458,17 +1471,36 @@ export const dietas: ReportHandler = async (
         1000,
         20000
       ).catch(() => [] as any[]),
+      // Tratos com sobra pesada: o boi comeu o fornecido menos a sobra.
+      fetchAllRows<any>(
+        (a, b) =>
+          (supabase as any)
+            .from('tratos')
+            .select('id, fornecido_kg, sobra_kg')
+            .match(scope)
+            .gt('sobra_kg', 0)
+            .gte('data', dataInicio)
+            .order('id', { ascending: true })
+            .range(a, b),
+        1000,
+        20000
+      ).catch(() => [] as any[]),
     ]);
+    const consumidoPorTrato = new Map<string, number>(
+      sobrasData.map((t: any) => [t.id, fracaoConsumida(Number(t.fornecido_kg), t.sobra_kg)])
+    );
 
     // MS de cada dieta (fração). Dieta sem % de MS cadastrado usa 88% (padrão).
     const msPorDieta = new Map<string, number>();
     for (const d of visao) {
       msPorDieta.set(d.id, d.percentual_ms ? Number(d.percentual_ms) / 100 : 0.88);
     }
-    const msDaLinha = (row: any) => msPorDieta.get(row.dieta_id) ?? 0.88;
+    // Fração que vira consumo de MS: teor de MS da dieta × parte do trato que não sobrou.
+    const msDaLinha = (row: any) =>
+      (msPorDieta.get(row.dieta_id) ?? 0.88) * (consumidoPorTrato.get(row.trato_id) ?? 1);
 
     // Limites de CA configurados pela fazenda (mesmos do simulador).
-    const caLimites = (await fetchParametrosPecuaria(tenantId)).caLimites;
+    const { caLimites } = await fetchParametrosPecuaria(tenantId);
 
     // ── KPI 3: Conversão Alimentar (CA = MS consumida / ganho de peso) ────
     // Só entram animais com ≥2 pesagens e ganho positivo, e o consumo contado é o
@@ -1480,7 +1512,9 @@ export const dietas: ReportHandler = async (
     if (nutricaoData.length > 0 && pesagensData.length > 0) {
       const pesagensPorAnimal = new Map<string, { data: string; peso: number }[]>();
       for (const p of pesagensData) {
-        if (!p.animal_id || !(Number(p.peso) > 0)) continue;
+        if (!p.animal_id || !(Number(p.peso) > 0)) {
+          continue;
+        }
         const arr = pesagensPorAnimal.get(p.animal_id) || [];
         arr.push({ data: String(p.data_pesagem).slice(0, 10), peso: Number(p.peso) });
         pesagensPorAnimal.set(p.animal_id, arr);
@@ -1499,16 +1533,22 @@ export const dietas: ReportHandler = async (
       let totalGanho = 0;
       let animaisAvaliados = 0;
       for (const [animalId, pesos] of pesagensPorAnimal) {
-        if (pesos.length < 2) continue;
+        if (pesos.length < 2) {
+          continue;
+        }
         const ordenadas = [...pesos].sort((a, b) => a.data.localeCompare(b.data));
         const ini = ordenadas[0];
         const fim = ordenadas[ordenadas.length - 1];
         const ganho = fim.peso - ini.peso;
-        if (ini.data === fim.data || ganho <= 0) continue;
+        if (ini.data === fim.data || ganho <= 0) {
+          continue;
+        }
         const ms = (consumoPorAnimal.get(animalId) || [])
           .filter((c) => c.data >= ini.data && c.data <= fim.data)
           .reduce((s, c) => s + c.ms, 0);
-        if (ms <= 0) continue;
+        if (ms <= 0) {
+          continue;
+        }
         totalMS += ms;
         totalGanho += ganho;
         animaisAvaliados += 1;
@@ -1779,12 +1819,10 @@ export const animais: ReportHandler = async (
         'id',
         idsDaPagina.length > 0 ? idsDaPagina : ['00000000-0000-0000-0000-000000000000']
       );
-    } else {
-      if (term) {
-        animaisQuery = animaisQuery.or(
-          `brinco.ilike.%${term}%,raca.ilike.%${term}%,categoria.ilike.%${term}%,brinco_eletronico.ilike.%${term}%`
-        );
-      }
+    } else if (term) {
+      animaisQuery = animaisQuery.or(
+        `brinco.ilike.%${term}%,raca.ilike.%${term}%,categoria.ilike.%${term}%,brinco_eletronico.ilike.%${term}%`
+      );
     }
 
     const [dataRes, statsRes, gmdRes] = await Promise.all([
@@ -2758,6 +2796,16 @@ export const pesagens: ReportHandler = async (
       .is('pesagens.deleted_at', null)
       .gt('pesagens.peso', 0);
     const animaisAtivos = animaisAtivosCount || 0;
+    // Total de ativos (com ou sem pesagem): o peso total só cobre os pesados e isso precisa estar dito
+    const { count: ativosTotalCount } = await applyScope(
+      supabase.from('animais').select('id', { count: 'exact', head: true }) as any,
+      tenantId,
+      fazendaId
+    )
+      .eq('status', 'ATIVO')
+      .is('deleted_at', null);
+    const ativosTotal = ativosTotalCount || 0;
+    const semPesagem = Math.max(0, ativosTotal - animaisAtivos);
     const pesoMedioRebanho = animaisAtivos > 0 ? pesoTotal / animaisAtivos : 0;
 
     return {
@@ -2806,7 +2854,12 @@ export const pesagens: ReportHandler = async (
             : `Inventário em ${todayBR()}`,
           sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
           value: pesoTotal > 0 ? `${(pesoTotal / 1000).toFixed(1)} ton` : '---',
-          change: pesoTotal > 0 ? 'Soma última pesagem' : 'Sem dados',
+          change:
+            pesoTotal > 0
+              ? semPesagem > 0
+                ? `Soma da última pesagem · ${semPesagem} ${semPesagem === 1 ? 'animal' : 'animais'} sem pesagem`
+                : 'Soma da última pesagem'
+              : 'Sem dados',
           trend: 'neutral' as const,
           icon: Beef,
           color: 'hsl(var(--brand))',

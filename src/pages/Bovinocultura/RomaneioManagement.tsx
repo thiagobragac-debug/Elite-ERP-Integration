@@ -40,6 +40,7 @@ import { RomaneioChegadaModal, type DadosChegada } from './components/RomaneioCh
 import { RomaneioAcertoModal, type DadosAcerto } from './components/RomaneioAcertoModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { formatarReais, numeroOuNulo, type ResultadoLote } from '../../utils/resultadoLote';
 import {
   calcularKpisRomaneios,
   formatarDataBR,
@@ -406,6 +407,57 @@ export default function RomaneioManagement() {
 
   const [concludeTarget, setConcludeTarget] = useState<any | null>(null);
 
+  // PCT-15 (VIVO-10/REB-18): venda ou abate que zera o lote oferece "Encerrar lote" e mostra o resultado.
+  const oferecerEncerrarLotes = async (romaneioId: string) => {
+    if (!can('bovinocultura_lotes', 'write') || !can('financeiro', 'read')) {
+      return;
+    }
+    try {
+      const { data: zerados, error } = await supabase.rpc('romaneio_lotes_zerados', {
+        p_romaneio: romaneioId,
+      });
+      if (error || !zerados?.length) {
+        return;
+      }
+      for (const lote of zerados as { lote_id: string; lote_nome: string }[]) {
+        const ok = await confirm({
+          title: 'Encerrar lote',
+          description: `O lote "${lote.lote_nome}" ficou sem animais. Encerrar agora? O resultado (custo da @ produzida, custo por cabeça/dia e margem) é calculado e guardado.`,
+          confirmText: 'Encerrar lote',
+          cancelText: 'Depois',
+          variant: 'primary',
+        });
+        if (!ok) {
+          continue;
+        }
+        const { data: res, error: errFinal } = await supabase.rpc('lote_finalizar', {
+          p_lote_id: lote.lote_id,
+        });
+        if (errFinal) {
+          toast.error(`Não foi possível encerrar o lote: ${errFinal.message}`);
+          continue;
+        }
+        const r = res as unknown as ResultadoLote;
+        const margem = numeroOuNulo(r?.margem);
+        toast.success(
+          margem !== null
+            ? `Lote "${lote.lote_nome}" encerrado. Margem: ${formatarReais(margem)}${
+                numeroOuNulo(r?.custo_arroba_produzida) !== null
+                  ? ` · custo da @ produzida ${formatarReais(r?.custo_arroba_produzida)}`
+                  : ''
+              }.`
+            : `Lote "${lote.lote_nome}" encerrado.`,
+          { duration: 8000 }
+        );
+        queryClient.invalidateQueries({ queryKey: ['report'] });
+        queryClient.invalidateQueries({ queryKey: ['resultado-lote'] });
+        queryClient.invalidateQueries({ queryKey: ['resultado-lotes'] });
+      }
+    } catch {
+      // oferta opcional: falha silenciosa; o botão "Encerrar lote" segue no detalhe do lote
+    }
+  };
+
   const concludeMutation = useMutation({
     mutationFn: async ({ row, chegada }: { row: any; chegada: DadosChegada }) => {
       const { error } = await supabase.rpc('conclude_romaneio', {
@@ -435,6 +487,7 @@ export default function RomaneioManagement() {
           mortos > 0 ? ` (${mortos} morto${mortos > 1 ? 's' : ''} no transporte)` : ''
         }.`
       );
+      void oferecerEncerrarLotes(row.id);
     },
     onError: (err: any) => toast.error(`Erro: ${err.message}`),
   });

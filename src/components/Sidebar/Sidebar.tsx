@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { planoTemModulo } from '../../utils/planModules';
+import { podeAprovarAlgo } from '../../utils/alcadaAcesso';
 import {
   LayoutDashboard,
   Settings,
@@ -16,6 +17,7 @@ import {
   Building2,
   ChevronLeft,
   BarChart3,
+  ClipboardCheck,
   X,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -50,18 +52,21 @@ interface NavItem {
   icon: React.ElementType;
   href?: string;
   permission?: string;
+  /** Só para quem aprova (e não vê a Administração, onde a Central também aparece). */
+  soAprovador?: boolean;
   subItems?: { title: string; href: string; permission?: string }[];
 }
 
 const menuItems: NavItem[] = [
   { title: 'Dashboard', icon: LayoutDashboard, href: '/painel' },
+  { title: 'Aprovações', icon: ClipboardCheck, href: '/aprovacoes', soAprovador: true },
   {
     title: 'Administração',
     icon: Settings,
     permission: 'admin',
     subItems: [
       { title: 'Intelligence Hub', href: '/admin/intelligence' },
-      { title: 'Aprovações', href: '/admin/aprovacoes' },
+      { title: 'Aprovações', href: '/aprovacoes' },
       { title: 'Usuários', href: '/admin/usuarios' },
       { title: 'Empresas & Fazendas', href: '/admin/config' },
       { title: 'Configurações', href: '/admin/configuracoes' },
@@ -173,6 +178,11 @@ const menuItems: NavItem[] = [
       { title: 'Insumos e Serviços', href: '/estoque/insumo', permission: 'logistica_armazens' },
       { title: 'Depósitos', href: '/estoque/deposito', permission: 'logistica_armazens' },
       { title: 'Movimentações', href: '/estoque/movimentacao' },
+      { title: 'Lotes e validades', href: '/estoque/lotes' },
+      { title: 'Requisições de materiais', href: '/estoque/requisicoes' },
+      { title: 'Ficha do item', href: '/estoque/ficha' },
+      { title: 'Posição em data', href: '/estoque/posicao' },
+      { title: 'Rastreabilidade de lote', href: '/estoque/rastreabilidade' },
       { title: 'Inventário', href: '/estoque/inventario' },
     ],
   },
@@ -187,6 +197,7 @@ const menuItems: NavItem[] = [
         permission: 'financeiro_dashboard',
       },
       { title: 'Fluxo de Caixa', href: '/financeiro/fluxo' },
+      { title: 'Resultado (DRE)', href: '/financeiro/dre' },
       { title: 'Contas Bancária', href: '/financeiro/contas', permission: 'financeiro_bancos' },
       { title: 'Contas a Pagar', href: '/financeiro/pagar', permission: 'financeiro_operacoes' },
       {
@@ -277,8 +288,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
     });
 
     const [isFarmSelectorOpen, setIsFarmSelectorOpen] = useState(false);
-    const { activeFarm, farms, setActiveFarm, isGlobalMode, setGlobalMode, activeTenantId } =
-      useTenantFarm();
+    const {
+      activeFarm,
+      farms,
+      setActiveFarm,
+      isGlobalMode,
+      canGlobalView,
+      setGlobalMode,
+      activeTenantId,
+    } = useTenantFarm();
     const { tenant } = useTenantCore();
     const { userProfile } = useTenantProfile();
     // tenant.settings é necessário para alertPrefs — lemos via useTenantFarm não expõe tenant,
@@ -371,8 +389,15 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         return planoTemModulo(planModules, moduleName);
       };
 
+      const veAdministracao = checkPermission('admin');
       return menuItems
-        .filter((item) => checkPermission(item.permission) && checkPlanModule(item.title))
+        .filter((item) => {
+          if (item.soAprovador) {
+            // Quem entra na Administração já vê a Central lá dentro; aqui só o aprovador sem esse acesso.
+            return !veAdministracao && podeAprovarAlgo(can);
+          }
+          return checkPermission(item.permission) && checkPlanModule(item.title);
+        })
         .map((item) => {
           if (!item.subItems) {
             return item;
@@ -394,7 +419,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
           };
         })
         .filter((item) => !item.subItems || item.subItems.length > 0 || item.href);
-    }, [checkPermission, auditEnabled, tenant]);
+    }, [checkPermission, auditEnabled, tenant, can]);
 
     // When the user navigates to a new module section, automatically open it
     // (but don't close others — let the user manage that with clicks).
@@ -612,6 +637,9 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                     <item.icon size={20} className="menu-icon" />
                     <span>{item.title}</span>
                   </div>
+                  {item.title === 'Aprovações' && pendingApprovals > 0 && (
+                    <AlertBadge count={pendingApprovals} />
+                  )}
                 </Link>
               )}
             </div>
@@ -656,27 +684,29 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                 >
                   <div className="dropdown-header">Mudar Unidade Ativa</div>
                   <div className="farm-list">
-                    {/* ── Global Mode Option ── */}
-                    <button
-                      className={`farm-option global-option ${isGlobalMode ? 'active' : ''}`}
-                      onClick={() => {
-                        setGlobalMode(true);
-                        setIsFarmSelectorOpen(false);
-                      }}
-                    >
-                      <Globe size={14} style={{ flexShrink: 0 }} />
-                      <span style={{ flex: 1 }}>Visão Global</span>
-                      <span
-                        style={{
-                          fontSize: '9px',
-                          fontWeight: 800,
-                          opacity: 0.7,
-                          letterSpacing: '0.05em',
+                    {/* ── Global Mode Option (UX-01: só com a permissão e 2+ fazendas) ── */}
+                    {canGlobalView && (
+                      <button
+                        className={`farm-option global-option ${isGlobalMode ? 'active' : ''}`}
+                        onClick={() => {
+                          setGlobalMode(true);
+                          setIsFarmSelectorOpen(false);
                         }}
                       >
-                        TODAS
-                      </span>
-                    </button>
+                        <Globe size={14} style={{ flexShrink: 0 }} />
+                        <span style={{ flex: 1 }}>Visão Global</span>
+                        <span
+                          style={{
+                            fontSize: '9px',
+                            fontWeight: 800,
+                            opacity: 0.7,
+                            letterSpacing: '0.05em',
+                          }}
+                        >
+                          TODAS
+                        </span>
+                      </button>
+                    )}
 
                     {/* ── Divider ── */}
                     <div

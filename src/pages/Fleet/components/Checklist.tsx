@@ -9,7 +9,6 @@ import {
   Plus,
   Search,
   Trash2,
-  WifiOff,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -19,6 +18,7 @@ import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR } from '../../../utils/date';
 import { useOperators } from '../hooks/useOperators';
+import { PendenciasAparelho } from './PendenciasAparelho';
 import {
   STATUS_CHECKLIST,
   checklistPadrao,
@@ -27,6 +27,7 @@ import {
   useModelosChecklist,
   type Checklist as ChecklistRegistro,
   type ItemChecklist,
+  type DadosChecklist,
 } from '../hooks/useFleetControls';
 
 /** Inspeção diária da máquina antes de operar; funciona sem sinal (fica guardada e é enviada depois). */
@@ -34,8 +35,8 @@ export const Checklist: React.FC = () => {
   const {
     checklists,
     loading,
-    pendentes,
-    enviarPendentes,
+    fila,
+    corrigirGuardado,
     saveChecklist,
     isSaving,
     deleteChecklist,
@@ -54,6 +55,7 @@ export const Checklist: React.FC = () => {
   const [busca, setBusca] = useState('');
   const [aberto, setAberto] = useState(false);
   const [chave, setChave] = useState(0);
+  const [corrigindo, setCorrigindo] = useState<DadosChecklist | null>(null);
   const [ver, setVer] = useState<ChecklistRegistro | null>(null);
 
   const linhas = useMemo(() => {
@@ -69,6 +71,7 @@ export const Checklist: React.FC = () => {
   const bloqueiosHoje = checklists.filter((c) => c.data === hoje && c.status === 'BLOQUEIO').length;
 
   const abrir = () => {
+    setCorrigindo(null);
     setChave((n) => n + 1);
     setAberto(true);
   };
@@ -88,32 +91,29 @@ export const Checklist: React.FC = () => {
 
   return (
     <div className="fleet-checklist">
-      {pendentes > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '10px',
-            padding: '10px 14px',
-            marginBottom: '12px',
-            borderRadius: '12px',
-            background: 'rgba(245, 158, 11, 0.14)',
-            color: '#b45309',
-            fontSize: '13px',
-            fontWeight: 600,
+      {fila.total > 0 && (
+        <PendenciasAparelho
+          rotulo="checklist(s)"
+          linhas={fila.itens.map((i) => ({
+            id: i.id,
+            titulo: `${maquinas.find((m: any) => m.id === i.registro.maquina_id)?.nome || 'Máquina'} · checklist`,
+            detalhe: formatDateBR(String(i.registro.data)),
+            guardadoEm: i.guardadoEm,
+            recusado: i.situacao === 'RECUSADO',
+            motivo: i.ultimoErro,
+            tentativas: i.tentativas,
+          }))}
+          onReenviar={(id) => (id ? fila.reenviarUm(id) : fila.enviarTudo())}
+          onDescartar={fila.descartar}
+          onCorrigir={(id) => {
+            const it = fila.itens.find((x) => x.id === id);
+            if (it) {
+              setCorrigindo(it.registro);
+              setChave((n) => n + 1);
+              setAberto(true);
+            }
           }}
-        >
-          <WifiOff size={16} />
-          {pendentes} checklist(s) guardado(s) no aparelho, aguardando sinal.
-          <button
-            type="button"
-            className="secondary-btn"
-            style={{ marginLeft: 'auto' }}
-            onClick={() => enviarPendentes()}
-          >
-            Enviar agora
-          </button>
-        </div>
+        />
       )}
       <div
         style={{
@@ -235,8 +235,18 @@ export const Checklist: React.FC = () => {
         operadores={operadores.map((o) => o.nome)}
         itensDoTipo={itensDoTipo}
         novoId={novoIdChecklist}
+        inicial={corrigindo}
         onClose={() => setAberto(false)}
-        onSubmit={(d) => saveChecklist(d, { onSuccess: () => setAberto(false) })}
+        onSubmit={(d) => {
+          if (corrigindo) {
+            void corrigirGuardado(d).then(() => {
+              setCorrigindo(null);
+              setAberto(false);
+            });
+            return;
+          }
+          saveChecklist(d, { onSuccess: () => setAberto(false) });
+        }}
       />
 
       <ModeloEditor
@@ -304,18 +314,32 @@ const ChecklistForm: React.FC<{
   operadores: string[];
   itensDoTipo: (tipo: string | null | undefined) => ItemChecklist[];
   novoId: () => string;
+  /** checklist guardado no aparelho e recusado, aberto para corrigir (mantém o mesmo id) */
+  inicial?: import('../hooks/useFleetControls').DadosChecklist | null;
   onClose: () => void;
   onSubmit: (d: import('../hooks/useFleetControls').DadosChecklist) => void;
-}> = ({ isOpen, isSaving, maquinas, operadores, itensDoTipo, novoId, onClose, onSubmit }) => {
+}> = ({
+  isOpen,
+  isSaving,
+  maquinas,
+  operadores,
+  itensDoTipo,
+  novoId,
+  inicial,
+  onClose,
+  onSubmit,
+}) => {
   const hoje = new Date().toISOString().slice(0, 10);
-  const [maquina, setMaquina] = useState('');
-  const [data, setData] = useState(hoje);
-  const [operador, setOperador] = useState('');
-  const [leitura, setLeitura] = useState('');
-  const [itens, setItens] = useState<ItemChecklist[]>([]);
-  const [observacao, setObservacao] = useState('');
+  const [maquina, setMaquina] = useState(inicial?.maquina_id || '');
+  const [data, setData] = useState(inicial?.data || hoje);
+  const [operador, setOperador] = useState(inicial?.operador || '');
+  const [leitura, setLeitura] = useState(
+    inicial?.leitura_medidor != null ? String(inicial.leitura_medidor) : ''
+  );
+  const [itens, setItens] = useState<ItemChecklist[]>(inicial?.itens || []);
+  const [observacao, setObservacao] = useState(inicial?.observacao || '');
   // o id nasce com o formulário: reenviar o mesmo checklist nunca duplica
-  const [id] = useState(() => novoId());
+  const [id] = useState(() => inicial?.id || novoId());
 
   const escolher = (mid: string) => {
     setMaquina(mid);

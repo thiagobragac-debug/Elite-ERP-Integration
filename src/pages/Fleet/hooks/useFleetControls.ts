@@ -3,8 +3,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { ehFalhaDeRede, novoId } from '../utils/filaApontamentos';
-import { criarFilaOffline, ehChaveDuplicada } from '../utils/filaOffline';
+import {
+  criarFilaOffline,
+  deveGuardarNaFila,
+  ehChaveDuplicada,
+  lancarSeErro,
+  novoId,
+} from '../utils/filaOffline';
+import { useFilaPendencias } from './useFilaPendencias';
 
 const mensagemErro = (err: any): string => String(err?.message || 'erro desconhecido');
 
@@ -408,6 +414,17 @@ export interface FechamentoBomba {
   diferenca_pct: number | null;
   situacao: SituacaoBomba;
   observacao: string | null;
+  /** conferência física do tanque (PCT-28 · FRO-08) */
+  produto_id: string | null;
+  produto_nome: string | null;
+  saldo_fisico: number | null;
+  saldo_sistema: number | null;
+  tolerancia_pct: number;
+  ajuste_movimentacao_id: string | null;
+  ocorrencia_em: string | null;
+  diferenca_fisica: number | null;
+  diferenca_fisica_pct: number | null;
+  situacao_fisica: 'OK' | 'FALTA' | 'SOBRA' | null;
 }
 
 export interface DadosFechamentoBomba {
@@ -418,7 +435,42 @@ export interface DadosFechamentoBomba {
   leitura_inicial: number;
   leitura_final: number;
   observacao: string | null;
+  produto_id?: string | null;
+  /** saldo medido no tanque (régua/visor), em litros */
+  saldo_fisico?: number | null;
 }
+
+/** Combustíveis com saldo no tanque (para escolher qual produto foi medido). */
+export const useProdutosDoTanque = (depositoId: string) => {
+  const { activeTenantId } = useFarmFilter();
+  return useQuery({
+    queryKey: ['frota_bomba_produtos', activeTenantId, depositoId],
+    queryFn: async () => {
+      const { data: s, error } = await supabase
+        .from('vw_estoque_deposito_saldo')
+        .select('produto_id, saldo')
+        .eq('deposito_id', depositoId);
+      if (error) {
+        throw error;
+      }
+      const ids = (s || []).map((x: any) => x.produto_id);
+      if (ids.length === 0) {
+        return [] as { id: string; nome: string; saldo: number }[];
+      }
+      const { data: p } = await supabase
+        .from('produtos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .in('id', ids);
+      return (p || []).map((x: any) => ({
+        id: x.id as string,
+        nome: x.nome as string,
+        saldo: Number((s || []).find((y: any) => y.produto_id === x.id)?.saldo || 0),
+      }));
+    },
+    enabled: !!activeTenantId && !!depositoId,
+  });
+};
 
 export const useBombaFechamentos = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
@@ -451,6 +503,7 @@ export const useBombaFechamentos = () => {
         .from('depositos')
         .select('id, nome, tipo')
         .eq('tenant_id', activeTenantId)
+        .eq('tipo', 'Tanque')
         .is('deleted_at', null)
         .order('nome');
       q = applyFarmFilter(q);
@@ -477,6 +530,8 @@ export const useBombaFechamentos = () => {
         leitura_inicial: d.leitura_inicial,
         leitura_final: d.leitura_final,
         observacao: d.observacao,
+        produto_id: d.produto_id || null,
+        saldo_fisico: d.saldo_fisico ?? null,
       };
       const { error } = d.id
         ? await supabase
@@ -498,9 +553,32 @@ export const useBombaFechamentos = () => {
     onError: (err: any) => {
       const m = mensagemErro(err);
       toast.error(
-        `Não foi possível salvar o fechamento: ${m.includes('ck_frota_bomba_leitura') ? 'a leitura final não pode ser menor que a inicial.' : m}`
+        `Não foi possível salvar o fechamento: ${m.includes('ck_frota_bomba_leitura') ? 'a leitura final não pode ser menor que a inicial.' : m.replace('SEQUENCIA_BOMBA: ', '')}`,
+        { duration: 9000 }
       );
     },
+  });
+
+  /** Gera o ajuste de estoque pela diferença física (ou só registra a ocorrência, sem permissão de Logística). */
+  const ajustar = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.rpc('frota_bomba_ajustar', { p_id: id });
+      if (error) {
+        throw error;
+      }
+      return data as { ajustado: boolean; ocorrencia?: boolean; diferenca: number };
+    },
+    onSuccess: (r) => {
+      invalidar();
+      queryClient.invalidateQueries({ queryKey: ['movements'] });
+      queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+      toast.success(
+        r?.ajustado
+          ? 'Ajuste de estoque gerado pela diferença do tanque.'
+          : 'Seu perfil não ajusta estoque: a ocorrência ficou registrada para quem pode ajustar.'
+      );
+    },
+    onError: (err: any) => toast.error(`Não foi possível ajustar o estoque: ${mensagemErro(err)}`),
   });
 
   const excluir = useMutation({
@@ -528,6 +606,8 @@ export const useBombaFechamentos = () => {
     saveFechamento: salvar.mutate,
     isSaving: salvar.isPending,
     deleteFechamento: excluir.mutate,
+    ajustarEstoque: ajustar.mutate,
+    isAjustando: ajustar.isPending,
   };
 };
 
@@ -619,10 +699,6 @@ export const useChecklists = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
   const habilitado = isGlobalMode ? !!activeTenantId : !!activeFarmId;
-  const [pendentes, setPendentes] = useState(() =>
-    activeTenantId ? filaChecklist.ler(activeTenantId).length : 0
-  );
-
   const { data: checklists = [], isLoading: loading } = useQuery({
     queryKey: ['frota_checklists', activeFarmId, activeTenantId, isGlobalMode],
     queryFn: async () => {
@@ -650,7 +726,7 @@ export const useChecklists = () => {
 
   const enviar = useCallback(
     async (d: DadosChecklist) => {
-      const { error } = await supabase.from('frota_checklists').insert([
+      const res = await supabase.from('frota_checklists').insert([
         {
           id: d.id,
           tenant_id: activeTenantId,
@@ -663,49 +739,30 @@ export const useChecklists = () => {
           observacao: d.observacao,
         },
       ]);
-      if (error && !ehChaveDuplicada(error)) {
-        throw error;
+      if (res.error && !ehChaveDuplicada(res.error)) {
+        lancarSeErro(res);
       }
     },
     [activeTenantId, activeFarmId]
   );
 
-  /** Reenvia o que ficou guardado sem sinal. */
-  const enviarFila = useCallback(async () => {
+  /** Fila do aparelho (PCT-28 · FRO-09): nada é descartado sozinho; recusado fica guardado com o motivo. */
+  const fila = useFilaPendencias({
+    fila: filaChecklist,
+    tenantId: activeTenantId,
+    rotulo: 'checklists',
+    enviar: (registro) => enviar(registro),
+    aoEntregar: invalidar,
+  });
+
+  /** Corrige um checklist guardado (recusado) e reenvia com o mesmo id. */
+  const corrigirGuardado = async (d: DadosChecklist) => {
     if (!activeTenantId) {
       return;
     }
-    let enviados = 0;
-    for (const it of filaChecklist.ler(activeTenantId)) {
-      try {
-        await enviar(it.registro);
-        filaChecklist.remover(activeTenantId, it.id);
-        enviados += 1;
-      } catch (err: any) {
-        if (ehFalhaDeRede(err)) {
-          break;
-        }
-        // erro de regra: não adianta reenviar; descarta para não travar a fila
-        filaChecklist.remover(activeTenantId, it.id);
-        toast.error(`Checklist guardado foi recusado: ${mensagemErro(err)}`);
-      }
-    }
-    setPendentes(filaChecklist.ler(activeTenantId).length);
-    if (enviados > 0) {
-      invalidar();
-      toast.success(`${enviados} checklist(s) guardado(s) enviado(s).`);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTenantId, enviar]);
-
-  useEffect(() => {
-    const t = window.setTimeout(() => void enviarFila(), 0);
-    window.addEventListener('online', enviarFila);
-    return () => {
-      window.clearTimeout(t);
-      window.removeEventListener('online', enviarFila);
-    };
-  }, [enviarFila]);
+    fila.guardar({ ...d, tenant_id: activeTenantId });
+    await fila.reenviarUm(d.id);
+  };
 
   const salvar = useMutation({
     mutationFn: async (d: DadosChecklist) => {
@@ -713,9 +770,8 @@ export const useChecklists = () => {
         await enviar(d);
         return { guardado: false };
       } catch (err: any) {
-        if (ehFalhaDeRede(err) && activeTenantId) {
-          filaChecklist.enfileirar(activeTenantId, { ...d, tenant_id: activeTenantId });
-          setPendentes(filaChecklist.ler(activeTenantId).length);
+        if (deveGuardarNaFila(err) && activeTenantId) {
+          fila.guardar({ ...d, tenant_id: activeTenantId });
           return { guardado: true };
         }
         throw err;
@@ -754,8 +810,8 @@ export const useChecklists = () => {
   return {
     checklists,
     loading,
-    pendentes,
-    enviarPendentes: enviarFila,
+    fila,
+    corrigirGuardado,
     saveChecklist: salvar.mutate,
     isSaving: salvar.isPending,
     deleteChecklist: excluir.mutate,

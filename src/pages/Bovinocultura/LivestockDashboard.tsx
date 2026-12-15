@@ -185,7 +185,44 @@ export const LivestockDashboard: React.FC = () => {
         animais_na_base: number;
         animais_sem_custo: number;
         custo_arroba: number | null;
+        custo_arroba_sem_perdas?: number | null;
+        // PCT-15 (INT-08): custo da @ PRODUZIDA, a mesma conta do resultado do lote
+        custo_arroba_produzida?: number | null;
+        custo_arroba_produzida_com_perdas?: number | null;
+        custo_arroba_produzida_sem_perdas?: number | null;
+        principal_sem_perdas?: boolean;
+        custo_cabeca_dia?: number | null;
+        arrobas_produzidas?: number | null;
+        lotes_na_conta?: number | null;
+        custo_perdas?: number;
+        animais_perdas?: number;
         margem_cabeca: number | null;
+        animais_engorda?: number;
+      };
+    },
+    enabled: isReady && !!activeTenantId && podeVerFinanceiro,
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
+
+  // PCT-15 (PNL-01): custo da @ produzida na janela de 90 dias (ganho de peso das pesagens do período).
+  const { data: custoJanela } = useQuery({
+    queryKey: ['bi_custo_arroba_janela', activeTenantId, activeFarmId, isGlobalMode],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_dashboard_custo_arroba_produzida', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        p_dias: 90,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as {
+        sem_permissao?: boolean;
+        janela_dias: number;
+        animais_com_pesagem: number;
+        arrobas_produzidas: number;
+        custo_arroba_produzida: number | null;
       };
     },
     enabled: isReady && !!activeTenantId && podeVerFinanceiro,
@@ -197,11 +234,20 @@ export const LivestockDashboard: React.FC = () => {
   const fmtReais = (v: number) =>
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2 });
   const custoArroba = custeio?.custo_arroba ?? null;
+  const custoArrobaProduzida = custeio?.custo_arroba_produzida ?? null;
+  const custoCabecaDia = custeio?.custo_cabeca_dia ?? null;
   const margemCabeca = custeio?.margem_cabeca ?? null;
   const baseCusteio =
     custeio && custeio.animais_total > 0
       ? `${custeio.animais_na_base} de ${custeio.animais_total} animais com custo registrado`
       : 'Sem animais no rebanho';
+  // D-06: o custo do animal que morreu fica no lote (entra no custo por @).
+  const perdasQtd = Number(custeio?.animais_perdas ?? 0);
+  const perdasValor = Number(custeio?.custo_perdas ?? 0);
+  const textoPerdas =
+    perdasQtd > 0
+      ? `Inclui ${fmtReais(perdasValor)} de perdas (${perdasQtd} ${perdasQtd === 1 ? 'cabeça' : 'cabeças'})`
+      : null;
 
   if (error) {
     console.error('[LivestockDashboard] Dashboard Error:', error);
@@ -445,7 +491,7 @@ export const LivestockDashboard: React.FC = () => {
               })}
             {mostrarCusto && (
               <TauzeStatCard
-                label="Custo por @ (carcaça)"
+                label="Custo da @ em estoque (carcaça)"
                 value={
                   custoArroba !== null ? fmtReais(custoArroba) : custeioCarregando ? '...' : '---'
                 }
@@ -455,10 +501,62 @@ export const LivestockDashboard: React.FC = () => {
                 subtitle={custeioErro ? 'Cálculo indisponível no momento' : baseCusteio}
                 change={
                   custoArroba !== null
-                    ? 'Compra + nutrição + sanidade + maquinário do lote'
+                    ? (textoPerdas ?? 'Compra + nutrição + sanidade + maquinário do lote')
                     : 'Sem custo registrado'
                 }
                 periodLabel="Custo registrado"
+              />
+            )}
+            {mostrarCusto && (
+              <TauzeStatCard
+                label={
+                  custeio?.principal_sem_perdas
+                    ? 'Custo da @ produzida (sem perdas)'
+                    : 'Custo da @ produzida (com perdas)'
+                }
+                value={
+                  custoArrobaProduzida !== null
+                    ? fmtReais(custoArrobaProduzida)
+                    : custeioCarregando
+                      ? '...'
+                      : '---'
+                }
+                icon={TrendingUp}
+                color="#0ea5e9"
+                isEmpty={custoArrobaProduzida === null}
+                subtitle={
+                  custeioErro
+                    ? 'Cálculo indisponível no momento'
+                    : custoCabecaDia !== null
+                      ? `Cabeça-dia: ${fmtReais(custoCabecaDia)} · ${custeio?.lotes_na_conta ?? 0} lote(s) com animais`
+                      : 'Lotes com animais e pesagem de entrada'
+                }
+                change={
+                  custoArrobaProduzida !== null
+                    ? 'Custo sem a compra do animal ÷ @ ganhas (mesmo número do detalhe do lote)'
+                    : 'Sem @ produzida ainda'
+                }
+                periodLabel="Produzida"
+              />
+            )}
+            {mostrarCusto && !custoJanela?.sem_permissao && (
+              <TauzeStatCard
+                label="Custo da @ produzida (90 dias)"
+                value={
+                  custoJanela?.custo_arroba_produzida != null
+                    ? fmtReais(custoJanela.custo_arroba_produzida)
+                    : '---'
+                }
+                icon={TrendingUp}
+                color="#0ea5e9"
+                isEmpty={custoJanela?.custo_arroba_produzida == null}
+                subtitle={
+                  custoJanela
+                    ? `${custoJanela.animais_com_pesagem} animais pesados · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
+                    : 'Pesagens dos últimos 90 dias'
+                }
+                change="Custos do período + custo fixo ÷ @ ganhas nas pesagens"
+                periodLabel="90 dias"
               />
             )}
             {mostrarCusto && (
@@ -475,7 +573,7 @@ export const LivestockDashboard: React.FC = () => {
                     ? 'Cálculo indisponível no momento'
                     : precoArroba === null
                       ? 'Sem cotação CEPEA para estimar'
-                      : `@ a ${fmtReais(precoArroba)} (CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}%`
+                      : `@ a ${fmtReais(precoArroba)} (CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
                 }
                 change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
                 periodLabel="Estimativa"

@@ -102,6 +102,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       freight: '',
       other_expenses: '',
       cost_center: '',
+      financial_category_id: '',
       discount: '',
       payment_condition: initialData?.payment_condition || 'vista',
       payment_method: initialData?.payment_method || 'Boleto',
@@ -120,6 +121,33 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   });
 
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
+  // Categoria financeira dos títulos da nota (PCT-16): vazia = o servidor deriva do item de maior valor.
+  const [categoriasFin, setCategoriasFin] = useState<{ id: string; nome: string }[]>([]);
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    let ativo = true;
+    supabase
+      .from('categorias_sistema')
+      .select('id, nome, tipo_financeiro')
+      .eq('tenant_id', activeTenantId)
+      .eq('modulo', 'financeiro')
+      .eq('is_active', true)
+      .order('nome')
+      .then(({ data }) => {
+        if (ativo) {
+          setCategoriasFin(
+            ((data as any[]) || []).filter(
+              (c) => c.tipo_financeiro !== 'RECEITA' && c.nome !== 'Compra de Animais'
+            )
+          );
+        }
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [isOpen, activeTenantId]);
   const [installmentsList, setInstallmentsList] = useState<any[]>([]);
   // Parcelas e vencimentos que o emitente informou no XML (<cobr><dup>).
   const [duplicatasXml, setDuplicatasXml] = useState<{ dVenc: string; vDup: number }[]>([]);
@@ -2038,6 +2066,18 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     { value: 'Transferência', label: 'Transferência' },
                     { value: 'Cartão de Crédito', label: 'Cartão de Crédito' },
                     { value: 'Dinheiro', label: 'Dinheiro' },
+                  ]}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">Categoria financeira</label>
+                <SearchableSelect
+                  value={formData.financial_category_id}
+                  onChange={(val: any) => setFormData({ ...formData, financial_category_id: val })}
+                  options={[
+                    { value: '', label: 'Automática (pelo item de maior valor)' },
+                    ...categoriasFin.map((c) => ({ value: c.id, label: c.nome })),
                   ]}
                 />
               </div>

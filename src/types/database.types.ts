@@ -6020,19 +6020,15 @@ export type Database = {
       };
       parceiros: {
         Row: {
-          agencia: string | null;
           anonimizado_em: string | null;
           bairro: string | null;
-          banco: string | null;
           car: string | null;
           categoria_id: string | null;
           cep: string | null;
-          chave_pix: string | null;
           cidade: string | null;
           cnpj_cpf: string | null;
           complemento: string | null;
           condicao_pagamento: string | null;
-          conta: string | null;
           contato: string | null;
           created_at: string | null;
           email: string | null;
@@ -6064,19 +6060,15 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
-          agencia?: string | null;
           anonimizado_em?: string | null;
           bairro?: string | null;
-          banco?: string | null;
           car?: string | null;
           categoria_id?: string | null;
           cep?: string | null;
-          chave_pix?: string | null;
           cidade?: string | null;
           cnpj_cpf?: string | null;
           complemento?: string | null;
           condicao_pagamento?: string | null;
-          conta?: string | null;
           contato?: string | null;
           created_at?: string | null;
           email?: string | null;
@@ -6107,19 +6099,15 @@ export type Database = {
           updated_at?: string | null;
         };
         Update: {
-          agencia?: string | null;
           anonimizado_em?: string | null;
           bairro?: string | null;
-          banco?: string | null;
           car?: string | null;
           categoria_id?: string | null;
           cep?: string | null;
-          chave_pix?: string | null;
           cidade?: string | null;
           cnpj_cpf?: string | null;
           complemento?: string | null;
           condicao_pagamento?: string | null;
-          conta?: string | null;
           contato?: string | null;
           created_at?: string | null;
           email?: string | null;
@@ -10794,12 +10782,8 @@ export type Database = {
       };
       encerrar_ciclo_confinamento: {
         Args: {
-          p_arrobas_produzidas: number;
-          p_custo_total_ciclo: number;
           p_data_fim: string;
           p_destino: string;
-          p_dof_real: number;
-          p_gmd_realizado: number;
           p_gta: string;
           p_id: string;
           p_liberar_animais?: boolean;
@@ -11193,6 +11177,8 @@ export type Database = {
       };
       gerar_conta_pagar_manutencao: {
         Args: {
+          p_conta_bancaria?: string;
+          p_documento?: string;
           p_fornecedor_id: string;
           p_id: string;
           p_metodo?: string;
@@ -11556,14 +11542,6 @@ export type Database = {
           p_deposito_id: string;
           p_produto_id: string;
           p_tenant_id: string;
-        };
-        Returns: undefined;
-      };
-      recalcular_custos_animal: {
-        Args: {
-          p_data_inicio: string;
-          p_novo_custo_medio: number;
-          p_produto_id: string;
         };
         Returns: undefined;
       };

@@ -648,6 +648,12 @@ export const Invoices: React.FC = () => {
           }
         }
         if (estornoError) {
+          // O servidor só devolve o estoque de nota de saída pelo cancelamento (cancelar_nota_saida).
+          if (estornoError.message.includes('ESTORNO_PELO_DOCUMENTO')) {
+            throw new Error(
+              'Esta nota baixou estoque. Use "Cancelar nota": ela devolve o estoque e cancela os títulos a receber.'
+            );
+          }
           throw new Error(
             `Não foi possível devolver o estoque da nota: ${estornoError.message.replace(/^BLOQUEIO DE ESTORNO: /, '')}`
           );
@@ -904,12 +910,27 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
             value: brl(mg.margem),
             status: Number(mg.margem) >= 0 && semCusto === 0 ? 'success' : 'warning',
           });
-          if (Number(mg.custo_sanidade) > 0 || Number(mg.custo_nutricao) > 0) {
+          // Custo total do motor único (aquisição + nutrição + sanidade + maquinário/frete + outros), o mesmo
+          // do painel e do dossiê do animal; vale antes e depois de concluir o romaneio.
+          if (Number(mg.custo_total) > Number(mg.custo_aquisicao)) {
+            const partes = [
+              `aquisição ${brl(mg.custo_aquisicao)}`,
+              Number(mg.custo_nutricao) > 0 ? `nutrição ${brl(mg.custo_nutricao)}` : null,
+              Number(mg.custo_sanidade) > 0 ? `sanidade ${brl(mg.custo_sanidade)}` : null,
+              Number(mg.custo_maquinario) > 0
+                ? `maquinário e frete ${brl(mg.custo_maquinario)}`
+                : null,
+              Number(mg.custo_outros) > 0 ? `outros ${brl(mg.custo_outros)}` : null,
+            ].filter(Boolean);
             itens.push({
               id: 'margem-gado-completa',
               date: inv.data_emissao,
-              title: `Margem com sanidade e nutrição: ${mg.margem_completa_pct ?? '—'}%`,
-              subtitle: `Sanidade ${brl(mg.custo_sanidade)} + nutrição ${brl(mg.custo_nutricao)} apropriadas ao lote, rateadas por cabeça`,
+              title: `Margem sobre o custo total: ${mg.margem_completa_pct ?? '—'}%`,
+              subtitle: `Receita ${brl(mg.receita)} − custo total ${brl(mg.custo_total)} (${partes.join(' + ')})${
+                Number(mg.custo_perdas) > 0
+                  ? ` • inclui ${brl(mg.custo_perdas)} de animais perdidos`
+                  : ''
+              }`,
               value: brl(mg.margem_completa),
               status: Number(mg.margem_completa) >= 0 ? 'success' : 'warning',
             });

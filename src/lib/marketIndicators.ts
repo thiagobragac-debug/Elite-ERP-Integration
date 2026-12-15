@@ -37,6 +37,10 @@ export const MARKET_INDICATORS: MarketIndicator[] = [
 export const indicadorPorId = (id: string): MarketIndicator | undefined =>
   MARKET_INDICATORS.find((i) => i.id === id);
 
+/** Rótulo dos seletores; com a coleta desligada a série é do cliente e não leva o nome do CEPEA. */
+export const rotuloIndicador = (i: MarketIndicator, coletaAtiva: boolean): string =>
+  coletaAtiva ? i.rotulo : i.rotulo.replace(' (CEPEA)', '');
+
 /** "R$ 1.234,50" — padrão brasileiro, sempre com duas casas. */
 export const formatarCotacao = (valor: number | null | undefined): string =>
   valor === null || valor === undefined || Number.isNaN(Number(valor))

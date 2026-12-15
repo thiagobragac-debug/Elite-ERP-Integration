@@ -6,7 +6,7 @@ import {
   ArrowRightLeft,
   ArrowUpRight,
   ArrowDownLeft,
-  DollarSign,
+  Building2,
   Calendar,
   Package,
 } from 'lucide-react';
@@ -19,6 +19,7 @@ interface MovementFilterModalProps {
   onClose: () => void;
   filters: any;
   setFilters: (filters: any) => void;
+  depositos?: { id: string; nome: string }[];
 }
 
 export const MovementFilterModal: React.FC<MovementFilterModalProps> = ({
@@ -26,6 +27,7 @@ export const MovementFilterModal: React.FC<MovementFilterModalProps> = ({
   onClose,
   filters,
   setFilters,
+  depositos = [],
 }) => {
   if (!isOpen) {
     return null;
@@ -34,8 +36,7 @@ export const MovementFilterModal: React.FC<MovementFilterModalProps> = ({
   const handleClear = () => {
     setFilters({
       type: 'all',
-      minAmount: 0,
-      maxAmount: 500000,
+      depositoId: '',
       dateStart: '',
       dateEnd: '',
     });
@@ -138,39 +139,20 @@ export const MovementFilterModal: React.FC<MovementFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Valor Financeiro (R$) <DollarSign size={14} />
+              Depósito <Building2 size={14} />
             </label>
-            <div
-              className="integrity-slider-container"
-              style={{ padding: '20px', background: 'hsl(var(--bg-main))', borderRadius: '16px' }}
+            <select
+              className="tauze-input"
+              value={filters.depositoId || ''}
+              onChange={(e) => setFilters({ ...filters, depositoId: e.target.value })}
             >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'baseline',
-                  marginBottom: '16px',
-                }}
-              >
-                <span style={{ fontSize: '22px', fontWeight: 900, color: '#3b82f6' }}>
-                  {filters.maxAmount.toLocaleString('pt-BR')}
-                </span>
-                <span
-                  style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
-                >
-                  Teto de Valor
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="500000"
-                step="10000"
-                value={filters.maxAmount}
-                onChange={(e) => setFilters({ ...filters, maxAmount: parseInt(e.target.value) })}
-                style={{ width: '100%', accentColor: '#3b82f6', height: '6px', cursor: 'pointer' }}
-              />
-            </div>
+              <option value="">Todos os depósitos</option>
+              {depositos.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nome}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="tauze-filter-section">

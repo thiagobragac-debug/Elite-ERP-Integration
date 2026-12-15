@@ -39,6 +39,8 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
+import { useAuth } from '../../contexts/AuthContext';
+import { usePermissions } from '../../hooks/usePermissions';
 
 type TabType = 'pendencies' | 'rules';
 
@@ -51,6 +53,7 @@ interface ApprovalRule {
   min_amount?: number;
   max_amount?: number | null;
   approvers?: { level: number; profile: string; slaHours: number }[];
+  permite_autoaprovacao?: boolean;
 }
 
 interface PendingItem {
@@ -64,7 +67,16 @@ interface PendingItem {
   totalStages: number;
   db_id?: string;
   reference_id?: string;
+  rule_id?: string | null;
+  since: string;
 }
+
+// Módulo de permissão cuja ação "aprovar" decide cada tipo de item (o servidor confere a mesma regra).
+const MODULO_PERMISSAO: Record<string, string> = {
+  'Contas a Pagar': 'financeiro',
+  'Pedidos de Compra': 'compras',
+  'Contratos de Venda': 'comercial_pedidos',
+};
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePersistentState } from '../../hooks/usePersistentState';
@@ -75,7 +87,12 @@ export const ApprovalCenter: React.FC = () => {
   const { confirm } = useConfirm();
   const { activeTenantId } = useTenant();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as TabType) || 'pendencies';
+  const { user } = useAuth();
+  const { can } = usePermissions();
+  // Regras só quem configura a empresa mexe; quem só aprova vê a fila.
+  const podeConfigurar = can('admin_config', 'write');
+  const abaPedida = (searchParams.get('tab') as TabType) || 'pendencies';
+  const activeTab: TabType = podeConfigurar ? abaPedida : 'pendencies';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -114,16 +131,16 @@ export const ApprovalCenter: React.FC = () => {
 
   // Query approval rules & approval queue
   const {
-    data: approvalData = { rules: [], pendencies: [] },
+    data: approvalData = { rules: [], pendencies: [], nomes: {} as Record<string, string> },
     isLoading: loading,
     error: queryError,
   } = useQuery({
     queryKey: ['approvals', activeTenantId],
     queryFn: async () => {
       if (!activeTenantId) {
-        return { rules: [], pendencies: [] };
+        return { rules: [], pendencies: [], nomes: {} as Record<string, string> };
       }
-      const [rulesRes, queueRes] = await Promise.all([
+      const [rulesRes, queueRes, cargosRes, usersRes] = await Promise.all([
         supabase
           .from('approval_rules')
           .select('*', { count: 'exact' })
@@ -134,7 +151,18 @@ export const ApprovalCenter: React.FC = () => {
           .select('*', { count: 'exact' })
           .eq('tenant_id', activeTenantId)
           .order('created_at', { ascending: false }),
+        supabase.from('cargos').select('id, nome').eq('tenant_id', activeTenantId),
+        supabase.from('profiles_view').select('id, name, email').eq('tenant_id', activeTenantId),
       ]);
+
+      // Nome de quem a regra indica em cada etapa (cargo ou usuário), para a fila dizer quem decide.
+      const nomes: Record<string, string> = {};
+      (cargosRes.data || []).forEach((c: any) => {
+        nomes[`cargo_${c.id}`] = c.nome;
+      });
+      (usersRes.data || []).forEach((u: any) => {
+        nomes[`user_${u.id}`] = u.name || u.email;
+      });
 
       const rules = (rulesRes.data || []).map((r: any) => ({
         id: r.id,
@@ -145,6 +173,7 @@ export const ApprovalCenter: React.FC = () => {
         min_amount: r.min_amount != null ? Number(r.min_amount) : 0,
         max_amount: r.max_amount != null ? Number(r.max_amount) : null,
         approvers: Array.isArray(r.approvers) ? r.approvers : [],
+        permite_autoaprovacao: !!r.permite_autoaprovacao,
       }));
 
       const pendencies = (queueRes.data || []).map((q: any) => ({
@@ -158,9 +187,11 @@ export const ApprovalCenter: React.FC = () => {
         stage: q.current_stage,
         totalStages: q.total_stages,
         reference_id: q.reference_id,
+        rule_id: q.rule_id ?? null,
+        since: q.updated_at || q.created_at,
       }));
 
-      return { rules, pendencies };
+      return { rules, pendencies, nomes };
     },
     enabled: isReady,
     // Pendências nascem em outras telas (pedido, conta a pagar...): sempre rebusca ao abrir,
@@ -172,6 +203,26 @@ export const ApprovalCenter: React.FC = () => {
 
   const { rules } = approvalData;
   const { pendencies } = approvalData;
+  const nomesAprovadores = approvalData.nomes;
+
+  // Quem decide a etapa atual e o prazo esperado (SLA da regra); só informa, o servidor é quem decide.
+  const descreverEtapa = (item: PendingItem) => {
+    const regra = rules.find((r) => r.id === item.rule_id);
+    const aprovador = regra?.approvers?.find((a: { level: number }) => a.level === item.stage);
+    const quem = aprovador?.profile ? nomesAprovadores[aprovador.profile] : undefined;
+    let prazo = '';
+    let atrasado = false;
+    if (item.status === 'pending' && aprovador?.slaHours) {
+      const horas = Math.round(
+        (new Date(item.since).getTime() + aprovador.slaHours * 3600000 - Date.now()) / 3600000
+      );
+      atrasado = horas < 0;
+      prazo = horas >= 0 ? `prazo em ${horas}h` : `atrasado há ${-horas}h`;
+    }
+    return { quem, prazo, atrasado };
+  };
+  const podeDecidir = (item: PendingItem) =>
+    can(MODULO_PERMISSAO[item.type] || 'admin_config', 'approve');
 
   if (queryError) {
     console.error('[ApprovalCenter] Query error:', queryError);
@@ -253,6 +304,7 @@ export const ApprovalCenter: React.FC = () => {
         approvers: data.approvers || [],
         stages: data.stages || 1,
         active: data.active ?? true,
+        permite_autoaprovacao: !!data.permite_autoaprovacao,
       };
 
       if (selectedRule) {
@@ -281,122 +333,112 @@ export const ApprovalCenter: React.FC = () => {
     },
   });
 
+  // Compra direta: nota de entrada sem pedido acima deste valor só por quem pode aprovar compras.
+  const { data: limiteNota } = useQuery({
+    queryKey: ['nota_sem_pedido_limite', activeTenantId],
+    enabled: !!activeTenantId && podeConfigurar,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_compras_nota_sem_pedido_ate', {
+        p_tenant_id: activeTenantId as string,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as number | null;
+    },
+  });
+  const [limiteTexto, setLimiteTexto] = useState<string | null>(null);
+  const limiteMostrado = limiteTexto ?? (limiteNota != null ? String(limiteNota) : '');
+  const salvarLimiteMutation = useMutation({
+    mutationFn: async (texto: string) => {
+      const valor = texto.trim() === '' ? null : Number(texto.replace(',', '.'));
+      if (valor !== null && (!Number.isFinite(valor) || valor < 0)) {
+        throw new Error('Informe um valor em reais (ou deixe em branco para não limitar).');
+      }
+      const { error } = await supabase.rpc('salvar_compras_nota_sem_pedido_ate', {
+        p_tenant_id: activeTenantId as string,
+        p_valor: valor,
+      });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['nota_sem_pedido_limite'] });
+      setLimiteTexto(null);
+      toast.success('Regra da compra sem pedido salva.');
+    },
+    onError: (err: any) => toast.error(`❌ ${err.message}`),
+  });
+
   const handleSaveRule = async (data: any) => {
     saveRuleMutation.mutate(data);
   };
 
-  const approveMutation = useMutation({
-    mutationFn: async (item: PendingItem) => {
-      let nextStage = item.stage;
-      let newStatus = item.status;
-
-      if (item.stage < item.totalStages) {
-        nextStage = item.stage + 1;
-      } else {
-        newStatus = 'approved';
-      }
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error } = await supabase
-        .from('approval_queue')
-        .update({
-          current_stage: nextStage,
-          status: newStatus,
-          approved_by: user?.id,
-          approved_at: newStatus === 'approved' ? new Date().toISOString() : null,
-        })
-        .eq('id', item.db_id);
-
+  // Toda decisão passa pela função do servidor (aprovacao_decidir): ela confere a ação "aprovar" do
+  // módulo, o aprovador da regra, quem lançou e quem já aprovou antes, e registra cada decisão.
+  const decidirMutation = useMutation({
+    mutationFn: async ({
+      item,
+      decisao,
+      motivo,
+    }: {
+      item: PendingItem;
+      decisao: 'approved' | 'rejected' | 'reverted';
+      motivo?: string;
+    }) => {
+      const { error } = await supabase.rpc('aprovacao_decidir', {
+        p_queue_id: item.db_id as string,
+        p_decisao: decisao,
+        p_motivo: motivo || null,
+      });
       if (error) {
         throw error;
       }
+      return decisao;
     },
-    onSuccess: () => {
+    onSuccess: (decisao) => {
       queryClient.invalidateQueries({ queryKey: ['approvals'] });
-      toast.success('Solicitação processada com sucesso!');
+      queryClient.invalidateQueries({ queryKey: ['purchasing_orders'] });
+      toast.success(
+        decisao === 'approved'
+          ? 'Aprovação registrada.'
+          : decisao === 'rejected'
+            ? 'Solicitação recusada.'
+            : 'Decisão revertida: o item voltou para a fila.'
+      );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao aprovar: ${err.message}`);
+      toast.error(err.message || 'Não foi possível registrar a decisão.');
     },
   });
 
   const handleApprove = async (item: PendingItem) => {
-    approveMutation.mutate(item);
+    decidirMutation.mutate({ item, decisao: 'approved' });
   };
 
-  const rejectMutation = useMutation({
-    mutationFn: async ({ item, reason }: { item: PendingItem; reason: string }) => {
-      const { error } = await supabase
-        .from('approval_queue')
-        .update({ status: 'rejected', rejected_reason: reason })
-        .eq('id', item.db_id)
-        .eq('tenant_id', activeTenantId);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['approvals'] });
-      toast.success('Solicitação rejeitada.');
-    },
-    onError: (err: any) => {
-      toast.error(`❌ Erro ao rejeitar: ${err.message}`);
-    },
-  });
-
+  // Recusar e reverter pedem o motivo (fica no histórico da decisão).
   const [rejectTarget, setRejectTarget] = useState<PendingItem | null>(null);
+  const [rejectMode, setRejectMode] = useState<'rejected' | 'reverted'>('rejected');
   const [rejectReason, setRejectReason] = useState('');
+
+  const abrirMotivo = (item: PendingItem, modo: 'rejected' | 'reverted') => {
+    setRejectReason('');
+    setRejectMode(modo);
+    setRejectTarget(item);
+  };
 
   const confirmReject = () => {
     const reason = rejectReason.trim();
     if (!rejectTarget || reason.length < 3) {
-      toast.error('Informe o motivo da rejeição.');
+      toast.error('Informe o motivo.');
       return;
     }
-    rejectMutation.mutate({ item: rejectTarget, reason });
+    decidirMutation.mutate({ item: rejectTarget, decisao: rejectMode, motivo: reason });
     setRejectTarget(null);
   };
 
-  const revertMutation = useMutation({
-    mutationFn: async (item: PendingItem) => {
-      const { error } = await supabase
-        .from('approval_queue')
-        .update({
-          status: 'pending',
-          current_stage: 1,
-          approved_by: null,
-          approved_at: null,
-        })
-        .eq('id', item.db_id)
-        .eq('tenant_id', activeTenantId);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['approvals'] });
-      toast.success('Decisão revertida com sucesso.');
-    },
-    onError: (err: any) => {
-      toast.error(`❌ Erro ao reverter decisão: ${err.message}`);
-    },
-  });
-
-  const handleRevert = async (item: PendingItem) => {
-    const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: 'Tem certeza que deseja reverter esta decisão? O status voltará para pendente.',
-      confirmText: 'Confirmar',
-      cancelText: 'Cancelar',
-      variant: 'danger',
-    });
-    if (!isConfirmed) {
-      return;
-    }
-    revertMutation.mutate(item);
-  };
+  const handleRevert = (item: PendingItem) => abrirMotivo(item, 'reverted');
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(val);
@@ -556,6 +598,7 @@ export const ApprovalCenter: React.FC = () => {
       header: 'Status / Etapa',
       accessor: (item: any) => {
         const percent = Math.min((item.stage / item.totalStages) * 100, 100);
+        const etapa = descreverEtapa(item);
         return (
           <div
             style={{
@@ -627,6 +670,19 @@ export const ApprovalCenter: React.FC = () => {
                     : 'RECUSADO'}
               </span>
             </div>
+            {item.status === 'pending' && (etapa.quem || etapa.prazo) && (
+              <span
+                style={{
+                  fontSize: '10px',
+                  fontWeight: 600,
+                  color: etapa.atrasado ? '#ef4444' : '#64748b',
+                }}
+              >
+                {[etapa.quem ? `Aprovador: ${etapa.quem}` : '', etapa.prazo]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            )}
           </div>
         );
       },
@@ -822,7 +878,8 @@ export const ApprovalCenter: React.FC = () => {
           />
           <h1 className="page-title">Aprovações</h1>
           <p className="page-subtitle">
-            Gestão de regras operacionais e painel de pendências de autorização.
+            Regras de alçada e fila de pendências. As regras valem no servidor: quem lança não
+            aprova, e cada etapa precisa de uma pessoa diferente.
           </p>
         </div>
         <div className="page-actions">
@@ -869,12 +926,14 @@ export const ApprovalCenter: React.FC = () => {
           >
             Fila de Pendências
           </button>
-          <button
-            className={`tauze-tab-item ${activeTab === 'rules' ? 'active' : ''}`}
-            onClick={() => setActiveTab('rules')}
-          >
-            Regras de Aprovação
-          </button>
+          {podeConfigurar && (
+            <button
+              className={`tauze-tab-item ${activeTab === 'rules' ? 'active' : ''}`}
+              onClick={() => setActiveTab('rules')}
+            >
+              Regras de Aprovação
+            </button>
+          )}
         </div>
 
         <div className="tauze-search-wrapper">
@@ -956,7 +1015,11 @@ export const ApprovalCenter: React.FC = () => {
                     className="modern-actions"
                     style={{ justifyContent: 'flex-end', width: '100%' }}
                   >
-                    {item.status === 'pending' ? (
+                    {item.status === 'pending' && !podeDecidir(item) ? (
+                      <span style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 600 }}>
+                        Sem permissão para aprovar
+                      </span>
+                    ) : item.status === 'pending' ? (
                       <>
                         <button
                           className="action-dot"
@@ -988,10 +1051,7 @@ export const ApprovalCenter: React.FC = () => {
                             textTransform: 'uppercase',
                           }}
                           title="Rejeitar"
-                          onClick={() => {
-                            setRejectReason('');
-                            setRejectTarget(item);
-                          }}
+                          onClick={() => abrirMotivo(item, 'rejected')}
                         >
                           Rejeitar
                         </button>
@@ -1025,6 +1085,7 @@ export const ApprovalCenter: React.FC = () => {
                             justifyContent: 'center',
                           }}
                           title="Reverter Decisão"
+                          disabled={!podeDecidir(item)}
                           onClick={() => handleRevert(item)}
                         >
                           <RefreshCw size={14} />
@@ -1042,6 +1103,46 @@ export const ApprovalCenter: React.FC = () => {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
             >
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '12px 16px',
+                  marginBottom: 16,
+                  borderRadius: 10,
+                  border: '1px solid hsl(var(--border))',
+                }}
+              >
+                <div style={{ flex: '1 1 280px' }}>
+                  <div style={{ fontWeight: 800, fontSize: 13 }}>Compra sem pedido</div>
+                  <div style={{ fontSize: 12, opacity: 0.75 }}>
+                    Nota de entrada lançada sem pedido, acima deste valor, só por quem pode aprovar
+                    compras. Em branco, não há limite.
+                  </div>
+                </div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+                  Até R$
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    className="tauze-input small"
+                    style={{ width: 120 }}
+                    value={limiteMostrado}
+                    onChange={(e) => setLimiteTexto(e.target.value)}
+                    placeholder="sem limite"
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={limiteTexto === null || salvarLimiteMutation.isPending}
+                  onClick={() => salvarLimiteMutation.mutate(limiteMostrado)}
+                >
+                  Salvar
+                </button>
+              </div>
               {viewMode === 'list' ? (
                 <ModernTable
                   data={filteredRules}
@@ -1624,7 +1725,9 @@ export const ApprovalCenter: React.FC = () => {
               boxShadow: '0 20px 50px rgba(0,0,0,0.3)',
             }}
           >
-            <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Rejeitar solicitação</h3>
+            <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>
+              {rejectMode === 'reverted' ? 'Reverter decisão' : 'Rejeitar solicitação'}
+            </h3>
             <p style={{ margin: '0 0 12px', fontSize: 13, opacity: 0.75 }}>
               {rejectTarget.type} — {rejectTarget.requester}
             </p>
@@ -1632,7 +1735,11 @@ export const ApprovalCenter: React.FC = () => {
               autoFocus
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="Motivo da rejeição (obrigatório)"
+              placeholder={
+                rejectMode === 'reverted'
+                  ? 'Por que a decisão está sendo revertida? (obrigatório)'
+                  : 'Motivo da rejeição (obrigatório)'
+              }
               rows={3}
               style={{ width: '100%', padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
             />
@@ -1643,10 +1750,10 @@ export const ApprovalCenter: React.FC = () => {
               <button
                 type="button"
                 className="btn-primary"
-                style={{ background: '#ef4444' }}
+                style={{ background: rejectMode === 'reverted' ? '#f59e0b' : '#ef4444' }}
                 onClick={confirmReject}
               >
-                Rejeitar
+                {rejectMode === 'reverted' ? 'Reverter' : 'Rejeitar'}
               </button>
             </div>
           </div>

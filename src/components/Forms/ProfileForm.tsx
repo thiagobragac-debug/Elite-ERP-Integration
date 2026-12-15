@@ -15,6 +15,7 @@ import {
   Trash2,
   Copy,
 } from 'lucide-react';
+import { acoesRequisicao } from '../../lib/estoqueConsultas';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 
@@ -39,7 +40,17 @@ const MODULES = [
     label: 'Suprimentos & Compras',
     actions: ['read', 'write', 'approve', 'delete'],
   },
-  { id: 'logistica', label: 'Estoque & Armazéns', actions: ['read', 'write', 'delete'] },
+  {
+    id: 'logistica',
+    label: 'Estoque & Armazéns',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
+  // EST-25: quem só requisita materiais (celular do campo). O servidor pede a ação `create`.
+  {
+    id: 'logistica_requisicao',
+    label: 'Estoque: só requisitar materiais',
+    actions: ['read', 'write'],
+  },
   { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
   { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
   { id: 'admin', label: 'Administração do Sistema', actions: ['read', 'write', 'delete'] },
@@ -220,6 +231,10 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       MODULES.forEach((m) => (newPerms[m.id] = ['read']));
     }
 
+    if (newPerms.logistica_requisicao) {
+      newPerms.logistica_requisicao = acoesRequisicao(newPerms.logistica_requisicao);
+    }
+
     // Sugere nome e descrição quando ainda estão em branco (não sobrescreve o que o usuário digitou).
     const info = TEMPLATE_INFO[templateId];
     if (info) {
@@ -256,6 +271,10 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       updatedPerms = [];
     }
 
+    if (moduleId === 'logistica_requisicao') {
+      updatedPerms = acoesRequisicao(updatedPerms);
+    }
+
     setFormData({
       ...formData,
       permissoes: { ...formData.permissoes, [moduleId]: updatedPerms },
@@ -267,13 +286,18 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   };
 
   const toggleFullRow = (moduleId: string, actions: string[]) => {
-    const current = formData.permissoes[moduleId] || [];
+    const current = (formData.permissoes[moduleId] || []).filter(
+      (a) => !(moduleId === 'logistica_requisicao' && a === 'create')
+    );
     if (current.length === actions.length) {
       setFormData({ ...formData, permissoes: { ...formData.permissoes, [moduleId]: [] } });
     } else {
       setFormData({
         ...formData,
-        permissoes: { ...formData.permissoes, [moduleId]: [...actions] },
+        permissoes: {
+          ...formData.permissoes,
+          [moduleId]: moduleId === 'logistica_requisicao' ? acoesRequisicao(actions) : [...actions],
+        },
       });
     }
   };
@@ -406,6 +430,45 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
                 style={{ minHeight: '60px' }}
               />
             </div>
+
+            <label
+              style={{
+                display: 'flex',
+                alignItems: 'flex-start',
+                gap: '8px',
+                marginTop: '16px',
+                cursor: 'pointer',
+                fontSize: '13px',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={(formData.permissoes.global_view || []).includes('read')}
+                onChange={(e) => {
+                  const novas = { ...formData.permissoes };
+                  if (e.target.checked) {
+                    novas.global_view = ['read'];
+                  } else {
+                    delete novas.global_view;
+                  }
+                  setFormData({ ...formData, permissoes: novas });
+                }}
+                style={{
+                  width: '16px',
+                  height: '16px',
+                  marginTop: '2px',
+                  accentColor: 'hsl(var(--brand))',
+                }}
+              />
+              <span>
+                Ver todas as fazendas juntas (Visão Global)
+                <span
+                  style={{ display: 'block', fontSize: '11px', color: 'hsl(var(--text-muted))' }}
+                >
+                  Vale só para quem não tem fazendas marcadas no cadastro do usuário.
+                </span>
+              </span>
+            </label>
           </section>
 
           <section
@@ -587,7 +650,9 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
               <tbody>
                 {linhasMatriz.map((mod) => {
                   const perms = formData.permissoes[mod.id] || [];
-                  const isAll = perms.length === mod.actions.length && mod.actions.length > 0;
+                  const isAll =
+                    perms.filter((a) => !(mod.id === 'logistica_requisicao' && a === 'create'))
+                      .length === mod.actions.length && mod.actions.length > 0;
 
                   return (
                     <tr key={mod.id} style={{ borderBottom: '1px solid hsl(var(--border))' }}>

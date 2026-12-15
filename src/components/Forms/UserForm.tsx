@@ -311,8 +311,8 @@ export const UserForm: React.FC<UserFormProps> = ({
             )}
           </div>
           <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}>
-            * Deixe desmarcado se o usuário tiver a permissão "Visão Global" no perfil (que já
-            garante acesso total).
+            Sem nenhuma marcada, o usuário enxerga todas as fazendas. Marcando, ele vê e lança dados
+            só nas fazendas escolhidas.
           </p>
         </div>
       </section>

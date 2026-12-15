@@ -4,6 +4,12 @@ import { Layers, Beef, CheckCircle2, ArrowRight } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { formatDateBR } from '../../../utils/date';
+import {
+  formatarReais,
+  numeroOuNulo,
+  rotuloArrobaProduzida,
+  type ResultadoLote,
+} from '../../../utils/resultadoLote';
 
 interface LoteDetalhesModalProps {
   isOpen: boolean;
@@ -14,6 +20,8 @@ interface LoteDetalhesModalProps {
   onVerAnimais: (lote: any) => void;
   /** Quando informado e o lote puder ser finalizado, mostra o botão "Finalizar lote". */
   onFinalizar?: (lote: any) => void;
+  /** Resultado do lote (custo da @ produzida, margem) é dado financeiro: só aparece para quem lê o Financeiro. */
+  podeVerFinanceiro?: boolean;
 }
 
 const fmt = (v: unknown, casas = 1, sufixo = ''): string => {
@@ -23,6 +31,17 @@ const fmt = (v: unknown, casas = 1, sufixo = ''): string => {
   }
   return `${n.toFixed(casas).replace('.', ',')}${sufixo}`;
 };
+
+// SAN-08: morbidade e mortalidade do lote nos últimos 90 dias (RPC sanidade_indicadores_lote).
+const JANELA_SANIDADE_DIAS = 90;
+const dataISO = (diasAtras: number): string =>
+  new Date(Date.now() - new Date().getTimezoneOffset() * 60000 - diasAtras * 86400000)
+    .toISOString()
+    .split('T')[0];
+const pct = (n: unknown, qtd: unknown): string =>
+  `${Number(n || 0)
+    .toFixed(1)
+    .replace('.', ',')}% (${Number(qtd || 0)})`;
 
 const cartao: React.CSSProperties = {
   padding: '14px 16px',
@@ -54,8 +73,24 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
   tenantId,
   onVerAnimais,
   onFinalizar,
+  podeVerFinanceiro,
 }) => {
   const loteId: string | undefined = lote?.id;
+
+  // Resultado do lote: o servidor lê o motor único de custo (o mesmo número do Financeiro, da margem do
+  // romaneio e do painel). Lote encerrado devolve o retrato gravado no encerramento.
+  const { data: resultado, isError: resultadoErro } = useQuery({
+    queryKey: ['resultado-lote', tenantId, loteId],
+    enabled: isOpen && !!loteId && !!tenantId && !!podeVerFinanceiro,
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('resultado_lote', { p_lote_id: loteId as string });
+      if (error) {
+        throw error;
+      }
+      return data as unknown as ResultadoLote;
+    },
+  });
 
   const { data: movimentos = [], isLoading } = useQuery({
     queryKey: ['lote-movimentos', tenantId, loteId],
@@ -97,6 +132,33 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
     },
   });
 
+  // Falha silenciosa (perfil sem acesso à sanidade): só some a seção.
+  const { data: saude } = useQuery({
+    queryKey: ['lote-saude', tenantId, loteId],
+    enabled: isOpen && !!loteId && !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc('sanidade_indicadores_lote', {
+        p_lote_id: loteId,
+        p_inicio: dataISO(JANELA_SANIDADE_DIAS),
+        p_fim: dataISO(0),
+      });
+      if (error) {
+        return null;
+      }
+      const linha = Array.isArray(data) ? data[0] : data;
+      return (linha ?? null) as {
+        casos: number;
+        animais_com_caso: number;
+        morbidade_pct: number;
+        mortes: number;
+        mortalidade_pct: number;
+        casos_retratados: number;
+        retratamento_pct: number;
+        custo_por_caso: number;
+      } | null;
+    },
+  });
+
   if (!lote) {
     return null;
   }
@@ -117,7 +179,7 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
       </button>
       {podeFinalizar && (
         <button type="button" className="glass-btn secondary" onClick={() => onFinalizar?.(lote)}>
-          <CheckCircle2 size={16} /> Finalizar lote
+          <CheckCircle2 size={16} /> Encerrar lote
         </button>
       )}
       <button type="button" className="primary-btn" onClick={onClose}>
@@ -178,6 +240,126 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
           </div>
         </div>
 
+        {podeVerFinanceiro && (
+          <>
+            <div style={tituloSecao}>
+              Resultado do lote
+              {resultado?.fechado
+                ? ` · encerrado${resultado.fechado_em ? ` em ${formatDateBR(String(resultado.fechado_em).slice(0, 10))}` : ''} (valores guardados)`
+                : ' · parcial, até o lote ser encerrado'}
+            </div>
+            {resultadoErro ? (
+              <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+                Não foi possível calcular o resultado agora.
+              </div>
+            ) : !resultado ? (
+              <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>Calculando…</div>
+            ) : (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+                  <div
+                    style={cartao}
+                    title="Custo de produção (trato, sanidade e demais custos, sem a compra do animal) dividido pelas @ de carcaça ganhas. @ = 15 kg."
+                  >
+                    <div style={rotulo}>
+                      {rotuloArrobaProduzida(resultado.principal_sem_perdas)}
+                    </div>
+                    <div style={valor}>{formatarReais(resultado.custo_arroba_produzida)}</div>
+                    <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
+                      com perdas {formatarReais(resultado.custo_arroba_produzida_com_perdas)} · sem{' '}
+                      {formatarReais(resultado.custo_arroba_produzida_sem_perdas)}
+                    </div>
+                  </div>
+                  <div style={cartao}>
+                    <div style={rotulo}>Custo por cabeça-dia</div>
+                    <div style={valor}>{formatarReais(resultado.custo_cabeca_dia)}</div>
+                    <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
+                      {numeroOuNulo(resultado.cabeca_dias) !== null
+                        ? `${Math.round(Number(resultado.cabeca_dias))} cabeça-dias`
+                        : 'sem base'}
+                    </div>
+                  </div>
+                  <div style={cartao}>
+                    <div style={rotulo}>Margem do lote</div>
+                    <div
+                      style={{
+                        ...valor,
+                        color: Number(resultado.margem) < 0 ? '#e11d48' : '#059669',
+                      }}
+                    >
+                      {formatarReais(resultado.margem)}
+                    </div>
+                    <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
+                      {formatarReais(resultado.margem_cabeca)} por cabeça ·{' '}
+                      {formatarReais(resultado.margem_arroba)} por @
+                    </div>
+                  </div>
+                  <div style={cartao}>
+                    <div style={rotulo}>Receita</div>
+                    <div style={valor}>{formatarReais(resultado.receita)}</div>
+                    {resultado.receita_estimada && (
+                      <div style={{ fontSize: 11, color: '#d97706', marginTop: 4 }}>
+                        inclui venda sem acerto (valor estimado)
+                      </div>
+                    )}
+                  </div>
+                  <div style={cartao}>
+                    <div style={rotulo}>Custo dos animais</div>
+                    <div style={valor}>{formatarReais(resultado.custo_total_com_perdas)}</div>
+                    <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
+                      compra {formatarReais(resultado.custo_aquisicao)} · trato{' '}
+                      {formatarReais(resultado.custo_nutricao)} · sanidade{' '}
+                      {formatarReais(resultado.custo_sanidade)}
+                      {Number(resultado.custo_despesas) > 0 &&
+                        ` · despesas ${formatarReais(resultado.custo_despesas)}`}
+                    </div>
+                    {Number(resultado.despesas_sem_animais) > 0 && (
+                      <div style={{ fontSize: 11, color: '#d97706', marginTop: 4 }}>
+                        {formatarReais(resultado.despesas_sem_animais)} em despesas de mês sem
+                        animais no lote: confira a data de emissão
+                      </div>
+                    )}
+                  </div>
+                  <div style={cartao}>
+                    <div style={rotulo}>Cabeças</div>
+                    <div style={valor}>{resultado.cabecas_entraram ?? 0} entraram</div>
+                    <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
+                      {resultado.vendidas ?? 0} vendidas · {resultado.perdas_qtd ?? 0} perdas ·{' '}
+                      {resultado.cabecas_atuais ?? 0} no lote
+                      {Number(resultado.cabecas_soltas) > 0 &&
+                        ` · ${resultado.cabecas_soltas} soltas vivas`}
+                    </div>
+                  </div>
+                  {(Number(resultado.custo_fixo_lote) > 0 ||
+                    Number(resultado.custo_operacional_confinamento) > 0) && (
+                    <div style={cartao}>
+                      <div style={rotulo}>Custos do lote (fora dos animais)</div>
+                      <div style={valor}>
+                        {formatarReais(
+                          Number(resultado.custo_fixo_lote ?? 0) +
+                            Number(resultado.custo_operacional_confinamento ?? 0)
+                        )}
+                      </div>
+                      <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 4 }}>
+                        fixo {formatarReais(resultado.custo_fixo_lote)} · operacional do
+                        confinamento {formatarReais(resultado.custo_operacional_confinamento)}
+                      </div>
+                    </div>
+                  )}
+                  <div style={cartao}>
+                    <div style={rotulo}>Perdas por morte</div>
+                    <div style={valor}>{formatarReais(resultado.custo_perdas)}</div>
+                  </div>
+                  <div style={cartao}>
+                    <div style={rotulo}>@ produzidas</div>
+                    <div style={valor}>{fmt(resultado.arrobas_produzidas, 1, ' @')}</div>
+                  </div>
+                </div>
+              </>
+            )}
+          </>
+        )}
+
         <div style={tituloSecao}>Pontos de atenção</div>
         {alertas.length === 0 ? (
           <div style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
@@ -191,6 +373,33 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
               </span>
             ))}
           </div>
+        )}
+
+        {saude && (
+          <>
+            <div style={tituloSecao}>
+              Saúde do lote · últimos {JANELA_SANIDADE_DIAS} dias
+              {saude.casos === 0 && saude.mortes === 0 ? ' · sem casos clínicos nem mortes' : ''}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+              <div style={cartao}>
+                <div style={rotulo}>Morbidade</div>
+                <div style={valor}>{pct(saude.morbidade_pct, saude.animais_com_caso)}</div>
+              </div>
+              <div style={cartao}>
+                <div style={rotulo}>Mortalidade</div>
+                <div style={valor}>{pct(saude.mortalidade_pct, saude.mortes)}</div>
+              </div>
+              <div style={cartao}>
+                <div style={rotulo}>Retratamento</div>
+                <div style={valor}>{pct(saude.retratamento_pct, saude.casos_retratados)}</div>
+              </div>
+              <div style={cartao}>
+                <div style={rotulo}>Custo por caso</div>
+                <div style={valor}>{brl(Number(saude.custo_por_caso) || 0)}</div>
+              </div>
+            </div>
+          </>
         )}
 
         {maquinario.length > 0 && (
