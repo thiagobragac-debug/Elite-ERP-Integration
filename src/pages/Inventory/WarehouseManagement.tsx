@@ -534,6 +534,11 @@ export const WarehouseManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>{item.tipo}</span>
+          {item.de_terceiros && (
+            <span style={{ fontSize: '10px', fontWeight: 800, color: '#c2410c' }}>
+              DE TERCEIROS · {item.proprietario_nome}
+            </span>
+          )}
           <span
             className="sub-meta"
             style={{
@@ -1055,6 +1060,14 @@ export const WarehouseManagement: React.FC = () => {
                           {w.status === 'ativo' ? 'ATIVO' : 'INATIVO'}
                         </span>
                         <div className="card-type-meta">{w.tipo || 'DEPÓSITO GERAL'}</div>
+                        {w.de_terceiros && (
+                          <span
+                            title={`Estoque de ${w.proprietario_nome || 'terceiros'}: custo zero, fora do patrimônio`}
+                            style={{ fontSize: 10, fontWeight: 800, color: '#c2410c' }}
+                          >
+                            TERCEIROS
+                          </span>
+                        )}
                       </div>
                     </div>
 
