@@ -165,7 +165,6 @@ export const PurchaseOrder: React.FC = () => {
         setIsModalOpen(true);
       });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cotacaoParam, activeTenantId]);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
@@ -438,27 +437,27 @@ export const PurchaseOrder: React.FC = () => {
             pedidoFoiParaAprovacao(atualizado?.[0]?.status),
           edicao: true,
         };
-      } else {
-        const inserir = (dados: Record<string, unknown>) =>
-          supabase
-            .from('pedidos_compra')
-            .insert([{ ...dados, ...insertPayload }])
-            .select()
-            .eq('tenant_id', activeTenantId)
-            .single();
-        let { data: newRecord, error } = await inserir({ ...payload, ...extras });
-        if (colunaAusente(error)) {
-          semItens = true;
-          ({ data: newRecord, error } = await inserir(payload));
-        }
-        if (error) {
-          throw error;
-        }
-
-        // Quem decide se o pedido precisa de aprovação é o servidor (regras da Central): ele grava a
-        // situação e põe o pedido na fila. A tela só lê o que voltou.
-        return { semItens, enviadoAprovacao: pedidoFoiParaAprovacao(newRecord?.status) };
       }
+      const inserir = (dados: Record<string, unknown>) =>
+        supabase
+          .from('pedidos_compra')
+          .insert([{ ...dados, ...insertPayload }])
+          .select()
+          .eq('tenant_id', activeTenantId)
+          .single();
+      let { data: newRecord, error } = await inserir({ ...payload, ...extras });
+      if (colunaAusente(error)) {
+        semItens = true;
+        ({ data: newRecord, error } = await inserir(payload));
+      }
+      if (error) {
+        throw error;
+      }
+
+      // Quem decide se o pedido precisa de aprovação é o servidor (regras da Central): ele grava a
+      // situação e põe o pedido na fila. A tela só lê o que voltou.
+      return { semItens, enviadoAprovacao: pedidoFoiParaAprovacao(newRecord?.status) };
+
       return { semItens, enviadoAprovacao: false };
     },
     onSuccess: (res) => {

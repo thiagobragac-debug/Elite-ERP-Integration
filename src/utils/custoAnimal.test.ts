@@ -101,7 +101,7 @@ describe('somaPorCategoria', () => {
     const s = somaPorCategoria(itens);
     expect(s['Aquisição']).toBe(4188.89);
     expect(s['Nutrição']).toBe(9.5);
-    expect(s['Sanidade']).toBe(13);
+    expect(s.Sanidade).toBe(13);
     expect(s['Reprodução']).toBe(0);
     expect(s['Diversos / Rateio']).toBe(7);
   });

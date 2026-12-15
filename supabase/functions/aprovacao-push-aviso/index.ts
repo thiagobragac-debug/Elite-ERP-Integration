@@ -16,7 +16,9 @@ Deno.serve(async (req) => {
   let igual = cronSecret.length > 0 && cronSecret.length === enviado.length;
   if (igual) {
     let diff = 0;
-    for (let i = 0; i < cronSecret.length; i++) diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    for (let i = 0; i < cronSecret.length; i++) {
+      diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    }
     igual = diff === 0;
   }
   if (!igual) {
@@ -106,5 +108,12 @@ Deno.serve(async (req) => {
       }
     }
   }
-  return json({ success: true, destinatarios: ids.length, inscricoes: inscricoes?.length ?? 0, enviados, removidos, falhas });
+  return json({
+    success: true,
+    destinatarios: ids.length,
+    inscricoes: inscricoes?.length ?? 0,
+    enviados,
+    removidos,
+    falhas,
+  });
 });

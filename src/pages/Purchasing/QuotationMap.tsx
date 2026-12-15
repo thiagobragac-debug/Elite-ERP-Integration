@@ -572,7 +572,7 @@ export const QuotationMap: React.FC = () => {
     {
       header: 'Fornecedor contratado',
       accessor: (item: any) => {
-        const vencedor = item.resumo.vencedor;
+        const { vencedor } = item.resumo;
         return vencedor ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span
@@ -641,7 +641,7 @@ export const QuotationMap: React.FC = () => {
     {
       header: 'Menor custo total / Status',
       accessor: (item: any) => {
-        const menor = item.resumo.menor;
+        const { menor } = item.resumo;
         return (
           <div
             style={{
