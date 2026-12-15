@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
 import { RENDIMENTO_CARCACA_PADRAO } from '../../constants/livestock';
+import { AJUSTE_COCHO_PADRAO } from '../../utils/cocho';
 
 // Faixas aceitas (as mesmas que o resolvedor de parâmetros usa: fora delas o valor é descartado).
 const LIMITES = {
@@ -28,6 +29,10 @@ const LIMITES = {
   rateioDespesasUA: { min: 0, max: 1, nome: 'Rateio das despesas' },
   diariaOperacionalConfinamento: { min: 0, max: 500, nome: 'Diária operacional do confinamento' },
   custoFixoCabDia: { min: 0, max: 1000, nome: 'Custo fixo por cabeça/dia' },
+  // Leitura de cocho (PCT-23): as mesmas faixas de resolverParametrosPecuaria.
+  cochoAumentoPct: { min: 0, max: 20, nome: 'Aumento com cocho limpo' },
+  cochoReducaoLevePct: { min: 0, max: 20, nome: 'Redução com sobra moderada' },
+  cochoReducaoAltaPct: { min: 0, max: 30, nome: 'Redução com muita sobra' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -58,6 +63,9 @@ export const BovinoculturaSettingsTab: React.FC<{
     rateioDespesasUA: 0,
     diariaOperacionalConfinamento: 0,
     custoFixoCabDia: 0,
+    cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
+    cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
+    cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
   });
 
   const fetchSettings = async () => {
@@ -102,6 +110,11 @@ export const BovinoculturaSettingsTab: React.FC<{
           rateioDespesasUA: configBovinocultura.rateioDespesasUA ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
           custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
+          cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
+          cochoReducaoLevePct:
+            configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
+          cochoReducaoAltaPct:
+            configBovinocultura.cochoReducaoAltaPct ?? AJUSTE_COCHO_PADRAO.reducaoAltaPct,
         });
       }
     } catch (error) {
@@ -389,6 +402,99 @@ export const BovinoculturaSettingsTab: React.FC<{
               Mão de obra, arrendamento e depreciação por cabeça ao dia. Entra no custo da @
               produzida e na margem do lote e do painel. 0 = não informado. Se a folha já é dividida
               entre os lotes no Financeiro, não some aqui de novo.
+            </span>
+          </div>
+        </div>
+
+        {/* Leitura de cocho (PCT-23) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
+            Leitura de cocho
+          </h3>
+          <div className="tauze-input-group">
+            <label className="tauze-label">Cocho limpo: aumentar o próximo trato em (%)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.cochoAumentoPct}
+              onChange={(e) =>
+                setFormData({ ...formData, cochoAumentoPct: Number(e.target.value) })
+              }
+              min={LIMITES.cochoAumentoPct.min}
+              max={LIMITES.cochoAumentoPct.max}
+              step={0.5}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Notas −1 e 0 na leitura de cocho. Nota 1 mantém o trato. (Padrão: 5%)
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Sobra moderada: reduzir o próximo trato em (%)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.cochoReducaoLevePct}
+              onChange={(e) =>
+                setFormData({ ...formData, cochoReducaoLevePct: Number(e.target.value) })
+              }
+              min={LIMITES.cochoReducaoLevePct.min}
+              max={LIMITES.cochoReducaoLevePct.max}
+              step={0.5}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Nota 2 na leitura de cocho. (Padrão: 5%)
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Muita sobra: reduzir o próximo trato em (%)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.cochoReducaoAltaPct}
+              onChange={(e) =>
+                setFormData({ ...formData, cochoReducaoAltaPct: Number(e.target.value) })
+              }
+              min={LIMITES.cochoReducaoAltaPct.min}
+              max={LIMITES.cochoReducaoAltaPct.max}
+              step={0.5}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Notas 3 e 4 na leitura de cocho. (Padrão: 10%)
             </span>
           </div>
         </div>

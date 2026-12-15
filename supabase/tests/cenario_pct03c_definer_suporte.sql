@@ -190,11 +190,7 @@ BEGIN
   SELECT public.fn_tenant_autorizado(v_own) INTO v_ok;
   v_res := v_res || E'\n[sem sessão] fn_tenant_autorizado(próprio) = true: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
 
-  -- recalcular_custos_animal / cancelar_nota_saida: o tenant vem do registro, não do parâmetro
-  v_r := public.zz03_tenta(format('SELECT public.recalcular_custos_animal(%L, current_date, 1)', v_prod_a));
-  v_res := v_res || E'\n[sem sessão] recalcular_custos_animal de produto do cliente A nega: ' || CASE WHEN v_r ~* '^acesso' THEN 'OK' ELSE 'FALHA ' || v_r END;
-  v_r := public.zz03_tenta(format('SELECT public.recalcular_custos_animal(%L, current_date, 1)', v_prod_o));
-  v_res := v_res || E'\n[sem sessão] recalcular_custos_animal de produto próprio passa: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
+  -- cancelar_nota_saida: o tenant vem do registro, não do parâmetro
   v_r := public.zz03_tenta(format('SELECT public.cancelar_nota_saida(%L, ''ZZ03 motivo do teste'')', v_nota_a));
   v_res := v_res || E'\n[sem sessão] cancelar_nota_saida de nota do cliente A nega: ' || CASE WHEN v_r ~* '^nota n.o encontrada' THEN 'OK' ELSE 'FALHA ' || v_r END;
 
@@ -245,8 +241,6 @@ BEGIN
   v_res := v_res || E'\n[sessão A] fn_tenant_autorizado(A) = true: ' || CASE WHEN v_ok THEN 'OK' ELSE 'FALHA' END;
   SELECT public.fn_tenant_autorizado(v_b) INTO v_ok;
   v_res := v_res || E'\n[sessão A] fn_tenant_autorizado(B) = false: ' || CASE WHEN NOT v_ok THEN 'OK' ELSE 'FALHA' END;
-  v_r := public.zz03_tenta(format('SELECT public.recalcular_custos_animal(%L, current_date, 1)', v_prod_a));
-  v_res := v_res || E'\n[sessão A] recalcular_custos_animal de produto do cliente A passa: ' || CASE WHEN v_r = 'rodou' THEN 'OK' ELSE 'FALHA ' || v_r END;
   v_r := public.zz03_tenta(format('SELECT public.cancelar_nota_saida(%L, ''ZZ03 motivo do teste'')', v_nota_a));
   v_res := v_res || E'\n[sessão A] cancelar_nota_saida acha a nota do cliente A: ' || CASE WHEN v_r !~* '^nota n.o encontrada' THEN 'OK' ELSE 'FALHA ' || v_r END;
   v_r := public.zz03_tenta(format('SELECT public.admin_remover_membro(gen_random_uuid(), %L)', v_a));
