@@ -171,6 +171,16 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
     expect(antigo.alertas.map((a) => a.tipo)).toEqual(['SEM_RECOBERTURA']);
   });
 
+  it('REP-17: fora da estação de monta (alertarSemRecobertura=false) não gera "sem recobertura"', () => {
+    const r = analisarCiclo(
+      [ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')],
+      gestacao,
+      HOJE,
+      false
+    );
+    expect(r.alertas).toHaveLength(0);
+  });
+
   it('toque duvidoso sem resposta pede re-toque; some quando o novo toque decide', () => {
     const base = [
       ev('c1', 'a1', 'IATF', null, '2026-10-01'),
