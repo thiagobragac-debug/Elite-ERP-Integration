@@ -31,13 +31,17 @@ export const CepeaBadge: React.FC = () => {
       title={
         defasada
           ? `Última cotação disponível, de ${diasDefasada} dias atrás · CEPEA/ESALQ. Pode não refletir o mercado de hoje.`
-          : 'Última cotação Boi Gordo · CEPEA/ESALQ'
+          : live?.doCliente
+            ? 'Último preço do boi gordo lançado pela sua equipe'
+            : 'Última cotação Boi Gordo · CEPEA/ESALQ'
       }
     >
       <div className="cepea-badge-icon">@</div>
 
       <div className="cepea-badge-content">
-        <span className="cepea-badge-label">BOI GORDO · CEPEA</span>
+        <span className="cepea-badge-label">
+          {live?.doCliente ? 'BOI GORDO · SEU PREÇO' : 'BOI GORDO · CEPEA'}
+        </span>
 
         {loading ? (
           <span className="cepea-badge-value loading">

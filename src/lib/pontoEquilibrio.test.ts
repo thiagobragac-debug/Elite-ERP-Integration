@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { equilibrioHoje, simularSegurar } from './pontoEquilibrio';
+import {
+  equilibrioHoje,
+  precoBrutoParaLiquido,
+  receitaLiquidaArroba,
+  simularSegurar,
+} from './pontoEquilibrio';
 
 // 10 animais, 20 @ de carcaça cada (200 @), custo médio R$ 6.000/cab (R$ 30/@... para facilitar: custo total 60.000)
 const base = { custoTotal: 60000, arrobasCarcaca: 200, animais: 10 };
@@ -15,6 +20,24 @@ describe('equilibrioHoje', () => {
   });
   it('sem base de custo não calcula', () => {
     expect(equilibrioHoje({ custoTotal: 0, arrobasCarcaca: 0, animais: 0 }, 400)).toBeNull();
+  });
+});
+
+describe('ponto de equilíbrio do lote com despesas de venda (MER-03)', () => {
+  // 100 bois, custo R$ 520.000, 540 kg, rendimento 52% → 1.872 @
+  const lote = { custoTotal: 520000, arrobasCarcaca: (100 * 540 * 0.52) / 15, animais: 100 };
+  it('arroba a R$ 300 com 1,5% de despesa: líquido 295,50 e margem 17,72', () => {
+    const liquido = receitaLiquidaArroba(300, 1.5);
+    expect(liquido).toBeCloseTo(295.5, 6);
+    const r = equilibrioHoje(lote, liquido)!;
+    expect(lote.arrobasCarcaca).toBeCloseTo(1872, 6);
+    expect(r.custoArroba).toBeCloseTo(277.78, 2);
+    expect(r.margemArroba).toBeCloseTo(17.72, 2);
+  });
+  it('frete por @ sai da receita e volta no preço para empatar', () => {
+    expect(receitaLiquidaArroba(300, 1.5, 5)).toBeCloseTo(290.5, 6);
+    const empate = precoBrutoParaLiquido(277.78, 1.5, 5);
+    expect(receitaLiquidaArroba(empate, 1.5, 5)).toBeCloseTo(277.78, 6);
   });
 });
 

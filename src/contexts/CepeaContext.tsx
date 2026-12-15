@@ -7,6 +7,8 @@ export interface CepeaLiveData {
   data: string; // ex: "27/05/2026" (vinda da CEPEA)
   isoDate: string; // ex: "2026-05-27"
   capturedAt: Date;
+  /** true quando a coleta está desligada e o preço é o lançado pelo próprio cliente */
+  doCliente?: boolean;
 }
 
 interface CepeaContextType {
@@ -28,9 +30,10 @@ export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const fetchLatestQuote = async () => {
     try {
       const { data, error } = await supabase
-        .from('market_quotes')
+        .from('vw_mercado_cotacoes')
         .select('*')
         .eq('indicator', INDICATOR)
+        .eq('principal', true)
         .order('date', { ascending: false })
         .limit(1)
         .maybeSingle();
@@ -46,6 +49,7 @@ export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           data: data.date.split('T')[0].split('-').reverse().join('/'),
           isoDate: data.date,
           capturedAt: new Date(data.created_at || new Date()),
+          doCliente: data.origem === 'CLIENTE',
         });
       }
     } catch (err) {
@@ -72,18 +76,8 @@ export const CepeaProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           table: 'market_quotes',
           filter: `indicator=eq.${INDICATOR}`,
         },
-        (payload) => {
-          if (payload.new && 'value' in payload.new) {
-            const row = payload.new as any;
-            setLive({
-              valor: row.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
-              valorNum: row.value,
-              data: row.date.split('T')[0].split('-').reverse().join('/'),
-              isoDate: row.date,
-              capturedAt: new Date(row.created_at || new Date()),
-            });
-          }
-        }
+        // relê a mais recente: o evento pode ser de uma carga de dias antigos
+        () => fetchLatestQuote()
       )
       .subscribe();
 

@@ -56,6 +56,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
+  ReferenceArea,
   ReferenceDot,
 } from 'recharts';
 import {
@@ -77,7 +78,18 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { DateInput } from '../../components/Form/DateInput';
 import { MarketDataNotice } from './components/MarketDataNotice';
-import { formatarCotacao } from '../../lib/marketIndicators';
+import { FonteRodape } from './components/FonteRodape';
+import { useFonteMercado } from '../../hooks/useMercado';
+import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import {
+  bandasBollinger,
+  faixasSemColeta,
+  mediaMovelDias,
+  quebrarNasLacunas,
+  rotuloDoTs,
+  tsDaData,
+  volatilidadeAnual,
+} from '../../lib/serieCotacoes';
 
 const ANO_INICIAL = 2016;
 const ANOS = Array.from({ length: new Date().getFullYear() - ANO_INICIAL + 1 }, (_, i) =>
@@ -98,6 +110,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
   const [data, setData] = useState<QuoteData[]>([]);
   const [loading, setLoading] = useState(true);
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
+  const fonte = useFonteMercado();
 
   // Date filters
   const [startDate, setStartDate] = useState('');
@@ -173,56 +186,22 @@ export const MarketAdvancedAnalytics: React.FC = () => {
         rawData = await fetchHistoricalQuotes(indicator, startStr, endDate, true);
       }
 
-      // Calculate Math
+      // Médias e bandas por dias corridos: janela com pouca cotação (buraco de coleta) fica vazia
+      const serie = rawData.map((r) => ({ date: r.date as string, value: Number(r.value) }));
+      const medias7 = mediaMovelDias(serie, 7);
+      const medias30 = mediaMovelDias(serie, 30);
+      const bandas = bandasBollinger(serie);
       const processed: QuoteData[] = [];
       let maxPoint = null;
       let minPoint = null;
 
-      for (let i = 0; i < rawData.length; i++) {
-        const current = rawData[i];
-        const val = Number(current.value);
-
-        let mma7 = null;
-        let mma30 = null;
-        let bbUpper = null;
-        let bbLower = null;
-
-        // MMA 7
-        if (i >= 6) {
-          let sum = 0;
-          for (let j = i - 6; j <= i; j++) {
-            sum += Number(rawData[j].value);
-          }
-          mma7 = sum / 7;
-        }
-
-        // MMA 30
-        if (i >= 29) {
-          let sum = 0;
-          for (let j = i - 29; j <= i; j++) {
-            sum += Number(rawData[j].value);
-          }
-          mma30 = sum / 30;
-        }
-
-        // Bollinger Bands (20 days, 2 standard deviations)
-        if (i >= 19) {
-          let sum20 = 0;
-          for (let j = i - 19; j <= i; j++) {
-            sum20 += Number(rawData[j].value);
-          }
-          const sma20 = sum20 / 20;
-
-          let varianceSum = 0;
-          for (let j = i - 19; j <= i; j++) {
-            varianceSum += Math.pow(Number(rawData[j].value) - sma20, 2);
-          }
-          const variance = varianceSum / 20;
-          const stdDev = Math.sqrt(variance);
-
-          bbUpper = sma20 + stdDev * 2;
-          bbLower = sma20 - stdDev * 2;
-        }
+      for (let i = 0; i < serie.length; i++) {
+        const current = serie[i];
+        const val = current.value;
+        const mma7 = medias7[i];
+        const mma30 = medias30[i];
+        const bbUpper = bandas[i]?.superior ?? null;
+        const bbLower = bandas[i]?.inferior ?? null;
 
         if (current.date >= startDate) {
           const d = new Date(`${current.date.split('T')[0]}T12:00:00Z`);
@@ -273,6 +252,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
       MMA30: item.mma30 ? item.mma30.toFixed(3) : '',
       Banda_Superior: item.bbUpper ? item.bbUpper.toFixed(3) : '',
       Banda_Inferior: item.bbLower ? item.bbLower.toFixed(3) : '',
+      Fonte: fonte.coletaAtiva ? fonte.rotulo : 'Preços lançados pela equipe',
     }));
     const filename = `analise_avancada_${indicator}`;
     if (format === 'csv') {
@@ -296,17 +276,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
   const minValue = data.length > 0 ? Math.min(...data.map((d) => d.value)) : null;
   const periodChange =
     currentValue && firstValue ? ((currentValue - firstValue) / firstValue) * 100 : null;
-  // Volatilidade anualizada: desvio-padrão dos retornos diários (log) × √252.
-  const volatility = (() => {
-    const v = data.map((d) => d.value).filter((x) => x > 0);
-    if (v.length < 3) {
-      return null;
-    }
-    const ret = v.slice(1).map((x, i) => Math.log(x / v[i]));
-    const m = ret.reduce((acc, x) => acc + x, 0) / ret.length;
-    const variancia = ret.reduce((acc, x) => acc + (x - m) ** 2, 0) / (ret.length - 1);
-    return Math.sqrt(variancia) * Math.sqrt(252) * 100;
-  })();
+  const volatility = volatilidadeAnual(data);
 
   const fmtRelacao = (v: number) =>
     `${v.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}${suffix}`;
@@ -379,6 +349,15 @@ export const MarketAdvancedAnalytics: React.FC = () => {
     },
   ];
 
+  const indicadoresDaTela =
+    indicator === 'relacao_bezerro_boi'
+      ? ['boi_gordo_cepea', 'bezerro_ms_cepea']
+      : indicator === 'relacao_boi_milho'
+        ? ['boi_gordo_cepea', 'milho_cepea']
+        : [indicator];
+  const pontosGrafico = quebrarNasLacunas(data, fonte.coletaAtiva ? undefined : Infinity);
+  const faixas = fonte.coletaAtiva ? faixasSemColeta(data.map((d) => d.date)) : [];
+
   return (
     <div className="admin-intelligence-page animate-slide-up">
       <header className="page-header">
@@ -400,6 +379,8 @@ export const MarketAdvancedAnalytics: React.FC = () => {
         <MarketDataNotice
           datas={data.map((d) => d.date)}
           inicio={startDate}
+          indicadores={indicadoresDaTela}
+          doCliente={!fonte.coletaAtiva}
           fim={endDate < new Date().toISOString().split('T')[0] ? endDate : undefined}
         />
       )}
@@ -465,10 +446,11 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               className="market-select-tauze"
               style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
-              <option value="boi_gordo_cepea">Boi Gordo (CEPEA) - R$/@</option>
-              <option value="bezerro_ms_cepea">Bezerro MS (CEPEA) - R$/cabeça</option>
-              <option value="bezerro_sp_cepea">Bezerro SP (CEPEA) - R$/cabeça</option>
-              <option value="milho_cepea">Milho (CEPEA) - R$/saca 60kg</option>
+              {MARKET_INDICATORS.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {rotuloIndicador(i, fonte.coletaAtiva)}
+                </option>
+              ))}
               <option value="relacao_bezerro_boi">Relação Bezerro/Boi (Qtd @)</option>
               <option value="relacao_boi_milho">Relação Boi/Milho (Qtd sacas)</option>
             </select>
@@ -588,7 +570,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                   onChange={(e) => setShowMMA7(e.target.checked)}
                   style={{ width: '18px', height: '18px', accentColor: '#f59e0b' }}
                 />
-                MMA 7 Dias
+                Média 7 dias
               </label>
               <label
                 style={{
@@ -607,7 +589,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                   onChange={(e) => setShowMMA30(e.target.checked)}
                   style={{ width: '18px', height: '18px', accentColor: '#8b5cf6' }}
                 />
-                MMA 30 Dias
+                Média 30 dias
               </label>
             </div>
 
@@ -694,7 +676,10 @@ export const MarketAdvancedAnalytics: React.FC = () => {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={450}>
-                <ComposedChart data={data} margin={{ top: 20, right: 30, left: 0, bottom: 20 }}>
+                <ComposedChart
+                  data={pontosGrafico}
+                  margin={{ top: 20, right: 30, left: 0, bottom: 20 }}
+                >
                   <defs>
                     <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="hsl(var(--brand))" stopOpacity={0.2} />
@@ -710,8 +695,27 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                     vertical={false}
                     stroke="hsl(var(--border))"
                   />
+                  {faixas.map((f) => (
+                    <ReferenceArea
+                      key={f.x1}
+                      x1={f.x1}
+                      x2={f.x2}
+                      fill="hsl(var(--text-muted))"
+                      fillOpacity={0.1}
+                      label={{
+                        value: 'sem coleta',
+                        position: 'center',
+                        fontSize: 11,
+                        fill: 'hsl(var(--text-muted))',
+                      }}
+                    />
+                  ))}
                   <XAxis
-                    dataKey="displayDate"
+                    dataKey="ts"
+                    type="number"
+                    scale="time"
+                    domain={['dataMin', 'dataMax']}
+                    tickFormatter={(ts) => rotuloDoTs(Number(ts), true)}
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
@@ -743,6 +747,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
                       marginBottom: '8px',
                       fontWeight: 'bold',
                     }}
+                    labelFormatter={(ts) => rotuloDoTs(Number(ts), true)}
                     formatter={(val: any, name: any) => [fmtVal(Number(val)), name]}
                   />
                   <Legend wrapperStyle={{ paddingTop: '20px' }} />
@@ -826,7 +831,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
 
                   {extremePoints?.max && (
                     <ReferenceDot
-                      x={extremePoints.max.displayDate}
+                      x={tsDaData(extremePoints.max.date)}
                       y={extremePoints.max.value}
                       r={5}
                       fill="#ef4444"
@@ -844,7 +849,7 @@ export const MarketAdvancedAnalytics: React.FC = () => {
 
                   {extremePoints?.min && (
                     <ReferenceDot
-                      x={extremePoints.min.displayDate}
+                      x={tsDaData(extremePoints.min.date)}
                       y={extremePoints.min.value}
                       r={5}
                       fill="#10b981"
@@ -865,6 +870,8 @@ export const MarketAdvancedAnalytics: React.FC = () => {
           </div>
         </section>
       </div>
+
+      <FonteRodape data={data.length ? data[data.length - 1].date : null} />
     </div>
   );
 };

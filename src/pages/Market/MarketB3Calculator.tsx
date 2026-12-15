@@ -10,6 +10,7 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
+  ReferenceArea,
   ReferenceLine,
 } from 'recharts';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -17,7 +18,11 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useBoiGordoCepea } from '../../hooks/useMarketData';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import { dataBR, formatarCotacao, lerNumeroBR } from '../../lib/marketIndicators';
+import { faixasSemColeta, quebrarNasLacunas, rotuloDoTs } from '../../lib/serieCotacoes';
+import { AVISO_SEM_BASE, descreverPrecoPraca } from '../../lib/precoPraca';
+import { useFonteMercado, usePrecoPraca } from '../../hooks/useMercado';
 import { MarketDataNotice } from './components/MarketDataNotice';
+import { FonteRodape } from './components/FonteRodape';
 
 /** Contrato futuro de boi gordo da B3 (BGI): 330 arrobas. */
 const ARROBAS_POR_CONTRATO = 330;
@@ -40,6 +45,11 @@ export const MarketB3Calculator: React.FC = () => {
 
   const { data: boiGordo } = useBoiGordoCepea();
   const fisico = boiGordo ? Number(boiGordo.value) : null;
+  const { data: praca } = usePrecoPraca();
+  const precoPraca =
+    praca?.valor === null || praca?.valor === undefined ? null : Number(praca.valor);
+  const fonte = useFonteMercado();
+  const nomeFisico = fonte.coletaAtiva ? 'Físico (CEPEA, SP)' : 'Físico (seus preços)';
 
   useEffect(() => {
     let vivo = true;
@@ -70,7 +80,9 @@ export const MarketB3Calculator: React.FC = () => {
   const arrobas = lerNumeroBR(arrobasTxt);
   const arrobasOk = Number.isFinite(arrobas) && arrobas > 0;
 
-  const base = fisico !== null && futuroOk ? fisico - futuro : null;
+  // a base que interessa à trava é a da praça do produtor; a de São Paulo fica ao lado, para comparar
+  const base = precoPraca !== null && futuroOk ? precoPraca - futuro : null;
+  const baseSP = fisico !== null && futuroOk ? fisico - futuro : null;
   const basePct = base !== null && futuro > 0 ? (base / futuro) * 100 : null;
 
   const cobertura = useMemo(() => {
@@ -88,6 +100,9 @@ export const MarketB3Calculator: React.FC = () => {
   const sparkline = serie.slice(-20).map((p) => ({ value: p.value, label: p.displayDate }));
   const podeEfetivar = futuroOk && ticker.trim().length > 0;
 
+  const pontosGrafico = quebrarNasLacunas(serie, fonte.coletaAtiva ? undefined : Infinity);
+  const faixas = fonte.coletaAtiva ? faixasSemColeta(serie.map((p) => p.date)) : [];
+
   return (
     <div className="admin-intelligence-page animate-slide-up">
       <header className="page-header" style={{ marginBottom: '24px' }}>
@@ -100,18 +115,18 @@ export const MarketB3Calculator: React.FC = () => {
           />
           <h1 className="page-title">Calculadora de Base</h1>
           <p className="page-subtitle">
-            Compare o físico (CEPEA) com o preço do contrato futuro que você acompanha na B3
+            Compare o preço da sua praça com o contrato futuro que você acompanha na B3
           </p>
         </div>
       </header>
 
-      <MarketDataNotice datas={serie.map((p) => p.date)} />
+      <MarketDataNotice datas={serie.map((p) => p.date)} doCliente={!fonte.coletaAtiva} />
 
       <div className="next-gen-kpi-grid">
         <TauzeStatCard
-          label="Físico (CEPEA)"
-          value={fisico !== null ? formatarCotacao(fisico) : '---'}
-          subtitle={boiGordo ? `Dado de ${dataBR(boiGordo.date)}` : undefined}
+          label="Preço da sua praça"
+          value={formatarCotacao(precoPraca)}
+          subtitle={descreverPrecoPraca(praca)}
           icon={Activity}
           color="#3b82f6"
           progress={100}
@@ -128,14 +143,16 @@ export const MarketB3Calculator: React.FC = () => {
           periodLabel="R$/@"
         />
         <TauzeStatCard
-          label="Base (físico − futuro)"
+          label="Base da praça (praça − futuro)"
           value={base !== null ? formatarCotacao(base) : '---'}
           subtitle={
             base === null
               ? undefined
-              : base >= 0
-                ? 'Físico acima do futuro'
-                : 'Físico abaixo do futuro'
+              : baseSP === null
+                ? base >= 0
+                  ? 'Praça acima do futuro'
+                  : 'Praça abaixo do futuro'
+                : `Base SP (indicador − futuro): ${baseSP < 0 ? '−' : '+'}${formatarCotacao(Math.abs(baseSP))}`
           }
           icon={Scale}
           color={base !== null && base < 0 ? '#ef4444' : '#10b981'}
@@ -160,6 +177,14 @@ export const MarketB3Calculator: React.FC = () => {
           periodLabel="BGI"
         />
       </div>
+
+      {praca?.origem === 'INDICADOR_SP_SEM_BASE' && (
+        <p role="status" style={{ margin: '0 0 20px', fontSize: '0.85rem', color: '#b45309' }}>
+          {praca.fazenda_id
+            ? AVISO_SEM_BASE
+            : 'Escolha uma fazenda para usar o preço da praça dela; aqui vale o de São Paulo.'}
+        </p>
+      )}
 
       <div className="intelligence-panel premium-card" style={{ marginBottom: '24px' }}>
         <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -225,7 +250,7 @@ export const MarketB3Calculator: React.FC = () => {
             <div className="title-info">
               <Activity size={20} className="text-brand" />
               <div>
-                <h3>Físico nos últimos 90 dias</h3>
+                <h3>{nomeFisico} nos últimos 90 dias</h3>
                 <p>A linha tracejada marca o preço do futuro informado</p>
               </div>
             </div>
@@ -245,14 +270,36 @@ export const MarketB3Calculator: React.FC = () => {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={320}>
-                <ComposedChart data={serie} margin={{ top: 10, right: 20, left: 0, bottom: 20 }}>
+                <ComposedChart
+                  data={pontosGrafico}
+                  margin={{ top: 10, right: 20, left: 0, bottom: 20 }}
+                >
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
                     stroke="hsl(var(--border))"
                   />
+                  {faixas.map((f) => (
+                    <ReferenceArea
+                      key={f.x1}
+                      x1={f.x1}
+                      x2={f.x2}
+                      fill="hsl(var(--text-muted))"
+                      fillOpacity={0.1}
+                      label={{
+                        value: 'sem coleta',
+                        position: 'center',
+                        fontSize: 11,
+                        fill: 'hsl(var(--text-muted))',
+                      }}
+                    />
+                  ))}
                   <XAxis
-                    dataKey="displayDate"
+                    dataKey="ts"
+                    type="number"
+                    scale="time"
+                    domain={['dataMin', 'dataMax']}
+                    tickFormatter={(ts) => rotuloDoTs(Number(ts))}
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
@@ -271,17 +318,19 @@ export const MarketB3Calculator: React.FC = () => {
                     width={72}
                   />
                   <Tooltip
+                    labelFormatter={(ts) => rotuloDoTs(Number(ts), true)}
                     contentStyle={{
                       backgroundColor: 'hsl(var(--bg-card))',
                       border: '1px solid hsl(var(--border))',
                       borderRadius: '12px',
                     }}
-                    formatter={(v: any) => [formatarCotacao(Number(v)), 'Físico (CEPEA)']}
+                    formatter={(v: any) => [formatarCotacao(Number(v)), nomeFisico]}
                   />
                   <Line
                     type="monotone"
                     dataKey="value"
-                    name="Físico (CEPEA)"
+                    name={nomeFisico}
+                    connectNulls={false}
                     stroke="#3b82f6"
                     strokeWidth={3}
                     dot={false}
@@ -306,6 +355,8 @@ export const MarketB3Calculator: React.FC = () => {
           </div>
         </section>
       </div>
+
+      <FonteRodape data={boiGordo?.date} />
     </div>
   );
 };

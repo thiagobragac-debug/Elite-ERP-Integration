@@ -130,9 +130,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
         .eq('contrato_id', contratoId)
         .order('vencimento', { ascending: true }),
       supabase
-        .from('market_quotes')
+        .from('vw_mercado_cotacoes')
         .select('value')
         .eq('indicator', 'boi_gordo_cepea')
+        .eq('principal', true)
         .order('date', { ascending: false })
         .limit(1),
     ]);

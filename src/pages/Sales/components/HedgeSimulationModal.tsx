@@ -142,9 +142,10 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
     }
     let cancelado = false;
     supabase
-      .from('market_quotes')
+      .from('vw_mercado_cotacoes')
       .select('value, date')
       .eq('indicator', indicador)
+      .eq('principal', true)
       .order('date', { ascending: false })
       .limit(1)
       .maybeSingle()
