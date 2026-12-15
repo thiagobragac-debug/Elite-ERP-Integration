@@ -885,7 +885,12 @@ export const ReproductionManagement: React.FC = () => {
           {activeTab !== 'PROTOCOLOS' &&
             activeTab !== 'TEMPLATES' &&
             can('bovinocultura_reproducao', 'write') && (
-              <button className="glass-btn secondary" onClick={() => setIsBatchModalOpen(true)}>
+              <button
+                className="glass-btn secondary"
+                disabled={!canCreate}
+                title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+                onClick={() => setIsBatchModalOpen(true)}
+              >
                 <ClipboardCheck size={18} />
                 LANÇAMENTO LOTE
               </button>
@@ -900,13 +905,23 @@ export const ReproductionManagement: React.FC = () => {
               )
             : activeTab === 'PROTOCOLOS'
               ? can('bovinocultura_reproducao', 'write') && (
-                  <button className="primary-btn" onClick={() => setIsProtocolModalOpen(true)}>
+                  <button
+                    className="primary-btn"
+                    disabled={!canCreate}
+                    title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+                    onClick={() => setIsProtocolModalOpen(true)}
+                  >
                     <Plus size={18} />
                     NOVO PROTOCOLO
                   </button>
                 )
               : can('bovinocultura_reproducao', 'write') && (
-                  <button className="primary-btn" onClick={handleOpenCreate}>
+                  <button
+                    className="primary-btn"
+                    disabled={!canCreate}
+                    title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+                    onClick={handleOpenCreate}
+                  >
                     <Plus size={18} />
                     NOVO REGISTRO
                   </button>

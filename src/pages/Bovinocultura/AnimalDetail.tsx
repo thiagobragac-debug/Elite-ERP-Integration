@@ -195,7 +195,7 @@ export const AnimalDetail: React.FC = () => {
         const sanidadeIds = [...new Set(saRes.data.map((r: any) => r.sanidade_id).filter(Boolean))];
         const { data: sanidadeRows, error: sanErr } = await supabase
           .from('sanidade')
-          .select('id, titulo, tipo, carencia_dias, status, observacao')
+          .select('id, titulo, tipo, carencia_dias, carencia_abate_dias, status, observacao')
           .eq('tenant_id', activeTenantId)
           .is('deleted_at', null)
           .in('id', sanidadeIds);
@@ -481,13 +481,18 @@ export const AnimalDetail: React.FC = () => {
     let maxVencimento: Date | null = null;
 
     for (const h of financialData.health as any[]) {
-      if (h.sanidade?.carencia_dias > 0 && h.data_aplicacao) {
+      // SAN-10: vale a maior das duas colunas (a mesma regra do servidor); a edição só mexia em carencia_abate_dias.
+      const carenciaDias = Math.max(
+        Number(h.sanidade?.carencia_dias) || 0,
+        Number(h.sanidade?.carencia_abate_dias) || 0
+      );
+      if (carenciaDias > 0 && h.data_aplicacao) {
         const dataApl = parseLocalDate(h.data_aplicacao);
         if (!dataApl) {
           continue;
         }
         const ultimoDiaBloqueado = new Date(dataApl);
-        ultimoDiaBloqueado.setDate(ultimoDiaBloqueado.getDate() + Number(h.sanidade.carencia_dias));
+        ultimoDiaBloqueado.setDate(ultimoDiaBloqueado.getDate() + carenciaDias);
         if (ultimoDiaBloqueado >= hoje && (!maxVencimento || ultimoDiaBloqueado > maxVencimento)) {
           maxVencimento = ultimoDiaBloqueado;
         }
