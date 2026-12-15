@@ -1,6 +1,6 @@
 -- Cenário EST-29 item 4: estoque de terceiros (Elite Agro, fazenda Santa Clara). Termina em RAISE (rollback).
 -- Rodar com a migration já aplicada, ou concatenada a ela:
---   cat supabase/migrations/20270106100000_*.sql supabase/tests/cenario_estoque_terceiros_est29.sql > /tmp/t.sql
+--   cat supabase/migrations/20270106100001_*.sql supabase/tests/cenario_estoque_terceiros_est29.sql > /tmp/t.sql
 --   npx supabase db query --linked -f /tmp/t.sql
 
 DO $cenario$
