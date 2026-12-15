@@ -10796,6 +10796,10 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      estornar_conclusao_romaneio: {
+        Args: { p_id: string; p_motivo: string; p_tenant_id: string };
+        Returns: Json;
+      };
       estornar_compensacao: {
         Args: { p_id: string; p_motivo: string };
         Returns: Json;
@@ -10868,6 +10872,10 @@ export type Database = {
           p_linha_id: string;
           p_titulo_id: string;
         };
+        Returns: Json;
+      };
+      financeiro_conciliar_linha_movimento: {
+        Args: { p_linha_id: string; p_movimento_id: string };
         Returns: Json;
       };
       financeiro_conciliar_linha_nova: {

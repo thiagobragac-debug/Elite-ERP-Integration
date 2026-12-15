@@ -23,7 +23,13 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { SearchableSelect } from '../../components/Forms/SearchableSelect';
 import { formatDateBR } from '../../utils/date';
-import { lerExtrato, pontuar, type TituloAberto } from './extratoParser';
+import {
+  lerExtrato,
+  pontuar,
+  casarComMovimentos,
+  type MovimentoLivre,
+  type TituloAberto,
+} from './extratoParser';
 import { traduzirErroFinanceiro } from './titulos';
 import {
   ConciliarLinhaPanel,
@@ -38,6 +44,7 @@ interface Linha extends LinhaConciliacao {
   observacao: string | null;
   titulo_id: string | null;
   titulo_criado: boolean;
+  movimento_id?: string | null;
 }
 
 interface Conta {
@@ -66,6 +73,8 @@ export const BankReconciliation: React.FC = () => {
   const [contaId, setContaId] = useState('');
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [titulos, setTitulos] = useState<TituloAberto[]>([]);
+  // Movimentos da conta já lançados no sistema que ainda não casaram com nenhuma linha do extrato.
+  const [movimentos, setMovimentos] = useState<MovimentoLivre[]>([]);
   const [categorias, setCategorias] = useState<{ id: string; nome: string }[]>([]);
   const [fazendas, setFazendas] = useState<{ id: string; nome: string }[]>([]);
   const [loading, setLoading] = useState(true);
@@ -118,6 +127,7 @@ export const BankReconciliation: React.FC = () => {
     if (!activeTenantId || !contaId) {
       setLinhas([]);
       setTitulos([]);
+      setMovimentos([]);
       setLoading(false);
       return;
     }
@@ -127,7 +137,7 @@ export const BankReconciliation: React.FC = () => {
         supabase
           .from('extrato_linhas')
           .select(
-            'id, conta_bancaria_id, data, descricao, valor, status, arquivo, observacao, titulo_id, titulo_criado'
+            'id, conta_bancaria_id, data, descricao, valor, status, arquivo, observacao, titulo_id, titulo_criado, movimento_id'
           )
           .eq('tenant_id', activeTenantId)
           .eq('conta_bancaria_id', contaId)
@@ -152,9 +162,50 @@ export const BankReconciliation: React.FC = () => {
       if (ln.error) {
         throw ln.error;
       }
-      setLinhas(
-        ((ln.data as unknown as Linha[]) || []).map((l) => ({ ...l, valor: Number(l.valor) }))
-      );
+      const linhasLidas = ((ln.data as unknown as Linha[]) || []).map((l) => ({
+        ...l,
+        valor: Number(l.valor),
+      }));
+      setLinhas(linhasLidas);
+
+      // FIN-06: movimentos já lançados (Liquidar, transferência, ajuste) de 10 dias antes da linha mais antiga
+      // pendente até hoje, sem estorno e sem linha do extrato.
+      const pendentesDatas = linhasLidas.filter((l) => l.status === 'PENDENTE').map((l) => l.data);
+      if (pendentesDatas.length > 0) {
+        const desde = new Date(`${pendentesDatas.reduce((a, b) => (a < b ? a : b))}T12:00:00`);
+        desde.setDate(desde.getDate() - 10);
+        const { data: movs } = await supabase
+          .from('movimentos_bancarios')
+          .select('id, data, tipo, valor, descricao, origem, estorno_de')
+          .eq('tenant_id', activeTenantId)
+          .eq('conta_bancaria_id', contaId)
+          .gte('data', desde.toISOString().slice(0, 10))
+          .limit(2000);
+        const lista = (movs as any[]) || [];
+        const estornados = new Set(lista.filter((m) => m.estorno_de).map((m) => m.estorno_de));
+        const jaCasados = new Set(
+          linhasLidas.filter((l) => l.movimento_id).map((l) => l.movimento_id)
+        );
+        setMovimentos(
+          lista
+            .filter(
+              (m) =>
+                !['ESTORNO', 'SALDO_INICIAL'].includes(m.origem) &&
+                !m.estorno_de &&
+                !estornados.has(m.id) &&
+                !jaCasados.has(m.id)
+            )
+            .map((m) => ({
+              id: m.id,
+              data: m.data,
+              tipo: m.tipo,
+              valor: Number(m.valor),
+              descricao: m.descricao,
+            }))
+        );
+      } else {
+        setMovimentos([]);
+      }
       const mapear = (rows: any[] | null, tipo: 'PAGAR' | 'RECEBER'): TituloAberto[] =>
         (rows || []).map((r) => ({
           id: r.id,
@@ -268,6 +319,37 @@ export const BankReconciliation: React.FC = () => {
     return out;
   }, [linhas, titulos]);
 
+  // Primeiro o que já está lançado no sistema (não mexe em saldo); depois o título em aberto.
+  const sugestoesMov = useMemo(
+    () =>
+      casarComMovimentos(
+        linhas.filter((x) => x.status === 'PENDENTE'),
+        movimentos
+      ),
+    [linhas, movimentos]
+  );
+  const movimentosSemLinha = useMemo(() => {
+    const usados = new Set([...sugestoesMov.values()].map((m) => m.id));
+    return movimentos.filter((m) => !usados.has(m.id));
+  }, [movimentos, sugestoesMov]);
+
+  const confirmarMovimento = async (l: Linha) => {
+    const m = sugestoesMov.get(l.id);
+    if (!m) {
+      return;
+    }
+    const { error } = await supabase.rpc('financeiro_conciliar_linha_movimento', {
+      p_linha_id: l.id,
+      p_movimento_id: m.id,
+    });
+    if (error) {
+      toast.error(traduzirErroFinanceiro(error));
+      return;
+    }
+    toast.success('Conciliado com o lançamento que já estava no sistema; o saldo não mudou.');
+    aposMudanca();
+  };
+
   const confirmarSugestao = async (l: Linha) => {
     const s = sugestoes.get(l.id);
     if (!s) {
@@ -350,6 +432,20 @@ export const BankReconciliation: React.FC = () => {
         if (l.status === 'IGNORADA') {
           return <span className="status-pill pending">IGNORADA</span>;
         }
+        const mv = sugestoesMov.get(l.id);
+        if (mv) {
+          return (
+            <div style={{ textAlign: 'left', fontSize: 11 }}>
+              <span className="status-pill active" style={{ marginBottom: 2 }}>
+                JÁ LANÇADO NO SISTEMA
+              </span>
+              <div style={{ color: '#475569', fontWeight: 600 }}>
+                {mv.descricao || 'Movimento da conta'}
+              </div>
+              <div style={{ color: '#94a3b8' }}>em {formatDateBR(mv.data)}</div>
+            </div>
+          );
+        }
         const s = sugestoes.get(l.id);
         return s ? (
           <div style={{ textAlign: 'left', fontSize: 11 }}>
@@ -374,11 +470,15 @@ export const BankReconciliation: React.FC = () => {
   const acoes = (l: Linha) =>
     !canWrite ? null : (
       <div className="modern-actions">
-        {l.status === 'PENDENTE' && sugestoes.has(l.id) && (
+        {l.status === 'PENDENTE' && (sugestoesMov.has(l.id) || sugestoes.has(l.id)) && (
           <button
             className="action-dot success"
-            title="Confirmar a sugestão"
-            onClick={() => confirmarSugestao(l)}
+            title={
+              sugestoesMov.has(l.id)
+                ? 'Confirmar: já está lançado no sistema (o saldo não muda)'
+                : 'Confirmar a sugestão'
+            }
+            onClick={() => (sugestoesMov.has(l.id) ? confirmarMovimento(l) : confirmarSugestao(l))}
           >
             <CheckCircle2 size={18} />
           </button>
@@ -495,10 +595,15 @@ export const BankReconciliation: React.FC = () => {
         />
         <TauzeStatCard
           label="Com sugestão automática"
-          value={String(sugestoes.size)}
+          value={String(new Set([...sugestoes.keys(), ...sugestoesMov.keys()]).size)}
           icon={Zap}
           color="#8b5cf6"
-          progress={pendentes.length ? (sugestoes.size / pendentes.length) * 100 : 0}
+          progress={
+            pendentes.length
+              ? (new Set([...sugestoes.keys(), ...sugestoesMov.keys()]).size / pendentes.length) *
+                100
+              : 0
+          }
           change="Valor, data e nome parecidos"
           periodLabel="Pendentes"
         />
@@ -570,6 +675,28 @@ export const BankReconciliation: React.FC = () => {
           actions={acoes}
         />
       </div>
+
+      {movimentosSemLinha.length > 0 && (
+        <section
+          className="management-content"
+          style={{ marginTop: 16, fontSize: 12, color: '#475569' }}
+        >
+          <strong>No sistema e não no banco ({movimentosSemLinha.length})</strong>
+          <div style={{ color: '#94a3b8', marginBottom: 6 }}>
+            Lançamentos desta conta que não apareceram no extrato importado (cheque a compensar,
+            pagamento de outra data ou extrato incompleto).
+          </div>
+          {movimentosSemLinha.slice(0, 12).map((m) => (
+            <div key={m.id} style={{ display: 'flex', gap: 12 }}>
+              <span>{formatDateBR(m.data)}</span>
+              <span style={{ flex: 1 }}>{m.descricao || 'Movimento'}</span>
+              <strong style={{ color: m.tipo === 'DEBITO' ? '#e11d48' : '#059669' }}>
+                {brl(m.tipo === 'DEBITO' ? -m.valor : m.valor)}
+              </strong>
+            </div>
+          ))}
+        </section>
+      )}
 
       <ConciliarLinhaPanel
         linha={conciliar}
