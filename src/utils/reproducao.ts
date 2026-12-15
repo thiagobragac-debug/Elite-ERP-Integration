@@ -81,6 +81,7 @@ export type TipoAlertaRepro =
   | 'PARTO_ATRASADO'
   | 'PARTO_PROXIMO'
   | 'DIAGNOSTICO_PENDENTE'
+  | 'RETOQUE'
   | 'SEM_RECOBERTURA';
 
 export interface AlertaRepro {
@@ -233,8 +234,28 @@ export function analisarCiclo(
       .reverse()
       .find((x) => x.tipo_evento === 'IATF' || x.tipo_evento === 'Monta');
     const dUltimaCob = ultimaCob ? parseLocalDate(ultimaCob.data_evento) : null;
+    // Toque duvidoso ainda sem resposta: repetir o diagnóstico (vale também para touro a campo, sem cobertura lançada).
+    const duvidosa = [...ordenados]
+      .reverse()
+      .find((x) => x.tipo_evento === 'Palpação' && x.resultado === 'Duvidosa');
+    const dDuvidosa = duvidosa ? parseLocalDate(duvidosa.data_evento) : null;
+    const pedeRetoque =
+      !!dDuvidosa &&
+      (!ultimoConclusivo ||
+        (ultimoConclusivo.e.data_evento ?? '') < (duvidosa?.data_evento ?? '')) &&
+      diffDias(dDuvidosa, hoje) <= 120;
+    if (pedeRetoque && dDuvidosa) {
+      alertas.push({
+        tipo: 'RETOQUE',
+        animal_id: animalId,
+        brinco,
+        dias: Math.max(0, diffDias(dDuvidosa, hoje)),
+        data: duvidosa?.data_evento ?? null,
+      });
+    }
     // Cobertura sem diagnóstico depois: ultrassom é confiável a partir de ~30 dias.
     if (
+      !pedeRetoque &&
       dUltimaCob &&
       (!ultimoConclusivo || (ultimoConclusivo.e.data_evento ?? '') < (ultimaCob?.data_evento ?? ''))
     ) {
@@ -369,146 +390,4 @@ export function taxaPrenhezSobreExpostas(
   }
   const expostas = ultimaCobertura.size;
   return { expostas, prenhas, taxaPct: expostas > 0 ? (prenhas / expostas) * 100 : null };
-}
-
-// ── Estação de monta ─────────────────────────────────────────────────────────
-
-export interface JanelaEstacao {
-  data_inicio: string;
-  data_fim: string;
-}
-
-export type SituacaoEstacao = 'FUTURA' | 'EM_ANDAMENTO' | 'ENCERRADA';
-
-export interface IndicadoresEstacao {
-  situacao: SituacaoEstacao;
-  /** Matrizes cobertas (IATF ou monta concluída) dentro da janela; cada matriz conta uma vez. */
-  expostas: number;
-  prenhas: number;
-  vazias: number;
-  /** Cobertas há menos de {diasMinimos} dias: ainda é cedo para o toque (fora da taxa). */
-  aguardandoDiagnostico: number;
-  /** Cobertas há tempo suficiente, mas sem toque conclusivo lançado (precisa de atenção). */
-  semDiagnostico: number;
-  /** Prenhas ÷ (expostas − aguardando). Null quando nenhuma matriz já pode ser avaliada. */
-  taxaPrenhezPct: number | null;
-  iatf: { expostas: number; prenhas: number };
-  monta: { expostas: number; prenhas: number };
-}
-
-/** Dias depois do fim da estação em que um toque ainda é diagnóstico dela (consultas devem trazer até aqui). */
-export const DIAS_TOQUE_APOS_FIM_ESTACAO = 150;
-
-/**
- * Indicadores de UMA estação de monta, a partir dos eventos reprodutivos que caem na sua janela.
- * - Exposta: tem IATF/Monta (status concluído ou vazio) com data entre início e fim da estação.
- *   Se houver mais de uma cobertura na janela, vale a última (é a que define a prenhez).
- * - Prenha/vazia: último toque conclusivo (Prenha/Vazia) DEPOIS da cobertura (no mesmo dia não
- *   conta) e até o teto da estação: o menor entre fim + 150 dias e o dia anterior à próxima
- *   cobertura da matriz depois do fim da estação. Assim, o toque de uma estação seguinte nunca
- *   muda a taxa de uma estação encerrada.
- * - Aguardando: sem toque conclusivo e coberta há menos de `diasMinimos` dias.
- */
-export function indicadoresEstacao(
-  eventos: EventoCobertura[],
-  janela: JanelaEstacao,
-  hoje: Date,
-  diasMinimos = DIAS_MINIMOS_PARA_DIAGNOSTICO
-): IndicadoresEstacao {
-  const ini = parseLocalDate(janela.data_inicio);
-  const fim = parseLocalDate(janela.data_fim);
-  const base: IndicadoresEstacao = {
-    situacao: 'ENCERRADA',
-    expostas: 0,
-    prenhas: 0,
-    vazias: 0,
-    aguardandoDiagnostico: 0,
-    semDiagnostico: 0,
-    taxaPrenhezPct: null,
-    iatf: { expostas: 0, prenhas: 0 },
-    monta: { expostas: 0, prenhas: 0 },
-  };
-  if (!ini || !fim) {
-    return base;
-  }
-  base.situacao = hoje < ini ? 'FUTURA' : hoje <= fim ? 'EM_ANDAMENTO' : 'ENCERRADA';
-
-  const tetoFixo = new Date(fim.getTime());
-  tetoFixo.setDate(tetoFixo.getDate() + DIAS_TOQUE_APOS_FIM_ESTACAO);
-
-  // Uma passada só: separa por matriz a última cobertura da janela, a próxima cobertura depois
-  // do fim e os toques conclusivos (a estação de uma fazenda grande passa de mil eventos).
-  const ultima = new Map<string, { data: Date; metodo: 'IATF' | 'Monta' }>();
-  const proxima = new Map<string, Date>();
-  const toques = new Map<string, { data: Date; resultado: 'Prenha' | 'Vazia' }[]>();
-  for (const e of eventos) {
-    if (!e.animal_id) {
-      continue;
-    }
-    const d = parseLocalDate(e.data_evento);
-    if (!d) {
-      continue;
-    }
-    if (e.tipo_evento === 'IATF' || e.tipo_evento === 'Monta') {
-      if (e.status && e.status !== 'completed') {
-        continue;
-      }
-      if (d >= ini && d <= fim) {
-        const atual = ultima.get(e.animal_id);
-        if (!atual || d > atual.data) {
-          ultima.set(e.animal_id, { data: d, metodo: e.tipo_evento });
-        }
-      } else if (d > fim) {
-        const prox = proxima.get(e.animal_id);
-        if (!prox || d < prox) {
-          proxima.set(e.animal_id, d);
-        }
-      }
-    } else if (
-      e.tipo_evento === 'Palpação' &&
-      (e.resultado === 'Prenha' || e.resultado === 'Vazia')
-    ) {
-      const lista = toques.get(e.animal_id) ?? [];
-      lista.push({ data: d, resultado: e.resultado });
-      toques.set(e.animal_id, lista);
-    }
-  }
-
-  const limiteRecente = new Date(hoje.getTime());
-  limiteRecente.setDate(limiteRecente.getDate() - diasMinimos);
-
-  for (const [animalId, cob] of ultima) {
-    let teto = tetoFixo;
-    const prox = proxima.get(animalId);
-    if (prox) {
-      const antesDaProxima = new Date(prox.getTime());
-      antesDaProxima.setDate(antesDaProxima.getDate() - 1);
-      if (antesDaProxima < teto) {
-        teto = antesDaProxima;
-      }
-    }
-    let toque: { data: Date; resultado: 'Prenha' | 'Vazia' } | null = null;
-    for (const t of toques.get(animalId) ?? []) {
-      if (t.data > cob.data && t.data <= teto && (!toque || t.data >= toque.data)) {
-        toque = t;
-      }
-    }
-    const grupo = cob.metodo === 'IATF' ? base.iatf : base.monta;
-    base.expostas += 1;
-    grupo.expostas += 1;
-    if (toque?.resultado === 'Prenha') {
-      base.prenhas += 1;
-      grupo.prenhas += 1;
-    } else if (toque?.resultado === 'Vazia') {
-      base.vazias += 1;
-    } else if (cob.data > limiteRecente) {
-      base.aguardandoDiagnostico += 1;
-    } else {
-      base.semDiagnostico += 1;
-    }
-  }
-
-  const avaliaveis = base.expostas - base.aguardandoDiagnostico;
-  base.taxaPrenhezPct = avaliaveis > 0 ? (base.prenhas / avaliaveis) * 100 : null;
-  return base;
 }

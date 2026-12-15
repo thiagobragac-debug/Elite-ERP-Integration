@@ -1,9 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
+import { useTenantCore } from '../contexts/TenantContext';
+
+// Estados de seleção (item aberto, lista pedida) não vão para a nuvem: reabrir o item de outra sessão confunde.
+const CHAVE_SEM_NUVEM = /_(selectedProduct|requestedProducts)$/;
 
 /**
  * A custom hook that works exactly like useState, but persists the state in sessionStorage
  * AND syncs automatically to the cloud (user_drafts) for Enterprise Auto-Save.
+ *
+ * Na nuvem a chave leva o tenant ativo e é única por (user_id, draft_key) — EST-27.
  *
  * @param key Unique key for sessionStorage/Cloud Draft
  * @param initialValue Default value if nothing is saved
@@ -12,8 +18,24 @@ export function usePersistentState<T>(
   key: string,
   initialValue: T
 ): [T, (value: T | ((val: T) => T)) => void] {
+  // Fora do provedor (telas isoladas/testes) o rascunho fica só na sessão.
+  const activeTenantId = (() => {
+    try {
+      // useContext roda sempre (mesma ordem de hooks); só o erro do provedor ausente é engolido.
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      return useTenantCore().activeTenantId;
+    } catch {
+      return null;
+    }
+  })();
   const isComplex =
-    typeof initialValue === 'object' && !Array.isArray(initialValue) && initialValue !== null;
+    typeof initialValue === 'object' &&
+    !Array.isArray(initialValue) &&
+    initialValue !== null &&
+    !CHAVE_SEM_NUVEM.test(key) &&
+    !!activeTenantId;
+  // Quem alterna entre empresas não reabre o rascunho da outra.
+  const chaveNuvem = `${activeTenantId}:${key}`;
   const isInitialMount = useRef(true);
   const skipNextCloudSave = useRef(false);
 
@@ -40,7 +62,7 @@ export function usePersistentState<T>(
     }
   }, [key, state]);
 
-  // Phase 2: Enterprise Cloud Draft - Cloud Hydration
+  // Cloud Draft - Hydration
   useEffect(() => {
     if (!isComplex) {
       return;
@@ -52,18 +74,16 @@ export function usePersistentState<T>(
         const { data, error } = await supabase
           .from('user_drafts')
           .select('payload')
-          .eq('draft_key', key)
+          .eq('draft_key', chaveNuvem)
           .maybeSingle();
 
         if (error && error.code !== 'PGRST116') {
-          // PGRST116 is 0 rows returned
           console.warn('Failed to fetch cloud draft:', error);
           return;
         }
 
         if (data && data.payload && isMounted) {
-          // If we found a cloud draft, we restore it.
-          // We set the flag to skip the next immediate save to avoid looping back what we just downloaded
+          // Evita regravar na nuvem o que acabou de ser baixado.
           skipNextCloudSave.current = true;
           setState(data.payload as T);
         }
@@ -77,9 +97,9 @@ export function usePersistentState<T>(
     return () => {
       isMounted = false;
     };
-  }, [key, isComplex]);
+  }, [chaveNuvem, isComplex]);
 
-  // Phase 2: Enterprise Cloud Draft - Auto-Save
+  // Cloud Draft - Auto-Save
   useEffect(() => {
     if (state === undefined || state === null) {
       return;
@@ -101,24 +121,29 @@ export function usePersistentState<T>(
     const timeoutId = setTimeout(async () => {
       try {
         const { data: userData } = await supabase.auth.getUser();
-        if (!userData?.user) return;
+        if (!userData?.user) {
+          return;
+        }
 
-        await supabase.from('user_drafts').upsert(
+        const { error } = await supabase.from('user_drafts').upsert(
           {
             user_id: userData.user.id,
-            draft_key: key,
+            draft_key: chaveNuvem,
             payload: state,
             updated_at: new Date().toISOString(),
           },
-          { onConflict: 'draft_key' }
+          { onConflict: 'user_id,draft_key' }
         );
+        if (error) {
+          console.warn('Falha ao salvar rascunho na nuvem:', error.message);
+        }
       } catch (error) {
-        // Silent fail — auto-save é nice-to-have, não crítico
+        console.warn('Falha ao salvar rascunho na nuvem:', error);
       }
     }, 3000);
 
     return () => clearTimeout(timeoutId);
-  }, [key, state, isComplex]);
+  }, [chaveNuvem, state, isComplex]);
 
   return [state, setState];
 }

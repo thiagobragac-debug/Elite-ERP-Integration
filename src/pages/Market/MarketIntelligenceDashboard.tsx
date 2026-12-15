@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
-import { MARKET_INDICATORS, formatarCotacao } from '../../lib/marketIndicators';
+import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import { faixasSemColeta, quebrarNasLacunas, rotuloDoTs } from '../../lib/serieCotacoes';
+import { useFonteMercado } from '../../hooks/useMercado';
 import {
   AreaChart,
   Area,
+  ReferenceArea,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -18,6 +21,9 @@ import { PriceAlertModal } from './components/PriceAlertModal';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { RelacaoTrocaPanel } from './components/RelacaoTrocaPanel';
 import { PontoEquilibrioPanel } from './components/PontoEquilibrioPanel';
+import { PrecoPracaPanel } from './components/PrecoPracaPanel';
+import { MinhasCotacoesPanel } from './components/MinhasCotacoesPanel';
+import { FonteRodape } from './components/FonteRodape';
 import './MarketIntelligenceDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { LoadingSkeleton } from '../../components/Feedback/LoadingSkeleton';
@@ -55,6 +61,10 @@ export const MarketIntelligenceDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<Periodo>('1Y');
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
+  const fonte = useFonteMercado();
+  const [verMeus, setVerMeus] = useState(false);
+  const [versao, setVersao] = useState(0); // sobe quando o cliente lança ou exclui um preço
+  const serieDoCliente = verMeus || !fonte.coletaAtiva;
   const [isAlertModalOpen, setIsAlertModalOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
 
@@ -63,7 +73,13 @@ export const MarketIntelligenceDashboard: React.FC = () => {
     try {
       const startStr = inicioDoPeriodo(period);
 
-      const rawData = await fetchHistoricalQuotes(indicator, startStr, undefined, true);
+      const rawData = await fetchHistoricalQuotes(
+        indicator,
+        startStr,
+        undefined,
+        true,
+        verMeus ? 'cliente' : 'principal'
+      );
 
       const formatted = (rawData || []).map((q) => {
         const d = new Date(`${q.date.split('T')[0]}T12:00:00Z`);
@@ -90,13 +106,14 @@ export const MarketIntelligenceDashboard: React.FC = () => {
 
   useEffect(() => {
     queueMicrotask(() => fetchData());
-  }, [period, indicator]);
+  }, [period, indicator, verMeus, versao]);
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
     const exportData = data.map((item) => ({
       Data: item.date.split('T')[0].split('-').reverse().join('/'),
       Valor: item.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 }),
       Indicador: indicator.toUpperCase(),
+      Fonte: serieDoCliente ? 'Preços lançados pela equipe' : fonte.rotulo,
     }));
     const filename = `historico_mercado_${indicator}_${period}`;
     if (format === 'csv') {
@@ -173,7 +190,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             : '30 Dias';
 
   const currentPrice = stats.current;
-  const currentDateLabel = stats.isEmpty ? '' : `Dado de ${stats.lastDate}`;
   const liveVariation = stats.variation;
 
   // Sparkline (max 20 pontos)
@@ -188,6 +204,10 @@ export const MarketIntelligenceDashboard: React.FC = () => {
     }
     sparklineData = filtered.map((d) => ({ value: d.value, label: d.displayDate || d.date }));
   }
+
+  // preço do cliente entra quando ele lança: intervalo entre lançamentos não é falha de coleta
+  const pontosGrafico = quebrarNasLacunas(data, serieDoCliente ? Infinity : undefined);
+  const faixas = serieDoCliente ? [] : faixasSemColeta(data.map((d) => d.date));
 
   return (
     <div className="admin-intelligence-page animate-slide-up">
@@ -221,10 +241,23 @@ export const MarketIntelligenceDashboard: React.FC = () => {
           >
             {MARKET_INDICATORS.map((i) => (
               <option key={i.id} value={i.id}>
-                {i.rotulo}
+                {rotuloIndicador(i, !serieDoCliente)}
               </option>
             ))}
           </select>
+
+          {fonte.coletaAtiva && (
+            <select
+              value={verMeus ? 'cliente' : 'principal'}
+              onChange={(e) => setVerMeus(e.target.value === 'cliente')}
+              className="market-select-tauze"
+              aria-label="De quem são os preços"
+              style={{ width: 'auto', flex: 'none' }}
+            >
+              <option value="principal">Indicador CEPEA</option>
+              <option value="cliente">Minhas cotações</option>
+            </select>
+          )}
 
           <div className="period-selector-tauze">
             {(['30D', '90D', '6M', '1Y', 'ALL'] as const).map((p) => (
@@ -274,7 +307,12 @@ export const MarketIntelligenceDashboard: React.FC = () => {
       </header>
 
       {!loading && (
-        <MarketDataNotice datas={data.map((d) => d.date)} inicio={inicioDoPeriodo(period)} />
+        <MarketDataNotice
+          datas={data.map((d) => d.date)}
+          inicio={inicioDoPeriodo(period)}
+          indicadores={[indicator]}
+          doCliente={verMeus}
+        />
       )}
 
       <div className="next-gen-kpi-grid">
@@ -285,9 +323,9 @@ export const MarketIntelligenceDashboard: React.FC = () => {
         ) : (
           <>
             <TauzeStatCard
-              label="Última cotação"
+              label={stats.isEmpty ? 'Última cotação' : `Cotação de ${stats.lastDate}`}
               value={stats.isEmpty ? '---' : formatarCotacao(currentPrice)}
-              subtitle={currentDateLabel || undefined}
+              subtitle={serieDoCliente ? 'Lançada pela sua equipe' : `Fonte: ${fonte.rotulo}`}
               icon={DollarSign}
               color={stats.isEmpty ? '#ef4444' : liveVariation >= 0 ? '#10b981' : '#ef4444'}
               change={stats.isEmpty ? 'Sem Dados' : `${Math.abs(liveVariation).toFixed(2)}%`}
@@ -319,7 +357,11 @@ export const MarketIntelligenceDashboard: React.FC = () => {
             <TauzeStatCard
               label="Preço Médio"
               value={stats.isEmpty ? '---' : formatarCotacao(stats.avg)}
-              subtitle={stats.isEmpty ? undefined : `Média de ${stats.periodDateRange}`}
+              subtitle={
+                stats.isEmpty
+                  ? undefined
+                  : `Média de ${data.length} ${data.length === 1 ? 'dia' : 'dias'} com cotação`
+              }
               icon={Activity}
               color={stats.isEmpty ? '#ef4444' : '#8b5cf6'}
               progress={stats.isEmpty ? 0 : 75}
@@ -362,7 +404,10 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={350}>
-                <AreaChart data={data} margin={{ top: 50, right: 20, left: 0, bottom: 20 }}>
+                <AreaChart
+                  data={pontosGrafico}
+                  margin={{ top: 50, right: 20, left: 0, bottom: 20 }}
+                >
                   <defs>
                     <linearGradient id="colorPrice" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="hsl(var(--brand))" stopOpacity={0.3} />
@@ -374,8 +419,27 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                     vertical={false}
                     stroke="hsl(var(--border))"
                   />
+                  {faixas.map((f) => (
+                    <ReferenceArea
+                      key={f.x1}
+                      x1={f.x1}
+                      x2={f.x2}
+                      fill="hsl(var(--text-muted))"
+                      fillOpacity={0.1}
+                      label={{
+                        value: 'sem coleta',
+                        position: 'center',
+                        fontSize: 11,
+                        fill: 'hsl(var(--text-muted))',
+                      }}
+                    />
+                  ))}
                   <XAxis
-                    dataKey="displayDate"
+                    dataKey="ts"
+                    type="number"
+                    scale="time"
+                    domain={['dataMin', 'dataMax']}
+                    tickFormatter={(ts) => rotuloDoTs(Number(ts), period === 'ALL')}
                     axisLine={false}
                     tickLine={false}
                     tick={{ fontSize: 11, fill: 'hsl(var(--text-muted))' }}
@@ -400,6 +464,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                       boxShadow: '0 8px 32px rgba(0,0,0,0.1)',
                       color: 'hsl(var(--text-main))',
                     }}
+                    labelFormatter={(ts) => rotuloDoTs(Number(ts), true)}
                     formatter={(val: any) => [formatarCotacao(Number(val)), 'Cotação']}
                     labelStyle={{
                       color: 'hsl(var(--text-muted))',
@@ -410,6 +475,8 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                   <Area
                     type="monotone"
                     dataKey="value"
+                    connectNulls={false}
+                    dot={serieDoCliente}
                     stroke="hsl(var(--brand))"
                     strokeWidth={3}
                     fillOpacity={1}
@@ -422,9 +489,15 @@ export const MarketIntelligenceDashboard: React.FC = () => {
         </section>
       </div>
 
+      <PrecoPracaPanel />
+
       <PontoEquilibrioPanel />
 
       <RelacaoTrocaPanel />
+
+      <MinhasCotacoesPanel onMudou={() => setVersao((v) => v + 1)} />
+
+      <FonteRodape data={data.length ? data[data.length - 1].date : null} doCliente={verMeus} />
 
       <PriceAlertModal
         isOpen={isAlertModalOpen}

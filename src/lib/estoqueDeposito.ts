@@ -130,3 +130,69 @@ export const podeEstornarPelaTela = (mov: LancamentoOrigem) => documentoDeOrigem
 
 /** Entrada = soma ao saldo do depósito. */
 export const ehEntrada = (tipo?: string | null) => String(tipo || '').toUpperCase() === 'ENTRADA';
+
+/** Marca que o razão grava nas duas pontas de uma transferência (não existe tipo próprio). */
+export const ehTransferencia = (mov: { observacao?: string | null }) =>
+  String(mov.observacao || '').startsWith('transfer_id:');
+
+/**
+ * Rótulo do lançamento para as telas (EST-13): estorno, transferência enviada/recebida, ajuste de
+ * inventário, entrada ou saída. O razão só grava ENTRADA e SAIDA; o resto vem da observação e da origem.
+ */
+export function rotuloMovimentacao(mov: {
+  tipo?: string | null;
+  observacao?: string | null;
+  origem?: string | null;
+}): { rotulo: string; curto: string; variante: 'success' | 'warning' | 'danger' } {
+  const entrada = ehEntrada(mov.tipo);
+  const obs = String(mov.observacao || '');
+  if (obs.startsWith('estorno_de:')) {
+    return entrada
+      ? { rotulo: 'Estorno de saída', curto: 'Estorno', variante: 'warning' }
+      : { rotulo: 'Estorno de entrada', curto: 'Estorno', variante: 'warning' };
+  }
+  if (obs.startsWith('transfer_id:')) {
+    return entrada
+      ? { rotulo: 'Transferência recebida', curto: 'Transf. receb.', variante: 'warning' }
+      : { rotulo: 'Transferência enviada', curto: 'Transf. env.', variante: 'warning' };
+  }
+  if (mov.origem === 'INVENTARIO') {
+    return entrada
+      ? { rotulo: 'Ajuste de inventário (sobra)', curto: 'Inventário +', variante: 'success' }
+      : { rotulo: 'Ajuste de inventário (falta)', curto: 'Inventário −', variante: 'danger' };
+  }
+  return entrada
+    ? { rotulo: 'Entrada de estoque', curto: 'Entrada', variante: 'success' }
+    : { rotulo: 'Saída de estoque', curto: 'Saída', variante: 'danger' };
+}
+
+/** Motivos fechados do servidor (EST-16): código gravado → rótulo da tela. */
+export const MOTIVOS_ESTOQUE: Record<string, string> = {
+  COMPRA_SEM_NF: 'Compra sem NF',
+  DOACAO: 'Doação',
+  DEVOLUCAO: 'Devolução',
+  AJUSTE: 'Ajuste de estoque',
+  CONSUMO: 'Consumo interno',
+  PERDA: 'Perda / Quebra',
+  VENCIMENTO: 'Vencimento',
+  REMANEJAMENTO: 'Remanejamento',
+  ESTOQUE_INICIAL: 'Estoque inicial',
+};
+
+export const rotuloMotivo = (motivo?: string | null) =>
+  motivo ? MOTIVOS_ESTOQUE[motivo] || motivo : '';
+
+/** Motivos que o formulário oferece em cada tipo de lançamento (rótulos aceitos pelo servidor). */
+export const MOTIVOS_POR_TIPO: Record<string, string[]> = {
+  in: ['Compra sem NF', 'Ajuste de Estoque', 'Doação', 'Devolução'],
+  out: ['Consumo Interno', 'Perda / Quebra', 'Ajuste de Estoque', 'Doação', 'Vencimento'],
+  transfer: ['Remanejamento'],
+};
+
+/** Padrão por tipo (EST-16): saída = consumo interno, entrada = compra sem NF, transferência = remanejamento. */
+export const motivoPadraoDoTipo = (tipo?: string | null) =>
+  tipo === 'out' ? 'Consumo Interno' : tipo === 'transfer' ? 'Remanejamento' : 'Compra sem NF';
+
+/** Perda e vencimento exigem justificativa de pelo menos 10 caracteres (EST-22). */
+export const motivoExigeJustificativa = (motivo?: string | null) =>
+  /^(perda|quebra|vencimento)/i.test(String(motivo || '').trim());
