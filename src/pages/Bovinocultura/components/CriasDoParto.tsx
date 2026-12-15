@@ -1,0 +1,181 @@
+import React from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+
+export interface CriaParto {
+  /** Preenchido quando a cria já está no rebanho (edição do parto). */
+  animal_id?: string;
+  vivo: boolean;
+  sexo: 'Macho' | 'Fêmea';
+  brinco: string;
+  peso: string;
+}
+
+export const novaCria = (): CriaParto => ({ vivo: true, sexo: 'Macho', brinco: '', peso: '' });
+
+/** Primeiro erro das crias informadas, ou null. */
+export function erroDasCrias(crias: CriaParto[]): string | null {
+  const brincos = new Set<string>();
+  for (const c of crias) {
+    if (!c.vivo) {
+      continue;
+    }
+    const peso = Number(c.peso.replace(',', '.'));
+    if (c.peso.trim() && !(peso > 0 && peso <= 90)) {
+      return 'Peso ao nascer deve estar entre 1 e 90 kg.';
+    }
+    const b = c.brinco.trim().toUpperCase();
+    if (b && brincos.has(b)) {
+      return `O brinco ${c.brinco.trim()} está repetido nas crias.`;
+    }
+    brincos.add(b);
+  }
+  return null;
+}
+
+/** Formato que o servidor grava (uma linha por cria). */
+export const criasParaEnvio = (crias: CriaParto[]) =>
+  crias.map((c) => ({
+    animal_id: c.animal_id ?? null,
+    vivo: c.vivo,
+    sexo: c.sexo,
+    brinco: c.brinco.trim() || null,
+    peso_nascimento: c.peso.trim() ? c.peso.replace(',', '.').trim() : null,
+  }));
+
+interface Props {
+  crias: CriaParto[];
+  onChange: (crias: CriaParto[]) => void;
+  cadastrar: boolean;
+  onCadastrar: (v: boolean) => void;
+}
+
+export const CriasDoParto: React.FC<Props> = ({ crias, onChange, cadastrar, onCadastrar }) => {
+  const upd = (i: number, patch: Partial<CriaParto>) =>
+    onChange(crias.map((c, k) => (k === i ? { ...c, ...patch } : c)));
+  const jaCadastradas = crias.some((c) => c.animal_id);
+
+  return (
+    <div
+      style={{ gridColumn: 'span 2', display: 'flex', flexDirection: 'column', gap: 12 }}
+      role="group"
+      aria-label="Crias do parto"
+    >
+      {crias.map((c, i) => (
+        <div
+          key={c.animal_id ?? i}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr)) 36px',
+            gap: 10,
+            alignItems: 'end',
+          }}
+        >
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor={`cria-vivo-${i}`}>
+              {crias.length > 1 ? `Cria ${i + 1}` : 'Cria'}
+            </label>
+            <select
+              id={`cria-vivo-${i}`}
+              className="tauze-input"
+              disabled={!!c.animal_id}
+              value={c.vivo ? 'V' : 'M'}
+              onChange={(e) => upd(i, { vivo: e.target.value === 'V' })}
+            >
+              <option value="V">Nasceu viva</option>
+              <option value="M">Nasceu morta</option>
+            </select>
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor={`cria-sexo-${i}`}>
+              Sexo
+            </label>
+            <select
+              id={`cria-sexo-${i}`}
+              className="tauze-input"
+              value={c.sexo}
+              onChange={(e) => upd(i, { sexo: e.target.value as CriaParto['sexo'] })}
+            >
+              <option value="Macho">Macho</option>
+              <option value="Fêmea">Fêmea</option>
+            </select>
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor={`cria-brinco-${i}`}>
+              Brinco
+            </label>
+            <input
+              id={`cria-brinco-${i}`}
+              className="tauze-input"
+              placeholder="Provisório"
+              disabled={!c.vivo || (!cadastrar && !c.animal_id)}
+              value={c.brinco}
+              onChange={(e) => upd(i, { brinco: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label" htmlFor={`cria-peso-${i}`}>
+              Peso (kg)
+            </label>
+            <input
+              id={`cria-peso-${i}`}
+              className="tauze-input"
+              inputMode="decimal"
+              placeholder="Ex.: 32"
+              disabled={!c.vivo}
+              value={c.peso}
+              onChange={(e) => upd(i, { peso: e.target.value })}
+            />
+          </div>
+          {crias.length > 1 && !c.animal_id ? (
+            <button
+              type="button"
+              className="action-dot delete"
+              title={`Remover cria ${i + 1}`}
+              aria-label={`Remover cria ${i + 1}`}
+              onClick={() => onChange(crias.filter((_, k) => k !== i))}
+            >
+              <Trash2 size={16} />
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
+      ))}
+      <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+        {crias.length < 3 && (
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => onChange([...crias, novaCria()])}
+          >
+            <Plus size={14} /> {crias.length === 1 ? 'Parto de gêmeos' : 'Mais uma cria'}
+          </button>
+        )}
+        {!jaCadastradas && (
+          <label
+            style={{
+              display: 'flex',
+              gap: 8,
+              alignItems: 'center',
+              fontSize: 13,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <input
+              type="checkbox"
+              style={{ width: 16, height: 16, flex: 'none' }}
+              checked={cadastrar}
+              onChange={(e) => onCadastrar(e.target.checked)}
+            />
+            Cadastrar no rebanho
+          </label>
+        )}
+      </div>
+      <span style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+        {cadastrar || jaCadastradas
+          ? 'Entra no lote da mãe, com pai e raça pela cobertura. Sem brinco recebe um provisório (BZ-mãe-ano) para trocar na marcação.'
+          : 'O parto conta nos indicadores, mas a cria não entra no rebanho.'}
+      </span>
+    </div>
+  );
+};

@@ -30,6 +30,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { TemplateForm } from './TemplateForm';
+import { EtapaCondicao, publicoValido, type PublicoEtapa } from './components/EtapaCondicao';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
 interface Template {
@@ -49,6 +50,8 @@ interface TemplateEtapa {
   instrucao?: string;
   obrigatorio: boolean;
   ordem: number;
+  publico?: PublicoEtapa;
+  encerra_prenhas?: boolean;
 }
 
 interface Animal {
@@ -82,6 +85,8 @@ interface EtapaDraft {
   instrucao?: string;
   obrigatorio: boolean;
   ordem: number;
+  publico?: PublicoEtapa;
+  encerra_prenhas?: boolean;
   data_prevista?: string;
   farmacos?: FarmacoDraft[];
 }
@@ -393,6 +398,8 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
           tipo_acao: e.tipo_acao,
           instrucao: e.instrucao || null,
           obrigatorio: e.obrigatorio,
+          publico: publicoValido(etapas, idx),
+          encerra_prenhas: e.tipo_acao === 'diagnostico' && !!e.encerra_prenhas,
           ordem: idx + 1,
           farmacos:
             e.tipo_acao === 'farmaco'
@@ -1516,6 +1523,20 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                   </button>
                                 </div>
                               </div>
+
+                              {(e.tipo_acao === 'diagnostico' ||
+                                etapas
+                                  .slice(0, idx)
+                                  .some((x) => x.tipo_acao === 'diagnostico')) && (
+                                <div style={{ padding: '0 14px 10px 50px' }}>
+                                  <EtapaCondicao
+                                    etapas={etapas}
+                                    idx={idx}
+                                    onPublico={(v) => updateEtapa(e.id, 'publico', v)}
+                                    onEncerra={(v) => updateEtapa(e.id, 'encerra_prenhas', v)}
+                                  />
+                                </div>
+                              )}
 
                               {/* Painel de insumos — apenas para etapas Fármaco */}
                               {isFarmaco && isExpanded && (

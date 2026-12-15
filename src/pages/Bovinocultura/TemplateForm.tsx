@@ -15,6 +15,7 @@ import { supabase } from '../../lib/supabase';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import toast from 'react-hot-toast';
 import { usePermissions } from '../../hooks/usePermissions';
+import { EtapaCondicao, publicoValido, type PublicoEtapa } from './components/EtapaCondicao';
 
 // ─────────────────────────────────────────────────────────────────────────────
 interface EtapaDraft {
@@ -25,6 +26,8 @@ interface EtapaDraft {
   instrucao: string;
   obrigatorio: boolean;
   ordem: number;
+  publico?: PublicoEtapa;
+  encerra_prenhas?: boolean;
 }
 
 interface Template {
@@ -145,6 +148,8 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
           tipo_acao: e.tipo_acao,
           instrucao: e.instrucao || null,
           obrigatorio: e.obrigatorio,
+          publico: publicoValido(etapas, idx),
+          encerra_prenhas: e.tipo_acao === 'diagnostico' && !!e.encerra_prenhas,
           ordem: idx + 1,
         })),
       });
@@ -557,6 +562,14 @@ export const TemplateForm: React.FC<TemplateFormProps> = ({ isOpen, onClose, ini
                         >
                           <Trash2 size={15} />
                         </button>
+                        <div style={{ gridColumn: '2 / -1' }}>
+                          <EtapaCondicao
+                            etapas={etapas}
+                            idx={idx}
+                            onPublico={(v) => updateEtapa(e.id, 'publico', v)}
+                            onEncerra={(v) => updateEtapa(e.id, 'encerra_prenhas', v)}
+                          />
+                        </div>
                       </div>
                     ))}
 
