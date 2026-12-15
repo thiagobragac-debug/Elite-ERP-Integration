@@ -156,12 +156,15 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const liquido = preco !== null && vendaOk ? receitaLiquidaArroba(preco, despesa, frete) : null;
   const hoje = liquido !== null ? equilibrioHoje(base, liquido) : null;
 
+  // lote sem trato nem manejo lançado não custa zero: falta lançar
+  const custoProduzida =
+    Number(e.custo_arroba_produzida) > 0 ? Number(e.custo_arroba_produzida) : null;
+
   // custo do dia = custo médio por cabeça/dia, sem a compra, mais o fixo digitado acima do parâmetro
-  const custoDiaSugerido =
-    e.custo_cabeca_dia === null
-      ? null
-      : Number(e.custo_cabeca_dia) +
-        Math.max(Number(e.custo_fixo_cab_dia) - Number(e.custo_fixo_parametro), 0);
+  const custoDiaSugerido = !(Number(e.custo_cabeca_dia) > 0)
+    ? null
+    : Number(e.custo_cabeca_dia) +
+      Math.max(Number(e.custo_fixo_cab_dia) - Number(e.custo_fixo_parametro), 0);
   const gmdSugerido = Number(e.gmd_30d) > 0 ? Number(e.gmd_30d) : null;
   const gmdTxt = gmdEd ?? fmtCampo(gmdSugerido);
   const custoDiaTxt = custoDiaEd ?? fmtCampo(custoDiaSugerido);
@@ -204,7 +207,8 @@ export const PontoEquilibrioPanel: React.FC = () => {
           <div>
             <h3>Ponto de equilíbrio</h3>
             <p>
-              Custo registrado até hoje contra o que a praça paga, sem as despesas da venda
+              Custo registrado até hoje contra o que a praça paga, já descontadas as despesas da
+              venda
               {perdas > 0 &&
                 ` · inclui ${formatarCotacao(Number(e.custo_perdas))} de perdas (${perdas} ${perdas === 1 ? 'cabeça' : 'cabeças'})`}
             </p>
@@ -286,17 +290,19 @@ export const PontoEquilibrioPanel: React.FC = () => {
         <div className="rtp-card">
           <div className="rtp-nome">Custo da @ produzida</div>
           <div className="rtp-valor">
-            {e.custo_arroba_produzida === null ? (
+            {custoProduzida === null ? (
               '—'
             ) : (
               <>
-                {formatarCotacao(Number(e.custo_arroba_produzida))} <span>por @</span>
+                {formatarCotacao(custoProduzida)} <span>por @</span>
               </>
             )}
           </div>
           <div className="rtp-linha">
-            {e.custo_arroba_produzida === null
-              ? 'Ainda não há arroba ganha para calcular.'
+            {custoProduzida === null
+              ? Number(e.arrobas_produzidas) > 0
+                ? 'Nenhum trato, sanidade ou outro custo lançado desde a entrada.'
+                : 'Ainda não há arroba ganha para calcular.'
               : `Custo desde a entrada, sem a compra, dividido por ${num(Number(e.arrobas_produzidas))} @ ganhas.`}
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>

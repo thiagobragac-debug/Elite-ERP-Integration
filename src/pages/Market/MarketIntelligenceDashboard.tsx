@@ -252,6 +252,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               onChange={(e) => setVerMeus(e.target.value === 'cliente')}
               className="market-select-tauze"
               aria-label="De quem são os preços"
+              style={{ width: 'auto', flex: 'none' }}
             >
               <option value="principal">Indicador CEPEA</option>
               <option value="cliente">Minhas cotações</option>
