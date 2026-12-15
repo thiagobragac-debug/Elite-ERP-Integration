@@ -318,6 +318,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         }
       }
 
+      // EST-28: movimentação de estoque só lista item estocável (serviço não tem saldo).
+      if (mode === 'movement') {
+        pQuery = pQuery.neq('is_storable', false).or('tipo.is.null,tipo.eq.produto');
+      }
+
       const { data: prodData } = await pQuery.order('nome');
       if (prodData) {
         setProducts(prodData);

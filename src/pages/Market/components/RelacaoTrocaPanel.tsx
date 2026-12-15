@@ -136,8 +136,9 @@ export const RelacaoTrocaPanel: React.FC = () => {
               </div>
               <div className="rtp-leitura">{leituraDoDesvio(r.desvioMediaPct)}</div>
               <div className="rtp-fonte">
-                {formatarCotacao(ultimoPreco)} ÷ {formatarCotacao(precoArroba)} · {dataBR(r.data)} ·{' '}
-                {r.pontos} dias
+                {formatarCotacao(ultimoPreco)} ÷ {formatarCotacao(precoArroba)} · {dataBR(r.data)} ·
+                média de {r.pontos} {r.pontos === 1 ? 'dia' : 'dias'} com cotação nos últimos 12
+                meses
               </div>
             </div>
           );

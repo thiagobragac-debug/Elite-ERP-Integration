@@ -332,7 +332,7 @@ export const ProtocolManagement: React.FC<{
     const diagnosticados = protocolos
       .filter((p) => p.status !== 'cancelado')
       .flatMap((p) => p.protocolo_animais || [])
-      .filter((a) => !!a.resultado_final);
+      .filter((a) => a.resultado_final === 'Prenha' || a.resultado_final === 'Vazia');
     const prenhas = diagnosticados.filter((a) => a.resultado_final === 'Prenha').length;
     const concluidos = protocolos.filter((p) => p.status === 'concluido');
     const taxaConcep =

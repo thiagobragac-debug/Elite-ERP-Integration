@@ -27,11 +27,17 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { AsyncSearchableSelect } from './AsyncSearchableSelect';
 import { supabase } from '../../lib/supabase';
+import { remessaTerceirosFaltando, sugestaoRemessaTerceiros } from '../../lib/estoqueConsultas';
 import { DateInput } from '../../components/Form/DateInput';
 import { ConsumptionCart } from './ConsumptionCart';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import toast from 'react-hot-toast';
+import {
+  MOTIVOS_POR_TIPO,
+  motivoExigeJustificativa,
+  motivoPadraoDoTipo,
+} from '../../lib/estoqueDeposito';
 
 interface MovementFormProps {
   isOpen: boolean;
@@ -65,7 +71,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       tipo: defaultType as 'in' | 'out' | 'transfer' | 'adjust',
       data_movimentacao: todayLocalISO(),
       origem_destino: '', // Text for In/Transfer
-      motivo: 'Ajuste de Estoque',
+      motivo: motivoPadraoDoTipo(defaultType),
       observacao: '',
       centro_custo: '', // Select for Out
       responsavel: '',
@@ -91,6 +97,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   const [products, setProducts] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
+  // EST-29: depósitos de terceiros (dono por id) para exigir a remessa e sugerir o texto.
+  const [terceiros, setTerceiros] = useState<Record<string, string>>({});
   const [animais, setAnimais] = useState<any[]>([]);
   const [lotes, setLotes] = useState<any[]>([]);
   const [maquinas, setMaquinas] = useState<any[]>([]);
@@ -129,6 +137,15 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         ])
       );
     } else {
+      // EST-16: o motivo nasce de acordo com o tipo (saída = consumo interno, entrada = compra sem NF,
+      // transferência = remanejamento); trocar o tipo redefine o motivo.
+      setFormData((prev) => {
+        const tipo = prev.tipo === defaultType ? prev.tipo : defaultType;
+        const valido = MOTIVOS_POR_TIPO[tipo]?.includes(prev.motivo);
+        return tipo === prev.tipo && valido
+          ? prev
+          : { ...prev, tipo, motivo: motivoPadraoDoTipo(tipo) };
+      });
       queueMicrotask(() => setItems([]));
     }
   }, [initialData, isOpen, defaultType, actionId]);
@@ -155,10 +172,39 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     }
   };
 
+  // EST-17: o destino da transferência pode ser de outra fazenda do usuário (segue em trânsito).
+  const [depositosDestino, setDepositosDestino] = useState<
+    { id: string; nome: string; fazenda_id: string; fazenda: string }[]
+  >([]);
+  const fetchDepositosDestino = async () => {
+    const { data } = await supabase
+      .from('depositos')
+      .select('id, nome, fazenda_id, de_terceiros, proprietario_nome, fazendas(nome)')
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .neq('status', 'inativo');
+    setTerceiros((prev) => ({
+      ...prev,
+      ...Object.fromEntries(
+        (data || [])
+          .filter((d: any) => d.de_terceiros)
+          .map((d: any) => [d.id, d.proprietario_nome || ''])
+      ),
+    }));
+    setDepositosDestino(
+      (data || []).map((d: any) => ({
+        id: d.id,
+        nome: d.nome,
+        fazenda_id: d.fazenda_id,
+        fazenda: d.fazendas?.nome || '',
+      }))
+    );
+  };
+
   const fetchWarehouses = async () => {
     let query = supabase
       .from('depositos')
-      .select('id, nome')
+      .select('id, nome, de_terceiros, proprietario_nome')
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
       .neq('status', 'inativo');
@@ -170,6 +216,12 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     }
     if (data) {
       setWarehouses(data);
+      setTerceiros((prev) => ({
+        ...prev,
+        ...Object.fromEntries(
+          data.filter((d: any) => d.de_terceiros).map((d: any) => [d.id, d.proprietario_nome || ''])
+        ),
+      }));
     }
   };
 
@@ -202,6 +254,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       queueMicrotask(() => {
         fetchProducts();
         fetchWarehouses();
+        fetchDepositosDestino();
         fetchDestinos();
       });
     }
@@ -350,6 +403,15 @@ export const MovementForm: React.FC<MovementFormProps> = ({
         showValidationAlert('Consumo interno precisa de centro de custo: informe para onde vai.');
         return;
       }
+      if (
+        motivoExigeJustificativa(formData.motivo) &&
+        String(formData.observacao || '').trim().length < 10
+      ) {
+        showValidationAlert(
+          'Perda e vencimento precisam de justificativa: descreva o que aconteceu (mínimo de 10 caracteres) nas observações.'
+        );
+        return;
+      }
       if (formData.centro_custo === 'frota' && !formData.maquina_id) {
         showValidationAlert('Escolha a máquina que consumiu o material.');
         return;
@@ -372,6 +434,17 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             (formData.tipo === 'in' ? formData.destino_deposito_id : formData.deposito_origem_id) ||
             '',
     }));
+
+    // EST-29: depósito de terceiros exige a remessa (nota ou guia) nas observações.
+    if (formData.tipo === 'in' || formData.tipo === 'out') {
+      const idTerceiros = itensEnvio.map((i) => i.deposito_id).find((id) => id && id in terceiros);
+      if (idTerceiros !== undefined && remessaTerceirosFaltando(true, formData.observacao)) {
+        showValidationAlert(
+          `Depósito de terceiros: informe a remessa nas observações (ex.: "${sugestaoRemessaTerceiros(terceiros[idTerceiros])}123)").`
+        );
+        return;
+      }
+    }
 
     // Validate Depots
     if (formData.tipo !== 'transfer') {
@@ -482,11 +555,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                 onChange={(val) => setFormData({ ...formData, motivo: val })}
                 options={
                   formData.tipo === 'transfer'
-                    ? [
-                        { value: 'Remanejamento Estratégico', label: 'Remanejamento Estratégico' },
-                        { value: 'Abastecimento Avançado', label: 'Abastecimento Avançado' },
-                        { value: 'Devolução Interna', label: 'Devolução Interna' },
-                      ]
+                    ? [{ value: 'Remanejamento', label: 'Remanejamento' }]
                     : [
                         { value: 'Consumo Interno', label: 'Consumo Interno' },
                         { value: 'Perda / Quebra', label: 'Perda / Quebra' },
@@ -509,9 +578,15 @@ export const MovementForm: React.FC<MovementFormProps> = ({
               <SearchableSelect
                 value={formData.destino_deposito_id}
                 onChange={(val) => setFormData({ ...formData, destino_deposito_id: val })}
-                options={warehouses
+                options={depositosDestino
                   .filter((w) => w.id !== formData.deposito_origem_id)
-                  .map((w) => ({ value: w.id, label: w.nome }))}
+                  .map((w) => ({
+                    value: w.id,
+                    label:
+                      w.fazenda_id === activeFarm?.id
+                        ? w.nome
+                        : `${w.fazenda} — ${w.nome} (em trânsito)`,
+                  }))}
                 placeholder="Selecione o local de destino..."
               />
             </div>
@@ -544,6 +619,12 @@ export const MovementForm: React.FC<MovementFormProps> = ({
               required
               className="tauze-input"
             />
+            {formData.tipo === 'in' && formData.data_movimentacao < todayLocalISO() && (
+              <small style={{ color: '#b45309', fontWeight: 600 }}>
+                Entrada com data anterior a hoje: as saídas já lançadas depois desta data mantêm o
+                custo que tinham. Lançamentos muito antigos precisam de um aprovador.
+              </small>
+            )}
           </div>
 
           {formData.tipo === 'in' && (
@@ -582,7 +663,11 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                 <textarea
                   className="tauze-input"
                   style={{ minHeight: '80px', resize: 'vertical' }}
-                  placeholder="Detalhes adicionais sobre a entrada..."
+                  placeholder={
+                    Object.keys(terceiros).length > 0
+                      ? `Detalhes adicionais. Em depósito de terceiros, informe a remessa: ${sugestaoRemessaTerceiros('dono')}123)`
+                      : 'Detalhes adicionais sobre a entrada...'
+                  }
                   value={formData.observacao || ''}
                   onChange={(e) => setFormData({ ...formData, observacao: e.target.value })}
                 />

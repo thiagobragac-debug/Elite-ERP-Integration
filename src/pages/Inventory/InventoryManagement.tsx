@@ -1,47 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -417,6 +376,25 @@ export const InventoryManagement: React.FC = () => {
           data.tipo === 'servico' ? null : parseInt(data.carencia_abate_dias) || 0,
         carencia_leite_dias:
           data.tipo === 'servico' ? null : parseInt(data.carencia_leite_dias) || 0,
+        // EST-14: subcategoria e campos de farmácia veterinária.
+        subcategoria_id: data.subcategoria_id || null,
+        codigo: String(data.codigo || '').trim() || null,
+        principio_ativo:
+          data.tipo === 'servico' ? null : String(data.principio_ativo || '').trim() || null,
+        classe_terapeutica:
+          data.tipo === 'servico' ? null : String(data.classe_terapeutica || '').trim() || null,
+        via_aplicacao: data.tipo === 'servico' ? null : data.via_aplicacao || null,
+        dose_padrao:
+          data.tipo === 'servico' || !(Number(data.dose_padrao) > 0)
+            ? null
+            : Number(data.dose_padrao),
+        dose_unidade:
+          data.tipo === 'servico' ? null : String(data.dose_unidade || '').trim() || null,
+        registro_mapa:
+          data.tipo === 'servico' ? null : String(data.registro_mapa || '').trim() || null,
+        fabricante: data.tipo === 'servico' ? null : String(data.fabricante || '').trim() || null,
+        armazenagem: data.tipo === 'servico' ? null : data.armazenagem || null,
+        exige_receita: data.tipo === 'servico' ? false : !!data.exige_receita,
       };
 
       if (!campos.nome) {
@@ -452,6 +430,17 @@ export const InventoryManagement: React.FC = () => {
           'ponto_pedido',
           'lote_compra',
           'prazo_reposicao_dias',
+          'subcategoria_id',
+          'codigo',
+          'principio_ativo',
+          'classe_terapeutica',
+          'via_aplicacao',
+          'dose_padrao',
+          'dose_unidade',
+          'registro_mapa',
+          'fabricante',
+          'armazenagem',
+          'exige_receita',
         ]) {
           delete campos[campo];
         }
@@ -534,6 +523,7 @@ export const InventoryManagement: React.FC = () => {
                 lote: String(data.lote_inicial || '').trim() || null,
                 data_validade: data.validade_inicial || null,
                 origem_destino: 'Estoque inicial (cadastro)',
+                motivo: 'Estoque inicial',
                 responsavel: 'Sistema',
               },
             }
@@ -552,22 +542,46 @@ export const InventoryManagement: React.FC = () => {
 
       // Salvar embalagens
       if (productId && data.embalagens) {
-        await supabase.from('produto_embalagens').delete().eq('produto_id', productId);
-
-        const embalagensToInsert = data.embalagens.map((emb: any) => ({
-          produto_id: productId,
-          descricao: emb.descricao,
-          fator: Number(emb.fator),
-          tenant_id: insertPayload.tenant_id,
-          fazenda_id: insertPayload.fazenda_id,
-        }));
-
-        if (embalagensToInsert.length > 0) {
-          const { error: embErr } = await supabase
+        // EST-15: por diferença. Os ids das embalagens são referenciados em pedidos e solicitações
+        // de compra (itens[].embalagem_id): apagar tudo e regravar quebrava esse vínculo.
+        const atuais = selectedProduct?.embalagens || [];
+        const idsMantidos = new Set(
+          (data.embalagens as any[]).filter((e) => e.id).map((e) => String(e.id))
+        );
+        const removidas = atuais
+          .filter((e: any) => !idsMantidos.has(String(e.id)))
+          .map((e: any) => e.id);
+        if (removidas.length > 0) {
+          const { error: delErr } = await supabase
             .from('produto_embalagens')
-            .insert(embalagensToInsert);
-          if (embErr) {
-            throw embErr;
+            .delete()
+            .in('id', removidas)
+            .eq('produto_id', productId);
+          if (delErr) {
+            throw delErr;
+          }
+        }
+        for (const emb of data.embalagens as any[]) {
+          if (emb.id) {
+            const { error: upErr } = await supabase
+              .from('produto_embalagens')
+              .update({ descricao: emb.descricao, fator: Number(emb.fator) })
+              .eq('id', emb.id)
+              .eq('produto_id', productId);
+            if (upErr) {
+              throw upErr;
+            }
+          } else {
+            const { error: insErr } = await supabase.from('produto_embalagens').insert({
+              produto_id: productId,
+              descricao: emb.descricao,
+              fator: Number(emb.fator),
+              tenant_id: insertPayload.tenant_id,
+              fazenda_id: insertPayload.fazenda_id,
+            });
+            if (insErr) {
+              throw insErr;
+            }
           }
         }
       }
@@ -916,7 +930,6 @@ export const InventoryManagement: React.FC = () => {
       trend: 'up' as const,
       change: 'Patrimônio em Insumos',
       periodLabel: 'Atual',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
     {
       label: 'Ruptura de Estoque',
@@ -933,7 +946,6 @@ export const InventoryManagement: React.FC = () => {
           ? 'Itens abaixo do mínimo'
           : 'Sem rupturas',
       periodLabel: 'Ação Necessária',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
     {
       rota: '/estoque/lotes?faixa=ate30',
@@ -951,7 +963,6 @@ export const InventoryManagement: React.FC = () => {
           ? `${dashboardData.itens_vencidos} com lote vencido`
           : `Lotes que vencem em ${dashboardData?.dias_alerta_vencimento || 30} dias`,
       periodLabel: 'Monitoramento Lote',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
     {
       label: 'Giro de Estoque',
@@ -965,7 +976,6 @@ export const InventoryManagement: React.FC = () => {
       trend: 'up' as const,
       change: 'Consumo 90d projetado no ano',
       periodLabel: 'Giro anual',
-      sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
   ];
 
@@ -978,6 +988,21 @@ export const InventoryManagement: React.FC = () => {
             <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
               {item.nome}
             </span>
+            {item.is_active === false && (
+              <span
+                style={{
+                  fontSize: '9px',
+                  fontWeight: 800,
+                  color: 'white',
+                  background: '#94a3b8',
+                  padding: '1px 6px',
+                  borderRadius: '4px',
+                  textTransform: 'uppercase',
+                }}
+              >
+                Inativo
+              </span>
+            )}
             {item.tipo === 'servico' && (
               <span
                 style={{
@@ -998,7 +1023,7 @@ export const InventoryManagement: React.FC = () => {
             className="sub-meta"
             style={{ color: '#64748b', fontSize: '10px', fontWeight: 600 }}
           >
-            ID: {item.id?.slice(0, 8).toUpperCase()}
+            {item.codigo ? `Cód: ${item.codigo}` : `ID: ${item.id?.slice(0, 8).toUpperCase()}`}
           </span>
         </div>
       ),
@@ -1071,10 +1096,12 @@ export const InventoryManagement: React.FC = () => {
           );
         }
         const atual = Number(item.estoque_atual || 0);
-        const max = Number(item.estoque_maximo || atual * 2 || 1);
+        const max = Number(item.estoque_maximo || 0);
         const min = Number(item.estoque_minimo || 0);
-        const isCritical = atual < min;
-        const capacityPercent = Math.min(100, (atual / max) * 100);
+        // Crítico = mínimo definido e saldo abaixo dele (igual ao indicador do servidor).
+        const isCritical = min > 0 && atual < min;
+        // EST-28: sem estoque máximo cadastrado não há o que medir: a barra some em vez de mostrar 50%.
+        const capacityPercent = max > 0 ? Math.min(100, (atual / max) * 100) : null;
 
         return (
           <div
@@ -1100,32 +1127,36 @@ export const InventoryManagement: React.FC = () => {
                 <Package size={12} color={isCritical ? '#f43f5e' : '#6366f1'} />
                 {atual} {item.unidade || 'un'}
               </span>
-              <span style={{ color: isCritical ? '#f43f5e' : '#10b981' }}>
-                {capacityPercent.toFixed(0)}%
-              </span>
+              {capacityPercent !== null && (
+                <span style={{ color: isCritical ? '#f43f5e' : '#10b981' }}>
+                  {capacityPercent.toFixed(0)}%
+                </span>
+              )}
             </div>
-            <div
-              style={{
-                height: '6px',
-                width: '100%',
-                backgroundColor: '#f1f5f9',
-                borderRadius: '99px',
-                overflow: 'hidden',
-              }}
-            >
+            {capacityPercent !== null && (
               <div
                 style={{
-                  height: '100%',
-                  transition: 'width 0.5s',
-                  backgroundColor: isCritical
-                    ? '#f43f5e'
-                    : capacityPercent > 80
-                      ? '#10b981'
-                      : '#6366f1',
-                  width: `${capacityPercent}%`,
+                  height: '6px',
+                  width: '100%',
+                  backgroundColor: '#f1f5f9',
+                  borderRadius: '99px',
+                  overflow: 'hidden',
                 }}
-              />
-            </div>
+              >
+                <div
+                  style={{
+                    height: '100%',
+                    transition: 'width 0.5s',
+                    backgroundColor: isCritical
+                      ? '#f43f5e'
+                      : capacityPercent > 80
+                        ? '#10b981'
+                        : '#6366f1',
+                    width: `${capacityPercent}%`,
+                  }}
+                />
+              </div>
+            )}
           </div>
         );
       },
@@ -1280,7 +1311,6 @@ export const InventoryManagement: React.FC = () => {
                 progress={stat.progress}
                 change={stat.change}
                 periodLabel={stat.periodLabel}
-                sparkline={stat.sparkline}
                 trend={stat.trend}
                 onClick={(stat as any).rota ? () => navigate((stat as any).rota) : undefined}
               />
@@ -1430,7 +1460,8 @@ export const InventoryManagement: React.FC = () => {
             searchPlaceholder="Filtrar base de insumos..."
             actions={(item) => {
               const isCritical =
-                Number(item.estoque_atual || 0) <= Number(item.estoque_minimo || 0);
+                Number(item.estoque_minimo || 0) > 0 &&
+                Number(item.estoque_atual || 0) < Number(item.estoque_minimo || 0);
               const isRequested = requestedProducts[item.id];
               const isLoading = requestLoading[item.id];
 
@@ -1576,7 +1607,9 @@ export const InventoryManagement: React.FC = () => {
               products.map((p: any) => {
                 const isService = p.tipo === 'servico';
                 const isCritical =
-                  !isService && Number(p.estoque_atual) <= Number(p.estoque_minimo);
+                  !isService &&
+                  Number(p.estoque_minimo || 0) > 0 &&
+                  Number(p.estoque_atual) < Number(p.estoque_minimo);
 
                 const getIcon = (cat: string) => {
                   if (isService) {

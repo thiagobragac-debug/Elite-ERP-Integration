@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { EmptyState } from '../../../../components/Feedback/EmptyState';
+import { FonteCotacoesCard } from './FonteCotacoesCard';
 
 interface HealthTabProps {
   nodesList: any[];
@@ -86,6 +87,8 @@ export const HealthTab: React.FC<HealthTabProps> = ({
           <span className="status-text-glow">SISTEMA NOMINAL</span>
         </div>
       </div>
+
+      <FonteCotacoesCard />
 
       {/* Resource Quota Grid */}
       <div className="resource-quotas-grid">

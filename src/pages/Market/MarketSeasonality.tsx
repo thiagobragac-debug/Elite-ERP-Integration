@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 
 function buildSparkline(
   records: any[],
@@ -67,7 +67,10 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { MarketDataNotice } from './components/MarketDataNotice';
-import { formatarCotacao } from '../../lib/marketIndicators';
+import { FonteRodape } from './components/FonteRodape';
+import { useFonteMercado } from '../../hooks/useMercado';
+import { MARKET_INDICATORS, formatarCotacao, rotuloIndicador } from '../../lib/marketIndicators';
+import { preencherVaosCurtos } from '../../lib/serieCotacoes';
 
 interface QuoteData {
   date: string;
@@ -78,6 +81,7 @@ export const MarketSeasonality: React.FC = () => {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
+  const fonte = useFonteMercado();
 
   // Available years based on data
   const [datasSerie, setDatasSerie] = useState<string[]>([]);
@@ -312,6 +316,21 @@ export const MarketSeasonality: React.FC = () => {
     },
   ];
 
+  // Só o desenho usa a série preenchida; os cartões acima contam apenas cotação de verdade.
+  const dadosGrafico = useMemo(() => {
+    const porAno = selectedYears.map((ano) => ({
+      ano,
+      valores: preencherVaosCurtos(
+        data.map((d) => d[ano]),
+        fonte.coletaAtiva ? undefined : Infinity
+      ),
+    }));
+    return data.map((d, i) => ({
+      ...d,
+      ...Object.fromEntries(porAno.map((p) => [p.ano, p.valores[i]])),
+    }));
+  }, [data, selectedYears, fonte.coletaAtiva]);
+
   return (
     <div className="admin-intelligence-page animate-slide-up">
       <header className="page-header">
@@ -336,7 +355,19 @@ export const MarketSeasonality: React.FC = () => {
         </div>
       </header>
 
-      {!loading && <MarketDataNotice datas={datasSerie} />}
+      {!loading && (
+        <MarketDataNotice
+          datas={datasSerie}
+          indicadores={
+            indicator === 'relacao_bezerro_boi'
+              ? ['boi_gordo_cepea', 'bezerro_ms_cepea']
+              : indicator === 'relacao_boi_milho'
+                ? ['boi_gordo_cepea', 'milho_cepea']
+                : [indicator]
+          }
+          doCliente={!fonte.coletaAtiva}
+        />
+      )}
 
       {/* KPI Dashboard padronizado */}
       <div className="next-gen-kpi-grid" style={{ marginBottom: '24px' }}>
@@ -399,10 +430,11 @@ export const MarketSeasonality: React.FC = () => {
               className="market-select-tauze"
               style={{ height: '42px', padding: '0 12px', width: '100%' }}
             >
-              <option value="boi_gordo_cepea">Boi Gordo (CEPEA) - R$/@</option>
-              <option value="bezerro_ms_cepea">Bezerro MS (CEPEA) - R$/cabeça</option>
-              <option value="bezerro_sp_cepea">Bezerro SP (CEPEA) - R$/cabeça</option>
-              <option value="milho_cepea">Milho (CEPEA) - R$/sc</option>
+              {MARKET_INDICATORS.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {rotuloIndicador(i, fonte.coletaAtiva)}
+                </option>
+              ))}
               <option value="relacao_bezerro_boi">Relação Bezerro/Boi (Qtd @)</option>
               <option value="relacao_boi_milho">Relação Boi/Milho (Qtd sacas)</option>
             </select>
@@ -489,7 +521,7 @@ export const MarketSeasonality: React.FC = () => {
               </div>
             ) : (
               <ResponsiveContainer width="100%" height={450}>
-                <LineChart data={data} margin={{ top: 10, right: 20, left: 0, bottom: 20 }}>
+                <LineChart data={dadosGrafico} margin={{ top: 10, right: 20, left: 0, bottom: 20 }}>
                   <CartesianGrid
                     strokeDasharray="3 3"
                     vertical={false}
@@ -546,7 +578,7 @@ export const MarketSeasonality: React.FC = () => {
                         strokeWidth={2}
                         dot={false}
                         activeDot={{ r: 6 }}
-                        connectNulls={true} // In case some days don't have quotes (weekends)
+                        connectNulls={false} // fim de semana já vem preenchido; buraco de coleta fica aberto
                       />
                     );
                   })}
@@ -556,6 +588,8 @@ export const MarketSeasonality: React.FC = () => {
           </div>
         </section>
       </div>
+
+      <FonteRodape data={datasSerie[datasSerie.length - 1]} />
     </div>
   );
 };

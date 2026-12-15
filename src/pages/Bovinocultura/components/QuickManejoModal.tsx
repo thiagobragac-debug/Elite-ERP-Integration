@@ -53,7 +53,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
   onSuccess,
 }) => {
   // Animal baixado (vendido, morto, abatido, descartado…) não recebe pesagem nem manejo.
-  // O servidor também não barra, então o filtro fica aqui (inclui o manejo em massa).
+  // O servidor recusa evento posterior à saída; o filtro daqui evita montar o manejo à toa.
   const animals = React.useMemo(
     () =>
       (animaisRecebidos || []).filter((a) => !STATUS_SEM_PESAGEM.includes(String(a?.status ?? ''))),

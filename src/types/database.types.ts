@@ -10782,12 +10782,8 @@ export type Database = {
       };
       encerrar_ciclo_confinamento: {
         Args: {
-          p_arrobas_produzidas: number;
-          p_custo_total_ciclo: number;
           p_data_fim: string;
           p_destino: string;
-          p_dof_real: number;
-          p_gmd_realizado: number;
           p_gta: string;
           p_id: string;
           p_liberar_animais?: boolean;
