@@ -1861,7 +1861,9 @@ export const animais: ReportHandler = async (
         {
           label: 'GMD Médio',
           subtitle:
-            gmdGlobal !== 0 ? 'Últimas pesagens do rebanho' : 'Cadastre pesagens para calcular',
+            gmdGlobal !== 0
+              ? 'Mesma regra de Lotes, Pesagem e dossiê (janela configurada)'
+              : 'Cadastre pesagens (21+ dias entre si) para calcular',
           sparkline: buildSparkline(pageRows, 'created_at', null),
           value: gmdGlobal !== 0 ? `${gmdGlobal.toFixed(3)} kg/dia` : '---',
           change:
@@ -2733,9 +2735,9 @@ export const pesagens: ReportHandler = async (
           color: 'hsl(var(--brand))',
         },
         {
-          label: 'GMD Médio (30 dias)',
+          label: 'GMD Médio do rebanho',
           subtitle: _lastPesagemDate
-            ? `Pesagens dos últimos 30 dias · última em ${_lastPesagemDate}`
+            ? `Janela configurada, pesagens com 21+ dias entre si · última em ${_lastPesagemDate}`
             : 'Sem base de cálculo',
           sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
           value: gmdGlobal !== 0 ? `${gmdGlobal.toFixed(3)} kg/dia` : '---',

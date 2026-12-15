@@ -11,6 +11,9 @@ import {
   mensagemBrincoRepetido,
   TIPOS_BAIXA,
   totalParaPaginacao,
+  eraDoAnimal,
+  inteiroDeCorte,
+  baixaManualEstornavel,
 } from './animalUtils';
 
 describe('calculateAnimalCategory', () => {
@@ -45,9 +48,79 @@ describe('calculateAnimalCategory', () => {
     expect(calculateAnimalCategory('F', 150, 8)).toBe('Bezerra');
   });
 
+  it('REB-11: novilha pesada não vira vaca; vaca é quem pariu ou passou dos 36 meses', () => {
+    expect(calculateAnimalCategory('F', 470, 14)).toBe('Novilha');
+    expect(calculateAnimalCategory('F', 480, 30)).toBe('Novilha');
+    expect(calculateAnimalCategory('F', 300, 40)).toBe('Vaca');
+    expect(calculateAnimalCategory('F', 300, 0, undefined, { partos: 2 })).toBe('Vaca');
+  });
+
+  it('REB-11: macho castrado de 12 a 24 meses é novilho; inteiro é garrote', () => {
+    expect(calculateAnimalCategory('M', 300, 18, undefined, { castrado: true })).toBe('Novilho');
+    expect(calculateAnimalCategory('M', 300, 18, undefined, { castrado: false })).toBe('Garrote');
+  });
+
+  it('REB-11: touro de 30 meses inteiro de reprodução; inteiro de corte vira boi pelo peso', () => {
+    expect(
+      calculateAnimalCategory('M', 600, 30, undefined, {
+        castrado: false,
+        finalidade: 'Reprodução',
+      })
+    ).toBe('Touro');
+    expect(calculateAnimalCategory('M', 520, 30, undefined, { castrado: false })).toBe('Boi Gordo');
+    expect(calculateAnimalCategory('M', 380, 30, undefined, { castrado: true })).toBe('Boi Magro');
+  });
+
+  it('REB-11: macho sem idade só é classificado pelo peso de boi gordo', () => {
+    expect(calculateAnimalCategory('M', 520, 0)).toBe('Boi Gordo');
+  });
+
   it('sem idade conhecida não chuta categoria por peso baixo', () => {
     expect(calculateAnimalCategory('M', 300, 0)).toBe('N/I');
     expect(calculateAnimalCategory('F', 300, 0)).toBe('N/I');
+  });
+});
+
+describe('eraDoAnimal e inteiroDeCorte (REB-11)', () => {
+  it('faixas 0-12, 13-24, 25-36 e +36 meses', () => {
+    expect(eraDoAnimal(0)).toBeNull();
+    expect(eraDoAnimal(12)).toBe('0-12');
+    expect(eraDoAnimal(13)).toBe('13-24');
+    expect(eraDoAnimal(24)).toBe('13-24');
+    expect(eraDoAnimal(25)).toBe('25-36');
+    expect(eraDoAnimal(36)).toBe('25-36');
+    expect(eraDoAnimal(37)).toBe('+36');
+  });
+
+  it('só macho inteiro acima de 24 meses chamado de boi leva o sufixo "(inteiro)"', () => {
+    expect(
+      inteiroDeCorte({ sexo: 'M', castrado: false, finalidade: 'Corte' }, 'Boi Gordo', 30)
+    ).toBe(true);
+    expect(
+      inteiroDeCorte({ sexo: 'M', castrado: true, finalidade: 'Corte' }, 'Boi Gordo', 30)
+    ).toBe(false);
+    expect(inteiroDeCorte({ sexo: 'M', castrado: false, finalidade: 'Corte' }, 'Garrote', 18)).toBe(
+      false
+    );
+    expect(inteiroDeCorte({ sexo: 'F', castrado: false }, 'Boi Gordo', 30)).toBe(false);
+  });
+});
+
+describe('baixaManualEstornavel (REB-12)', () => {
+  it('só baixa manual sem romaneio se desfaz', () => {
+    expect(baixaManualEstornavel({ status: 'MORTO', baixa_tipo: 'MORTE' })).toBe(true);
+    expect(baixaManualEstornavel({ status: 'VENDIDO', baixa_tipo: 'DOACAO' })).toBe(true);
+    expect(baixaManualEstornavel({ status: 'VENDIDO', baixa_tipo: 'VENDA' })).toBe(false);
+    expect(baixaManualEstornavel({ status: 'ABATIDO', baixa_tipo: 'ABATE' })).toBe(false);
+    expect(
+      baixaManualEstornavel({ status: 'ABATIDO', baixa_tipo: 'ABATE_INTERNO', romaneio_id: 'r1' })
+    ).toBe(false);
+  });
+
+  it('descarte deixou de ser tipo de baixa e doação entrou', () => {
+    const ids = TIPOS_BAIXA.map((t) => t.id) as string[];
+    expect(ids).not.toContain('DESCARTE');
+    expect(ids).toContain('DOACAO');
   });
 });
 
@@ -123,12 +196,7 @@ describe('baixa de animal e paginação', () => {
   });
 
   it('tipos de baixa mapeiam para os status do banco', () => {
-    expect(TIPOS_BAIXA.map((t) => t.status)).toEqual([
-      'MORTO',
-      'DESCARTADO',
-      'ABATIDO',
-      'EXTRAVIADO',
-    ]);
+    expect(TIPOS_BAIXA.map((t) => t.status)).toEqual(['MORTO', 'ABATIDO', 'EXTRAVIADO', 'VENDIDO']);
   });
 
   it('total da paginação: exato em página incompleta, do handler em página cheia', () => {

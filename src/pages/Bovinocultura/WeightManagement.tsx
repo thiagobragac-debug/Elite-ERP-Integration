@@ -1074,7 +1074,7 @@ export const WeightManagement: React.FC = () => {
   ): Promise<string | null> => {
     const { data: a } = await supabase
       .from('animais')
-      .select('created_at, lote_compra_id')
+      .select('created_at, lote_compra_id, data_entrada')
       .eq('id', animalId)
       .eq('tenant_id', activeTenantId)
       .maybeSingle();
@@ -1086,6 +1086,10 @@ export const WeightManagement: React.FC = () => {
           .toISOString()
           .split('T')[0]
       : null;
+    // Data de entrada informada (PCT-20/REB-05) vale mais que o dia do cadastro
+    if (a.data_entrada) {
+      entrada = String(a.data_entrada).split('T')[0];
+    }
     if (a.lote_compra_id) {
       const { data: lc } = await supabase
         .from('lotes_compra')
@@ -1538,7 +1542,6 @@ export const WeightManagement: React.FC = () => {
         ),
         align: 'left' as const,
       },
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     ],
     []
   );

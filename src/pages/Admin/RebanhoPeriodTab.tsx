@@ -36,6 +36,16 @@ interface PeriodoRebanho {
     pesagens_mes?: number;
     manejos_mes?: number;
     eventos_reprodutivos_mes?: number;
+    evolucao?: {
+      totais?: {
+        saldo_inicial?: number;
+        nascimentos?: number;
+        compras?: number;
+        mortes?: number;
+        vendas?: number;
+        saldo_final?: number;
+      };
+    };
   } | null;
 }
 
@@ -248,7 +258,11 @@ export const RebanhoPeriodTab: React.FC = () => {
                   </td>
                   <td style={{ padding: 10, fontSize: 12 }}>
                     {fechado
-                      ? `${r.cabecas_ativas ?? 0} cab. ativas · ${r.pesagens_mes ?? 0} pesagens · ${r.manejos_mes ?? 0} manejos · ${r.eventos_reprodutivos_mes ?? 0} eventos reprodutivos`
+                      ? `${r.cabecas_ativas ?? 0} cab. ativas · ${r.pesagens_mes ?? 0} pesagens · ${r.manejos_mes ?? 0} manejos · ${r.eventos_reprodutivos_mes ?? 0} eventos reprodutivos${
+                          r.evolucao?.totais
+                            ? ` · rebanho ${r.evolucao.totais.saldo_inicial ?? 0} + ${(r.evolucao.totais.nascimentos ?? 0) + (r.evolucao.totais.compras ?? 0)} entradas − ${(r.evolucao.totais.mortes ?? 0) + (r.evolucao.totais.vendas ?? 0)} mortes/vendas = ${r.evolucao.totais.saldo_final ?? 0}`
+                            : ''
+                        }`
                       : '-'}
                   </td>
                   <td style={{ padding: 10 }}>

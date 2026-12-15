@@ -99,8 +99,12 @@ export type VariationLevel = 'ok' | 'warn' | 'confirm';
 
 export const classifyVariation = (percentChange: number): VariationLevel => {
   const abs = Math.abs(percentChange);
-  if (abs > WEIGHT_VARIATION.confirmPct) return 'confirm';
-  if (abs > WEIGHT_VARIATION.warnPct) return 'warn';
+  if (abs > WEIGHT_VARIATION.confirmPct) {
+    return 'confirm';
+  }
+  if (abs > WEIGHT_VARIATION.warnPct) {
+    return 'warn';
+  }
   return 'ok';
 };
 
@@ -125,7 +129,9 @@ export const isGmdImplausivel = (gmd: number | null | undefined): boolean =>
 
 /** Data 'YYYY-MM-DD' (ou ISO) -> Date ao meio-dia local (sem deslocamento de fuso). */
 export const parseLocalDate = (raw?: string | null): Date | null => {
-  if (!raw) return null;
+  if (!raw) {
+    return null;
+  }
   const day = String(raw).split('T')[0];
   const d = new Date(`${day}T12:00:00`);
   return Number.isNaN(d.getTime()) ? null : d;
@@ -138,7 +144,9 @@ export const toLocalISODate = (d: Date): string =>
 /** Soma `dias` a uma data 'YYYY-MM-DD' e devolve 'YYYY-MM-DD' (calendário local). */
 export const addDaysISO = (raw: string | null | undefined, dias: number): string | null => {
   const base = parseLocalDate(raw);
-  if (!base) return null;
+  if (!base) {
+    return null;
+  }
   base.setDate(base.getDate() + Math.trunc(dias));
   return toLocalISODate(base);
 };
@@ -172,7 +180,9 @@ export const calcLiberacaoCarencia = (
   hoje: Date = new Date()
 ): LiberacaoCarencia | null => {
   const base = parseLocalDate(dataManejo);
-  if (!base || !(dias > 0)) return null;
+  if (!base || !(dias > 0)) {
+    return null;
+  }
   const dataLiberacao = new Date(base);
   dataLiberacao.setDate(dataLiberacao.getDate() + Math.trunc(dias) + 1);
   const ref = new Date(hoje);
@@ -198,24 +208,38 @@ export const parseDoseNumeric = (raw: unknown): number => {
 export const daysBetween = (a?: string | null, b?: string | null): number | null => {
   const da = parseLocalDate(a);
   const db = parseLocalDate(b);
-  if (!da || !db) return null;
+  if (!da || !db) {
+    return null;
+  }
   return Math.round((db.getTime() - da.getTime()) / 86400000);
 };
 
 /**
+ * Intervalo mínimo (dias) entre duas pesagens para o GMD valer (PCT-20/REB-14). Abaixo disso o ganho é
+ * enchimento do trato digestivo (3% a 5% do peso vivo), não desempenho. O servidor lê o mesmo valor em
+ * fazendas.configuracoes.pecuaria.gmdIntervaloMinimoDias (fn_gmd_animais).
+ */
+export const GMD_INTERVALO_MINIMO_PADRAO = 21;
+
+/**
  * GMD (kg/dia) entre a pesagem anterior e a atual.
- * Retorna null quando não há anterior, quando as datas são inválidas ou quando
- * o intervalo é <= 0 dia (pesagens no mesmo dia NÃO geram GMD).
+ * Retorna null quando não há anterior, quando as datas são inválidas ou quando o intervalo é menor que
+ * `minDias` (padrão 21; pesagens no mesmo dia nunca geram GMD).
  */
 export const computeGmd = (
   pesoAtual: number,
   dataAtual: string | null | undefined,
   pesoAnterior: number | null | undefined,
-  dataAnterior: string | null | undefined
+  dataAnterior: string | null | undefined,
+  minDias: number = GMD_INTERVALO_MINIMO_PADRAO
 ): number | null => {
-  if (pesoAnterior == null || !(pesoAnterior > 0) || !(pesoAtual > 0)) return null;
+  if (pesoAnterior == null || !(pesoAnterior > 0) || !(pesoAtual > 0)) {
+    return null;
+  }
   const days = daysBetween(dataAnterior, dataAtual);
-  if (days == null || days <= 0) return null;
+  if (days == null || days <= 0 || days < Math.max(1, minDias)) {
+    return null;
+  }
   return (pesoAtual - pesoAnterior) / days;
 };
 
@@ -227,8 +251,12 @@ export const projectDaysToTarget = (
   alvo: number,
   gmd: number | null | undefined
 ): number | null => {
-  if (pesoAtual >= alvo) return 0;
-  if (gmd == null || !(gmd > 0)) return null;
+  if (pesoAtual >= alvo) {
+    return 0;
+  }
+  if (gmd == null || !(gmd > 0)) {
+    return null;
+  }
   return Math.ceil((alvo - pesoAtual) / gmd);
 };
 

@@ -412,7 +412,13 @@ export interface ParametrosPecuaria {
   ajusteCocho: AjusteCocho;
   /** Fêmeas por touro na monta natural acima das quais a estação de monta avisa. */
   relacaoTouroVaca: number;
+  /** Janela do GMD em dias (o servidor lê o mesmo valor em fn_gmd_animais). */
+  gmdJanelaDias: number;
+  /** Intervalo mínimo entre duas pesagens para o GMD valer, em dias. */
+  gmdIntervaloMinimoDias: number;
 }
+
+export const GMD_JANELA_DIAS_PADRAO = 120;
 
 /** Touro adulto a campo cobre bem 25 a 30 fêmeas; acima disso a chance de falha aumenta. */
 export const RELACAO_TOURO_VACA_PADRAO = 30;
@@ -461,6 +467,8 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
       reducaoAltaPct: numEntre(c.cochoReducaoAltaPct, 0, 30, AJUSTE_COCHO_PADRAO.reducaoAltaPct),
     },
     relacaoTouroVaca: numEntre(c.relacaoTouroVaca, 5, 100, RELACAO_TOURO_VACA_PADRAO),
+    gmdJanelaDias: Math.round(numEntre(c.gmdJanelaDias, 30, 365, GMD_JANELA_DIAS_PADRAO)),
+    gmdIntervaloMinimoDias: Math.round(numEntre(c.gmdIntervaloMinimoDias, 1, 60, 21)),
   };
 }
 

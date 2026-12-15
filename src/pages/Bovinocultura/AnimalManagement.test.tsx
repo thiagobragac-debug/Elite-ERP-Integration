@@ -202,7 +202,7 @@ vi.mock('../../components/Modals/RomaneioEmbarqueModal', () => ({
 }));
 
 const ultimaChamadaUseReportData = () => {
-  const calls = vi.mocked(useReportData).mock.calls;
+  const { calls } = vi.mocked(useReportData).mock;
   return calls[calls.length - 1][1] as {
     page: number;
     pageSize: number;
@@ -421,6 +421,9 @@ describe('AnimalManagement', () => {
         ...mockAnimals[0],
         lote: 'Recria 01',
         computed_gmd: 0.8,
+        gmd_dias: 60,
+        gmd_data_ini: '2026-10-01',
+        gmd_data_fim: '2026-11-30',
         computed_weight: 250,
         isSanitaryBlocked: false,
       },

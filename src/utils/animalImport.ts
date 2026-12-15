@@ -15,6 +15,8 @@ export const IMPORT_COLUMNS = [
   'sexo',
   'raca',
   'data_nascimento',
+  'data_entrada',
+  'castrado',
   'peso_atual',
   'data_pesagem',
   'categoria',
@@ -63,6 +65,12 @@ const ALIASES: Record<string, ImportColumn> = {
   peso: 'peso_atual',
   peso_kg: 'peso_atual',
   peso_atual_kg: 'peso_atual',
+  data_entrada: 'data_entrada',
+  data_de_entrada: 'data_entrada',
+  entrada: 'data_entrada',
+  chegada: 'data_entrada',
+  castrado: 'castrado',
+  castracao: 'castrado',
   data_pesagem: 'data_pesagem',
   data_da_pesagem: 'data_pesagem',
   dt_pesagem: 'data_pesagem',
@@ -86,7 +94,15 @@ const ALIASES: Record<string, ImportColumn> = {
 };
 
 const CATEGORIAS_FEMININAS = ['bezerra', 'novilha', 'vaca'];
-const CATEGORIAS_MASCULINAS = ['bezerro', 'garrote', 'touro', 'boi', 'boi gordo', 'boi magro'];
+const CATEGORIAS_MASCULINAS = [
+  'bezerro',
+  'garrote',
+  'novilho',
+  'touro',
+  'boi',
+  'boi gordo',
+  'boi magro',
+];
 
 export function normalizarCabecalho(h: unknown): string {
   return normalizarTexto(h)
@@ -230,6 +246,8 @@ export function modeloCsv(): string {
       'M',
       'Nelore',
       '15/03/2024',
+      '20/10/2026',
+      'N',
       '312,5',
       '10/11/2026',
       'Garrote',
@@ -247,6 +265,8 @@ export function modeloCsv(): string {
       'F',
       'Nelore',
       '02/08/2023',
+      '',
+      '',
       '385',
       '10/11/2026',
       '',
@@ -423,6 +443,9 @@ export interface ImportRowPayload {
   sexo: 'M' | 'F';
   raca: string;
   data_nascimento: string | null;
+  data_entrada: string | null;
+  /** 'S' ou 'N' (o servidor lê S/SIM/1/TRUE como castrado). */
+  castrado: 'S' | 'N' | null;
   peso_atual: number | null;
   data_pesagem: string | null;
   categoria: string | null;
@@ -590,6 +613,38 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
       avisos.push('Data da pesagem ignorada porque não há peso.');
     }
 
+    const entrada = parseData(celula(cels, 'data_entrada'), anoAtual);
+    if (!entrada.ok) {
+      erros.push('Data de entrada inválida (use DD/MM/AAAA).');
+    } else if (entrada.value) {
+      if (entrada.value > ctx.hoje) {
+        erros.push('Data de entrada no futuro.');
+      } else if (nasc.ok && nasc.value && entrada.value < nasc.value) {
+        erros.push('Data de entrada anterior ao nascimento.');
+      } else if (
+        dataPes.ok &&
+        dataPes.value &&
+        peso.ok &&
+        peso.value !== null &&
+        dataPes.value < entrada.value
+      ) {
+        erros.push('Data da pesagem anterior à data de entrada.');
+      }
+    }
+    const castradoTxt = normalizarTexto(celula(cels, 'castrado'));
+    const castrado: 'S' | 'N' | null = !castradoTxt
+      ? null
+      : ['s', 'sim', '1', 'true', 'castrado'].includes(castradoTxt)
+        ? 'S'
+        : ['n', 'nao', '0', 'false', 'inteiro'].includes(castradoTxt)
+          ? 'N'
+          : null;
+    if (castradoTxt && castrado === null) {
+      erros.push('Castrado: use S ou N.');
+    } else if (castrado === 'S' && sexo === 'F') {
+      erros.push('Fêmea não pode ser marcada como castrada.');
+    }
+
     const rfid = normalizarRfid(celula(cels, 'brinco_eletronico'));
     if (rfid && rfid.length !== RFID_DIGITOS) {
       erros.push(
@@ -662,6 +717,8 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
           sexo: sexo as 'M' | 'F',
           raca,
           data_nascimento: nasc.ok ? nasc.value : null,
+          data_entrada: entrada.ok ? entrada.value : null,
+          castrado,
           peso_atual: peso.ok ? peso.value : null,
           data_pesagem: dataPes.ok && peso.ok && peso.value !== null ? dataPes.value : null,
           categoria,
