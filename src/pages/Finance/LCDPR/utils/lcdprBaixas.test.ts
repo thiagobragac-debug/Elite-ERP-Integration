@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { combinarTitulosEBaixas } from './lcdprBaixas';
+import { colunasTituloDaBaixa, combinarTitulosEBaixas } from './lcdprBaixas';
 import { montarLancamentosImportados } from './lcdprImportacao';
 
 const titulo = {
@@ -91,5 +91,14 @@ describe('LCDPR com baixa parcial (FIN-04)', () => {
       titulosDasBaixas: new Map([['t1', { ...titulo, fornecedor_id: 'p2' }]]),
     });
     expect(pagar[0]).toMatchObject({ id: 'b1', fornecedor_id: 'p2', data_pagamento: '2026-03-10' });
+  });
+});
+
+describe('colunas do título da baixa', () => {
+  it('contas_pagar pede só fornecedor_id e contas_receber só cliente_id', () => {
+    expect(colunasTituloDaBaixa('contas_pagar')).toContain('fornecedor_id');
+    expect(colunasTituloDaBaixa('contas_pagar')).not.toContain('cliente_id');
+    expect(colunasTituloDaBaixa('contas_receber')).toContain('cliente_id');
+    expect(colunasTituloDaBaixa('contas_receber')).not.toContain('fornecedor_id');
   });
 });

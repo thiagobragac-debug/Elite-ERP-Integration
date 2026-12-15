@@ -49,3 +49,12 @@ export const combinarTitulosEBaixas = (e: EntradaBaixas): { receber: Row[]; paga
   }
   return { receber, pagar };
 };
+
+/**
+ * Colunas a buscar no título de cada baixa. Cada tabela tem só o seu parceiro: pedir a coluna da outra
+ * derruba a consulta com 42703 e a importação inteira não grava nada.
+ */
+export const colunasTituloDaBaixa = (tabela: 'contas_pagar' | 'contas_receber'): string =>
+  `id, descricao, categoria_id, fazenda_id, conta_bancaria_id, ${
+    tabela === 'contas_pagar' ? 'fornecedor_id' : 'cliente_id'
+  }`;
