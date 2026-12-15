@@ -544,6 +544,12 @@ export const MovementForm: React.FC<MovementFormProps> = ({
               required
               className="tauze-input"
             />
+            {formData.tipo === 'in' && formData.data_movimentacao < todayLocalISO() && (
+              <small style={{ color: '#b45309', fontWeight: 600 }}>
+                Entrada com data anterior a hoje: as saídas já lançadas depois desta data mantêm o
+                custo que tinham. Lançamentos muito antigos precisam de um aprovador.
+              </small>
+            )}
           </div>
 
           {formData.tipo === 'in' && (

@@ -69,8 +69,18 @@ export function traduzErroEstoque(mensagem?: string): string {
   if (m.includes('TIPO_INVALIDO')) {
     return 'tipo de movimentação inválido.';
   }
-  if (m.includes('PERIOD_CLOSED') || m.includes('AUTO_LOCKED')) {
-    return 'o período contábil dessa data está fechado. Reabra o período em Administração para lançar ou alterar.';
+  const periodo = /(?:PERIOD_CLOSED|AUTO_LOCKED): (.*?\.)(?: Reabra|$)/s.exec(m);
+  if (periodo) {
+    return `${periodo[1].trim()} Reabra o período em Administração para lançar ou alterar.`;
+  }
+  if (m.includes('DATA_RETROATIVA')) {
+    return (
+      /DATA_RETROATIVA: (.*)$/s.exec(m)?.[1].trim() ??
+      'lançamento retroativo precisa de um aprovador.'
+    );
+  }
+  if (m.includes('DEPOSITO_COM_HISTORICO')) {
+    return 'o depósito já tem movimentações e não pode mudar de fazenda. Crie outro depósito na fazenda de destino e transfira o saldo.';
   }
   if (m.includes('TITULO_COM_ADIANTAMENTO') || m.includes('NOTA_COM_COMPENSACAO')) {
     return 'há adiantamento compensado neste título. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';

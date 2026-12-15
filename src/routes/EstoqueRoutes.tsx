@@ -13,9 +13,6 @@ const InventoryManagement = React.lazy(() =>
 const WarehouseManagement = React.lazy(() =>
   import('../pages/Inventory/WarehouseManagement').then((m) => ({ default: m.WarehouseManagement }))
 );
-const WarehouseDetails = React.lazy(() =>
-  import('../pages/Inventory/WarehouseDetails').then((m) => ({ default: m.WarehouseDetails }))
-);
 const MovementManagement = React.lazy(() =>
   import('../pages/Inventory/MovementManagement').then((m) => ({ default: m.MovementManagement }))
 );
@@ -66,16 +63,6 @@ export const estoqueRoutes = (
         <PermissionGuard permission="logistica_armazens">
           <React.Suspense fallback={S('Carregando depósitos...')}>
             <WarehouseManagement />
-          </React.Suspense>
-        </PermissionGuard>
-      }
-    />
-    <Route
-      path="deposito/:id"
-      element={
-        <PermissionGuard permission="logistica_armazens">
-          <React.Suspense fallback={S('Carregando depósito...', 'card')}>
-            <WarehouseDetails />
           </React.Suspense>
         </PermissionGuard>
       }
