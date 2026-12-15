@@ -83,7 +83,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       lote_compra: '',
       prazo_reposicao_dias: '',
       controla_lote: false,
-      exige_receita: false,
       pf_minimo: '',
       pf_ponto_pedido: '',
       pf_maximo: '',
@@ -316,7 +315,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         lote_compra: initialData.lote_compra?.toString() || '',
         prazo_reposicao_dias: initialData.prazo_reposicao_dias?.toString() || '',
         controla_lote: !!initialData.controla_lote,
-        exige_receita: !!initialData.exige_receita,
         pf_minimo: initialData.limites_fazenda?.estoque_minimo?.toString() || '',
         pf_ponto_pedido: initialData.limites_fazenda?.ponto_pedido?.toString() || '',
         pf_maximo: initialData.limites_fazenda?.estoque_maximo?.toString() || '',
@@ -1227,24 +1225,6 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <span style={{ fontSize: 11, color: '#64748b' }}>
                   Marque para vacina, medicamento, sêmen e defensivo: toda entrada passa a exigir
                   lote e validade.
-                </span>
-              </div>
-
-              <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
-                <label
-                  className="erp-rule-item"
-                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={!!formData.exige_receita}
-                    onChange={(e) => setFormData({ ...formData, exige_receita: e.target.checked })}
-                  />
-                  <span style={{ fontWeight: 700 }}>Exige receita veterinária</span>
-                </label>
-                <span style={{ fontSize: 11, color: '#64748b' }}>
-                  Antimicrobianos, hormônios e outros de uso controlado: a saída no manejo sanitário
-                  só passa com uma receita cadastrada, válida e com saldo.
                 </span>
               </div>
 

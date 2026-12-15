@@ -350,7 +350,6 @@ export const InventoryManagement: React.FC = () => {
             ? null
             : parseInt(data.prazo_reposicao_dias),
         controla_lote: data.tipo === 'servico' ? false : !!data.controla_lote,
-        exige_receita: data.tipo === 'servico' ? false : !!data.exige_receita,
         custo_padrao: custoPadrao,
         is_purchasable: data.is_purchasable,
         is_sellable: data.is_sellable,
@@ -425,7 +424,6 @@ export const InventoryManagement: React.FC = () => {
           'carencia_abate_dias',
           'carencia_leite_dias',
           'controla_lote',
-          'exige_receita',
           'estoque_maximo',
           'ponto_pedido',
           'lote_compra',
