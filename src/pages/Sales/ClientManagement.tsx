@@ -199,7 +199,10 @@ export const ClientManagement: React.FC = () => {
       const enrichedClients = (clientData || []).map((client) => {
         const meus = validos.filter((t) => t.cliente_id === client.id);
         // Faturamento = valor original da venda; a parte já compensada por adiantamento não some.
-        const ltv = meus.reduce((acc, t) => acc + Number(t.valor_original ?? t.valor_total ?? 0), 0);
+        const ltv = meus.reduce(
+          (acc, t) => acc + Number(t.valor_original ?? t.valor_total ?? 0),
+          0
+        );
         const abertos = meus.filter((t) => String(t.status || '').toUpperCase() === 'PENDENTE');
         const emAberto = abertos.reduce((acc, t) => acc + Number(t.valor_total || 0), 0);
         const adiantamento = (adiant || [])
