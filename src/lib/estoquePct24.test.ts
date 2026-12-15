@@ -62,3 +62,23 @@ describe('PCT-24 saída com destino (EST-07)', () => {
     expect(traduzErroEstoque('AUTOAPROVACAO: x')).toMatch(/próprio inventário/);
   });
 });
+
+describe('PCT-34 (estoque): mensagens e regras de tela', () => {
+  it('traduz período fechado com o mês', () => {
+    const msg = traduzErroEstoque(
+      'PERIOD_CLOSED: o mês 10/2026 está fechado. Reabra o período em Administração para alterar este lançamento.'
+    );
+    expect(msg).toContain('10/2026');
+  });
+  it('traduz data retroativa, depósito com histórico e duplicidade', () => {
+    expect(
+      traduzErroEstoque(
+        'DATA_RETROATIVA: lançamentos com mais de 5 dias de atraso precisam de um aprovador.'
+      )
+    ).toContain('5 dias');
+    expect(traduzErroEstoque('DEPOSITO_COM_HISTORICO: x')).toContain('mudar de fazenda');
+    expect(
+      traduzErroEstoque('duplicate key value violates unique constraint "ux_produtos_nome_tenant"')
+    ).toContain('esse nome');
+  });
+});

@@ -4,47 +4,6 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useSearchParams } from 'react-router-dom';
 
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
 import {
   ArrowRightLeft,
   Plus,
@@ -64,6 +23,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { TransferenciasEmTransito } from './TransferenciasEmTransito';
+import { RelatorioPerdas } from './RelatorioPerdas';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -82,7 +43,12 @@ import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { ConsumoPorCentroCusto } from './ConsumoPorCentroCusto';
-import { documentoDeOrigem, podeEstornarPelaTela } from '../../lib/estoqueDeposito';
+import {
+  documentoDeOrigem,
+  podeEstornarPelaTela,
+  rotuloMotivo,
+  rotuloMovimentacao,
+} from '../../lib/estoqueDeposito';
 import { montarPayloadsMovimentacao, registrarMovimentacoes } from '../../lib/movimentacaoEstoque';
 
 export const MovementManagement: React.FC = () => {
@@ -98,7 +64,7 @@ export const MovementManagement: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState<'in' | 'out' | 'transfer'>('in');
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'LOG' | 'ANALYSIS') || 'LOG';
+  const activeTab = (searchParams.get('tab') as 'LOG' | 'ANALYSIS' | 'TRANSIT' | 'LOSSES') || 'LOG';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -160,8 +126,7 @@ export const MovementManagement: React.FC = () => {
   );
   const [filterValues, setFilterValues] = useState({
     type: 'all',
-    minAmount: 0,
-    maxAmount: 1000000,
+    depositoId: '',
     dateStart: '',
     dateEnd: '',
   });
@@ -183,12 +148,65 @@ export const MovementManagement: React.FC = () => {
 
   const queryClient = useQueryClient();
 
+  // EST-13: a lista, os indicadores e a exportação usam o mesmo filtro (tipo, período, depósito).
+  const aplicarFiltros = (query: any) => {
+    const { type, depositoId, dateStart, dateEnd } = filterValues;
+    if (type === 'in') {
+      query = query
+        .in('tipo', ['ENTRADA', 'in'])
+        .or('observacao.is.null,observacao.not.like.transfer_id:%');
+    } else if (type === 'out') {
+      query = query
+        .in('tipo', ['SAIDA', 'CONSUMO', 'out'])
+        .or('observacao.is.null,observacao.not.like.transfer_id:%');
+    } else if (type === 'transfer') {
+      query = query.like('observacao', 'transfer_id:%');
+    }
+    if (depositoId) {
+      query = query.eq('deposito_id', depositoId);
+    }
+    if (dateStart) {
+      query = query.gte('data_movimentacao', dateStart);
+    }
+    if (dateEnd) {
+      query = query.lte('data_movimentacao', dateEnd);
+    }
+    return query;
+  };
+
+  const { data: depositosFiltro = [] } = useQuery({
+    queryKey: ['movimentacao_depositos', activeTenantId, activeFarmId, isGlobalMode],
+    queryFn: async () => {
+      let q = supabase
+        .from('depositos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .order('nome');
+      q = applyFarmFilter(q);
+      const { data, error } = await q;
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string }[];
+    },
+    enabled: !!activeTenantId && (isGlobalMode || !!activeFarmId),
+  });
+
   const {
     data: movementsData,
     isLoading: queryLoading,
     refetch: refetchMovements,
   } = useQuery({
-    queryKey: ['movements', activeTenantId, activeFarmId, isGlobalMode, page, searchTerm],
+    queryKey: [
+      'movements',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      page,
+      searchTerm,
+      filterValues,
+    ],
     queryFn: async () => {
       if (!activeFarmId && !isGlobalMode) {
         return { data: [], count: 0 };
@@ -196,6 +214,7 @@ export const MovementManagement: React.FC = () => {
       let query = supabase.from('movimentacoes_estoque').select(
         `
         *,
+        depositos ( nome ),
         produtos (
           nome,
           unidade,
@@ -209,6 +228,7 @@ export const MovementManagement: React.FC = () => {
       );
 
       query = applyFarmFilter(query);
+      query = aplicarFiltros(query);
 
       if (searchTerm) {
         // Busca também pelo nome do produto (o campo diz "item"). Vírgula, parênteses e curingas
@@ -237,6 +257,7 @@ export const MovementManagement: React.FC = () => {
       const { data, count, error } = await query
         .is('deleted_at', null)
         .order('data_movimentacao', { ascending: false })
+        .order('created_at', { ascending: false })
         .range(from, to);
 
       if (error) {
@@ -261,11 +282,22 @@ export const MovementManagement: React.FC = () => {
   const loading = queryLoading;
 
   const { data: kpiData } = useQuery({
-    queryKey: ['inventory_kpis', activeTenantId, activeFarmId, isGlobalMode],
+    queryKey: [
+      'inventory_kpis',
+      activeTenantId,
+      activeFarmId,
+      isGlobalMode,
+      filterValues.dateStart,
+      filterValues.dateEnd,
+      filterValues.depositoId,
+    ],
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_inventory_kpis', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        p_de: filterValues.dateStart || null,
+        p_ate: filterValues.dateEnd || null,
+        p_deposito_id: filterValues.depositoId || null,
       });
       if (error) {
         throw error;
@@ -277,35 +309,44 @@ export const MovementManagement: React.FC = () => {
 
   useEffect(() => {
     if (kpiData) {
-      const { total, entradas, saidas, transferencias } = kpiData;
+      const { total, entradas, saidas, transferencias, valor_entradas, valor_saidas } = kpiData;
+      const brl = (v: number) =>
+        Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      const periodo =
+        filterValues.dateStart || filterValues.dateEnd
+          ? `${filterValues.dateStart ? formatDateBR(filterValues.dateStart) : '...'} a ${filterValues.dateEnd ? formatDateBR(filterValues.dateEnd) : 'hoje'}`
+          : 'Todo o período';
       queueMicrotask(() =>
         setStats([
           {
-            label: 'Total Movimentado',
+            label: 'Lançamentos',
             value: total > 0 ? String(total) : '---',
             icon: Package,
             color: '#10b981',
             progress: total > 0 ? 100 : 0,
-            change: 'No período geral',
-            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+            change: periodo,
+            trend: 'neutral',
+            sparkline: [],
           },
           {
-            label: 'Entradas',
-            value: entradas > 0 ? String(entradas) : '---',
+            label: 'Entradas (valor)',
+            value: entradas > 0 ? brl(valor_entradas) : '---',
             icon: ArrowDownLeft,
             color: '#3b82f6',
             progress: total > 0 ? (entradas / total) * 100 : 0,
-            change: 'Geral',
-            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+            change: `${entradas} lançamento(s), sem estornos`,
+            trend: 'neutral',
+            sparkline: [],
           },
           {
-            label: 'Saídas',
-            value: saidas > 0 ? String(saidas) : '---',
+            label: 'Saídas (valor)',
+            value: saidas > 0 ? brl(valor_saidas) : '---',
             icon: ArrowUpRight,
             color: '#ef4444',
             progress: total > 0 ? (saidas / total) * 100 : 0,
-            change: 'Geral',
-            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+            change: `${saidas} lançamento(s), sem estornos`,
+            trend: 'neutral',
+            sparkline: [],
           },
           {
             label: 'Transferências',
@@ -313,13 +354,14 @@ export const MovementManagement: React.FC = () => {
             icon: ArrowRightLeft,
             color: '#f59e0b',
             progress: total > 0 ? (transferencias / total) * 100 : 0,
-            change: 'Geral',
-            sparkline: buildSparkline(movementsData?.data || [], 'data', 'quantidade'),
+            change: 'Documentos de transferência',
+            trend: 'neutral',
+            sparkline: [],
           },
         ])
       );
     }
-  }, [kpiData, movementsData]);
+  }, [kpiData, filterValues.dateStart, filterValues.dateEnd]);
 
   const movementMutation = useMutation({
     mutationFn: async ({ payloads }: { payloads: any[] }) => {
@@ -417,56 +459,37 @@ export const MovementManagement: React.FC = () => {
   };
 
   const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
-    const loadingToast = toast.loading('Gerando exportação server-side...');
+    const loadingToast = toast.loading('Gerando exportação...');
 
     let query = supabase
       .from('movimentacoes_estoque')
       .select(
         `
       *,
+      depositos ( nome ),
       produtos (
         nome,
-        unidade,
-        categoria_id,
-        categorias_sistema!produtos_categoria_id_fkey (nome)
+        unidade
       )
     `
       )
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null);
 
-    if (!isGlobalMode && activeFarmId) {
-      query = query.eq('fazenda_id', activeFarmId);
-    }
+    query = applyFarmFilter(query);
+    query = aplicarFiltros(query);
 
     if (searchTerm) {
-      query = query.or(`responsavel.ilike.%${searchTerm}%,origem_destino.ilike.%${searchTerm}%`);
+      const termo = searchTerm.replace(/[,()%*\\]/g, ' ').trim();
+      if (termo) {
+        query = query.or(`responsavel.ilike.%${termo}%,origem_destino.ilike.%${termo}%`);
+      }
     }
 
-    const _tab = String(activeTab);
-    if (_tab === 'in') {
-      query = query.in('tipo', ['ENTRADA', 'in']);
-    } else if (_tab === 'out') {
-      query = query.in('tipo', ['SAIDA', 'out']);
-    } else if (_tab === 'transfer') {
-      query = query.in('tipo', ['TRANSFERENCIA', 'transfer']);
-    }
-
-    if (filterValues.type !== 'all') {
-      query = query.eq('tipo', filterValues.type);
-    }
-
-    if (filterValues.dateStart) {
-      query = query.gte('data_movimentacao', filterValues.dateStart);
-    }
-
-    if (filterValues.dateEnd) {
-      const end = new Date(filterValues.dateEnd);
-      end.setHours(23, 59, 59, 999);
-      query = query.lte('data_movimentacao', end.toISOString());
-    }
-
-    const { data, error } = await query.order('data_movimentacao', { ascending: false });
+    const { data, error } = await query
+      .order('data_movimentacao', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(5000);
     toast.dismiss(loadingToast);
 
     if (error) {
@@ -474,33 +497,15 @@ export const MovementManagement: React.FC = () => {
       return;
     }
 
-    const mapped = (data || []).map((m: any) => ({
-      ...m,
-      produtos: m.produtos
-        ? {
-            ...m.produtos,
-            categoria: m.produtos.categorias_sistema?.nome || 'Geral',
-          }
-        : null,
-    }));
-
-    const filteredData = mapped.filter((m) => {
-      const amount = Number(m.quantidade) * Number(m.custo_unitario || 0);
-      const matchesAmount =
-        filterValues.maxAmount >= 1000000 ||
-        (amount >= filterValues.minAmount && amount <= filterValues.maxAmount);
-      return matchesAmount;
-    });
-
-    const exportData = filteredData.map((item) => ({
+    const exportData = (data || []).map((item: any) => ({
       Data: formatDateBR(item.data_movimentacao, 'N/A'),
       Produto: item.produtos?.nome || 'Item Excluído',
-      Tipo:
-        item.tipo === 'ENTRADA' || item.tipo === 'in'
-          ? 'Entrada'
-          : item.tipo === 'TRANSFERENCIA' || item.tipo === 'transfer'
-            ? 'Transferência'
-            : 'Saída',
+      Tipo: rotuloMovimentacao(item).rotulo,
+      Motivo: rotuloMotivo(item.motivo),
+      Deposito: item.depositos?.nome || '',
+      Lote: item.lote || '',
+      Validade: item.data_validade ? formatDateBR(item.data_validade) : '',
+      Centro_de_Custo: item.centro_custo || '',
       Quantidade: `${item.quantidade} ${item.produtos?.unidade || ''}`,
       Valor_Unitario: item.custo_unitario,
       Valor_Total: Number(item.quantidade) * Number(item.custo_unitario || 0),
@@ -519,35 +524,61 @@ export const MovementManagement: React.FC = () => {
 
   const handleViewDetails = (move: any) => {
     setIsHistoryModalOpen(true);
-    setHistoryItems([
+    const r = rotuloMovimentacao(move);
+    const obs = String(move.observacao || '');
+    const vinculo = obs.startsWith('estorno_de:')
+      ? `Estorno do lançamento ${obs.slice(11, 19).toUpperCase()}`
+      : obs.startsWith('transfer_id:')
+        ? `Transferência ${obs.slice(12, 20).toUpperCase()}`
+        : move.origem_destino || 'Lançamento avulso';
+    const quando = move.created_at
+      ? new Date(move.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+      : '';
+    const brl = (v: number) =>
+      Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+    const linhas: { title: string; subtitle: string; value: string; status: string }[] = [
       {
-        id: '1',
-        date: move.data_movimentacao,
-        title:
-          move.tipo === 'ENTRADA' || move.tipo === 'in'
-            ? 'Entrada de Mercadoria'
-            : 'Saída de Mercadoria',
+        title: r.rotulo,
         subtitle: `Produto: ${move.produtos?.nome || 'Item'}`,
         value: `${move.quantidade} ${move.produtos?.unidade || ''}`,
-        status: move.tipo === 'ENTRADA' || move.tipo === 'in' ? 'success' : 'error',
+        status: r.variante === 'danger' ? 'error' : r.variante,
       },
       {
-        id: '2',
-        date: move.data_movimentacao,
-        title: 'Documento de Origem',
-        subtitle: move.origem_destino || 'N/A',
-        value: 'Vinculado',
+        title: 'Depósito',
+        subtitle: move.depositos?.nome || 'Sem depósito',
+        value: move.lote ? `Lote ${move.lote}` : 'Sem lote',
         status: 'info',
       },
       {
-        id: '3',
-        date: move.created_at,
-        title: 'Operador',
-        subtitle: move.responsavel,
-        value: 'OK',
+        title: 'Custo',
+        subtitle: `Unitário ${brl(move.custo_unitario)}`,
+        value: brl(Number(move.quantidade) * Number(move.custo_unitario || 0)),
+        status: 'info',
+      },
+      {
+        title: 'Origem / vínculo',
+        subtitle: vinculo,
+        value: rotuloMotivo(move.motivo) || '—',
+        status: 'info',
+      },
+      {
+        title: 'Lançado por',
+        subtitle: `${move.retirado_por || move.responsavel || 'Sistema'}${quando ? ` em ${quando}` : ''}`,
+        value: move.data_validade ? `Validade ${formatDateBR(move.data_validade)}` : '',
         status: 'success',
       },
-    ]);
+    ];
+    if (move.centro_custo) {
+      linhas.push({
+        title: 'Centro de custo',
+        subtitle: `${move.centro_custo}${move.detalhe_centro_custo ? ` — ${move.detalhe_centro_custo}` : ''}`,
+        value: '',
+        status: 'info',
+      });
+    }
+    setHistoryItems(
+      linhas.map((l, i) => ({ id: String(i + 1), date: move.data_movimentacao, ...l }))
+    );
   };
 
   const columns = [
@@ -573,14 +604,11 @@ export const MovementManagement: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span
-            className={`status-pill ${item.tipo === 'ENTRADA' || item.tipo === 'in' ? 'success' : item.tipo === 'TRANSFERENCIA' || item.tipo === 'transfer' ? 'warning' : 'danger'}`}
+            className={`status-pill ${rotuloMovimentacao(item).variante}`}
             style={{ textTransform: 'uppercase', fontWeight: 900 }}
+            title={rotuloMotivo(item.motivo) || undefined}
           >
-            {item.tipo === 'ENTRADA' || item.tipo === 'in'
-              ? 'Entrada'
-              : item.tipo === 'TRANSFERENCIA' || item.tipo === 'transfer'
-                ? 'Transf.'
-                : 'Saída'}
+            {rotuloMovimentacao(item).curto}
           </span>
         </div>
       ),
@@ -749,8 +777,8 @@ export const MovementManagement: React.FC = () => {
                 icon={stat.icon}
                 color={stat.color}
                 progress={stat.progress}
-                change={stat.change || '+4.2%'}
-                trend={stat.trend || 'up'}
+                change={stat.change}
+                trend={stat.trend || 'neutral'}
                 sparkline={stat.sparkline}
               />
             ))}
@@ -776,11 +804,29 @@ export const MovementManagement: React.FC = () => {
           >
             Consumo por centro de custo
           </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'TRANSIT' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('TRANSIT');
+              setPage(1);
+            }}
+          >
+            Em trânsito
+          </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'LOSSES' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('LOSSES');
+              setPage(1);
+            }}
+          >
+            Perdas e ajustes
+          </button>
         </div>
 
         <div
           className="tauze-search-wrapper"
-          style={activeTab === 'ANALYSIS' ? { display: 'none' } : undefined}
+          style={activeTab !== 'LOG' ? { display: 'none' } : undefined}
         >
           <Search size={18} className="s-icon" />
           <input
@@ -797,7 +843,7 @@ export const MovementManagement: React.FC = () => {
 
         <div
           className="tauze-filter-group"
-          style={activeTab === 'ANALYSIS' ? { display: 'none' } : undefined}
+          style={activeTab !== 'LOG' ? { display: 'none' } : undefined}
         >
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
@@ -852,21 +898,28 @@ export const MovementManagement: React.FC = () => {
           isOpen={showAdvancedFilters}
           onClose={() => setShowAdvancedFilters(false)}
           filters={filterValues}
-          setFilters={setFilterValues}
+          setFilters={(v: any) => {
+            setFilterValues(v);
+            setPage(1);
+          }}
+          depositos={depositosFiltro}
         />
       </div>
 
       <div className="management-content">
         {activeTab === 'ANALYSIS' ? (
           <ConsumoPorCentroCusto />
+        ) : activeTab === 'TRANSIT' ? (
+          <TransferenciasEmTransito />
+        ) : activeTab === 'LOSSES' ? (
+          <RelatorioPerdas />
         ) : (
           <ModernTable
             mobileCards
             emptyState={
               !searchTerm &&
               filterValues.type === 'all' &&
-              filterValues.minAmount === 0 &&
-              filterValues.maxAmount === 1000000 &&
+              !filterValues.depositoId &&
               !filterValues.dateStart &&
               !filterValues.dateEnd ? (
                 <EmptyState
