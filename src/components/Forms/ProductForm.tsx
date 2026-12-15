@@ -1009,7 +1009,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                         type="number"
                         min="0"
                         step="0.01"
-                        placeholder={`${rotulo} (igual ao do item)`}
+                        placeholder={rotulo}
                         title={rotulo}
                         value={(formData as any)[campo]}
                         onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
