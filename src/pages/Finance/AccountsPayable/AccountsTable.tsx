@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Check,
   FileText,
@@ -26,6 +27,7 @@ import {
   diasParaVencer,
   origemDoTitulo,
   temOrigem,
+  rotaDaOrigem,
 } from '../titulos';
 import type { Account } from './types';
 
@@ -69,6 +71,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   onDelete,
   onCreateNew,
 }) => {
+  const navigate = useNavigate();
   const columns = [
     {
       header: 'Vencimento',
@@ -328,9 +331,15 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
           {!readOnly && !estaBaixado(item.status) && temOrigem(item) && (
             <button
               className="action-dot info"
-              disabled
-              title={`Título de ${origemDoTitulo(item)}: exclua ou cancele pela origem`}
-              aria-label="Título de origem: exclusão pela origem"
+              disabled={!rotaDaOrigem(item)}
+              onClick={() => {
+                const rota = rotaDaOrigem(item);
+                if (rota) {
+                  navigate(rota);
+                }
+              }}
+              title={`Abrir origem: ${origemDoTitulo(item)}. Exclua ou altere por lá.`}
+              aria-label="Abrir a origem do título"
             >
               <Link2 size={18} />
             </button>

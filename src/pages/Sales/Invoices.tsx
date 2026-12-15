@@ -187,8 +187,21 @@ export const Invoices: React.FC = () => {
         })
       );
 
+      // FIN-09: quanto do título da nota já foi recebido (Recebido / Parcial / Em aberto).
+      const { data: receb } = await supabase
+        .from('vw_nota_saida_recebimento')
+        .select('nota_saida_id, situacao')
+        .in(
+          'nota_saida_id',
+          data.map((n) => n.id)
+        );
+      const situacaoPorNota = new Map(
+        (receb || []).map((r) => [String(r.nota_saida_id), String(r.situacao)])
+      );
+
       return data.map((inv) => ({
         ...inv,
+        recebimento: situacaoPorNota.get(inv.id) || null,
         parceiros: inv.parceiros || { nome: 'N/A' },
         retencoes:
           Number(inv.iss_retido || 0) +
@@ -1064,6 +1077,9 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
           {item.hasFinancialLink ? (
             <div className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full border border-emerald-100 text-[9px] font-black flex items-center gap-1">
               <CheckCircle2 size={10} /> COM TÍTULO
+              {item.recebimento === 'RECEBIDO' && ' · RECEBIDO'}
+              {item.recebimento === 'PARCIAL' && ' · PARCIAL'}
+              {item.recebimento === 'EM_ABERTO' && ' · A RECEBER'}
             </div>
           ) : (
             <div className="text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded-full border border-amber-100 text-[9px] font-black">
