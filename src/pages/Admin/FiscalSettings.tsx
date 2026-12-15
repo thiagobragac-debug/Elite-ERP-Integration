@@ -69,6 +69,7 @@ export const FiscalSettings: React.FC = () => {
       regime_tributario: form.regime_tributario || null,
       usa_lcdpr: !!form.usa_lcdpr,
       funrural_retem_compra: !!form.funrural_retem_compra,
+      credita_ipi_st_compras: !!form.credita_ipi_st_compras,
       adiantamento_lcdpr: form.adiantamento_lcdpr,
       adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
       conta_contabil_adiant_clientes:
@@ -232,7 +233,16 @@ export const FiscalSettings: React.FC = () => {
               checked={!!form.funrural_retem_compra}
               onChange={(e) => set('funrural_retem_compra', e.target.checked)}
             />
-            Reter na compra de produtor rural pessoa física
+            Reter na compra de produtor rural pessoa física (só vale para empresa pessoa jurídica)
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+            <input
+              type="checkbox"
+              disabled={dis}
+              checked={!!form.credita_ipi_st_compras}
+              onChange={(e) => set('credita_ipi_st_compras', e.target.checked)}
+            />
+            A empresa aproveita crédito de IPI e ICMS-ST nas compras (não somar ao custo do estoque)
           </label>
           <div className="tauze-input-grid grid-col-2">
             <Campo
