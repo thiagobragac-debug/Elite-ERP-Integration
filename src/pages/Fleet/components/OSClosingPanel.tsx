@@ -78,7 +78,9 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
   const [responsavel, setResponsavel] = useState<string>(order?.responsavel || '');
   // conta a pagar: o que é devido a terceiros (as peças do almoxarifado já foram pagas na compra)
   const tituloExistente = order?.contas_pagar || null;
-  const [gerarTitulo, setGerarTitulo] = useState<boolean>(false);
+  // null = ainda não mexeu: vem marcado quando há peça ou serviço de fora (a mão de obra pode ser da fazenda)
+  const [escolheuTitulo, setEscolheuTitulo] = useState<boolean | null>(null);
+  const gerarTitulo = escolheuTitulo ?? Number(pecasFora) > 0;
   const [contaPagar, setContaPagar] = useState<DadosContaPagar>(
     contaPagarInicial(order?.fornecedor_id)
   );
@@ -321,7 +323,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
                 <input
                   type="checkbox"
                   checked={gerarTitulo}
-                  onChange={(e) => setGerarTitulo(e.target.checked)}
+                  onChange={(e) => setEscolheuTitulo(e.target.checked)}
                   style={{
                     width: '18px',
                     height: '18px',
@@ -335,8 +337,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
                   </span>
                   <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
                     Para oficina ou fornecedor de fora. Entra no Financeiro como &quot;Manutenção de
-                    Frota&quot;, no centro de custo desta máquina. Deixe desmarcado se já foi pago
-                    ou se a mão de obra é da própria fazenda.
+                    Frota&quot;, no centro de custo desta máquina. Desmarque só se já foi lançado no
+                    Financeiro ou se a mão de obra é da própria fazenda.
                   </span>
                 </span>
               </label>
@@ -345,6 +347,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
                   valor={contaPagar}
                   onChange={setContaPagar}
                   rotuloFornecedor="Oficina / fornecedor"
+                  comDocumento
                 />
               )}
             </>

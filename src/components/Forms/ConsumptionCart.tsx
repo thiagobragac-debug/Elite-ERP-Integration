@@ -7,6 +7,7 @@ import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-r
 import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
 import { CampoLoteFrasco } from './CampoLoteFrasco';
+import { ReservadoDoItem, SeletorReservaLinha } from './ReservaReceitaCampos';
 
 export interface ConsumptionItem {
   id: string;
@@ -29,6 +30,9 @@ export interface ConsumptionItem {
   valor_unitario?: number;
   lote?: string;
   data_validade?: string;
+
+  // EST-29: reserva de estoque que esta saída consome (Sanidade).
+  reserva_id?: string;
 
   // Sanidade coletiva: a `quantidade` é a dose de UM animal ('ANIMAL', padrão) ou a
   // dose por 100 kg de peso vivo ('PV100'). O servidor multiplica pelo nº de animais
@@ -409,7 +413,23 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       }),
     };
 
-    const newItems = items.map((item) => (item.id === itemId ? { ...item, ...updatedItem } : item));
+    // Trocar o produto da linha descarta o lote, a validade e a reserva do produto anterior: o lote
+    // antigo continuava no estado (e a baixa falhava com "lote não existe no estoque").
+    const newItems = items.map((item) =>
+      item.id === itemId
+        ? {
+            ...item,
+            ...updatedItem,
+            ...(item.produto_id && item.produto_id !== product.id
+              ? {
+                  lote: mode === 'movement' ? '' : undefined,
+                  data_validade: undefined,
+                  reserva_id: undefined,
+                }
+              : {}),
+          }
+        : item
+    );
 
     if (items[items.length - 1].id === itemId) {
       const newItem: ConsumptionItem = {
@@ -784,6 +804,28 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           depositoId={item.deposito_id}
                           unidade={item.unidade}
                           quantidade={Number(item.quantidade) || 0}
+                        />
+                      </div>
+                    )}
+                    {showHealthFields && item.produto_id && item.deposito_id && (
+                      <div
+                        style={{
+                          fontSize: '10px',
+                          color: 'hsl(var(--text-muted))',
+                          marginTop: '4px',
+                        }}
+                      >
+                        <ReservadoDoItem
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
+                          unidade={item.unidade}
+                        />
+                        <SeletorReservaLinha
+                          produtoId={item.produto_id}
+                          depositoId={item.deposito_id}
+                          unidade={item.unidade}
+                          value={item.reserva_id || ''}
+                          onChange={(reserva_id) => handleUpdateItem(item.id, { reserva_id })}
                         />
                       </div>
                     )}

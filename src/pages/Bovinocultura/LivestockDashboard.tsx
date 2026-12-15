@@ -197,6 +197,32 @@ export const LivestockDashboard: React.FC = () => {
         custo_perdas?: number;
         animais_perdas?: number;
         margem_cabeca: number | null;
+        animais_engorda?: number;
+      };
+    },
+    enabled: isReady && !!activeTenantId && podeVerFinanceiro,
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
+
+  // PCT-15 (PNL-01): custo da @ produzida na janela de 90 dias (ganho de peso das pesagens do período).
+  const { data: custoJanela } = useQuery({
+    queryKey: ['bi_custo_arroba_janela', activeTenantId, activeFarmId, isGlobalMode],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('get_dashboard_custo_arroba_produzida', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        p_dias: 90,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as {
+        sem_permissao?: boolean;
+        janela_dias: number;
+        animais_com_pesagem: number;
+        arrobas_produzidas: number;
+        custo_arroba_produzida: number | null;
       };
     },
     enabled: isReady && !!activeTenantId && podeVerFinanceiro,
@@ -513,6 +539,26 @@ export const LivestockDashboard: React.FC = () => {
                 periodLabel="Produzida"
               />
             )}
+            {mostrarCusto && !custoJanela?.sem_permissao && (
+              <TauzeStatCard
+                label="Custo da @ produzida (90 dias)"
+                value={
+                  custoJanela?.custo_arroba_produzida != null
+                    ? fmtReais(custoJanela.custo_arroba_produzida)
+                    : '---'
+                }
+                icon={TrendingUp}
+                color="#0ea5e9"
+                isEmpty={custoJanela?.custo_arroba_produzida == null}
+                subtitle={
+                  custoJanela
+                    ? `${custoJanela.animais_com_pesagem} animais pesados · ${Number(custoJanela.arrobas_produzidas).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} @ ganhas`
+                    : 'Pesagens dos últimos 90 dias'
+                }
+                change="Custos do período + custo fixo ÷ @ ganhas nas pesagens"
+                periodLabel="90 dias"
+              />
+            )}
             {mostrarCusto && (
               <TauzeStatCard
                 label="Margem Est. (Cab)"
@@ -527,7 +573,7 @@ export const LivestockDashboard: React.FC = () => {
                     ? 'Cálculo indisponível no momento'
                     : precoArroba === null
                       ? 'Sem cotação CEPEA para estimar'
-                      : `@ a ${fmtReais(precoArroba)} (CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}%`
+                      : `@ a ${fmtReais(precoArroba)} (CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
                 }
                 change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
                 periodLabel="Estimativa"

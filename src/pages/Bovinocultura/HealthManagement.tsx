@@ -18,6 +18,7 @@ import {
   CheckCircle2,
   Search,
   Filter,
+  ClipboardList,
   Stethoscope,
   ChevronRight,
   History,
@@ -40,6 +41,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import { HealthProtocolsModal } from './components/HealthProtocolsModal';
 import { CalendarioSanitarioModal } from './components/CalendarioSanitarioModal';
 import { CasosClinicosModal } from './components/CasosClinicosModal';
+import { ReservasReceitasModal } from './components/ReservasReceitasModal';
 import { normalizarTipoManejo, tipoPadraoDaCategoria } from '../../constants/sanidade';
 import { HealthFilterModal } from './components/HealthFilterModal';
 import './HealthManagement.css';
@@ -119,6 +121,7 @@ export const HealthManagement: React.FC = () => {
   const [isProtocolsModalOpen, setIsProtocolsModalOpen] = useState(false);
   const [isCalendarioOpen, setIsCalendarioOpen] = useState(false);
   const [isCasosOpen, setIsCasosOpen] = useState(false);
+  const [isReservasOpen, setIsReservasOpen] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 12;
 
@@ -773,6 +776,8 @@ export const HealthManagement: React.FC = () => {
           produto_id: p.produto_id || null,
           // Depósito escolhido no carrinho: o servidor baixa deste depósito (valida tenant/fazenda).
           deposito_id: p.deposito_id || null,
+          // EST-29: reserva de estoque que a saída consome.
+          reserva_id: p.reserva_id || null,
           // Dose com a unidade do estoque ("2 ml"): o servidor converte p/ a unidade
           // do cadastro do produto e valida (ver fn_dose_para_estoque).
           // Modo "por 100 kg PV" vira "2 ml/100kg": o servidor multiplica pelo peso de
@@ -922,6 +927,10 @@ export const HealthManagement: React.FC = () => {
           <button className="glass-btn secondary" onClick={() => setIsCasosOpen(true)}>
             <Stethoscope size={18} />
             CASOS CLÍNICOS
+          </button>
+          <button className="glass-btn secondary" onClick={() => setIsReservasOpen(true)}>
+            <ClipboardList size={18} />
+            RESERVAS E RECEITAS
           </button>
           {can('bovinocultura_sanidade', 'write') && (
             <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
@@ -1103,6 +1112,7 @@ export const HealthManagement: React.FC = () => {
       />
 
       <CasosClinicosModal isOpen={isCasosOpen} onClose={() => setIsCasosOpen(false)} />
+      <ReservasReceitasModal isOpen={isReservasOpen} onClose={() => setIsReservasOpen(false)} />
 
       <CalendarioSanitarioModal
         isOpen={isCalendarioOpen}

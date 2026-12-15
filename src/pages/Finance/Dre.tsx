@@ -1,0 +1,373 @@
+import React, { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { AlertTriangle, Download, Receipt, TrendingUp, Wallet } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
+import { SearchableSelect } from '../../components/Forms/SearchableSelect';
+import { exportToBrazilianCSV } from '../../utils/export';
+import { getTodayStr } from '../../utils/date';
+import {
+  intervaloDre,
+  montarDre,
+  type LinhaDre,
+  type LinhaServidorDre,
+  type PeriodoDre,
+  type RegimeDre,
+} from '../../utils/dre';
+import { CENTROS_CUSTO, traduzirErroFinanceiro } from './titulos';
+import { SemCategoriaPanel } from './components/SemCategoriaPanel';
+
+const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const num = (v: number) =>
+  v === 0 ? '—' : v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const rotuloMes = (iso: string) => `${MES[Number(iso.slice(5, 7)) - 1]}/${iso.slice(2, 4)}`;
+
+const PERIODOS: { value: PeriodoDre; label: string }[] = [
+  { value: 'mes', label: 'Este mês' },
+  { value: 'trimestre', label: 'Este trimestre' },
+  { value: 'ano', label: 'Este ano' },
+  { value: 'safra', label: 'Safra (julho a junho)' },
+  { value: 'personalizado', label: 'Escolher datas' },
+];
+
+/** DRE gerencial: competência ou caixa, mês a mês, com as somas feitas no servidor (`financeiro_dre`). */
+export const Dre: React.FC = () => {
+  const { activeFarmId, activeTenantId } = useFarmFilter();
+  const [periodo, setPeriodo] = useState<PeriodoDre>('ano');
+  const [datas, setDatas] = useState(() => intervaloDre('ano', getTodayStr()));
+  const [regime, setRegime] = useState<RegimeDre>('COMPETENCIA');
+  const [centro, setCentro] = useState('');
+  const [classificar, setClassificar] = useState(false);
+
+  const { inicio, fim } = datas;
+  const periodoValido = !!inicio && !!fim && inicio <= fim;
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ['financeiro_dre', activeTenantId, activeFarmId, inicio, fim, regime, centro],
+    enabled: !!activeTenantId && periodoValido,
+    queryFn: async () => {
+      const { data: linhas, error: erro } = await supabase.rpc('financeiro_dre', {
+        p_inicio: inicio,
+        p_fim: fim,
+        p_fazenda: activeFarmId || null,
+        p_regime: regime,
+        p_centro_custo: centro || null,
+      });
+      if (erro) {
+        throw erro;
+      }
+      return (linhas || []) as LinhaServidorDre[];
+    },
+  });
+
+  const dre = useMemo(
+    () => (periodoValido ? montarDre(data || [], inicio, fim, regime) : null),
+    [data, inicio, fim, regime, periodoValido]
+  );
+  const caixa = regime === 'CAIXA';
+  const vazio = !isLoading && !error && (data || []).length === 0;
+  const umMes = (dre?.meses.length || 0) <= 1;
+
+  const mudaPeriodo = (p: PeriodoDre) => {
+    setPeriodo(p);
+    if (p !== 'personalizado') {
+      setDatas(intervaloDre(p, getTodayStr()));
+    }
+  };
+
+  const exportar = () => {
+    if (!dre) {
+      return;
+    }
+    exportToBrazilianCSV(
+      dre.linhas,
+      [
+        {
+          header: 'Linha',
+          accessor: (l: LinhaDre) =>
+            l.nivel === 'item'
+              ? `   ${l.linha}`
+              : l.nivel === 'info'
+                ? `${l.linha} (não entra no resultado)`
+                : l.linha,
+        },
+        ...dre.meses.map((m, i) => ({
+          header: rotuloMes(m),
+          accessor: (l: LinhaDre) => l.porMes[i].toFixed(2).replace('.', ','),
+        })),
+        { header: 'Total', accessor: (l: LinhaDre) => l.valor.toFixed(2).replace('.', ',') },
+        {
+          header: '% da receita',
+          accessor: (l: LinhaDre) => (l.pct === null ? '' : String(l.pct).replace('.', ',')),
+        },
+      ],
+      `DRE_${caixa ? 'caixa' : 'competencia'}_${inicio}_a_${fim}`
+    );
+  };
+
+  const estiloLinha = (l: LinhaDre): React.CSSProperties => ({
+    borderTop: '1px solid hsl(var(--border))',
+    fontWeight: l.nivel === 'total' ? 800 : l.nivel === 'secao' ? 700 : 400,
+    background: l.nivel === 'total' ? 'hsl(var(--bg-main))' : undefined,
+    color: l.nivel === 'info' ? 'hsl(var(--text-muted))' : 'hsl(var(--text-main))',
+    fontStyle: l.nivel === 'info' ? 'italic' : undefined,
+  });
+
+  return (
+    <div className="payable-page animate-slide-up">
+      <header className="page-header">
+        <div className="header-brand-group">
+          <Breadcrumb
+            paths={[{ label: 'Financeiro', href: '/financeiro/intelligence' }, { label: 'DRE' }]}
+          />
+          <h1 className="page-title">Resultado (DRE)</h1>
+          <p className="page-subtitle">
+            {caixa
+              ? 'O que entrou e saiu das contas no período. O total bate com o Livro caixa.'
+              : 'Quanto a fazenda ganhou no período. Gado e insumo comprados só viram custo quando são vendidos ou consumidos.'}
+          </p>
+        </div>
+        <div className="page-actions">
+          <button
+            type="button"
+            className="glass-btn secondary"
+            onClick={exportar}
+            disabled={!dre || vazio}
+          >
+            <Download size={18} /> Exportar
+          </button>
+        </div>
+      </header>
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 12,
+          alignItems: 'flex-end',
+          marginBottom: 20,
+        }}
+      >
+        <div className="tauze-field-group" style={{ minWidth: 200 }}>
+          <label className="tauze-label">Período</label>
+          <SearchableSelect
+            value={periodo}
+            onChange={(v: string) => mudaPeriodo(v as PeriodoDre)}
+            options={PERIODOS}
+          />
+        </div>
+        {periodo === 'personalizado' && (
+          <>
+            <div className="tauze-field-group">
+              <label className="tauze-label">De</label>
+              <input
+                type="date"
+                className="tauze-input"
+                value={inicio}
+                onChange={(e) => setDatas({ ...datas, inicio: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Até</label>
+              <input
+                type="date"
+                className="tauze-input"
+                value={fim}
+                onChange={(e) => setDatas({ ...datas, fim: e.target.value })}
+              />
+            </div>
+          </>
+        )}
+        <div className="tauze-field-group" style={{ minWidth: 220 }}>
+          <label className="tauze-label">Forma de apurar</label>
+          <SearchableSelect
+            value={regime}
+            onChange={(v: string) => setRegime(v as RegimeDre)}
+            options={[
+              { value: 'COMPETENCIA', label: 'Competência (quando aconteceu)' },
+              { value: 'CAIXA', label: 'Caixa (quando foi pago)' },
+            ]}
+          />
+        </div>
+        <div className="tauze-field-group" style={{ minWidth: 200 }}>
+          <label className="tauze-label">Centro de custo</label>
+          <SearchableSelect
+            value={centro}
+            onChange={(v: string) => setCentro(v)}
+            options={[{ value: '', label: 'Todos' }, ...CENTROS_CUSTO]}
+          />
+        </div>
+      </div>
+
+      {!periodoValido && (
+        <p style={{ fontSize: 13, color: '#e11d48' }}>
+          Escolha a data inicial e a final; a final não pode vir antes da inicial.
+        </p>
+      )}
+      {error && (
+        <p style={{ fontSize: 13, color: '#e11d48' }}>
+          Não foi possível montar o DRE: {traduzirErroFinanceiro(error)}
+        </p>
+      )}
+
+      {dre && !error && (
+        <>
+          <div className="next-gen-kpi-grid">
+            <TauzeStatCard
+              label={caixa ? 'Entradas' : 'Receita líquida'}
+              value={brl(caixa ? dre.receitaBruta : dre.receitaLiquida)}
+              icon={TrendingUp}
+              color="#10b981"
+              progress={100}
+              change={caixa ? 'Recebimentos' : `Bruta ${brl(dre.receitaBruta)}`}
+              periodLabel="No período"
+            />
+            <TauzeStatCard
+              label={caixa ? 'Saídas' : 'Custos e despesas'}
+              value={brl(caixa ? dre.despesas : dre.custos + dre.despesas)}
+              icon={Receipt}
+              color="#ef4444"
+              progress={100}
+              change={
+                caixa
+                  ? 'Pagamentos e parcelas'
+                  : `Custos ${brl(dre.custos)} · despesas ${brl(dre.despesas)}`
+              }
+              periodLabel="No período"
+            />
+            <TauzeStatCard
+              label={caixa ? 'Variação do caixa' : 'Resultado'}
+              value={brl(dre.resultado)}
+              icon={Wallet}
+              color={dre.resultado < 0 ? '#ef4444' : '#3b82f6'}
+              progress={100}
+              change={
+                dre.margemPct === null
+                  ? 'Sem receita no período'
+                  : `${dre.margemPct.toLocaleString('pt-BR')}% da receita`
+              }
+              periodLabel="No período"
+            />
+          </div>
+
+          {dre.qtdSemCategoria > 0 && (
+            <div
+              style={{
+                display: 'flex',
+                gap: 10,
+                alignItems: 'center',
+                padding: '12px 16px',
+                margin: '0 0 16px',
+                borderRadius: 12,
+                border: '1px solid rgba(245, 158, 11, 0.4)',
+                background: 'rgba(245, 158, 11, 0.08)',
+                fontSize: 13,
+              }}
+            >
+              <AlertTriangle size={18} color="#d97706" />
+              <span>
+                {caixa
+                  ? 'Há pagamentos ou recebimentos de títulos sem categoria neste período.'
+                  : `${dre.qtdSemCategoria} lançamento(s) sem categoria neste período.`}{' '}
+                Classifique para aparecerem na linha certa e com a natureza no LCDPR.
+              </span>
+              <button
+                type="button"
+                className="glass-btn secondary"
+                style={{ marginLeft: 'auto' }}
+                onClick={() => setClassificar(true)}
+              >
+                Classificar
+              </button>
+            </div>
+          )}
+
+          <div className="glass-card" style={{ padding: 0, overflowX: 'auto' }}>
+            {isLoading ? (
+              <div style={{ padding: 24, fontSize: 13 }}>Somando os lançamentos...</div>
+            ) : vazio ? (
+              <div style={{ padding: 24, fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+                Nada lançado neste período. Mude as datas ou confira se a fazenda certa está
+                selecionada.
+              </div>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ textAlign: 'right', color: 'hsl(var(--text-muted))', fontSize: 12 }}>
+                    <th style={{ textAlign: 'left', padding: '12px 16px', minWidth: 260 }}>
+                      Linha
+                    </th>
+                    {!umMes &&
+                      dre.meses.map((m) => (
+                        <th key={m} style={{ padding: '12px 8px', whiteSpace: 'nowrap' }}>
+                          {rotuloMes(m)}
+                        </th>
+                      ))}
+                    <th style={{ padding: '12px 16px' }}>Total</th>
+                    <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>% da receita</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dre.linhas.map((l) => (
+                    <tr key={l.id} style={estiloLinha(l)}>
+                      <td style={{ padding: `9px 16px 9px ${l.nivel === 'item' ? 34 : 16}px` }}>
+                        {l.linha}
+                        {l.nivel === 'info' && (
+                          <span style={{ fontSize: 11 }}> — não entra no resultado</span>
+                        )}
+                      </td>
+                      {!umMes &&
+                        l.porMes.map((v, i) => (
+                          <td
+                            key={dre.meses[i]}
+                            style={{
+                              textAlign: 'right',
+                              padding: '9px 8px',
+                              whiteSpace: 'nowrap',
+                              color: l.nivel === 'total' && v < 0 ? '#e11d48' : undefined,
+                            }}
+                          >
+                            {num(v)}
+                          </td>
+                        ))}
+                      <td
+                        style={{
+                          textAlign: 'right',
+                          padding: '9px 16px',
+                          whiteSpace: 'nowrap',
+                          color: l.nivel === 'total' && l.valor < 0 ? '#e11d48' : undefined,
+                        }}
+                      >
+                        {num(l.valor)}
+                      </td>
+                      <td style={{ textAlign: 'right', padding: '9px 16px' }}>
+                        {l.pct === null ? '' : `${l.pct.toLocaleString('pt-BR')}%`}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+
+          <p style={{ margin: '12px 4px 0', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+            {caixa
+              ? 'Compras de gado e de insumo aparecem inteiras no mês em que foram pagas.'
+              : 'Não entram aqui a depreciação de máquinas e a valorização do rebanho que continua na fazenda. Os juros de financiamento são estimados pela média do contrato. Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
+          </p>
+        </>
+      )}
+
+      <SemCategoriaPanel
+        aberto={classificar}
+        // no caixa, o título pago no período pode ter sido emitido bem antes
+        inicio={caixa ? '2000-01-01' : inicio}
+        fim={fim}
+        onClose={() => setClassificar(false)}
+      />
+    </div>
+  );
+};

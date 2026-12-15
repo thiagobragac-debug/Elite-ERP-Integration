@@ -42,6 +42,7 @@ import { useViewMode } from '../../hooks/useViewMode';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
 import { saldoNaUnidade } from '../../utils/unidades';
+import { validaDepositoTerceiros } from '../../lib/estoqueConsultas';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useServerPagination } from '../../hooks/useServerPagination';
@@ -117,6 +118,8 @@ export const WarehouseManagement: React.FC = () => {
   const [selectedUnit, setSelectedUnit] = useState<string>('m²');
   // Categorias que o depósito aceita (vazio = qualquer). O servidor recusa entrada de outra categoria.
   const [selectedCats, setSelectedCats] = useState<string[]>([]);
+  // EST-29: depósito que guarda estoque de terceiros (custo zero, fora do patrimônio).
+  const [deTerceiros, setDeTerceiros] = useState(false);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -124,7 +127,9 @@ export const WarehouseManagement: React.FC = () => {
         setSelectedType(selectedWarehouse.tipo || 'Galpão');
         setSelectedUnit(selectedWarehouse.unidade_capacidade || 'un');
         setSelectedCats(selectedWarehouse.categorias_permitidas || []);
+        setDeTerceiros(!!selectedWarehouse.de_terceiros);
       } else {
+        setDeTerceiros(false);
         setSelectedType('Galpão');
         setSelectedUnit('m²');
         setSelectedCats([]);
@@ -358,6 +363,12 @@ export const WarehouseManagement: React.FC = () => {
       toast.error('Depósito de defensivos exige o responsável técnico (nome e CREA).');
       return;
     }
+    const proprietario = String(formData.get('proprietario_nome') || '').trim();
+    const erroTerceiros = validaDepositoTerceiros(deTerceiros, proprietario);
+    if (erroTerceiros) {
+      toast.error(erroTerceiros);
+      return;
+    }
     const custoOperacional = Number(formData.get('custo_operacional') || 0);
     if (!Number.isFinite(custoOperacional) || custoOperacional < 0) {
       toast.error('O custo operacional não pode ser negativo.');
@@ -402,6 +413,8 @@ export const WarehouseManagement: React.FC = () => {
           ? formData.get('possui_termometria') === 'on'
           : false,
       custo_operacional: tipo === 'Silo' || tipo === 'Câmara Fria' ? custoOperacional : null,
+      de_terceiros: deTerceiros,
+      proprietario_nome: deTerceiros ? proprietario : null,
       tenant_id: activeTenantId,
     };
 
@@ -1705,6 +1718,36 @@ export const WarehouseManagement: React.FC = () => {
               <option value="ativo">Ativo (Operacional)</option>
               <option value="inativo">Inativo (Bloqueado)</option>
             </select>
+          </div>
+
+          <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
+            <label
+              className="tauze-label"
+              style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+            >
+              <input
+                type="checkbox"
+                checked={deTerceiros}
+                onChange={(e) => setDeTerceiros(e.target.checked)}
+              />
+              DEPÓSITO DE TERCEIROS (guarda estoque que não é nosso)
+            </label>
+            {deTerceiros && (
+              <>
+                <input
+                  name="proprietario_nome"
+                  type="text"
+                  className="tauze-input"
+                  placeholder="Dono do estoque (ex.: João da Silva)"
+                  defaultValue={selectedWarehouse?.proprietario_nome || ''}
+                />
+                <p style={{ margin: '6px 0 0', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+                  Entra com custo zero, fora do patrimônio e do custo médio. Toda entrada e saída
+                  precisa dizer a remessa (nota ou guia). A marca não muda depois que o depósito tem
+                  movimentação.
+                </p>
+              </>
+            )}
           </div>
 
           <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>

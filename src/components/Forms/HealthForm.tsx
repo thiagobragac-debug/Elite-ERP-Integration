@@ -34,6 +34,7 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart, type ConsumptionTarget } from './ConsumptionCart';
+import { CampoReceituario } from './ReservaReceitaCampos';
 import { CasoClinicoBloco, CASO_VAZIO, type CasoClinicoValor } from './CasoClinicoBloco';
 import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
@@ -1799,18 +1800,12 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   />
                 </div>
 
-                <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
-                  <label className="tauze-label">
-                    <FileText size={14} /> Nº Receituário Agronômico / Veterinário
-                  </label>
-                  <input
-                    className="tauze-input"
-                    type="text"
-                    placeholder="Ex: REC-12345"
-                    value={formData.receituario}
-                    onChange={(e) => setFormData({ ...formData, receituario: e.target.value })}
-                  />
-                </div>
+                <CampoReceituario
+                  produtoIds={[...itensValidos.map((p) => p.produto_id), formData.produto_id]}
+                  dataManejo={formData.data_manejo}
+                  value={formData.receituario}
+                  onChange={(receituario) => setFormData({ ...formData, receituario })}
+                />
 
                 {/* SAN-07: com o lote escolhido do estoque em cada linha, o lote/validade padrão some. */}
                 {!(itensValidos.length > 0 && itensValidos.every((p) => p.lote)) && (

@@ -27,6 +27,7 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { AsyncSearchableSelect } from './AsyncSearchableSelect';
 import { supabase } from '../../lib/supabase';
+import { remessaTerceirosFaltando, sugestaoRemessaTerceiros } from '../../lib/estoqueConsultas';
 import { DateInput } from '../../components/Form/DateInput';
 import { ConsumptionCart } from './ConsumptionCart';
 import { useTenant } from '../../contexts/TenantContext';
@@ -96,6 +97,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   const [products, setProducts] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
+  // EST-29: depósitos de terceiros (dono por id) para exigir a remessa e sugerir o texto.
+  const [terceiros, setTerceiros] = useState<Record<string, string>>({});
   const [animais, setAnimais] = useState<any[]>([]);
   const [lotes, setLotes] = useState<any[]>([]);
   const [maquinas, setMaquinas] = useState<any[]>([]);
@@ -176,10 +179,18 @@ export const MovementForm: React.FC<MovementFormProps> = ({
   const fetchDepositosDestino = async () => {
     const { data } = await supabase
       .from('depositos')
-      .select('id, nome, fazenda_id, fazendas(nome)')
+      .select('id, nome, fazenda_id, de_terceiros, proprietario_nome, fazendas(nome)')
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
       .neq('status', 'inativo');
+    setTerceiros((prev) => ({
+      ...prev,
+      ...Object.fromEntries(
+        (data || [])
+          .filter((d: any) => d.de_terceiros)
+          .map((d: any) => [d.id, d.proprietario_nome || ''])
+      ),
+    }));
     setDepositosDestino(
       (data || []).map((d: any) => ({
         id: d.id,
@@ -193,7 +204,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
   const fetchWarehouses = async () => {
     let query = supabase
       .from('depositos')
-      .select('id, nome')
+      .select('id, nome, de_terceiros, proprietario_nome')
       .eq('tenant_id', activeTenantId)
       .is('deleted_at', null)
       .neq('status', 'inativo');
@@ -205,6 +216,12 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     }
     if (data) {
       setWarehouses(data);
+      setTerceiros((prev) => ({
+        ...prev,
+        ...Object.fromEntries(
+          data.filter((d: any) => d.de_terceiros).map((d: any) => [d.id, d.proprietario_nome || ''])
+        ),
+      }));
     }
   };
 
@@ -417,6 +434,17 @@ export const MovementForm: React.FC<MovementFormProps> = ({
             (formData.tipo === 'in' ? formData.destino_deposito_id : formData.deposito_origem_id) ||
             '',
     }));
+
+    // EST-29: depósito de terceiros exige a remessa (nota ou guia) nas observações.
+    if (formData.tipo === 'in' || formData.tipo === 'out') {
+      const idTerceiros = itensEnvio.map((i) => i.deposito_id).find((id) => id && id in terceiros);
+      if (idTerceiros !== undefined && remessaTerceirosFaltando(true, formData.observacao)) {
+        showValidationAlert(
+          `Depósito de terceiros: informe a remessa nas observações (ex.: "${sugestaoRemessaTerceiros(terceiros[idTerceiros])}123)").`
+        );
+        return;
+      }
+    }
 
     // Validate Depots
     if (formData.tipo !== 'transfer') {
@@ -635,7 +663,11 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                 <textarea
                   className="tauze-input"
                   style={{ minHeight: '80px', resize: 'vertical' }}
-                  placeholder="Detalhes adicionais sobre a entrada..."
+                  placeholder={
+                    Object.keys(terceiros).length > 0
+                      ? `Detalhes adicionais. Em depósito de terceiros, informe a remessa: ${sugestaoRemessaTerceiros('dono')}123)`
+                      : 'Detalhes adicionais sobre a entrada...'
+                  }
                   value={formData.observacao || ''}
                   onChange={(e) => setFormData({ ...formData, observacao: e.target.value })}
                 />

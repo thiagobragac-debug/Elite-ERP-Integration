@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { traduzErroEstoque } from './estoqueErros';
 import {
   acoesRequisicao,
   folhaContagemHtml,
   montarAlertasEstoque,
   qtdPorEmbalagem,
+  remessaTerceirosFaltando,
   rotuloTipoKardex,
   sinalKardex,
   situacaoLote,
+  sugestaoRemessaTerceiros,
   totaisPosicao,
+  validaDepositoTerceiros,
 } from './estoqueConsultas';
 
 describe('totaisPosicao', () => {
@@ -112,5 +116,33 @@ describe('acoesRequisicao', () => {
     expect(acoesRequisicao(['read', 'write']).sort()).toEqual(['create', 'read', 'write']);
     expect(acoesRequisicao(['read'])).toEqual(['read']);
     expect(acoesRequisicao(['read', 'create'])).toEqual(['read']);
+  });
+});
+
+describe('estoque de terceiros (EST-29)', () => {
+  it('sugere o texto da remessa com ou sem dono', () => {
+    expect(sugestaoRemessaTerceiros(' João ')).toBe('Remessa de terceiros: João (NF ');
+    expect(sugestaoRemessaTerceiros(null)).toBe('Remessa de terceiros: ');
+  });
+  it('exige proprietário só quando é de terceiros', () => {
+    expect(validaDepositoTerceiros(true, '  ')).toMatch(/Informe de quem/);
+    expect(validaDepositoTerceiros(true, 'João')).toBeNull();
+    expect(validaDepositoTerceiros(false, '')).toBeNull();
+  });
+  it('exige a remessa só em depósito de terceiros', () => {
+    expect(remessaTerceirosFaltando(true, '')).toBe(true);
+    expect(remessaTerceirosFaltando(true, 'NF 10')).toBe(false);
+    expect(remessaTerceirosFaltando(false, '')).toBe(false);
+  });
+});
+
+describe('traduzErroEstoque (terceiros)', () => {
+  it('devolve só a frase dos códigos novos', () => {
+    expect(traduzErroEstoque('P0001: REMESSA_OBRIGATORIA: diga a remessa.')).toBe(
+      'diga a remessa.'
+    );
+    expect(traduzErroEstoque('TRANSFERENCIA_TERCEIROS: não transfira.')).toBe('não transfira.');
+    expect(traduzErroEstoque('PROPRIETARIO_OBRIGATORIO: informe o dono.')).toBe('informe o dono.');
+    expect(traduzErroEstoque('DEPOSITO_COM_MOVIMENTO: crie outro.')).toBe('crie outro.');
   });
 });

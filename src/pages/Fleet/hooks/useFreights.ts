@@ -5,6 +5,29 @@ import { useFarmFilter } from '../../../hooks/useFarmFilter';
 
 export type TipoFrete = 'COMPRA' | 'VENDA' | 'INTERNO' | 'PRESTACAO';
 
+export type BaseCobranca = 'VIAGEM' | 'KM' | 'CABECA' | 'ARROBA';
+
+export const BASES_COBRANCA: { value: BaseCobranca; label: string }[] = [
+  { value: 'VIAGEM', label: 'Por viagem (valor fechado)' },
+  { value: 'KM', label: 'Por km rodado' },
+  { value: 'CABECA', label: 'Por cabeça' },
+  { value: 'ARROBA', label: 'Por arroba' },
+];
+
+/** Compra ou embarque a que o frete pode ser ligado (PCT-16). */
+export interface OrigemFrete {
+  id: string;
+  rotulo: string;
+  cabecas: number | null;
+  lote_id: string | null;
+  peso_kg: number | null;
+  gta: string | null;
+  data: string | null;
+  destino: string | null;
+  /** compra com frete FOB: o valor já está no custo dos animais */
+  freteNaCompra: boolean;
+}
+
 export const TIPOS_FRETE: Record<TipoFrete, { rotulo: string; letra: string; ajuda: string }> = {
   COMPRA: {
     rotulo: 'Compra de animais',
@@ -55,6 +78,15 @@ export interface Frete {
   conta_pagar_id: string | null;
   conta_receber_id: string | null;
   observacao: string | null;
+  compra_id: string | null;
+  romaneio_id: string | null;
+  gta_numero: string | null;
+  documento: string | null;
+  km: number | null;
+  base_cobranca: BaseCobranca | null;
+  valor_unitario: number | null;
+  origem_documento: string | null;
+  custo_por_arroba: number | null;
 }
 
 export interface DadosFrete {
@@ -77,6 +109,17 @@ export interface DadosFrete {
   valor_cobrado?: number;
   vencimento_receber?: string | null;
   observacao?: string | null;
+  compra_id?: string | null;
+  romaneio_id?: string | null;
+  gta_numero?: string | null;
+  documento?: string | null;
+  km?: number | null;
+  base_cobranca?: BaseCobranca;
+  valor_unitario?: number | null;
+  /** pago na hora: conta bancária ou caixa de onde saiu */
+  conta_bancaria_id?: string | null;
+  /** o lote já tem frete na compra e o usuário confirmou que este é outro */
+  confirma_outro_frete?: boolean;
 }
 
 export interface CpvMes {
@@ -88,7 +131,8 @@ export interface CpvMes {
   cpv_total: number;
 }
 
-const mensagemErro = (err: any) => String(err?.message || 'erro desconhecido');
+const mensagemErro = (err: any) =>
+  String(err?.message || 'erro desconhecido').replace(/^[A-Z_]{5,}:\s*/, '');
 
 /** Fretes da frota (compra/venda de animais, caminhão próprio e serviço a terceiros) e o CPV dos vendidos. */
 export const useFreights = () => {
@@ -97,7 +141,13 @@ export const useFreights = () => {
   const habilitado = isGlobalMode ? !!activeTenantId : !!activeFarmId;
 
   const invalidar = () => {
-    for (const k of ['frota_fretes', 'frota_cpv', 'frota_apontamentos', 'frota_rateio']) {
+    for (const k of [
+      'frota_fretes',
+      'frota_cpv',
+      'frota_apontamentos',
+      'frota_rateio',
+      'financeiro_dre',
+    ]) {
       queryClient.invalidateQueries({ queryKey: [k] });
     }
   };
@@ -161,12 +211,70 @@ export const useFreights = () => {
         .select('id, nome, fantasia, is_supplier, is_customer, status')
         .eq('tenant_id', activeTenantId)
         .order('nome');
-      const [mr, lr, pr] = await Promise.all([m, l, p]);
+      const desde = new Date();
+      desde.setDate(desde.getDate() - 180);
+      const corte = desde.toISOString().slice(0, 10);
+      let c = supabase
+        .from('lotes_compra')
+        .select(
+          'id, data_compra, nota_fiscal, quantidade_cabecas, lote_destino_id, peso_total_kg, gta, gta_numero, frete_por_conta, valor_frete, fornecedor:fornecedor_id(nome, fantasia)'
+        )
+        .eq('tenant_id', activeTenantId)
+        .gte('data_compra', corte)
+        .order('data_compra', { ascending: false })
+        .limit(200);
+      c = applyFarmFilter(c);
+      let r = supabase
+        .from('romaneios')
+        .select('id, codigo, data, destino, comprador, animais_qtd, gta_numero, status')
+        .eq('tenant_id', activeTenantId)
+        .gte('data', corte)
+        .order('data', { ascending: false })
+        .limit(200);
+      r = applyFarmFilter(r);
+      // sem permissão de leitura na compra ou no romaneio, a lista vem vazia e o frete segue sem vínculo
+      const [mr, lr, pr, cr, rr] = await Promise.all([m, l, p, c, r]);
       const parceiros = (pr.data || []).filter(
         (x: any) => String(x.status || 'ATIVO').toUpperCase() === 'ATIVO'
       );
       const nome = (x: any) => x.fantasia?.trim() || x.nome;
+      const dataBR = (d: string) => String(d).slice(0, 10).split('-').reverse().join('/');
       return {
+        compras: ((cr.data || []) as any[]).map(
+          (x): OrigemFrete => ({
+            id: x.id,
+            rotulo: [
+              dataBR(x.data_compra),
+              x.fornecedor ? nome(x.fornecedor) : null,
+              `${x.quantidade_cabecas} cab.`,
+              x.nota_fiscal ? `NF ${x.nota_fiscal}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+            cabecas: x.quantidade_cabecas,
+            lote_id: x.lote_destino_id,
+            peso_kg: x.peso_total_kg,
+            gta: x.gta_numero || x.gta,
+            data: x.data_compra,
+            destino: null,
+            freteNaCompra: x.frete_por_conta === 'FOB' && Number(x.valor_frete) > 0,
+          })
+        ),
+        romaneios: ((rr.data || []) as any[])
+          .filter((x) => !/^cancelad/i.test(String(x.status || '')))
+          .map(
+            (x): OrigemFrete => ({
+              id: x.id,
+              rotulo: `${x.codigo} · ${dataBR(x.data)} · ${x.comprador || x.destino || ''} · ${x.animais_qtd} cab.`,
+              cabecas: x.animais_qtd,
+              lote_id: null,
+              peso_kg: null,
+              gta: x.gta_numero,
+              data: x.data,
+              destino: x.destino,
+              freteNaCompra: false,
+            })
+          ),
         maquinas: mr.data || [],
         lotes: (lr.data || []).filter(
           (x: any) => String(x.status || '').toUpperCase() !== 'ENCERRADO'
@@ -193,7 +301,12 @@ export const useFreights = () => {
       invalidar();
       toast.success(d.id ? 'Frete atualizado.' : 'Frete lançado.');
     },
-    onError: (err: any) => toast.error(`Não foi possível salvar o frete: ${mensagemErro(err)}`),
+    onError: (err: any) => {
+      // este caso não é erro: a tela pergunta e reenvia
+      if (!String(err?.message || '').startsWith('FRETE_POSSIVEL_DUPLICADO')) {
+        toast.error(`Não foi possível salvar o frete: ${mensagemErro(err)}`);
+      }
+    },
   });
 
   const excluir = useMutation({
@@ -238,7 +351,15 @@ export const useFreights = () => {
   return {
     fretes,
     cpv,
-    opcoes: opcoes || { maquinas: [], lotes: [], transportadoras: [], clientes: [] },
+    opcoes: opcoes || {
+      maquinas: [],
+      lotes: [],
+      transportadoras: [],
+      clientes: [],
+      compras: [],
+      romaneios: [],
+    },
+    opcoesProntas: !!opcoes,
     loading,
     salvar: salvar.mutate,
     salvando: salvar.isPending,
