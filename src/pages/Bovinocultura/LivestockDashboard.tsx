@@ -26,6 +26,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { usePermissions } from '../../hooks/usePermissions';
+import { planoTemModulo } from '../../utils/planModules';
 import { useCepea } from '../../contexts/CepeaContext';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -51,13 +52,14 @@ export const LivestockDashboard: React.FC = () => {
   const [carenciaAberta, setCarenciaAberta] = useState(false);
 
   const planModules = tenant?.plan_details?.modules || [];
-  const hasPlanRestriction = tenant && tenant.plan !== 'BETA_FREE' && planModules.length > 0;
+  const hasPlanRestriction = tenant && tenant.plano !== 'BETA_FREE' && planModules.length > 0;
 
   const hasModule = (subName: string) => {
     if (!hasPlanRestriction) {
       return true;
     }
-    return planModules.includes(`Bovinocultura:${subName}`);
+    // aceita os planos que chamam o módulo de "Pecuária"
+    return planoTemModulo(planModules, `Bovinocultura:${subName}`);
   };
 
   const hasReproducao = hasModule('Reprodução');

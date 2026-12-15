@@ -1,0 +1,245 @@
+/**
+ * Catálogo de relatórios. Regra (REL-01): só entra aqui o que existe, com o nome do que de fato abre.
+ * O `id` é a chave do handler em `hooks/report-handlers/index.ts`; os números são os ids antigos dos relatórios que
+ * continuaram, para não perder favoritos e histórico de quem já usava. Relatório novo usa id por extenso.
+ */
+import {
+  Activity,
+  BarChart3,
+  ClipboardList,
+  DollarSign,
+  Layers,
+  Package,
+  Settings,
+  Shield,
+  ShoppingCart,
+  Target,
+  TrendingUp,
+  Truck,
+  type LucideIcon,
+} from 'lucide-react';
+import { planoTemModulo } from '../../utils/planModules';
+
+export type CategoriaRelatorio = 'livestock' | 'finance' | 'fleet' | 'supply' | 'sales' | 'gov';
+
+export interface RelatorioCatalogo {
+  id: string;
+  title: string;
+  category: CategoriaRelatorio;
+  icon: LucideIcon;
+  desc: string;
+  color: string;
+  categoryLabel: string;
+  tags: string[];
+}
+
+const PECUARIA = {
+  category: 'livestock' as const,
+  color: '#10b981',
+  categoryLabel: 'PECUÁRIA',
+};
+const FINANCEIRO = {
+  category: 'finance' as const,
+  color: '#3b82f6',
+  categoryLabel: 'FINANCEIRO',
+  tags: ['Financeiro'],
+};
+const FROTA = { category: 'fleet' as const, color: '#6366f1', categoryLabel: 'FROTA' };
+const SUPRIMENTOS = {
+  category: 'supply' as const,
+  color: '#f59e0b',
+  categoryLabel: 'SUPRIMENTOS',
+};
+
+export const CATALOGO_RELATORIOS: RelatorioCatalogo[] = [
+  {
+    ...PECUARIA,
+    id: '1',
+    title: 'Ganho de Peso (GMD)',
+    icon: Activity,
+    desc: 'Pesagens por animal e o ganho médio diário do rebanho.',
+    tags: ['Zootécnico', 'Operacional'],
+  },
+  {
+    ...PECUARIA,
+    id: '2',
+    title: 'Pastos e Lotação',
+    icon: Layers,
+    desc: 'Lista de pastos com área, capacidade e lotação atual em UA.',
+    tags: ['Zootécnico', 'Operacional'],
+  },
+  {
+    ...PECUARIA,
+    id: '3',
+    title: 'Inventário do Rebanho',
+    icon: ClipboardList,
+    desc: 'Lista de animais com lote, peso e situação.',
+    tags: ['Zootécnico', 'Operacional'],
+  },
+  {
+    ...PECUARIA,
+    id: '4',
+    title: 'Manejos Sanitários',
+    icon: Activity,
+    desc: 'Vacinas, medicamentos e carências lançados no rebanho.',
+    tags: ['Zootécnico', 'Operacional'],
+  },
+  {
+    ...PECUARIA,
+    id: '5',
+    title: 'Confinamento',
+    icon: Target,
+    desc: 'Currais com lote, cabeças, datas e ganho de peso.',
+    tags: ['Zootécnico', 'Operacional'],
+  },
+  {
+    ...FINANCEIRO,
+    id: '6',
+    title: 'Fluxo de Caixa',
+    icon: DollarSign,
+    desc: 'Entradas, saídas e saldo por data de vencimento e baixa (regime de caixa).',
+  },
+  {
+    ...FINANCEIRO,
+    id: '31',
+    title: 'DRE Gerencial (competência)',
+    icon: DollarSign,
+    desc: 'Resultado do ano por competência: gado e insumo só viram custo quando vendidos ou consumidos. Para escolher o período, use Financeiro > Resultado (DRE).',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'contas-pagar',
+    title: 'Contas a Pagar',
+    icon: BarChart3,
+    desc: 'Títulos a pagar com fornecedor, vencimento, valor e situação.',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'contas-receber',
+    title: 'Contas a Receber',
+    icon: BarChart3,
+    desc: 'Títulos a receber com cliente, vencimento, valor e situação.',
+  },
+  {
+    ...FINANCEIRO,
+    id: 'extrato-bancario',
+    title: 'Contas Bancárias',
+    icon: DollarSign,
+    desc: 'Contas cadastradas e o saldo atual de cada uma.',
+  },
+  {
+    ...FROTA,
+    id: '10',
+    title: 'Custo da Frota',
+    icon: Truck,
+    desc: 'Combustível, manutenção e depreciação por máquina, e o custo por hora ou km.',
+    tags: ['Logística', 'Operacional'],
+  },
+  {
+    ...FROTA,
+    id: '11',
+    title: 'Consumo de Diesel',
+    icon: BarChart3,
+    desc: 'Consumo L/h (ou km/L) de tanque cheio a tanque cheio, por operador e máquina, contra a meta.',
+    tags: ['Operacional'],
+  },
+  {
+    ...FROTA,
+    id: '12',
+    title: 'Plano de Manutenção Preventiva',
+    icon: Settings,
+    desc: 'Serviços do plano por máquina: vencidos, a vencer e em dia.',
+    tags: ['Operacional'],
+  },
+  {
+    ...FROTA,
+    id: '29',
+    title: 'Ordens de Serviço da Frota',
+    icon: Settings,
+    desc: 'Lista de manutenções com tipo, status e custo, e disponibilidade da frota.',
+    tags: ['Logística', 'Operacional'],
+  },
+  {
+    ...FROTA,
+    id: '30',
+    title: 'Abastecimentos da Frota',
+    icon: Truck,
+    desc: 'Lista de abastecimentos com responsável, leitura do medidor, litros e custo.',
+    tags: ['Logística', 'Operacional'],
+  },
+  {
+    ...SUPRIMENTOS,
+    id: '13',
+    title: 'Posição de Estoque',
+    icon: Package,
+    desc: 'Insumos com saldo atual, estoque mínimo e custo.',
+    tags: ['Logística', 'Operacional'],
+  },
+  {
+    ...SUPRIMENTOS,
+    id: '14',
+    title: 'Pedidos de Compra',
+    icon: ShoppingCart,
+    desc: 'Pedidos de compra com fornecedor, data, valor e situação.',
+    tags: ['Operacional', 'Financeiro'],
+  },
+  {
+    id: '16',
+    title: 'Pedidos de Venda',
+    category: 'sales',
+    icon: TrendingUp,
+    desc: 'Pedidos de venda com cliente, data, valor e situação.',
+    color: '#db2777',
+    categoryLabel: 'COMERCIAL',
+    tags: ['Financeiro'],
+  },
+  {
+    id: '18',
+    title: 'Log de Auditoria',
+    category: 'gov',
+    icon: Shield,
+    desc: 'Quem fez o quê no sistema e quando.',
+    color: '#94a3b8',
+    categoryLabel: 'GOVERNANÇA',
+    tags: ['Auditoria'],
+  },
+];
+
+/** Etiquetas em uso no catálogo (o filtro só oferece o que existe). */
+export const TAGS_RELATORIOS = [...new Set(CATALOGO_RELATORIOS.flatMap((r) => r.tags))].sort(
+  (a, b) => a.localeCompare(b, 'pt-BR')
+);
+
+// Módulo(s) de permissão que dão leitura aos dados de cada categoria de relatório (o servidor aplica a
+// mesma regra nas tabelas; aqui só se evita oferecer relatório que viria vazio).
+const CATEGORIA_PARA_PERMISSAO: Record<CategoriaRelatorio, string[]> = {
+  livestock: ['bovinocultura'],
+  finance: ['financeiro'],
+  fleet: ['frota'],
+  supply: ['logistica', 'compras'],
+  sales: ['comercial'],
+  gov: ['financeiro', 'admin'],
+};
+
+// Módulo do plano contratado. planoTemModulo aceita "Pecuária" e "Bovinocultura" como o mesmo módulo: com o nome
+// comparado ao pé da letra, os planos que usam "Pecuária" não viam nenhum relatório do rebanho.
+const CATEGORIA_PARA_PLANO: Record<CategoriaRelatorio, string[]> = {
+  livestock: ['Bovinocultura'],
+  finance: ['Financeiro & Banco'],
+  fleet: ['Máquina & Frota'],
+  supply: ['Compra & Cotação', 'Estoque'],
+  sales: ['Venda & CRM'],
+  gov: ['Financeiro & Banco', 'Administração'],
+};
+
+/** Relatórios que o perfil pode ler e o plano inclui. `modulosDoPlano` nulo ou vazio = plano sem restrição. */
+export const relatoriosDisponiveis = (
+  can: (modulo: string, acao: 'read') => boolean,
+  modulosDoPlano: string[] | null
+): RelatorioCatalogo[] =>
+  CATALOGO_RELATORIOS.filter(
+    (r) =>
+      CATEGORIA_PARA_PERMISSAO[r.category].some((m) => can(m, 'read')) &&
+      (!modulosDoPlano?.length ||
+        CATEGORIA_PARA_PLANO[r.category].some((m) => planoTemModulo(modulosDoPlano, m)))
+  );

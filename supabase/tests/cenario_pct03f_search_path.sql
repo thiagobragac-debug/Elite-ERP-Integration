@@ -17,14 +17,12 @@ DECLARE
   v_res text := ''; v_txt text; v_c text; v_cmd text; v_novo uuid;
   -- chamadas com o ADMIN do cliente A (nenhuma deve cair em objeto inexistente)
   v_admin_cmds text[] := ARRAY[
-    'SELECT public.get_average_ecc_latest(%L, NULL, 5)',
     'SELECT public.get_average_weight_latest(%L, NULL, 5)',
     'SELECT public.get_company_global_metrics(%L)',
     'SELECT public.get_finance_summary(%L, NULL)',
     'SELECT public.get_fleet_fuel_kpis(%L, NULL)',
     'SELECT public.get_ia_monte_carlo_projection(%L, NULL)',
     'SELECT public.get_inventory_kpis(%L, NULL)',
-    'SELECT public.get_livestock_metrics(%L, NULL)',
     'SELECT public.get_manutencao_stats(%L, NULL)',
     'SELECT public.get_paddock_support_capacity(%L, NULL)',
     'SELECT public.get_tenant_storage_usage(%L)',

@@ -5,14 +5,9 @@ import * as financeiro from './financeiro';
 import * as logistica from './logistica';
 import * as governanca from './governanca';
 import * as comercial from './comercial';
-import * as ia from './ia';
-import * as panorama from './panorama';
 import { livestockOverview } from './livestockOverview';
 
 export const handlers: Record<string, ReportHandler> = {
-  // Panorama / Geral
-  'panorama-overview': panorama.panoramaOverview,
-
   // Bovinocultura
   'performance-ponderal': bovinocultura.performancePonderal,
   'sanidade-animal': bovinocultura.sanidadeAnimal,
@@ -47,39 +42,21 @@ export const handlers: Record<string, ReportHandler> = {
   'pedidos-venda': comercial.pedidosVenda,
   clientes: comercial.clientes,
 
-  // IA
-  'ia-monte-carlo': ia.monteCarlo,
-  'ia-suporte-pasto': ia.suportePasto,
-
-  // Aliases (IDs numéricos legados)
+  // IDs numéricos do catálogo de relatórios (src/pages/Reports/catalogo.ts). Só o que abre o que o título promete:
+  // os retirados (7, 8, 9, 15, 17, 19 a 28) apontavam para o relatório de outro assunto (REL-01).
   '1': bovinocultura.performancePonderal,
   '2': bovinocultura.pastagens,
   '3': bovinocultura.animais,
   '4': bovinocultura.sanidadeAnimal,
   '5': bovinocultura.confinamento,
   '6': financeiro.fluxoCaixa,
-  '7': financeiro.extratoBancario,
-  '8': financeiro.contasPagar,
-  '9': financeiro.contasReceber,
   '10': logistica.tcoFrota,
   '11': logistica.eficienciaDiesel,
   '12': logistica.planoPreventivoFrota,
   '13': logistica.suprimentosInventario,
   '14': logistica.pedidosCompra,
-  '15': logistica.suprimentosInventario,
   '16': comercial.pedidosVenda,
-  '17': comercial.pedidosVenda,
   '18': governanca.auditLogs,
-  '19': governanca.perfisUsuario,
-  '20': governanca.adminOverview,
-  '21': ia.monteCarlo,
-  '22': ia.suportePasto,
-  '23': financeiro.fluxoCaixa,
-  '24': bovinocultura.performancePonderal,
-  '25': governanca.adminOverview,
-  '26': governanca.perfisUsuario,
-  '27': governanca.auditLogs,
-  '28': financeiro.fluxoCaixa,
   // listagens da Frota que os relatórios 10-12 deixaram de ser
   '29': logistica.manutencoesFrota,
   '30': logistica.consumoFrotas,

@@ -52,6 +52,8 @@ export interface KpiDef {
   /** módulos do plano que liberam o indicador (qualquer um basta) */
   modulos: string[];
   financeiro: boolean;
+  /** só aparece para quem lê Pecuária (dado do rebanho) */
+  pecuaria?: boolean;
   href: string;
   hint: string;
   build: (c: KpiCtx) => KpiView;
@@ -78,6 +80,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Hoje',
     modulos: ['Bovinocultura'],
     financeiro: false,
+    pecuaria: true,
     href: '/bovinocultura/animal',
     hint: 'Abrir Animais',
     build: ({ d }) => {
@@ -110,6 +113,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Últimos 30 dias',
     modulos: ['Bovinocultura'],
     financeiro: false,
+    pecuaria: true,
     href: '/bovinocultura/pesagem',
     hint: 'Abrir Pesagens',
     build: ({ d, gmdMeta }) => {
@@ -150,6 +154,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Hoje',
     modulos: ['Bovinocultura'],
     financeiro: false,
+    pecuaria: true,
     href: '/bovinocultura/pasto',
     hint: 'Abrir Pastos',
     build: ({ d }) => {
@@ -194,6 +199,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Último toque',
     modulos: ['Bovinocultura'],
     financeiro: false,
+    pecuaria: true,
     href: '/bovinocultura/reproducao',
     hint: 'Abrir Reprodução',
     build: ({ d }) => {
@@ -219,6 +225,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: 'Último escore',
     modulos: ['Bovinocultura'],
     financeiro: false,
+    pecuaria: true,
     href: '/bovinocultura/reproducao',
     hint: 'Abrir Reprodução',
     build: ({ d }) => {
@@ -250,6 +257,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     periodLabel: '12 meses',
     modulos: ['Bovinocultura'],
     financeiro: false,
+    pecuaria: true,
     href: '/bovinocultura/animal',
     hint: 'Abrir Animais',
     build: ({ d }) => {
@@ -392,22 +400,26 @@ export const KPI_CATALOGO: KpiDef[] = [
     hint: 'Abrir Intelligence Hub',
     build: ({ d }) => {
       const c = d.custeio;
-      if (!c || c.custo_arroba === null || c.sem_permissao) {
-        return SEM_DADO(
-          'Sem custo registrado',
-          '#16a34a',
-          'Compra + nutrição + sanidade + maquinário'
-        );
+      if (!c || c.sem_permissao) {
+        return SEM_DADO('Sem custo registrado', '#16a34a', 'Nutrição + sanidade + maquinário');
+      }
+      const emEstoque =
+        c.custo_arroba === null
+          ? undefined
+          : `Com a compra do animal: ${fmtMoeda(c.custo_arroba)} por @ em estoque`;
+      const produzida = c.custo_arroba_produzida ?? null;
+      if (produzida === null) {
+        return SEM_DADO('Sem @ produzida ainda: pesar os lotes', '#16a34a', emEstoque);
       }
       const cot = d.cotacao?.value ?? null;
       return {
-        value: fmtMoeda(c.custo_arroba),
-        subtitle: `${c.animais_na_base} de ${c.animais_total} animais com custo registrado`,
+        value: fmtMoeda(produzida),
+        subtitle: emEstoque ?? 'Custo sem a compra do animal ÷ @ ganhas',
         change:
           cot !== null
-            ? `@ CEPEA ${fmtMoeda(cot)} · margem ${fmtMoeda(cot - c.custo_arroba)}/@`
+            ? `@ CEPEA ${fmtMoeda(cot)} · margem ${fmtMoeda(cot - produzida)}/@ produzida`
             : 'Sem cotação para comparar',
-        trend: cot !== null ? (cot >= c.custo_arroba ? 'up' : 'down') : 'neutral',
+        trend: cot !== null ? (cot >= produzida ? 'up' : 'down') : 'neutral',
         progress: 0,
         color: '#16a34a',
         sparkline: [],
@@ -426,7 +438,7 @@ export const KPI_CATALOGO: KpiDef[] = [
     build: ({ d }) => {
       const v = d.valorRebanho;
       if (!v || v.arrobas <= 0) {
-        return SEM_DADO('Sem pesagens para estimar', '#0891b2');
+        return SEM_DADO('Sem peso dos animais para estimar', '#0891b2');
       }
       if (v.valor === null) {
         return SEM_DADO('Sem cotação CEPEA', '#0891b2', `${fmtNum(v.arrobas)} @ de carcaça em pé`);
@@ -434,7 +446,10 @@ export const KPI_CATALOGO: KpiDef[] = [
       return {
         value: fmtMoeda(v.valor),
         subtitle: `${fmtNum(v.arrobas)} @ de carcaça × ${fmtMoeda(d.cotacao?.value ?? 0)}`,
-        change: `Rendimento ${d.rendimentoPct}% · estimativa`,
+        change:
+          v.semPeso > 0
+            ? `Faltam ${v.semPeso} ${v.semPeso === 1 ? 'animal' : 'animais'} sem peso`
+            : `Rendimento ${d.rendimentoPct}% · estimativa`,
         trend: 'neutral',
         progress: 0,
         color: '#0891b2',
