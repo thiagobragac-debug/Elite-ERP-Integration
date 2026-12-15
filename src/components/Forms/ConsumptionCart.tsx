@@ -408,7 +408,23 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       }),
     };
 
-    const newItems = items.map((item) => (item.id === itemId ? { ...item, ...updatedItem } : item));
+    // Trocar o produto da linha descarta o lote, a validade e a reserva do produto anterior: o lote
+    // antigo continuava no estado (e a baixa falhava com "lote não existe no estoque").
+    const newItems = items.map((item) =>
+      item.id === itemId
+        ? {
+            ...item,
+            ...updatedItem,
+            ...(item.produto_id && item.produto_id !== product.id
+              ? {
+                  lote: mode === 'movement' ? '' : undefined,
+                  data_validade: undefined,
+                  reserva_id: undefined,
+                }
+              : {}),
+          }
+        : item
+    );
 
     if (items[items.length - 1].id === itemId) {
       const newItem: ConsumptionItem = {
