@@ -16,6 +16,9 @@ export const EstoqueParametrosTab: React.FC = () => {
     vencido?: boolean;
     limite?: string;
     dias?: string;
+    retro?: string;
+    perda?: string;
+    recebimento?: boolean;
   }>({});
   const [salvando, setSalvando] = useState(false);
 
@@ -39,6 +42,9 @@ export const EstoqueParametrosTab: React.FC = () => {
   const vencido = edit.vencido ?? settings?.permitir_consumo_vencido === true;
   const limite = edit.limite ?? String(Number(settings?.inventario_aprovacao_acima_de || 0));
   const dias = edit.dias ?? String(Number(settings?.dias_alerta_vencimento || 30));
+  const retro = edit.retro ?? String(Number(settings?.estoque_dias_retroativos ?? 5));
+  const perda = edit.perda ?? String(Number(settings?.perda_aprovacao_acima_de || 0));
+  const recebimento = edit.recebimento ?? settings?.transferencia_com_recebimento !== false;
   const setDias = (v: string) => setEdit((e) => ({ ...e, dias: v }));
   const setNegativo = (v: boolean) => setEdit((e) => ({ ...e, negativo: v }));
   const setVencido = (v: boolean) => setEdit((e) => ({ ...e, vencido: v }));
@@ -55,6 +61,16 @@ export const EstoqueParametrosTab: React.FC = () => {
       toast.error('Os dias de alerta de vencimento devem ser um número inteiro de 1 a 365.');
       return;
     }
+    const retroN = Number(retro);
+    if (!Number.isInteger(retroN) || retroN < 0 || retroN > 365) {
+      toast.error('Os dias de lançamento retroativo devem ser um número inteiro de 0 a 365.');
+      return;
+    }
+    const perdaN = Number(perda.replace(',', '.'));
+    if (!(perdaN >= 0)) {
+      toast.error('O limite de aprovação de perdas deve ser um valor em reais, zero ou maior.');
+      return;
+    }
     setSalvando(true);
     const { error } = await supabase.rpc('atualizar_parametros_estoque', {
       p_settings: {
@@ -62,6 +78,9 @@ export const EstoqueParametrosTab: React.FC = () => {
         permitir_consumo_vencido: vencido,
         inventario_aprovacao_acima_de: valor,
         dias_alerta_vencimento: diasN,
+        estoque_dias_retroativos: retroN,
+        perda_aprovacao_acima_de: perdaN,
+        transferencia_com_recebimento: recebimento,
       },
     });
     setSalvando(false);
@@ -137,6 +156,57 @@ export const EstoqueParametrosTab: React.FC = () => {
           onChange={(e) => setDias(e.target.value)}
         />
         <small>Lotes que vencem dentro desse prazo entram no alerta do painel (padrão 30).</small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Entrada retroativa sem aprovador (dias)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="0"
+          max="365"
+          step="1"
+          value={retro}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, retro: e.target.value }))}
+        />
+        <small>
+          Entrada manual com data mais antiga que isso só é lançada por quem aprova o estoque
+          (padrão 5). Notas fiscais, estornos e inventário não entram nesta regra.
+        </small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Perdas: aprovar acima de (R$)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="0"
+          step="0.01"
+          value={perda}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, perda: e.target.value }))}
+        />
+        <small>
+          Zero: perdas e vencimentos não exigem aprovação. Acima de zero: perda com valor maior
+          exige quem aprova o estoque.
+        </small>
+      </label>
+      <label style={linha}>
+        <input
+          type="checkbox"
+          checked={recebimento}
+          disabled={!podeEditar}
+          onChange={(e) => setEdit((x) => ({ ...x, recebimento: e.target.checked }))}
+        />
+        <span>
+          <strong>Transferência entre fazendas com recebimento</strong>
+          <br />
+          <small>
+            Ligado (recomendado): a carga fica em trânsito até a fazenda de destino confirmar o que
+            chegou.
+          </small>
+        </span>
       </label>
       {podeEditar && (
         <button

@@ -7,6 +7,8 @@ import {
   CATEGORIAS_CALCULADAS,
   animalPodeReceberBaixa,
   statusDoAnimal,
+  complementoDoBrinco,
+  mensagemBrincoRepetido,
   TIPOS_BAIXA,
   totalParaPaginacao,
 } from './animalUtils';
@@ -152,5 +154,25 @@ describe('baixa de animal e paginação', () => {
     const femea = { sexo: 'F', computed_weight: 400, computed_age_months: 30 };
     expect(categoriaExibidaDaLinha(femea)).toBe('Novilha'); // padrão: 450 kg / 36 meses
     expect(categoriaExibidaDaLinha(femea, { idadeVaca: 24 })).toBe('Vaca');
+  });
+});
+
+describe('brinco reutilizado (PCT-13)', () => {
+  it('só quem saiu do rebanho ganha ano de nascimento e data de saída ao lado do brinco', () => {
+    const a = { data_nascimento: '2024-09-10', baixa_data: '2026-12-05' };
+    expect(complementoDoBrinco({ ...a, status: 'MORTO' })).toBe('nasc. 2024 · saiu em 05/12/2026');
+    expect(complementoDoBrinco({ status: 'VENDIDO', data_nascimento: '2023-01-01' })).toBe(
+      'nasc. 2023'
+    );
+    expect(complementoDoBrinco({ ...a, status: 'ATIVO' })).toBe('');
+    expect(complementoDoBrinco({ ...a, status: 'EM_TRANSITO' })).toBe('');
+  });
+
+  it('traduz o índice único do brinco e do chip, e ignora outros erros', () => {
+    expect(mensagemBrincoRepetido('duplicate key … "ux_animais_brinco_rebanho_vivo"')).toMatch(
+      /animal vivo com este brinco nesta fazenda/
+    );
+    expect(mensagemBrincoRepetido('… "ux_animais_tenant_rfid"')).toMatch(/RFID/);
+    expect(mensagemBrincoRepetido('timeout')).toBeNull();
   });
 });

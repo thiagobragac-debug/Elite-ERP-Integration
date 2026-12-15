@@ -29,6 +29,12 @@ const unidadesList = [
   { value: 'ml', label: 'ml (Mililitro)' },
   { value: 'dose', label: 'dose (Dose)' },
   { value: 'saco', label: 'saco (Saco)' },
+  { value: 'frasco', label: 'frasco (Frasco)' },
+  { value: 'cx', label: 'cx (Caixa)' },
+  { value: 'gal', label: 'gal (Galão)' },
+  { value: 'm', label: 'm (Metro)' },
+  { value: 'rolo', label: 'rolo (Rolo)' },
+  { value: 'pc', label: 'pc (Peça)' },
 ];
 
 interface ProductFormProps {
@@ -44,6 +50,8 @@ interface ProductFormProps {
 
 /** Categorias em que a rastreabilidade por lote e validade é regra (EST-06). */
 const CATEGORIAS_COM_LOTE = /medicament|vacina|s[eê]men|defensiv|horm[oô]n/i;
+/** Categorias que abrem a seção de farmácia veterinária (EST-14). */
+const CATEGORIAS_FARMACIA = /medicament|vacina|s[eê]men|horm[oô]n|antibi|verm[ií]fug/i;
 
 export const ProductForm: React.FC<ProductFormProps> = ({
   isOpen,
@@ -102,7 +110,17 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       is_storable: true,
       is_active: true,
       tipo: 'produto',
-      embalagens: [] as { descricao: string; fator: number }[],
+      embalagens: [] as { id?: string; descricao: string; fator: number }[],
+      codigo: '',
+      principio_ativo: '',
+      classe_terapeutica: '',
+      via_aplicacao: '',
+      dose_padrao: '',
+      dose_unidade: '',
+      registro_mapa: '',
+      fabricante: '',
+      armazenagem: '',
+      exige_receita: false,
       codigo_servico_lc116: '',
       codigo_tributacao_nacional: '',
       cnae_associado: '',
@@ -326,7 +344,18 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         is_storable: initialData.is_storable !== undefined ? initialData.is_storable : true,
         is_active: initialData.is_active !== undefined ? initialData.is_active : true,
         tipo: initialData.tipo || 'produto',
-        embalagens: (initialData.embalagens as { descricao: string; fator: number }[]) || [],
+        embalagens:
+          (initialData.embalagens as { id?: string; descricao: string; fator: number }[]) || [],
+        codigo: initialData.codigo || '',
+        principio_ativo: initialData.principio_ativo || '',
+        classe_terapeutica: initialData.classe_terapeutica || '',
+        via_aplicacao: initialData.via_aplicacao || '',
+        dose_padrao: initialData.dose_padrao?.toString() || '',
+        dose_unidade: initialData.dose_unidade || '',
+        registro_mapa: initialData.registro_mapa || '',
+        fabricante: initialData.fabricante || '',
+        armazenagem: initialData.armazenagem || '',
+        exige_receita: !!initialData.exige_receita,
         codigo_servico_lc116: initialData.codigo_servico_lc116 || '',
         codigo_tributacao_nacional: initialData.codigo_tributacao_nacional || '',
         cnae_associado: initialData.cnae_associado || '',
@@ -379,6 +408,35 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       if (!confere(String(formData.c_class_trib || ''), /^\d{6}$/)) {
         toast.error('cClassTrib deve ter 6 dígitos.');
         return;
+      }
+    }
+    {
+      // EST-15: embalagem precisa de descrição e fator maior que zero, sem repetir a descrição, e a
+      // unidade-base não pode ter fator diferente de 1.
+      const vistas = new Set<string>();
+      for (const emb of formData.embalagens || []) {
+        const desc = String(emb.descricao || '')
+          .trim()
+          .toLowerCase();
+        if (!desc || !(Number(emb.fator) > 0)) {
+          toast.error('Toda embalagem precisa de uma unidade e de um fator maior que zero.');
+          return;
+        }
+        if (vistas.has(desc)) {
+          toast.error(`A embalagem "${emb.descricao}" está repetida.`);
+          return;
+        }
+        vistas.add(desc);
+        if (
+          desc ===
+            String(formData.unidade || '')
+              .trim()
+              .toLowerCase() &&
+          Number(emb.fator) !== 1
+        ) {
+          toast.error('A embalagem igual à unidade-base só pode ter fator 1.');
+          return;
+        }
       }
     }
     const estoqueInicial =
@@ -582,6 +640,19 @@ export const ProductForm: React.FC<ProductFormProps> = ({
 
             <div className="tauze-field-group">
               <label className="tauze-label">
+                <Hash size={14} /> Código interno
+              </label>
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="Ex: MED-001"
+                value={formData.codigo}
+                onChange={(e) => setFormData({ ...formData, codigo: e.target.value })}
+              />
+            </div>
+
+            <div className="tauze-field-group">
+              <label className="tauze-label">
                 <Hash size={14} /> Código de Barras
               </label>
               <input
@@ -763,6 +834,117 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 onChange={(e) => setFormData({ ...formData, cnae_associado: e.target.value })}
               />
             </div>
+          </div>
+        </section>
+      )}
+
+      {formData.tipo === 'produto' && CATEGORIAS_FARMACIA.test(formData.categoria || '') && (
+        <section className="tauze-form-section animate-slide-up" style={{ margin: 0 }}>
+          <div className="tauze-section-header">
+            <div className="tauze-section-badge">FARMÁCIA</div>
+            <h4 className="tauze-section-title">Farmácia veterinária</h4>
+          </div>
+          <div className="tauze-input-grid grid-col-3">
+            <div className="tauze-field-group">
+              <label className="tauze-label">Princípio ativo</label>
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="Ex: ivermectina"
+                value={formData.principio_ativo}
+                onChange={(e) => setFormData({ ...formData, principio_ativo: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Classe terapêutica</label>
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="Ex: antiparasitário"
+                value={formData.classe_terapeutica}
+                onChange={(e) => setFormData({ ...formData, classe_terapeutica: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Via de aplicação</label>
+              <select
+                className="tauze-input"
+                value={formData.via_aplicacao}
+                onChange={(e) => setFormData({ ...formData, via_aplicacao: e.target.value })}
+              >
+                <option value="">—</option>
+                <option value="SC">Subcutânea (SC)</option>
+                <option value="IM">Intramuscular (IM)</option>
+                <option value="IV">Intravenosa (IV)</option>
+                <option value="VO">Oral (VO)</option>
+                <option value="TOP">Tópica / pour-on</option>
+                <option value="INT">Intramamária / intrauterina</option>
+              </select>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Dose padrão</label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                step="any"
+                placeholder="Ex: 1"
+                value={formData.dose_padrao}
+                onChange={(e) => setFormData({ ...formData, dose_padrao: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Unidade da dose</label>
+              <input
+                className="tauze-input"
+                type="text"
+                placeholder="Ex: ml/50 kg, ml/animal"
+                value={formData.dose_unidade}
+                onChange={(e) => setFormData({ ...formData, dose_unidade: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Registro no MAPA</label>
+              <input
+                className="tauze-input"
+                type="text"
+                value={formData.registro_mapa}
+                onChange={(e) => setFormData({ ...formData, registro_mapa: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Fabricante</label>
+              <input
+                className="tauze-input"
+                type="text"
+                value={formData.fabricante}
+                onChange={(e) => setFormData({ ...formData, fabricante: e.target.value })}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Armazenagem</label>
+              <select
+                className="tauze-input"
+                value={formData.armazenagem}
+                onChange={(e) => setFormData({ ...formData, armazenagem: e.target.value })}
+              >
+                <option value="">—</option>
+                <option value="ambiente">Ambiente</option>
+                <option value="refrigerado">Refrigerado (2–8 °C)</option>
+                <option value="congelado">Congelado</option>
+              </select>
+            </div>
+            <label
+              className="tauze-label"
+              style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+            >
+              <input
+                type="checkbox"
+                checked={!!formData.exige_receita}
+                onChange={(e) => setFormData({ ...formData, exige_receita: e.target.checked })}
+              />
+              Exige receita veterinária
+            </label>
           </div>
         </section>
       )}

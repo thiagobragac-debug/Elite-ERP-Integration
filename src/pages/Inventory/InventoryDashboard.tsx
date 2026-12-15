@@ -121,6 +121,7 @@ export const InventoryDashboard: React.FC = () => {
       const { data, error } = await supabase.rpc('get_inventory_dashboard_stats', {
         p_tenant_id: activeTenantId,
         p_fazenda_id: isGlobalMode ? null : activeFarmId,
+        p_deposito_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
       });
       if (error) {
         throw error;
@@ -163,6 +164,7 @@ export const InventoryDashboard: React.FC = () => {
       const { data, error } = await supabase.rpc('get_abc_curve', {
         p_tenant_id: activeTenantId,
         p_warehouse_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
+        p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
       if (error) {
         throw error;
@@ -185,6 +187,7 @@ export const InventoryDashboard: React.FC = () => {
       const { data, error } = await supabase.rpc('get_stock_coverage', {
         p_tenant_id: activeTenantId,
         p_warehouse_id: selectedWarehouse === 'ALL' ? null : selectedWarehouse,
+        p_fazenda_id: isGlobalMode ? null : activeFarmId,
       });
       if (error) {
         throw error;
@@ -579,7 +582,20 @@ export const InventoryDashboard: React.FC = () => {
                 Dados insuficientes para cálculo de Curva ABC
               </div>
             )}
-            {abcCurve.map((item: any, i: number) => (
+            {abcCurve.length > 0 && (
+              <div className="act-meta-row" style={{ marginBottom: 8 }}>
+                {(['A', 'B', 'C'] as const).map((c) => {
+                  const grupo = (abcCurve as any[]).filter((x) => x.classification === c);
+                  const pct = grupo.reduce((s, x) => s + Number(x.percentage || 0), 0);
+                  return (
+                    <span key={c}>
+                      <strong>{c}</strong>: {grupo.length} iten(s), {pct.toFixed(0)}% do valor
+                    </span>
+                  );
+                })}
+              </div>
+            )}
+            {(abcCurve as any[]).slice(0, 5).map((item: any, i: number) => (
               <div key={i} className="activity-item-tauze" style={{ alignItems: 'center' }}>
                 <div
                   className="act-icon-wrapper"
@@ -633,7 +649,7 @@ export const InventoryDashboard: React.FC = () => {
                 Nenhum item em risco imediato de ruptura
               </div>
             )}
-            {stockCoverage.map((item: any, i: number) => (
+            {(stockCoverage as any[]).slice(0, 5).map((item: any, i: number) => (
               <div key={i} className="activity-item-tauze">
                 <div
                   className="act-icon-wrapper"
