@@ -2776,6 +2776,16 @@ export const pesagens: ReportHandler = async (
       .is('pesagens.deleted_at', null)
       .gt('pesagens.peso', 0);
     const animaisAtivos = animaisAtivosCount || 0;
+    // Total de ativos (com ou sem pesagem): o peso total só cobre os pesados e isso precisa estar dito
+    const { count: ativosTotalCount } = await applyScope(
+      supabase.from('animais').select('id', { count: 'exact', head: true }) as any,
+      tenantId,
+      fazendaId
+    )
+      .eq('status', 'ATIVO')
+      .is('deleted_at', null);
+    const ativosTotal = ativosTotalCount || 0;
+    const semPesagem = Math.max(0, ativosTotal - animaisAtivos);
     const pesoMedioRebanho = animaisAtivos > 0 ? pesoTotal / animaisAtivos : 0;
 
     return {
@@ -2824,7 +2834,12 @@ export const pesagens: ReportHandler = async (
             : `Inventário em ${todayBR()}`,
           sparkline: buildSparkline(data, 'data_pesagem', 'peso'),
           value: pesoTotal > 0 ? `${(pesoTotal / 1000).toFixed(1)} ton` : '---',
-          change: pesoTotal > 0 ? 'Soma última pesagem' : 'Sem dados',
+          change:
+            pesoTotal > 0
+              ? semPesagem > 0
+                ? `Soma da última pesagem · ${semPesagem} ${semPesagem === 1 ? 'animal' : 'animais'} sem pesagem`
+                : 'Soma da última pesagem'
+              : 'Sem dados',
           trend: 'neutral' as const,
           icon: Beef,
           color: 'hsl(var(--brand))',

@@ -1,3 +1,5 @@
+import { normalizarStatusCliente } from '../../../../utils/tenantStatus';
+
 export function filterTenants(tenantsList: any[], searchQuery: string, filterValues: any) {
   return tenantsList.filter((t) => {
     const matchesSearch =
@@ -6,7 +8,7 @@ export function filterTenants(tenantsList: any[], searchQuery: string, filterVal
 
     const matchesStatus =
       filterValues.status === 'all' ||
-      (t.status || 'Ativo').toLowerCase() === filterValues.status.toLowerCase();
+      normalizarStatusCliente(t.status) === String(filterValues.status).toLowerCase();
 
     const matchesPlan =
       filterValues.plan === 'all' ||

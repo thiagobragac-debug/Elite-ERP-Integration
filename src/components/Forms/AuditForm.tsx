@@ -296,7 +296,9 @@ export const AuditForm: React.FC<AuditFormProps> = ({
             <div className="tauze-form-radio-group" style={{ flexDirection: 'column', gap: '8px' }}>
               <div
                 className={`tauze-form-radio-item ${formData.ajuste_automatico ? 'active' : ''}`}
-                onClick={() => setFormData({ ...formData, ajuste_automatico: true })}
+                onClick={() =>
+                  setFormData({ ...formData, ajuste_automatico: true, travar_deposito: true })
+                }
               >
                 <RefreshCcw size={16} />
                 <span>Ajustar Saldo</span>
@@ -352,13 +354,18 @@ export const AuditForm: React.FC<AuditFormProps> = ({
                   : '1px solid hsl(var(--border))',
                 cursor: 'pointer',
               }}
-              onClick={() =>
-                setFormData({ ...formData, travar_deposito: !formData.travar_deposito })
-              }
+              onClick={() => {
+                // Com ajuste automático o depósito fica travado: o saldo do sistema não pode mudar
+                // entre a contagem e a aprovação (senão vira divergência falsa).
+                if (formData.ajuste_automatico) {
+                  return;
+                }
+                setFormData({ ...formData, travar_deposito: !formData.travar_deposito });
+              }}
             >
               <input
                 type="checkbox"
-                checked={!!formData.travar_deposito}
+                checked={!!formData.travar_deposito || !!formData.ajuste_automatico}
                 readOnly
                 style={{ width: '18px', height: '18px', accentColor: '#334155' }}
               />

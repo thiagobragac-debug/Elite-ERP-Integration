@@ -62,13 +62,13 @@ export const WorkflowSection: React.FC = () => {
                   step: '01',
                   icon: '🐄',
                   label: 'Campo',
-                  desc: 'Pesagem RFID, abastecimentos, colheitas e movimentos físicos registrados no app',
+                  desc: 'Pesagens, manejos, abastecimentos e movimentos de animais registrados no celular',
                 },
                 {
                   step: '02',
                   icon: '📊',
                   label: 'ERP',
-                  desc: 'Dados sincronizados e organizados por módulo: estoque, frota, bovinocultura, agrícola',
+                  desc: 'Dados organizados por módulo: estoque, frota, bovinocultura, compras e vendas',
                 },
                 {
                   step: '03',
@@ -80,7 +80,7 @@ export const WorkflowSection: React.FC = () => {
                   step: '04',
                   icon: '🤖',
                   label: 'IA + BI',
-                  desc: 'Dashboards executivos, alertas preditivos e recomendações baseadas nos seus dados',
+                  desc: 'Painel executivo, alertas de manejo e indicadores de desempenho do rebanho',
                 },
               ].map((s, i) => (
                 <div
@@ -184,14 +184,14 @@ export const WorkflowSection: React.FC = () => {
               }}
             >
               A maioria dos ERPs foi criada para indústrias urbanas e adaptada ao agro com
-              gambiarras. O Tauze nasceu para bovinocultura e agricultura — com lógicas de lotes,
-              talhões e telemetria de campo no coração do sistema.
+              gambiarras. O Tauze nasceu para a pecuária — com lotes, pastos, carência de abate e
+              custo por arroba no coração do sistema.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               {[
                 [
                   'Offline-first',
-                  'Funciona sem internet no campo. Sincroniza automaticamente ao voltar à rede.',
+                  'Lançamentos de campo ficam guardados quando falta sinal e sincronizam ao voltar à rede.',
                 ],
                 [
                   'Suporte em português real',
@@ -249,22 +249,22 @@ export const WorkflowSection: React.FC = () => {
             {[
               {
                 icon: '⚡',
-                title: 'Implantação em 7 dias',
-                desc: 'Migração de dados, treinamento e configuração de integrações incluídos',
+                title: 'Importação do rebanho',
+                desc: 'Traga seus animais de planilha e comece a lançar no mesmo dia',
               },
               {
                 icon: '🔒',
                 title: 'Dados 100% seus',
-                desc: 'Backup automático, export completo a qualquer momento',
+                desc: 'Exportação dos seus dados em PDF e Excel quando quiser',
               },
               {
                 icon: '📱',
-                title: 'App mobile incluído',
-                desc: 'Android e iOS para uso no campo sem custo adicional',
+                title: 'Instala no celular',
+                desc: 'Aplicativo web (PWA) para Android e iPhone, sem custo adicional',
               },
               {
                 icon: '🔧',
-                title: 'Suporte sem chatbot',
+                title: 'Suporte humano',
                 desc: 'Atendimento humano por WhatsApp em horário comercial',
               },
             ].map((c, i) => (

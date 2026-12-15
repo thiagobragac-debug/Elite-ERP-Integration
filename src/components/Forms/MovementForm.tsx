@@ -75,6 +75,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       chave_nfe: '',
       despesas_acessorias: '',
       sub_centro_custo: '',
+      maquina_id: '',
+      pasto_id: '',
       apropriar_custo: false,
       apropriar_tipo: 'animal' as 'animal' | 'lote',
       animal_id: '',
@@ -91,6 +93,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
   const [warehouses, setWarehouses] = useState<any[]>([]);
   const [animais, setAnimais] = useState<any[]>([]);
   const [lotes, setLotes] = useState<any[]>([]);
+  const [maquinas, setMaquinas] = useState<any[]>([]);
+  const [pastos, setPastos] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -131,7 +135,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   const fetchProducts = async () => {
     let query = supabase.from('produtos').select(`
-        id, nome, unidade, custo_medio, categoria_id, ncm,
+        id, nome, unidade, custo_medio, categoria_id, ncm, controla_lote,
         categorias_sistema!produtos_categoria_id_fkey (
           nome
         )
@@ -169,11 +173,36 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     }
   };
 
+  // Máquinas e pastos da fazenda: destino do consumo (EST-07).
+  const fetchDestinos = async () => {
+    let qm = supabase
+      .from('maquinas')
+      .select('id, nome, placa')
+      .eq('tenant_id', activeTenantId)
+      .order('nome');
+    qm = applyFarmFilter(qm);
+    let qp = supabase
+      .from('pastos')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .order('nome');
+    qp = applyFarmFilter(qp);
+    const [m, p] = await Promise.all([qm, qp]);
+    if (m.data) {
+      setMaquinas(m.data);
+    }
+    if (p.data) {
+      setPastos(p.data);
+    }
+  };
+
   useEffect(() => {
     if (isOpen && activeFarm) {
       queueMicrotask(() => {
         fetchProducts();
         fetchWarehouses();
+        fetchDestinos();
       });
     }
   }, [isOpen, activeFarm]);
@@ -298,6 +327,37 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     if (requiresReceipt && !formData.receituario_agronomico) {
       showValidationAlert('O Receituário Agronômico é obrigatório para defensivos.');
       return;
+    }
+    if (formData.tipo === 'in') {
+      const semLote = items.find((item) => {
+        const prod = products.find((p) => p.id === item.produto_id);
+        return prod?.controla_lote && (!String(item.lote || '').trim() || !item.data_validade);
+      });
+      if (semLote) {
+        const prod = products.find((p) => p.id === semLote.produto_id);
+        showValidationAlert(
+          `"${prod?.nome || 'Item'}" controla lote: informe o lote e a validade da entrada.`
+        );
+        return;
+      }
+    }
+    if (formData.tipo === 'out') {
+      if (!String(formData.responsavel || '').trim()) {
+        showValidationAlert('Informe quem retirou o material.');
+        return;
+      }
+      if (formData.motivo === 'Consumo Interno' && !formData.centro_custo) {
+        showValidationAlert('Consumo interno precisa de centro de custo: informe para onde vai.');
+        return;
+      }
+      if (formData.centro_custo === 'frota' && !formData.maquina_id) {
+        showValidationAlert('Escolha a máquina que consumiu o material.');
+        return;
+      }
+      if (formData.centro_custo === 'pasto' && !formData.pasto_id) {
+        showValidationAlert('Escolha o pasto que recebeu o material.');
+        return;
+      }
     }
 
     // Depósito de cada linha: transferência sai SEMPRE da origem do cabeçalho; nos demais tipos
@@ -539,10 +599,17 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                 <SearchableSelect
                   value={formData.centro_custo}
                   onChange={(val) =>
-                    setFormData({ ...formData, centro_custo: val, sub_centro_custo: '' })
+                    setFormData({
+                      ...formData,
+                      centro_custo: val,
+                      sub_centro_custo: '',
+                      maquina_id: '',
+                      pasto_id: '',
+                    })
                   }
                   options={[
                     { value: 'frota', label: 'Frota (Tratores / Máquinas)' },
+                    { value: 'pasto', label: 'Pasto (sal, arame, adubo...)' },
                     { value: 'lavoura', label: 'Lavoura (Talhões / Glebas)' },
                     { value: 'bovinocultura', label: 'Bovinocultura (Lotes / Animais)' },
                     { value: 'infra', label: 'Infraestrutura / Manutenção Geral' },
@@ -562,15 +629,56 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                   }}
                 >
                   <label className="tauze-label" style={{ color: '#0f172a' }}>
-                    <Tractor size={14} /> Máquina / Placa / Frota
+                    <Tractor size={14} /> Máquina
                   </label>
-                  <input
-                    type="text"
-                    className="tauze-input"
-                    placeholder="Ex: Trator John Deere 1..."
-                    value={formData.sub_centro_custo}
-                    onChange={(e) => setFormData({ ...formData, sub_centro_custo: e.target.value })}
-                    required
+                  <SearchableSelect
+                    value={formData.maquina_id}
+                    onChange={(val) => {
+                      const m = maquinas.find((x) => x.id === val);
+                      setFormData({
+                        ...formData,
+                        maquina_id: val,
+                        sub_centro_custo: m ? `${m.nome}${m.placa ? ` (${m.placa})` : ''}` : '',
+                      });
+                    }}
+                    options={maquinas.map((m) => ({
+                      value: m.id,
+                      label: `${m.nome}${m.placa ? ` (${m.placa})` : ''}`,
+                    }))}
+                    placeholder={
+                      maquinas.length === 0
+                        ? 'Nenhuma máquina cadastrada nesta fazenda'
+                        : 'Selecione a máquina...'
+                    }
+                  />
+                </div>
+              )}
+
+              {formData.centro_custo === 'pasto' && (
+                <div
+                  className="tauze-field-group"
+                  style={{
+                    background: '#f0fdf4',
+                    padding: '12px',
+                    borderRadius: '8px',
+                    border: '1px dashed #bbf7d0',
+                  }}
+                >
+                  <label className="tauze-label" style={{ color: '#166534' }}>
+                    <Map size={14} /> Pasto
+                  </label>
+                  <SearchableSelect
+                    value={formData.pasto_id}
+                    onChange={(val) => {
+                      const p = pastos.find((x) => x.id === val);
+                      setFormData({ ...formData, pasto_id: val, sub_centro_custo: p?.nome || '' });
+                    }}
+                    options={pastos.map((p) => ({ value: p.id, label: p.nome }))}
+                    placeholder={
+                      pastos.length === 0
+                        ? 'Nenhum pasto cadastrado nesta fazenda'
+                        : 'Selecione o pasto...'
+                    }
                   />
                 </div>
               )}
@@ -688,19 +796,21 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <Users size={14} /> Solicitante / Recebedor
+              <Users size={14} />{' '}
+              {formData.tipo === 'out' ? 'Retirado por (obrigatório)' : 'Responsável'}
             </label>
-            <SearchableSelect
-              value={formData.responsavel}
-              onChange={(val) => setFormData({ ...formData, responsavel: val })}
-              options={[
-                { value: 'usuario_1', label: 'Operador Principal' },
-                { value: 'usuario_2', label: 'Gerente da Fazenda' },
-                { value: formData.responsavel, label: formData.responsavel },
-              ].filter((v, i, a) => a.findIndex((t) => t.value === v.value) === i)}
-              placeholder="Selecione o responsável..."
-              creatable={true}
+            <input
+              type="text"
+              className="tauze-input"
+              placeholder={
+                formData.tipo === 'out' ? 'Nome de quem retirou o material' : 'Nome do responsável'
+              }
+              value={formData.responsavel || ''}
+              onChange={(e) => setFormData({ ...formData, responsavel: e.target.value })}
             />
+            <span style={{ fontSize: 11, color: '#64748b' }}>
+              O usuário que fez o lançamento é gravado automaticamente.
+            </span>
           </div>
         </div>
       </section>

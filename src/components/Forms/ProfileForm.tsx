@@ -39,7 +39,11 @@ const MODULES = [
     label: 'Suprimentos & Compras',
     actions: ['read', 'write', 'approve', 'delete'],
   },
-  { id: 'logistica', label: 'Estoque & Armazéns', actions: ['read', 'write', 'delete'] },
+  {
+    id: 'logistica',
+    label: 'Estoque & Armazéns',
+    actions: ['read', 'write', 'approve', 'delete'],
+  },
   { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
   { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
   { id: 'admin', label: 'Administração do Sistema', actions: ['read', 'write', 'delete'] },

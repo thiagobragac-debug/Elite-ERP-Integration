@@ -9,11 +9,32 @@ import { PricingSection } from './LandingPage/components/PricingSection';
 import { FAQSection } from './LandingPage/components/FAQSection';
 import { FooterSection } from './LandingPage/components/FooterSection';
 import { FloatingWhatsApp } from './LandingPage/components/FloatingWhatsApp';
+import { trackLanding, eventoDoLink } from '../lib/landingTrack';
+import {
+  CookieConsent,
+  lerConsentimento,
+  type ConsentValue,
+} from './LandingPage/components/CookieConsent';
 import { useSystemSettings } from '../contexts/SystemSettingsContext';
 import './LandingPage/LandingPage.css';
 
+/** Aceita só link do YouTube ou Vimeo (ou o iframe colado do admin) e devolve a URL de incorporação. */
+const urlVideoSegura = (bruto: string | null | undefined): string | null => {
+  if (!bruto) {
+    return null;
+  }
+  const yt = bruto.match(/(?:youtube\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([\w-]{6,})/);
+  if (yt) {
+    return `https://www.youtube.com/embed/${yt[1]}`;
+  }
+  const vm = bruto.match(/vimeo\.com\/(?:video\/)?(\d+)/);
+  return vm ? `https://player.vimeo.com/video/${vm[1]}` : null;
+};
+
 export const LandingPage: React.FC = () => {
   const { settings } = useSystemSettings();
+  const [consent, setConsent] = useState<ConsentValue>(() => lerConsentimento());
+  const temRastreio = !!(settings.landing_analytics_id || settings.landing_pixel_id);
   const {
     scrolled,
     activeTab,
@@ -34,7 +55,9 @@ export const LandingPage: React.FC = () => {
 
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('@tauze_landing_theme');
-    if (saved === 'light' || saved === 'dark') return saved;
+    if (saved === 'light' || saved === 'dark') {
+      return saved;
+    }
     return 'dark';
   });
 
@@ -63,7 +86,8 @@ export const LandingPage: React.FC = () => {
       meta.setAttribute('content', settings.landing_seo_keywords);
     }
 
-    if (settings.landing_analytics_id) {
+    // Rastreamento só depois do aceite explícito (LGPD).
+    if (consent === 'all' && settings.landing_analytics_id) {
       const existingGa = document.getElementById('ga-script');
       if (!existingGa) {
         const script = document.createElement('script');
@@ -84,7 +108,7 @@ export const LandingPage: React.FC = () => {
       }
     }
 
-    if (settings.landing_pixel_id) {
+    if (consent === 'all' && settings.landing_pixel_id) {
       const existingPixel = document.getElementById('fb-pixel');
       if (!existingPixel) {
         const scriptInline = document.createElement('script');
@@ -109,21 +133,32 @@ export const LandingPage: React.FC = () => {
     settings.landing_seo_keywords,
     settings.landing_analytics_id,
     settings.landing_pixel_id,
+    consent,
   ]);
 
   return (
     <div
       data-theme={theme}
+      onClick={(e) => {
+        const link = (e.target as HTMLElement).closest('a');
+        const href = link?.getAttribute('href');
+        const ev = href ? eventoDoLink(href) : null;
+        if (ev) {
+          trackLanding(ev.nome, ev.params);
+        }
+      }}
       style={{
         background: 'rgb(var(--landing-bg-main))',
         minHeight: '100vh',
         fontFamily: "'Inter', sans-serif",
         color: 'rgb(var(--landing-text-main))',
-        overflowX: 'hidden',
+        overflowX: 'clip',
         transition: 'background 0.3s ease, color 0.3s ease',
       }}
     >
-      {settings.landing_show_ticker && <TickerSection tickerData={tickerData} />}
+      {settings.landing_show_ticker && tickerData.length > 0 && (
+        <TickerSection tickerData={tickerData} />
+      )}
 
       <HeroSection scrolled={scrolled} theme={theme} setTheme={setTheme} />
 
@@ -154,129 +189,134 @@ export const LandingPage: React.FC = () => {
           />
         )}
 
-      {settings.landing_show_mockup && settings.landing_mockup_type === 'video' && (
-        <section
-          style={{
-            padding: '80px 40px',
-            background: 'var(--landing-glass-01)',
-            borderTop: '1px solid var(--landing-glass-05)',
-          }}
-        >
-          <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 800,
-                color: 'rgb(var(--landing-brand))',
-                letterSpacing: '0.1em',
-                marginBottom: 14,
-              }}
-            >
-              DEMONSTRAÇÃO EM VÍDEO
-            </div>
-            <h2
-              style={{
-                fontSize: 'clamp(24px, 3.5vw, 38px)',
-                fontWeight: 900,
-                marginBottom: 30,
-                letterSpacing: '-0.02em',
-                color: 'rgb(var(--landing-text-main))',
-              }}
-            >
-              Conheça o sistema em ação
-            </h2>
-            <div
-              className="glass-card"
-              style={{
-                padding: '16px',
-                borderRadius: '24px',
-                overflow: 'hidden',
-                background: 'var(--landing-glass-015)',
-                border: '1px solid var(--landing-glass-08)',
-                boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
-              }}
-            >
+      {settings.landing_show_mockup &&
+        settings.landing_mockup_type === 'video' &&
+        urlVideoSegura(settings.landing_mockup_video_embed) && (
+          <section
+            style={{
+              padding: '80px 40px',
+              background: 'var(--landing-glass-01)',
+              borderTop: '1px solid var(--landing-glass-05)',
+            }}
+          >
+            <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
               <div
-                className="video-embed-container"
                 style={{
-                  position: 'relative',
-                  paddingBottom: '56.25%',
-                  height: 0,
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: 'rgb(var(--landing-brand))',
+                  letterSpacing: '0.1em',
+                  marginBottom: 14,
+                }}
+              >
+                DEMONSTRAÇÃO EM VÍDEO
+              </div>
+              <h2
+                style={{
+                  fontSize: 'clamp(24px, 3.5vw, 38px)',
+                  fontWeight: 900,
+                  marginBottom: 30,
+                  letterSpacing: '-0.02em',
+                  color: 'rgb(var(--landing-text-main))',
+                }}
+              >
+                Conheça o sistema em ação
+              </h2>
+              <div
+                className="glass-card"
+                style={{
+                  padding: '16px',
+                  borderRadius: '24px',
                   overflow: 'hidden',
-                  borderRadius: '16px',
+                  background: 'var(--landing-glass-015)',
+                  border: '1px solid var(--landing-glass-08)',
+                  boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
                 }}
-                dangerouslySetInnerHTML={{
-                  __html:
-                    settings.landing_mockup_video_embed ||
-                    '<iframe width="560" height="315" src="https://www.youtube.com/embed/dQw4w9WgXcQ" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe>',
-                }}
-              />
+              >
+                <div
+                  className="video-embed-container"
+                  style={{
+                    position: 'relative',
+                    paddingBottom: '56.25%',
+                    height: 0,
+                    overflow: 'hidden',
+                    borderRadius: '16px',
+                  }}
+                >
+                  <iframe
+                    src={urlVideoSegura(settings.landing_mockup_video_embed) ?? undefined}
+                    title="Demonstração em vídeo"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    loading="lazy"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
-      {settings.landing_show_mockup && settings.landing_mockup_type === 'imagem' && (
-        <section
-          style={{
-            padding: '80px 40px',
-            background: 'var(--landing-glass-01)',
-            borderTop: '1px solid var(--landing-glass-05)',
-          }}
-        >
-          <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 800,
-                color: 'rgb(var(--landing-brand))',
-                letterSpacing: '0.1em',
-                marginBottom: 14,
-              }}
-            >
-              PREVIEW DA PLATAFORMA
-            </div>
-            <h2
-              style={{
-                fontSize: 'clamp(24px, 3.5vw, 38px)',
-                fontWeight: 900,
-                marginBottom: 30,
-                letterSpacing: '-0.02em',
-                color: 'rgb(var(--landing-text-main))',
-              }}
-            >
-              Interface moderna e intuitiva
-            </h2>
-            <div
-              className="glass-card"
-              style={{
-                padding: '12px',
-                borderRadius: '24px',
-                background: 'var(--landing-glass-015)',
-                border: '1px solid var(--landing-glass-08)',
-                boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-              }}
-            >
-              <img
-                src={
-                  settings.landing_mockup_image_url ||
-                  'https://images.unsplash.com/photo-1595152772835-219674b2a8a6?auto=format&fit=crop&q=80&w=1200'
-                }
-                alt="Dashboard Preview"
+      {settings.landing_show_mockup &&
+        settings.landing_mockup_type === 'imagem' &&
+        settings.landing_mockup_image_url && (
+          <section
+            style={{
+              padding: '80px 40px',
+              background: 'var(--landing-glass-01)',
+              borderTop: '1px solid var(--landing-glass-05)',
+            }}
+          >
+            <div style={{ maxWidth: 1020, margin: '0 auto', textAlign: 'center' }}>
+              <div
                 style={{
-                  width: '100%',
-                  height: 'auto',
-                  borderRadius: '16px',
-                  border: '1px solid var(--landing-glass-06)',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: 'rgb(var(--landing-brand))',
+                  letterSpacing: '0.1em',
+                  marginBottom: 14,
                 }}
-              />
+              >
+                PREVIEW DA PLATAFORMA
+              </div>
+              <h2
+                style={{
+                  fontSize: 'clamp(24px, 3.5vw, 38px)',
+                  fontWeight: 900,
+                  marginBottom: 30,
+                  letterSpacing: '-0.02em',
+                  color: 'rgb(var(--landing-text-main))',
+                }}
+              >
+                Interface moderna e intuitiva
+              </h2>
+              <div
+                className="glass-card"
+                style={{
+                  padding: '12px',
+                  borderRadius: '24px',
+                  background: 'var(--landing-glass-015)',
+                  border: '1px solid var(--landing-glass-08)',
+                  boxShadow: '0 20px 40px rgba(0, 0, 0, 0.3)',
+                  display: 'flex',
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                }}
+              >
+                <img
+                  src={settings.landing_mockup_image_url ?? undefined}
+                  alt="Captura de tela do sistema"
+                  loading="lazy"
+                  style={{
+                    width: '100%',
+                    height: 'auto',
+                    borderRadius: '16px',
+                    border: '1px solid var(--landing-glass-06)',
+                  }}
+                />
+              </div>
             </div>
-          </div>
-        </section>
-      )}
+          </section>
+        )}
 
       <WorkflowSection />
 
@@ -288,6 +328,8 @@ export const LandingPage: React.FC = () => {
 
       {/* Botão de Contato Rápido (Exibido apenas se o número for cadastrado no Admin) */}
       <FloatingWhatsApp phoneNumber={settings.landing_whatsapp || ''} />
+
+      {temRastreio && consent === null && <CookieConsent onChange={setConsent} />}
     </div>
   );
 };

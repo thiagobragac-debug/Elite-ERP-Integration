@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../../../../lib/supabase';
 import toast from 'react-hot-toast';
+import { duracaoEmMeses } from '../../../../utils/campanha';
 
 export const useSaaSAdminCampaigns = (isSaving: boolean, setIsSaving: (s: boolean) => void) => {
   const [campaignsList, setCampaignsList] = useState<any[]>([]);
@@ -30,10 +31,16 @@ export const useSaaSAdminCampaigns = (isSaving: boolean, setIsSaving: (s: boolea
 
   const handleSaveCampaign = async (data: any) => {
     try {
+      const percentual = Number(data.discount_percentage);
+      if (!Number.isFinite(percentual) || percentual <= 0 || percentual > 100) {
+        toast.error('Informe o desconto em porcentagem, de 1 a 100.');
+        return;
+      }
       setIsSaving(true);
       const campaignData = {
         name: data.name,
-        discount_percentage: Number(data.discount_percentage),
+        discount_percentage: percentual,
+        duracao_meses: duracaoEmMeses(data.settings),
         start_date: new Date(data.start_date).toISOString(),
         end_date: new Date(data.end_date).toISOString(),
         is_active: data.is_active,

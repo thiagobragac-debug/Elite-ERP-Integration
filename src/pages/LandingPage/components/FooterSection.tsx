@@ -106,7 +106,7 @@ export const FooterSection: React.FC = () => {
           </div>
         </div>
         <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-          {['Bovinocultura', 'Agrícola', 'Frota', 'Finanças', 'Compras', 'BI'].map((l) => (
+          {['Bovinocultura', 'Frota', 'Finanças', 'Compras', 'Estoque', 'Vendas'].map((l) => (
             <Link
               key={l}
               to="/login"
@@ -165,8 +165,28 @@ export const FooterSection: React.FC = () => {
               <YoutubeIcon size={18} />
             </a>
           )}
+          <Link
+            to="/termos"
+            style={{ fontSize: 12, color: 'var(--landing-glass-35)', textDecoration: 'none' }}
+          >
+            Termos de Uso
+          </Link>
+          <Link
+            to="/privacidade"
+            style={{ fontSize: 12, color: 'var(--landing-glass-35)', textDecoration: 'none' }}
+          >
+            Privacidade
+          </Link>
+          {settings.landing_contact_email && (
+            <a
+              href={`mailto:${settings.landing_contact_email}`}
+              style={{ fontSize: 12, color: 'var(--landing-glass-35)', textDecoration: 'none' }}
+            >
+              {settings.landing_contact_email}
+            </a>
+          )}
           <span style={{ fontSize: 12, color: 'var(--landing-glass-20)', marginLeft: '8px' }}>
-            © 2026 {settings.system_name} · Todos os direitos reservados
+            © {new Date().getFullYear()} {settings.system_name} · Todos os direitos reservados
           </span>
         </div>
       </div>

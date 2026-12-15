@@ -8,9 +8,10 @@ import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { usaKm } from '../../../utils/manutencaoFrota';
-import { useUsageLog, type Apontamento } from '../hooks/useUsageLog';
+import { useUsageLog, type Apontamento, type ConciliacaoLinha } from '../hooks/useUsageLog';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { avisoCNH, useOperators } from '../hooks/useOperators';
+import { PendenciasAparelho } from './PendenciasAparelho';
 
 const ATIVIDADES = [
   'Preparo de solo',
@@ -48,8 +49,9 @@ export const UsageLog: React.FC = () => {
     saveEntry,
     isSaving,
     deleteEntry,
-    pendentes,
-    enviarPendentes,
+    conciliacao,
+    fila,
+    corrigirGuardado,
   } = useUsageLog();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -58,6 +60,8 @@ export const UsageLog: React.FC = () => {
 
   const [aberto, setAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<Apontamento | null>(null);
+  /** id de um apontamento guardado no aparelho que está sendo corrigido (ainda não existe no servidor) */
+  const [corrigindoId, setCorrigindoId] = useState<string | null>(null);
   const [chave, setChave] = useState(0);
 
   const totalMes = useMemo(() => {
@@ -115,6 +119,7 @@ export const UsageLog: React.FC = () => {
             className="primary-btn"
             onClick={() => {
               setEmEdicao(null);
+              setCorrigindoId(null);
               setChave((n) => n + 1);
               setAberto(true);
             }}
@@ -190,31 +195,39 @@ export const UsageLog: React.FC = () => {
         </div>
       )}
 
-      {pendentes > 0 && (
-        <div
-          role="status"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            flexWrap: 'wrap',
-            margin: '0 0 12px',
-            padding: '10px 14px',
-            borderRadius: 12,
-            fontSize: 13,
-            background: 'rgba(245, 158, 11, 0.12)',
-            border: '1px solid rgba(245, 158, 11, 0.4)',
+      {fila.total > 0 && (
+        <PendenciasAparelho
+          rotulo="apontamento(s)"
+          linhas={fila.itens.map((i) => ({
+            id: i.id,
+            titulo: `${opcoes.maquinas.find((m) => m.id === (i.registro as any).maquina_id)?.nome || 'Máquina'} · ${String((i.registro as any).atividade || '')}`,
+            detalhe: `${formatDateBR(String((i.registro as any).data))} · ${num(Number((i.registro as any).uso))} ${usaKm(opcoes.maquinas.find((m) => m.id === (i.registro as any).maquina_id)?.tipo_medidor) ? 'km' : 'h'}`,
+            guardadoEm: i.guardadoEm,
+            recusado: i.situacao === 'RECUSADO',
+            motivo: i.ultimoErro,
+            tentativas: i.tentativas,
+          }))}
+          onReenviar={(id) => (id ? fila.reenviarUm(id) : fila.enviarTudo())}
+          onDescartar={fila.descartar}
+          onCorrigir={(id) => {
+            const it = fila.itens.find((x) => x.id === id);
+            if (!it) {
+              return;
+            }
+            const r: any = it.registro;
+            const m = opcoes.maquinas.find((x) => x.id === r.maquina_id);
+            setCorrigindoId(id);
+            setEmEdicao({
+              ...r,
+              maquinas: { nome: m?.nome || 'Máquina', tipo_medidor: m?.tipo_medidor || null },
+            } as Apontamento);
+            setChave((n) => n + 1);
+            setAberto(true);
           }}
-        >
-          <span>
-            <strong>{pendentes}</strong> apontamento(s) guardado(s) neste aparelho, aguardando
-            conexão para enviar.
-          </span>
-          <button type="button" className="glass-btn secondary" onClick={() => enviarPendentes()}>
-            Enviar agora
-          </button>
-        </div>
+        />
       )}
+
+      <ConciliacaoMensal linhas={conciliacao} />
 
       <ModernTable
         data={apontamentos}
@@ -312,6 +325,7 @@ export const UsageLog: React.FC = () => {
                 title="Editar"
                 onClick={() => {
                   setEmEdicao(a);
+                  setCorrigindoId(null);
                   setChave((n) => n + 1);
                   setAberto(true);
                 }}
@@ -335,7 +349,16 @@ export const UsageLog: React.FC = () => {
         opcoes={opcoes}
         isSaving={isSaving}
         onClose={() => setAberto(false)}
-        onSubmit={(d) => saveEntry(d, { onSuccess: () => setAberto(false) })}
+        onSubmit={(d) => {
+          if (corrigindoId) {
+            void corrigirGuardado(corrigindoId, d).then(() => {
+              setCorrigindoId(null);
+              setAberto(false);
+            });
+            return;
+          }
+          saveEntry(d, { onSuccess: () => setAberto(false) });
+        }}
       />
     </div>
   );
@@ -369,16 +392,37 @@ const UsageForm: React.FC<UsageFormProps> = ({
   const [observacao, setObservacao] = useState(item?.observacao || '');
   const [custo, setCusto] = useState('');
   const [implementoId, setImplementoId] = useState(item?.implemento_id || '');
+  const [medIni, setMedIni] = useState(
+    item?.medidor_inicial != null ? String(item.medidor_inicial) : ''
+  );
+  const [medFim, setMedFim] = useState(
+    item?.medidor_final != null ? String(item.medidor_final) : ''
+  );
   const motorizadas = opcoes.maquinas.filter((m) => m.tipo !== 'Implemento');
   const implementos = opcoes.maquinas.filter((m) => m.tipo === 'Implemento');
 
   const maquina = opcoes.maquinas.find((m) => m.id === maquinaId);
   const emKm = item ? usaKm(item.maquinas?.tipo_medidor) : usaKm(maquina?.tipo_medidor);
   const un = emKm ? 'km' : 'h';
+  const leituraAtual = maquina
+    ? Number(emKm ? maquina.quilometragem_atual : maquina.horimetro_atual) || 0
+    : null;
+  const comMedidor = medIni !== '' && medFim !== '';
+  const usoPeloMedidor = comMedidor ? Number(medFim) - Number(medIni) : null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const u = Number(uso);
+    if ((medIni === '') !== (medFim === '')) {
+      toast.error(
+        `Informe o ${emKm ? 'hodômetro' : 'horímetro'} inicial e o final, ou deixe os dois em branco e digite o uso.`
+      );
+      return;
+    }
+    if (comMedidor && !(Number(medFim) > Number(medIni))) {
+      toast.error('A leitura final precisa ser maior que a inicial.');
+      return;
+    }
+    const u = comMedidor ? Number(medFim) - Number(medIni) : Number(uso);
     if (!maquinaId) {
       toast.error('Selecione a máquina.');
       return;
@@ -409,6 +453,8 @@ const UsageForm: React.FC<UsageFormProps> = ({
       maquina_id: maquinaId,
       data,
       uso: u,
+      medidor_inicial: comMedidor ? Number(medIni) : null,
+      medidor_final: comMedidor ? Number(medFim) : null,
       atividade,
       pasto_id: pastoId || null,
       lote_id: loteId || null,
@@ -457,6 +503,35 @@ const UsageForm: React.FC<UsageFormProps> = ({
             />
           </div>
           <div className="tauze-field-group">
+            <label className="tauze-label">
+              {emKm ? 'Hodômetro' : 'Horímetro'} inicial (opcional)
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.1"
+              placeholder={
+                leituraAtual ? `Leitura atual: ${leituraAtual.toLocaleString('pt-BR')}` : ''
+              }
+              value={medIni}
+              onChange={(e) => setMedIni(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              {emKm ? 'Hodômetro' : 'Horímetro'} final (opcional)
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.1"
+              value={medFim}
+              onChange={(e) => setMedFim(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Uso ({un})</label>
             <input
               className="tauze-input"
@@ -464,9 +539,19 @@ const UsageForm: React.FC<UsageFormProps> = ({
               min="0"
               step="0.5"
               placeholder={emKm ? 'Ex.: 80' : 'Ex.: 6,5'}
-              value={uso}
+              value={
+                usoPeloMedidor !== null && usoPeloMedidor > 0
+                  ? String(Math.round(usoPeloMedidor * 100) / 100)
+                  : uso
+              }
+              readOnly={comMedidor}
               onChange={(e) => setUso(e.target.value)}
             />
+            {comMedidor && (
+              <span style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                Calculado pelas leituras. O medidor da máquina avança até a leitura final.
+              </span>
+            )}
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
             <label className="tauze-label">Atividade</label>
@@ -568,5 +653,129 @@ const UsageForm: React.FC<UsageFormProps> = ({
         </div>
       </section>
     </SidePanel>
+  );
+};
+
+/** Horas (ou km) medidas × apontadas e custo real × distribuído, por máquina e por mês (FRO-10). */
+const ConciliacaoMensal: React.FC<{ linhas: ConciliacaoLinha[] }> = ({ linhas }) => {
+  const meses = useMemo(
+    () =>
+      Array.from(new Set(linhas.map((l) => String(l.mes).slice(0, 7))))
+        .sort()
+        .reverse(),
+    [linhas]
+  );
+  const [mes, setMes] = useState('');
+  const mesAtivo = mes && meses.includes(mes) ? mes : meses[0] || '';
+  const doMes = linhas.filter(
+    (l) =>
+      String(l.mes).slice(0, 7) === mesAtivo &&
+      (l.uso_medido > 0 || l.custo_real > 0 || l.uso_apontado > 0)
+  );
+  if (meses.length === 0 || doMes.length === 0) {
+    return null;
+  }
+  const semDono = doMes.filter((l) => l.sem_dono).length;
+  const un = (l: ConciliacaoLinha) => (l.usa_km ? 'km' : 'h');
+
+  return (
+    <div
+      style={{
+        marginBottom: '20px',
+        border: '1px solid hsl(var(--border))',
+        borderRadius: '12px',
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '10px',
+          padding: '10px 14px',
+          fontWeight: 800,
+          fontSize: '13px',
+          background: 'hsl(var(--bg-main))',
+        }}
+      >
+        Conciliação do mês: medido pelo medidor × apontado
+        {semDono > 0 && (
+          <span style={{ color: '#b45309', fontWeight: 700 }}>
+            ⚠ {semDono} máquina(s) com mais de 10% do uso sem apontamento
+          </span>
+        )}
+        <select
+          className="tauze-input"
+          style={{ marginLeft: 'auto', width: 'auto' }}
+          value={mesAtivo}
+          onChange={(e) => setMes(e.target.value)}
+        >
+          {meses.map((m) => (
+            <option key={m} value={m}>
+              {mesBR(m)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <table style={{ width: '100%', fontSize: '12px', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
+            <th style={{ padding: '8px 14px' }}>Máquina</th>
+            <th style={{ textAlign: 'right' }}>Medido</th>
+            <th style={{ textAlign: 'right' }}>Apontado</th>
+            <th style={{ textAlign: 'right' }}>Não apontado</th>
+            <th style={{ textAlign: 'right' }}>Custo real</th>
+            <th style={{ textAlign: 'right' }}>Distribuído</th>
+            <th style={{ textAlign: 'right', padding: '8px 14px' }}>Não distribuído</th>
+          </tr>
+        </thead>
+        <tbody>
+          {doMes.map((l) => (
+            <tr
+              key={`${l.maquina_id}-${l.mes}`}
+              style={{ borderTop: '1px solid hsl(var(--border))' }}
+            >
+              <td style={{ padding: '8px 14px', fontWeight: 700 }}>{l.maquina_nome}</td>
+              <td style={{ textAlign: 'right' }}>
+                {num(Number(l.uso_medido))} {un(l)}
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                {num(Number(l.uso_apontado))} {un(l)}
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                {num(Number(l.nao_apontado))} {un(l)}
+                {l.nao_apontado_pct !== null && ` (${num(Number(l.nao_apontado_pct))}%)`}
+                {l.sem_dono && (
+                  <span
+                    title="Mais de 10% do uso medido neste mês não foi apontado: esse custo fica sem pasto ou lote."
+                    style={{
+                      marginLeft: '6px',
+                      color: '#b45309',
+                      background: 'rgba(245,158,11,0.15)',
+                      padding: '2px 8px',
+                      borderRadius: '20px',
+                      fontWeight: 700,
+                    }}
+                  >
+                    sem dono
+                  </span>
+                )}
+              </td>
+              <td style={{ textAlign: 'right' }}>{brl(Number(l.custo_real))}</td>
+              <td style={{ textAlign: 'right' }}>{brl(Number(l.custo_distribuido))}</td>
+              <td style={{ textAlign: 'right', padding: '8px 14px', fontWeight: 700 }}>
+                {brl(Number(l.diferenca))}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div style={{ padding: '8px 14px', fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+        Medido = maior menos menor leitura do mês (abastecimentos, oficina, checklists e
+        apontamentos). Custo real = combustível + oficina + depreciação por uso. A diferença não é
+        rateada sozinha: fica visível para você decidir.
+      </div>
+    </div>
   );
 };

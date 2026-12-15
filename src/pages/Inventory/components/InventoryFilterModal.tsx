@@ -40,7 +40,9 @@ export const InventoryFilterModal: React.FC<InventoryFilterModalProps> = ({
         .select('nome')
         .eq('tenant_id', activeTenantId)
         .eq('tipo_modulo', 'estoque'); // Assuming there is a way to filter, or we just fetch all
-      if (error) throw error;
+      if (error) {
+        throw error;
+      }
       // If tipo_modulo doesn't exist, we can remove it. Let's try without tipo_modulo first, or just distinct names from produtos.
       // Actually, a better way is to just fetch from categorias_sistema and map the names.
       return Array.from(new Set((data || []).map((c: any) => c.nome))).filter(Boolean);
@@ -72,7 +74,7 @@ export const InventoryFilterModal: React.FC<InventoryFilterModalProps> = ({
       minStock: 0,
       maxStock: 5000,
       minPrice: 0,
-      maxPrice: 10000,
+      maxPrice: 1000000,
     });
   };
 

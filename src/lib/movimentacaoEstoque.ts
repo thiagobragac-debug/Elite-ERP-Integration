@@ -6,6 +6,22 @@ export function ehDoacao(formData: any): boolean {
 }
 
 /**
+ * EST-07: destino do consumo gravado na própria saída (centro de custo, máquina, pasto) e quem retirou.
+ * O motivo vai junto: com ele o servidor exige "retirado por" e, em consumo interno, o centro de custo.
+ */
+export function camposDeSaida(formData: any) {
+  const centro = formData?.centro_custo || null;
+  return {
+    motivo: formData?.motivo || null,
+    centro_custo: centro,
+    detalhe_centro_custo: formData?.sub_centro_custo || null,
+    maquina_id: centro === 'frota' && formData?.maquina_id ? formData.maquina_id : null,
+    pasto_id: centro === 'pasto' && formData?.pasto_id ? formData.pasto_id : null,
+    retirado_por: String(formData?.responsavel || '').trim() || null,
+  };
+}
+
+/**
  * Converte o que o MovementForm envia ({ ...cabeçalho, items }) em payloads de
  * `registrar_movimentacao_estoque`. Valida TUDO antes de enviar o primeiro: as RPCs rodam uma
  * por item, sem transação única, e uma linha inválida deixaria as anteriores gravadas.
@@ -45,6 +61,14 @@ export function montarPayloadsMovimentacao(
       };
     }
   }
+  if (dbTipo === 'SAIDA') {
+    if (!String(formData.responsavel || '').trim()) {
+      return { erro: 'Informe quem retirou o material.' };
+    }
+    if (formData.motivo === 'Consumo Interno' && !formData.centro_custo) {
+      return { erro: 'Consumo interno precisa de centro de custo: informe para onde vai.' };
+    }
+  }
   // Entrada sem custo dilui o custo médio do produto: só a doação (que entra pelo custo médio
   // atual, no servidor) pode ficar sem valor.
   if (dbTipo === 'ENTRADA' && !ehDoacao(formData)) {
@@ -64,6 +88,7 @@ export function montarPayloadsMovimentacao(
     data_movimentacao: formData.data_movimentacao,
     origem_destino: formData.origem_destino,
     responsavel: formData.responsavel,
+    ...(dbTipo === 'SAIDA' ? camposDeSaida(formData) : {}),
     lote: item.lote || null,
     data_validade: item.data_validade || null,
     animal_id:

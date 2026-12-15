@@ -3,7 +3,7 @@
  * Mude esta data SEMPRE que os textos mudarem: ela é gravada no aceite do cadastro
  * (`user_metadata.terms_version`) e permite saber o que cada usuário aceitou.
  */
-export const TERMS_VERSION = '2026-12-07';
+export const TERMS_VERSION = '2026-12-14';
 
 /**
  * Canal do titular / encarregado (LGPD art. 41). Defina `VITE_PRIVACY_EMAIL` no ambiente.

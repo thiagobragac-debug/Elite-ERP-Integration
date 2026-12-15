@@ -47,7 +47,14 @@ describe('EST-05: entrada manual exige custo', () => {
 
   it('o custo não é exigido em saída nem em transferência', () => {
     const saida: any = montarPayloadsMovimentacao(
-      { ...entrada({}), tipo: 'out', origem_destino: 'Consumo Interno' },
+      {
+        ...entrada({}),
+        tipo: 'out',
+        origem_destino: 'Consumo Interno',
+        motivo: 'Consumo Interno',
+        centro_custo: 'infra',
+        responsavel: 'Maria',
+      },
       fazenda
     );
     expect(saida.erro).toBeUndefined();

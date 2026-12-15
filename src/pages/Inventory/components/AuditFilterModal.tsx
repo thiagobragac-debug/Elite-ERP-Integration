@@ -136,6 +136,7 @@ export const AuditFilterModal: React.FC<AuditFilterModalProps> = ({
                 { id: 'all', label: 'Todos' },
                 { id: 'completed', label: 'Concluídas' },
                 { id: 'in_progress', label: 'Em Aberto' },
+                { id: 'counted', label: 'Aguardando aprovação' },
               ].map((s) => (
                 <button
                   key={s.id}

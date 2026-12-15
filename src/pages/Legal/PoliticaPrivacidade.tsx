@@ -74,6 +74,22 @@ export const PoliticaPrivacidade: React.FC = () => (
         dados são eliminados ou anonimizados. O Cliente pode pedir a exportação dos seus dados antes
         do encerramento.
       </p>
+      <p>
+        <strong>Como funciona o encerramento.</strong> O administrador da conta cancela a assinatura
+        em Assinatura &amp; Planos: o acesso segue até o fim do período já pago e, depois, a conta
+        fica só para consulta e exportação, com os dados guardados por, no mínimo, 90 dias. A
+        qualquer momento (inclusive com a conta cancelada) ele pode baixar todos os dados da empresa
+        em um arquivo ZIP com uma planilha por tabela. Com a conta cancelada, pode pedir o
+        encerramento: 30 dias depois apagamos todos os dados da empresa e os logins dos usuários que
+        não pertencem a outra organização, e até lá é possível desistir.
+      </p>
+      <p>
+        <strong>O que a lei nos obriga a guardar.</strong> Depois da exclusão mantemos apenas o
+        registro das cobranças que emitimos ao Cliente (faturas: valores, datas, situação, nome e
+        CPF/CNPJ da empresa), pelo prazo legal e fiscal aplicável (em regra, 5 anos) e para defesa
+        em processos. Dados operacionais da fazenda (rebanho, financeiro, estoque, notas) são
+        apagados.
+      </p>
     </Secao>
     <Secao titulo="7. Seus direitos (LGPD, art. 18)">
       <p>

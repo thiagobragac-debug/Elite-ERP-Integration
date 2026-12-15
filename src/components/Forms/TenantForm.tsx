@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { SearchableSelect } from './SearchableSelect';
 import { SidePanel } from '../Layout/SidePanel';
+import { normalizarStatusCliente } from '../../utils/tenantStatus';
 
 interface TenantFormProps {
   isOpen: boolean;
@@ -41,7 +42,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
     email: '',
     phone: '',
     plan: 'Plano Prenhez (Trial 14 Dias)',
-    status: 'Ativo',
+    status: 'ativo',
     adminName: '',
     adminEmail: '',
     infrastructure: 'shared',
@@ -76,11 +77,9 @@ export const TenantForm: React.FC<TenantFormProps> = ({
   ];
 
   useEffect(() => {
-    if (!isOpen || !initialData) return;
-
-    const normalizedStatus = initialData.status
-      ? initialData.status.charAt(0).toUpperCase() + initialData.status.slice(1).toLowerCase()
-      : 'Ativo';
+    if (!isOpen || !initialData) {
+      return;
+    }
 
     const settings = initialData.settings || {};
 
@@ -90,9 +89,7 @@ export const TenantForm: React.FC<TenantFormProps> = ({
       email: initialData.email || '',
       phone: initialData.phone || '',
       plan: initialData.plan || 'Plano Prenhez (Trial 14 Dias)',
-      status: ['Ativo', 'Suspenso', 'Cancelado'].includes(normalizedStatus)
-        ? normalizedStatus
-        : 'Ativo',
+      status: normalizarStatusCliente(initialData.status),
       adminName: '',
       adminEmail: '',
       infrastructure: settings.infrastructure || 'shared',
@@ -317,10 +314,10 @@ export const TenantForm: React.FC<TenantFormProps> = ({
                 value={formData.status}
                 onChange={(val: any) => setFormData({ ...formData, status: val })}
                 options={[
-                  { value: 'Ativo', label: 'Ativo' },
-                  { value: 'Trial', label: 'Período de Testes (Trial)' },
-                  { value: 'Suspenso', label: 'Suspenso' },
-                  { value: 'Cancelado', label: 'Cancelado' },
+                  { value: 'ativo', label: 'Ativo' },
+                  { value: 'somente_leitura', label: 'Somente consulta (não lança nada)' },
+                  { value: 'suspenso', label: 'Suspenso (acesso bloqueado)' },
+                  { value: 'cancelado', label: 'Cancelado' },
                 ]}
               />
             </div>

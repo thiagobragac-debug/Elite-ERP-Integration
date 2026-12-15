@@ -16,13 +16,17 @@ const projecaoAbate = (
   pesoBoiGordo: number | null | undefined
 ): { dias: number; data: string } | null => {
   const peso = Number(item.computedWeight ?? item.computed_weight ?? 0);
-  if (!(peso > 0)) return null;
+  if (!(peso > 0)) {
+    return null;
+  }
   const dias = projectDaysToTarget(
     peso,
     metaAbateKg(item.raca, item.sexo, pesoBoiGordo),
     Number(item.computed_gmd)
   );
-  if (dias == null) return null;
+  if (dias == null) {
+    return null;
+  }
   const d = new Date();
   d.setDate(d.getDate() + dias);
   const p = (n: number) => String(n).padStart(2, '0');
@@ -1456,7 +1460,9 @@ export const AnimalManagement: React.FC = () => {
                     const isPositiveGain = weightGain >= 0;
 
                     const projecaoCard = projecaoAbate(a, pesoBoiGordo);
-                    const estimatedSlaughter = projecaoCard?.data;
+                    // Projeção de abate só para animal no rebanho: abatido/vendido/morto não tem "data futura"
+                    const noRebanho = pill === 'active' || pill === 'warning';
+                    const estimatedSlaughter = noRebanho ? projecaoCard?.data : undefined;
                     const daysToSlaughter = projecaoCard?.dias || 0;
 
                     let progressGradient = 'linear-gradient(90deg, #f59e0b, #ef4444)'; // Bezerro/Leve (<350kg)

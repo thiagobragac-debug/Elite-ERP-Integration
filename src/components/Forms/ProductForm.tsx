@@ -42,6 +42,9 @@ interface ProductFormProps {
   depositos?: { id: string; nome: string }[];
 }
 
+/** Categorias em que a rastreabilidade por lote e validade é regra (EST-06). */
+const CATEGORIAS_COM_LOTE = /medicament|vacina|s[eê]men|defensiv|horm[oô]n/i;
+
 export const ProductForm: React.FC<ProductFormProps> = ({
   isOpen,
   onClose,
@@ -51,7 +54,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
   actionId,
   depositos = [],
 }) => {
-  const { tenant, activeTenantId } = useTenant();
+  const { tenant, activeTenantId, activeFarm } = useTenant();
   const [categories, setCategories] = useState<
     { id: string; nome: string; tipo_item?: string; parent_id?: string | null }[]
   >([]);
@@ -67,6 +70,14 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       unidade: 'un',
       peso_unitario_kg: '',
       estoque_minimo: '0',
+      estoque_maximo: '',
+      ponto_pedido: '',
+      lote_compra: '',
+      prazo_reposicao_dias: '',
+      controla_lote: false,
+      pf_minimo: '',
+      pf_ponto_pedido: '',
+      pf_maximo: '',
       estoque_atual: '0',
       deposito_inicial_id: '',
       lote_inicial: '',
@@ -187,6 +198,10 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         categoria_id: isKnown.id,
         categoria: isKnown.nome,
         subcategoria_id: '',
+        // Vacina, medicamento, sêmen, defensivo e hormônio pedem lote e validade: sugere marcado
+        // (só em cadastro novo; o usuário pode desmarcar).
+        controla_lote:
+          !initialData && CATEGORIAS_COM_LOTE.test(isKnown.nome) ? true : formData.controla_lote,
       });
     } else if (val && val.trim().length > 0) {
       setFormData({ ...formData, categoria_id: '', categoria: val, subcategoria_id: '' });
@@ -277,6 +292,14 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         unidade: initialData.unidade || 'un',
         peso_unitario_kg: initialData.peso_unitario_kg?.toString() || '',
         estoque_minimo: initialData.estoque_minimo?.toString() || '0',
+        estoque_maximo: initialData.estoque_maximo?.toString() || '',
+        ponto_pedido: initialData.ponto_pedido?.toString() || '',
+        lote_compra: initialData.lote_compra?.toString() || '',
+        prazo_reposicao_dias: initialData.prazo_reposicao_dias?.toString() || '',
+        controla_lote: !!initialData.controla_lote,
+        pf_minimo: initialData.limites_fazenda?.estoque_minimo?.toString() || '',
+        pf_ponto_pedido: initialData.limites_fazenda?.ponto_pedido?.toString() || '',
+        pf_maximo: initialData.limites_fazenda?.estoque_maximo?.toString() || '',
         estoque_atual: initialData.estoque_atual?.toString() || '0',
         deposito_inicial_id: '',
         lote_inicial: '',
@@ -326,6 +349,19 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       toast.error('Estoque mínimo e custo padrão não podem ser negativos.');
       return;
     }
+    {
+      const min = numero(formData.estoque_minimo);
+      const pp = formData.ponto_pedido === '' ? null : numero(formData.ponto_pedido);
+      const max = formData.estoque_maximo === '' ? null : numero(formData.estoque_maximo);
+      if ((pp !== null && pp < min) || (max !== null && max < (pp ?? min))) {
+        toast.error('Os limites precisam seguir a ordem: mínimo ≤ ponto de pedido ≤ máximo.');
+        return;
+      }
+      if (formData.lote_compra !== '' && numero(formData.lote_compra) <= 0) {
+        toast.error('O múltiplo de compra deve ser maior que zero (ou deixe em branco).');
+        return;
+      }
+    }
     if (numero(formData.carencia_abate_dias) < 0 || numero(formData.carencia_leite_dias) < 0) {
       toast.error('A carência não pode ser negativa.');
       return;
@@ -359,6 +395,14 @@ export const ProductForm: React.FC<ProductFormProps> = ({
     }
     if (estoqueInicial > 0 && !(numero(formData.custo_padrao) > 0)) {
       toast.error('Informe o custo padrão: o estoque inicial entra por esse valor unitário.');
+      return;
+    }
+    if (
+      estoqueInicial > 0 &&
+      formData.controla_lote &&
+      (!String(formData.lote_inicial || '').trim() || !formData.validade_inicial)
+    ) {
+      toast.error('Este item controla lote: informe o lote e a validade do estoque inicial.');
       return;
     }
     if (
@@ -830,7 +874,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                 <>
                   <div className="tauze-field-group">
                     <label className="tauze-label">
-                      <Hash size={14} /> Lote do estoque inicial (opcional)
+                      <Hash size={14} /> Lote do estoque inicial
+                      {formData.controla_lote ? '' : ' (opcional)'}
                     </label>
                     <input
                       className="tauze-input"
@@ -842,7 +887,8 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   </div>
                   <div className="tauze-field-group">
                     <label className="tauze-label">
-                      <AlertTriangle size={14} /> Validade do lote (opcional)
+                      <AlertTriangle size={14} /> Validade do lote
+                      {formData.controla_lote ? '' : ' (opcional)'}
                     </label>
                     <input
                       className="tauze-input"
@@ -871,6 +917,133 @@ export const ProductForm: React.FC<ProductFormProps> = ({
                   required
                   min="0"
                 />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <AlertTriangle size={14} /> Ponto de pedido
+                </label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Igual ao mínimo"
+                  value={formData.ponto_pedido}
+                  onChange={(e) => setFormData({ ...formData, ponto_pedido: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Package size={14} /> Est. Máximo
+                </label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Repor até aqui"
+                  value={formData.estoque_maximo}
+                  onChange={(e) => setFormData({ ...formData, estoque_maximo: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Layers size={14} /> Comprar em múltiplos de
+                </label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  placeholder="Ex: caixa com 50"
+                  value={formData.lote_compra}
+                  onChange={(e) => setFormData({ ...formData, lote_compra: e.target.value })}
+                />
+              </div>
+
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  <Hash size={14} /> Prazo de entrega (dias)
+                </label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  step="1"
+                  min="0"
+                  placeholder="Opcional"
+                  value={formData.prazo_reposicao_dias}
+                  onChange={(e) =>
+                    setFormData({ ...formData, prazo_reposicao_dias: e.target.value })
+                  }
+                />
+              </div>
+
+              {initialData && activeFarm && (
+                <div
+                  className="tauze-field-group"
+                  style={{
+                    gridColumn: '1 / -1',
+                    border: '1px dashed #cbd5e1',
+                    borderRadius: 8,
+                    padding: 12,
+                  }}
+                >
+                  <span style={{ fontWeight: 700, fontSize: 12 }}>
+                    Limites só da fazenda {activeFarm.name} (opcional)
+                  </span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                    {(
+                      [
+                        ['pf_minimo', 'Mínimo'],
+                        ['pf_ponto_pedido', 'Ponto de pedido'],
+                        ['pf_maximo', 'Máximo'],
+                      ] as const
+                    ).map(([campo, rotulo]) => (
+                      <input
+                        key={campo}
+                        className="tauze-input"
+                        style={{ flex: '1 1 140px' }}
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder={`${rotulo} (igual ao do item)`}
+                        title={rotulo}
+                        value={(formData as any)[campo]}
+                        onChange={(e) => setFormData({ ...formData, [campo]: e.target.value })}
+                      />
+                    ))}
+                  </div>
+                  <span style={{ fontSize: 11, color: '#64748b' }}>
+                    Em branco vale o limite do item. Cada fazenda pode ter o seu.
+                  </span>
+                </div>
+              )}
+
+              <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                <label
+                  className="erp-rule-item"
+                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={!!formData.controla_lote}
+                    disabled={hasHistory && !!formData.controla_lote}
+                    onChange={(e) => setFormData({ ...formData, controla_lote: e.target.checked })}
+                  />
+                  <span style={{ fontWeight: 700 }}>Controla lote e validade</span>
+                  {hasHistory && formData.controla_lote && (
+                    <span style={{ fontSize: '10px', color: '#f59e0b', fontWeight: 700 }}>
+                      <Lock size={10} /> Já tem movimentações: não pode ser desligado.
+                    </span>
+                  )}
+                </label>
+                <span style={{ fontSize: 11, color: '#64748b' }}>
+                  Marque para vacina, medicamento, sêmen e defensivo: toda entrada passa a exigir
+                  lote e validade.
+                </span>
               </div>
 
               <div className="tauze-field-group">

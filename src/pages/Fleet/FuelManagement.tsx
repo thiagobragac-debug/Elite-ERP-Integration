@@ -98,8 +98,23 @@ import { formatDateBR } from '../../utils/date';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { ResumoTitulo } from '../../components/Forms/ContaPagarCampos';
 import { usePermissions } from '../../hooks/usePermissions';
+import { PendenciasAparelho } from './components/PendenciasAparelho';
+import { useFilaPendencias } from './hooks/useFilaPendencias';
+import { criarFilaOffline, deveGuardarNaFila, lancarSeErro, novoId } from './utils/filaOffline';
 
 const newActionId = () => Date.now();
+
+/**
+ * Abastecimento guardado no aparelho (PCT-28 · FRO-09). O id nasce no aparelho: se o envio chegou ao
+ * servidor mas a resposta se perdeu, o reenvio responde "já gravado" e não baixa o tanque de novo.
+ */
+interface AbastecimentoGuardado {
+  id: string;
+  rpc: 'registrar_abastecimento' | 'registrar_abastecimento_com_titulo';
+  payload: Record<string, any>;
+  maquina_nome: string;
+}
+const filaAbastecimento = criarFilaOffline<AbastecimentoGuardado>('frota_abastecimento_fila');
 
 /** Filtro "Alta eficiência / Alto consumo": a mesma situação do trecho mostrada na coluna. */
 const passaFiltroConsumo = (status: StatusConsumo | undefined, filtro: string) => {
@@ -121,6 +136,44 @@ export const FuelManagement: React.FC = () => {
     useFarmFilter();
   const [searchTerm, setSearchTerm] = useState('');
   const queryClient = useQueryClient();
+  const { data: nomesMaquinas = [] } = useQuery({
+    queryKey: ['frota_maquinas_nomes', activeTenantId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('maquinas')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId);
+      return (data || []) as { id: string; nome: string }[];
+    },
+    enabled: !!activeTenantId,
+  });
+  const invalidarAbastecimentos = () => {
+    queryClient.invalidateQueries({ queryKey: ['fuel_logs'] });
+    queryClient.invalidateQueries({ queryKey: ['fleet_dashboard'] });
+    queryClient.invalidateQueries({ queryKey: ['inventory_products'] });
+    queryClient.invalidateQueries({ queryKey: ['movements'] });
+    queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
+  };
+  const fila = useFilaPendencias({
+    fila: filaAbastecimento,
+    tenantId: activeTenantId,
+    rotulo: 'abastecimentos',
+    enviar: async (g) => {
+      const res = await supabase.rpc(g.rpc, { payload: g.payload });
+      try {
+        lancarSeErro(res);
+        if (res.data && res.data.success === false) {
+          throw Object.assign(new Error(res.data.error || 'Erro ao registrar abastecimento'), {
+            code: 'P0001',
+          });
+        }
+      } catch (err: any) {
+        err.message = traduzErroEstoque(err.message);
+        throw err;
+      }
+    },
+    aoEntregar: invalidarAbastecimentos,
+  });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -380,31 +433,42 @@ export const FuelManagement: React.FC = () => {
       }
 
       // Abastecimento, baixa do tanque e conta a pagar são uma operação só no servidor (tudo ou nada).
-      const { data, error } = await supabase.rpc(
-        aPrazo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento',
-        {
-          payload: {
-            ...(aPrazo ? { conta_pagar: formData.conta_pagar } : {}),
-            tenant_id: activeTenantId,
-            fazenda_id: activeFarm?.id,
-            maquina_id: formData.machine_id,
-            data: formData.date,
-            valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
-            responsavel: formData.responsible,
-            is_interno: interno,
-            fornecedor_id: formData.fornecedor_id || null,
-            numero_recibo: formData.numero_recibo || null,
-            tanque_cheio: !!formData.tanque_cheio,
-            itens,
-          },
-        }
-      );
+      const idAbastecimento = novoId();
+      const rpc = aPrazo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento';
+      const payloadAbastecimento = {
+        ...(aPrazo ? { conta_pagar: formData.conta_pagar } : {}),
+        id: idAbastecimento,
+        tenant_id: activeTenantId,
+        fazenda_id: activeFarm?.id,
+        maquina_id: formData.machine_id,
+        data: formData.date,
+        valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
+        responsavel: formData.responsible,
+        is_interno: interno,
+        fornecedor_id: formData.fornecedor_id || null,
+        numero_recibo: formData.numero_recibo || null,
+        tanque_cheio: !!formData.tanque_cheio,
+        itens,
+      };
+      const { data, error, status } = await supabase.rpc(rpc, { payload: payloadAbastecimento });
       if (error) {
+        // Sem sinal, sessão vencida ou servidor fora: guarda no aparelho com o mesmo id (reenvio seguro).
+        if (activeTenantId && deveGuardarNaFila(Object.assign(error, { status }))) {
+          fila.guardar({
+            id: idAbastecimento,
+            rpc,
+            payload: payloadAbastecimento,
+            maquina_nome:
+              nomesMaquinas.find((m) => m.id === formData.machine_id)?.nome || 'Máquina',
+          });
+          return 'guardado' as const;
+        }
         throw error;
       }
       if (data && data.success === false) {
         throw new Error(data.error || 'Erro ao registrar abastecimento');
       }
+      return 'enviado' as const;
     },
     onSuccess: (_res: unknown, formData: any) => {
       queryClient.invalidateQueries({
@@ -415,6 +479,13 @@ export const FuelManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['movements'] });
       queryClient.invalidateQueries({ queryKey: ['report', 'contas-pagar'] });
       setIsModalOpen(false);
+      if (_res === 'guardado') {
+        toast(
+          'Sem conexão: abastecimento guardado no aparelho. Será enviado quando o sinal voltar e o combustível baixa do tanque nessa hora.',
+          { icon: '📶', duration: 7000 }
+        );
+        return;
+      }
       toast.success(
         selectedLog
           ? 'Dados do abastecimento atualizados. Para corrigir litros ou combustível, exclua e lance de novo.'
@@ -842,6 +913,23 @@ export const FuelManagement: React.FC = () => {
         filters={filterValues}
         setFilters={setFilterValues}
       />
+
+      {fila.total > 0 && (
+        <PendenciasAparelho
+          rotulo="abastecimento(s)"
+          linhas={fila.itens.map((i) => ({
+            id: i.id,
+            titulo: `${i.registro.maquina_nome} · abastecimento`,
+            detalhe: `${formatDateBR(String(i.registro.payload.data))} · ${(i.registro.payload.itens || []).reduce((s: number, x: any) => s + Number(x.quantidade || 0), 0).toLocaleString('pt-BR')} L`,
+            guardadoEm: i.guardadoEm,
+            recusado: i.situacao === 'RECUSADO',
+            motivo: i.ultimoErro,
+            tentativas: i.tentativas,
+          }))}
+          onReenviar={(id) => (id ? fila.reenviarUm(id) : fila.enviarTudo())}
+          onDescartar={fila.descartar}
+        />
+      )}
 
       <div className="management-content">
         {activeTab === 'ANALYSIS' ? (

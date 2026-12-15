@@ -14,6 +14,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '../../../lib/supabase';
+import { useTenant } from '../../../contexts/TenantContext';
+import { formatarReais, numeroOuNulo } from '../../../utils/resultadoLote';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
@@ -54,6 +58,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
 }) => {
   const navigate = useNavigate();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
+  const { activeTenantId } = useTenant();
   const [selectedPenId, setSelectedPenId] = useState('');
   const [checkOutDate, setCheckOutDate] = useState(getTodayStr());
   const [finalWeight, setFinalWeight] = useState('');
@@ -125,17 +130,8 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
         peso_final: parseFloat(finalWeight),
         destino: destination,
         status: 'archived',
-        // Sem peso de entrada não há GMD nem @ produzidas: grava vazio em vez de um
-        // número absurdo (peso final ÷ dias) que viraria "histórico".
-        gmd_realizado: fechamentoStats?.semPesoEntrada
-          ? null
-          : (fechamentoStats?.gmdRealizado ?? null),
-        dof_real: fechamentoStats?.dofReal || 0,
-        arrobas_produzidas: fechamentoStats?.semPesoEntrada
-          ? null
-          : (fechamentoStats?.arrobasProduzidas ?? null),
-        // O custo do ciclo NÃO é enviado: o servidor soma os lançamentos do lote (motor único de
-        // custo, PCT-14) e grava o resultado; sem lançamento fica vazio (desconhecido, não R$ 0,00).
+        // PCT-15 (CONF-01): GMD, dias de cocho, @ produzidas, cabeças, mortes e custo do ciclo NÃO são enviados:
+        // o servidor calcula tudo (previa_encerramento_confinamento mostra a mesma conta antes de gravar).
         gta: gta || null,
       });
       setStep(3);
@@ -203,6 +199,42 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
 
   const needsGta = destination === 'ABATE' || destination === 'VENDA';
   const hasValidGta = !needsGta || gta.trim().length > 0;
+
+  // Prévia calculada no servidor (a mesma conta que será gravada). Os números locais acima só servem de
+  // validação de tela; o que vale é este.
+  const pesoPrevia = parseFloat(finalWeight) || 0;
+  const { data: previa } = useQuery({
+    queryKey: [
+      'previa-encerramento-confinamento',
+      activeTenantId,
+      selectedPenId,
+      checkOutDate,
+      pesoPrevia,
+    ],
+    enabled:
+      step === 2 &&
+      !!activeTenantId &&
+      !!selectedPenId &&
+      pesoPrevia > 0 &&
+      !!fechamentoStats?.isDateValid &&
+      !!fechamentoStats?.isDateNotFuture,
+    staleTime: 30 * 1000,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('previa_encerramento_confinamento', {
+        p_id: selectedPenId,
+        p_tenant_id: activeTenantId as string,
+        p_data_fim: checkOutDate,
+        p_peso_final: pesoPrevia,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as Record<string, any>;
+    },
+  });
+  const gmdServidor = numeroOuNulo(previa?.gmd_realizado);
+  const arrobasServidor = numeroOuNulo(previa?.arrobas_produzidas);
 
   const canSubmitStep2 = fechamentoStats
     ? fechamentoStats.isDateValid &&
@@ -892,7 +924,7 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                                     : '#f59e0b',
                             }}
                           >
-                            {fechamentoStats.gmdRealizado.toFixed(3)}{' '}
+                            {(gmdServidor ?? fechamentoStats.gmdRealizado).toFixed(3)}{' '}
                             <span style={{ fontSize: 12, fontWeight: 700 }}>kg/d</span>
                           </div>
                         </div>
@@ -922,11 +954,75 @@ export const CheckOutModal: React.FC<CheckOutModalProps> = ({
                               color: 'hsl(var(--text-main))',
                             }}
                           >
-                            +{fechamentoStats.arrobasProduzidas.toFixed(1)}{' '}
+                            +{(arrobasServidor ?? fechamentoStats.arrobasProduzidas).toFixed(1)}{' '}
                             <span style={{ fontSize: 12, fontWeight: 700 }}>@</span>
                           </div>
                         </div>
                       </div>
+                      {previa && (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(3, 1fr)',
+                            gap: 10,
+                            marginTop: 10,
+                            fontSize: 12,
+                          }}
+                        >
+                          <div>
+                            <div
+                              style={{
+                                fontSize: 10,
+                                fontWeight: 700,
+                                color: 'hsl(var(--text-muted))',
+                              }}
+                            >
+                              CABEÇAS · MORTALIDADE
+                            </div>
+                            <strong>
+                              {previa.cabecas_entrada ?? '—'} entraram · {previa.mortes ?? 0} mortes
+                              {numeroOuNulo(previa.mortalidade_pct) !== null
+                                ? ` (${Number(previa.mortalidade_pct).toFixed(1).replace('.', ',')}%)`
+                                : ''}
+                            </strong>
+                          </div>
+                          {numeroOuNulo(previa.custo_total_ciclo) !== null && (
+                            <div>
+                              <div
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  color: 'hsl(var(--text-muted))',
+                                }}
+                              >
+                                CUSTO DO CICLO (SEM A COMPRA)
+                              </div>
+                              <strong>{formatarReais(previa.custo_total_ciclo)}</strong>
+                              <div style={{ color: 'hsl(var(--text-muted))' }}>
+                                {formatarReais(previa.custo_cabeca_dia)} por cabeça-dia
+                              </div>
+                            </div>
+                          )}
+                          {previa.margem !== undefined && previa.margem !== null && (
+                            <div>
+                              <div
+                                style={{
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                  color: 'hsl(var(--text-muted))',
+                                }}
+                              >
+                                MARGEM DO LOTE
+                              </div>
+                              <strong>
+                                {previa.resultado_pendente_acerto
+                                  ? 'pendente do acerto do romaneio'
+                                  : formatarReais(previa.margem)}
+                              </strong>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
