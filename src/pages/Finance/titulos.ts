@@ -127,6 +127,9 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('TITULO_JA_E_CUSTO')) {
     return 'Este título já entra no custo do lote por outro caminho (compra de animais, consumo de estoque, máquina ou frete) e não pode ser rateado.';
   }
+  if (msg.includes('SOMA:')) {
+    return msg.replace(/^.*?SOMA:\s*/s, '');
+  }
   if (msg.includes('TITULO_DE_ORIGEM')) {
     // O servidor diz de onde o título veio ("este título veio de um romaneio: ...").
     return msg.replace(/^.*?TITULO_DE_ORIGEM:\s*/s, '');

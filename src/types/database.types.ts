@@ -10910,6 +10910,10 @@ export type Database = {
         };
         Returns: Json;
       };
+      financeiro_conciliar_linha_varios: {
+        Args: { p_linha_id: string; p_titulos: string[] };
+        Returns: Json;
+      };
       financeiro_conciliar_linha_movimento: {
         Args: { p_linha_id: string; p_movimento_id: string };
         Returns: Json;
