@@ -179,6 +179,7 @@ const menuItems: NavItem[] = [
       { title: 'Depósitos', href: '/estoque/deposito', permission: 'logistica_armazens' },
       { title: 'Movimentações', href: '/estoque/movimentacao' },
       { title: 'Lotes e validades', href: '/estoque/lotes' },
+      { title: 'Requisições de materiais', href: '/estoque/requisicoes' },
       { title: 'Inventário', href: '/estoque/inventario' },
     ],
   },

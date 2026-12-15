@@ -23,6 +23,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { TransferenciasEmTransito } from './TransferenciasEmTransito';
+import { RelatorioPerdas } from './RelatorioPerdas';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -62,7 +64,7 @@ export const MovementManagement: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalType, setModalType] = useState<'in' | 'out' | 'transfer'>('in');
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'LOG' | 'ANALYSIS') || 'LOG';
+  const activeTab = (searchParams.get('tab') as 'LOG' | 'ANALYSIS' | 'TRANSIT' | 'LOSSES') || 'LOG';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -802,11 +804,29 @@ export const MovementManagement: React.FC = () => {
           >
             Consumo por centro de custo
           </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'TRANSIT' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('TRANSIT');
+              setPage(1);
+            }}
+          >
+            Em trânsito
+          </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'LOSSES' ? 'active' : ''}`}
+            onClick={() => {
+              setActiveTab('LOSSES');
+              setPage(1);
+            }}
+          >
+            Perdas e ajustes
+          </button>
         </div>
 
         <div
           className="tauze-search-wrapper"
-          style={activeTab === 'ANALYSIS' ? { display: 'none' } : undefined}
+          style={activeTab !== 'LOG' ? { display: 'none' } : undefined}
         >
           <Search size={18} className="s-icon" />
           <input
@@ -823,7 +843,7 @@ export const MovementManagement: React.FC = () => {
 
         <div
           className="tauze-filter-group"
-          style={activeTab === 'ANALYSIS' ? { display: 'none' } : undefined}
+          style={activeTab !== 'LOG' ? { display: 'none' } : undefined}
         >
           <button
             className={`icon-btn-secondary ${showAdvancedFilters ? 'active' : ''}`}
@@ -889,6 +909,10 @@ export const MovementManagement: React.FC = () => {
       <div className="management-content">
         {activeTab === 'ANALYSIS' ? (
           <ConsumoPorCentroCusto />
+        ) : activeTab === 'TRANSIT' ? (
+          <TransferenciasEmTransito />
+        ) : activeTab === 'LOSSES' ? (
+          <RelatorioPerdas />
         ) : (
           <ModernTable
             mobileCards

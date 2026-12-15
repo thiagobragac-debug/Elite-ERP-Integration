@@ -88,6 +88,21 @@ export function traduzErroEstoque(mensagem?: string): string {
       'lançamento retroativo precisa de um aprovador.'
     );
   }
+  if (m.includes('TRANSFERENCIA_COM_RECEBIMENTO')) {
+    return 'transferência entre fazendas segue em trânsito: o destino precisa conferir e receber.';
+  }
+  if (m.includes('TRANSFERENCIA_JA_FECHADA')) {
+    return 'esta transferência já foi recebida ou cancelada.';
+  }
+  if (m.includes('QUANTIDADE_RECEBIDA_INVALIDA')) {
+    return 'a quantidade recebida não pode ser maior que a enviada.';
+  }
+  if (m.includes('JUSTIFICATIVA_OBRIGATORIA')) {
+    return 'perda e vencimento exigem justificativa (mínimo de 10 caracteres).';
+  }
+  if (m.includes('REQUISICAO_FECHADA')) {
+    return 'esta requisição já foi atendida ou recusada.';
+  }
   if (m.includes('DEPOSITO_COM_HISTORICO')) {
     return 'o depósito já tem movimentações e não pode mudar de fazenda. Crie outro depósito na fazenda de destino e transfira o saldo.';
   }

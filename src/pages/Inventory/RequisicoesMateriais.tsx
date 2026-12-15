@@ -1,0 +1,272 @@
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import toast from 'react-hot-toast';
+import { supabase } from '../../lib/supabase';
+import { useTenant } from '../../contexts/TenantContext';
+import { usePermissions } from '../../hooks/usePermissions';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
+
+interface ProdutoBusca {
+  id: string;
+  nome: string;
+  unidade: string;
+}
+interface ItemReq {
+  produto_id: string;
+  nome: string;
+  unidade: string;
+  quantidade: string;
+}
+
+const CENTROS = [
+  { v: 'pasto', r: 'Pasto' },
+  { v: 'lavoura', r: 'Lavoura' },
+  { v: 'bovinocultura', r: 'Bovinocultura' },
+  { v: 'frota', r: 'Frota' },
+  { v: 'infra', r: 'Infraestrutura' },
+];
+
+/**
+ * EST-25: requisição de materiais em uma coluna (celular). Quem pede escolhe os itens; o almoxarife atende
+ * e a saída nasce com o centro de custo da requisição. A chave de idempotência evita pedido duplicado
+ * quando o sinal cai e o envio é repetido.
+ */
+export const RequisicoesMateriais: React.FC = () => {
+  const { activeTenantId, activeFarm } = useTenant();
+  const { can } = usePermissions();
+  const podeAtender = can('logistica', 'write');
+  const queryClient = useQueryClient();
+  const [busca, setBusca] = useState('');
+  const [itens, setItens] = useState<ItemReq[]>([]);
+  const [centro, setCentro] = useState('pasto');
+  const [obs, setObs] = useState('');
+  const [chave, setChave] = useState(() => crypto.randomUUID());
+  const [depositoAtend, setDepositoAtend] = useState('');
+
+  const { data: achados = [] } = useQuery({
+    queryKey: ['req_busca', busca],
+    enabled: busca.trim().length >= 2,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('buscar_produtos_requisicao', { p_busca: busca });
+      if (error) {
+        throw error;
+      }
+      return (data || []) as ProdutoBusca[];
+    },
+  });
+
+  const { data: reqs = [] } = useQuery({
+    queryKey: ['requisicoes_estoque', activeTenantId, activeFarm?.id],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      let q = supabase
+        .from('requisicoes_estoque')
+        .select('*')
+        .eq('tenant_id', activeTenantId)
+        .order('created_at', { ascending: false })
+        .limit(50);
+      if (activeFarm?.id) {
+        q = q.eq('fazenda_id', activeFarm.id);
+      }
+      const { data } = await q;
+      return (data || []) as any[];
+    },
+  });
+
+  const { data: depositos = [] } = useQuery({
+    queryKey: ['req_depositos', activeTenantId, activeFarm?.id],
+    enabled: !!activeTenantId && !!activeFarm?.id && podeAtender,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('depositos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('fazenda_id', activeFarm!.id)
+        .is('deleted_at', null);
+      return (data || []) as { id: string; nome: string }[];
+    },
+  });
+
+  const criar = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase.rpc('criar_requisicao_estoque', {
+        p_chave: chave,
+        p_fazenda_id: activeFarm?.id,
+        p_itens: itens.map((i) => ({
+          produto_id: i.produto_id,
+          quantidade: Number(i.quantidade.replace(',', '.')),
+        })),
+        p_centro_custo: centro,
+        p_observacao: obs || null,
+      });
+      if (error || !data?.success) {
+        throw error || new Error(data?.error);
+      }
+    },
+    onSuccess: () => {
+      toast.success('Requisição enviada.');
+      setItens([]);
+      setObs('');
+      setChave(crypto.randomUUID());
+      queryClient.invalidateQueries({ queryKey: ['requisicoes_estoque'] });
+    },
+    onError: (e: any) => toast.error(traduzErroEstoque(e?.message)),
+  });
+
+  const decidir = useMutation({
+    mutationFn: async ({ id, recusar }: { id: string; recusar: boolean }) => {
+      const { data, error } = recusar
+        ? await supabase.rpc('recusar_requisicao_estoque', {
+            p_id: id,
+            p_motivo: window.prompt('Motivo da recusa:') || '',
+          })
+        : await supabase.rpc('atender_requisicao_estoque', {
+            p_id: id,
+            p_deposito_id: depositoAtend,
+          });
+      if (error || !data?.success) {
+        throw error || new Error(data?.error);
+      }
+    },
+    onSuccess: () => {
+      toast.success('Requisição atualizada.');
+      queryClient.invalidateQueries({ queryKey: ['requisicoes_estoque'] });
+    },
+    onError: (e: any) => toast.error(traduzErroEstoque(e?.message)),
+  });
+
+  const podeEnviar =
+    !!activeFarm?.id &&
+    itens.length > 0 &&
+    itens.every((i) => Number(i.quantidade.replace(',', '.')) > 0);
+
+  return (
+    <div style={{ maxWidth: 560, margin: '0 auto', padding: 16, display: 'grid', gap: 12 }}>
+      <h2>Requisição de materiais</h2>
+      <input
+        className="tauze-input"
+        placeholder="Buscar item (nome, código ou código de barras)"
+        value={busca}
+        onChange={(e) => setBusca(e.target.value)}
+        autoComplete="off"
+      />
+      {achados.map((p) => (
+        <button
+          key={p.id}
+          className="tauze-btn tauze-btn-secondary"
+          onClick={() => {
+            if (!itens.some((i) => i.produto_id === p.id)) {
+              setItens([
+                ...itens,
+                { produto_id: p.id, nome: p.nome, unidade: p.unidade, quantidade: '1' },
+              ]);
+            }
+            setBusca('');
+          }}
+        >
+          + {p.nome} ({p.unidade})
+        </button>
+      ))}
+      {itens.map((i) => (
+        <div key={i.produto_id} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span style={{ flex: 1 }}>{i.nome}</span>
+          <input
+            className="tauze-input"
+            style={{ width: 90 }}
+            inputMode="decimal"
+            aria-label={`Quantidade de ${i.nome}`}
+            value={i.quantidade}
+            onChange={(e) =>
+              setItens(
+                itens.map((x) =>
+                  x.produto_id === i.produto_id ? { ...x, quantidade: e.target.value } : x
+                )
+              )
+            }
+          />
+          <span>{i.unidade}</span>
+          <button
+            className="tauze-btn tauze-btn-secondary"
+            aria-label={`Remover ${i.nome}`}
+            onClick={() => setItens(itens.filter((x) => x.produto_id !== i.produto_id))}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      <select className="tauze-input" value={centro} onChange={(e) => setCentro(e.target.value)}>
+        {CENTROS.map((c) => (
+          <option key={c.v} value={c.v}>
+            {c.r}
+          </option>
+        ))}
+      </select>
+      <textarea
+        className="tauze-input"
+        placeholder="Observação (para que, onde)"
+        value={obs}
+        onChange={(e) => setObs(e.target.value)}
+      />
+      <button
+        className="tauze-btn tauze-btn-primary"
+        disabled={!podeEnviar || criar.isPending}
+        onClick={() => criar.mutate()}
+      >
+        Enviar requisição
+      </button>
+
+      <h3>Requisições recentes</h3>
+      {podeAtender && (
+        <select
+          className="tauze-input"
+          value={depositoAtend}
+          onChange={(e) => setDepositoAtend(e.target.value)}
+        >
+          <option value="">Depósito para atender…</option>
+          {depositos.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.nome}
+            </option>
+          ))}
+        </select>
+      )}
+      {reqs.map((r) => (
+        <div
+          key={r.id}
+          style={{ border: '1px solid var(--border-color, #ddd)', borderRadius: 8, padding: 8 }}
+        >
+          <b>{r.status}</b> · {new Date(r.created_at).toLocaleDateString('pt-BR')} ·{' '}
+          {r.centro_custo || 'geral'}
+          <ul>
+            {(r.itens || []).map((i: any) => (
+              <li key={i.produto_id}>
+                {i.nome}: {i.quantidade} {i.unidade}
+                {r.status !== 'ABERTA' ? ` (atendido ${i.quantidade_atendida})` : ''}
+              </li>
+            ))}
+          </ul>
+          {podeAtender && r.status === 'ABERTA' && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button
+                className="tauze-btn tauze-btn-primary"
+                disabled={!depositoAtend || decidir.isPending}
+                onClick={() => decidir.mutate({ id: r.id, recusar: false })}
+              >
+                Atender
+              </button>
+              <button
+                className="tauze-btn tauze-btn-secondary"
+                disabled={decidir.isPending}
+                onClick={() => decidir.mutate({ id: r.id, recusar: true })}
+              >
+                Recusar
+              </button>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+};
+
+export default RequisicoesMateriais;

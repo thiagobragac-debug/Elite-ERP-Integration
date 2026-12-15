@@ -169,6 +169,27 @@ export const MovementForm: React.FC<MovementFormProps> = ({
     }
   };
 
+  // EST-17: o destino da transferência pode ser de outra fazenda do usuário (segue em trânsito).
+  const [depositosDestino, setDepositosDestino] = useState<
+    { id: string; nome: string; fazenda_id: string; fazenda: string }[]
+  >([]);
+  const fetchDepositosDestino = async () => {
+    const { data } = await supabase
+      .from('depositos')
+      .select('id, nome, fazenda_id, fazendas(nome)')
+      .eq('tenant_id', activeTenantId)
+      .is('deleted_at', null)
+      .neq('status', 'inativo');
+    setDepositosDestino(
+      (data || []).map((d: any) => ({
+        id: d.id,
+        nome: d.nome,
+        fazenda_id: d.fazenda_id,
+        fazenda: d.fazendas?.nome || '',
+      }))
+    );
+  };
+
   const fetchWarehouses = async () => {
     let query = supabase
       .from('depositos')
@@ -216,6 +237,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       queueMicrotask(() => {
         fetchProducts();
         fetchWarehouses();
+        fetchDepositosDestino();
         fetchDestinos();
       });
     }
@@ -528,9 +550,15 @@ export const MovementForm: React.FC<MovementFormProps> = ({
               <SearchableSelect
                 value={formData.destino_deposito_id}
                 onChange={(val) => setFormData({ ...formData, destino_deposito_id: val })}
-                options={warehouses
+                options={depositosDestino
                   .filter((w) => w.id !== formData.deposito_origem_id)
-                  .map((w) => ({ value: w.id, label: w.nome }))}
+                  .map((w) => ({
+                    value: w.id,
+                    label:
+                      w.fazenda_id === activeFarm?.id
+                        ? w.nome
+                        : `${w.fazenda} — ${w.nome} (em trânsito)`,
+                  }))}
                 placeholder="Selecione o local de destino..."
               />
             </div>

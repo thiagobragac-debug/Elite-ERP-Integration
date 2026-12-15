@@ -24,6 +24,12 @@ const LotesValidades = React.lazy(() =>
   import('../pages/Inventory/LotesValidades').then((m) => ({ default: m.LotesValidades }))
 );
 
+const RequisicoesMateriais = React.lazy(() =>
+  import('../pages/Inventory/RequisicoesMateriais').then((m) => ({
+    default: m.RequisicoesMateriais,
+  }))
+);
+
 const S = (msg: string, variant: 'card' | 'table' | 'form' | 'chart' = 'table') => (
   <LoadingSkeleton variant={variant} fullScreen={true} message={msg} />
 );
@@ -44,6 +50,14 @@ export const estoqueRoutes = (
       element={
         <React.Suspense fallback={S('Carregando dashboard de estoque...', 'card')}>
           <InventoryDashboard />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="requisicoes"
+      element={
+        <React.Suspense fallback={S('Carregando requisições...', 'form')}>
+          <RequisicoesMateriais />
         </React.Suspense>
       }
     />
