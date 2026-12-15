@@ -11543,14 +11543,6 @@ export type Database = {
         };
         Returns: undefined;
       };
-      recalcular_custos_animal: {
-        Args: {
-          p_data_inicio: string;
-          p_novo_custo_medio: number;
-          p_produto_id: string;
-        };
-        Returns: undefined;
-      };
       recalcular_fase_reprodutiva: {
         Args: { p_animal_id: string; p_tenant_id: string };
         Returns: undefined;

@@ -34,7 +34,6 @@ DECLARE
     'SELECT public.execute_stock_transfer(%L, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1, ''ZZ03'')',
     'SELECT public.processar_entrada_nfe(''{}''::jsonb)',
     'SELECT public.rebuild_kardex_fn(%L, gen_random_uuid(), gen_random_uuid())',
-    'SELECT public.recalcular_custos_animal(%L, current_date, 1)',
     'SELECT public.gerar_solicitacao_compra_lote(%L, ARRAY[gen_random_uuid()], gen_random_uuid())',
     'SELECT public.transfer_inventory_transaction(%L, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 1, 1, now(), ''ZZ03'')'
   ];

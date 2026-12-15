@@ -42,13 +42,9 @@ BEGIN
 
   ----------------------------------------------------------------- recalcular custo / kardex
   PERFORM zz04_perfil('{"bovinocultura":["read","write"]}');
-  PERFORM zz04_espera('CUSTO sem Estoque: recalcular_custos_animal direto é recusado',
-    format($q$SELECT recalcular_custos_animal('%s', DATE '2999-01-01', 1)$q$, v_prod), false, 'recalcular');
   PERFORM zz04_espera('CUSTO sem Estoque: rebuild_kardex_fn direto é recusado',
     format($q$SELECT rebuild_kardex_fn('%s', '%s', NULL)$q$, v_t, v_prod), false, 'reconstruir');
   PERFORM zz04_perfil('{"logistica":["read","write"]}');
-  PERFORM zz04_espera('CUSTO com Estoque: recalcular_custos_animal direto funciona',
-    format($q$SELECT recalcular_custos_animal('%s', DATE '2999-01-01', 1)$q$, v_prod), true);
   PERFORM zz04_espera('CUSTO com Estoque: rebuild_kardex_fn direto funciona',
     format($q$SELECT rebuild_kardex_fn('%s', '%s', NULL)$q$, v_t, v_prod), true);
 

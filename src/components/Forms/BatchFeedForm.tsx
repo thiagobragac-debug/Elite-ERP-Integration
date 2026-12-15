@@ -6,6 +6,14 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { fetchAllRows } from '../../utils/supabasePaging';
 import { fatorKg } from '../../utils/zootecnia';
+import {
+  eficienciaNoAlvo,
+  eficienciaTrato,
+  previstoDoDia,
+  proximoNumeroTrato,
+  type CochoDia,
+  type PrevistoDia,
+} from '../../utils/cocho';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -55,7 +63,9 @@ interface FeedLine {
   lote_id: string;
   animal_id: string;
   quantidade_kg: string;
-  sugerido_kg: number | null;
+  previsto_kg: string;
+  /** O usuário digitou o previsto: não recalcular por cima. */
+  previsto_manual?: boolean;
 }
 
 interface Dieta {
@@ -119,27 +129,17 @@ const hojeLocal = (): string =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 const fmtBrl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-function calcSugerido(lote: LoteData, dieta: Dieta | null): number | null {
-  if (!dieta || !dieta.consumo_esperado || !lote.num_animais) return null;
-  const isSalMineral = dieta.tipo === 'Sal Mineral';
-  if (isSalMineral) {
-    // consumo_esperado em g/cabeça/dia → converter para kg
-    return (dieta.consumo_esperado * lote.num_animais) / 1000;
-  }
-  // consumo_esperado em % do PV na base de MATÉRIA SECA (convenção técnica).
-  // O que se fornece no cocho é matéria natural: MS ÷ teor de MS da dieta.
-  const pesoMedio = lote.peso_medio || 0;
-  const msKg = (dieta.consumo_esperado / 100) * pesoMedio * lote.num_animais;
-  const msFrac =
-    Number((dieta as any).percentual_ms) > 0 ? Number((dieta as any).percentual_ms) / 100 : 1;
-  return msKg / msFrac;
-}
+// Hora local HH:MM, para o horário do trato já vir preenchido.
+const agoraHHMM = (): string => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 
 // ─── Componente ───────────────────────────────────────────────────────────────
 
 export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, onSubmit }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId } = useFarmFilter();
   const { confirm } = useConfirm();
 
   // ─── Step state ────────────────────────────────────────────────────────────
@@ -151,6 +151,12 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const [dietaId, setDietaId] = useState('');
   const [depositoId, setDepositoId] = useState('');
   const [observacoes, setObservacoes] = useState('');
+  const [numeroTrato, setNumeroTrato] = useState(1);
+  const [tratosNoDia, setTratosNoDia] = useState(1);
+  const [horario, setHorario] = useState(agoraHHMM);
+  const [cocho, setCocho] = useState<CochoDia | null>(null);
+  // O usuário escolheu número/total de tratos: a carga do quadro não mexe mais neles.
+  const numeracaoManual = useRef(false);
   const [mode, setMode] = useState<'LOTE' | 'ANIMAL'>('LOTE');
   const [items, setItems] = useState<FeedLine[]>([]);
 
@@ -178,7 +184,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   // ─── Reset on open ─────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset do formulário ao abrir o modal
     setEtapa(0);
     setStepError(null);
@@ -189,6 +197,11 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     setSaldos({});
     setMode('LOTE');
     setDataTrato(hojeLocal());
+    setHorario(agoraHHMM());
+    setNumeroTrato(1);
+    setTratosNoDia(1);
+    setCocho(null);
+    numeracaoManual.current = false;
     // eslint-disable-next-line react-hooks/immutability -- fetchData é declarada mais abaixo; só é chamada após a montagem
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -200,7 +213,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   // rotulado como kg). Agora consulta o saldo do depósito escolhido e converte
   // para kg; se a RPC ainda não existir no banco, cai no total (marcado aprox.).
   useEffect(() => {
-    if (!isOpen || etapa !== 2 || !selectedDieta || !depositoId) return;
+    if (!isOpen || etapa !== 2 || !selectedDieta || !depositoId) {
+      return;
+    }
     const produtoIds = Array.from(
       new Set(
         (selectedDieta.ingredientes || [])
@@ -223,7 +238,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         p_deposito_id: depositoId,
         p_produto_ids: produtoIds,
       });
-      if (cancelled) return;
+      if (cancelled) {
+        return;
+      }
       const next: Record<string, SaldoInsumo> = {};
       if (!error && Array.isArray(data)) {
         data.forEach((r: any) => {
@@ -235,7 +252,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         });
       } else {
         produtos.forEach((p) => {
-          if (!produtoIds.includes(String(p.id))) return;
+          if (!produtoIds.includes(String(p.id))) {
+            return;
+          }
           const f = fatorKg(p.unidade_medida);
           next[String(p.id)] = {
             saldoKg: f == null ? null : Number(p.estoque_atual || 0) * f,
@@ -253,19 +272,72 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, etapa, dietaId, depositoId]);
 
-  // ─── Re-calculate suggestions when diet changes ────────────────────────────
+  // ─── Cocho e tratos já lançados na data do trato ───────────────────────────
   useEffect(() => {
-    if (items.length === 0) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- recalcula sugestões quando a dieta muda
+    if (!isOpen || !dataTrato || !activeTenantId) {
+      return;
+    }
+    let cancelado = false;
+    (async () => {
+      const { data, error } = await (supabase as any).rpc('get_cocho_dia', {
+        p_tenant_id: activeTenantId,
+        p_fazenda_id: activeFarmId || null,
+        p_data: dataTrato,
+      });
+      if (cancelado) {
+        return;
+      }
+      // Sem o quadro (sem rede, por exemplo) o previsto sai do consumo esperado da dieta.
+      const quadro = error ? null : (data as CochoDia | null);
+      setCocho(quadro);
+      if (!quadro || numeracaoManual.current) {
+        return;
+      }
+      const tratados = quadro.lotes.filter((l) => l.base || l.hoje.tratos > 0);
+      const lancados = quadro.lotes.flatMap((l) => l.hoje.numeros);
+      const maior = lancados.length ? Math.max(...lancados) : 0;
+      // Trato em andamento (ainda falta lote): continua nele; senão, passa para o próximo.
+      const faltaLote = maior > 0 && tratados.some((l) => !l.hoje.numeros.includes(maior));
+      const numero = faltaLote ? maior : proximoNumeroTrato(lancados);
+      const noDia = Math.max(1, ...quadro.lotes.map((l) => Number(l.base?.tratos_no_dia) || 1));
+      setNumeroTrato(numero);
+      setTratosNoDia(Math.min(6, Math.max(noDia, numero)));
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, dataTrato, activeTenantId, activeFarmId]);
+
+  const ehSal = selectedDieta?.tipo === 'Sal Mineral';
+
+  const previstoDoLote = (loteId: string): PrevistoDia | null => {
+    const lote = lotes.find((l) => String(l.id) === String(loteId));
+    return lote
+      ? previstoDoDia(
+          lote,
+          selectedDieta,
+          cocho?.lotes.find((c) => c.lote_id === String(loteId))
+        )
+      : null;
+  };
+  // Previsto DESTE trato: o do dia dividido pelo número de tratos do dia.
+  const previstoTexto = (loteId: string): string => {
+    const p = previstoDoLote(loteId);
+    return p ? (p.kg / (ehSal ? 1 : tratosNoDia)).toFixed(1) : '';
+  };
+
+  // Dieta, cocho ou número de tratos mudou: refaz o previsto que o usuário não digitou.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- previsto derivado de dieta, cocho e tratos no dia
     setItems((prev) =>
-      prev.map((item) => {
-        const lote = lotes.find((l) => String(l.id) === String(item.lote_id));
-        const sugerido = lote ? calcSugerido(lote, selectedDieta) : null;
-        return { ...item, sugerido_kg: sugerido };
-      })
+      prev.length === 0
+        ? prev
+        : prev.map((item) =>
+            item.previsto_manual ? item : { ...item, previsto_kg: previstoTexto(item.lote_id) }
+          )
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dietaId, selectedDieta]);
+  }, [dietaId, selectedDieta, cocho, tratosNoDia, lotes]);
 
   // ─── Fetch all reference data ──────────────────────────────────────────────
   const fetchData = async () => {
@@ -361,7 +433,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         lote_id: '',
         animal_id: '',
         quantidade_kg: '',
-        sugerido_kg: null,
+        previsto_kg: '',
       },
     ]);
   };
@@ -373,11 +445,16 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const updateItem = (id: string, field: string, value: any) => {
     setItems((prev) =>
       prev.map((item) => {
-        if (item.id !== id) return item;
+        if (item.id !== id) {
+          return item;
+        }
         const updated = { ...item, [field]: value };
         if (field === 'lote_id') {
-          const lote = lotes.find((l) => String(l.id) === String(value));
-          updated.sugerido_kg = lote ? calcSugerido(lote, selectedDieta) : null;
+          updated.previsto_kg = previstoTexto(String(value));
+          updated.previsto_manual = false;
+        }
+        if (field === 'previsto_kg') {
+          updated.previsto_manual = true;
         }
         return updated;
       })
@@ -400,7 +477,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       lote_id: String(l.id),
       animal_id: '',
       quantidade_kg: '',
-      sugerido_kg: calcSugerido(l, selectedDieta),
+      previsto_kg: previstoTexto(String(l.id)),
     }));
     setItems((prev) => [...prev, ...newLines]);
   };
@@ -409,21 +486,25 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     setItems((prev) =>
       prev.map((item) => ({
         ...item,
-        quantidade_kg: item.sugerido_kg != null ? item.sugerido_kg.toFixed(1) : item.quantidade_kg,
+        quantidade_kg: parseFloat(item.previsto_kg) > 0 ? item.previsto_kg : item.quantidade_kg,
       }))
     );
   };
 
   // ─── Stock breakdown for review ────────────────────────────────────────────
   const stockBreakdown = useMemo(() => {
-    if (!selectedDieta || items.length === 0) return [];
+    if (!selectedDieta || items.length === 0) {
+      return [];
+    }
 
     const ingredientes = selectedDieta.ingredientes || [];
     const totalProporcao = ingredientes.reduce(
       (s: number, c: any) => s + Number(c.quantidade || 0),
       0
     );
-    if (totalProporcao <= 0) return [];
+    if (totalProporcao <= 0) {
+      return [];
+    }
 
     const totalKg = items.reduce((s, i) => s + (parseFloat(i.quantidade_kg) || 0), 0);
 
@@ -461,7 +542,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     [items]
   );
   const custoTotal = useMemo(() => {
-    if (!selectedDieta?.custo_por_kg) return 0;
+    if (!selectedDieta?.custo_por_kg) {
+      return 0;
+    }
     return totalKg * Number(selectedDieta.custo_por_kg);
   }, [totalKg, selectedDieta]);
 
@@ -474,15 +557,42 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     () => stockBreakdown.some((b) => b.semConversao || b.semVinculo),
     [stockBreakdown]
   );
+  // Mesmo número de trato já lançado para o lote na data: avisa antes de baixar o estoque.
+  const repetidos = useMemo(
+    () =>
+      mode !== 'LOTE' || ehSal
+        ? []
+        : items
+            .map((i) => cocho?.lotes.find((c) => c.lote_id === String(i.lote_id)))
+            .filter((c) => c && c.hoje.numeros.includes(numeroTrato))
+            .map((c) => c!.nome),
+    [items, cocho, numeroTrato, mode, ehSal]
+  );
+  const totalPrevisto = useMemo(
+    () => items.reduce((t, i) => t + (parseFloat(i.previsto_kg) || 0), 0),
+    [items]
+  );
+
   const dietaSemIngredientes = !!selectedDieta && stockBreakdown.length === 0 && items.length > 0;
 
   // ─── Stepper validation ────────────────────────────────────────────────────
   const validateStep = (step: Etapa): string | null => {
     if (step === 0) {
-      if (!dataTrato) return 'A data do trato é obrigatória.';
-      if (dataTrato > hojeLocal()) return 'A data do trato não pode estar no futuro.';
-      if (!dietaId) return 'Selecione a dieta fornecida.';
-      if (!depositoId) return 'Selecione o depósito de origem.';
+      if (!ehSal && numeroTrato > tratosNoDia) {
+        return 'O número do trato não pode passar do total de tratos do dia.';
+      }
+      if (!dataTrato) {
+        return 'A data do trato é obrigatória.';
+      }
+      if (dataTrato > hojeLocal()) {
+        return 'A data do trato não pode estar no futuro.';
+      }
+      if (!dietaId) {
+        return 'Selecione a dieta fornecida.';
+      }
+      if (!depositoId) {
+        return 'Selecione o depósito de origem.';
+      }
       if (selectedDieta && dietaBloqueadaNaData(selectedDieta, dataTrato)) {
         return `A dieta "${selectedDieta.nome}" só pode ser usada a partir de ${fmtDataBR(selectedDieta.data_vigencia)} (vigência bloqueante).`;
       }
@@ -491,14 +601,18 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       }
     }
     if (step === 1) {
-      if (items.length === 0) return 'Adicione pelo menos um lote/animal.';
+      if (items.length === 0) {
+        return 'Adicione pelo menos um lote/animal.';
+      }
       const incomplete = items.some(
         (i) =>
           (mode === 'LOTE' ? !i.lote_id : !i.animal_id) ||
           !i.quantidade_kg ||
           parseFloat(i.quantidade_kg) <= 0
       );
-      if (incomplete) return 'Preencha lote e quantidade em todas as linhas.';
+      if (incomplete) {
+        return 'Preencha lote e quantidade em todas as linhas.';
+      }
       const chaves = items.map((i) => (mode === 'LOTE' ? i.lote_id : i.animal_id));
       if (new Set(chaves).size !== chaves.length) {
         return mode === 'LOTE'
@@ -540,7 +654,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
     // Trava de reentrada: setLoading é assíncrono; sem a ref, dois cliques rápidos
     // enviavam o trato duas vezes (e baixavam o estoque duas vezes).
-    if (submittingRef.current) return;
+    if (submittingRef.current) {
+      return;
+    }
 
     if (hasStockIssue) {
       toast.error('Saldo insuficiente em um ou mais ingredientes. Revise as quantidades.');
@@ -589,16 +705,28 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
             data_trato: dataTrato,
             deposito_id: depositoId,
             observacoes: observacoes || 'Lançamento via Planilha de Trato',
+            // Sal mineral é de consumo livre: não tem número de trato.
+            numero_trato: ehSal ? null : numeroTrato,
+            tratos_no_dia: ehSal ? null : tratosNoDia,
+            horario: horario || null,
+            previsto_kg:
+              mode === 'LOTE' && parseFloat(item.previsto_kg) > 0
+                ? parseFloat(item.previsto_kg)
+                : null,
             insumos,
           };
         });
 
-      if (payloads.length === 0) throw new Error('Nenhum lote preenchido corretamente.');
+      if (payloads.length === 0) {
+        throw new Error('Nenhum lote preenchido corretamente.');
+      }
       await onSubmit(payloads);
     } catch (err: any) {
       // Erros do servidor já são exibidos por quem recebeu o onSubmit; aqui só
       // as validações locais (ex.: nenhum lote preenchido).
-      if (err?.message === 'Nenhum lote preenchido corretamente.') toast.error(err.message);
+      if (err?.message === 'Nenhum lote preenchido corretamente.') {
+        toast.error(err.message);
+      }
     } finally {
       // eslint-disable-next-line require-atomic-updates -- trava anti-duplo-envio: reset deliberado ao fim do await
       submittingRef.current = false;
@@ -608,6 +736,31 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
 
   // ─── Render ──────────────────────────────────────────────────────────────
   const etapaCompleta = (e: Etapa) => validateStep(e) === null;
+
+  const avisoRepetido =
+    repetidos.length > 0 ? (
+      <div
+        role="alert"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '10px 14px',
+          background: '#fffbeb',
+          border: '1px solid #fde68a',
+          borderRadius: '8px',
+          fontSize: '13px',
+          color: '#92400e',
+        }}
+      >
+        <AlertTriangle size={14} style={{ flexShrink: 0 }} />
+        <span>
+          O trato {numeroTrato} de {fmtDataBR(dataTrato)} já foi lançado para{' '}
+          <strong>{repetidos.join(', ')}</strong>. Se este é outro trato, mude o número na etapa 1;
+          se continuar, os dois ficam valendo.
+        </span>
+      </div>
+    ) : null;
 
   return (
     <SidePanel
@@ -644,7 +797,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 onClick={() => {
                   let canGo = true;
                   for (let i = 0; i < idx; i++) {
-                    if (!etapaCompleta(i as Etapa)) canGo = false;
+                    if (!etapaCompleta(i as Etapa)) {
+                      canGo = false;
+                    }
                   }
                   if (canGo) {
                     setStepError(null);
@@ -879,6 +1034,67 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 </div>
               </div>
 
+              <div className="tauze-input-grid grid-col-3">
+                {!ehSal && (
+                  <>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label" htmlFor="trato-numero">
+                        Trato nº
+                      </label>
+                      <select
+                        id="trato-numero"
+                        className="tauze-input"
+                        value={numeroTrato}
+                        onChange={(e) => {
+                          numeracaoManual.current = true;
+                          const n = Number(e.target.value);
+                          setNumeroTrato(n);
+                          setTratosNoDia((t) => Math.max(t, n));
+                        }}
+                      >
+                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n}>
+                            {n}º trato
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label" htmlFor="tratos-no-dia">
+                        Tratos por dia
+                      </label>
+                      <select
+                        id="tratos-no-dia"
+                        className="tauze-input"
+                        value={tratosNoDia}
+                        onChange={(e) => {
+                          numeracaoManual.current = true;
+                          setTratosNoDia(Number(e.target.value));
+                        }}
+                      >
+                        {[1, 2, 3, 4, 5, 6].map((n) => (
+                          <option key={n} value={n} disabled={n < numeroTrato}>
+                            {n}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
+                <div className="tauze-field-group">
+                  <label className="tauze-label" htmlFor="trato-horario">
+                    Horário
+                  </label>
+                  <input
+                    id="trato-horario"
+                    type="time"
+                    className="tauze-input"
+                    value={horario}
+                    onChange={(e) => setHorario(e.target.value)}
+                  />
+                </div>
+              </div>
+
               <div className="tauze-field-group">
                 <label className="tauze-label">
                   <FileText size={14} /> Observações (opcional)
@@ -925,7 +1141,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                       key={m}
                       type="button"
                       onClick={async () => {
-                        if (m === mode) return;
+                        if (m === mode) {
+                          return;
+                        }
                         if (items.length > 0) {
                           const isConfirmed = await confirm({
                             title: 'Atenção',
@@ -935,7 +1153,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             cancelText: 'Cancelar',
                             variant: 'danger',
                           });
-                          if (!isConfirmed) return;
+                          if (!isConfirmed) {
+                            return;
+                          }
                         }
                         setMode(m);
                         setItems([]);
@@ -958,7 +1178,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                 </div>
 
                 <div style={{ display: 'flex', gap: '8px' }}>
-                  {mode === 'LOTE' && selectedDieta?.consumo_esperado && items.length > 0 && (
+                  {mode === 'LOTE' && totalPrevisto > 0 && (
                     <button
                       type="button"
                       className="glass-btn secondary"
@@ -971,7 +1191,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                       }}
                       onClick={handleFillAllSuggested}
                     >
-                      <Download size={13} /> Preencher Sugeridos
+                      <Download size={13} /> Usar o previsto
                     </button>
                   )}
                   {mode === 'LOTE' && (
@@ -1054,7 +1274,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                           </div>
                         </th>
                       )}
-                      {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
+                      {mode === 'LOTE' && (
                         <th
                           style={{
                             padding: '10px 12px',
@@ -1074,7 +1294,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               gap: '4px',
                             }}
                           >
-                            <Scale size={12} /> Sugerido
+                            <Scale size={12} /> Previsto (kg)
                           </div>
                         </th>
                       )}
@@ -1089,9 +1309,9 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                           width: '140px',
                         }}
                       >
-                        Realizado (kg)
+                        Fornecido (kg)
                       </th>
-                      {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
+                      {mode === 'LOTE' && (
                         <th
                           style={{
                             padding: '10px 12px',
@@ -1113,10 +1333,12 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     {items.map((item) => {
                       const loteData = lotes.find((l) => String(l.id) === String(item.lote_id));
                       const realizado = parseFloat(item.quantidade_kg) || 0;
-                      const sugerido = item.sugerido_kg;
+                      const sugerido = parseFloat(item.previsto_kg) || null;
+                      const origem = item.previsto_manual ? null : previstoDoLote(item.lote_id);
                       const variacao =
                         sugerido && sugerido > 0 ? ((realizado - sugerido) / sugerido) * 100 : null;
-                      const variacaoAlta = variacao !== null && Math.abs(variacao) > 15;
+                      const efic = eficienciaTrato(realizado, sugerido);
+                      const variacaoAlta = efic !== null && !eficienciaNoAlvo(efic);
 
                       return (
                         <tr key={item.id} style={{ borderTop: '1px solid hsl(var(--border))' }}>
@@ -1156,7 +1378,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               {loteData?.num_animais ?? '—'}
                             </td>
                           )}
-                          {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
+                          {mode === 'LOTE' && (
                             <td
                               style={{
                                 padding: '8px 12px',
@@ -1166,7 +1388,31 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                                 color: 'hsl(217 91% 50%)',
                               }}
                             >
-                              {sugerido != null ? fmtKg(sugerido) : '—'}
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                aria-label="Previsto (kg)"
+                                className="tauze-input"
+                                style={{ height: '36px', textAlign: 'center' }}
+                                value={item.previsto_kg}
+                                onChange={(e) => updateItem(item.id, 'previsto_kg', e.target.value)}
+                                placeholder="0.0"
+                              />
+                              {origem && (
+                                <span
+                                  style={{
+                                    fontSize: '11px',
+                                    fontWeight: 500,
+                                    color: 'hsl(var(--text-muted))',
+                                  }}
+                                >
+                                  {origem.origem === 'cocho' ? 'pelo cocho' : 'pela dieta'}
+                                  {origem.ajustePct !== 0
+                                    ? ` (${origem.ajustePct > 0 ? '+' : ''}${String(origem.ajustePct).replace('.', ',')}%)`
+                                    : ''}
+                                </span>
+                              )}
                             </td>
                           )}
                           <td style={{ padding: '8px 12px' }}>
@@ -1174,6 +1420,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               type="number"
                               step="0.1"
                               min="0"
+                              aria-label="Fornecido (kg)"
                               className="tauze-input"
                               style={{ height: '36px', textAlign: 'center' }}
                               value={item.quantidade_kg}
@@ -1181,7 +1428,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               placeholder="0.0"
                             />
                           </td>
-                          {mode === 'LOTE' && selectedDieta?.consumo_esperado && (
+                          {mode === 'LOTE' && (
                             <td style={{ padding: '8px 12px', textAlign: 'center' }}>
                               {variacao !== null && realizado > 0 ? (
                                 <span
@@ -1266,13 +1513,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                         }}
                       >
                         <td
-                          colSpan={
-                            mode === 'LOTE' && selectedDieta?.consumo_esperado
-                              ? 3
-                              : mode === 'LOTE'
-                                ? 2
-                                : 1
-                          }
+                          colSpan={mode === 'LOTE' ? 2 : 1}
                           style={{
                             padding: '10px 12px',
                             fontSize: '12px',
@@ -1290,6 +1531,19 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                               : 'animais'}
                           )
                         </td>
+                        {mode === 'LOTE' && (
+                          <td
+                            style={{
+                              padding: '10px 12px',
+                              textAlign: 'center',
+                              fontSize: '13px',
+                              fontWeight: 700,
+                              color: 'hsl(var(--text-muted))',
+                            }}
+                          >
+                            {totalPrevisto > 0 ? fmtKg(totalPrevisto) : '—'}
+                          </td>
+                        )}
                         <td
                           style={{
                             padding: '10px 12px',
@@ -1301,13 +1555,15 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                         >
                           {fmtKg(totalKg)}
                         </td>
-                        {mode === 'LOTE' && selectedDieta?.consumo_esperado && <td />}
+                        {mode === 'LOTE' && <td />}
                         <td />
                       </tr>
                     </tfoot>
                   )}
                 </table>
               </div>
+
+              {avisoRepetido}
 
               {/* Custo estimado */}
               {totalKg > 0 && selectedDieta?.custo_por_kg && (
@@ -1329,7 +1585,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   Custo estimado deste trato: <strong>{fmtBrl(custoTotal)}</strong>
                   &nbsp;&mdash;&nbsp;{fmtKg(totalKg)} × R${' '}
                   {Number(selectedDieta.custo_por_kg).toFixed(2)}/kg &nbsp;(custo da formulação; o
-                  custo lançado usa o custo médio atual do estoque)
+                  custo lançado usa o custo médio do estoque na data do trato)
                 </div>
               )}
             </div>
@@ -1379,6 +1635,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                   </div>
                 ))}
               </div>
+
+              {avisoRepetido}
 
               {/* Alerta de saldo insuficiente */}
               {hasStockIssue && (

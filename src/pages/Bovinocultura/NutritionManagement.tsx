@@ -19,6 +19,7 @@ import {
   Package,
   FileText,
   Undo2,
+  CalendarClock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
@@ -31,6 +32,11 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { NutritionSimulatorModal } from './components/NutritionSimulatorModal';
 import { EstornoTratoModal } from './components/EstornoTratoModal';
+import { LeituraCochoPanel } from './components/LeituraCochoPanel';
+import { SobraTratoModal, type SobraAlvo } from './components/SobraTratoModal';
+import { DataTratoModal, type DataTratoAlvo } from './components/DataTratoModal';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
+import { eficienciaNoAlvo, eficienciaTrato } from '../../utils/cocho';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -81,7 +87,8 @@ const friendlyFeedError = (err: any): string => {
       ? `Estoque insuficiente no depósito selecionado (saldo ${m[1]}, necessário ${m[2]}). Ajuste a quantidade ou escolha outro depósito.`
       : 'Estoque insuficiente no depósito selecionado.';
   }
-  return msg;
+  // Saldo na data, mês fechado, insumo vencido, depósito em contagem...: tira o código técnico.
+  return traduzErroEstoque(msg);
 };
 
 export const NutritionManagement: React.FC = () => {
@@ -122,7 +129,8 @@ export const NutritionManagement: React.FC = () => {
   }, [activeFarm?.id]);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'DIETAS' | 'INSUMOS' | 'TRATOS') || 'DIETAS';
+  const activeTab =
+    (searchParams.get('tab') as 'DIETAS' | 'INSUMOS' | 'TRATOS' | 'COCHO') || 'DIETAS';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -232,6 +240,14 @@ export const NutritionManagement: React.FC = () => {
     },
   });
 
+  // O trato mexe em histórico, cocho, estoque de insumos e KPIs: sem invalidar, as abas ficavam
+  // com dados de até 10 min atrás (staleTime).
+  const atualizarTratos = () => {
+    ['tratosHistory', 'cochoDia', 'insumosList', 'report'].forEach((k) =>
+      queryClient.invalidateQueries({ queryKey: [k] })
+    );
+  };
+
   // Chave de idempotência da tentativa de lançamento: o servidor aplica uma chave
   // uma só vez (clique duplo, reenvio após queda de rede). Fica amarrada ao
   // CONTEÚDO do trato: se o usuário editar após uma falha, é outra chave.
@@ -252,7 +268,12 @@ export const NutritionManagement: React.FC = () => {
           sentOnce,
           motivo,
         });
-        return { queued: true } as { duplicado?: boolean; tratos?: string[]; queued?: boolean };
+        return { queued: true } as {
+          duplicado?: boolean;
+          tratos?: string[];
+          queued?: boolean;
+          aviso_duplicado?: { lote_id: string; numero_trato: number }[];
+        };
       };
 
       // Aparelho sabidamente sem rede: guarda direto, sem esperar o envio falhar.
@@ -275,7 +296,12 @@ export const NutritionManagement: React.FC = () => {
         }
         throw error;
       }
-      return data as { duplicado?: boolean; tratos?: string[]; queued?: boolean } | null;
+      return data as {
+        duplicado?: boolean;
+        tratos?: string[];
+        queued?: boolean;
+        aviso_duplicado?: { lote_id: string; numero_trato: number }[];
+      } | null;
     },
     onSuccess: (result) => {
       feedAttemptRef.current = null;
@@ -294,11 +320,13 @@ export const NutritionManagement: React.FC = () => {
           ? '✅ Este trato já havia sido lançado. O envio repetido foi ignorado e o estoque não baixou de novo.'
           : '✅ Trato lançado com sucesso!'
       );
-      // O trato mexe em histórico, estoque de insumos e KPIs: sem invalidar, as
-      // abas ficavam com dados de até 10 min atrás (staleTime).
-      queryClient.invalidateQueries({ queryKey: ['tratosHistory'] });
-      queryClient.invalidateQueries({ queryKey: ['insumosList'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      if (!result?.duplicado && result?.aviso_duplicado?.length) {
+        toast(
+          `⚠️ ${result.aviso_duplicado.length} lote(s) já tinham esse número de trato no dia. Se foi engano, estorne no Histórico de Tratos.`,
+          { duration: 9000 }
+        );
+      }
+      atualizarTratos();
     },
     onError: (err: any) => {
       toast.error(`❌ Erro ao lançar trato: ${friendlyFeedError(err)}`);
@@ -473,6 +501,10 @@ export const NutritionManagement: React.FC = () => {
           lotes: r.lote_id ? { nome: r.lote_nome } : null,
           animais: r.animal_id ? { brinco: r.brinco, raca: r.raca } : null,
           depositos: r.deposito_nome ? { nome: r.deposito_nome } : null,
+          numero_trato: r.numero_trato ?? null,
+          horario: r.horario ? String(r.horario).slice(0, 5) : null,
+          previsto_kg: r.previsto_kg == null ? null : Number(r.previsto_kg),
+          sobra_kg: r.sobra_kg == null ? null : Number(r.sobra_kg),
         }));
       }
 
@@ -645,13 +677,60 @@ export const NutritionManagement: React.FC = () => {
     onSuccess: () => {
       setEstornoAlvo(null);
       toast.success('✅ Trato estornado: o estoque foi devolvido e o histórico atualizado.');
-      queryClient.invalidateQueries({ queryKey: ['tratosHistory'] });
-      queryClient.invalidateQueries({ queryKey: ['insumosList'] });
-      queryClient.invalidateQueries({ queryKey: ['report'] });
+      atualizarTratos();
     },
     onError: (err: any) => {
-      toast.error(`❌ Não foi possível estornar: ${err?.message || err}`);
+      toast.error(`❌ Não foi possível estornar: ${friendlyFeedError(err)}`);
     },
+  });
+
+  // ── Sobra de cocho ──
+  const [sobraAlvo, setSobraAlvo] = useState<SobraAlvo | null>(null);
+  const sobraMutation = useMutation({
+    mutationFn: async ({ tratoId, sobraKg }: { tratoId: string; sobraKg: number | null }) => {
+      const { error } = await (supabase as any).rpc('registrar_sobra_trato', {
+        p_tenant_id: activeTenantId,
+        p_trato_id: tratoId,
+        p_sobra_kg: sobraKg,
+      });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: (_r, v) => {
+      setSobraAlvo(null);
+      toast.success(v.sobraKg == null ? 'Sobra removida.' : 'Sobra registrada.');
+      atualizarTratos();
+    },
+    onError: (err: any) =>
+      toast.error(`Não foi possível salvar a sobra: ${friendlyFeedError(err)}`),
+  });
+
+  // ── Data do trato (leva a saída de estoque e o custo para a nova data) ──
+  const [dataAlvo, setDataAlvo] = useState<DataTratoAlvo | null>(null);
+  const dataMutation = useMutation({
+    mutationFn: async ({ tratoId, novaData }: { tratoId: string; novaData: string }) => {
+      const { data, error } = await (supabase as any).rpc('alterar_data_trato', {
+        p_tenant_id: activeTenantId,
+        p_trato_id: tratoId,
+        p_nova_data: novaData,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as { valor_anterior?: number; valor_total?: number } | null;
+    },
+    onSuccess: (r) => {
+      setDataAlvo(null);
+      const brl = (v?: number) =>
+        Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+      toast.success(
+        `Data alterada. Custo do trato: ${brl(r?.valor_anterior)} → ${brl(r?.valor_total)}.`,
+        { duration: 7000 }
+      );
+      atualizarTratos();
+    },
+    onError: (err: any) => toast.error(`Não foi possível mudar a data: ${friendlyFeedError(err)}`),
   });
 
   const tableColumns = [
@@ -783,10 +862,12 @@ export const NutritionManagement: React.FC = () => {
             {new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString('pt-BR')}
           </span>
           <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-            {new Date(item.created_at).toLocaleTimeString('pt-BR', {
-              hour: '2-digit',
-              minute: '2-digit',
-            })}
+            {item.numero_trato ? `Trato ${item.numero_trato} · ` : ''}
+            {item.horario ||
+              new Date(item.created_at).toLocaleTimeString('pt-BR', {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
           </span>
         </div>
       ),
@@ -845,10 +926,36 @@ export const NutritionManagement: React.FC = () => {
     {
       header: 'Qtd. (kg)',
       accessor: (item: any) => (
-        <span style={{ fontWeight: 800, color: '#059669' }}>
-          {Number(item.quantidade_kg).toFixed(2)} kg
-        </span>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <span style={{ fontWeight: 800, color: '#059669' }}>
+            {Number(item.quantidade_kg).toFixed(2)} kg
+          </span>
+          {item.sobra_kg != null && (
+            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+              sobra {Number(item.sobra_kg).toFixed(1)} kg
+            </span>
+          )}
+        </div>
       ),
+      align: 'center' as const,
+    },
+    {
+      header: 'Do Previsto',
+      accessor: (item: any) => {
+        const ef = eficienciaTrato(item.quantidade_kg, item.previsto_kg);
+        return ef == null ? (
+          '—'
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column' }}>
+            <span style={{ fontWeight: 700, color: eficienciaNoAlvo(ef) ? '#15803d' : '#b45309' }}>
+              {ef.toFixed(0)}%
+            </span>
+            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+              de {Number(item.previsto_kg).toFixed(1)} kg
+            </span>
+          </div>
+        );
+      },
       align: 'center' as const,
     },
     {
@@ -969,6 +1076,12 @@ export const NutritionManagement: React.FC = () => {
             onClick={() => setActiveTab('TRATOS')}
           >
             Histórico de Tratos
+          </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'COCHO' ? 'active' : ''}`}
+            onClick={() => setActiveTab('COCHO')}
+          >
+            Leitura de Cocho
           </button>
         </div>
 
@@ -1093,6 +1206,14 @@ export const NutritionManagement: React.FC = () => {
               </div>
             )}
           />
+        ) : activeTab === 'COCHO' ? (
+          <LeituraCochoPanel
+            tenantId={activeTenantId as string | null}
+            fazendaId={(activeFarmId as string | null) ?? null}
+            podeEscrever={podeEscrever}
+            onSobra={setSobraAlvo}
+            onLancarTrato={() => setIsFeedModalOpen(true)}
+          />
         ) : activeTab === 'INSUMOS' ? (
           <ModernTable
             emptyState={
@@ -1135,28 +1256,71 @@ export const NutritionManagement: React.FC = () => {
             loading={isLoadingTratos}
             hideHeader={true}
             actions={(item: any) =>
-              item.trato_id && can('bovinocultura_nutricao', 'delete') ? (
+              !item.trato_id ? (
+                <span
+                  style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}
+                  title="Lançado antes de o sistema ligar o trato à saída do estoque. Para corrigir o saldo, faça um ajuste de inventário."
+                >
+                  Trato antigo
+                </span>
+              ) : (
                 <div className="modern-actions">
-                  <button
-                    className="action-dot delete"
-                    onClick={() =>
-                      setEstornoAlvo({
-                        trato_id: item.trato_id,
-                        dieta: item.dietas?.nome || 'Sem dieta',
-                        destino:
-                          item.lotes?.nome || item.animais?.brinco || 'Destino não informado',
-                        data: new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString(
-                          'pt-BR'
-                        ),
-                        kg: Number(item.quantidade_kg) || 0,
-                      })
-                    }
-                    title="Estornar trato (devolve o estoque)"
-                  >
-                    <Undo2 size={18} />
-                  </button>
+                  {podeEscrever && (
+                    <button
+                      className="action-dot info"
+                      onClick={() =>
+                        setSobraAlvo({
+                          trato_id: item.trato_id,
+                          destino: item.lotes?.nome || item.animais?.brinco || '—',
+                          data: String(item.data_consumo).split('-').reverse().join('/'),
+                          numero: item.numero_trato,
+                          fornecido_kg: Number(item.quantidade_kg) || 0,
+                          sobra_kg: item.sobra_kg,
+                        })
+                      }
+                      title="Registrar sobra de cocho"
+                    >
+                      <Scale size={18} />
+                    </button>
+                  )}
+                  {podeEscrever && (
+                    <button
+                      className="action-dot edit"
+                      onClick={() =>
+                        setDataAlvo({
+                          trato_id: item.trato_id,
+                          dieta: item.dietas?.nome || 'Sem dieta',
+                          destino: item.lotes?.nome || item.animais?.brinco || '—',
+                          data: item.data_consumo,
+                        })
+                      }
+                      title="Mudar a data do trato"
+                    >
+                      <CalendarClock size={18} />
+                    </button>
+                  )}
+                  {can('bovinocultura_nutricao', 'delete') && (
+                    <button
+                      className="action-dot delete"
+                      onClick={() =>
+                        setEstornoAlvo({
+                          trato_id: item.trato_id,
+                          dieta: item.dietas?.nome || 'Sem dieta',
+                          destino:
+                            item.lotes?.nome || item.animais?.brinco || 'Destino não informado',
+                          data: new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString(
+                            'pt-BR'
+                          ),
+                          kg: Number(item.quantidade_kg) || 0,
+                        })
+                      }
+                      title="Estornar trato (devolve o estoque)"
+                    >
+                      <Undo2 size={18} />
+                    </button>
+                  )}
                 </div>
-              ) : null
+              )
             }
           />
         )}
@@ -1194,6 +1358,24 @@ export const NutritionManagement: React.FC = () => {
           setIsFeedModalOpen(false);
         }}
         onSubmit={handleFeedSubmit}
+      />
+
+      <SobraTratoModal
+        alvo={sobraAlvo}
+        ocupado={sobraMutation.isPending}
+        onCancel={() => setSobraAlvo(null)}
+        onConfirm={(sobraKg) =>
+          sobraAlvo && sobraMutation.mutate({ tratoId: sobraAlvo.trato_id, sobraKg })
+        }
+      />
+
+      <DataTratoModal
+        alvo={dataAlvo}
+        ocupado={dataMutation.isPending}
+        onCancel={() => setDataAlvo(null)}
+        onConfirm={(novaData) =>
+          dataAlvo && dataMutation.mutate({ tratoId: dataAlvo.trato_id, novaData })
+        }
       />
 
       <EstornoTratoModal
