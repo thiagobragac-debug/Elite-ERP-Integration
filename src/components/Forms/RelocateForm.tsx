@@ -1061,6 +1061,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                       >
                         <input
                           type="checkbox"
+                          style={{ width: 'auto' }}
                           checked={manterPasto}
                           onChange={(e) => setManterPasto(e.target.checked)}
                         />

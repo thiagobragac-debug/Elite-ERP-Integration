@@ -368,7 +368,13 @@ const PastureManagement: React.FC = () => {
         status = 'success';
       } else if (item.action === 'MANEJO' || item.description?.includes('Manejo')) {
         title = 'Manejo Registrado';
-        subtitle = item.description || '';
+        subtitle = (item.description || '')
+          .replace('MEDICAO_ALTURA', 'medição de altura')
+          .replace(/\bADUBACAO\b/, 'adubação')
+          .replace(/\bROCADA\b/, 'roçada')
+          .replace(/\bHERBICIDA\b/, 'herbicida')
+          .replace(/\bDEFENSIVO\b/, 'defensivo')
+          .replace(/\bCALAGEM\b/, 'calagem');
         value = 'MANEJO';
         status = 'info';
       } else if (item.action === 'UPDATE' && item.entity === 'pastos') {

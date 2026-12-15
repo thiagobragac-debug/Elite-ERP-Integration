@@ -8,6 +8,7 @@ import { numeroDoCampo } from '../../../components/Forms/PastureManejoForm';
 import { supabase } from '../../../lib/supabase';
 import {
   MOTIVOS_REMANEJAMENTO,
+  PASTURE_STATUS,
   PASTURE_STATUS_LABEL,
   normalizePastureStatus,
 } from '../../../constants/livestock';
@@ -154,7 +155,11 @@ export const MoverLoteDePastoModal: React.FC<Props> = ({
               options={[
                 { value: '', label: 'Selecione o pasto...' },
                 ...pastos
-                  .filter((p) => p.id !== lote?.pasto_id)
+                  .filter(
+                    (p) =>
+                      p.id !== lote?.pasto_id &&
+                      normalizePastureStatus(p.status || '') !== PASTURE_STATUS.RENOVATION
+                  )
                   .map((p) => ({
                     value: p.id,
                     label: `${p.nome} — ${PASTURE_STATUS_LABEL[normalizePastureStatus(p.status || '')] ?? p.status}`,
@@ -225,6 +230,7 @@ export const MoverLoteDePastoModal: React.FC<Props> = ({
             >
               <input
                 type="checkbox"
+                style={{ width: 'auto' }}
                 checked={descansar}
                 onChange={(e) => setDescansar(e.target.checked)}
               />
