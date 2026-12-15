@@ -11,7 +11,12 @@ export const EstoqueParametrosTab: React.FC = () => {
   const { can } = usePermissions();
   const queryClient = useQueryClient();
   const podeEditar = can('admin_config', 'write');
-  const [edit, setEdit] = useState<{ negativo?: boolean; vencido?: boolean; limite?: string }>({});
+  const [edit, setEdit] = useState<{
+    negativo?: boolean;
+    vencido?: boolean;
+    limite?: string;
+    dias?: string;
+  }>({});
   const [salvando, setSalvando] = useState(false);
 
   const { data: settings } = useQuery({
@@ -33,6 +38,8 @@ export const EstoqueParametrosTab: React.FC = () => {
   const negativo = edit.negativo ?? settings?.allow_negative_stock === true;
   const vencido = edit.vencido ?? settings?.permitir_consumo_vencido === true;
   const limite = edit.limite ?? String(Number(settings?.inventario_aprovacao_acima_de || 0));
+  const dias = edit.dias ?? String(Number(settings?.dias_alerta_vencimento || 30));
+  const setDias = (v: string) => setEdit((e) => ({ ...e, dias: v }));
   const setNegativo = (v: boolean) => setEdit((e) => ({ ...e, negativo: v }));
   const setVencido = (v: boolean) => setEdit((e) => ({ ...e, vencido: v }));
   const setLimite = (v: string) => setEdit((e) => ({ ...e, limite: v }));
@@ -43,12 +50,18 @@ export const EstoqueParametrosTab: React.FC = () => {
       toast.error('O limite de aprovação deve ser um valor em reais, zero ou maior.');
       return;
     }
+    const diasN = Number(dias);
+    if (!Number.isInteger(diasN) || diasN < 1 || diasN > 365) {
+      toast.error('Os dias de alerta de vencimento devem ser um número inteiro de 1 a 365.');
+      return;
+    }
     setSalvando(true);
     const { error } = await supabase.rpc('atualizar_parametros_estoque', {
       p_settings: {
         allow_negative_stock: negativo,
         permitir_consumo_vencido: vencido,
         inventario_aprovacao_acima_de: valor,
+        dias_alerta_vencimento: diasN,
       },
     });
     setSalvando(false);
@@ -109,6 +122,21 @@ export const EstoqueParametrosTab: React.FC = () => {
           Zero: todo inventário com diferença espera a aprovação de outra pessoa. Acima de zero:
           perdas + sobras até esse valor concluem sem aprovação.
         </small>
+      </label>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <strong>Alerta de vencimento (dias)</strong>
+        <input
+          className="tauze-input"
+          style={{ maxWidth: 200 }}
+          type="number"
+          min="1"
+          max="365"
+          step="1"
+          value={dias}
+          disabled={!podeEditar}
+          onChange={(e) => setDias(e.target.value)}
+        />
+        <small>Lotes que vencem dentro desse prazo entram no alerta do painel (padrão 30).</small>
       </label>
       {podeEditar && (
         <button

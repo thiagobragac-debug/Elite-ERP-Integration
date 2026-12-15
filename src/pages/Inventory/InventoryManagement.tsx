@@ -947,7 +947,7 @@ export const InventoryManagement: React.FC = () => {
       change:
         dashboardData && Number(dashboardData.itens_vencidos) > 0
           ? `${dashboardData.itens_vencidos} com lote vencido`
-          : 'Lotes que vencem em 30 dias',
+          : `Lotes que vencem em ${dashboardData?.dias_alerta_vencimento || 30} dias`,
       periodLabel: 'Monitoramento Lote',
       sparkline: buildSparkline(currentProducts || [], 'created_at', 'estoque_atual'),
     },
