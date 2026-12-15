@@ -151,7 +151,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const freteTxt = freteEd ?? fmtCampo(e.frete_venda_arroba ?? 0);
   const despesa = lerNumeroBR(despesaTxt);
   const frete = lerNumeroBR(freteTxt);
-  const vendaOk = despesa >= 0 && despesa < 50 && frete >= 0;
+  const vendaOk = despesa >= 0 && despesa < 100 && frete >= 0;
 
   const liquido = preco !== null && vendaOk ? receitaLiquidaArroba(preco, despesa, frete) : null;
   const hoje = liquido !== null ? equilibrioHoje(base, liquido) : null;
@@ -281,7 +281,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
               {preco === null
                 ? descreverPrecoPraca(e.preco)
                 : !vendaOk
-                  ? 'Confira a despesa de venda e o frete.'
+                  ? 'Confira a despesa de venda (menos de 100%) e o frete.'
                   : 'Nenhum animal daqui tem peso e custo registrados. Lance a compra, o trato ou a pesagem para ver a conta.'}
             </div>
           )}
@@ -323,9 +323,8 @@ export const PontoEquilibrioPanel: React.FC = () => {
             />
           </div>
           <div className="rtp-fonte" style={{ marginTop: 8 }}>
-            {e.despesa_venda_pct === null
-              ? 'Despesa de venda: padrão de 1,5%; confirme com o contador.'
-              : 'Despesa de venda: da configuração fiscal.'}{' '}
+            Despesa de venda: o parâmetro de Configurações › Bovinocultura (padrão 1,5%; confirme
+            com o contador). O valor digitado aqui só vale nesta tela.{' '}
             {e.frete_venda_arroba === null
               ? 'Frete: não há frete de venda com peso nos últimos 12 meses.'
               : 'Frete: média dos seus fretes de venda em 12 meses.'}{' '}
