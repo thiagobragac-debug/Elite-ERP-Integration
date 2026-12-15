@@ -367,7 +367,8 @@ BEGIN
        'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global',                       -- painel do dono (PCT-03, lista de usuarios)
        'fn_alcada_audita',                                                                   -- so prefixa '[suporte]' na descricao da auditoria (como process_audit_log); o tenant vem do chamador
        'mercado_fonte_salvar', 'mercado_saude_coleta',                                       -- PCT-29: fonte e saude da coleta de cotacoes sao da plataforma (nao tem cliente)
-       'get_tenant_efetivo');                                                                -- helper do PCT-03e: testa is_saas_admin() de proposito
+       'get_tenant_efetivo',                                                                 -- helper do PCT-03e: testa is_saas_admin() de proposito
+       'suporte_registrar_acao');                                                            -- trilha das acoes do suporte: so age para super admin em outro tenant, exige sessao vigente
   v_res := v_res || E'\n[cobertura] funções que ainda testam is_saas_admin() sem sessão fora da lista do painel: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
 
   -- 2a parte: nenhuma função compara p_tenant/p_tenant_id com o tenant do usuário (get_auth_tenant) para NEGAR sem olhar a sessão
