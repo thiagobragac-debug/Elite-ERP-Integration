@@ -263,7 +263,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     try {
       // 1. Fetch Deposits
       const { data: depData } = await applyFarmFilter(
-        supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
+        supabase
+          .from('depositos')
+          .select('id, nome, de_terceiros, proprietario_nome')
+          .eq('tenant_id', activeTenantId)
       )
         .eq('status', 'ativo')
         .is('deleted_at', null)
@@ -820,6 +823,16 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
                           depositoId={item.deposito_id}
                           unidade={item.unidade}
                         />
+                        {(() => {
+                          const dep = deposits.find((d) => d.id === item.deposito_id);
+                          return dep?.de_terceiros ? (
+                            <div style={{ color: '#b45309', fontWeight: 700 }}>
+                              Depósito de terceiros
+                              {dep.proprietario_nome ? ` (${dep.proprietario_nome})` : ''}: a saída
+                              é permitida, mas o custo do manejo no animal é zero.
+                            </div>
+                          ) : null;
+                        })()}
                         <SeletorReservaLinha
                           produtoId={item.produto_id}
                           depositoId={item.deposito_id}
