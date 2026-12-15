@@ -1,4 +1,5 @@
--- PCT-23 (D-10 no trato): custo do trato pelo custo médio do depósito NA DATA do trato. Depende da 20270104100000.
+-- PCT-23 (D-10 no trato): custo do trato pelo custo médio do depósito NA DATA do trato. Depende da 20270106100000.
+-- Parte da versão do PCT-13 (20270104110000), que pôs a quarentena no trato.
 --  * fn_trato_custo_em: custo médio na data (R$ por unidade do estoque); sem histórico, o custo atual.
 --  * apply_nutrition_feed: custo e fase pela data; grava o cabeçalho em tratos; avisa trato repetido.
 --  * estornar_trato: devolve pelo estorno do estoque (volta ao lote de origem) e respeita a fazenda do usuário.
@@ -212,7 +213,9 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
               FROM animais a
              WHERE a.id = v_animal_id
                AND a.tenant_id = v_auth_tenant
-               AND UPPER(a.status) = 'ATIVO'
+               AND UPPER(a.status) IN ('ATIVO', 'QUARENTENA') /*pct13-quarentena*/
+               AND NOT EXISTS (SELECT 1 FROM lotes_compra c
+                                WHERE c.id = a.lote_compra_id AND UPPER(c.status) IN ('PENDENTE', 'EM_TRANSITO'))
                AND a.deleted_at IS NULL;
             IF NOT FOUND THEN
                 RAISE EXCEPTION 'O animal informado não está ativo ou não pertence ao tenant da sessão.';
@@ -227,7 +230,7 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
         v_num_animais := COALESCE(array_length(v_animal_ids, 1), 0);
         IF v_num_animais = 0 THEN
             SELECT l.nome INTO v_lote_nome FROM lotes l WHERE l.id = v_lote_id AND l.tenant_id = v_auth_tenant;
-            RAISE EXCEPTION 'O lote "%" não tem animais ativos: trato não lançado e estoque não alterado.',
+            RAISE EXCEPTION 'O lote "%" não tem animais ativos nem em quarentena na fazenda: trato não lançado e estoque não alterado.',
                 COALESCE(v_lote_nome, v_lote_id::TEXT);
         END IF;
 

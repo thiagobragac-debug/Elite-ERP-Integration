@@ -1,5 +1,5 @@
 -- PCT-23 (NUT-02): cabeçalho do trato (número/horário, previsto, fornecido, sobra) e leitura de cocho por lote e dia.
---  * tratos: 1 linha por lote (ou animal) e trato. Os tratos antigos e a chave estrangeira entram na 20270104110000,
+--  * tratos: 1 linha por lote (ou animal) e trato. Os tratos antigos e a chave estrangeira entram na 20270106110000,
 --    junto com o apply_nutrition_feed que grava aqui (antes disso a chave recusaria lançamentos).
 --  * leituras_cocho: 1 nota por lote e dia, com o ajuste (%) que vale para o próximo trato.
 --  * escrita só pelas funções abaixo (e por apply_nutrition_feed); a tela só lê.
@@ -91,8 +91,10 @@ AS $function$
       FROM public.animais a
      WHERE a.lote_id = p_lote_id
        AND a.tenant_id = p_tenant_id
-       AND UPPER(a.status) = 'ATIVO'
+       AND UPPER(a.status) IN ('ATIVO', 'QUARENTENA')          -- PCT-13 (NUT-01): quarentena também come
        AND a.deleted_at IS NULL
+       AND NOT EXISTS (SELECT 1 FROM public.lotes_compra c     -- comprado que ainda não chegou não recebe trato
+                        WHERE c.id = a.lote_compra_id AND UPPER(c.status) IN ('PENDENTE', 'EM_TRANSITO'))
 $function$;
 
 -- Nota de cocho do lote no dia (grava por cima se já houver).

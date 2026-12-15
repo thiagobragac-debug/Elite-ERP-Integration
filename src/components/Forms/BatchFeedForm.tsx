@@ -358,14 +358,26 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
             applyFarmFilter(
               supabase
                 .from('animais')
-                .select('id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual')
+                .select(
+                  'id, brinco, brinco_eletronico, raca, categoria, lote_id, peso_atual, lote_compra:lote_compra_id(status)'
+                )
                 .eq('tenant_id', activeTenantId)
-                .ilike('status', 'ativo')
+                // Animal em quarentena come desde o primeiro dia (mesma regra do servidor).
+                .in('status', ['ATIVO', 'QUARENTENA'])
                 .is('deleted_at', null)
                 .order('id', { ascending: true }) as any
             ) as any
           ).range(a, b)
-        ).then((data) => ({ data, error: null })),
+        ).then((data) => ({
+          // Compra que ainda não chegou: o animal não está na fazenda para comer.
+          data: data.filter(
+            (a) =>
+              !['PENDENTE', 'EM_TRANSITO'].includes(
+                String(a.lote_compra?.status ?? '').toUpperCase()
+              )
+          ),
+          error: null,
+        })),
         applyFarmFilter(
           supabase
             .from('dietas')
@@ -465,12 +477,14 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const handleLoadAllLotes = () => {
     const existing = new Set(items.map((i) => i.lote_id));
     const candidatos = lotes.filter((l) => !existing.has(String(l.id)));
-    // Lote sem animais ativos não recebe trato (o servidor recusa): não carrega,
+    // Lote sem animais ativos ou em quarentena não recebe trato (o servidor recusa): não carrega,
     // senão o usuário teria que apagar a linha à mão antes de conseguir avançar.
     const toAdd = candidatos.filter((l) => (l.num_animais ?? 0) > 0);
     const vazios = candidatos.length - toAdd.length;
     if (vazios > 0) {
-      toast(`${vazios} lote(s) sem animais ativos não foram carregados.`, { icon: 'ℹ️' });
+      toast(`${vazios} lote(s) sem animais ativos ou em quarentena não foram carregados.`, {
+        icon: 'ℹ️',
+      });
     }
     const newLines: FeedLine[] = toAdd.map((l) => ({
       id: `${l.id}-${Date.now()}`,
@@ -626,7 +640,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
         });
         if (vazio) {
           const l = lotes.find((x) => String(x.id) === String(vazio.lote_id));
-          return `O lote "${l?.nome}" não tem animais ativos. Remova a linha ou aloque animais antes do trato.`;
+          return `O lote "${l?.nome}" não tem animais ativos nem em quarentena. Remova a linha ou aloque animais antes do trato.`;
         }
       }
     }

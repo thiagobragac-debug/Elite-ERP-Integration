@@ -1,7 +1,7 @@
 -- Cenário PCT-23 · trato com cabeçalho, leitura de cocho, sobra e custo pela data (D-10).
 -- Rodar DEPOIS do _pct04_preambulo.sql (abre o BEGIN); termina em exceção (rollback). Dados ZZ23 nascem e morrem aqui.
 -- Ensaio com as migrations ainda não aplicadas:
---   cat supabase/migrations/20270104100000_*.sql supabase/migrations/20270104110000_*.sql \
+--   cat supabase/migrations/20270106100000_*.sql supabase/migrations/20270106110000_*.sql \
 --       supabase/tests/_pct04_preambulo.sql supabase/tests/cenario_pct23_nutricao.sql > t.sql   (com BEGIN; na frente)
 --   npx supabase db query --linked -f t.sql
 --
@@ -143,6 +143,14 @@ BEGIN
              'insumos', json_build_array(json_build_object('produto_id', v_rac, 'quantidade', 8)))), v_t, v_f, NULL);
   SELECT count(*) INTO v_n FROM tratos WHERE id = (v_j->'tratos'->>0)::uuid AND animal_id = v_animal AND lote_id IS NULL AND cabecas = 1;
   PERFORM zz04_log('trato por animal grava o cabeçalho do animal', v_n = 1);
+
+  -- 10b) quarentena recebe trato e conta no quadro de cocho (regra do PCT-13 preservada)
+  UPDATE animais SET status = 'QUARENTENA' WHERE lote_id = v_lote AND brinco = 'ZZ23-2';
+  SELECT (e->>'cabecas')::int INTO v_n FROM jsonb_array_elements(get_cocho_dia(v_t, v_f, v_hoje)->'lotes') e WHERE e->>'lote_id' = v_lote::text;
+  v_j := apply_nutrition_feed(json_build_array(json_build_object('lote_id', v_lote, 'dieta_id', v_dr, 'deposito_id', v_d, 'data_trato', v_hoje, 'numero_trato', 5,
+             'insumos', json_build_array(json_build_object('produto_id', v_rac, 'quantidade', 8)))), v_t, v_f, NULL);
+  SELECT cabecas INTO v_x FROM tratos WHERE id = (v_j->'tratos'->>0)::uuid;
+  PERFORM zz04_log('animal em quarentena recebe trato e conta no cocho', v_n = 4 AND v_x = 4, v_n || ' ' || v_x);
 
   -- 11) permissões: quem só lê não escreve; sem nutrição não lê
   PERFORM zz04_perfil('{"bovinocultura_nutricao":["read"]}'::jsonb);
