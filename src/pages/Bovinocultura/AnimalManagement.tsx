@@ -52,6 +52,7 @@ import {
   Calendar,
   Upload,
   Skull,
+  ShieldCheck,
   X,
   ShieldAlert,
 } from 'lucide-react';
@@ -60,6 +61,8 @@ import {
   categoriaExibidaDaLinha,
   statusDoAnimal,
   animalPodeReceberBaixa,
+  complementoDoBrinco,
+  mensagemBrincoRepetido,
   totalParaPaginacao,
 } from '../../utils/animalUtils';
 
@@ -69,6 +72,7 @@ import { AnimalFilterModal } from './components/AnimalFilterModal';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { AnimalImportModal } from './components/AnimalImportModal';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
+import { QuarentenaModal, type AcaoQuarentena } from './components/QuarentenaModal';
 import { liberarQuarentenaVencida } from './PurchaseManagement/utils/quarentena';
 import { supabase } from '../../lib/supabase';
 import { ModernTable } from '../../components/DataTable/ModernTable';
@@ -154,6 +158,12 @@ export const AnimalManagement: React.FC = () => {
   const { confirm } = useConfirm();
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_animais', 'write');
+  // Quarentena é decisão sanitária: mesma permissão exigida no servidor.
+  const podeQuarentena = can('bovinocultura_sanidade', 'write');
+  const [quarentena, setQuarentena] = useState<{
+    acao: AcaoQuarentena;
+    animais: Animal[];
+  } | null>(null);
   const podeExcluir = can('bovinocultura_animais', 'delete');
   const {
     activeFarm,
@@ -209,7 +219,7 @@ export const AnimalManagement: React.FC = () => {
   const pageSize = (PAGE_SIZES as readonly number[]).includes(pageSizeSalvo) ? pageSizeSalvo : 50;
   const [viewMode, setViewMode] = useViewMode('pecuaria-animal-management', 'grid');
 
-  // Ao abrir a tela: animais de compras com quarentena vencida voltam a ATIVO.
+  // Ao abrir a tela: animais com quarentena vencida (da compra ou definida à mão) voltam a ATIVO.
   useEffect(() => {
     if (!activeTenantId) {
       return;
@@ -384,6 +394,7 @@ export const AnimalManagement: React.FC = () => {
         const {
           valor_venda: _vv,
           status: _st,
+          quarentena_ate: _qa,
           peso_inicial: _pi,
           tenant_id: _tn,
           ...camposEditaveis
@@ -456,9 +467,7 @@ export const AnimalManagement: React.FC = () => {
         msg =
           'Permissão negada. O sistema tentou salvar mas o banco de dados rejeitou. (A fazenda selecionada pertence ao seu tenant?)';
       }
-      if (msg?.includes('ux_animais_tenant_rfid')) {
-        msg = 'Já existe outro animal com este brinco eletrônico (RFID). Confira o número do chip.';
-      }
+      msg = mensagemBrincoRepetido(msg) ?? msg;
       toast.error(`Erro ao salvar animal: ${msg}`);
     },
   });
@@ -485,6 +494,10 @@ export const AnimalManagement: React.FC = () => {
       data_nascimento: formData.data_nascimento || null,
       // O banco usa o status em MAIÚSCULAS (ATIVO/QUARENTENA); o formulário mostra "Ativo".
       status: String(formData.status || 'ATIVO').toUpperCase(),
+      quarentena_ate:
+        String(formData.status || '').toUpperCase() === 'QUARENTENA'
+          ? formData.quarentena_ate || null
+          : null,
       peso_inicial: parseFloat(formData.peso_inicial) || 0,
       pelagem: formData.pelagem,
       origem: formData.origem,
@@ -793,8 +806,14 @@ export const AnimalManagement: React.FC = () => {
   };
 
   const abrirManejoEmMassa = () => {
-    const selecionados = Object.values(selectedMap);
+    const todos = Object.values(selectedMap);
+    if (todos.length === 0) {
+      return;
+    }
+    // Quem já saiu (ou está embarcado) não recebe manejo; o servidor também recusa.
+    const selecionados = todos.filter((a) => animalPodeReceberBaixa(a.status));
     if (selecionados.length === 0) {
+      toast.error('Nenhum animal da seleção está no rebanho: não há manejo a registrar.');
       return;
     }
     if (selecionados.length > MAX_MANEJO_MASSA) {
@@ -802,6 +821,12 @@ export const AnimalManagement: React.FC = () => {
         `Manejo em massa aceita até ${MAX_MANEJO_MASSA} animais por vez (selecionados: ${selecionados.length.toLocaleString('pt-BR')}). Reduza a seleção.`
       );
       return;
+    }
+    if (selecionados.length < todos.length) {
+      toast(
+        `${todos.length - selecionados.length} animal(is) fora do rebanho ou embarcado(s) foram desconsiderados.`,
+        { icon: 'ℹ️' }
+      );
     }
     setManejoAnimals(selecionados);
     setIsManejoModalOpen(true);
@@ -811,6 +836,13 @@ export const AnimalManagement: React.FC = () => {
     setBaixaAnimals(lista);
     setIsBaixaOpen(true);
   };
+
+  const selecaoAtivos = Object.values(selectedMap).filter(
+    (a) => statusDoAnimal(a.status) === 'ATIVO'
+  );
+  const selecaoQuarentena = Object.values(selectedMap).filter(
+    (a) => statusDoAnimal(a.status) === 'QUARENTENA'
+  );
 
   const tableColumns = useMemo(
     () => [
@@ -837,6 +869,7 @@ export const AnimalManagement: React.FC = () => {
               </div>
               <span className="sub-meta">
                 {item.raca} • {item.computedCategory}
+                {complementoDoBrinco(item) && ` • ${complementoDoBrinco(item)}`}
               </span>
             </div>
           );
@@ -1261,6 +1294,28 @@ export const AnimalManagement: React.FC = () => {
                 : `Selecionar todos do filtro (${totalPaginacao.toLocaleString('pt-BR')})`}
             </button>
           )}
+          {podeQuarentena && selecaoAtivos.length > 0 && (
+            <button
+              type="button"
+              className="glass-btn secondary"
+              style={{ padding: '4px 10px', fontSize: '12px' }}
+              onClick={() => setQuarentena({ acao: 'COLOCAR', animais: selecaoAtivos })}
+            >
+              <ShieldAlert size={12} /> Colocar em quarentena (
+              {selecaoAtivos.length.toLocaleString('pt-BR')})
+            </button>
+          )}
+          {podeQuarentena && selecaoQuarentena.length > 0 && (
+            <button
+              type="button"
+              className="glass-btn secondary"
+              style={{ padding: '4px 10px', fontSize: '12px' }}
+              onClick={() => setQuarentena({ acao: 'LIBERAR', animais: selecaoQuarentena })}
+            >
+              <ShieldCheck size={12} /> Liberar da quarentena (
+              {selecaoQuarentena.length.toLocaleString('pt-BR')})
+            </button>
+          )}
           <button
             type="button"
             className="glass-btn secondary"
@@ -1312,7 +1367,7 @@ export const AnimalManagement: React.FC = () => {
                 >
                   <Eye size={18} />
                 </button>
-                {podeEscrever && (
+                {podeEscrever && animalPodeReceberBaixa(item.status) && (
                   <button
                     className="action-dot primary"
                     onClick={() => {
@@ -1331,6 +1386,28 @@ export const AnimalManagement: React.FC = () => {
                     title="Editar"
                   >
                     <Edit3 size={18} />
+                  </button>
+                )}
+                {podeQuarentena && animalPodeReceberBaixa(item.status) && (
+                  <button
+                    className="action-dot edit"
+                    onClick={() =>
+                      setQuarentena({
+                        acao: statusDoAnimal(item.status) === 'ATIVO' ? 'COLOCAR' : 'LIBERAR',
+                        animais: [item as Animal],
+                      })
+                    }
+                    title={
+                      statusDoAnimal(item.status) === 'ATIVO'
+                        ? 'Colocar em quarentena'
+                        : 'Liberar da quarentena'
+                    }
+                  >
+                    {statusDoAnimal(item.status) === 'ATIVO' ? (
+                      <ShieldAlert size={18} />
+                    ) : (
+                      <ShieldCheck size={18} />
+                    )}
                   </button>
                 )}
                 {podeEscrever && animalPodeReceberBaixa(item.status) && (
@@ -1501,7 +1578,7 @@ export const AnimalManagement: React.FC = () => {
                             >
                               <Eye size={14} />
                             </button>
-                            {podeEscrever && (
+                            {podeEscrever && animalPodeReceberBaixa(a.status) && (
                               <button
                                 className="action-icon-btn success"
                                 onClick={() => {
@@ -1521,6 +1598,29 @@ export const AnimalManagement: React.FC = () => {
                                 title="Editar"
                               >
                                 <Edit3 size={14} />
+                              </button>
+                            )}
+                            {podeQuarentena && animalPodeReceberBaixa(a.status) && (
+                              <button
+                                className="action-icon-btn edit"
+                                onClick={() =>
+                                  setQuarentena({
+                                    acao:
+                                      statusDoAnimal(a.status) === 'ATIVO' ? 'COLOCAR' : 'LIBERAR',
+                                    animais: [a as Animal],
+                                  })
+                                }
+                                title={
+                                  statusDoAnimal(a.status) === 'ATIVO'
+                                    ? 'Colocar em quarentena'
+                                    : 'Liberar da quarentena'
+                                }
+                              >
+                                {statusDoAnimal(a.status) === 'ATIVO' ? (
+                                  <ShieldAlert size={14} />
+                                ) : (
+                                  <ShieldCheck size={14} />
+                                )}
                               </button>
                             )}
                             {podeEscrever && animalPodeReceberBaixa(a.status) && (
@@ -1916,6 +2016,24 @@ export const AnimalManagement: React.FC = () => {
           toast.success(`Baixa registrada para ${n.toLocaleString('pt-BR')} animal(is).`);
           setIsBaixaOpen(false);
           setBaixaAnimals([]);
+          limparSelecao();
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+        }}
+      />
+
+      <QuarentenaModal
+        isOpen={!!quarentena}
+        onClose={() => setQuarentena(null)}
+        acao={quarentena?.acao ?? 'COLOCAR'}
+        animals={quarentena?.animais ?? []}
+        activeTenantId={activeTenantId || ''}
+        onSuccess={(n, acao) => {
+          toast.success(
+            acao === 'COLOCAR'
+              ? `${n.toLocaleString('pt-BR')} animal(is) em quarentena.`
+              : `${n.toLocaleString('pt-BR')} animal(is) liberado(s) da quarentena.`
+          );
+          setQuarentena(null);
           limparSelecao();
           queryClient.invalidateQueries({ queryKey: ['report'] });
         }}

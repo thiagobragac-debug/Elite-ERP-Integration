@@ -28,8 +28,13 @@ import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
-import { calculateAnimalCategory } from '../../utils/animalUtils';
+import {
+  STATUS_REBANHO_VIVO,
+  animalNoRebanho,
+  calculateAnimalCategory,
+} from '../../utils/animalUtils';
 import { DateInput } from '../../components/Form/DateInput';
+import { getTodayStr } from '../../utils/date';
 import { BasicInfoSection } from './AnimalFormSections/BasicInfoSection';
 import { LocationSection, motivoPastoBloqueado } from './AnimalFormSections/LocationSection';
 import { OriginSection } from './AnimalFormSections/OriginSection';
@@ -96,6 +101,7 @@ const getInitialForm = (tenantSettings?: any) => ({
   lote_id: '',
   pasto_id: '',
   status: 'ATIVO',
+  quarentena_ate: '',
   peso_inicial: '',
   pelagem: '',
   origem: 'Nascido',
@@ -252,6 +258,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         lote_id: initialData.lote_id || '',
         pasto_id: initialData.pasto_id || '',
         status: initialData.status || 'ATIVO',
+        quarentena_ate: initialData.quarentena_ate || '',
         peso_inicial: initialData.peso_inicial
           ? initialData.peso_inicial.toString().replace(/[^\d.-]/g, '')
           : '',
@@ -651,18 +658,26 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
   };
 
   // ── FIX #5: Validação de brinco duplicado no onBlur ──────────────────────
-  const handleBrincoBlur = async () => {
-    if (!formData.brinco?.trim() || !activeTenantId) {
-      return;
+  // Mesma regra do banco (ux_animais_brinco_rebanho_vivo): o número só está ocupado se for de um
+  // animal vivo da mesma fazenda. Quem já saiu (ou está sendo corrigido depois da saída) não conta.
+  const brincoEmUso = async (): Promise<boolean> => {
+    if (
+      !formData.brinco?.trim() ||
+      !activeTenantId ||
+      !formData.fazenda_id ||
+      (initialData?.id && !animalNoRebanho(initialData.status))
+    ) {
+      return false;
     }
     try {
       let query = supabase
         .from('animais')
         .select('id')
         .eq('tenant_id', activeTenantId)
-        // Mesma regra do índice único do banco (ux_animais_tenant_brinco): excluído não conta.
+        .eq('fazenda_id', formData.fazenda_id)
+        .in('status', [...STATUS_REBANHO_VIVO])
         .is('deleted_at', null)
-        .eq('brinco', formData.brinco.trim());
+        .ilike('brinco', formData.brinco.trim().replace(/[\\%_]/g, '\\$&'));
 
       // Em edição: excluir o próprio animal da verificação
       if (initialData?.id) {
@@ -670,18 +685,49 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       }
 
       const { data } = await query.limit(1);
-      setDuplicateBrinco(!!(data && data.length > 0));
+      return !!(data && data.length > 0);
     } catch {
-      // Silently fail — não bloquear o usuário por erro de rede
+      // Silently fail — não bloquear o usuário por erro de rede (o banco recusa do mesmo jeito)
+      return false;
     }
   };
+
+  const handleBrincoBlur = async () => {
+    setDuplicateBrinco(await brincoEmUso());
+  };
+
+  // Trocou a fazenda: o mesmo número pode estar livre numa e ocupado na outra.
+  React.useEffect(() => {
+    if (!isOpen || !formData.brinco?.trim() || !formData.fazenda_id) {
+      return;
+    }
+    let cancelado = false;
+    brincoEmUso().then((emUso) => {
+      if (!cancelado) {
+        setDuplicateBrinco(emUso);
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formData.fazenda_id]);
 
   // ── Submit — limpa o draft ao salvar com sucesso ──────────────────────────
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (duplicateBrinco) {
-      toast.error('Este brinco já está cadastrado. Verifique o número antes de continuar.');
+      toast.error(
+        'Já existe um animal vivo com este brinco nesta fazenda. Verifique o número antes de continuar.'
+      );
       return;
+    }
+
+    if (!initialData && String(formData.status || '').toUpperCase() === 'QUARENTENA') {
+      if (!formData.quarentena_ate || formData.quarentena_ate <= getTodayStr()) {
+        showValidationAlert('Informe até quando vai a quarentena (a partir de amanhã).');
+        return;
+      }
     }
 
     // Pasto em reforma/carência não recebe animais (o servidor bloqueia igual) — só vale se o pasto mudou

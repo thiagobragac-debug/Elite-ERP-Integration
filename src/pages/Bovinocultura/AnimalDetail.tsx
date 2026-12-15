@@ -18,7 +18,10 @@ import {
   Info,
   DollarSign,
 } from 'lucide-react';
+import { formatDateBR } from '../../utils/date';
 import {
+  animalPodeReceberBaixa,
+  mensagemBrincoRepetido,
   calculateGMD,
   calculateDiasParaAbate,
   calculateCustoArrobaProduzida,
@@ -412,7 +415,9 @@ export const AnimalDetail: React.FC = () => {
       toast.success('✅ Animal atualizado com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar animal: ${err.message}`);
+      toast.error(
+        `❌ Erro ao salvar animal: ${mensagemBrincoRepetido(err?.message) ?? err.message}`
+      );
     },
   });
 
@@ -420,7 +425,7 @@ export const AnimalDetail: React.FC = () => {
     // Edição de cadastro NÃO muda a situação do animal (Vendido/Morto só por venda/baixa) e
     // NÃO sobrescreve com vazio/zero o que já está gravado (fazenda, peso inicial, valor de compra).
     const payload: Record<string, any> = {
-      brinco: formData.brinco,
+      brinco: String(formData.brinco ?? '').trim(),
       raca: formData.raca,
       sexo: formData.sexo,
       // '' em coluna date dava erro 22007 do Postgres ao apagar a data
@@ -1011,6 +1016,9 @@ export const AnimalDetail: React.FC = () => {
             </h1>
             <div className="status-pill active" style={{ flexShrink: 0 }}>
               {animal.status}
+              {animal.status === 'QUARENTENA' && animal.quarentena_ate
+                ? ` até ${formatDateBR(animal.quarentena_ate)}`
+                : ''}
             </div>
             {['MORTO', 'VENDIDO', 'ABATIDO', 'DESCARTADO', 'EXTRAVIADO', 'TRANSFERIDO'].includes(
               String(animal.status || '').toUpperCase()
@@ -1033,6 +1041,9 @@ export const AnimalDetail: React.FC = () => {
                   ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase()}`
                   : ''}
                 {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
+                {animal.data_nascimento
+                  ? ` · nasc. ${String(animal.data_nascimento).slice(0, 4)}`
+                  : ''}
               </div>
             ) : (
               <div
@@ -1077,7 +1088,7 @@ export const AnimalDetail: React.FC = () => {
             >
               <FileText size={18} />
             </button>
-            {podeEscrever && (
+            {podeEscrever && animalPodeReceberBaixa(animal.status) && (
               <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
                 <Activity size={18} /> NOVO MANEJO
               </button>
@@ -1715,7 +1726,7 @@ export const AnimalDetail: React.FC = () => {
         loading={isSubmitting}
       />
       <QuickManejoModal
-        isOpen={isManejoModalOpen && podeEscrever}
+        isOpen={isManejoModalOpen && podeEscrever && animalPodeReceberBaixa(animal.status)}
         onClose={() => setIsManejoModalOpen(false)}
         animals={animal ? [animal] : []}
         activeTenantId={activeTenantId || ''}
