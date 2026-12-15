@@ -51,6 +51,7 @@ import { ProtocolManagement } from './ProtocolManagement';
 import { ProtocolForm } from './ProtocolForm';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { formatDateBR, getTodayStr } from '../../utils/date';
+import { traduzErroEstoque } from '../../lib/estoqueErros';
 
 interface ReproductionRecord {
   id: string;
@@ -296,7 +297,7 @@ export const ReproductionManagement: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar evento reprodutivo: ${err.message}`);
+      toast.error(`❌ Erro ao salvar evento reprodutivo: ${traduzErroEstoque(err.message)}`);
     },
   });
 
