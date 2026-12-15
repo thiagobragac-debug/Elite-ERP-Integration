@@ -35,6 +35,8 @@ const LIMITES = {
     max: 10,
     nome: 'Taxa para trazer oferta a prazo a valor à vista',
   },
+  // Mercado (PCT-29b): despesa de venda do ponto de equilíbrio, lida no servidor por fn_pecuaria_parametro.
+  despesaVendaPct: { min: 0, max: 100, nome: 'Despesa de venda' },
   // Leitura de cocho (PCT-23): as mesmas faixas de resolverParametrosPecuaria.
   cochoAumentoPct: { min: 0, max: 20, nome: 'Aumento com cocho limpo' },
   cochoReducaoLevePct: { min: 0, max: 20, nome: 'Redução com sobra moderada' },
@@ -73,6 +75,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     diariaOperacionalConfinamento: 0,
     custoFixoCabDia: 0,
     taxaDescontoPrazoMes: 1,
+    despesaVendaPct: 1.5,
     frotaChecklistBloqueia: 1,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -124,6 +127,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
           custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
           taxaDescontoPrazoMes: configBovinocultura.taxaDescontoPrazoMes ?? 1,
+          despesaVendaPct: configBovinocultura.despesaVendaPct ?? 1.5,
           frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
@@ -455,6 +459,32 @@ export const BovinoculturaSettingsTab: React.FC<{
             >
               Traz o preço de uma oferta com prazo para o valor à vista, na comparação das ofertas e
               no preço da praça. Padrão 1% ao mês.
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Despesa de venda (% do preço da @)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.despesaVendaPct}
+              onChange={(e) =>
+                setFormData({ ...formData, despesaVendaPct: Number(e.target.value) })
+              }
+              min={LIMITES.despesaVendaPct.min}
+              max={LIMITES.despesaVendaPct.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Contribuição sobre a comercialização, comissão e outras despesas que saem do preço da
+              @ na venda. Entra no ponto de equilíbrio do Mercado. Padrão 1,5%; confirme o valor com
+              o seu contador.
             </span>
           </div>
         </div>
