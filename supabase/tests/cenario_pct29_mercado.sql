@@ -163,6 +163,26 @@ BEGIN
   j := mercado_saude_coleta();
   PERFORM zz04_log('MER-05: agendador parado (nenhuma execução) também avisa',
     (j->>'avisar')::boolean AND j->'faltando' = '["milho_cepea"]'::jsonb AND (j->>'falhas_seguidas')::int = 0, j::text);
+
+  -- e-mail: o agendador das 23h20 chama a função de envio uma vez por dia (a fila do pg_net é da transação)
+  DECLARE n0 int; n1 int; n2 int;
+  BEGIN
+    SELECT count(*) INTO n0 FROM net.http_request_queue;
+    PERFORM fn_mercado_avisar_falha_coleta();
+    SELECT count(*) INTO n1 FROM net.http_request_queue;
+    PERFORM zz04_log('MER-05 e-mail: dia sem cotação chama a função de envio', n1 = n0 + 1, n0 || ' -> ' || n1);
+    INSERT INTO market_coleta_avisos (dia, faltando, destinatarios, enviado) VALUES ((j->>'dia_cobrado')::date, ARRAY['milho_cepea'], 1, true);
+    PERFORM fn_mercado_avisar_falha_coleta();
+    SELECT count(*) INTO n2 FROM net.http_request_queue;
+    PERFORM zz04_log('MER-05 e-mail: depois de enviado, não repete no mesmo dia', n2 = n1, n1 || ' -> ' || n2);
+    UPDATE market_coleta_avisos SET enviado = false, erro = 'e-mail ainda não configurado' WHERE dia = (j->>'dia_cobrado')::date;
+    PERFORM fn_mercado_avisar_falha_coleta();
+    SELECT count(*) INTO n1 FROM net.http_request_queue;
+    PERFORM zz04_log('MER-05 e-mail: se o envio falhou, tenta de novo', n1 = n2 + 1, n2 || ' -> ' || n1);
+    j := mercado_saude_coleta();
+    PERFORM zz04_log('MER-05 e-mail: a tela da administração mostra o último aviso e o motivo',
+      j->'ultimo_aviso'->>'erro' = 'e-mail ainda não configurado' AND (j->'ultimo_aviso'->>'enviado')::boolean = false, j::text);
+  END;
 END $s$;
 
 -- ── MER-01: coleta desligada ──
@@ -170,6 +190,14 @@ SELECT mercado_fonte_salvar(false, 'ZZ29-LIC', current_date + 365);
 SELECT zz04_log('MER-01: mudança da fonte fica na auditoria',
   EXISTS (SELECT 1 FROM saas_audit_logs WHERE action_type = 'MERCADO_FONTE' AND details->>'licenca_numero' = 'ZZ29-LIC'), '');
 SELECT zz04_log('MER-01: desligada, não cobra nem avisa coleta', NOT (mercado_saude_coleta()->>'avisar')::boolean, '');
+DO $d$
+DECLARE n0 int; n1 int;
+BEGIN
+  SELECT count(*) INTO n0 FROM net.http_request_queue;
+  PERFORM fn_mercado_avisar_falha_coleta();
+  SELECT count(*) INTO n1 FROM net.http_request_queue;
+  PERFORM zz04_log('MER-01: desligada, o agendador de e-mail não chama a função de envio', n1 = n0, n0 || ' -> ' || n1);
+END $d$;
 UPDATE profiles SET role = 'USER' WHERE id = '4e46f198-1c90-4356-81cd-9a13492ff61c';
 SET LOCAL ROLE authenticated;
 SELECT zz04_perfil('{"mercado":["read","write","delete"],"financeiro":["read"]}'::jsonb);
