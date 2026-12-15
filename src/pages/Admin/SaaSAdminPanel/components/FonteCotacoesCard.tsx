@@ -23,6 +23,12 @@ interface Saude {
   falhas_seguidas: number;
   avisar: boolean;
   ultimas: Execucao[];
+  ultimo_aviso: {
+    dia: string;
+    enviado: boolean;
+    destinatarios: number;
+    erro: string | null;
+  } | null;
 }
 
 const SITUACAO: Record<string, string> = {
@@ -109,6 +115,15 @@ export const FonteCotacoesCard: React.FC = () => {
           {s.faltando.length > 0
             ? `Falta a cotação de ${dataBR(s.dia_cobrado)}: ${s.faltando.map((i) => indicadorPorId(i)?.nome ?? i).join(', ')}.`
             : `${s.falhas_seguidas} coletas seguidas sem trazer a cotação do dia.`}
+        </p>
+      )}
+
+      {s.ultimo_aviso && (
+        <p className="rtp-fonte" style={{ margin: '8px 0' }}>
+          Último aviso por e-mail (falha de {dataBR(s.ultimo_aviso.dia)}):{' '}
+          {s.ultimo_aviso.enviado
+            ? `enviado para ${s.ultimo_aviso.destinatarios} ${s.ultimo_aviso.destinatarios === 1 ? 'administrador' : 'administradores'}.`
+            : `não enviado, ${s.ultimo_aviso.erro ?? 'motivo não registrado'}.`}
         </p>
       )}
 
