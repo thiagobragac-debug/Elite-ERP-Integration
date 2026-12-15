@@ -47,17 +47,16 @@ BEGIN
   INSERT INTO _r(ok,teste) VALUES (true, 'REB-06 mesmo número em outra fazenda: aceito');
   PERFORM pg_temp.recusa('REB-06 chip repetido continua recusado (mesmo com o dono morto)',
     format($q$INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, brinco_eletronico) VALUES (%L,%L,'ZZ13-RF','M','ATIVO','076999900000131')$q$, T, F), 'ux_animais_tenant_rfid');
-  -- cria do parto (o PCT-22 trocou reproducao_criar_bezerro por reproducao_criar_cria, com a mesma regra em fn_brinco_ocupado)
-  IF to_regprocedure('public.reproducao_criar_bezerro(uuid,uuid,jsonb,date)') IS NOT NULL THEN
+  -- cria do parto: o PCT-22 (20270105120000) trocou reproducao_criar_bezerro por reproducao_criar_cria
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, raca, status, peso_atual, created_at) VALUES (T, F, 'ZZ13-M', 'F', 'Nelore', 'ATIVO', 450, now() - interval '400 days') RETURNING id INTO m;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, baixa_data) VALUES (T, F, 'ZZ13-C1', 'F', 'VENDIDO', h - 100);
-  PERFORM reproducao_criar_bezerro(m, T, '{"id_cria":"ZZ13-C1","sexo_cria":"Femea","peso_nascimento":"32"}', h - 5);
-  PERFORM reproducao_criar_bezerro(m, T, '{"id_cria":"ZZ13-C1","sexo_cria":"Femea","peso_nascimento":"34"}', h - 5);
-  SELECT count(*), max(peso_inicial) INTO n, n2 FROM animais WHERE tenant_id = T AND brinco = 'ZZ13-C1' AND status = 'ATIVO';
-  INSERT INTO _r(ok,teste,detalhe) VALUES (n = 1 AND n2 = 34, 'REB-06 cria usa número de vendido e o parto relançado só atualiza', format('%s viva(s), %s kg', n, n2));
+  INSERT INTO eventos_reprodutivos (tenant_id, fazenda_id, animal_id, tipo_evento, data_evento, status, resultado)
+    VALUES (T, F, m, 'Parto', h - 5, 'completed', 'Normal') RETURNING id INTO x;
+  PERFORM reproducao_criar_cria(x, T, '{"brinco":"ZZ13-C1","sexo":"F","peso_nascimento":"32"}'::jsonb);
+  SELECT count(*) INTO n FROM animais WHERE tenant_id = T AND brinco = 'ZZ13-C1' AND status = 'ATIVO' AND mae_brinco = 'ZZ13-M';
+  INSERT INTO _r(ok,teste,detalhe) VALUES (n = 1, 'REB-06 cria usa o número de um animal vendido', n || ' viva(s)');
   PERFORM pg_temp.recusa('REB-06 cria com brinco de vivo: recusada',
-    format($q$SELECT reproducao_criar_bezerro(%L,%L,'{"id_cria":"ZZ13-100","sexo_cria":"M"}',%L)$q$, m, T, h - 5), 'já está em uso');
-  END IF;
+    format($q$SELECT reproducao_criar_cria(%L,%L,'{"brinco":"zz13-100","sexo":"M"}'::jsonb)$q$, x, T), 'já está em uso');
 
   -- REB-08 ────────────────────────────────────────────────────────────────
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, peso_atual, quarentena_ate) VALUES (T, F, 'ZZ13-Q1', 'M', 'QUARENTENA', 300, h + 1) RETURNING id INTO q;
