@@ -26,7 +26,9 @@ const LIMITES = {
   carenciaAdubacaoDias: { min: 0, max: 180, nome: 'Carência após adubação' },
   // Resultado do lote (PCT-15): lidos no servidor por fn_pecuaria_parametro.
   custoArrobaSemPerdas: { min: 0, max: 1, nome: 'Custo da @ produzida (com ou sem perdas)' },
+  rateioDespesasUA: { min: 0, max: 1, nome: 'Rateio das despesas' },
   diariaOperacionalConfinamento: { min: 0, max: 500, nome: 'Diária operacional do confinamento' },
+  custoFixoCabDia: { min: 0, max: 1000, nome: 'Custo fixo por cabeça/dia' },
   // Leitura de cocho (PCT-23): as mesmas faixas de resolverParametrosPecuaria.
   cochoAumentoPct: { min: 0, max: 20, nome: 'Aumento com cocho limpo' },
   cochoReducaoLevePct: { min: 0, max: 20, nome: 'Redução com sobra moderada' },
@@ -58,7 +60,9 @@ export const BovinoculturaSettingsTab: React.FC<{
     capacidadeSecaPct: 60,
     carenciaAdubacaoDias: 30,
     custoArrobaSemPerdas: 0,
+    rateioDespesasUA: 0,
     diariaOperacionalConfinamento: 0,
+    custoFixoCabDia: 0,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -103,7 +107,9 @@ export const BovinoculturaSettingsTab: React.FC<{
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
           carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
           custoArrobaSemPerdas: configBovinocultura.custoArrobaSemPerdas ?? 0,
+          rateioDespesasUA: configBovinocultura.rateioDespesasUA ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
+          custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -322,6 +328,31 @@ export const BovinoculturaSettingsTab: React.FC<{
             </span>
           </div>
           <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Como dividir as despesas entre os animais</label>
+            <select
+              className="tauze-input"
+              value={formData.rateioDespesasUA}
+              onChange={(e) =>
+                setFormData({ ...formData, rateioDespesasUA: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Por cabeça e dias no lote (padrão)</option>
+              <option value={1}>Por peso e dias no lote (UA de 450 kg)</option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Vale para salário, energia, arrendamento e outras contas com lote, ou de categoria
+              marcada para dividir no rebanho (Financeiro &gt; Categorias Financeiras, aqui em
+              Configurações).
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
             <label className="tauze-label">Diária operacional do confinamento (R$/cab/dia)</label>
             <input
               type="number"
@@ -343,7 +374,34 @@ export const BovinoculturaSettingsTab: React.FC<{
               }}
             >
               Mão de obra, depreciação e demais custos fixos do curral. Entra no custo do ciclo ao
-              encerrar. 0 = não informado.
+              encerrar. Se a folha já é dividida entre os lotes no Financeiro, não some aqui de
+              novo. 0 = não informado.
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Custo fixo por cabeça/dia (R$)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.custoFixoCabDia}
+              onChange={(e) =>
+                setFormData({ ...formData, custoFixoCabDia: Number(e.target.value) })
+              }
+              min={LIMITES.custoFixoCabDia.min}
+              max={LIMITES.custoFixoCabDia.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Mão de obra, arrendamento e depreciação por cabeça ao dia. Entra no custo da @
+              produzida e na margem do lote e do painel. 0 = não informado. Se a folha já é dividida
+              entre os lotes no Financeiro, não some aqui de novo.
             </span>
           </div>
         </div>

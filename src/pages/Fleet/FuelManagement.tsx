@@ -527,20 +527,24 @@ export const FuelManagement: React.FC = () => {
         throw new Error('Informe o preço do litro no posto (valor do abastecimento externo).');
       }
 
-      // Posto a prazo: precisa do posto e do vencimento; o título nasce junto com o abastecimento.
-      const aPrazo = !interno && !!formData.conta_pagar;
-      if (aPrazo && !formData.fornecedor_id) {
-        throw new Error('Informe o posto (fornecedor) para lançar o abastecimento a prazo.');
+      // Posto: o título nasce junto com o abastecimento, a prazo ou já pago na conta/caixa escolhida.
+      const comTitulo = !interno && !!formData.conta_pagar;
+      const aVista = comTitulo && !!formData.conta_pagar.a_vista;
+      if (comTitulo && !formData.fornecedor_id) {
+        throw new Error('Informe o posto (fornecedor) para o valor entrar no Financeiro.');
       }
-      if (aPrazo && !formData.conta_pagar.vencimento) {
+      if (aVista && !formData.conta_pagar.conta_bancaria_id) {
+        throw new Error('Escolha a conta bancária ou o caixa de onde saiu o pagamento.');
+      }
+      if (comTitulo && !aVista && !formData.conta_pagar.vencimento) {
         throw new Error('Informe a data de vencimento da conta a pagar.');
       }
 
       // Abastecimento, baixa do tanque e conta a pagar são uma operação só no servidor (tudo ou nada).
       const idAbastecimento = novoId();
-      const rpc = aPrazo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento';
+      const rpc = comTitulo ? 'registrar_abastecimento_com_titulo' : 'registrar_abastecimento';
       const payloadAbastecimento = {
-        ...(aPrazo ? { conta_pagar: formData.conta_pagar } : {}),
+        ...(comTitulo ? { conta_pagar: formData.conta_pagar } : {}),
         id: idAbastecimento,
         tenant_id: activeTenantId,
         fazenda_id: activeFarm?.id,
@@ -596,7 +600,9 @@ export const FuelManagement: React.FC = () => {
           : formData?.is_interno !== false
             ? 'Abastecimento registrado e combustível baixado do tanque!'
             : formData?.conta_pagar
-              ? 'Abastecimento registrado e conta a pagar do posto gerada no Financeiro.'
+              ? formData.conta_pagar.a_vista
+                ? 'Abastecimento registrado e pagamento lançado no Financeiro.'
+                : 'Abastecimento registrado e conta a pagar do posto gerada no Financeiro.'
               : 'Abastecimento em posto registrado.'
       );
     },

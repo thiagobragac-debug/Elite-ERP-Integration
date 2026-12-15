@@ -192,16 +192,9 @@ BEGIN
   PERFORM zz04_log('CONF-01: encerrar grava o que o servidor calculou',
      r.gmd_realizado = 1.2 AND r.dof_real = 100 AND r.arrobas_produzidas = 15.68 AND r.custo_total_ciclo = 750 AND r.cabecas_entrada = 3 AND r.mortes = 0 AND r.status = 'archived',
      row_to_json(r)::text);
-  -- assinatura antiga: os números do navegador são ignorados
-  INSERT INTO lotes (tenant_id, fazenda_id, nome, status) VALUES (v_t, v_f, 'ZZ15 Confinamento 2', 'ATIVO') RETURNING id INTO v_lote5;
-  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual, peso_inicial, valor_compra, created_at)
-    SELECT v_t, v_f, 'ZZ15-L' || g, v_lote5, 'ATIVO', 500, 400, 3000, ((v_hoje - 100)::timestamp AT TIME ZONE 'America/Sao_Paulo') FROM generate_series(1, 2) g;
-  INSERT INTO confinamento (tenant_id, fazenda_id, nome_curral, capacidade_animais, dof_alvo, data_inicio, lote_id, peso_entrada, status)
-    VALUES (v_t, v_f, 'ZZ15 Curral 2', 10, 100, v_hoje - 100, v_lote5, 400, 'active') RETURNING id INTO v_conf2;
-  PERFORM encerrar_ciclo_confinamento(v_conf2, v_t, v_hoje, 520, 'PASTO', 99, 7, 9999, 123456, NULL, false);
-  SELECT gmd_realizado, dof_real, arrobas_produzidas INTO r FROM confinamento WHERE id = v_conf2;
-  PERFORM zz04_log('CONF-01: a assinatura antiga ignora GMD 99, 7 dias e 9.999 @ enviados',
-     r.gmd_realizado = 1.2 AND r.dof_real = 100 AND r.arrobas_produzidas = 10.45, row_to_json(r)::text);
+  -- assinatura antiga (11 argumentos, números do navegador) foi removida na migration 20261230140000
+  v_txt := zz04_tenta(format($q$SELECT encerrar_ciclo_confinamento('%s', '%s', current_date, 520, 'PASTO', 99, 7, 9999, 123456, NULL, false)$q$, v_conf, v_t));
+  PERFORM zz04_log('CONF-01: assinatura antiga com números do navegador não existe mais', v_txt ILIKE '%does not exist%' OR v_txt ILIKE '%não existe%' OR v_txt ILIKE '%function%', v_txt);
 END
 $c$;
 

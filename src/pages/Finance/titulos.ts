@@ -124,6 +124,9 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('AUTO_LOCKED')) {
     return 'O período dessa data foi bloqueado automaticamente. Reabra o período em Administração.';
   }
+  if (msg.includes('TITULO_JA_E_CUSTO')) {
+    return 'Este título já entra no custo do lote por outro caminho (compra de animais, consumo de estoque, máquina ou frete) e não pode ser rateado.';
+  }
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Este título tem adiantamento compensado. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
