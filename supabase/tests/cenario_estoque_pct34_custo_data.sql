@@ -1,5 +1,5 @@
 -- Cenário PCT-34: fn_custo_medio_em_info com saldo anterior negativo. Termina em RAISE (rollback).
--- Ensaio: concatenar a migration 20270103130000 antes deste arquivo.
+-- Ensaio: concatenar a migration 20270130100000 antes deste arquivo.
 DO $cenario$
 DECLARE
   v_t uuid := '95f3aceb-a6ea-4654-b2c4-95e219f048d3';
