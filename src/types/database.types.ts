@@ -11742,20 +11742,6 @@ export type Database = {
         Args: { p_parceiro_id: string; p_tenant_id: string };
         Returns: Json;
       };
-      rpc_execute_protocol_step: {
-        Args: {
-          p_animais_aplicados: string[];
-          p_data_realizada: string;
-          p_etapa_id: string;
-          p_fazenda_id: string;
-          p_notas: string;
-          p_observacoes_evento: string;
-          p_pulados: Json;
-          p_tenant_id: string;
-          p_tipo_evento: string;
-        };
-        Returns: undefined;
-      };
       rpc_importar_animais: {
         Args: { p_fazenda_id: string; p_linhas: Json; p_tenant_id: string };
         Returns: Json;
