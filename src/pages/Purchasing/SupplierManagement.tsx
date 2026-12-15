@@ -475,16 +475,14 @@ export const SupplierManagement: React.FC = () => {
         if (!podeGravarBanco || !(temDadosBancarios || selectedSupplier?.banco_carregado)) {
           return;
         }
-        const { error: errBanco } = await supabase
-          .from('parceiros_dados_bancarios')
-          .upsert(
-            {
-              parceiro_id: parceiroId,
-              tenant_id: activeTenantId || activeFarm?.tenantId,
-              ...dadosBancarios,
-            },
-            { onConflict: 'parceiro_id' }
-          );
+        const { error: errBanco } = await supabase.from('parceiros_dados_bancarios').upsert(
+          {
+            parceiro_id: parceiroId,
+            tenant_id: activeTenantId || activeFarm?.tenantId,
+            ...dadosBancarios,
+          },
+          { onConflict: 'parceiro_id' }
+        );
         if (errBanco) {
           throw errBanco;
         }

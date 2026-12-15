@@ -36,7 +36,7 @@ Deno.serve(async (req) => {
   );
 
   let queueId: string | undefined;
-  let tipo = 'etapa';
+  let tipo: 'etapa' | 'vencida';
   try {
     const corpo = await req.json();
     queueId = corpo.queue_id;

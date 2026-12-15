@@ -92,7 +92,7 @@ export const animalFactory = {
       data_nascimento: birthDate,
       peso_atual: faker.number.float({
         min: estimatedWeight * 0.85,
-        max: estimatedWeight * 1.15,
+        max: Math.min(600, estimatedWeight * 1.15),
         fractionDigits: 2,
       }),
       ...overrides,
