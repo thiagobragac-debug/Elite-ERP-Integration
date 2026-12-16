@@ -20,6 +20,7 @@ import {
   TodayPanel,
 } from './components/HomeBlocks';
 import { planoTemModulo } from '../../utils/planModules';
+import { LimiteAnimaisBanner } from '../Bovinocultura/components/LimiteAnimaisBanner';
 import './ExecutiveDashboard.css';
 
 /** Meta padrão de GMD quando a empresa não definiu uma no Studio (kg/dia). */
@@ -140,6 +141,8 @@ export const ExecutiveDashboard: React.FC = () => {
 
   return (
     <div className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}>
+      {/* REP-09: faixa de aviso quando o rebanho passou do limite do plano (nascimentos seguem gravados). */}
+      <LimiteAnimaisBanner />
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb

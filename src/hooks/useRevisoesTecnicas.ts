@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../lib/supabase';
-import { useTenant } from '../contexts/TenantContext';
+import { useFarmFilter } from './useFarmFilter';
 
 export interface ResponsavelTecnico {
   id: string;
@@ -16,7 +16,7 @@ const rpc = (n: string, a: Record<string, unknown>) => (supabase.rpc as unknown 
 
 /** SAN-12/REP-21: responsáveis técnicos do cliente e modelos de protocolo já revisados por ele. */
 export function useRevisoesTecnicas() {
-  const { activeTenantId } = useTenant();
+  const { activeTenantId } = useFarmFilter();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ['revisoes_tecnicas', activeTenantId],
