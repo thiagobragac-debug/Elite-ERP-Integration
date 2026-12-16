@@ -35,6 +35,7 @@ import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { HealthForm } from '../../components/Forms/HealthForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { SanidadePainelResumo } from './components/SanidadePainelResumo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -1008,6 +1009,8 @@ export const HealthManagement: React.FC = () => {
           )}
         </div>
       </header>
+
+      <SanidadePainelResumo fazendaId={activeFarmId || null} />
 
       <div className="next-gen-kpi-grid">
         {loading
