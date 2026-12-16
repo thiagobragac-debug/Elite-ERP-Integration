@@ -5,7 +5,9 @@ vi.mock('./offlineCache', () => ({
   cacheSet: vi.fn(async (k: string, d: unknown) => {
     salvos.set(k, d);
   }),
-  cacheGet: vi.fn(),
+  cacheGet: vi.fn(async (k: string) =>
+    salvos.has(k) ? { savedAt: new Date().toISOString(), data: salvos.get(k) } : null
+  ),
 }));
 
 let respostas: { data: any[] | null; error: any } = {

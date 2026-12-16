@@ -3,6 +3,8 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
+import { saldosDoDeposito } from '../../lib/saldoCampo';
+import { AvisoDadosSalvos } from './AvisoDadosSalvos';
 import { buscarDepositosDoCarrinho, buscarProdutosDoCarrinho } from '../../lib/carrinhoCampo';
 import { SearchableSelect } from './SearchableSelect';
 import { LeitorCodigoBarras } from './LeitorCodigoBarras';
@@ -128,6 +130,9 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
   const [loading, setLoading] = useState(false);
   // Saldo por "depósito|produto" (na unidade do produto) — só com alvo coletivo.
   const [saldos, setSaldos] = useState<Record<string, number>>({});
+  // Modo Campo (UX-03): data da cópia do aparelho quando listas ou saldos vieram sem sinal
+  const [avisoListas, setAvisoListas] = useState<string | null>(null);
+  const [avisoSaldo, setAvisoSaldo] = useState<string | null>(null);
   const comAlvo = !!targetAnimals && targetAnimals.count > 0;
 
   // Consulta o saldo de cada depósito/produto escolhido (mesma fórmula do trigger de
@@ -149,21 +154,20 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     });
     (async () => {
       const novo: Record<string, number> = {};
+      let maisAntigo: string | null = null;
       for (const [dep, prods] of Object.entries(porDeposito)) {
         // eslint-disable-next-line no-await-in-loop
-        const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
-          p_tenant_id: activeTenantId,
-          p_deposito_id: dep,
-          p_produto_ids: Array.from(new Set(prods)),
+        const lidos = await saldosDoDeposito(activeTenantId, dep, Array.from(new Set(prods)));
+        Object.entries(lidos.saldos).forEach(([prod, saldo]) => {
+          novo[`${dep}|${prod}`] = saldo;
         });
-        if (!error && Array.isArray(data)) {
-          data.forEach((r: any) => {
-            novo[`${dep}|${r.produto_id}`] = Number(r.saldo) || 0;
-          });
+        if (lidos.salvoEm && (!maisAntigo || lidos.salvoEm < maisAntigo)) {
+          maisAntigo = lidos.salvoEm;
         }
       }
       if (!cancelado) {
         setSaldos((prev) => ({ ...prev, ...novo }));
+        setAvisoSaldo(maisAntigo);
       }
     })();
     return () => {
@@ -225,18 +229,10 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       const melhor: Record<string, { dep: string; saldo: number }> = {};
       for (const d of deposits) {
         // eslint-disable-next-line no-await-in-loop
-        const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
-          p_tenant_id: activeTenantId,
-          p_deposito_id: d.id,
-          p_produto_ids: ids,
-        });
-        if (error || !Array.isArray(data)) {
-          continue;
-        }
-        data.forEach((r: any) => {
-          const s = Number(r.saldo) || 0;
-          if (s > 0 && (!melhor[r.produto_id] || s > melhor[r.produto_id].saldo)) {
-            melhor[r.produto_id] = { dep: d.id, saldo: s };
+        const { saldos: lidos } = await saldosDoDeposito(activeTenantId, d.id, ids);
+        Object.entries(lidos).forEach(([prod, s]) => {
+          if (s > 0 && (!melhor[prod] || s > melhor[prod].saldo)) {
+            melhor[prod] = { dep: d.id, saldo: s };
           }
         });
       }
@@ -269,7 +265,11 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     setLoading(true);
     try {
       // 1. Fetch Deposits
-      const { data: depData } = await listaComCache<any>(
+      const {
+        data: depData,
+        doCache: depCache,
+        salvoEm: depEm,
+      } = await listaComCache<any>(
         chaveListaCampo('carrinho_depositos', activeTenantId, activeFarmId),
         () => buscarDepositosDoCarrinho(applyFarmFilter, activeTenantId as string)
       );
@@ -278,13 +278,19 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       }
 
       // 2. Fetch Products
-      const { data: prodData } = await listaComCache<any>(
+      const {
+        data: prodData,
+        doCache: prodCache,
+        salvoEm: prodEm,
+      } = await listaComCache<any>(
         chaveListaCampo('carrinho_produtos', activeTenantId, filterModule, mode),
         () => buscarProdutosDoCarrinho(activeTenantId as string, filterModule, mode)
       );
       if (prodData) {
         setProducts(prodData);
       }
+      const datas = [depCache && depEm, prodCache && prodEm].filter(Boolean) as string[];
+      setAvisoListas(datas.length > 0 ? datas.sort()[0] : null);
     } catch (err) {
       console.error('Error fetching data for StockConsumptionCart', err);
     } finally {
@@ -455,6 +461,12 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         marginTop: '16px',
       }}
     >
+      <div style={{ padding: '0 12px' }}>
+        <AvisoDadosSalvos
+          salvoEm={avisoListas ?? avisoSaldo}
+          detalhe="Os saldos dos depósitos podem estar desatualizados e não descontam o que está na fila deste aparelho; o servidor confere ao enviar."
+        />
+      </div>
       <div
         style={{
           padding: '16px 20px',
