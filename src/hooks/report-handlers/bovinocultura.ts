@@ -807,11 +807,17 @@ export const confinamento: ReportHandler = async (
     // GMD medido do próprio lote (função calculate_lotes_gmd). Se a função ainda não
     // existe no banco ou falha, segue só com a meta do planejamento e o GMD do rebanho.
     const gmdPorLote = new Map<string, number>();
+    // CONF-09: o cartão "GMD dos confinados" usa TODOS os currais ativos (não só a página) e pondera
+    // pelo número de animais pesados; a projeção de cada curral segue usando o GMD do próprio lote.
     const loteIdsPagina = Array.from(
       new Set(
-        conf.filter((c: any) => c.status !== 'archived' && c.lote_id).map((c: any) => c.lote_id)
+        [...conf, ...ativos]
+          .filter((c: any) => c.status !== 'archived' && c.lote_id)
+          .map((c: any) => c.lote_id)
       )
     );
+    let gmdConfinadosSoma = 0;
+    let gmdConfinadosPesos = 0;
     if (loteIdsPagina.length > 0) {
       try {
         const r: any = await withTimeout(
@@ -825,6 +831,9 @@ export const confinamento: ReportHandler = async (
             // GMD negativo (lote perdendo peso) entra: antes sumia e a projeção usava a meta digitada
             if (row.gmd !== null && row.gmd !== undefined && Number.isFinite(Number(row.gmd))) {
               gmdPorLote.set(row.lote_id, Number(row.gmd));
+              const pesados = Number(row.animais_pesados) || 0;
+              gmdConfinadosSoma += Number(row.gmd) * pesados;
+              gmdConfinadosPesos += pesados;
             }
           }
         }
@@ -832,6 +841,8 @@ export const confinamento: ReportHandler = async (
         console.error('confinamento: GMD por lote indisponível', e);
       }
     }
+
+    const gmdConfinados = gmdConfinadosPesos > 0 ? gmdConfinadosSoma / gmdConfinadosPesos : null;
 
     // ── Animais REAIS do curral ───────────────────────────────────────────────────
     // Vivos (ATIVO + QUARENTENA, não excluídos) do lote vinculado. Antes contava todos os
@@ -1078,18 +1089,22 @@ export const confinamento: ReportHandler = async (
           color: 'hsl(var(--brand))',
         },
         {
-          label: 'GMD do Rebanho',
-          subtitle: 'Calculado de pesagens do rebanho',
+          label: 'GMD dos confinados',
+          subtitle: 'Só os animais dos currais ativos',
           sparkline: buildSparkline(conf, 'data_inicio', null),
-          value: gmdReal !== 0 ? `${gmdReal.toFixed(3)} kg/dia` : '---',
+          value: gmdConfinados !== null ? `${gmdConfinados.toFixed(3)} kg/dia` : '---',
           change:
-            gmdReal < 0
-              ? 'Rebanho perdendo peso'
-              : gmdReal > 0
-                ? 'Calculado de pesagens'
-                : 'Sem pesagens',
+            gmdConfinados === null
+              ? 'Sem pesagens nos currais'
+              : gmdConfinados < 0
+                ? 'Confinados perdendo peso'
+                : 'Média ponderada por animal pesado',
           trend:
-            gmdReal > 0 ? ('up' as const) : gmdReal < 0 ? ('down' as const) : ('neutral' as const),
+            gmdConfinados === null || gmdConfinados === 0
+              ? ('neutral' as const)
+              : gmdConfinados > 0
+                ? ('up' as const)
+                : ('down' as const),
           icon: TrendingUp,
           color: 'hsl(var(--success))',
         },

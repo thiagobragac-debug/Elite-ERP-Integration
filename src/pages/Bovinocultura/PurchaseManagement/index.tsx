@@ -57,7 +57,9 @@ const STATUS_LABEL: Record<string, string> = {
 
 export const PurchaseManagement: React.FC = () => {
   const { can } = usePermissions();
-  const { activeTenantId } = useTenantFarm();
+  const { activeTenantId, activeFarmId, isGlobalMode } = useTenantFarm();
+  // CPA-06: com uma fazenda selecionada, só as compras dela (destino; sem destino, a fazenda de registro).
+  const farmScope = !isGlobalMode && activeFarmId ? activeFarmId : null;
   const queryClient = useQueryClient();
   const { confirm } = useConfirm();
   const [chegadaItem, setChegadaItem] = useState<any>(null);
@@ -98,9 +100,9 @@ export const PurchaseManagement: React.FC = () => {
     error: loadError,
     refetch,
   } = useQuery({
-    queryKey: ['lotes_compra', activeTenantId],
+    queryKey: ['lotes_compra', activeTenantId, farmScope],
     queryFn: async () => {
-      const { data, error } = await supabase
+      let consulta = supabase
         .from('lotes_compra')
         .select(
           `
@@ -109,8 +111,13 @@ export const PurchaseManagement: React.FC = () => {
           fazenda_destino:fazenda_destino_id (nome)
         `
         )
-        .eq('tenant_id', activeTenantId)
-        .order('data_compra', { ascending: false });
+        .eq('tenant_id', activeTenantId);
+      if (farmScope) {
+        consulta = consulta.or(
+          `fazenda_destino_id.eq.${farmScope},and(fazenda_destino_id.is.null,fazenda_id.eq.${farmScope})`
+        );
+      }
+      const { data, error } = await consulta.order('data_compra', { ascending: false });
 
       if (error) {
         throw error;
