@@ -222,7 +222,12 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const perdas = Number(e.animais_perdas);
   const semPesagem = Number(e.animais_sem_pesagem);
   const idadePeso = diasDesde(e.data_peso_mais_antiga);
+  const loteDoLink = searchParams.get('lote');
   const avisos = [
+    loteDoLink !== null &&
+      lotesLidos &&
+      loteId !== loteDoLink &&
+      'O lote escolhido não tem animais com custo e peso para esta conta: mostrando outra visão.',
     loteId === null &&
       'Fazenda inteira: inclui todas as categorias (vacas, bezerros, touros e bois).',
     e.preco.origem === 'INDICADOR_SP_SEM_BASE' && AVISO_SEM_BASE,
