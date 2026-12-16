@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { formatCurrency } from '../../utils/format';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -380,6 +381,7 @@ export const Invoices: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pedidoDaUrl, podeEscrever, canCreate]);
 
+  const chaveIdem = useRef<string>(crypto.randomUUID());
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
       // O formulário traz "Gerado pela SEFAZ"/"Automático" como número padrão: vazio = o servidor
@@ -533,7 +535,8 @@ export const Invoices: React.FC = () => {
         }
       }
 
-      const { data: rpcRes, error: rpcErr } = await supabase.rpc('registrar_nota_saida', {
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('registrar_nota_saida_idem', {
+        p_chave: chaveIdem.current,
         p_nota: { ...payload, tenant_id: tenantNota, fazenda_id: fazendaNota },
         p_itens: itensRpc,
         p_titulos: titulosRpc,
@@ -544,9 +547,18 @@ export const Invoices: React.FC = () => {
       payload.numero_nota = rpcRes?.numero_nota || payload.numero_nota;
       const pedidoNaoAtualizado = !!payload.pedido_id && rpcRes?.pedido_atualizado === false;
 
-      return { isUpdate: false, payload, clientName, pedidoNaoAtualizado };
+      const avisoDivergencia = (rpcRes?.aviso_divergencia ?? null) as {
+        valor_nota: number;
+        base_acerto: number;
+        base_origem: string;
+        diferenca: number;
+      } | null;
+
+      return { isUpdate: false, payload, clientName, pedidoNaoAtualizado, avisoDivergencia };
     },
     onSuccess: (result) => {
+      // PCT-38/INT-20: nota nova = chave nova (reenvio da mesma nota reaproveita a chave)
+      chaveIdem.current = crypto.randomUUID();
       queryClient.invalidateQueries({
         queryKey: ['invoices', activeFarmId, activeTenantId, isGlobalMode],
       });
@@ -560,6 +572,14 @@ export const Invoices: React.FC = () => {
       toast.success(
         isUpdate ? 'Nota fiscal atualizada com sucesso!' : 'Nota registrada com sucesso!'
       );
+      // PCT-38/INT-22: só avisa; a nota do produtor sai pelo valor da venda e o líquido só aparece no acerto
+      if (result && 'avisoDivergencia' in result && result.avisoDivergencia) {
+        const a = result.avisoDivergencia;
+        toast(
+          `O valor da nota (${formatCurrency(a.valor_nota)}) difere do ${a.base_origem === 'acerto' ? 'bruto + bonificações do acerto' : 'valor estimado do romaneio'} (${formatCurrency(a.base_acerto)}): diferença de ${formatCurrency(a.diferenca)}. A nota foi registrada e a divergência ficou anotada.`,
+          { icon: '⚠️', duration: 10000 }
+        );
+      }
       if (result && 'pedidoNaoAtualizado' in result && result.pedidoNaoAtualizado) {
         toast(
           'A nota foi registrada, mas o pedido de origem continua pendente: seu perfil não pode alterar pedidos. Peça a quem tem permissão para marcá-lo como entregue.',

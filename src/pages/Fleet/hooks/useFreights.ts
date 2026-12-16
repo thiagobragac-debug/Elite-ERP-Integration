@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -290,14 +291,20 @@ export const useFreights = () => {
     enabled: habilitado,
   });
 
+  // PCT-38/INT-20: uma chave por frete; só vale quando a gravação dá certo (erro desfaz a chave, e o reenvio corrigido passa)
+  const chaveIdem = useRef<string>(crypto.randomUUID());
   const salvar = useMutation({
     mutationFn: async (d: DadosFrete) => {
-      const { error } = await supabase.rpc('frota_frete_salvar', { p: d });
+      const { error } = await supabase.rpc('frota_frete_salvar_idem', {
+        p_chave: chaveIdem.current,
+        p: d,
+      });
       if (error) {
         throw error;
       }
     },
     onSuccess: (_r, d) => {
+      chaveIdem.current = crypto.randomUUID();
       invalidar();
       toast.success(d.id ? 'Frete atualizado.' : 'Frete lançado.');
     },

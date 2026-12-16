@@ -189,7 +189,7 @@ export const CashFlow: React.FC = () => {
       (v) =>
         ({
           id: `proj-${v.lote_id}`,
-          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}${v.preco_fonte === 'mercado' ? ' (cotação CEPEA)' : ''}; GMD ${v.gmd_usado}${v.gmd_do_lote ? '' : ' padrão'})`,
+          description: `Venda prevista — ${v.lote_nome} (${v.cabecas} cab., ${v.arrobas} @ a R$ ${v.preco_arroba}${v.preco_fonte === 'mercado' ? ' (cotação CEPEA)' : ''}; GMD ${v.gmd_usado}${v.gmd_fonte === 'real' ? ' (das pesagens)' : v.gmd_fonte === 'alvo' ? ' (meta do lote)' : ' padrão'})`,
           category: 'Venda prevista (estimativa)',
           amount: Number(v.valor_previsto),
           date: v.data_prevista,
