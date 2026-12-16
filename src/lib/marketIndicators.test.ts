@@ -8,6 +8,7 @@ import {
   lerNumeroBR,
   resumoRelacao,
   serieRelacao,
+  valorAMercado,
 } from './marketIndicators';
 
 describe('acharLacunas', () => {
@@ -128,5 +129,15 @@ describe('comparação com a CEPEA', () => {
     expect(compararComCepea(0, 'carcaca', 397.5)).toBeNull();
     expect(compararComCepea(390, 'carcaca', 0)).toBeNull();
     expect(compararComCepea(200, 'viva', 397.5, 0)).toBeNull();
+  });
+});
+
+describe('valorAMercado', () => {
+  it('multiplica arrobas pela cotação e recusa o que não é arroba de boi', () => {
+    expect(valorAMercado(100, '@', 'Boi gordo', 300)).toEqual({ valor: 30000, precoArroba: 300 });
+    expect(valorAMercado(100, 'KG', 'Boi gordo', 300)).toBeNull();
+    expect(valorAMercado(100, '@', 'Milho', 300)).toBeNull();
+    expect(valorAMercado(0, '@', 'Boi gordo', 300)).toBeNull();
+    expect(valorAMercado(100, '@', 'Boi gordo', null)).toBeNull();
   });
 });
