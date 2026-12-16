@@ -19,8 +19,14 @@ Estado: **proposta, nada implementado.** Depende de decisão do dono e de confir
 | Onde mostra          | Tela Compra de Animais: linha "Funrural retido (1,5%)" no resumo, com o líquido a pagar ao produtor; mesma linha na Nota de compra gerada.                                                                                                                                                        |
 | Servidor             | Em `rpc_registrar_compra_animais`: ler a alíquota de `p_nota`, validar que a soma de `p_contas` não passa do líquido e gerar os dois títulos, no mesmo molde de `rpc_registrar_nota_entrada`. Migration `20270309…`, ensaio com rollback e cenário `ZZ25`; só aplica com seu OK.                  |
 
-## Pergunta ao dono
+## Decisão do dono (15/12/2026): o usuário configura
 
-**Ligar a retenção automática de Funrural (1,5% sobre o valor bruto dos animais, descontada do produtor PF e lançada em dois títulos a recolher no dia 20 do mês seguinte) na Compra de Animais quando a empresa é PJ, com a alíquota padrão acima até o contador responder? Sim ou não?**
+A retenção **não** fica fixa nem ligada por regra do sistema: cada empresa configura em Configuração fiscal (mesma tela do Funrural da nota de entrada):
 
-Se "sim", implemento na branch seguinte. Se "não", fica como está e a compra de gado continua sem retenção (o contador acerta fora do sistema).
+- **Reter Funrural na compra de animais de produtor PF:** liga/desliga (padrão **desligado**, como hoje, até o contador responder).
+- **Alíquota INSS/RAT e alíquota SENAR:** campos editáveis (padrão provisório 1,3% e 0,2%).
+- **Dia de vencimento do recolhimento:** padrão 20 do mês seguinte.
+- Por fornecedor: campo "Funrural: retém / não retém" (padrão retém para PF; some quando a empresa é PF ou o vendedor é PJ).
+- Na tela Compra de Animais o usuário vê a linha "Funrural retido" já calculada e pode **zerar na própria compra** (com motivo) quando não couber.
+
+Implementação (servidor, a partir da definição viva, migration , ensaio com rollback e cenário ) só começa com o seu OK; aplicar no banco vivo pede autorização separada.
