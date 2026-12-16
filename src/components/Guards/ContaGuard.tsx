@@ -119,13 +119,15 @@ const AvisoCodigosRecuperacao: React.FC = () => {
         alignItems: 'center',
         fontSize: 13,
         boxShadow: '0 8px 24px rgba(0,0,0,.2)',
-        maxWidth: 'calc(100vw - 32px)',
+        maxWidth: 'min(440px, calc(100vw - 32px))',
+        // só o link e o botão recebem clique: o resto do aviso não tampa os botões da página por baixo
+        pointerEvents: 'none',
       }}
     >
       <span>
         Você não tem códigos de recuperação. Sem eles, perder o celular pode travar o seu acesso.
       </span>
-      <Link to="/admin/perfil" style={{ fontWeight: 800, color: '#92400e' }}>
+      <Link to="/admin/perfil" style={{ fontWeight: 800, color: '#92400e', pointerEvents: 'auto' }}>
         Gerar agora
       </Link>
       <button
@@ -135,7 +137,13 @@ const AvisoCodigosRecuperacao: React.FC = () => {
           sessionStorage.setItem(CHAVE_AVISO_CODIGOS, '1');
           setDispensado(true);
         }}
-        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit' }}
+        style={{
+          background: 'none',
+          border: 'none',
+          cursor: 'pointer',
+          color: 'inherit',
+          pointerEvents: 'auto',
+        }}
       >
         ✕
       </button>

@@ -1,10 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Repeat } from 'lucide-react';
 import { fetchHistoricalQuotes } from '../../../lib/marketQueries';
+import { supabase } from '../../../lib/supabase';
+import { useTenant } from '../../../contexts/TenantContext';
 import {
   dataBR,
   formatarCotacao,
+  agioBezerro,
   lerNumeroBR,
+  precoMedioDiesel,
   resumoRelacao,
   serieRelacao,
 } from '../../../lib/marketIndicators';
@@ -38,8 +42,34 @@ export const RelacaoTrocaPanel: React.FC = () => {
   const [ms, setMs] = useState<Cotacao[]>([]);
   const [sp, setSp] = useState<Cotacao[]>([]);
   const [milho, setMilho] = useState<Cotacao[]>([]);
+  const [pesoBezerroTxt, setPesoBezerroTxt] = useState('200');
   const [pesoTxt, setPesoTxt] = useState(String(PESO_BOI_PADRAO_ARROBAS));
   const [erro, setErro] = useState(false);
+  const { activeTenantId } = useTenant();
+  const [diesel, setDiesel] = useState<number | null>(null);
+
+  // diesel do cliente: preço médio pago nos abastecimentos dos últimos 30 dias
+  useEffect(() => {
+    if (!activeTenantId) {
+      return;
+    }
+    let vivo = true;
+    const desde = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    supabase
+      .from('abastecimentos')
+      .select('litros, valor_total, tipo_combustivel')
+      .eq('tenant_id', activeTenantId)
+      .gte('data', desde)
+      .limit(1000)
+      .then(({ data }) => {
+        if (vivo) {
+          setDiesel(precoMedioDiesel(data ?? []));
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [activeTenantId]);
 
   useEffect(() => {
     let vivo = true;
@@ -73,6 +103,7 @@ export const RelacaoTrocaPanel: React.FC = () => {
   }, []);
 
   const peso = lerNumeroBR(pesoTxt);
+  const pesoBezerro = lerNumeroBR(pesoBezerroTxt);
   const pesoOk = Number.isFinite(peso) && peso > 0 && peso < 60;
 
   const linhas = useMemo(
@@ -121,6 +152,16 @@ export const RelacaoTrocaPanel: React.FC = () => {
           />
           @
         </label>
+        <label className="rtp-peso">
+          Bezerro de
+          <input
+            inputMode="decimal"
+            value={pesoBezerroTxt}
+            onChange={(e) => setPesoBezerroTxt(e.target.value)}
+            aria-label="Peso do bezerro em kg"
+          />
+          kg
+        </label>
       </div>
 
       {sacasPorArroba !== null && (
@@ -130,10 +171,18 @@ export const RelacaoTrocaPanel: React.FC = () => {
         </p>
       )}
 
+      {diesel !== null && precoArroba !== null && (
+        <p className="rtp-linha" data-testid="rtp-diesel">
+          1 @ de boi gordo compra <strong>{num(precoArroba / diesel, 1)}</strong> litros de diesel,
+          a {formatarCotacao(diesel)} o litro (média dos seus abastecimentos dos últimos 30 dias).
+        </p>
+      )}
+
       <div className="rtp-grid">
         {linhas.map(({ nome, resumo, preco }) => {
           const r = resumo!;
           const ultimoPreco = preco[preco.length - 1]?.value ?? null;
+          const agio = agioBezerro(ultimoPreco, pesoBezerro, precoArroba);
           const bezerrosPorBoi =
             pesoOk && ultimoPreco && precoArroba ? (peso * precoArroba) / ultimoPreco : null;
           return (
@@ -146,6 +195,12 @@ export const RelacaoTrocaPanel: React.FC = () => {
                 <div className="rtp-linha">
                   1 boi de {num(peso, peso % 1 ? 1 : 0)} @ compra{' '}
                   <strong>{num(bezerrosPorBoi)}</strong> bezerros
+                </div>
+              )}
+              {agio && (
+                <div className="rtp-linha" data-testid="rtp-agio">
+                  {formatarCotacao(agio.precoKg)}/kg · ágio de{' '}
+                  <strong>{num(agio.agioPct, 1)}%</strong> sobre o boi gordo vivo
                 </div>
               )}
               <div className="rtp-barra" title={`Mín. ${num(r.minimo)} · máx. ${num(r.maximo)}`}>

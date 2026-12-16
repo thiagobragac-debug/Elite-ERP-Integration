@@ -415,8 +415,8 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
             ) : (
               <div>
                 Valor recalculado: <strong>{brl(valorFinal)}</strong> (era {brl(valorAtual)},
-                diferença de {brl(valorFinal - valorAtual)}). As parcelas ainda abertas do vendedor
-                e o custo por cabeça são ajustados ao confirmar.
+                diferença de {brl(valorFinal - valorAtual)}). As parcelas ainda abertas do vendedor,
+                o custo por cabeça e a nota de entrada são ajustados ao confirmar.
               </div>
             )}
           </div>
