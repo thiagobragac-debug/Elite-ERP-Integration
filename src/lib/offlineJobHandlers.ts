@@ -421,11 +421,18 @@ export async function salvarManejoSanitario(
   if (!userId) {
     throw new JobRejectedError('Sessão expirada. Entre novamente para registrar o manejo.');
   }
+  // PCT-30: cada item nasce com um client_uuid no aparelho; o servidor (migration 20270315100000) grava
+  // uma vez só por client_uuid. A conferência por animal+data+título em `executarManejoSanitario` continua
+  // valendo enquanto a migration não estiver aplicada e para trabalhos guardados antes dela.
+  const itensComChave = itens.map((i) => ({
+    ...i,
+    client_uuid: i.client_uuid ?? crypto.randomUUID(),
+  }));
   const job = buildJob<HealthPayload>('health_event', {
     userId,
     tenantId: ctx.tenantId,
     label: ctx.label ?? `Manejo sanitário · ${itens[0]?.titulo ?? ''} · ${itens.length} animal(is)`,
-    payload: { itens, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId },
+    payload: { itens: itensComChave, tenantId: ctx.tenantId, fazendaId: ctx.fazendaId },
   });
   return enviar(job);
 }
