@@ -123,3 +123,39 @@ describe('período do DRE', () => {
     ]);
   });
 });
+
+describe('montarDre — segunda fase (depreciação e rebanho)', () => {
+  const EXTRAS: LinhaServidorDre[] = [
+    l('DEPRECIACAO', 'Depreciação de máquinas (pelo uso)', '2025-02-01', 900),
+    l('VAR_REBANHO', 'Variação do valor do rebanho', '2025-02-01', 616),
+    l('VAR_REBANHO', 'Variação do valor do rebanho', '2025-03-01', -100),
+  ];
+  const base = montarDre(SERVIDOR, '2025-01-01', '2025-04-30');
+  const dre = montarDre(SERVIDOR, '2025-01-01', '2025-04-30', 'COMPETENCIA', EXTRAS);
+
+  it('não muda o resultado da primeira fase', () => {
+    expect(dre.resultado).toBe(base.resultado);
+    expect(base.resultadoEconomico).toBeNull();
+  });
+
+  it('desconta a depreciação e soma a variação do rebanho num total próprio', () => {
+    expect(dre.resultadoEconomico).toBe(base.resultado - 900 + 616 - 100);
+    const total = dre.linhas.find((x) => x.linha.startsWith('(=) Resultado com depreciação'));
+    const fase1 = base.linhas.find((x) => x.linha === '(=) Resultado do período');
+    expect(total?.valor).toBe(dre.resultadoEconomico);
+    expect(total?.porMes[1]).toBeCloseTo(fase1!.porMes[1] - 900 + 616, 2);
+    expect(total?.porMes[2]).toBeCloseTo(fase1!.porMes[2] - 100, 2);
+  });
+
+  it('mostra as duas linhas, e só as que têm dado', () => {
+    const so = montarDre(SERVIDOR, '2025-01-01', '2025-04-30', 'COMPETENCIA', [EXTRAS[0]]);
+    expect(so.linhas.some((x) => x.linha.includes('Depreciação de máquinas'))).toBe(true);
+    expect(so.linhas.some((x) => x.linha.includes('Variação do valor do rebanho'))).toBe(false);
+    expect(so.resultadoEconomico).toBe(base.resultado - 900);
+  });
+
+  it('no caixa as linhas não aparecem', () => {
+    const cx = montarDre(SERVIDOR, '2025-01-01', '2025-04-30', 'CAIXA', EXTRAS);
+    expect(cx.resultadoEconomico).toBeNull();
+  });
+});

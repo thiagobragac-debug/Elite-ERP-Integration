@@ -143,7 +143,7 @@ export const FinanceIntelligenceHub: React.FC = () => {
     if (label.includes('EBITDA')) {
       return TrendingUp;
     }
-    if (label.includes('Runway')) {
+    if (label.includes('Runway') || label.includes('caixa aguenta')) {
       return Zap;
     }
     return ShieldCheck;

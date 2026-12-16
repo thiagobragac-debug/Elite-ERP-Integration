@@ -15,6 +15,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { useTenant } from '../../../contexts/TenantContext';
+import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useReportData } from '../../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../../utils/export';
@@ -159,13 +160,15 @@ const ReportPrintLayout: React.FC<{
   </div>
 );
 
+const LIMITE_EXPORTACAO = 10000;
+
 export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) => {
   // Protocolo gerado uma vez por abertura (Date.now() no render é impuro e mudaria a cada render)
   const [protocolo] = React.useState(() => {
     const t = Date.now();
     return `${t.toString(36).toUpperCase()}-${(t % 99991).toString(36).toUpperCase()}`.slice(0, 12);
   });
-  const { activeFarm, userProfile, refreshProfile } = useTenant();
+  const { activeFarm, activeFarmId, activeTenantId, userProfile, refreshProfile } = useTenant();
   const [currentPage, setCurrentPage] = React.useState(1);
   const itemsPerPage = 15;
 
@@ -238,10 +241,11 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
     const result = await import('../../../hooks/useReportData').then((m) =>
       m.fetchReportDataById(
         report.id,
-        userProfile?.tenant_id || '',
-        activeFarm?.id || undefined,
+        // o mesmo tenant e a mesma fazenda que a tela está mostrando (e não os do perfil de quem exporta)
+        activeTenantId || '',
+        activeFarmId || undefined,
         1,
-        10000
+        LIMITE_EXPORTACAO
       )
     );
     setFullData(result.data);
@@ -256,6 +260,13 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
       return;
     }
     exportToBrazilianCSV(exportData, columns, report.title);
+    toast.success('Arquivo CSV baixado: abre direto no Excel.');
+    if (exportData.length >= LIMITE_EXPORTACAO) {
+      toast(
+        `O arquivo traz só as primeiras ${LIMITE_EXPORTACAO.toLocaleString('pt-BR')} linhas. Reduza o período ou a fazenda para exportar tudo.`,
+        { duration: 8000 }
+      );
+    }
     updateGenerationHistory();
     setIsExporting(false);
   };

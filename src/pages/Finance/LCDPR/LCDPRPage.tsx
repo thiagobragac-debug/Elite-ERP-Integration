@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -74,6 +75,9 @@ const todayLocalISO = () =>
 export const LCDPRPage: React.FC = () => {
   const { tenant, activeFarm } = useTenant();
   const { config: cfgFiscal } = useConfigFiscal();
+  // Perfil só de leitura vê o livro, mas não escreve (o servidor recusaria de qualquer forma).
+  const { can } = usePermissions();
+  const podeEscrever = can('financeiro', 'write');
   const { confirm } = useConfirm();
   const [anoCalendario, setAnoCalendario] = useState(ANO_ATUAL);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -218,6 +222,35 @@ export const LCDPRPage: React.FC = () => {
     },
     enabled: !!tenant?.id,
   });
+
+  // Categorias em uso no ano que ainda não têm natureza do LCDPR: o lançamento sairia com a natureza padrão.
+  const { data: categoriasSemNatureza = [] } = useQuery({
+    queryKey: ['lcdpr_categorias_sem_natureza', tenant?.id, anoCalendario],
+    enabled: !!tenant?.id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const nomes = new Set<string>();
+      for (const tabela of ['contas_pagar', 'contas_receber'] as const) {
+        const { data, error } = await (supabase.from(tabela) as any)
+          .select('categoria_id, categorias_sistema!inner(nome, natureza_lcdpr)')
+          .eq('tenant_id', tenant?.id)
+          .is('categorias_sistema.natureza_lcdpr', null)
+          .gte('data_vencimento', `${anoCalendario}-01-01`)
+          .lte('data_vencimento', `${anoCalendario}-12-31`)
+          .neq('status', 'CANCELADO')
+          .limit(5000);
+        if (error) {
+          return [] as string[];
+        }
+        (data || []).forEach((r: any) => nomes.add(String(r.categorias_sistema?.nome || '')));
+      }
+      return [...nomes].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    },
+  });
+  const avisoSemNatureza =
+    categoriasSemNatureza.length === 0
+      ? ''
+      : `${categoriasSemNatureza.length} categoria(s) em uso em ${anoCalendario} sem natureza do LCDPR (${categoriasSemNatureza.slice(0, 4).join(', ')}${categoriasSemNatureza.length > 4 ? '…' : ''}): os lançamentos delas saem com a natureza padrão. Defina a natureza em Plano de contas antes de importar.`;
 
   const loading = loadingLancamentos || loadingFazendas || loadingUnidade || loadingContas;
 
@@ -737,7 +770,7 @@ export const LCDPRPage: React.FC = () => {
     }
     const isConfirmed = await confirm({
       title: 'Importar do Financeiro',
-      description: `Importar para o LCDPR as contas pagas/recebidas em ${anoCalendario}, pela data do pagamento (regime de caixa)? O que já está no livro não é duplicado; baixas estornadas ou corrigidas só aparecem na conferência, e o livro só muda quando você pedir Sincronizar.`,
+      description: `Importar para o LCDPR as contas pagas/recebidas em ${anoCalendario}, pela data do pagamento (regime de caixa)? O que já está no livro não é duplicado; baixas estornadas ou corrigidas só aparecem na conferência, e o livro só muda quando você pedir Sincronizar.${avisoSemNatureza ? ` Atenção: ${avisoSemNatureza}` : ''}`,
       confirmText: 'Importar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -784,13 +817,16 @@ export const LCDPRPage: React.FC = () => {
   const pendencias: LCDPRPendencia[] = useMemo(
     () => [
       ...validarLCDPR(mapeamento.input),
+      ...(avisoSemNatureza
+        ? [{ nivel: 'aviso' as const, registro: 'Plano de contas', mensagem: avisoSemNatureza }]
+        : []),
       ...mapeamento.avisos.map((mensagem) => ({
         nivel: 'aviso' as const,
         registro: 'Cadastro',
         mensagem,
       })),
     ],
-    [mapeamento]
+    [mapeamento, avisoSemNatureza]
   );
   const erros = pendencias.filter((p) => p.nivel === 'erro');
   const avisos = pendencias.filter((p) => p.nivel === 'aviso');
@@ -969,18 +1005,43 @@ export const LCDPRPage: React.FC = () => {
           >
             <CheckCircle size={15} /> Conferir com o Financeiro
           </button>
-          <button
-            className="glass-btn secondary sm"
-            onClick={handleImportFinanceiro}
-            disabled={generatingFile || importFinanceiroMutation.isPending}
-          >
-            <RefreshCw size={15} /> Importar Financeiro
-          </button>
-          <button className="primary-btn" onClick={openNew}>
-            <Plus size={16} /> Novo Lançamento
-          </button>
+          {podeEscrever && (
+            <button
+              className="glass-btn secondary sm"
+              onClick={handleImportFinanceiro}
+              disabled={generatingFile || importFinanceiroMutation.isPending}
+            >
+              <RefreshCw size={15} /> Importar Financeiro
+            </button>
+          )}
+          {podeEscrever && (
+            <button className="primary-btn" onClick={openNew}>
+              <Plus size={16} /> Novo Lançamento
+            </button>
+          )}
         </div>
       </header>
+
+      {avisoSemNatureza && (
+        <div
+          role="alert"
+          data-testid="lcdpr-aviso-sem-natureza"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 16px',
+            marginBottom: 16,
+            borderRadius: 12,
+            border: '1px solid #f59e0b55',
+            background: '#f59e0b14',
+            fontSize: 13,
+          }}
+        >
+          <AlertCircle size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
+          <span>{avisoSemNatureza}</span>
+        </div>
+      )}
 
       {conferencia && (
         <div
@@ -1010,7 +1071,7 @@ export const LCDPRPage: React.FC = () => {
             {conferencia.semNatureza > 0 &&
               ` · ${conferencia.semNatureza} com categoria sem natureza do LCDPR`}
           </span>
-          {planoTemDiferencas(conferencia.plano) && (
+          {podeEscrever && planoTemDiferencas(conferencia.plano) && (
             <button
               className="primary-btn"
               onClick={handleSincronizar}
@@ -1197,44 +1258,46 @@ export const LCDPRPage: React.FC = () => {
               data={filteredLancs}
               columns={columns}
               loading={loading}
-              actions={(l) => (
-                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                  <button
-                    onClick={() => openEdit(l)}
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 8,
-                      border: '1px solid hsl(var(--border))',
-                      background: 'transparent',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'hsl(var(--brand))',
-                    }}
-                  >
-                    <Edit3 size={14} />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(l.id)}
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 8,
-                      border: '1px solid #ef444430',
-                      background: 'transparent',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#ef4444',
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              )}
+              actions={(l) =>
+                !podeEscrever ? null : (
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <button
+                      onClick={() => openEdit(l)}
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 8,
+                        border: '1px solid hsl(var(--border))',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: 'hsl(var(--brand))',
+                      }}
+                    >
+                      <Edit3 size={14} />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(l.id)}
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 8,
+                        border: '1px solid #ef444430',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: '#ef4444',
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                )
+              }
             />
           )}
         </div>

@@ -295,13 +295,16 @@ export async function estornarBaixa(
   tipo: TipoTitulo,
   id: string,
   motivo: string,
-  baixaId?: string
+  baixaId?: string,
+  /** erro de lançamento: desfaz na data da baixa original (o mês dela precisa estar aberto) */
+  dataEstorno?: string
 ) {
   return supabase.rpc('financeiro_estornar_baixa', {
     p_tipo: tipo === 'payable' ? 'PAGAR' : 'RECEBER',
     p_id: id,
     p_motivo: motivo,
     ...(baixaId ? { p_baixa: baixaId } : {}),
+    ...(dataEstorno ? { p_data_estorno: dataEstorno } : {}),
   });
 }
 
