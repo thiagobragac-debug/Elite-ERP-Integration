@@ -73,7 +73,7 @@ export const FiscalSettings: React.FC = () => {
       funrural_animais_retem: !!form.funrural_animais_retem,
       // só grava se a coluna já existe no banco (migration do PCT-18 aplicada)
       ...(config && 'funrural_venda_base' in config
-        ? { funrural_venda_base: form.funrural_venda_base || 'BRUTO_BONIF_DESC' }
+        ? { funrural_venda_base: form.funrural_venda_base || 'BRUTO_BONIF' }
         : {}),
       adiantamento_lcdpr: form.adiantamento_lcdpr,
       adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
@@ -359,11 +359,11 @@ export const FiscalSettings: React.FC = () => {
               <select
                 className="tauze-input"
                 disabled={dis}
-                value={form.funrural_venda_base || 'BRUTO_BONIF_DESC'}
+                value={form.funrural_venda_base || 'BRUTO_BONIF'}
                 onChange={(e) => set('funrural_venda_base', e.target.value)}
               >
                 <option value="BRUTO">Valor bruto</option>
-                <option value="BRUTO_BONIF">Bruto + bonificações</option>
+                <option value="BRUTO_BONIF">Bruto + bonificações (padrão: valor da nota)</option>
                 <option value="BRUTO_BONIF_DESC">Bruto + bonificações − descontos</option>
               </select>
             </Campo>

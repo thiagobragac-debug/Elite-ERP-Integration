@@ -125,7 +125,7 @@ export const RomaneioAcertoModal: React.FC<RomaneioAcertoModalProps> = ({
   const [funrural, setFunrural] = useState(paraCampo(romaneio.valor_funrural || null));
   const [obs, setObs] = useState<string>(romaneio.acerto_observacao || '');
   const { config: configFiscal } = useConfigFiscal();
-  const baseFunrural = configFiscal?.funrural_venda_base || 'BRUTO_BONIF_DESC';
+  const baseFunrural = configFiscal?.funrural_venda_base || 'BRUTO_BONIF';
   // PCT-18 (ROM-04): acerto por categoria / por animal, ajustes nomeados e divergência de cabeças
   const [catCab, setCatCab] = useState<Record<string, string>>({});
   const [catKg, setCatKg] = useState<Record<string, string>>({});

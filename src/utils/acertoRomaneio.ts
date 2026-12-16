@@ -22,7 +22,7 @@ export function baseDoFunrural(
   bruto: number,
   bonificacoes: number,
   descontos: number,
-  base: BaseFunrural = 'BRUTO_BONIF_DESC'
+  base: BaseFunrural = 'BRUTO_BONIF'
 ): number {
   const v =
     bruto + (base === 'BRUTO' ? 0 : bonificacoes) - (base === 'BRUTO_BONIF_DESC' ? descontos : 0);
