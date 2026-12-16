@@ -63,7 +63,10 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
   const { applyFarmFilter } = useFarmFilter();
   const [animais, setAnimais] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
-  const { diasGestacao, diasMinimosPosParto } = useParametrosPecuaria();
+  const { diasGestacao, diasMinimosPosParto, idadeMinimaCoberturaMeses, pesoMinimoCoberturaKg } =
+    useParametrosPecuaria();
+  const [idadeMesesAnimal, setIdadeMesesAnimal] = useState<number | null>(null);
+  const [pesoAnimal, setPesoAnimal] = useState<number | null>(null);
   const [racaAnimal, setRacaAnimal] = useState<string | null>(null);
   const [faseAnimal, setFaseAnimal] = useState<string | null>(null);
   const [rotuloAnimal, setRotuloAnimal] = useState<string | undefined>(undefined);
@@ -389,7 +392,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     let cancelado = false;
     supabase
       .from('animais')
-      .select('brinco, raca, fase_atual, aptidao_id')
+      .select('brinco, raca, fase_atual, aptidao_id, data_nascimento, peso_atual')
       .eq('tenant_id', activeTenantId)
       .eq('id', formData.animal_id)
       .maybeSingle()
@@ -403,6 +406,13 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         );
         setFaseAnimal((data as { fase_atual?: string | null } | null)?.fase_atual ?? null);
         setAptidaoLeite(data?.aptidao_id === 'leite');
+        const nasc = data?.data_nascimento ? new Date(`${data.data_nascimento}T12:00:00`) : null;
+        setIdadeMesesAnimal(
+          nasc && !Number.isNaN(nasc.getTime())
+            ? Math.floor((Date.now() - nasc.getTime()) / (30.4375 * 86400000))
+            : null
+        );
+        setPesoAnimal(data?.peso_atual != null ? Number(data.peso_atual) : null);
       });
     let q = supabase
       .from('eventos_reprodutivos')
@@ -494,6 +504,21 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       return;
     }
 
+    // REP-18: monta de matriz abaixo da idade/peso mínimos pede confirmação (não bloqueia).
+    if (!initialData && formData.status === 'completed' && formData.tipo_evento === 'Monta') {
+      const jovem = idadeMesesAnimal != null && idadeMesesAnimal < idadeMinimaCoberturaMeses;
+      const leve =
+        pesoMinimoCoberturaKg > 0 && pesoAnimal != null && pesoAnimal < pesoMinimoCoberturaKg;
+      if (
+        (jovem || leve) &&
+        !window.confirm(
+          `${jovem ? `Matriz com ${idadeMesesAnimal} meses (mínimo ${idadeMinimaCoberturaMeses}). ` : ''}${leve ? `Matriz com ${pesoAnimal} kg (mínimo ${pesoMinimoCoberturaKg}). ` : ''}Registrar a monta mesmo assim?`
+        )
+      ) {
+        return;
+      }
+    }
+
     setLoading(true);
     try {
       await onSubmit({
@@ -569,6 +594,20 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     );
     const avisos: string[] = [];
     const haDias = (d: number) => (d === 0 ? 'hoje' : d === 1 ? 'há 1 dia' : `há ${d} dias`);
+
+    // REP-18: a monta natural também confere idade e peso mínimos (só avisa; touro a campo cobre sem pedir licença).
+    if (formData.tipo_evento === 'Monta') {
+      if (idadeMesesAnimal != null && idadeMesesAnimal < idadeMinimaCoberturaMeses) {
+        avisos.push(
+          `Matriz com ${idadeMesesAnimal} meses: abaixo da idade mínima para cobertura (${idadeMinimaCoberturaMeses} meses, configurada na fazenda).`
+        );
+      }
+      if (pesoMinimoCoberturaKg > 0 && pesoAnimal != null && pesoAnimal < pesoMinimoCoberturaKg) {
+        avisos.push(
+          `Matriz com ${pesoAnimal} kg: abaixo do peso mínimo para cobertura (${pesoMinimoCoberturaKg} kg, configurado na fazenda).`
+        );
+      }
+    }
 
     if (formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') {
       if (ultimoParto) {
@@ -911,17 +950,27 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           <Activity size={14} /> ECC (Escore de Condição Corporal)
                         </span>
                         <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                          1 (Magra) a 5 (Obesa) · opcional — clique de novo para limpar
+                          1 (Magra) a 5 (Obesa), com meio ponto · opcional — clique de novo para
+                          limpar
                         </span>
                       </label>
                       <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-                        {[
-                          { val: 1, label: 'Caquética', color: '#ef4444' },
-                          { val: 2, label: 'Magra', color: '#f97316' },
-                          { val: 3, label: 'Ideal', color: '#22c55e' },
-                          { val: 4, label: 'Gorda', color: '#f97316' },
-                          { val: 5, label: 'Obesa', color: '#ef4444' },
-                        ].map((score) => {
+                        {/* REP-13: escala de 1 a 5 com meio ponto (o campo do banco é numérico). */}
+                        {[1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map((val) => {
+                          const rotulos: Record<number, string> = {
+                            1: 'Caquética',
+                            2: 'Magra',
+                            3: 'Ideal',
+                            4: 'Gorda',
+                            5: 'Obesa',
+                          };
+                          const distancia = Math.abs(val - 3);
+                          const score = {
+                            val,
+                            label: rotulos[val] ?? '',
+                            color:
+                              distancia >= 2 ? '#ef4444' : distancia >= 1 ? '#f97316' : '#22c55e',
+                          };
                           const isSelected = formData.ecc === score.val.toString();
                           return (
                             <button
@@ -949,10 +998,18 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                                 gap: '2px',
                               }}
                             >
-                              <span style={{ fontWeight: 800, fontSize: '16px' }}>{score.val}</span>
+                              <span
+                                style={{
+                                  fontWeight: 800,
+                                  fontSize: Number.isInteger(score.val) ? '16px' : '13px',
+                                }}
+                              >
+                                {String(score.val).replace('.', ',')}
+                              </span>
                               <span
                                 style={{
                                   fontSize: '10px',
+                                  minHeight: '12px',
                                   opacity: isSelected ? 1 : 0.6,
                                   fontWeight: isSelected ? 700 : 500,
                                 }}

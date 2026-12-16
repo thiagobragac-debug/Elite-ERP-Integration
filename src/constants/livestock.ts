@@ -414,6 +414,10 @@ export interface ParametrosPecuaria {
   relacaoTouroVaca: number;
   /** Período de espera pós-parto (dias): o servidor lê o mesmo valor em fn_matrizes_inaptas_cobertura. */
   diasMinimosPosParto: number;
+  /** Idade mínima (meses) para cobertura; a monta natural só avisa (REP-18). */
+  idadeMinimaCoberturaMeses: number;
+  /** Peso mínimo (kg) para cobertura; 0 = não exige. */
+  pesoMinimoCoberturaKg: number;
 }
 
 /** Mesmo padrão do servidor (fn_pecuaria_parametro 'diasMinimosPosParto'). */
@@ -469,6 +473,8 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     diasMinimosPosParto: Math.round(
       numEntre(c.diasMinimosPosParto, 0, 120, DIAS_MINIMOS_POS_PARTO_PADRAO)
     ),
+    idadeMinimaCoberturaMeses: Math.round(numEntre(c.idadeMinimaCoberturaMeses, 0, 48, 12)),
+    pesoMinimoCoberturaKg: numEntre(c.pesoMinimoCoberturaKg, 0, 700, 0),
   };
 }
 
