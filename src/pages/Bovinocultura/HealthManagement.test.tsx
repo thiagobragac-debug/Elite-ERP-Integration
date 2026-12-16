@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { vi } from 'vitest';
 
 const mockConfirm = vi.fn().mockResolvedValue(true);
+vi.mock('./components/SanidadePainelResumo', () => ({ SanidadePainelResumo: () => null }));
 vi.mock('../../contexts/ConfirmContext', () => ({
   useConfirm: () => ({ confirm: mockConfirm }),
   ConfirmProvider: ({ children }: any) => <>{children}</>,

@@ -76,3 +76,16 @@ describe('seca configurável: parâmetros', () => {
     expect(mesEmSeca(10, 4, 9)).toBe(false);
   });
 });
+
+describe('REP-18: idade e peso mínimos para cobertura', () => {
+  it('usa 12 meses e 0 kg de padrão e respeita a configuração da fazenda', () => {
+    expect(resolverParametrosPecuaria(null).idadeMinimaCoberturaMeses).toBe(12);
+    expect(resolverParametrosPecuaria(null).pesoMinimoCoberturaKg).toBe(0);
+    const p = resolverParametrosPecuaria({
+      idadeMinimaCoberturaMeses: 18,
+      pesoMinimoCoberturaKg: 320,
+    });
+    expect(p.idadeMinimaCoberturaMeses).toBe(18);
+    expect(p.pesoMinimoCoberturaKg).toBe(320);
+  });
+});
