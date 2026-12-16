@@ -314,6 +314,7 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     nome: f.nome,
     patrimonio: f.patrimonio,
     tipo: f.categoria,
+    classe: f.classe || 'OUTRO',
     marca: f.marca,
     modelo: f.modelo,
     ano: int(f.ano_fabricacao ?? f.ano),
@@ -326,12 +327,9 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     potencia: int(f.potencia),
     peso_operacional: num(f.peso_operacional),
     consumo_estimado: num(f.consumo_estimado),
-    data_proxima_revisao: f.data_proxima_revisao || null,
     status: f.status || 'active',
     observacoes: f.observacoes,
     propriedade: f.propriedade || 'Próprio',
-    telemetry_provider: f.telemetry_provider || 'Nenhum',
-    telemetry_id: f.telemetry_id || null,
   };
   // Depreciação por uso (PCT-28 · FRO-03): só quando o formulário traz os campos (o editor da
   // Auditoria não traz); vazio = padrão do tipo.

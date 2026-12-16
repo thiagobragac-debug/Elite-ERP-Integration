@@ -58,8 +58,6 @@ export const FleetFilterModal: React.FC<FleetFilterModalProps> = ({
     setFilters({
       status: 'all',
       marcas: [],
-      minUsage: 0,
-      maxUsage: 10000,
       category: 'All',
     });
   };
@@ -168,43 +166,6 @@ export const FleetFilterModal: React.FC<FleetFilterModalProps> = ({
                   {m}
                 </button>
               ))}
-            </div>
-          </div>
-
-          <div className="tauze-filter-section">
-            <label className="tauze-filter-label">
-              Uso do Ativo (h/km) <Gauge size={14} />
-            </label>
-            <div
-              className="integrity-slider-container"
-              style={{ padding: '20px', background: 'hsl(var(--bg-main))', borderRadius: '16px' }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'baseline',
-                  marginBottom: '16px',
-                }}
-              >
-                <span style={{ fontSize: '22px', fontWeight: 900, color: '#0f172a' }}>
-                  {filters.maxUsage}
-                </span>
-                <span
-                  style={{ fontSize: '10px', fontWeight: 700, color: 'hsl(var(--text-muted))' }}
-                >
-                  Limite Máximo
-                </span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="10000"
-                step="500"
-                value={filters.maxUsage}
-                onChange={(e) => setFilters({ ...filters, maxUsage: parseInt(e.target.value) })}
-                style={{ width: '100%', accentColor: '#0f172a', height: '6px', cursor: 'pointer' }}
-              />
             </div>
           </div>
 

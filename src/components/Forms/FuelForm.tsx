@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
+import { ehImplemento } from '../../pages/Fleet/hooks/useFleetControls';
 
 import {
   Fuel,
@@ -532,7 +533,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     onChange={(val: any) => setFormData({ ...formData, machine_id: val })}
                     placeholder="Selecione a máquina..."
                     options={machines
-                      .filter((m) => m.tipo !== 'Implemento')
+                      .filter((m) => !ehImplemento(m))
                       .map((m) => ({ value: m.id, label: m.nome }))}
                   />
                   {selectedMachine?.status === 'broken' && (

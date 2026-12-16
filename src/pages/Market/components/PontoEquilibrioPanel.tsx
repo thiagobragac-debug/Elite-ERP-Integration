@@ -130,8 +130,38 @@ export const PontoEquilibrioPanel: React.FC = () => {
     },
   });
 
-  if (!ligado || isError || !e || e.sem_permissao || Number(e.animais_total) === 0) {
+  if (!ligado) {
     return null;
+  }
+  if (isError) {
+    return (
+      <section className="intelligence-panel premium-card" role="status">
+        <p style={{ margin: 0 }}>
+          Ponto de equilíbrio: não foi possível carregar agora. Tente de novo em instantes.
+        </p>
+      </section>
+    );
+  }
+  if (!e) {
+    return null;
+  }
+  if (e.sem_permissao) {
+    return (
+      <section className="intelligence-panel premium-card" role="status">
+        <p style={{ margin: 0 }}>
+          Ponto de equilíbrio: seu perfil não vê custos, por isso o painel não é mostrado.
+        </p>
+      </section>
+    );
+  }
+  if (Number(e.animais_total) === 0) {
+    return (
+      <section className="intelligence-panel premium-card" role="status">
+        <p style={{ margin: 0 }}>
+          Ponto de equilíbrio: não há animais com custo e peso nesta fazenda.
+        </p>
+      </section>
+    );
   }
 
   const trocarLote = (v: string) => {

@@ -714,7 +714,8 @@ export const FuelManagement: React.FC = () => {
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Deseja excluir este abastecimento?',
+      description:
+        'Excluir este abastecimento? O combustível volta ao tanque e a conta a pagar em aberto é excluída. Não dá para desfazer.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -1289,7 +1290,7 @@ export const FuelManagement: React.FC = () => {
               {/* Ranking Grid */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                 {autonomyAnalysis.map((m: any, index: number) => {
-                  const isGargalo = index < 2 && m.custoTotal > 5000;
+                  const isGargalo = index < 2 && m.custoTotal > 0;
                   return (
                     <div
                       key={index}
@@ -1344,7 +1345,7 @@ export const FuelManagement: React.FC = () => {
                                   borderRadius: '12px',
                                 }}
                               >
-                                GARGALO
+                                MAIOR GASTO
                               </span>
                             )}
                           </span>

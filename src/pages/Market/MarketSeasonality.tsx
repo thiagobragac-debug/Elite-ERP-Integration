@@ -1,46 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 
-function buildSparkline(
-  records: any[],
-  dateField: string,
-  valueField: string | null,
-  buckets = 7
-): { value: number; label: string }[] {
-  if (!records || records.length === 0) {
-    return [];
-  }
-  const sorted = [...records]
-    .filter((r) => r[dateField])
-    .sort((a, b) => new Date(a[dateField]).getTime() - new Date(b[dateField]).getTime());
-  if (sorted.length === 0) {
-    return [];
-  }
-  const first = new Date(sorted[0][dateField]).getTime();
-  const last = new Date(sorted[sorted.length - 1][dateField]).getTime();
-  const totalMs = Math.max(last - first, 1);
-  const bucketMs = totalMs / buckets;
-  return Array.from({ length: buckets }, (_, i) => {
-    const bStart = first + i * bucketMs;
-    const bEnd = bStart + bucketMs;
-    const inBucket = sorted.filter((r) => {
-      const t = new Date(r[dateField]).getTime();
-      return i === buckets - 1 ? t >= bStart && t <= bEnd : t >= bStart && t < bEnd;
-    });
-    const v =
-      inBucket.length === 0
-        ? 0
-        : valueField
-          ? inBucket.reduce((s, r) => s + Number(r[valueField] || 0), 0)
-          : inBucket.length;
-    return {
-      value: Number(v.toFixed(2)),
-      label: new Date(bStart + bucketMs / 2).toLocaleDateString('pt-BR', {
-        day: '2-digit',
-        month: '2-digit',
-      }),
-    };
-  });
-}
 import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
 import {
@@ -311,7 +270,6 @@ export const MarketSeasonality: React.FC = () => {
             : `Abaixo de ${prevYear} até ${chaveFim.split('-').reverse().join('/')}`
           : 'Selecione 2+ anos',
       trend: yoyChange !== null ? (yoyChange >= 0 ? 'up' : 'down') : undefined,
-      sparkline: buildSparkline(data || [], 'data', 'preco'),
       periodLabel: latestYear && prevYear ? `${prevYear} → ${latestYear}` : 'Ano a Ano',
     },
   ];
@@ -336,12 +294,9 @@ export const MarketSeasonality: React.FC = () => {
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
-            paths={[
-              { label: 'Mercado', href: '/mercado/indicadores' },
-              { label: 'Comparativo Ano a Ano' },
-            ]}
+            paths={[{ label: 'Mercado', href: '/mercado/indicadores' }, { label: 'Sazonalidade' }]}
           />
-          <h1 className="page-title">Comparativo Ano a Ano</h1>
+          <h1 className="page-title">Sazonalidade</h1>
           <p className="page-subtitle">
             Sobreposição de curvas históricas para identificar ciclos de safra e entressafra
           </p>

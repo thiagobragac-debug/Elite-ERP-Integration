@@ -64,12 +64,13 @@ export const dataBR = (iso: string | null | undefined): string => {
 const MS_DIA = 86_400_000;
 const diaUTC = (iso: string) => Date.parse(`${iso.split('T')[0]}T00:00:00Z`);
 
-export const hojeISO = (): string => {
-  const d = new Date();
+export const dataLocalISO = (d: Date): string => {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mm}-${dd}`;
 };
+
+export const hojeISO = (): string => dataLocalISO(new Date());
 
 export interface LacunaCotacao {
   de: string; // primeiro dia SEM cotação

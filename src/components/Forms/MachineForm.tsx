@@ -56,7 +56,18 @@ const SectionBadge = ({
 );
 
 // ─── Validation Schema ────────────────────────────────────────────────────────
-const getMachineSchema = (unidadeMedida: string) => {
+const CLASSES_MAQUINA = [
+  { value: 'TRATOR', label: 'Trator' },
+  { value: 'COLHEDORA', label: 'Colhedora' },
+  { value: 'MAQUINA_PESADA', label: 'Máquina pesada' },
+  { value: 'IMPLEMENTO', label: 'Implemento (sem motor)' },
+  { value: 'CAMINHAO', label: 'Caminhão' },
+  { value: 'UTILITARIO', label: 'Utilitário / picape' },
+  { value: 'MOTO', label: 'Moto' },
+  { value: 'OUTRO', label: 'Outra (o sistema tenta deduzir pela categoria)' },
+];
+
+const getMachineSchema = (unidadeMedida: string, ehImplemento = false) => {
   const currentYear = new Date().getFullYear();
   return z.object({
     nome: z.string().min(1, 'O Nome do Ativo é obrigatório.'),
@@ -89,7 +100,7 @@ const getMachineSchema = (unidadeMedida: string) => {
         ? z.string().min(7, 'Placa é obrigatória para veículos de rua.')
         : z.string().optional(),
     chassi:
-      unidadeMedida === 'horas'
+      unidadeMedida === 'horas' && !ehImplemento
         ? z
             .string()
             .min(3, 'Chassi/Série é altamente recomendado para maquinário (mín 3 caracteres).')
@@ -147,6 +158,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     data_proxima_revisao: '',
     observacoes: '',
     unidade_medida: 'horas',
+    classe: 'OUTRO',
     propriedade: 'Próprio',
     telemetry_id: '',
     telemetry_provider: 'Nenhum',
@@ -223,12 +235,15 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     setFormData({ ...formData, categoria: val });
     if (val && !categories.find((c) => String(c.nome) === val)) {
       try {
-        await supabase.from('categorias_sistema').insert({
+        const { error: erroCategoria } = await supabase.from('categorias_sistema').insert({
           tenant_id: activeTenantId,
           modulo: 'frota',
           nome: val,
           is_active: true,
         });
+        if (erroCategoria) {
+          throw erroCategoria;
+        }
         toast.success(`Categoria "${val}" criada com sucesso.`);
         fetchCategories();
       } catch (err) {
@@ -256,6 +271,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         ano_fabricacao: initialData.ano?.toString() || new Date().getFullYear().toString(),
         ano_modelo: initialData.ano_modelo?.toString() || new Date().getFullYear().toString(),
         status: initialData.status || 'active',
+        classe: initialData.classe || 'OUTRO',
         chassi: initialData.chassi || '',
         combustivel: initialData.combustivel || 'Diesel',
         capacidade_tanque: initialData.capacidade_tanque?.toString() || '',
@@ -287,7 +303,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const schema = getMachineSchema(formData.unidade_medida);
+    const schema = getMachineSchema(formData.unidade_medida, formData.classe === 'IMPLEMENTO');
     const parsed = schema.safeParse(formData);
 
     if (!parsed.success) {
@@ -354,8 +370,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         formData.categoria
       ),
       s2: !!(formData.unidade_id && formData.combustivel),
-      s3: !!(formData.valor_compra || formData.intervalo_revisao || formData.data_proxima_revisao),
-      s4: !!(formData.telemetry_id || formData.telemetry_provider !== 'Nenhum'),
+      s3: !!(formData.valor_compra || formData.intervalo_revisao),
       s5: !!formData.observacoes,
     };
   }, [formData]);
@@ -394,7 +409,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           className="tauze-input-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: '1.2fr 2fr 1.2fr',
+            gridTemplateColumns: '1.2fr 2fr 1.2fr 1.2fr',
             gap: '16px',
             alignItems: 'flex-end',
             marginBottom: '16px',
@@ -423,6 +438,16 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               value={formData.nome}
               onChange={(e) => setFormData({ ...formData, nome: e.target.value.toUpperCase() })}
               required
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Settings size={14} /> Classe
+            </label>
+            <SearchableSelect
+              value={formData.classe}
+              onChange={(val: any) => setFormData({ ...formData, classe: val || 'OUTRO' })}
+              options={CLASSES_MAQUINA}
             />
           </div>
           <div className="tauze-field-group">
@@ -985,66 +1010,6 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               onChange={(e) => setFormData({ ...formData, intervalo_revisao: e.target.value })}
             />
           </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Calendar size={14} /> Data Próx. Revisão
-            </label>
-            <DateInput
-              className="tauze-input"
-              type="date"
-              value={formData.data_proxima_revisao}
-              onChange={(e) => setFormData({ ...formData, data_proxima_revisao: e.target.value })}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════════════════════════════════════════
-          4 — INTEGRAÇÃO & TELEMETRIA
-      ══════════════════════════════════════════════════════════════════ */}
-      <section className="tauze-form-section">
-        <SectionBadge
-          step="PASSO 04"
-          label="Integração & Telemetria"
-          complete={sectionProgress.s4}
-        />
-
-        <div className="tauze-input-grid grid-col-2">
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Wifi size={14} /> Provedor de Telemetria
-            </label>
-            <SearchableSelect
-              value={formData.telemetry_provider}
-              onChange={(val: any) => setFormData({ ...formData, telemetry_provider: val })}
-              options={[
-                { value: 'Nenhum', label: 'Sem Integração' },
-                { value: 'Solis', label: 'Solis AgTech' },
-                { value: 'JohnDeere', label: 'John Deere Operations Center' },
-                { value: 'Trimble', label: 'Trimble Ag' },
-                { value: 'Custom', label: 'API Customizada' },
-              ]}
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Hash size={14} /> ID do Dispositivo (Tracker ID)
-            </label>
-            <input
-              className="tauze-input"
-              type="text"
-              placeholder="Ex: IMEI ou Serial do rastreador"
-              value={formData.telemetry_id}
-              disabled={formData.telemetry_provider === 'Nenhum'}
-              style={{
-                opacity: formData.telemetry_provider === 'Nenhum' ? 0.6 : 1,
-                background: formData.telemetry_provider === 'Nenhum' ? '#f8fafc' : undefined,
-              }}
-              onChange={(e) => setFormData({ ...formData, telemetry_id: e.target.value })}
-            />
-          </div>
         </div>
       </section>
 
@@ -1052,7 +1017,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           5 — STATUS E OBSERVAÇÕES
       ══════════════════════════════════════════════════════════════════ */}
       <section className="tauze-form-section" style={{ marginBottom: 0 }}>
-        <SectionBadge step="PASSO 05" label="Status e Observações" complete={sectionProgress.s5} />
+        <SectionBadge step="PASSO 04" label="Status e Observações" complete={sectionProgress.s5} />
 
         {/* HEADER DE STATUS (Business Rule) */}
         <div style={{ marginBottom: '24px' }}>

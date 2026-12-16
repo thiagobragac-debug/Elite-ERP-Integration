@@ -81,7 +81,15 @@ export const RelacaoTrocaPanel: React.FC = () => {
   );
 
   if (erro || linhas.length === 0) {
-    return null;
+    return (
+      <section className="intelligence-panel premium-card rtp" role="status">
+        <p style={{ margin: 0 }}>
+          {erro
+            ? 'Relação de troca: não foi possível carregar agora. Tente de novo em instantes.'
+            : 'Relação de troca: ainda não há cotações de boi e bezerro suficientes para calcular.'}
+        </p>
+      </section>
+    );
   }
 
   const precoArroba = boi.length ? boi[boi.length - 1].value : null;

@@ -26,6 +26,7 @@ import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useNavigate } from 'react-router-dom';
+import { FleetPeriodIndicators } from './components/FleetPeriodIndicators';
 import { formatDateBR } from '../../utils/date';
 import {
   STATUS_OS_MAQUINA_PARADA,
@@ -421,6 +422,8 @@ export const FleetDashboard: React.FC = () => {
               />
             ))}
       </div>
+
+      <FleetPeriodIndicators />
 
       <div className="fleet-hub-grid">
         {/* Left: Health Monitor */}

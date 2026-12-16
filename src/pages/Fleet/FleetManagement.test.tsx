@@ -70,6 +70,7 @@ vi.mock('@tanstack/react-query', async () => {
               id: '1',
               nome: 'Trator MF',
               tipo: 'Trator',
+              classe: 'TRATOR',
               categoria: 'Trator',
               marca: 'Massey',
               modelo: '4292',
@@ -81,6 +82,7 @@ vi.mock('@tanstack/react-query', async () => {
               id: '2',
               nome: 'Colheitadeira TC',
               tipo: 'Colheitadeira',
+              classe: 'COLHEDORA',
               categoria: 'Colheitadeira',
               marca: 'New Holland',
               modelo: 'TC5090',
@@ -88,7 +90,7 @@ vi.mock('@tanstack/react-query', async () => {
               status: 'maintenance',
               horimetro_atual: 450,
             },
-          ].filter((m: any) => !cat || cat === 'All' || m.tipo === cat),
+          ].filter((m: any) => !cat || cat === 'All' || m.classe === cat),
           isLoading: false,
         };
       }
@@ -144,8 +146,8 @@ describe('FleetManagement', () => {
 
   it('filters by tabs', () => {
     renderComponent();
-    const select = screen.getByDisplayValue('Todos os Tipos');
-    fireEvent.change(select, { target: { value: 'Trator' } });
+    const select = screen.getByDisplayValue('Todas as classes');
+    fireEvent.change(select, { target: { value: 'TRATOR' } });
 
     expect(screen.getAllByText('Trator MF').length).toBeGreaterThan(0);
     expect(screen.queryByText('Colheitadeira TC')).not.toBeInTheDocument();
