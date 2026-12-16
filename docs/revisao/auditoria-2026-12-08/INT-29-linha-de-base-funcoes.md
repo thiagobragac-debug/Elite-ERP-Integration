@@ -6,7 +6,7 @@ Captura: 2026-12-16 22:20 UTC, banco vivo (`public`, 706 funções). Gerado por 
 
 - **45** funções (por assinatura) com corpo vivo diferente do último CREATE em `supabase/migrations`: **45 de lógica**, **0 só de formatação/comentário/cast**.
 - **8** assinaturas que só existem no banco (4 funções novas de nome + 4 sobrecargas `p_manter_pasto`).
-- Total na linha de base: **53** (migrations `20270402100000_pct40_linha_de_base_funcoes_p1.sql` e `20270402110000_pct40_linha_de_base_funcoes_p2.sql`).
+- Total na linha de base: **53** (migrations `20270403100000_pct40_linha_de_base_funcoes_p1.sql` e `20270403110000_pct40_linha_de_base_funcoes_p2.sql`).
 - 51 das 53 não têm **nenhum** CREATE em qualquer worktree/branch local: foram alteradas direto no banco (substituição de texto/aplicação sem arquivo). As demais já têm o corpo vivo em migration de branch ainda não mergeada (coluna Origem).
 - **Contagem da auditoria (53 + 4)** era por *nome*: tratava sobrecargas como uma só. Por *assinatura* o número exato é 45 + 8. Saíram 4 falsos positivos de sobrecarga (`encerrar_ciclo_confinamento`, `clone_tenant_from_template`, `fn_pecuaria_parametro`, `fn_saida_e_descarte`: a sobrecarga viva bate com o repo) e entraram as sobrecargas novas `p_manter_pasto`.
 - Critério de formatação: igual depois de remover comentários, espaços, aspas, `public.`, `pg_catalog.`, casts (`::tipo`), parênteses e pontuação. **Nenhuma** divergência caiu nessa classe: todas são mudança de lógica real (em geral guardas `auth_helpers.exige_fazenda/fazenda_efetiva`, `fn_pode_ler_modulo_ou_tela`, pasto, custo).
@@ -72,3 +72,7 @@ Nenhuma. A varredura heurística (relações e funções `fn_/rpc_/trg_/auth_hel
 | `trg_inherit_animal_especie_aptidao()` | logica | p2 | `20260629130700_add_especie_aptidao_to_events.sql` | **sem CREATE em lugar nenhum** | repo: …not null then if new.especie_id is null or new.aptidao_id is null… \| vivo: …not null then select coalesce(new.especie_id, especie_id), coalesce(new.aptidao_id, aptidao_id), coalesce(new.… |
 | `trg_pastos_exige_permissao()` | logica | p2 | `20261206230000_pastos_exigem_permissao.sql` | **sem CREATE em lugar nenhum** | repo: …if; if not fn_pode_modulo('bovinocultura', v_acao) then raise exception 'acesso negado: seu… \| vivo: …if; if not fn_pode_modulo('bovinocultura_pastos', v_acao) then raise exception 'acesso negado: seu… |
 | `trg_reproducao_exige_permissao()` | logica | p2 | `20261207109000_reproducao_protocolos_exigem_permissao.sql` | **sem CREATE em lugar nenhum** | repo: …if; if not fn_pode_modulo('bovinocultura', v_acao) then raise exception 'acesso negado: seu… \| vivo: …if; if not fn_pode_modulo('bovinocultura_reproducao', v_acao) then raise exception 'acesso negado: seu… |
+
+## Aplicação (16/12/2026)
+
+Partes p1 e p2 aplicadas no banco real (nmirpozhgcoabcjwgvqk) via `supabase db query`, sem erro (guardas md5 passaram). Renomeadas para o prefixo `20270403…` porque o PCT-39 (`int30-restante`) usa `20270402100000`/`110000`. Depois: restam 3 divergentes, todas do PCT-39 (`rpc_delete_health_event`, `rpc_excluir_nota_entrada`, `rpc_registrar_nota_entrada`), cujo CREATE está nas migrations `20270402100000_int30_…` e `20270402110000_int30_…` ainda não mergeadas; o verificador zera quando elas entrarem.

@@ -7,7 +7,7 @@ const path = require('path');
 const { comparar } = require('./lib/funcoes-repo-banco.cjs');
 
 const raiz = path.join(__dirname, '..');
-const LINHA_DE_BASE = '20270402100000'; // migrations anteriores a isto estao "perdoadas" (ja geraram a divergencia que a linha de base corrigiu)
+const LINHA_DE_BASE = '20270403100000'; // migrations anteriores a isto estao "perdoadas" (ja geraram a divergencia que a linha de base corrigiu)
 let falhas = 0;
 
 const dir = path.join(raiz, 'supabase', 'migrations');

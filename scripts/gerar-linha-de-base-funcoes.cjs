@@ -1,6 +1,6 @@
 // PCT-40 / INT-29: gera a(s) migration(s) de LINHA DE BASE das funcoes (corpo VIVO das divergentes e das so-do-banco) e o relatorio.
 // Somente leitura no banco. NAO aplica nada. Uso:
-//   node scripts/gerar-linha-de-base-funcoes.cjs --prefixo 20270402100000 --partes 2 [--relatorio docs/revisao/auditoria-2026-12-08/INT-29-linha-de-base-funcoes.md]
+//   node scripts/gerar-linha-de-base-funcoes.cjs --prefixo 20270403100000 --partes 2 [--relatorio docs/revisao/auditoria-2026-12-08/INT-29-linha-de-base-funcoes.md]
 // Cada parte comeca com uma GUARDA md5: se alguma funcao mudou no banco desde a captura (ex.: outra sessao alterou), aborta.
 const fs = require('fs');
 const path = require('path');
@@ -12,7 +12,7 @@ const arg = (n, d) => {
   return i > 0 ? process.argv[i + 1] : d;
 };
 const raiz = path.join(__dirname, '..');
-const prefixo = BigInt(arg('prefixo', '20270402100000'));
+const prefixo = BigInt(arg('prefixo', '20270403100000'));
 const partes = Number(arg('partes', '2'));
 const relatorio = arg('relatorio', null);
 

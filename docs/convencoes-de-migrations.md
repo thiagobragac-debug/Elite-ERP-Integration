@@ -44,7 +44,7 @@ A substituição de texto não deixa rastro no repositório: o arquivo da migrat
 ## Verificação automática
 
 - `node scripts/comparar-funcoes-repo-banco.cjs` — lista as funções `public` cujo corpo vivo difere do último `CREATE` em `supabase/migrations` (por **nome + número de parâmetros**, então sobrecargas são tratadas separadamente) e as que só existem no banco. Sai com código 1 se houver qualquer uma.
-- `node scripts/verificar-funcoes-repo-banco.cjs` — roda o comparador **e** recusa migrations novas (prefixo maior que a linha de base de 2027-04-02) que reescrevam função por `replace(pg_get_functiondef(...))` sem guarda md5. Use no fechamento de cada pacote que mexe em função, e depois de cada aplicação de migration. Precisa de `npx supabase db query --linked`; não precisa de `npm install`.
+- `node scripts/verificar-funcoes-repo-banco.cjs` — roda o comparador **e** recusa migrations novas (prefixo maior que a linha de base de 2027-04-03) que reescrevam função por `replace(pg_get_functiondef(...))` sem guarda md5. Use no fechamento de cada pacote que mexe em função, e depois de cada aplicação de migration. Precisa de `npx supabase db query --linked`; não precisa de `npm install`.
 - `node scripts/gerar-linha-de-base-funcoes.cjs --prefixo <AAAAMMDDhhmmss> --partes N --relatorio <arquivo.md>` — se um dia aparecer divergência de novo (alguém alterou direto no banco), gera nova linha de base com o corpo vivo + guarda md5. Só lê o banco; **quem aplica é o dono**.
 
 ## O que o comparador ignora
