@@ -27,6 +27,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { fetchReportDataById } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import { ScheduleModal } from './components/ScheduleModal';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
 import { ReportFilterModal } from './components/ReportFilterModal';
@@ -197,7 +198,7 @@ export const Reports: React.FC = () => {
   };
 
   const accessibleReports = React.useMemo(() => {
-    const semRestricao = !tenant || tenant.plano === 'BETA_FREE';
+    const semRestricao = planoSemRestricao(tenant);
     return relatoriosDisponiveis(
       can,
       semRestricao ? null : (tenant?.plan_details?.modules ?? null)

@@ -20,6 +20,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { formatDateBR } from '../../utils/date';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 import {
   animalPodeReceberBaixa,
   baixaManualEstornavel,
@@ -436,14 +437,20 @@ export const AnimalDetail: React.FC = () => {
 
   const editAnimalMutation = useMutation({
     mutationFn: async (payload: any) => {
-      const { error } = await supabase
+      const lidoEm = (animal as { updated_at?: string } | null | undefined)?.updated_at;
+      let consulta = supabase
         .from('animais')
         .update(payload)
         .eq('id', id)
         .eq('tenant_id', activeTenantId);
+      if (lidoEm) {
+        consulta = consulta.eq('updated_at', lidoEm);
+      }
+      const { data: atualizadas, error } = await consulta.select('id');
       if (error) {
         throw error;
       }
+      exigirLinhaAtualizada(atualizadas, lidoEm);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['animal', id] });

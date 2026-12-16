@@ -19,6 +19,7 @@ import {
   X,
   Receipt,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -54,6 +55,7 @@ import {
   type AcaoAddon,
   type SimulacaoAddon,
 } from '../../utils/addons';
+import { nomeExibidoDoPlano } from '../../utils/nomePlano';
 import { dataCurta, limitesDoPlano, type SimulacaoTroca } from '../../utils/trocaDePlano';
 import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
 import { AcoesDoAddon } from './components/AcoesDoAddon';
@@ -70,7 +72,7 @@ const CartaoDeUso: React.FC<{
   label: string;
   usado: number;
   limite: number;
-  icon: React.ElementType;
+  icon: LucideIcon;
   unidade: string;
 }> = ({ label, usado, limite, icon, unidade }) => {
   const pct = limite > 0 ? Math.round((usado / limite) * 100) : 0;
@@ -1012,9 +1014,10 @@ export const TenantBilling: React.FC = () => {
                           letterSpacing: '-0.5px',
                         }}
                       >
-                        {tenant?.plano ||
-                          (tenant?.settings?.plan as { name?: string } | undefined)?.name ||
-                          'Sem plano contratado'}
+                        {nomeExibidoDoPlano(
+                          tenant?.plano ||
+                            (tenant?.settings?.plan as { name?: string } | undefined)?.name
+                        )}
                       </h2>
                       <span
                         style={{
