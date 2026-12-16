@@ -124,15 +124,15 @@ BEGIN
 
     FOR v_i IN 1..300 LOOP
         v_lote_id := v_lote[1 + ((v_i - 1) % 6)];
-        INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, raca, lote_id, peso_inicial, peso_atual, data_nascimento, status, categoria)
+        INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, raca, lote_id, peso_inicial, peso_atual, data_nascimento, data_entrada, status, categoria)
         SELECT p_tenant, l.fazenda_id, 'DEMO-' || lpad(v_i::text, 4, '0'),
                CASE WHEN v_i % 4 = 0 THEN 'F' ELSE 'M' END, 'Nelore', l.id,
-               300 + (v_i % 40), 420 + (v_i % 60), current_date - (600 + v_i % 200), 'ativo', 'boi'
+               300 + (v_i % 40), 420 + (v_i % 60), current_date - (600 + v_i % 200), current_date - 150, 'ativo', 'boi'
           FROM lotes l WHERE l.id = v_lote_id
         RETURNING id INTO v_animal;
         FOR v_j IN 0..2 LOOP
             INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, lote_id, peso, data_pesagem)
-            SELECT p_tenant, a.fazenda_id, a.id, a.lote_id, 330 + (v_i % 40) + v_j * 45, current_date - (90 - v_j * 45)
+            SELECT p_tenant, a.fazenda_id, a.id, a.lote_id, 330 + (v_i % 40) + v_j * 45, current_date - (95 - v_j * 45)
               FROM animais a WHERE a.id = v_animal;
         END LOOP;
     END LOOP;

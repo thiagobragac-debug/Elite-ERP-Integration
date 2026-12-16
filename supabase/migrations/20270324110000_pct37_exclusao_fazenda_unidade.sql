@@ -87,6 +87,7 @@ BEGIN
     LOOP
         v_def := replace(r.def, 'ON DELETE CASCADE', 'ON DELETE NO ACTION');
         EXECUTE format('ALTER TABLE public.%s DROP CONSTRAINT %I', r.tabela, r.conname);
-        EXECUTE format('ALTER TABLE public.%s ADD CONSTRAINT %I %s', r.tabela, r.conname, v_def);
+        -- NOT VALID: o banco real tem 2 depositos orfaos (fazenda ja inexistente); a regra vale para toda gravacao nova
+        EXECUTE format('ALTER TABLE public.%s ADD CONSTRAINT %I %s NOT VALID', r.tabela, r.conname, v_def);
     END LOOP;
 END $$;
