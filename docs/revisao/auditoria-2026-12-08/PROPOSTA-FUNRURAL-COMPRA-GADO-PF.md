@@ -29,4 +29,4 @@ A retenção **não** fica fixa nem ligada por regra do sistema: cada empresa co
 - Por fornecedor: campo "Funrural: retém / não retém" (padrão retém para PF; some quando a empresa é PF ou o vendedor é PJ).
 - Na tela Compra de Animais o usuário vê a linha "Funrural retido" já calculada e pode **zerar na própria compra** (com motivo) quando não couber.
 
-Implementação (servidor, a partir da definição viva, migration , ensaio com rollback e cenário ) só começa com o seu OK; aplicar no banco vivo pede autorização separada.
+Implementação (servidor: `rpc_registrar_compra_animais` recriada a partir da definição viva, migration `20270309…`, ensaio com rollback e cenário `ZZ25`) só começa com o seu OK; aplicar no banco vivo pede autorização separada.
