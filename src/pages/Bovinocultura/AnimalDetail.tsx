@@ -43,6 +43,7 @@ import { CostStatementModal } from '../../components/Modals/CostStatementModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useTenant } from '../../contexts/TenantContext';
+import { useConfirm } from '../../contexts/ConfirmContext';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { exportToPDF } from '../../utils/export';
 import toast from 'react-hot-toast';
@@ -111,6 +112,7 @@ export const AnimalDetail: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeFarmId, activeTenantId, insertPayload } = useFarmFilter();
+  const { askText } = useConfirm();
   // Escrita no módulo: sem ela, esconde Editar / Novo manejo (o servidor também bloqueia).
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_animais', 'write');
@@ -371,9 +373,14 @@ export const AnimalDetail: React.FC = () => {
     if (!ultimaMov) {
       return;
     }
-    const motivo = (
-      window.prompt('Estornar a última movimentação de lote: informe o motivo.') || ''
-    ).trim();
+    const motivo =
+      (await askText({
+        title: 'Estornar a última movimentação de lote',
+        description: 'Informe o motivo do estorno. Fica registrado na auditoria.',
+        confirmText: 'Estornar',
+        variant: 'warning',
+        input: { label: 'Motivo', placeholder: 'Ex.: lançado no lote errado', minLength: 3 },
+      })) ?? '';
     if (!motivo) {
       return;
     }
@@ -532,9 +539,14 @@ export const AnimalDetail: React.FC = () => {
     const chipAtual = String(animal?.brinco_eletronico || '').replace(/\D/g, '');
     const chipNovoValido = chipNovo.length >= 15 ? chipNovo : '';
     if (chipAtual && chipNovoValido !== chipAtual) {
-      const motivo = (
-        window.prompt('Troca do brinco eletrônico: informe o motivo (ex.: perda, defeito).') || ''
-      ).trim();
+      const motivo =
+        (await askText({
+          title: 'Troca do brinco eletrônico',
+          description:
+            'Informe o motivo da troca (ex.: perda, defeito). Fica registrado na auditoria.',
+          confirmText: 'Trocar chip',
+          input: { label: 'Motivo', placeholder: 'Ex.: brinco perdido', minLength: 3 },
+        })) ?? '';
       if (!motivo) {
         toast.error('A troca do brinco eletrônico exige um motivo.');
         throw new Error('motivo');

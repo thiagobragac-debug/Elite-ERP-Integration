@@ -188,7 +188,7 @@ const fmtDM = (iso?: string | null) => {
 };
 
 export const AnimalManagement: React.FC = () => {
-  const { confirm } = useConfirm();
+  const { confirm, askText } = useConfirm();
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_animais', 'write');
   // Quarentena é decisão sanitária: mesma permissão exigida no servidor.
@@ -632,9 +632,14 @@ export const AnimalManagement: React.FC = () => {
       const atual = String(selectedAnimal.brinco_eletronico || '').replace(/\D/g, '');
       const novo = rfidDigitos.length >= 15 ? rfidDigitos : '';
       if (atual !== novo && atual !== '') {
-        const motivo = (
-          window.prompt('Troca do brinco eletrônico: informe o motivo (ex.: perda, defeito).') || ''
-        ).trim();
+        const motivo =
+          (await askText({
+            title: 'Troca do brinco eletrônico',
+            description:
+              'Informe o motivo da troca (ex.: perda, defeito). Fica registrado na auditoria.',
+            confirmText: 'Trocar chip',
+            input: { label: 'Motivo', placeholder: 'Ex.: brinco perdido', minLength: 3 },
+          })) ?? '';
         if (!motivo) {
           const m = 'A troca do brinco eletrônico exige um motivo.';
           showValidationAlert(m);
