@@ -82,6 +82,7 @@ ENSAIO-OK-ROLLBACK funcoes_antes=706 funcoes_depois=706 md5_diferentes=0 acl_dif
 
 - As guardas md5 passaram (o banco estava exatamente como capturado).
 - Depois da linha de base, `node scripts/verificar-funcoes-repo-banco.cjs` dá **0 divergentes, 0 só-no-banco** (o repo passa a conter o corpo vivo).
+- `.gitattributes` fixa LF nas migrations da linha de base (com `core.autocrlf=true` um CR dentro do corpo mudaria o md5).
 - Primeiro ensaio acusou 6 ACLs "diferentes": eram só a ordem dos itens de ACL com `PUBLIC` (mesmo conjunto). Para essas 6 funções a migration não faz `REVOKE/GRANT` (o `CREATE OR REPLACE` já preserva a ACL); depois disso o ensaio deu 0.
 
 ## Permissões
