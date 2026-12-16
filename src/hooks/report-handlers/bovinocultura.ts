@@ -372,8 +372,19 @@ export const sanidadeAnimal: ReportHandler = async (
           dataLiberacao,
           diasRestantes,
           isBlocked,
-          targetName: animalNomeStr || lote?.nome || 'Manejo Geral',
-          targetType: animal ? 'INDIVIDUAL' : lote ? 'LOTE' : 'GERAL',
+          targetName:
+            animalNomeStr ||
+            lote?.nome ||
+            ((s as any).alvo_tipo === 'SELECAO'
+              ? `Seleção (${(s as any).alvo_qtd ?? '?'} animais)`
+              : 'Manejo Geral'),
+          targetType: animal
+            ? 'INDIVIDUAL'
+            : lote
+              ? 'LOTE'
+              : (s as any).alvo_tipo === 'SELECAO'
+                ? 'SELECAO'
+                : 'GERAL',
         };
       }),
       columns,

@@ -152,7 +152,9 @@ export const executarPesagens: JobHandler = async (job) => {
 // ─── Manejo sanitário ────────────────────────────────────────────────────────
 
 export interface HealthItem {
-  animal_id: string;
+  animal_id?: string;
+  /** SAN-13: seleção de animais = uma linha em sanidade (no lugar de animal_id). */
+  animal_ids?: string[];
   titulo: string;
   data_manejo: string;
   produto_id?: string | null;
@@ -173,14 +175,14 @@ export interface HealthPayload {
  */
 export const executarManejoSanitario: JobHandler = async (job) => {
   const payload = job.payload as HealthPayload;
-  let itens = payload.itens;
+  let { itens } = payload;
 
   try {
     if (job.sentOnce) {
       const desde = new Date(new Date(job.createdAt).getTime() - FOLGA_RELOGIO_MS).toISOString();
       const gravados = new Set<string>();
       for (const ids of chunk(
-        itens.map((i) => i.animal_id),
+        itens.filter((i) => i.animal_id).map((i) => i.animal_id as string),
         200
       )) {
         // eslint-disable-next-line no-await-in-loop
@@ -215,10 +217,41 @@ export const executarManejoSanitario: JobHandler = async (job) => {
           )
         );
       }
+      if (itens.some((i) => i.animal_ids?.length)) {
+        const { data: sels, error: errSel } = await withTimeout(
+          supabase
+            .from('sanidade')
+            .select('titulo, data_manejo, produto_id')
+            .eq('tenant_id', payload.tenantId)
+            .eq('alvo_tipo', 'SELECAO')
+            .is('deleted_at', null)
+            .gte('created_at', desde) as unknown as PromiseLike<{
+            data: { titulo: string; data_manejo: string; produto_id: string | null }[] | null;
+            error: { message?: string; code?: string } | null;
+          }>,
+          TIMEOUT_LEITURA_MS
+        );
+        if (errSel) {
+          return (
+            falhaDe({ error: errSel }) ?? {
+              type: 'retry',
+              reason: errSel.message ?? 'erro',
+              sent: true,
+            }
+          );
+        }
+        (sels ?? []).forEach((s) =>
+          gravados.add(
+            `SEL|${s.titulo}|${String(s.data_manejo).slice(0, 10)}|${s.produto_id ?? ''}`
+          )
+        );
+      }
       itens = itens.filter(
         (i) =>
           !gravados.has(
-            `${i.animal_id}|${i.titulo}|${String(i.data_manejo).slice(0, 10)}|${i.produto_id ?? ''}`
+            i.animal_ids?.length
+              ? `SEL|${i.titulo}|${String(i.data_manejo).slice(0, 10)}|${i.produto_id ?? ''}`
+              : `${i.animal_id}|${i.titulo}|${String(i.data_manejo).slice(0, 10)}|${i.produto_id ?? ''}`
           )
       );
       if (itens.length === 0) {

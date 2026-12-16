@@ -319,14 +319,25 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
       }
 
       let guardados = 0;
-      for (const [fazendaId, itens] of porFazenda) {
+      for (const [fazendaId, itensPorAnimal] of porFazenda) {
+        // SAN-13: vários animais do mesmo manejo = UMA linha de sanidade e UM movimento de estoque.
+        const itens: Record<string, unknown>[] =
+          itensPorAnimal.length > 1
+            ? [
+                {
+                  ...itensPorAnimal[0],
+                  animal_id: undefined,
+                  animal_ids: itensPorAnimal.map((i) => i.animal_id),
+                },
+              ]
+            : itensPorAnimal;
         // eslint-disable-next-line no-await-in-loop
         const destino = await salvarManejoSanitario(itens as HealthItem[], {
           tenantId: activeTenantId,
           fazendaId,
         });
         if (destino === 'queued') {
-          guardados += itens.length;
+          guardados += itensPorAnimal.length;
         }
       }
       if (guardados > 0) {
