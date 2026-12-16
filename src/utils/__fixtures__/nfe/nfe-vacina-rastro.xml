@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe35261212345678000195550010000001021000001026" versao="4.00">
+<ide><cUF>35</cUF><cNF>00000102</cNF><natOp>VENDA DE MERCADORIA</natOp><mod>55</mod><serie>1</serie><nNF>102</nNF><dhEmi>2026-12-10T09:15:00-03:00</dhEmi><tpNF>1</tpNF><finNFe>1</finNFe></ide>
+<emit><CNPJ>12345678000195</CNPJ><xNome>AGROPECUARIA FORNECEDORA LTDA</xNome><xFant>AGRO FORNECEDORA</xFant><IE>123456789012</IE></emit>
+<dest><CNPJ>98765432000110</CNPJ><xNome>FAZENDA DESTINO LTDA</xNome></dest>
+<det nItem="1"><prod><cProd>VAC01</cProd><xProd>VACINA AFTOSA FRASCO 50 DOSES</xProd><NCM>30024290</NCM><CFOP>5102</CFOP><uCom>FR</uCom><qCom>100.0000</qCom><vUnCom>25.0000000000</vUnCom><vProd>2500.00</vProd><rastro><nLote>L2026A</nLote><qLote>60.000</qLote><dFab>2026-06-01</dFab><dVal>2027-06-30</dVal></rastro><rastro><nLote>L2026B</nLote><qLote>40.000</qLote><dFab>2026-07-01</dFab><dVal>2027-07-31</dVal></rastro></prod></det>
+<total><ICMSTot><vProd>2500.00</vProd><vNF>2500.00</vNF></ICMSTot></total>
+</infNFe></NFe><protNFe versao="4.00"><infProt><chNFe>35261212345678000195550010000001021000001026</chNFe><cStat>100</cStat><xMotivo>Autorizado o uso da NF-e</xMotivo></infProt></protNFe></nfeProc>

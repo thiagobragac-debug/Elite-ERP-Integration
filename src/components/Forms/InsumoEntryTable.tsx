@@ -996,7 +996,11 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                       }
                       style={{ padding: '0 8px' }}
                     >
-                      <option value="">Unid. Base ({item.unidade})</option>
+                      <option value="">
+                        {item.embalagem_nova && !item.embalagem_id
+                          ? `${item.embalagem_nome} (x${item.embalagem_fator}) - nova`
+                          : `Unid. Base (${item.unidade})`}
+                      </option>
                       {availableEmbalagens
                         .filter((e) => e.produto_id === item.produto_id)
                         .map((e) => (
@@ -1005,6 +1009,12 @@ export const InsumoEntryTable: React.FC<InsumoEntryTableProps> = ({
                           </option>
                         ))}
                     </select>
+                    {Number(item.embalagem_fator) > 1 && (
+                      <div style={{ fontSize: '10px', color: '#64748b', marginTop: 2 }}>
+                        = {Number(item.quantidade || 0) * Number(item.embalagem_fator)}{' '}
+                        {item.unidade} no estoque
+                      </div>
+                    )}
                   </td>
 
                   {/* UNIDADE */}

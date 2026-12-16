@@ -11,6 +11,11 @@ export interface ConfigFiscal {
   funrural_retem_compra: boolean;
   /** COM-06: empresa que aproveita crédito de IPI e ICMS-ST não os soma ao custo. */
   credita_ipi_st_compras?: boolean;
+  /** COM-18: retenção configurável na compra de gado de produtor rural PF (padrão desligada). */
+  funrural_animais_retem?: boolean;
+  funrural_animais_aliq_inss?: number;
+  funrural_animais_aliq_senar?: number;
+  funrural_animais_dia_venc?: number;
   funrural_aliquota_compra: number | null;
   rat_aliquota_compra: number | null;
   senar_aliquota_compra: number | null;
@@ -34,6 +39,10 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   regime_tributario: null,
   usa_lcdpr: false,
   funrural_retem_compra: false,
+  funrural_animais_retem: false,
+  funrural_animais_aliq_inss: 1.3,
+  funrural_animais_aliq_senar: 0.2,
+  funrural_animais_dia_venc: 20,
   funrural_aliquota_compra: null,
   rat_aliquota_compra: null,
   senar_aliquota_compra: null,
