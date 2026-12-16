@@ -256,14 +256,14 @@ export const CampoFrota: React.FC = () => {
       <h2 style={{ marginTop: 0 }}>Frota no campo</h2>
       {modo === 'menu' && (
         <div style={{ display: 'grid', gap: 12 }}>
-          <button className="btn-primary" style={grande} onClick={() => setModo('abastecer')}>
+          <button className="primary-btn" style={grande} onClick={() => setModo('abastecer')}>
             <Fuel size={22} /> Abastecer
           </button>
-          <button className="btn-primary" style={grande} onClick={() => setModo('apontar')}>
+          <button className="primary-btn" style={grande} onClick={() => setModo('apontar')}>
             <Timer size={22} /> Apontar horas
           </button>
           <a
-            className="btn-secondary"
+            className="glass-btn secondary"
             style={{ ...grande, display: 'grid', placeItems: 'center' }}
             href="/frota/maquina"
           >
@@ -348,11 +348,11 @@ export const CampoFrota: React.FC = () => {
               onChange={(e) => setResponsavel(e.target.value)}
             />
           </label>
-          <button className="btn-primary" style={grande} disabled={enviando} onClick={abastecer}>
+          <button className="primary-btn" style={grande} disabled={enviando} onClick={abastecer}>
             {enviando ? 'Salvando...' : 'Salvar'}
           </button>
           <button
-            className="btn-secondary"
+            className="glass-btn secondary"
             style={{ ...grande, marginTop: 8 }}
             onClick={() => setModo('menu')}
           >
@@ -368,7 +368,7 @@ export const CampoFrota: React.FC = () => {
             {ATIVIDADES.map((a) => (
               <button
                 key={a}
-                className={atividade === a ? 'btn-primary' : 'btn-secondary'}
+                className={atividade === a ? 'primary-btn' : 'glass-btn secondary'}
                 style={{ minHeight: 48, fontSize: 16, borderRadius: 10, padding: '0 14px' }}
                 onClick={() => setAtividade(a)}
               >
@@ -397,11 +397,11 @@ export const CampoFrota: React.FC = () => {
               onChange={(e) => setResponsavel(e.target.value)}
             />
           </label>
-          <button className="btn-primary" style={grande} disabled={isSaving} onClick={apontar}>
+          <button className="primary-btn" style={grande} disabled={isSaving} onClick={apontar}>
             {isSaving ? 'Salvando...' : 'Salvar'}
           </button>
           <button
-            className="btn-secondary"
+            className="glass-btn secondary"
             style={{ ...grande, marginTop: 8 }}
             onClick={() => setModo('menu')}
           >

@@ -26,6 +26,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { DadosDeCobrancaCard } from './components/DadosDeCobrancaCard';
 import { EncerramentoDaContaCard } from './components/EncerramentoDaContaCard';
 import { UsoDoEstoqueCard } from './components/UsoDoEstoqueCard';
+import { UsoDaFrotaCard } from './components/UsoDaFrotaCard';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { isValidUUID } from '../../utils/validation';
@@ -897,6 +898,7 @@ export const TenantBilling: React.FC = () => {
       </div>
 
       {tenant?.id && isValidUUID(tenant.id) && <UsoDoEstoqueCard tenantId={tenant.id} />}
+      {tenant?.id && isValidUUID(tenant.id) && <UsoDaFrotaCard tenantId={tenant.id} />}
 
       {tenant?.id && isValidUUID(tenant.id) && (
         <DadosDeCobrancaCard
