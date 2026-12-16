@@ -40,6 +40,12 @@ export const combinarTitulosEBaixas = (e: EntradaBaixas): { receber: Row[]; paga
       conta_bancaria_id: b.conta_bancaria_id || t.conta_bancaria_id,
       valor_baixado: b.valor_movimento,
       valor_total: b.valor_principal,
+      documento: t.documento,
+      nota_entrada_id: t.nota_entrada_id,
+      nota_saida_id: t.nota_saida_id,
+      financiamento_id: t.financiamento_id,
+      valor_juros: t.valor_juros,
+      valor_original: t.valor_original,
     };
     if (b.titulo_tipo === 'RECEBER') {
       receber.push({ ...linha, cliente_id: t.cliente_id, data_recebimento: b.data });
@@ -55,6 +61,8 @@ export const combinarTitulosEBaixas = (e: EntradaBaixas): { receber: Row[]; paga
  * derruba a consulta com 42703 e a importação inteira não grava nada.
  */
 export const colunasTituloDaBaixa = (tabela: 'contas_pagar' | 'contas_receber'): string =>
-  `id, descricao, categoria_id, fazenda_id, conta_bancaria_id, ${
-    tabela === 'contas_pagar' ? 'fornecedor_id' : 'cliente_id'
+  `id, descricao, categoria_id, fazenda_id, conta_bancaria_id, documento, ${
+    tabela === 'contas_pagar'
+      ? 'fornecedor_id, nota_entrada_id, financiamento_id, valor_juros, valor_original'
+      : 'cliente_id, nota_saida_id'
   }`;

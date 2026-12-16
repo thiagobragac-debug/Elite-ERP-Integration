@@ -439,6 +439,19 @@ export interface ParametrosPecuaria {
   idadeMinimaCoberturaMeses: number;
   /** Peso mínimo (kg) para cobertura; 0 = não exige. */
   pesoMinimoCoberturaKg: number;
+  /**
+   * Venda de animal vivo em carência de abate (D-05): false = avisar, pedir confirmação e registrar (padrão);
+   * true = bloquear. O abate é sempre bloqueado. O servidor lê o mesmo valor (vendaVivaCarenciaBloqueia 0/1).
+   */
+  vendaVivaCarenciaBloqueia: boolean;
+  /** REP-13: limites dos alertas de manejo (o servidor lê os mesmos em reproducao_painel). */
+  diasAlertaPartoProximo: number;
+  diasAlertaDiagnosticoPendente: number;
+  diasAlertaVaziaSemCobertura: number;
+  diasAlertaPosPartoSemCobertura: number;
+  /** REP-13: dias mínimos desde a cobertura para um toque prenha, por método (o servidor recusa antes disso). */
+  diasMinDiagnosticoUltrassom: number;
+  diasMinDiagnosticoPalpacao: number;
 }
 
 export const GMD_JANELA_DIAS_PADRAO = 120;
@@ -504,6 +517,17 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     ),
     idadeMinimaCoberturaMeses: Math.round(numEntre(c.idadeMinimaCoberturaMeses, 0, 48, 12)),
     pesoMinimoCoberturaKg: numEntre(c.pesoMinimoCoberturaKg, 0, 700, 0),
+    vendaVivaCarenciaBloqueia: Math.round(numEntre(c.vendaVivaCarenciaBloqueia, 0, 1, 0)) === 1,
+    diasMinDiagnosticoUltrassom: Math.round(numEntre(c.diasMinDiagnosticoUltrassom, 14, 60, 28)),
+    diasMinDiagnosticoPalpacao: Math.round(numEntre(c.diasMinDiagnosticoPalpacao, 30, 90, 45)),
+    diasAlertaPartoProximo: Math.round(numEntre(c.diasAlertaPartoProximo, 1, 60, 15)),
+    diasAlertaDiagnosticoPendente: Math.round(
+      numEntre(c.diasAlertaDiagnosticoPendente, 15, 90, 30)
+    ),
+    diasAlertaVaziaSemCobertura: Math.round(numEntre(c.diasAlertaVaziaSemCobertura, 7, 120, 21)),
+    diasAlertaPosPartoSemCobertura: Math.round(
+      numEntre(c.diasAlertaPosPartoSemCobertura, 15, 180, 60)
+    ),
   };
 }
 

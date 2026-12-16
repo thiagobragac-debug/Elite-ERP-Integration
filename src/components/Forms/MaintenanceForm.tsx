@@ -24,6 +24,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { SearchableSelect } from './SearchableSelect';
 import toast from 'react-hot-toast';
+import { getTodayStr } from '../../utils/date';
 import { ConsumptionCart, type ConsumptionItem } from './ConsumptionCart';
 import {
   STATUS_OS,
@@ -149,7 +150,6 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
     return () => {
       ativo = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialData?.id, actionId]);
 
   useEffect(() => {
@@ -538,6 +538,18 @@ export const MaintenanceForm: React.FC<MaintenanceFormProps> = ({
                       })),
                     ]}
                   />
+                  {selectedMachine?.garantia_ate &&
+                    String(selectedMachine.garantia_ate) >= getTodayStr() && (
+                      <div
+                        role="status"
+                        style={{ fontSize: 12, marginTop: 4, color: '#b45309', fontWeight: 600 }}
+                      >
+                        Peça em garantia até{' '}
+                        {String(selectedMachine.garantia_ate).split('-').reverse().join('/')}
+                        {selectedMachine.garantia_obs ? ` (${selectedMachine.garantia_obs})` : ''}.
+                        Consulte a garantia antes de pagar o reparo.
+                      </div>
+                    )}
                 </div>
 
                 <div className="tauze-field-group">

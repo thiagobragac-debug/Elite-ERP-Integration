@@ -55,6 +55,17 @@ export default defineConfig([
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
 
+      // UX-08: erro técnico do banco não vai direto para o usuário (usar mensagemAmigavel de utils/erros).
+      // Aviso, não erro: o tradutor global de toast.error cobre o legado.
+      'no-restricted-syntax': [
+        'warn',
+        {
+          selector:
+            "CallExpression[callee.object.name='toast'][callee.property.name='error'] MemberExpression[property.name='message'][object.name=/^(err|error|e)$/]",
+          message: 'Use mensagemAmigavel(err) em vez de err.message em toast.error (UX-08).',
+        },
+      ],
+
       // React Refresh rules
       'react-refresh/only-export-components': [
         'warn',

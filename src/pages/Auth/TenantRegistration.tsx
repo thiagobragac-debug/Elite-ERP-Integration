@@ -322,14 +322,14 @@ export const TenantRegistration: React.FC = () => {
   return (
     <div
       style={{
-        minHeight: '100vh',
-        width: '100vw',
+        minHeight: '100dvh',
+        width: '100%',
         display: 'flex',
         fontFamily: "'Inter', 'Segoe UI', sans-serif",
         background: '#080d14',
-        overflow: 'hidden',
-        position: 'fixed',
-        inset: 0,
+        overflowX: 'hidden',
+        overflowY: 'auto',
+        position: 'relative',
       }}
     >
       <style>{`

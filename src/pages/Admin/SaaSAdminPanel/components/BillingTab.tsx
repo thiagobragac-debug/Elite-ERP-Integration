@@ -583,7 +583,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               action: handleFiscalReport,
             },
             {
-              label: 'Políticas de Retenção',
+              label: 'Prazos da inadimplência',
               icon: Shield,
               color: '#64748b',
               action: () => setIsRetentionModalOpen(true),

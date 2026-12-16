@@ -71,6 +71,10 @@ export const FiscalSettings: React.FC = () => {
       funrural_retem_compra: !!form.funrural_retem_compra,
       credita_ipi_st_compras: !!form.credita_ipi_st_compras,
       funrural_animais_retem: !!form.funrural_animais_retem,
+      // só grava se a coluna já existe no banco (migration do PCT-18 aplicada)
+      ...(config && 'funrural_venda_base' in config
+        ? { funrural_venda_base: form.funrural_venda_base || 'BRUTO_BONIF_DESC' }
+        : {}),
       adiantamento_lcdpr: form.adiantamento_lcdpr,
       adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
       conta_contabil_adiant_clientes:
@@ -81,6 +85,7 @@ export const FiscalSettings: React.FC = () => {
       lcdpr_natureza_adiant_despesa: String(form.lcdpr_natureza_adiant_despesa || '').trim(),
       lcdpr_valor_base: form.lcdpr_valor_base,
       barter_lcdpr: form.barter_lcdpr,
+      financiamento_lcdpr: form.financiamento_lcdpr || 'SO_JUROS',
       contador_nome: String(form.contador_nome || '').trim() || null,
       contador_email: String(form.contador_email || '').trim() || null,
       observacoes: String(form.observacoes || '').trim() || null,
@@ -347,6 +352,21 @@ export const FiscalSettings: React.FC = () => {
                 onChange={(e) => set('funrural_aliquota_venda', e.target.value)}
               />
             </Campo>
+            <Campo
+              rotulo="Base do Funrural na venda"
+              ajuda="Valor sobre o qual o comprador calcula a retenção no acerto do romaneio. Padrão provisório: confirmar com o contador."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.funrural_venda_base || 'BRUTO_BONIF_DESC'}
+                onChange={(e) => set('funrural_venda_base', e.target.value)}
+              >
+                <option value="BRUTO">Valor bruto</option>
+                <option value="BRUTO_BONIF">Bruto + bonificações</option>
+                <option value="BRUTO_BONIF_DESC">Bruto + bonificações − descontos</option>
+              </select>
+            </Campo>
             <Campo rotulo="RAT (%)">
               <input
                 className="tauze-input"
@@ -462,6 +482,21 @@ export const FiscalSettings: React.FC = () => {
               >
                 <option value="NAO_LANCAR">Não lançar (padrão)</option>
                 <option value="NA_RECEBIMENTO">Receita na data do recebimento</option>
+              </select>
+            </Campo>
+            <Campo
+              rotulo="Parcela de financiamento (crédito rural)"
+              ajuda="Confirmar com o contador. Amortização do principal não é despesa; por padrão só o juro entra no livro. A liberação do crédito não é lançada."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.financiamento_lcdpr || 'SO_JUROS'}
+                onChange={(e) => set('financiamento_lcdpr', e.target.value)}
+              >
+                <option value="SO_JUROS">Só o juro (padrão provisório)</option>
+                <option value="PARCELA_INTEIRA">A parcela inteira (juro + amortização)</option>
+                <option value="NAO_LANCAR">Não lançar</option>
               </select>
             </Campo>
             <Campo rotulo="Natureza: adiantamento recebido" ajuda="2 dígitos da tabela do LCDPR.">

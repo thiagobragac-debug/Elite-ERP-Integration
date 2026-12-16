@@ -1680,6 +1680,18 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
                   <div className="tauze-field-group">
                     <label className="tauze-label">
+                      <UserCheck size={14} /> Veterinário responsável
+                    </label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      placeholder="Nome do Médico Veterinário"
+                      value={formData.veterinario}
+                      onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
                       <UserCheck size={14} /> Aplicador / Responsável
                     </label>
                     <input
@@ -1692,12 +1704,15 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   </div>
                   <div className="tauze-field-group">
                     <label className="tauze-label">
-                      <Activity size={14} /> Temp. Aplicação (°C)
+                      <Activity size={14} /> Temperatura retal do animal (°C)
                     </label>
                     <input
                       className="tauze-input"
                       type="number"
-                      placeholder="Ex: 38.5"
+                      min="35"
+                      max="43"
+                      step="0.1"
+                      placeholder="Ex: 38,5 (35 a 43)"
                       value={formData.temperatura_aplicacao}
                       onChange={(e) =>
                         setFormData({ ...formData, temperatura_aplicacao: e.target.value })
@@ -1817,6 +1832,35 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     onChange={(e) => setFormData({ ...formData, data_revisao: e.target.value })}
                   />
                 </div>
+
+                {!initialData && formData.tipo !== 'cirurgia' && (
+                  <>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">
+                        <UserCheck size={14} /> Veterinário responsável
+                      </label>
+                      <input
+                        className="tauze-input"
+                        type="text"
+                        placeholder="Nome do Médico Veterinário"
+                        value={formData.veterinario}
+                        onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                      />
+                    </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">
+                        <UserCheck size={14} /> Aplicador / Auxiliar
+                      </label>
+                      <input
+                        className="tauze-input"
+                        type="text"
+                        placeholder="Ex: Técnico de campo"
+                        value={formData.aplicador}
+                        onChange={(e) => setFormData({ ...formData, aplicador: e.target.value })}
+                      />
+                    </div>
+                  </>
+                )}
 
                 <CampoReceituario
                   produtoIds={[...itensValidos.map((p) => p.produto_id), formData.produto_id]}

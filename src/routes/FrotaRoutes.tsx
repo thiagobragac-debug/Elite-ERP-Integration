@@ -13,6 +13,9 @@ const FleetManagement = React.lazy(() =>
 const FuelManagement = React.lazy(() =>
   import('../pages/Fleet/FuelManagement').then((m) => ({ default: m.FuelManagement }))
 );
+const CampoFrota = React.lazy(() =>
+  import('../pages/Fleet/CampoFrota').then((m) => ({ default: m.CampoFrota }))
+);
 const MaintenanceManagement = React.lazy(() =>
   import('../pages/Fleet/MaintenanceManagement').then((m) => ({ default: m.MaintenanceManagement }))
 );
@@ -37,6 +40,14 @@ export const frotaRoutes = (
       element={
         <React.Suspense fallback={S('Carregando dashboard de frota...', 'card')}>
           <FleetDashboard />
+        </React.Suspense>
+      }
+    />
+    <Route
+      path="campo"
+      element={
+        <React.Suspense fallback={S('Carregando tela de campo...', 'form')}>
+          <CampoFrota />
         </React.Suspense>
       }
     />

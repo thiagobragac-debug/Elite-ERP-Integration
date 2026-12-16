@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Palette,
@@ -158,6 +158,27 @@ const SidebarPreview: React.FC<{
 export const BrandingPage: React.FC = () => {
   const { settings, refreshSettings } = useSystemSettings();
   const [loading, setLoading] = useState(false);
+  // Dados do prestador que saem no recibo da fatura (SAAS-18)
+  const [empresa, setEmpresa] = useState({ razao: '', cnpj: '', endereco: '' });
+  const [empresaOriginal, setEmpresaOriginal] = useState({ razao: '', cnpj: '', endereco: '' });
+  useEffect(() => {
+    void (async () => {
+      const { data } = await supabase
+        .from('system_settings')
+        .select('empresa_razao_social, empresa_cnpj, empresa_endereco')
+        .limit(1)
+        .maybeSingle();
+      if (data) {
+        const v = {
+          razao: data.empresa_razao_social ?? '',
+          cnpj: data.empresa_cnpj ?? '',
+          endereco: data.empresa_endereco ?? '',
+        };
+        setEmpresa(v);
+        setEmpresaOriginal(v);
+      }
+    })();
+  }, []);
 
   const [systemName, setSystemName] = useState(settings.system_name || 'Tauze ERP');
   const [brandColor, setBrandColor] = useState(settings.brand_color || '#00b865');
@@ -215,6 +236,11 @@ export const BrandingPage: React.FC = () => {
         sidebar_font_color: sidebarFontColor || null,
         updated_at: new Date().toISOString(),
       };
+      if (JSON.stringify(empresa) !== JSON.stringify(empresaOriginal)) {
+        payload.empresa_razao_social = empresa.razao.trim() || null;
+        payload.empresa_cnpj = empresa.cnpj.trim() || null;
+        payload.empresa_endereco = empresa.endereco.trim() || null;
+      }
       if (existing) {
         const { error } = await supabase
           .from('system_settings')
@@ -274,7 +300,8 @@ export const BrandingPage: React.FC = () => {
     logoBase64 !== settings.logo_base64 ||
     faviconBase64 !== settings.favicon_base64 ||
     sidebarBgColor !== (settings.sidebar_bg_color || '') ||
-    sidebarFontColor !== (settings.sidebar_font_color || '');
+    sidebarFontColor !== (settings.sidebar_font_color || '') ||
+    JSON.stringify(empresa) !== JSON.stringify(empresaOriginal);
 
   return (
     <motion.div
@@ -354,6 +381,40 @@ export const BrandingPage: React.FC = () => {
                 <p style={{ fontSize: 11, color: 'hsl(var(--text-muted))', marginTop: 6 }}>
                   Aparece na aba do navegador e no menu lateral.
                 </p>
+              </div>
+              <div>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    color: 'hsl(var(--text-muted))',
+                    marginBottom: 8,
+                    letterSpacing: '0.05em',
+                  }}
+                >
+                  EMPRESA PRESTADORA (RECIBO DA FATURA)
+                </label>
+                <input
+                  className="tauze-input"
+                  value={empresa.razao}
+                  onChange={(e) => setEmpresa({ ...empresa, razao: e.target.value })}
+                  placeholder="Razão social"
+                  style={{ marginBottom: 8 }}
+                />
+                <input
+                  className="tauze-input"
+                  value={empresa.cnpj}
+                  onChange={(e) => setEmpresa({ ...empresa, cnpj: e.target.value })}
+                  placeholder="CNPJ"
+                  style={{ marginBottom: 8 }}
+                />
+                <input
+                  className="tauze-input"
+                  value={empresa.endereco}
+                  onChange={(e) => setEmpresa({ ...empresa, endereco: e.target.value })}
+                  placeholder="Endereço"
+                />
               </div>
               <div>
                 <label

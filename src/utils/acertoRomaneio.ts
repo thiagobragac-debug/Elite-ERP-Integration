@@ -6,10 +6,33 @@
  */
 import { ARROBA_CARCACA_KG } from './zootecnia';
 
-export type BaseAcerto = 'CARCACA' | 'PESO_VIVO' | 'CABECA' | 'VALOR';
+export type BaseAcerto = 'CARCACA' | 'PESO_VIVO' | 'CABECA' | 'VALOR' | 'CATEGORIA' | 'ANIMAL';
+
+/** Base do Funrural no acerto de venda (Configuração fiscal; padrão provisório até o contador confirmar). */
+export type BaseFunrural = 'BRUTO' | 'BRUTO_BONIF' | 'BRUTO_BONIF_DESC';
+
+export const BASE_FUNRURAL_LABEL: Record<BaseFunrural, string> = {
+  BRUTO: 'valor bruto',
+  BRUTO_BONIF: 'bruto + bonificações',
+  BRUTO_BONIF_DESC: 'bruto + bonificações − descontos',
+};
+
+/** Valor sobre o qual o Funrural/Senar é calculado, conforme a base escolhida na Configuração fiscal. */
+export function baseDoFunrural(
+  bruto: number,
+  bonificacoes: number,
+  descontos: number,
+  base: BaseFunrural = 'BRUTO_BONIF_DESC'
+): number {
+  const v =
+    bruto + (base === 'BRUTO' ? 0 : bonificacoes) - (base === 'BRUTO_BONIF_DESC' ? descontos : 0);
+  return Math.max(Math.round((v + Number.EPSILON) * 100) / 100, 0);
+}
 
 export const BASE_ACERTO_LABEL: Record<BaseAcerto, string> = {
-  CARCACA: '@ de carcaça',
+  CARCACA: '@ de carcaça (total do lote)',
+  CATEGORIA: 'Por categoria',
+  ANIMAL: 'Por animal',
   PESO_VIVO: 'Kg vivo',
   CABECA: 'Por cabeça',
   VALOR: 'Valor fechado',
@@ -18,6 +41,8 @@ export const BASE_ACERTO_LABEL: Record<BaseAcerto, string> = {
 /** Rótulo do campo de preço conforme a forma de apuração. */
 export const PRECO_ACERTO_LABEL: Record<BaseAcerto, string> = {
   CARCACA: 'Preço da arroba (R$/@)',
+  CATEGORIA: 'Preço da arroba por categoria',
+  ANIMAL: 'Preço da arroba por animal',
   PESO_VIVO: 'Preço por kg vivo (R$/kg)',
   CABECA: 'Preço por cabeça (R$)',
   VALOR: 'Valor bruto (R$)',
@@ -45,6 +70,24 @@ export interface EntradaAcerto {
   descontos?: number | null;
   /** Funrural/Senar retido pelo comprador, em R$. */
   funrural?: number | null;
+  /** Base CATEGORIA: uma linha por categoria. */
+  categorias?: LinhaCategoria[];
+  /** Base ANIMAL: uma linha por animal que chegou vivo. */
+  linhasAnimal?: LinhaAnimal[];
+}
+
+export interface LinhaCategoria {
+  categoria: string;
+  cabecas: number;
+  pesoCarcacaKg: number | null;
+  precoArroba: number | null;
+}
+
+export interface LinhaAnimal {
+  pesoEmbarqueKg: number;
+  pesoCarcacaKg: number | null;
+  precoArroba: number | null;
+  descontoProprio?: number | null;
 }
 
 export interface ResultadoAcerto {
@@ -56,6 +99,8 @@ export interface ResultadoAcerto {
   descontos: number;
   funrural: number;
   liquido: number;
+  /** Cabeças informadas nas linhas (CATEGORIA) ou nos animais (ANIMAL); null nas demais bases. */
+  cabecasInformadas: number | null;
   /** Primeiro problema encontrado; null quando o acerto pode ser enviado. */
   erro: string | null;
 }
@@ -96,7 +141,8 @@ export function funruralDoPercentual(baseCalculo: number, pct: number | null | u
 
 export function calcularAcerto(e: EntradaAcerto): ResultadoAcerto {
   const bonificacoes = centavos(n(e.bonificacoes));
-  const descontos = centavos(n(e.descontos));
+  let descontos = centavos(n(e.descontos));
+  let cabecasInformadas: number | null = null;
   const funrural = centavos(n(e.funrural));
   const preco = n(e.preco);
   let arrobas: number | null = null;
@@ -137,6 +183,67 @@ export function calcularAcerto(e: EntradaAcerto): ResultadoAcerto {
       arrobas = vivo / ARROBA_VIVA_KG;
       bruto = centavos(vivo * preco);
     }
+  } else if (e.base === 'CATEGORIA') {
+    const linhas = e.categorias || [];
+    let carcaca = 0;
+    cabecasInformadas = 0;
+    for (const l of linhas) {
+      const kg = n(l.pesoCarcacaKg);
+      const p = n(l.precoArroba);
+      if (!erro && (kg <= 0 || p <= 0 || n(l.cabecas) <= 0)) {
+        erro = `Informe cabeças, kg de carcaça e preço da arroba da categoria ${l.categoria}.`;
+      }
+      bruto += centavos((kg / ARROBA_CARCACA_KG) * p);
+      carcaca += kg;
+      cabecasInformadas += n(l.cabecas);
+    }
+    if (linhas.length === 0) {
+      erro = 'Informe ao menos uma categoria.';
+    }
+    if (carcaca > 0) {
+      arrobas = carcaca / ARROBA_CARCACA_KG;
+      if (e.pesoEmbarqueKg > 0) {
+        rendimentoPct = centavos((carcaca / e.pesoEmbarqueKg) * 100);
+        if (
+          !erro &&
+          (rendimentoPct < RENDIMENTO_PLAUSIVEL.min || rendimentoPct > RENDIMENTO_PLAUSIVEL.max)
+        ) {
+          erro = `Rendimento de ${rendimentoPct.toLocaleString('pt-BR')}% fora do plausível (${RENDIMENTO_PLAUSIVEL.min} a ${RENDIMENTO_PLAUSIVEL.max}%).`;
+        }
+      }
+    }
+  } else if (e.base === 'ANIMAL') {
+    const linhas = e.linhasAnimal || [];
+    let carcaca = 0;
+    let desc = 0;
+    cabecasInformadas = linhas.length;
+    linhas.forEach((l, i) => {
+      const kg = n(l.pesoCarcacaKg);
+      const p = n(l.precoArroba);
+      if (!erro && (kg <= 0 || p <= 0)) {
+        erro = `Informe o peso de carcaça e o preço da arroba do animal ${i + 1}.`;
+      }
+      if (!erro && l.pesoEmbarqueKg > 0 && kg > 0) {
+        const r = (kg / l.pesoEmbarqueKg) * 100;
+        if (r < RENDIMENTO_PLAUSIVEL.min || r > RENDIMENTO_PLAUSIVEL.max) {
+          erro = `Animal ${i + 1}: rendimento de ${centavos(r).toLocaleString('pt-BR')}% fora do plausível (${RENDIMENTO_PLAUSIVEL.min} a ${RENDIMENTO_PLAUSIVEL.max}%).`;
+        }
+      }
+      bruto += centavos((kg / ARROBA_CARCACA_KG) * p);
+      carcaca += kg;
+      desc += n(l.descontoProprio);
+    });
+    descontos = centavos(descontos + desc);
+    if (linhas.length === 0) {
+      erro = 'Não há animais para acertar.';
+    }
+    if (carcaca > 0) {
+      arrobas = carcaca / ARROBA_CARCACA_KG;
+      const emb = linhas.reduce((s, l) => s + l.pesoEmbarqueKg, 0);
+      if (emb > 0) {
+        rendimentoPct = centavos((carcaca / emb) * 100);
+      }
+    }
   } else if (e.base === 'CABECA') {
     if (preco <= 0) {
       erro = 'Informe o preço por cabeça.';
@@ -158,5 +265,15 @@ export function calcularAcerto(e: EntradaAcerto): ResultadoAcerto {
     erro = 'O valor líquido precisa ser maior que zero.';
   }
 
-  return { arrobas, rendimentoPct, bruto, bonificacoes, descontos, funrural, liquido, erro };
+  return {
+    arrobas,
+    rendimentoPct,
+    bruto,
+    bonificacoes,
+    descontos,
+    funrural,
+    liquido,
+    cabecasInformadas,
+    erro,
+  };
 }

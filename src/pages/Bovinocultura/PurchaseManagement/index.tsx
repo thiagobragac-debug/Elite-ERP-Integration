@@ -603,6 +603,7 @@ export const PurchaseManagement: React.FC = () => {
         p_peso_chegada_kg: dados.pesoChegadaKg,
         p_pasto_id: dados.pastoId,
         p_mortos: dados.mortos,
+        p_valor_final: dados.valorFinal,
       });
       if (error) {
         throw error;

@@ -15,6 +15,7 @@ import { chaveMetricas, lerMetricas } from './metricsStorage';
 import { ActivityFeed, QuickActions, StrategicInsights, TodayPanel } from './components/HomeBlocks';
 import { PrimeirosPassos } from '../../components/Onboarding/PrimeirosPassos';
 import { planoTemModulo } from '../../utils/planModules';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import './ExecutiveDashboard.css';
 
 /** Meta padrão de GMD quando a empresa não definiu uma no Studio (kg/dia). */
@@ -82,7 +83,7 @@ export const ExecutiveDashboard: React.FC = () => {
   // Indicadores liberados para este usuário/plano
   const visiveis = useMemo(() => {
     const modulosDoPlano = (tenant?.plan_details?.modules || []) as string[];
-    const restrito = !!tenant && tenant.plano !== 'BETA_FREE' && modulosDoPlano.length > 0;
+    const restrito = !!tenant && !planoSemRestricao(tenant) && modulosDoPlano.length > 0;
     return KPI_CATALOGO.filter((k) => {
       if (k.financeiro && !podeFinanceiro) {
         return false;

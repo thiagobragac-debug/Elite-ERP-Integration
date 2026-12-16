@@ -19,6 +19,20 @@ const LIMITES = {
   idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
   pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
   relacaoTouroVaca: { min: 5, max: 100, nome: 'Fêmeas por touro' },
+  diasMinDiagnosticoUltrassom: { min: 14, max: 60, nome: 'Mínimo de dias para ultrassom' },
+  diasMinDiagnosticoPalpacao: { min: 30, max: 90, nome: 'Mínimo de dias para palpação' },
+  diasAlertaPartoProximo: { min: 1, max: 60, nome: 'Alerta de parto próximo (dias)' },
+  diasAlertaDiagnosticoPendente: {
+    min: 15,
+    max: 90,
+    nome: 'Alerta de diagnóstico pendente (dias)',
+  },
+  diasAlertaVaziaSemCobertura: { min: 7, max: 120, nome: 'Alerta de vazia sem cobertura (dias)' },
+  diasAlertaPosPartoSemCobertura: {
+    min: 15,
+    max: 180,
+    nome: 'Alerta de pós-parto sem cobertura (dias)',
+  },
   // Seca dos pastos (mesmas faixas de resolverParametrosPecuaria).
   mesSecaInicio: { min: 1, max: 12, nome: 'Mês de início da seca' },
   mesSecaFim: { min: 1, max: 12, nome: 'Mês de fim da seca' },
@@ -68,6 +82,12 @@ export const BovinoculturaSettingsTab: React.FC<{
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
     relacaoTouroVaca: 30,
+    diasMinDiagnosticoUltrassom: 28,
+    diasMinDiagnosticoPalpacao: 45,
+    diasAlertaPartoProximo: 15,
+    diasAlertaDiagnosticoPendente: 30,
+    diasAlertaVaziaSemCobertura: 21,
+    diasAlertaPosPartoSemCobertura: 60,
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
@@ -79,6 +99,8 @@ export const BovinoculturaSettingsTab: React.FC<{
     taxaDescontoPrazoMes: 1,
     despesaVendaPct: 1.5,
     frotaChecklistBloqueia: 1,
+    vendaVivaCarenciaBloqueia: 0,
+    frotaBloqueiaCnhVencida: 0,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -121,6 +143,12 @@ export const BovinoculturaSettingsTab: React.FC<{
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
           relacaoTouroVaca: configBovinocultura.relacaoTouroVaca ?? 30,
+          diasMinDiagnosticoUltrassom: configBovinocultura.diasMinDiagnosticoUltrassom ?? 28,
+          diasMinDiagnosticoPalpacao: configBovinocultura.diasMinDiagnosticoPalpacao ?? 45,
+          diasAlertaPartoProximo: configBovinocultura.diasAlertaPartoProximo ?? 15,
+          diasAlertaDiagnosticoPendente: configBovinocultura.diasAlertaDiagnosticoPendente ?? 30,
+          diasAlertaVaziaSemCobertura: configBovinocultura.diasAlertaVaziaSemCobertura ?? 21,
+          diasAlertaPosPartoSemCobertura: configBovinocultura.diasAlertaPosPartoSemCobertura ?? 60,
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
@@ -132,6 +160,8 @@ export const BovinoculturaSettingsTab: React.FC<{
           taxaDescontoPrazoMes: configBovinocultura.taxaDescontoPrazoMes ?? 1,
           despesaVendaPct: configBovinocultura.despesaVendaPct ?? 1.5,
           frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
+          vendaVivaCarenciaBloqueia: configBovinocultura.vendaVivaCarenciaBloqueia ?? 0,
+          frotaBloqueiaCnhVencida: configBovinocultura.frotaBloqueiaCnhVencida ?? 0,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -493,6 +523,45 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
         </div>
 
+        {/* Venda de animal vivo em carência (PCT-18, VIVO-07) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label" htmlFor="cfg-venda-viva-carencia">
+              Venda de animal vivo em carência de abate
+            </label>
+            <select
+              id="cfg-venda-viva-carencia"
+              className="tauze-input"
+              value={formData.vendaVivaCarenciaBloqueia >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, vendaVivaCarenciaBloqueia: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Avisar e registrar (padrão)</option>
+              <option value={1}>Bloquear</option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              A carência de abate impede o abate, não a venda de animal vivo para recria ou engorda.
+              Em "avisar", o romaneio de venda pede confirmação e grava a lista de animais em
+              carência com a data de liberação (sai no PDF). O abate continua sempre bloqueado.
+            </span>
+          </div>
+        </div>
+
         {/* Frota: checklist reprovado (PCT-36b) */}
         <div
           style={{
@@ -524,6 +593,42 @@ export const BovinoculturaSettingsTab: React.FC<{
             >
               A máquina volta a Operacional quando a ordem de serviço é concluída, ou quando alguém
               a libera na tela da máquina informando o motivo.
+            </span>
+          </div>
+        </div>
+
+        {/* Frota: CNH vencida (PCT-36c, FRO-18) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">CNH vencida bloqueia o lançamento</label>
+            <select
+              className="tauze-input"
+              value={formData.frotaBloqueiaCnhVencida >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, frotaBloqueiaCnhVencida: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Não: só avisa</option>
+              <option value={1}>
+                Sim: frete e apontamento de veículo recusam operador com CNH vencida
+              </option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Vale para o operador cadastrado na Frota com a validade da CNH informada.
             </span>
           </div>
         </div>
@@ -872,6 +977,31 @@ export const BovinoculturaSettingsTab: React.FC<{
                 }
               />
             </div>
+            {(
+              [
+                ['diasMinDiagnosticoUltrassom', 'Ultrassom: mínimo de dias após cobrir'],
+                ['diasMinDiagnosticoPalpacao', 'Palpação: mínimo de dias após cobrir'],
+                ['diasAlertaPartoProximo', 'Avisar parto próximo (dias antes)'],
+                ['diasAlertaDiagnosticoPendente', 'Avisar diagnóstico pendente (dias após cobrir)'],
+                ['diasAlertaVaziaSemCobertura', 'Avisar vazia sem cobertura (dias)'],
+                ['diasAlertaPosPartoSemCobertura', 'Avisar pós-parto sem cobertura (dias)'],
+              ] as const
+            ).map(([chave, rotulo]) => (
+              <div className="tauze-input-group" key={chave}>
+                <label className="tauze-label" htmlFor={`cfg-${chave}`}>
+                  {rotulo}
+                </label>
+                <input
+                  id={`cfg-${chave}`}
+                  type="number"
+                  min={LIMITES[chave].min}
+                  max={LIMITES[chave].max}
+                  className="tauze-input"
+                  value={formData[chave]}
+                  onChange={(e) => setFormData({ ...formData, [chave]: Number(e.target.value) })}
+                />
+              </div>
+            ))}
             <div className="tauze-input-group">
               <label className="tauze-label" htmlFor="cfg-touro-vaca">
                 Fêmeas por touro (máximo)

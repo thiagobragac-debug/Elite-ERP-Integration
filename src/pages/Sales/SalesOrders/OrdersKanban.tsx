@@ -3,6 +3,7 @@
  */
 
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { History, Edit3, Trash2, Calendar, CheckCircle2, Clock, AlertTriangle } from 'lucide-react';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
@@ -30,6 +31,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
   podeEscrever = true,
   podeExcluir = true,
 }) => {
+  const navigate = useNavigate();
   const renderKanbanCard = (order: SalesOrder, index: number) => {
     const isUpdating = updatingStatus === order.id;
     return (
@@ -191,8 +193,8 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
                 <button
                   type="button"
                   className="primary-btn"
-                  onClick={() => onUpdateStatus(order.id, 'delivered')}
-                  title="Marcar como entregue"
+                  onClick={() => navigate(`/vendas/notas?pedido=${order.id}`)}
+                  title="Registrar a nota deste pedido: ele vira entregue com a nota"
                   style={{
                     padding: '4px 8px',
                     fontSize: '10px',
@@ -206,7 +208,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
                   }}
                 >
                   <CheckCircle2 size={12} />
-                  Entregar
+                  Faturar
                 </button>
                 <button
                   type="button"

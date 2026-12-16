@@ -80,9 +80,46 @@ const hojeLocalISO = (offsetDias = 0) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Animais que seguem no protocolo (quem foi pulado em etapa obrigatória ou saiu do rebanho não conta).
-const qtdAnimais = (p: Protocolo) =>
-  (p.protocolo_animais || []).filter((a) => (a.status ?? 'ativo') === 'ativo').length;
+/** REP-19: contagens vindas do servidor (RPC protocolos_resumo) em vez de baixar todas as matrizes de todos os protocolos. */
+interface ResumoProtocolos {
+  por_protocolo: Record<string, { ativos: number; total: number }>;
+  inseminadas: number;
+  prenhas: number;
+}
+
+/** Mesma regra da RPC, para quando a função ainda não existe no banco. */
+export function resumirProtocolos(lista: Protocolo[]): ResumoProtocolos {
+  const por: ResumoProtocolos['por_protocolo'] = {};
+  let inseminadas = 0;
+  let prenhas = 0;
+  for (const p of lista) {
+    const animais = p.protocolo_animais || [];
+    por[p.id] = {
+      ativos: animais.filter((a) => (a.status ?? 'ativo') === 'ativo').length,
+      total: animais.length,
+    };
+    if (p.status === 'cancelado') {
+      continue;
+    }
+    const ia = (p.protocolo_etapas || []).find(
+      (e) => e.tipo_acao === 'ia' && e.status === 'realizada'
+    );
+    if (!ia) {
+      continue;
+    }
+    const ordemPorEtapa = new Map((p.protocolo_etapas || []).map((e) => [e.id, e.ordem]));
+    for (const a of animais) {
+      const ordemSaida = a.etapa_saida_id ? ordemPorEtapa.get(a.etapa_saida_id) : undefined;
+      if (a.status !== 'excluido' || (ordemSaida !== undefined && ordemSaida > ia.ordem)) {
+        inseminadas += 1;
+        if (a.resultado_final === 'Prenha') {
+          prenhas += 1;
+        }
+      }
+    }
+  }
+  return { por_protocolo: por, inseminadas, prenhas };
+}
 
 const fmtDate = (d?: string | null) =>
   d ? new Date(String(d).length <= 10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR') : '---';
@@ -110,6 +147,8 @@ interface Template {
   tipo: string;
   descricao: string;
   is_sistema: boolean;
+  aptidao?: string | null;
+  revisao_tecnica?: boolean | null;
   protocolo_template_etapas?: any[];
 }
 
@@ -175,8 +214,7 @@ export const ProtocolManagement: React.FC<{
           `
           *,
           template:protocolo_templates(nome),
-          protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem, tipo_acao),
-          protocolo_animais(id, status, resultado_final, etapa_saida_id)
+          protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem, tipo_acao)
         `
         )
         .order('created_at', { ascending: false });
@@ -188,6 +226,32 @@ export const ProtocolManagement: React.FC<{
       return (data || []) as Protocolo[];
     },
   });
+
+  // Contagens e taxa de concepção no servidor; sem a função no banco, cai no cálculo local (como era antes).
+  const { data: resumo } = useQuery<ResumoProtocolos>({
+    queryKey: ['protocolos_resumo', activeTenantId, activeFarmId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('protocolos_resumo', {
+        p_fazenda_id: activeFarmId || null,
+      });
+      if (!error && data) {
+        return data as ResumoProtocolos;
+      }
+      let query = supabase
+        .from('protocolos_reprodutivos')
+        .select(
+          'id, status, protocolo_etapas(id, ordem, tipo_acao, status), protocolo_animais(id, status, resultado_final, etapa_saida_id)'
+        );
+      query = applyFarmFilter(query);
+      const { data: legado, error: erroLegado } = await query;
+      if (erroLegado) {
+        throw erroLegado;
+      }
+      return resumirProtocolos((legado || []) as unknown as Protocolo[]);
+    },
+  });
+  const qtdAnimais = (p: Protocolo) => resumo?.por_protocolo?.[p.id]?.ativos ?? 0;
 
   // ── Query templates (para o gerenciador) ────────────────────────────────────────
   const { data: templates = [], isLoading: isLoadingTemplates } = useQuery<Template[]>({
@@ -232,6 +296,20 @@ export const ProtocolManagement: React.FC<{
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   {t.nome}
                 </span>
+                {t.aptidao === 'LEITE' && (
+                  <span className="status-pill info" style={{ fontSize: '9px' }}>
+                    Leite
+                  </span>
+                )}
+                {t.revisao_tecnica && (
+                  <span
+                    className="status-pill warning"
+                    style={{ fontSize: '9px' }}
+                    title="Em revisão por responsável técnico: confira doses e dias antes de usar"
+                  >
+                    Em revisão técnica
+                  </span>
+                )}
                 <span
                   style={{
                     fontSize: '10px',
@@ -333,28 +411,9 @@ export const ProtocolManagement: React.FC<{
     }).length;
     const atrasadas = pendentes.filter((e) => String(e.data_prevista).slice(0, 10) < hoje).length;
 
-    // Taxa de concepção (REP-20): prenhas ÷ INSEMINADAS. Inseminada = matriz de protocolo não cancelado cuja
-    // etapa de IA foi realizada e que não saiu do protocolo antes dela (quem saiu antes do toque continua no
-    // denominador: o protocolo falhou com ela). Antes dividia pelas diagnosticadas e a perda sumia da taxa.
-    const inseminadas = protocolos
-      .filter((p) => p.status !== 'cancelado')
-      .flatMap((p) => {
-        const ia = (p.protocolo_etapas || []).find(
-          (e) => e.tipo_acao === 'ia' && e.status === 'realizada'
-        );
-        if (!ia) {
-          return [];
-        }
-        const ordemPorEtapa = new Map((p.protocolo_etapas || []).map((e) => [e.id, e.ordem]));
-        return (p.protocolo_animais || []).filter((a) => {
-          if (a.status !== 'excluido') {
-            return true;
-          }
-          const ordemSaida = a.etapa_saida_id ? ordemPorEtapa.get(a.etapa_saida_id) : undefined;
-          return ordemSaida !== undefined && ordemSaida > ia.ordem;
-        });
-      });
-    const prenhas = inseminadas.filter((a) => a.resultado_final === 'Prenha').length;
+    // Taxa de concepção (REP-20): prenhas ÷ INSEMINADAS (regra no servidor: protocolos_resumo; ver resumirProtocolos).
+    const inseminadas = { length: resumo?.inseminadas ?? 0 };
+    const prenhas = resumo?.prenhas ?? 0;
     const concluidos = protocolos.filter((p) => p.status === 'concluido');
     const taxaConcep =
       inseminadas.length > 0 ? `${Math.round((prenhas / inseminadas.length) * 100)}%` : '---';
@@ -407,7 +466,7 @@ export const ProtocolManagement: React.FC<{
         trend: 'neutral' as const,
       },
     ];
-  }, [protocolos]);
+  }, [protocolos, resumo]);
 
   // ── Cancelar protocolo ────────────────────────────────────────────────────
   const cancelMutation = useMutation({

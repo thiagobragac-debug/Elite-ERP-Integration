@@ -56,6 +56,26 @@ describe('LeitorCodigoBarras', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('Escape fecha só o leitor e não chega ao painel que está por baixo', () => {
+    vi.stubGlobal('BarcodeDetector', undefined);
+    const painelFechou = vi.fn();
+    const aoTeclarNoPainel = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        painelFechou();
+      }
+    };
+    window.addEventListener('keydown', aoTeclarNoPainel);
+    try {
+      render(<LeitorCodigoBarras onCodigo={vi.fn()} />);
+      abrir();
+      fireEvent.keyDown(screen.getByLabelText('Código de barras'), { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(painelFechou).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', aoTeclarNoPainel);
+    }
+  });
+
   it('com câmera, pede o stream e lê o código detectado uma vez só', async () => {
     const parar = vi.fn();
     const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [{ stop: parar }] });

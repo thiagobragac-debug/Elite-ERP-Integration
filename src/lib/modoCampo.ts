@@ -96,7 +96,8 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
       return [];
     }
   })();
-  for (const lote of lotes) {
+  // "Todos os animais ativos" é o filtro padrão da tela (chave sem lote), então também entra
+  for (const lote of [{ id: '', nome: 'Todos os animais' }, ...lotes]) {
     try {
       // eslint-disable-next-line no-await-in-loop
       const animais = await buscarAnimaisPesaveis(esc, lote.id);

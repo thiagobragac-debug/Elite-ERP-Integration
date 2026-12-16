@@ -105,13 +105,29 @@ export interface AnaliseCiclo {
   intervaloEntrePartos: { dias: number; amostra: number } | null;
 }
 
+export interface LimitesAlertaRepro {
+  partoProximo: number;
+  diagnosticoPendente: number;
+  vaziaSemCobertura: number;
+  posPartoSemCobertura: number;
+}
+export const LIMITES_ALERTA_PADRAO: LimitesAlertaRepro = {
+  partoProximo: 15,
+  diagnosticoPendente: 30,
+  vaziaSemCobertura: 21,
+  posPartoSemCobertura: 60,
+};
+
 export function analisarCiclo(
   eventos: EventoReproBase[],
   gestacaoDias: (raca?: string | null) => number,
   hojeStr: string,
   /** REP-17: false quando a fazenda usa estação de monta e nenhuma está em andamento (fora da estação não se cobra recobertura). */
-  alertarSemRecobertura = true
+  alertarSemRecobertura = true,
+  /** REP-13: limites dos alertas (padrões = os antigos fixos); vêm dos parâmetros da fazenda. */
+  limites: Partial<LimitesAlertaRepro> = {}
 ): AnaliseCiclo {
+  const lim = { ...LIMITES_ALERTA_PADRAO, ...limites };
   const hoje = parseLocalDate(hojeStr) ?? new Date();
   const porAnimal = new Map<string, EventoReproBase[]>();
   for (const e of eventos) {
@@ -221,7 +237,7 @@ export function analisarCiclo(
           dias: -falta,
           data: ativa.data_evento ?? null,
         });
-      } else if (falta <= 15) {
+      } else if (falta <= lim.partoProximo) {
         alertas.push({
           tipo: 'PARTO_PROXIMO',
           animal_id: animalId,
@@ -262,7 +278,7 @@ export function analisarCiclo(
       (!ultimoConclusivo || (ultimoConclusivo.e.data_evento ?? '') < (ultimaCob?.data_evento ?? ''))
     ) {
       const desde = diffDias(dUltimaCob, hoje);
-      if (desde >= 30 && desde <= 120) {
+      if (desde >= lim.diagnosticoPendente && desde <= 120) {
         alertas.push({
           tipo: 'DIAGNOSTICO_PENDENTE',
           animal_id: animalId,
@@ -278,7 +294,8 @@ export function analisarCiclo(
       const cobDepois = !!dUltimaCob && !!dRef && dUltimaCob.getTime() >= dRef.getTime();
       if (dRef && !cobDepois) {
         const desde = diffDias(dRef, hoje);
-        const limite = ultimoConclusivo.tipo === 'VAZIA' ? 21 : 60;
+        const limite =
+          ultimoConclusivo.tipo === 'VAZIA' ? lim.vaziaSemCobertura : lim.posPartoSemCobertura;
         if (alertarSemRecobertura && desde > limite) {
           alertas.push({
             tipo: 'SEM_RECOBERTURA',
@@ -393,3 +410,10 @@ export function taxaPrenhezSobreExpostas(
   const expostas = ultimaCobertura.size;
   return { expostas, prenhas, taxaPct: expostas > 0 ? (prenhas / expostas) * 100 : null };
 }
+
+/**
+ * Filtro PostgREST dos reprodutores sugeridos no formulário: categoria Touro/Reprodutor ou
+ * categoria ainda não preenchida (cadastro incompleto de macho não pode sumir da lista).
+ */
+export const FILTRO_CATEGORIA_TOURO =
+  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.is.null';

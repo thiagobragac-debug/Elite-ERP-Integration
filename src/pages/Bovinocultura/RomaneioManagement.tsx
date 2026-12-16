@@ -39,6 +39,7 @@ import { RomaneioDetailsModal } from './components/RomaneioDetailsModal';
 import { RomaneioCancelModal } from './components/RomaneioCancelModal';
 import { RomaneioChegadaModal, type DadosChegada } from './components/RomaneioChegadaModal';
 import { RomaneioAcertoModal, type DadosAcerto } from './components/RomaneioAcertoModal';
+import { RendimentoAbateModal } from './components/RendimentoAbateModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { formatarReais, numeroOuNulo, type ResultadoLote } from '../../utils/resultadoLote';
@@ -70,6 +71,7 @@ export default function RomaneioManagement() {
   const { can } = usePermissions();
   const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter } = useFarmFilter();
   const navigate = useNavigate();
+  const [rendimentoAberto, setRendimentoAberto] = useState(false);
   const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = usePersistentState('RomaneioManagement_searchTerm', '');
@@ -374,8 +376,31 @@ export default function RomaneioManagement() {
         finalY + 8
       );
 
+      // ─── VENDA DE ANIMAL VIVO EM CARÊNCIA DE ABATE (D-05) ────────────────
+      let fimY = finalY;
+      const carVenda: any[] = Array.isArray(row.carencia_venda) ? row.carencia_venda : [];
+      if (carVenda.length > 0) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(180, 83, 9);
+        doc.text(
+          'ANIMAIS EM CARÊNCIA DE ABATE — venda de animal vivo (o comprador foi informado)',
+          14,
+          finalY + 20
+        );
+        autoTable(doc, {
+          head: [['Brinco', 'Manejo sanitário', 'Em carência até']],
+          body: carVenda.map((c) => [`#${c.brinco}`, c.manejo || '—', formatarDataBR(c.liberacao)]),
+          startY: finalY + 23,
+          theme: 'striped',
+          headStyles: { fillColor: [180, 83, 9], textColor: [255, 255, 255], fontSize: 8 },
+          styles: { fontSize: 8, cellPadding: 2 },
+        });
+        fimY = (doc as any).lastAutoTable.finalY - 8;
+      }
+
       // ─── ASSINATURAS E RESPONSABILIDADES ─────────────────────────────────
-      const signatureY = finalY + 35;
+      const signatureY = fimY + 35;
       doc.line(14, signatureY, 64, signatureY);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
@@ -991,6 +1016,9 @@ export default function RomaneioManagement() {
         </div>
 
         <div className="page-actions">
+          <button className="secondary-btn" onClick={() => setRendimentoAberto(true)}>
+            RENDIMENTO DE ABATE
+          </button>
           {can('bovinocultura_romaneios', 'write') && (
             <button
               className="primary-btn"
@@ -1223,6 +1251,8 @@ export default function RomaneioManagement() {
           onConfirm={(acerto) => acertoMutation.mutate({ row: acertoTarget, acerto })}
         />
       )}
+
+      <RendimentoAbateModal isOpen={rendimentoAberto} onClose={() => setRendimentoAberto(false)} />
 
       {cancelTarget && (
         <RomaneioCancelModal

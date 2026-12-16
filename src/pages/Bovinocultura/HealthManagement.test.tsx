@@ -198,7 +198,7 @@ describe('HealthManagement', () => {
     expect(novo).toBeDisabled();
     expect(novo).toHaveAttribute('title', 'Selecione uma fazenda para lançar');
     const comDica = screen.getAllByTitle('Selecione uma fazenda para lançar');
-    expect(comDica).toHaveLength(2);
+    expect(comDica).toHaveLength(3);
     comDica.forEach((b) => expect(b).toBeDisabled());
   });
 

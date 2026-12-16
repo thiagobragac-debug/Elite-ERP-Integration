@@ -117,6 +117,8 @@ export const Invoices: React.FC = () => {
     );
   };
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
+  // VEN-03: "Faturar" no pedido chega aqui com ?pedido=<id> e abre a nota já ligada a ele.
+  const [pedidoParaFaturar, setPedidoParaFaturar] = useState<string | null>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'Invoices_isHistoryModalOpen',
     false
@@ -351,9 +353,32 @@ export const Invoices: React.FC = () => {
       return;
     }
     setSelectedInvoice(null);
+    setPedidoParaFaturar(null);
     setFormActionId(Date.now());
     setIsModalOpen(true);
   };
+
+  const pedidoDaUrl = searchParams.get('pedido');
+  useEffect(() => {
+    if (!pedidoDaUrl || !podeEscrever || !canCreate) {
+      return;
+    }
+    queueMicrotask(() => {
+      setSelectedInvoice(null);
+      setPedidoParaFaturar(pedidoDaUrl);
+      setFormActionId(Date.now());
+      setIsModalOpen(true);
+      setSearchParams(
+        (prev) => {
+          const n = new URLSearchParams(prev);
+          n.delete('pedido');
+          return n;
+        },
+        { replace: true }
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedidoDaUrl, podeEscrever, canCreate]);
 
   const saveMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -1407,6 +1432,7 @@ Valor total: ${brl(inv.valor_total)} • Líquido: ${brl(inv.valor_liquido)}</p>
         actionId={formActionId}
         onSubmit={handleSubmit}
         initialData={selectedInvoice}
+        pedidoId={pedidoParaFaturar}
       />
 
       <HistoryModal

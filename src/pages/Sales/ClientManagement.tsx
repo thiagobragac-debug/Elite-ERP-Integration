@@ -87,6 +87,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { LgpdTitularModal } from './components/LgpdTitularModal';
 import { isAdminRole } from '../../types/tenant';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 export const ClientManagement: React.FC = () => {
   const { page, pageSize, totalCount, setTotalCount, setPage, getRange } = useServerPagination(20);
@@ -442,7 +443,8 @@ export const ClientManagement: React.FC = () => {
       }
 
       if (selectedClient) {
-        const { data: atualizados, error } = await supabase
+        const lidoEm = (selectedClient as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('parceiros')
           .update({
             ...payload,
@@ -451,11 +453,15 @@ export const ClientManagement: React.FC = () => {
             fazendas_vinculadas: formData.fazendas_vinculadas,
           })
           .eq('id', selectedClient.id)
-          .eq('tenant_id', activeTenantId)
-          .select('id');
+          .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizados, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizados, lidoEm);
         if (!atualizados || atualizados.length === 0) {
           throw new Error('O cadastro não foi alterado: seu perfil não tem permissão de edição.');
         }

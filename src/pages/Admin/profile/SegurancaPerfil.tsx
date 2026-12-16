@@ -18,6 +18,7 @@ import {
   type PoliticaSenha,
 } from '../../../utils/senha';
 import { nomeDoDispositivo } from '../../../utils/dispositivo';
+import { MeusDadosLgpd } from '../../../components/Lgpd/MeusDadosLgpd';
 
 // Meu Perfil › Segurança: trocar senha, verificação em duas etapas, sessões abertas, últimas ações
 // e organizações. Tudo é real: nada aqui é simulado.
@@ -469,6 +470,8 @@ export const SegurancaPerfil: React.FC = () => {
           {acoes.length === 0 && <li>Nenhuma ação registrada ainda.</li>}
         </ul>
       </section>
+
+      <MeusDadosLgpd />
 
       <style>{`
         .seg-perfil { display: grid; gap: 20px; }
