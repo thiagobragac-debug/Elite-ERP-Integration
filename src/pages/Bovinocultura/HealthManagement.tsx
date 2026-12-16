@@ -772,6 +772,11 @@ export const HealthManagement: React.FC = () => {
     origem: data.calendario_item_id ? 'CALENDARIO' : 'MANUAL',
     calendario_item_id: data.calendario_item_id || undefined,
     caso_id: data.caso_id || undefined,
+    // SAN-25: custo de serviço (honorário, exame) sem insumo; só segue quando informado.
+    custo_servico:
+      parseFloat(String(data.custo_servico || 0)) > 0
+        ? parseFloat(String(data.custo_servico))
+        : undefined,
     caso_novo: data.caso_novo_doenca_id
       ? {
           doenca_id: data.caso_novo_doenca_id,
