@@ -139,7 +139,8 @@ const menuItems: NavItem[] = [
     icon: Truck,
     permission: 'frota',
     subItems: [
-      { title: 'Intelligence Hub', href: '/frota/dashboard' },
+      { title: 'Painel da frota', href: '/frota/dashboard' },
+      { title: 'Tela de campo (celular)', href: '/frota/campo' },
       { title: 'Máquinas & Equipamentos', href: '/frota/maquina' },
       { title: 'Abastecimentos', href: '/frota/abastecimento', permission: 'frota_abastecimento' },
       { title: 'Manutenções', href: '/frota/manutencao', permission: 'frota_manutencao' },
