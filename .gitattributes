@@ -1,3 +1,3 @@
-# PCT-40: corpo de funcao nao pode ganhar CR (muda o md5 de pg_get_functiondef)
-supabase/migrations/*_pct40_linha_de_base_funcoes_p*.sql text eol=lf
+# PCT-40: bytes exatos. 33 funcoes vivas tem CR no corpo; qualquer conversao de EOL muda o md5 de pg_get_functiondef
+supabase/migrations/*_pct40_linha_de_base_funcoes_p*.sql -text
 scripts/sql/*.sql text eol=lf

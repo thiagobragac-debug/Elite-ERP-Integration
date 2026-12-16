@@ -1,6 +1,6 @@
 # INT-29 / PCT-40 — linha de base das funções do banco
 
-Captura: 2026-12-16 22:16 UTC, banco vivo (`public`, 706 funções). Gerado por `scripts/gerar-linha-de-base-funcoes.cjs`.
+Captura: 2026-12-16 22:20 UTC, banco vivo (`public`, 706 funções). Gerado por `scripts/gerar-linha-de-base-funcoes.cjs`.
 
 ## Resumo
 
@@ -72,24 +72,3 @@ Nenhuma. A varredura heurística (relações e funções `fn_/rpc_/trg_/auth_hel
 | `trg_inherit_animal_especie_aptidao()` | logica | p2 | `20260629130700_add_especie_aptidao_to_events.sql` | **sem CREATE em lugar nenhum** | repo: …not null then if new.especie_id is null or new.aptidao_id is null… \| vivo: …not null then select coalesce(new.especie_id, especie_id), coalesce(new.aptidao_id, aptidao_id), coalesce(new.… |
 | `trg_pastos_exige_permissao()` | logica | p2 | `20261206230000_pastos_exigem_permissao.sql` | **sem CREATE em lugar nenhum** | repo: …if; if not fn_pode_modulo('bovinocultura', v_acao) then raise exception 'acesso negado: seu… \| vivo: …if; if not fn_pode_modulo('bovinocultura_pastos', v_acao) then raise exception 'acesso negado: seu… |
 | `trg_reproducao_exige_permissao()` | logica | p2 | `20261207109000_reproducao_protocolos_exigem_permissao.sql` | **sem CREATE em lugar nenhum** | repo: …if; if not fn_pode_modulo('bovinocultura', v_acao) then raise exception 'acesso negado: seu… \| vivo: …if; if not fn_pode_modulo('bovinocultura_reproducao', v_acao) then raise exception 'acesso negado: seu… |
-## Prova do ensaio (BEGIN/ROLLBACK, banco vivo, 2026-12-16)
-
-`scripts/sql/ensaio-linha-de-base-funcoes.template.sql` + as duas partes da migration, numa transação que sempre termina em `RAISE EXCEPTION` (nada é gravado; um único `raise` incondicional, o do relatório; os outros 2 são as guardas md5, condicionais; sem `COMMIT`). Compara, para TODAS as funções de `public`, `md5(pg_get_functiondef)`, ACL, dono, `SECURITY DEFINER`, `search_path` e argumentos antes e depois:
-
-```
-ENSAIO-OK-ROLLBACK funcoes_antes=706 funcoes_depois=706 md5_diferentes=0 acl_diferentes=0 owner_secdef_config_args_diferentes=0
-```
-
-- As guardas md5 passaram (o banco estava exatamente como capturado).
-- Depois da linha de base, `node scripts/verificar-funcoes-repo-banco.cjs` dá **0 divergentes, 0 só-no-banco** (o repo passa a conter o corpo vivo).
-- `.gitattributes` fixa LF nas migrations da linha de base (com `core.autocrlf=true` um CR dentro do corpo mudaria o md5).
-- Primeiro ensaio acusou 6 ACLs "diferentes": eram só a ordem dos itens de ACL com `PUBLIC` (mesmo conjunto). Para essas 6 funções a migration não faz `REVOKE/GRANT` (o `CREATE OR REPLACE` já preserva a ACL); depois disso o ensaio deu 0.
-
-## Permissões
-
-- A migration **não concede nada novo**: 46 funções com `GRANT EXECUTE` a `authenticated, service_role`, 1 só a `service_role`, 6 com ACL `PUBLIC` preservada (todas funções de gatilho: `clone_tenant_template_data`, `fn_valida_data_pesagem`, `inherit_especie_aptidao_from_animal`, `trg_inherit_animal_especie_aptidao`, `trg_pastos_exige_permissao`, `trg_reproducao_exige_permissao`). Nenhuma recebe `anon` explícito; `check_ip_banned`, `get_cotacoes_publicas` e `register_new_tenant` não estão na linha de base.
-- **Achado fora do escopo (pendência de endurecimento):** 195 funções de `public` têm `EXECUTE` para `anon` (quase todas por herança do `PUBLIC`, inclusive as 6 acima). São funções de gatilho/auxiliares, mas a regra "anon só em 3 funções" **não vale hoje no banco vivo**. Não mexi: exigiria `REVOKE ... FROM PUBLIC` com análise de cada uma (gatilhos executam como o dono da tabela, o que costuma tornar o `EXECUTE` irrelevante).
-
-## Observação sobre sobrecargas
-
-Funções com a mesma `p_manter_pasto`: o banco tem as duas assinaturas (a antiga, sem `p_manter_pasto`, bate com o repo; a nova só existe no banco). A migration recria apenas a nova.
