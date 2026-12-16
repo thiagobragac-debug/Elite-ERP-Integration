@@ -60,6 +60,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { formatarReais, numeroOuNulo, type ResultadoLote } from '../../utils/resultadoLote';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 const EMPTY_TAB_TEXT: Record<string, string> = {
   ATIVO: 'Não há lotes ativos nesta fazenda.',
@@ -461,14 +462,20 @@ export const LotManagement: React.FC = () => {
   const saveLotMutation = useMutation({
     mutationFn: async (payload: any) => {
       if (selectedLot) {
-        const { error } = await supabase
+        const lidoEm = (selectedLot as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('lotes')
           .update(payload)
           .eq('id', selectedLot.id)
           .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizadas, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizadas, lidoEm);
       } else {
         const { error } = await supabase.from('lotes').insert([
           {

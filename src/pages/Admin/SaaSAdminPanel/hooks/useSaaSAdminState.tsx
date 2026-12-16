@@ -695,12 +695,6 @@ export const useSaaSAdminState = () => {
   const [isLoadingSettings, setIsLoadingSettings] = useState(false);
   // ✅ Bug 5 (continuação): modal de retenção também usa useState simples
   const [isRetentionModalOpen, setIsRetentionModalOpen] = useState(false);
-  const [retentionSettings, setRetentionSettings] = useState({
-    alertDays: 5,
-    readOnlyDays: 10,
-    pecuariaOnlyDays: 15,
-    forcedPaymentDays: 20,
-  });
 
   // Delega para o hook real de billing (com operações reais no banco)
   const handleReprocessFailures = () =>
@@ -1238,8 +1232,6 @@ export const useSaaSAdminState = () => {
     suporteTenantId,
     setSuporteTenantId,
     confirmarAcessoSuporte,
-    retentionSettings,
-    setRetentionSettings,
     isTenantModalOpen,
     setIsTenantModalOpen,
     isPlanModalOpen,
