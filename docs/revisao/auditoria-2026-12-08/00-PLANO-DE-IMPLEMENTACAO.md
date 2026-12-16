@@ -538,3 +538,13 @@ Conferido no banco vivo antes de mexer. **Já resolvido por outros pacotes (não
 - **INT-15** `registrar_movimentacao_estoque` recusa animal e lote juntos e confere os dois contra o tenant.
 
 **Pendente para as próximas rodadas:** INT-23 (fluxo de caixa já reescrito pelo PCT-08 sobre `titulos_baixas`; falta incluir adiantamento/ajuste/transferência), INT-27 (custo de pasto), INT-29 (linha de base das funções), INT-30 (acabamento: revogar funções mortas, `rpc_excluir_nota_entrada` x compra, aviso de soma das parcelas), INT-18 no front (`financeiro.ts:40`).
+
+**2ª rodada (16/12/2026, só o que não toca função de outro pacote):**
+- **INT-30 (parte):** migration `20270401140000_pct38_revoga_funcoes_mortas_estoque.sql` (ensaiada, NÃO aplicada) retira o EXECUTE de `authenticated` de `processar_entrada_nfe`, `execute_stock_transfer` e `transfer_inventory_transaction` (sem uso no front, em outra função ou em Edge Function). `rpc_apply_bulk_management`, `recalcular_custos_animal`, `trigger_recalcular_custeio_animal` e `process_fifo_movement` já não existem no banco.
+- **INT-29 (parte):** `node scripts/comparar-funcoes-repo-banco.cjs` (somente leitura) compara o corpo vivo com o último CREATE do repositório: hoje 53 diferentes e 4 só no banco (lista na pasta de notas, `pct38-funcoes-repo-x-banco.txt`). A linha de base completa fica para o dono decidir (704 funções).
+- **Descritos para o dono decidir (tocam função de outro pacote ou dependem de decisão):** INT-22 (recusa de nota ≠ acerto: bruto x líquido), INT-28 (GMD real), INT-20 (nota de saída e frete), INT-23 (`calculate_cash_flow_summary`, PCT-08), INT-27 (custo de pasto, motor do PCT-14), INT-30 restante (`rpc_excluir_nota_entrada` x compra, aviso de soma de parcelas: Compras/PCT-25), INT-18 no front (81 usos de `toISOString().slice(0,10)`, varredura ampla).
+
+**3ª parte (16/12/2026, decisões do dono):** migration `20270401150000_pct38_gmd_real_aviso_nota_idem_nota_frete.sql` (ensaiada, **NÃO aplicada**; `bash scripts/ensaio-pct38.sh "supabase/migrations/20270401150000_*.sql" supabase/tests/cenario_pct38_rodada2.sql`, 8 verificações OK):
+- **INT-28 (fecha):** projeção de vendas usa o GMD real do lote (`calculate_lotes_gmd`), depois a meta do lote, depois 0,8; coluna `gmd_fonte`.
+- **INT-22 (fecha, só avisa):** `registrar_nota_saida_idem` compara a nota com bruto + bonificações do acerto (ou o estimado, se não há acerto), grava `notas_saida.divergencia_acerto` e devolve `aviso_divergencia`; a tela avisa e não bloqueia. Tolerância R$ 0,05.
+- **INT-20 (fecha):** `registrar_nota_saida_idem` e `frota_frete_salvar_idem`; as funções originais (PCT-35/36) não foram alteradas. Front: Invoices e useFreights mandam a chave.
