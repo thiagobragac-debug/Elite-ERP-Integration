@@ -152,6 +152,14 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
     expect(proxima.alertas.map((a) => a.tipo)).toEqual(['PARTO_PROXIMO']);
   });
 
+  it('REP-13: os limites dos alertas vêm da configuração da fazenda', () => {
+    const eventos = [ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')];
+    expect(analisarCiclo(eventos, gestacao, HOJE).alertas).toHaveLength(1);
+    expect(
+      analisarCiclo(eventos, gestacao, HOJE, true, { vaziaSemCobertura: 200 }).alertas
+    ).toHaveLength(0);
+  });
+
   it('vazia há +21 dias e pós-parto há +60 dias, sem nova cobertura, geram "sem recobertura"', () => {
     const vazia = analisarCiclo(
       [ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')],
