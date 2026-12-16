@@ -267,20 +267,18 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     setLoading(true);
     try {
       // 1. Fetch Deposits
-      const depRes = await buscarDepositosDoCarrinho(applyFarmFilter, activeTenantId as string);
       const { data: depData } = await listaComCache<any>(
         chaveListaCampo('carrinho_depositos', activeTenantId, activeFarmId),
-        depRes
+        () => buscarDepositosDoCarrinho(applyFarmFilter, activeTenantId as string)
       );
       if (depData) {
         setDeposits(depData);
       }
 
       // 2. Fetch Products
-      const prodRes = await buscarProdutosDoCarrinho(activeTenantId as string, filterModule, mode);
       const { data: prodData } = await listaComCache<any>(
         chaveListaCampo('carrinho_produtos', activeTenantId, filterModule, mode),
-        prodRes
+        () => buscarProdutosDoCarrinho(activeTenantId as string, filterModule, mode)
       );
       if (prodData) {
         setProducts(prodData);
