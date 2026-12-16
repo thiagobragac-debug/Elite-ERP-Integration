@@ -1111,7 +1111,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
-              <div className="tauze-input-grid grid-col-3">
+              <div className={`tauze-input-grid ${mode === 'LOTE' ? 'grid-col-4' : 'grid-col-3'}`}>
                 <div className="tauze-field-group">
                   <label className="tauze-label">
                     <Wheat size={14} /> Data do Trato
