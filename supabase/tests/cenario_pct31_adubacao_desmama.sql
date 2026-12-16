@@ -1,5 +1,5 @@
 -- PCT-31 (REB-33/35) — cenário: carência de adubação por manejo e pesagem de desmama com tipo DESMAMA.
--- Rodar DENTRO de BEGIN ... ROLLBACK, depois da migration 20270323210000 (ver cabeçalho dela). Prefixo ZZ31AD.
+-- Termina em RAISE EXCEPTION (desfaz tudo sozinho, sem BEGIN), depois da migration 20270323210000 (ver cabeçalho dela). Prefixo ZZ31AD.
 CREATE TEMP TABLE _r (n serial, ok boolean, teste text, detalhe text) ON COMMIT DROP;
 DO $t$
 DECLARE
@@ -48,4 +48,11 @@ BEGIN
   PERFORM registrar_desmama(T, F, h, jsonb_build_array(jsonb_build_object('animal_id', cria, 'peso', 190)));
   SELECT tipo INTO tp FROM pesagens WHERE animal_id = cria AND data_pesagem = h AND deleted_at IS NULL AND observacao = 'Desmama';
   INSERT INTO _r(ok,teste,detalhe) VALUES (tp = 'DESMAMA', 'REB-35 pesagem da desmama sai com tipo DESMAMA', coalesce(tp,'sem pesagem'));
+END $t$;
+
+-- Auto-reversão: o erro final desfaz tudo o que o cenário criou e devolve o resultado na mensagem.
+DO $t$
+BEGIN
+  RAISE EXCEPTION 'RESULTADO (rollback automático): %',
+    (SELECT string_agg(CASE WHEN ok THEN 'OK' ELSE 'FALHA' END || ' ' || teste || ' | ' || coalesce(detalhe, ''), E'\n' ORDER BY n) FROM _r);
 END $t$;
