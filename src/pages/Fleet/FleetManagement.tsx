@@ -874,12 +874,14 @@ export const FleetManagement: React.FC = () => {
         >
           Apontamento de uso
         </button>
-        <button
-          className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
-          onClick={() => setAba('fretes')}
-        >
-          Fretes
-        </button>
+        {can('frota_fretes', 'read') && (
+          <button
+            className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
+            onClick={() => setAba('fretes')}
+          >
+            Fretes
+          </button>
+        )}
         <button
           className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`}
           onClick={() => setAba('operadores')}
@@ -898,12 +900,14 @@ export const FleetManagement: React.FC = () => {
         >
           Pneus
         </button>
-        <button
-          className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
-          onClick={() => setAba('bomba')}
-        >
-          Bomba interna
-        </button>
+        {can('frota_bomba', 'read') && (
+          <button
+            className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
+            onClick={() => setAba('bomba')}
+          >
+            Bomba interna
+          </button>
+        )}
         <button
           className={`tauze-tab-item ${aba === 'checklist' ? 'active' : ''}`}
           onClick={() => setAba('checklist')}
@@ -913,11 +917,11 @@ export const FleetManagement: React.FC = () => {
       </div>
 
       {aba === 'uso' && <UsageLog />}
-      {aba === 'fretes' && <Freights />}
+      {aba === 'fretes' && can('frota_fretes', 'read') && <Freights />}
       {aba === 'operadores' && <Operators />}
       {aba === 'documentos' && <Documents />}
       {aba === 'pneus' && <Tires />}
-      {aba === 'bomba' && <PumpClosing />}
+      {aba === 'bomba' && can('frota_bomba', 'read') && <PumpClosing />}
       {aba === 'checklist' && <Checklist />}
 
       <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
