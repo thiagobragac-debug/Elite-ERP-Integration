@@ -174,7 +174,7 @@ export const SalesDashboard: React.FC = () => {
           .from('romaneios')
           .select('codigo, preco_acerto, acerto_data')
           .eq('tenant_id', activeTenantId)
-          .eq('acerto_base', 'CARCACA')
+          .in('acerto_base', ['CARCACA', 'CATEGORIA', 'ANIMAL'])
           .gt('preco_acerto', 0)
           .order('acerto_data', { ascending: false })
           .limit(1),

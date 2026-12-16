@@ -20,6 +20,8 @@ export interface ConfigFiscal {
   rat_aliquota_compra: number | null;
   senar_aliquota_compra: number | null;
   funrural_aliquota_venda: number | null;
+  /** VIVO-09: base do Funrural retido no acerto de venda/abate (padrão provisório até o contador confirmar). */
+  funrural_venda_base?: 'BRUTO' | 'BRUTO_BONIF' | 'BRUTO_BONIF_DESC';
   adiantamento_lcdpr: 'DATA_DO_DINHEIRO' | 'NAO_LANCAR';
   adiantamento_desconta_limite: boolean;
   conta_contabil_adiant_clientes: string | null;
@@ -47,6 +49,7 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   rat_aliquota_compra: null,
   senar_aliquota_compra: null,
   funrural_aliquota_venda: null,
+  funrural_venda_base: 'BRUTO_BONIF_DESC',
   adiantamento_lcdpr: 'DATA_DO_DINHEIRO',
   adiantamento_desconta_limite: true,
   conta_contabil_adiant_clientes: null,

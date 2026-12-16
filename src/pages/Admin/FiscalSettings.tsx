@@ -71,6 +71,10 @@ export const FiscalSettings: React.FC = () => {
       funrural_retem_compra: !!form.funrural_retem_compra,
       credita_ipi_st_compras: !!form.credita_ipi_st_compras,
       funrural_animais_retem: !!form.funrural_animais_retem,
+      // só grava se a coluna já existe no banco (migration do PCT-18 aplicada)
+      ...(config && 'funrural_venda_base' in config
+        ? { funrural_venda_base: form.funrural_venda_base || 'BRUTO_BONIF_DESC' }
+        : {}),
       adiantamento_lcdpr: form.adiantamento_lcdpr,
       adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
       conta_contabil_adiant_clientes:
@@ -346,6 +350,21 @@ export const FiscalSettings: React.FC = () => {
                 value={form.funrural_aliquota_venda ?? ''}
                 onChange={(e) => set('funrural_aliquota_venda', e.target.value)}
               />
+            </Campo>
+            <Campo
+              rotulo="Base do Funrural na venda"
+              ajuda="Valor sobre o qual o comprador calcula a retenção no acerto do romaneio. Padrão provisório: confirmar com o contador."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.funrural_venda_base || 'BRUTO_BONIF_DESC'}
+                onChange={(e) => set('funrural_venda_base', e.target.value)}
+              >
+                <option value="BRUTO">Valor bruto</option>
+                <option value="BRUTO_BONIF">Bruto + bonificações</option>
+                <option value="BRUTO_BONIF_DESC">Bruto + bonificações − descontos</option>
+              </select>
             </Campo>
             <Campo rotulo="RAT (%)">
               <input

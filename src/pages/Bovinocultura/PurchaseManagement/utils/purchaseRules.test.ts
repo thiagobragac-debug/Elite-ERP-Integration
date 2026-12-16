@@ -11,6 +11,8 @@ import {
   quarentenaAte,
   validarCompra,
   validarEntradaAnimais,
+  valorFinalNaChegada,
+  quebraPedeConfirmacao,
 } from './purchaseRules';
 
 const grid = (
@@ -284,5 +286,54 @@ describe('validarCompra — CPF/CNPJ de quem é cadastrado na hora (PCT-15)', ()
 
   it('CPF válido passa', () => {
     expect(validarCompra({ ...base, corretor_doc: '529.982.247-25' })).toBeNull();
+  });
+});
+
+describe('valorFinalNaChegada (CPA-02)', () => {
+  const base = {
+    forma: 'KG' as const,
+    precoNegociado: 10,
+    precoArroba: null,
+    basePeso: 'DESTINO' as const,
+    quebraCombinadaPct: null,
+    morteTransportePor: 'COMPRADOR' as const,
+    valorOriginal: 10000,
+    cabecasCompradas: 10,
+    pesoOrigemKg: 4000,
+    pesoChegadaKg: 3600,
+    mortos: 0,
+  };
+  it('base ORIGEM sem morte do vendedor não muda o valor', () => {
+    expect(valorFinalNaChegada({ ...base, basePeso: 'ORIGEM' })).toBeNull();
+  });
+  it('base DESTINO paga pelo peso de chegada', () => {
+    expect(valorFinalNaChegada(base)).toBe(36000);
+  });
+  it('morte por conta do vendedor reduz proporcionalmente', () => {
+    expect(
+      valorFinalNaChegada({
+        ...base,
+        mortos: 1,
+        morteTransportePor: 'VENDEDOR',
+        pesoChegadaKg: 3240,
+      })
+    ).toBe(32400);
+  });
+  it('ORIGEM_COM_QUEBRA desconta a quebra combinada', () => {
+    expect(
+      valorFinalNaChegada({ ...base, basePeso: 'ORIGEM_COM_QUEBRA', quebraCombinadaPct: 5 })
+    ).toBe(38000);
+  });
+  it('sem peso de chegada na base DESTINO devolve null', () => {
+    expect(valorFinalNaChegada({ ...base, pesoChegadaKg: null })).toBeNull();
+  });
+});
+
+describe('quebraPedeConfirmacao (VIVO-02)', () => {
+  it('pede confirmação para ganho de peso ou perda acima de 10%', () => {
+    expect(quebraPedeConfirmacao(-1)).toBe(true);
+    expect(quebraPedeConfirmacao(12)).toBe(true);
+    expect(quebraPedeConfirmacao(5)).toBe(false);
+    expect(quebraPedeConfirmacao(null)).toBe(false);
   });
 });
