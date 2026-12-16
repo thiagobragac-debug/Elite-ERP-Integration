@@ -533,7 +533,7 @@ export const TenantBilling: React.FC = () => {
         const { data: faturasAddonData } = await supabase
           .from('saas_invoices')
           .select(
-            'id, amount, plan_name, forma, gateway, gateway_payment_ids, status, due_date, kind, target_addon_id'
+            'id, amount, plan_name, forma, gateway, gateway_payment_ids, status, due_date, paid_at, invoice_number, payment_link, discount_amount, kind, target_addon_id'
           )
           .eq('tenant_id', tenant.id)
           .eq('kind', 'addon')
@@ -949,7 +949,7 @@ export const TenantBilling: React.FC = () => {
                 style={{
                   background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
                   borderRadius: '24px',
-                  padding: '40px',
+                  padding: 'clamp(20px, 5vw, 40px)',
                   color: 'white',
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -1085,7 +1085,7 @@ export const TenantBilling: React.FC = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
                     gap: '24px',
                   }}
                 >
@@ -1097,7 +1097,7 @@ export const TenantBilling: React.FC = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))',
                     gap: '32px',
                   }}
                 >
@@ -1324,7 +1324,7 @@ export const TenantBilling: React.FC = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))',
                     gap: '24px',
                   }}
                 >
