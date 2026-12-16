@@ -28,6 +28,7 @@ import { showValidationAlert } from '../../utils/validationAlert';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usaKm } from '../../utils/manutencaoFrota';
 import { MachineMeterAndRelease } from '../../pages/Fleet/components/MachineMeterAndRelease';
+import { MachineQrLabel } from '../../pages/Fleet/components/MachineQrLabel';
 import { MachineCostBreakdown } from '../../pages/Fleet/components/MachineCostBreakdown';
 import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
 
@@ -1101,6 +1102,10 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         </div>
 
         {initialData?.id && <MachineCostBreakdown maquinaId={initialData.id} />}
+
+        {initialData?.id && (
+          <MachineQrLabel maquinaId={initialData.id} nome={String(initialData.nome || 'Máquina')} />
+        )}
 
         {initialData?.id && (
           <MachineMeterAndRelease

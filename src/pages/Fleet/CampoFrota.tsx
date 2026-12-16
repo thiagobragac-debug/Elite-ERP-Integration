@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Fuel, Gauge, Timer } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { getTodayStr } from '../../utils/date';
@@ -49,7 +50,9 @@ export const CampoFrota: React.FC = () => {
   const { motorizadas } = useMaquinasOpcoes();
   const { saveEntry, isSaving } = useUsageLog();
   const [modo, setModo] = useState<Modo>('menu');
-  const [maquina, setMaquina] = useState('');
+  const [params] = useSearchParams();
+  // QR da máquina abre esta tela já com a máquina escolhida
+  const [maquina, setMaquina] = useState(params.get('maquina') || '');
   const [litros, setLitros] = useState('');
   const [leitura, setLeitura] = useState('');
   const [cheio, setCheio] = useState(false);
