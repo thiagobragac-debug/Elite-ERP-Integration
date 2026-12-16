@@ -42,6 +42,7 @@ import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { NutritionSimulatorModal } from './components/NutritionSimulatorModal';
 import { EstornoTratoModal } from './components/EstornoTratoModal';
+import { NutricaoPorLote } from './components/NutricaoPorLote';
 import { LeituraCochoPanel } from './components/LeituraCochoPanel';
 import { SobraTratoModal, type SobraAlvo } from './components/SobraTratoModal';
 import { DataTratoModal, type DataTratoAlvo } from './components/DataTratoModal';
@@ -1388,6 +1389,10 @@ export const NutritionManagement: React.FC = () => {
           />
         ) : (
           <>
+            <NutricaoPorLote
+              tenantId={activeTenantId as string | null}
+              fazendaId={(activeFarmId as string | null) ?? null}
+            />
             <div
               style={{
                 display: 'flex',
