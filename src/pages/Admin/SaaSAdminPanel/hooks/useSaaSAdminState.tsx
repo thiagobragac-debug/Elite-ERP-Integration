@@ -635,44 +635,6 @@ export const useSaaSAdminState = () => {
     return tenantsList.length > 0 ? (suspendedCount / tenantsList.length) * 100 : 0;
   }, [tenantsList, indicadores]);
 
-  const dbLoadData = React.useMemo(() => {
-    const dbNode = nodesList.find((n) => n.id === 'node-db');
-    const latencyVal = dbNode ? parseInt(dbNode.mem) : 48;
-    const load = Math.min(Math.max(Math.round(latencyVal / 2), 5), 95);
-    const status = load > 80 ? 'warning' : 'good';
-    const statusLabel = load > 80 ? 'Atenção' : 'Nominal';
-    return { load, status, statusLabel };
-  }, [nodesList]);
-
-  const s3QuotaData = React.useMemo(() => {
-    const used = 1.2 + tenantsList.length * 0.4;
-    const percentage = Math.min(Math.max(Math.round((used / 50) * 100), 1), 99);
-    const status = percentage > 85 ? 'warning' : 'good';
-    const statusLabel = percentage > 85 ? 'Atenção' : 'Normal';
-    return { used: `${used.toFixed(1)}GB`, percentage, status, statusLabel };
-  }, [tenantsList]);
-
-  const dbQuotaData = React.useMemo(() => {
-    const used = 0.1 + tenantsList.length * 0.05;
-    const percentage = Math.min(Math.max(Math.round((used / 10) * 100), 1), 99);
-    const status = percentage > 85 ? 'warning' : 'good';
-    const statusLabel = percentage > 85 ? 'Atenção' : 'Normal';
-    return { used: `${used.toFixed(2)}GB`, percentage, status, statusLabel };
-  }, [tenantsList]);
-
-  const apiQuotaData = React.useMemo(() => {
-    const used = tenantsList.length * 150 + 2300;
-    const percentage = Math.min(Math.max(Math.round((used / 100000) * 100), 1), 99);
-    return { used: `${(used / 1000).toFixed(1)}k reqs`, percentage };
-  }, [tenantsList]);
-
-  const securityData = React.useMemo(() => {
-    const attempts = Math.round(tenantsList.length * 4.5 + 12);
-    const percentage = Math.min(Math.max(Math.round((attempts / 200) * 100), 1), 99);
-    const status = percentage > 70 ? 'warning' : 'good';
-    return { attempts, percentage, status };
-  }, [tenantsList]);
-
   const alertsFeed = React.useMemo(() => {
     const list: any[] = [];
     const overdueInvoices = invoicesList.filter((inv) => inv.status === 'atrasado');
@@ -713,27 +675,8 @@ export const useSaaSAdminState = () => {
       });
     }
 
-    if (list.length === 0) {
-      const dbNode = nodesList.find((n) => n.id === 'node-db');
-      const latencyVal = dbNode ? parseInt(dbNode.mem) : 48;
-      list.push({
-        id: 'alert-db-lat',
-        title: 'Latência Database Cluster',
-        type: 'info',
-        desc: `Cluster Supabase (BR-East) operando sob latência média normal de ${latencyVal}ms.`,
-        time: 'Há 15 min',
-      });
-      list.push({
-        id: 'alert-system-nominal',
-        title: 'Sistemas 100% Saudáveis',
-        type: 'info',
-        desc: 'Nenhuma anomalia financeira ou de armazenamento detectada no ecossistema SaaS.',
-        time: 'Agora mesmo',
-      });
-    }
-
     return list;
-  }, [invoicesList, tenantsList, totalPendente, nodesList]);
+  }, [invoicesList, tenantsList, totalPendente]);
 
   const [billingSubTab, setBillingSubTab] = useState('monitor');
 
@@ -897,53 +840,6 @@ export const useSaaSAdminState = () => {
     }, 1200);
   };
 
-  const handleGlobalRedisFlush = async () => {
-    setRemediationStates((prev) => ({ ...prev, redis: 'loading' }));
-
-    const newLog = {
-      id: `audit-${Date.now()}`,
-      action: 'GLOBAL_CACHE_FLUSH',
-      tenant: 'System / Infra',
-      admin: user?.email || 'Administrador',
-      time: 'Agora mesmo',
-      status: 'warning',
-      details: 'Limpeza de cache Redis global solicitada para todos os clusters da aplicação.',
-    };
-    setAuditLogsList((prev) => [newLog, ...prev]);
-
-    // Real database ping
-    let isSuccess = false;
-    try {
-      const { error } = await supabase.from('saas_plans').select('id', { count: 'exact' });
-      if (!error) {
-        isSuccess = true;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-
-    setTimeout(() => {
-      setRemediationStates((prev) => ({ ...prev, redis: isSuccess ? 'success' : 'idle' }));
-
-      const successLog = {
-        id: `audit-${Date.now() + 1}`,
-        action: isSuccess ? 'GLOBAL_CACHE_NOMINAL' : 'GLOBAL_CACHE_ERROR',
-        tenant: 'System / Infra',
-        admin: 'System Watchdog',
-        time: 'Agora mesmo',
-        status: isSuccess ? 'success' : 'danger',
-        details: isSuccess
-          ? 'Cache global Redis zerado com sucesso. SLA nominal.'
-          : 'Erro ao conectar ao banco de dados durante limpeza do cache global Redis.',
-      };
-      setAuditLogsList((prev) => [successLog, ...prev]);
-
-      setTimeout(() => {
-        setRemediationStates((prev) => ({ ...prev, redis: 'idle' }));
-      }, 2000);
-    }, 1500);
-  };
-
   const handleTestGateways = async () => {
     setRemediationStates((prev) => ({ ...prev, gateways: 'loading' }));
 
@@ -1007,53 +903,6 @@ export const useSaaSAdminState = () => {
 
       setTimeout(() => {
         setRemediationStates((prev) => ({ ...prev, gateways: 'idle' }));
-      }, 2000);
-    }, 1500);
-  };
-
-  const handleRunPendingMigrations = async () => {
-    setRemediationStates((prev) => ({ ...prev, migrations: 'loading' }));
-
-    const newLog = {
-      id: `audit-${Date.now()}`,
-      action: 'MIGRATIONS_RUN',
-      tenant: 'System / Database',
-      admin: user?.email || 'Administrador',
-      time: 'Agora mesmo',
-      status: 'warning',
-      details: 'Buscando e aplicando migrações de esquema DDL pendentes no Supabase Cluster.',
-    };
-    setAuditLogsList((prev) => [newLog, ...prev]);
-
-    // Real database ping
-    let isSuccess = false;
-    try {
-      const { error } = await supabase.from('saas_plans').select('id', { count: 'exact' });
-      if (!error) {
-        isSuccess = true;
-      }
-    } catch (e) {
-      console.error(e);
-    }
-
-    setTimeout(() => {
-      setRemediationStates((prev) => ({ ...prev, migrations: isSuccess ? 'success' : 'idle' }));
-
-      const successLog = {
-        id: `audit-${Date.now() + 1}`,
-        action: isSuccess ? 'MIGRATIONS_OK' : 'MIGRATIONS_ERROR',
-        tenant: 'System / Database',
-        admin: 'Migration Engine',
-        time: 'Agora mesmo',
-        status: isSuccess ? 'success' : 'danger',
-        details: isSuccess
-          ? 'Executado: Esquema de banco de dados 100% íntegro. Zero migrações pendentes no cluster.'
-          : 'Erro ao verificar migrações pendentes (falha de conexão com PostgreSQL).',
-      };
-      setAuditLogsList((prev) => [successLog, ...prev]);
-
-      setTimeout(() => {
-        setRemediationStates((prev) => ({ ...prev, migrations: 'idle' }));
       }, 2000);
     }, 1500);
   };
@@ -1376,9 +1225,7 @@ export const useSaaSAdminState = () => {
     handleReprocessFailures,
     handleRestartNode,
     handleFlushNodeCache,
-    handleGlobalRedisFlush,
     handleTestGateways,
-    handleRunPendingMigrations,
     gatewaySettings,
     setGatewaySettings,
     isLoadingSettings,
@@ -1417,11 +1264,6 @@ export const useSaaSAdminState = () => {
     setIsRetentionModalOpen,
     handleExport,
     alertsFeed,
-    dbLoadData,
-    securityData,
-    dbQuotaData,
-    s3QuotaData,
-    apiQuotaData,
     updateGatewayField,
     openEditTenant,
     openEditPlan,
