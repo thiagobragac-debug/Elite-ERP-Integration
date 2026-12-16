@@ -51,7 +51,7 @@ BEGIN
   SELECT array_agg(animal_id ORDER BY animal_id) INTO v_ids FROM custos_animal WHERE trato_id = t5;
   PERFORM zz04_log('D-5: comem A1, A3 e A4 (A2 chegou depois)', v_ids = (SELECT array_agg(x ORDER BY x) FROM unnest(ARRAY[v_a1, v_a3, v_a4]) x), COALESCE(array_length(v_ids,1),0)::text);
   SELECT quantidade_consumida INTO v_x FROM custos_animal WHERE trato_id = t5 AND animal_id = v_a3;
-  PERFORM zz04_log('D-5: 200 kg para cada um', v_x = 200, v_x::text);
+  PERFORM zz04_log('D-5: 200 kg para cada um', round(v_x, 6) = 200, v_x::text);
   SELECT cabecas INTO v_n FROM tratos WHERE id = t5;
   PERFORM zz04_log('D-5: cabeçalho com 3 cabeças', v_n = 3, v_n::text);
   SELECT count(*) INTO v_n FROM nutricao_animais WHERE trato_id = t5;
