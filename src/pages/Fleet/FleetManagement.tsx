@@ -65,6 +65,7 @@ import { Tires } from './components/Tires';
 import { PumpClosing } from './components/PumpClosing';
 import { DieselReceiptPanel } from './components/DieselReceiptPanel';
 import { PlannedOperations } from './components/PlannedOperations';
+import { TelemetryImport } from './components/TelemetryImport';
 import { Checklist } from './components/Checklist';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -922,6 +923,7 @@ export const FleetManagement: React.FC = () => {
         <>
           <UsageLog />
           <PlannedOperations />
+          <TelemetryImport />
         </>
       )}
       {aba === 'fretes' && can('frota_fretes', 'read') && <Freights />}
