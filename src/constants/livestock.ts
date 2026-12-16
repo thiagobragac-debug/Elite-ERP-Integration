@@ -222,7 +222,14 @@ export interface CarenciaPasto {
  * (2) `carencia_ate`, informada no Manejo conforme a bula do produto.
  */
 export function carenciaDoPasto(
-  pasto: { data_ultima_fertilizacao?: unknown; carencia_ate?: unknown } | null | undefined,
+  pasto:
+    | {
+        data_ultima_fertilizacao?: unknown;
+        carencia_ate?: unknown;
+        adubacao_carencia_dias?: unknown;
+      }
+    | null
+    | undefined,
   hoje: Date = new Date(),
   diasAdubacao: number = CARENCIA_QUIMICA_DIAS
 ): CarenciaPasto {
@@ -230,9 +237,15 @@ export function carenciaDoPasto(
   const candidatas: { ate: Date; origem: string }[] = [];
 
   const fert = diaLocal(pasto?.data_ultima_fertilizacao);
+  // Prazo informado na última adubação (0 a 180) vale no lugar do padrão da empresa.
+  const diasDoManejo = Number(pasto?.adubacao_carencia_dias);
+  const dias =
+    pasto?.adubacao_carencia_dias != null && Number.isFinite(diasDoManejo)
+      ? diasDoManejo
+      : diasAdubacao;
   if (fert) {
     candidatas.push({
-      ate: new Date(fert.getTime() + diasAdubacao * MS_DIA),
+      ate: new Date(fert.getTime() + dias * MS_DIA),
       origem: 'adubação',
     });
   }

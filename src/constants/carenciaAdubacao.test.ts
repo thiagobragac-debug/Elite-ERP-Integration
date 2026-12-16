@@ -93,3 +93,22 @@ describe('REP-18: idade e peso mínimos para cobertura', () => {
     expect(p.pesoMinimoCoberturaKg).toBe(320);
   });
 });
+
+describe('REB-33: prazo informado na adubação vale no lugar do padrão', () => {
+  it('0 dia libera na hora; 10 dias seguram; sem prazo usa o padrão da empresa', () => {
+    expect(
+      carenciaDoPasto({ data_ultima_fertilizacao: dia(0), adubacao_carencia_dias: 0 }, hoje).ativa
+    ).toBe(false);
+    const dez = carenciaDoPasto(
+      { data_ultima_fertilizacao: dia(0), adubacao_carencia_dias: 10 },
+      hoje
+    );
+    expect(dez.ativa).toBe(true);
+    expect(dez.diasRestantes).toBe(10);
+    const padrao = carenciaDoPasto(
+      { data_ultima_fertilizacao: dia(0), adubacao_carencia_dias: null },
+      hoje
+    );
+    expect(padrao.diasRestantes).toBe(CARENCIA_QUIMICA_DIAS);
+  });
+});

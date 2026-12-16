@@ -1412,8 +1412,15 @@ export const AnimalDetail: React.FC = () => {
               </div>
             </div>
             <div className="chart-container-tauze">
-              {weightHistory.length > 0 ? (
+              {weightHistory.length > 1 ? (
                 <TauzeMainChart data={weightHistory} color="#3b82f6" height="100%" unit="kg" />
+              ) : weightHistory.length === 1 ? (
+                <div className="empty-chart-placeholder">
+                  <p>
+                    Só uma pesagem ({weightHistory[0].value} kg em {weightHistory[0].label}). A
+                    curva aparece a partir da segunda.
+                  </p>
+                </div>
               ) : (
                 <div className="empty-chart-placeholder">
                   <p>Nenhuma pesagem registrada para este animal.</p>

@@ -29,6 +29,8 @@ import {
   executarAssociarLote,
   executarBaixaAnimais,
   executarCadastroAnimal,
+  executarCastracao,
+  executarDesmama,
   executarMoverPastoAnimais,
   executarMoverPastoLote,
   jobHandlers,
@@ -291,5 +293,52 @@ describe('cadastro de animal pelo id gerado no aparelho', () => {
 describe('novaChave', () => {
   it('gera chaves diferentes', () => {
     expect(novaChave()).not.toBe(novaChave());
+  });
+});
+
+describe('REB-45: castração e desmama na fila', () => {
+  it('castração envia pela função com chave e cai para a original se ela não existir', async () => {
+    const payload = {
+      chave: 'c1',
+      tenantId: 't1',
+      animalIds: ['a1'],
+      data: '2026-12-15',
+      metodo: 'CIRURGICA',
+      observacao: null,
+    };
+    state.rpcResponses = [
+      { error: { code: 'PGRST202', message: 'Could not find the function' }, status: 404 },
+      { data: { castrados: 1 }, error: null },
+    ];
+    expect(await executarCastracao(job('castrar_animais', payload))).toEqual({ type: 'done' });
+    expect(state.rpcCalls.map((c) => c.name)).toEqual([
+      'rpc_registrar_castracao_idem',
+      'rpc_registrar_castracao',
+    ]);
+    expect(state.rpcCalls[0].args).toMatchObject({ p_chave: 'c1', p_metodo: 'CIRURGICA' });
+    expect(state.rpcCalls[1].args).not.toHaveProperty('p_chave');
+  });
+
+  it('desmama: pedido de confirmação do servidor vira recusa com o motivo', async () => {
+    const payload = {
+      chave: 'd1',
+      tenantId: 't1',
+      fazendaId: 'f1',
+      data: '2026-12-15',
+      itens: [{ animal_id: 'a1', peso: '190' }],
+      loteDestinoId: null,
+      forcar: false,
+    };
+    state.rpcResponses = [
+      {
+        error: { code: 'P0001', message: 'DESMAMA_CONFIRMAR: ZZ-1: 40 dias de idade' },
+        status: 400,
+      },
+    ];
+    expect(await executarDesmama(job('desmamar_bezerros', payload))).toMatchObject({
+      type: 'rejected',
+      message: expect.stringContaining('DESMAMA_CONFIRMAR'),
+    });
+    expect(state.rpcCalls[0].name).toBe('registrar_desmama_idem');
   });
 });
