@@ -41,7 +41,21 @@ export const dreCompetencia: ReportHandler = async (tenantId, fazendaId) => {
     // quem chama mostra o erro: devolver vazio faria parecer que não houve movimento
     throw error;
   }
-  const dre = montarDre((data || []) as LinhaServidorDre[], inicio, fim);
+  // Segunda fase (depreciação e rebanho): se a consulta falhar, o relatório segue só com a primeira fase.
+  const { data: economico } = await withTimeout(
+    supabase.rpc('financeiro_dre_economico', {
+      p_inicio: inicio,
+      p_fim: fim,
+      p_fazenda: fazendaId || null,
+    }) as unknown as Promise<any>
+  );
+  const dre = montarDre(
+    (data || []) as LinhaServidorDre[],
+    inicio,
+    fim,
+    'COMPETENCIA',
+    (economico || []) as LinhaServidorDre[]
+  );
   const stat = (id: string, label: string, valor: number, change: string, color: string) => ({
     id,
     label,
