@@ -86,12 +86,13 @@ export const CampoFrota: React.FC = () => {
     queryFn: async () => {
       const res = await listaComCache<any>(
         chaveListaCampo('campo_produtos_tanque', activeTenantId, tanque),
-        await supabase
-          .from('saldos_estoque')
-          .select('produto_id, quantidade, produtos(nome, custo_medio)')
-          .eq('tenant_id', activeTenantId)
-          .eq('deposito_id', tanque)
-          .gt('quantidade', 0)
+        () =>
+          supabase
+            .from('saldos_estoque')
+            .select('produto_id, quantidade, produtos(nome, custo_medio)')
+            .eq('tenant_id', activeTenantId)
+            .eq('deposito_id', tanque)
+            .gt('quantidade', 0)
       );
       return (res.data || []).map((r: any) => ({
         id: r.produto_id as string,

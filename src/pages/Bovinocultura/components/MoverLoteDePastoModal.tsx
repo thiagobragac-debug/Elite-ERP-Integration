@@ -78,7 +78,7 @@ export const MoverLoteDePastoModal: React.FC<Props> = ({
         id: string;
         nome: string;
         status: string;
-      }>(chaveListaCampo('pastos_do_lote', tenantId, lote.fazenda_id), await q);
+      }>(chaveListaCampo('pastos_do_lote', tenantId, lote.fazenda_id), () => q);
       if (!ativo) {
         return;
       }

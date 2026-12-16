@@ -116,7 +116,7 @@ export const ModoCampo: React.FC = () => {
       }
       const resAnimais = await listaComCache<AnimalVivo>(
         CHAVES_CAMPO.animaisVivos(activeTenantId, escopo),
-        { data: vivos, error: vivos ? null : new Error('sem sinal') }
+        async () => ({ data: vivos, error: vivos ? null : new Error('sem sinal') })
       );
       const guardadoLotes = await cacheGet<LoteLeve[]>(CHAVES_CAMPO.lotes(activeTenantId, escopo));
       setLotes(guardadoLotes?.data ?? []);

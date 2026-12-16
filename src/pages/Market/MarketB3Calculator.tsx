@@ -124,6 +124,7 @@ export const MarketB3Calculator: React.FC = () => {
         })
       : [];
 
+  const sparkline = serie.slice(-20).map((p) => ({ value: p.value, label: p.displayDate }));
   const podeEfetivar =
     futuroOk && ticker.trim().length >= 3 && !!vencimento && !!cobertura && cobertura.contratos > 0;
 
