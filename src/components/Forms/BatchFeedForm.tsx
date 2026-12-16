@@ -172,6 +172,8 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
   const [depositos, setDepositos] = useState<any[]>([]);
   const [produtos, setProdutos] = useState<Produto[]>([]);
   const [saldos, setSaldos] = useState<Record<string, SaldoInsumo>>({});
+  // NUT-06: depósito próprio de um insumo (produto_id -> depósito). Sem entrada vale o do cabeçalho.
+  const [depositoPorInsumo, setDepositoPorInsumo] = useState<Record<string, string>>({});
   const [loadingSaldos, setLoadingSaldos] = useState(false);
   const submittingRef = useRef(false);
 
@@ -198,6 +200,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     setObservacoes('');
     setItems([]);
     setSaldos({});
+    setDepositoPorInsumo({});
     setMode('LOTE');
     setDataTrato(hojeLocal());
     setHorario(agoraHHMM());
@@ -236,35 +239,43 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     let cancelled = false;
     (async () => {
       setLoadingSaldos(true);
-      const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
-        p_tenant_id: activeTenantId,
-        p_deposito_id: depositoId,
-        p_produto_ids: produtoIds,
+      // Um depósito por insumo (NUT-06): agrupa os produtos por depósito e consulta cada grupo.
+      const porDeposito: Record<string, string[]> = {};
+      produtoIds.forEach((pid) => {
+        const dep = depositoPorInsumo[pid] || depositoId;
+        (porDeposito[dep] = porDeposito[dep] || []).push(pid);
       });
-      if (cancelled) {
-        return;
-      }
       const next: Record<string, SaldoInsumo> = {};
-      if (!error && Array.isArray(data)) {
-        data.forEach((r: any) => {
-          next[String(r.produto_id)] = {
-            saldoKg: r.saldo_kg == null ? null : Number(r.saldo_kg),
-            unidade: r.unidade || 'kg',
-            aproximado: false,
-          };
+      for (const [dep, ids] of Object.entries(porDeposito)) {
+        const { data, error } = await (supabase as any).rpc('get_saldo_insumos_deposito', {
+          p_tenant_id: activeTenantId,
+          p_deposito_id: dep,
+          p_produto_ids: ids,
         });
-      } else {
-        produtos.forEach((p) => {
-          if (!produtoIds.includes(String(p.id))) {
-            return;
-          }
-          const f = fatorKg(p.unidade_medida);
-          next[String(p.id)] = {
-            saldoKg: f == null ? null : Number(p.estoque_atual || 0) * f,
-            unidade: p.unidade_medida || 'kg',
-            aproximado: true,
-          };
-        });
+        if (cancelled) {
+          return;
+        }
+        if (!error && Array.isArray(data)) {
+          data.forEach((r: any) => {
+            next[String(r.produto_id)] = {
+              saldoKg: r.saldo_kg == null ? null : Number(r.saldo_kg),
+              unidade: r.unidade || 'kg',
+              aproximado: false,
+            };
+          });
+        } else {
+          produtos.forEach((p) => {
+            if (!ids.includes(String(p.id))) {
+              return;
+            }
+            const f = fatorKg(p.unidade_medida);
+            next[String(p.id)] = {
+              saldoKg: f == null ? null : Number(p.estoque_atual || 0) * f,
+              unidade: p.unidade_medida || 'kg',
+              aproximado: true,
+            };
+          });
+        }
       }
       setSaldos(next);
       setLoadingSaldos(false);
@@ -273,7 +284,13 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, etapa, dietaId, depositoId]);
+  }, [isOpen, etapa, dietaId, depositoId, depositoPorInsumo]);
+
+  // Trocou a dieta ou o depósito do cabeçalho: os depósitos por insumo voltam ao padrão.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- zera os depósitos por insumo ao mudar dieta/cabeçalho
+    setDepositoPorInsumo({});
+  }, [dietaId, depositoId]);
 
   // ─── Cocho e tratos já lançados na data do trato ───────────────────────────
   useEffect(() => {
@@ -702,6 +719,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
       const semConversao = saldoAtual == null;
       const saldoApos = (saldoAtual ?? 0) - qtdBaixar;
       return {
+        produtoId: String(comp.produto_id || ''),
         nome: comp.nome || produto?.nome || 'Ingrediente',
         qtdBaixar,
         saldoAtual: saldoAtual ?? 0,
@@ -871,7 +889,11 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
             return {
               produto_id: comp.produto_id,
               quantidade: isNaN(qtdInsumo) ? 0 : qtdInsumo,
-              deposito_id: depositoId || comp.deposito_id || null,
+              deposito_id:
+                depositoPorInsumo[String(comp.produto_id)] ||
+                depositoId ||
+                comp.deposito_id ||
+                null,
               custo_medio: comp.custo_medio || 0,
             };
           });
@@ -1111,7 +1133,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
-              <div className="tauze-input-grid grid-col-3">
+              <div className={`tauze-input-grid ${mode === 'LOTE' ? 'grid-col-4' : 'grid-col-3'}`}>
                 <div className="tauze-field-group">
                   <label className="tauze-label">
                     <Wheat size={14} /> Data do Trato
@@ -2030,6 +2052,31 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                           >
                             <td style={{ padding: '10px 12px', fontSize: '13px', fontWeight: 700 }}>
                               {b.nome}
+                              {b.produtoId && depositos.length > 1 && (
+                                <select
+                                  aria-label={`Depósito de ${b.nome}`}
+                                  value={depositoPorInsumo[b.produtoId] || depositoId}
+                                  onChange={(e) =>
+                                    setDepositoPorInsumo((prev) => ({
+                                      ...prev,
+                                      [b.produtoId]: e.target.value,
+                                    }))
+                                  }
+                                  style={{
+                                    display: 'block',
+                                    marginTop: '4px',
+                                    fontSize: '11px',
+                                    fontWeight: 500,
+                                    maxWidth: '200px',
+                                  }}
+                                >
+                                  {depositos.map((d: any) => (
+                                    <option key={d.id} value={d.id}>
+                                      Sai de: {d.nome}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
                             </td>
                             <td
                               style={{
