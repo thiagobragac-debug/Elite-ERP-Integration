@@ -39,6 +39,8 @@ export interface Dre {
   custos: number;
   despesas: number;
   resultado: number;
+  /** resultado da primeira fase menos a depreciação e mais a variação do rebanho (só competência, quando há dados) */
+  resultadoEconomico: number | null;
   margemPct: number | null;
   /** lançamentos sem categoria no período (para o aviso) */
   qtdSemCategoria: number;
@@ -94,7 +96,9 @@ export function montarDre(
   linhasServidor: LinhaServidorDre[],
   inicio: string,
   fim: string,
-  regime: RegimeDre = 'COMPETENCIA'
+  regime: RegimeDre = 'COMPETENCIA',
+  /** linhas de `financeiro_dre_economico` (depreciação de máquinas e variação do valor do rebanho) */
+  extras: LinhaServidorDre[] = []
 ): Dre {
   const meses = mesesDoPeriodo(inicio, fim);
   const idx = new Map(meses.map((m, i) => [m, i]));
@@ -170,6 +174,53 @@ export function montarDre(
   }
 
   const resultado = r2(acumulado.reduce((a, b) => a + b, 0));
+
+  // Segunda fase: linhas próprias abaixo do resultado, sem mexer nele.
+  let resultadoEconomico: number | null = null;
+  if (regime === 'COMPETENCIA') {
+    const ext = extras
+      .map((l) => ({ ...l, v: Number(l.valor) || 0, i: idx.get(String(l.mes).slice(0, 10)) }))
+      .filter((l): l is typeof l & { i: number } => l.i !== undefined);
+    const secoes = [
+      {
+        grupo: 'DEPRECIACAO',
+        titulo: '(−) Depreciação de máquinas (estimada pelo uso)',
+        sinal: -1,
+      },
+      {
+        grupo: 'VAR_REBANHO',
+        titulo: '(+/−) Variação do valor do rebanho (a mercado, não realizada)',
+        sinal: 1,
+      },
+    ];
+    const acumuladoEco = acumulado.map((v) => v);
+    let algum = false;
+    for (const sec of secoes) {
+      const doGrupo = ext.filter((l) => l.grupo === sec.grupo);
+      if (doGrupo.length === 0) {
+        continue;
+      }
+      algum = true;
+      const porMes = zeros();
+      doGrupo.forEach((l) => (porMes[l.i] += l.v));
+      porMes.forEach((v, i) => (acumuladoEco[i] += sec.sinal * v));
+      add({
+        linha: sec.titulo,
+        nivel: 'item',
+        porMes: porMes.map(r2),
+        valor: r2(porMes.reduce((a, b) => a + b, 0)),
+      });
+    }
+    if (algum) {
+      resultadoEconomico = r2(acumuladoEco.reduce((a, b) => a + b, 0));
+      add({
+        linha: '(=) Resultado com depreciação e rebanho',
+        nivel: 'total',
+        porMes: acumuladoEco.map(r2),
+        valor: resultadoEconomico,
+      });
+    }
+  }
   return {
     meses,
     linhas,
@@ -180,6 +231,7 @@ export function montarDre(
       somaGrupos(regime === 'CAIXA' ? ['DESPESA', 'FINANCIAMENTO'] : ['DESPESA', 'FIN_DESPESA'])
     ),
     resultado,
+    resultadoEconomico,
     margemPct: pct(resultado),
     qtdSemCategoria: dados
       .filter((l) => l.sem_categoria)

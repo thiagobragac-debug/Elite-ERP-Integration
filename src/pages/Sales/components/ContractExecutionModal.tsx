@@ -8,6 +8,8 @@ import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { useConfirm } from '../../../contexts/ConfirmContext';
+import { traduzErroVendas } from '../../../lib/vendasErros';
 import { formatDateBR, getTodayStr, parseLocalDate } from '../../../utils/date';
 import { converterParaContrato, situacaoDaEntrega } from '../../../lib/contratoEntrega';
 import { useFonteMercado } from '../../../hooks/useMercado';
@@ -45,6 +47,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
   podeExcluir,
 }) => {
   const { activeTenantId } = useTenant();
+  const { confirm } = useConfirm();
   const [loading, setLoading] = useState(false);
   const [notas, setNotas] = useState<any[]>([]);
   const [fixacoes, setFixacoes] = useState<any[]>([]);
@@ -224,7 +227,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       .from('contratos_cronograma')
       .insert(linhas.map((l) => ({ tenant_id: activeTenantId, contrato_id: contrato.id, ...l })));
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return false;
     }
     void carregar();
@@ -275,20 +278,39 @@ export const ContractExecutionModal: React.FC<Props> = ({
       .eq('id', p.id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível atualizar (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível atualizar: ${traduzErroVendas(error)}`
+          : 'Não foi possível atualizar (sem permissão).'
+      );
       return;
     }
     void carregar();
   };
 
   const removerParcela = async (id: string) => {
+    if (
+      !(await confirm({
+        title: 'Remover a parcela do cronograma?',
+        description: 'Ela deixa de entrar na previsão de recebimento deste contrato.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_cronograma')
       .delete()
       .eq('id', id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
@@ -329,7 +351,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       corretora: novoHedge.corretora.trim() || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     setNovoHedge({
@@ -354,20 +376,39 @@ export const ContractExecutionModal: React.FC<Props> = ({
       .eq('id', h.id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível encerrar (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível encerrar: ${traduzErroVendas(error)}`
+          : 'Não foi possível encerrar (sem permissão).'
+      );
       return;
     }
     void carregar();
   };
 
   const removerHedge = async (id: string) => {
+    if (
+      !(await confirm({
+        title: 'Remover o hedge?',
+        description: 'A posição deixa de ser acompanhada neste contrato.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_hedge')
       .delete()
       .eq('id', id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
@@ -401,7 +442,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       data_prevista: novoBarter.data || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     setNovoBarter({
@@ -425,7 +466,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       p_deposito: depositoRecebe || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     toast.success(
@@ -437,13 +478,28 @@ export const ContractExecutionModal: React.FC<Props> = ({
   };
 
   const removerBarter = async (b: any) => {
+    if (
+      !(await confirm({
+        title: 'Remover a troca (barter)?',
+        description: 'O item some do contrato.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_barter')
       .delete()
       .eq('id', b.id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
@@ -465,7 +521,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       observacao: nova.obs.trim() || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     toast.success('Fixação registrada.');
@@ -474,13 +530,28 @@ export const ContractExecutionModal: React.FC<Props> = ({
   };
 
   const removerFixacao = async (id: string) => {
+    if (
+      !(await confirm({
+        title: 'Remover a fixação de preço?',
+        description: 'O volume volta a ficar sem preço fixado e o preço médio do contrato muda.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_fixacoes')
       .delete()
       .eq('id', id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
