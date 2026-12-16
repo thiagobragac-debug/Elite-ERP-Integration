@@ -28,6 +28,7 @@ import { showValidationAlert } from '../../utils/validationAlert';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usaKm } from '../../utils/manutencaoFrota';
 import { MachineMeterAndRelease } from '../../pages/Fleet/components/MachineMeterAndRelease';
+import { MachineCostBreakdown } from '../../pages/Fleet/components/MachineCostBreakdown';
 import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
@@ -145,6 +146,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     combustivel: 'Diesel',
     capacidade_tanque: '',
     valor_compra: '',
+    aluguel_mensal: '',
+    taxa_juros_aa: '6',
     data_aquisicao: '',
     medidor_aquisicao: '',
     vida_util_uso: '',
@@ -276,6 +279,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         combustivel: initialData.combustivel || 'Diesel',
         capacidade_tanque: initialData.capacidade_tanque?.toString() || '',
         valor_compra: initialData.valor_compra?.toString() || '',
+        aluguel_mensal: initialData.aluguel_mensal?.toString() || '',
+        taxa_juros_aa: initialData.taxa_juros_aa?.toString() || '6',
         data_aquisicao: initialData.data_aquisicao || '',
         medidor_aquisicao: initialData.medidor_aquisicao
           ? String(initialData.medidor_aquisicao)
@@ -880,6 +885,37 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         <div className="tauze-input-grid grid-col-2" style={{ marginBottom: '16px' }}>
           <div className="tauze-field-group">
             <label className="tauze-label">
+              <DollarSign size={14} /> Aluguel mensal (R$) — máquina alugada
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="0.00"
+              value={formData.aluguel_mensal}
+              onChange={(e) => setFormData({ ...formData, aluguel_mensal: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <DollarSign size={14} /> Juros do capital (% ao ano; 0 desliga)
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.1"
+              min="0"
+              max="100"
+              value={formData.taxa_juros_aa}
+              onChange={(e) => setFormData({ ...formData, taxa_juros_aa: e.target.value })}
+            />
+          </div>
+        </div>
+
+        <div className="tauze-input-grid grid-col-2" style={{ marginBottom: '16px' }}>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
               <Activity size={14} /> Avisar &quot;atenção&quot; acima de (% da meta)
             </label>
             <input
@@ -1063,6 +1099,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
             </div>
           </div>
         </div>
+
+        {initialData?.id && <MachineCostBreakdown maquinaId={initialData.id} />}
 
         {initialData?.id && (
           <MachineMeterAndRelease

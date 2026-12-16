@@ -1,6 +1,16 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Archive, Check, Edit3, FileText, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import {
+  Archive,
+  Check,
+  Edit3,
+  FileText,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -27,8 +37,15 @@ const diasTexto = (d: number) =>
 
 /** Licenciamento, seguro, tacógrafo e garantia de cada máquina, com aviso de vencimento. */
 export const Documents: React.FC = () => {
-  const { documentos, loading, saveDocument, isSaving, toggleDocument, deleteDocument } =
-    useDocuments();
+  const {
+    documentos,
+    loading,
+    saveDocument,
+    renewDocument,
+    isSaving,
+    toggleDocument,
+    deleteDocument,
+  } = useDocuments();
   const { maquinas } = useMaquinasOpcoes();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -39,6 +56,7 @@ export const Documents: React.FC = () => {
   const [aberto, setAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<DocumentoFrota | null>(null);
   const [chave, setChave] = useState(0);
+  const [renovando, setRenovando] = useState(false);
 
   const linhas = useMemo(() => {
     const t = busca.trim().toLowerCase();
@@ -54,7 +72,8 @@ export const Documents: React.FC = () => {
   const vencidos = documentos.filter((d) => d.ativo && d.situacao === 'VENCIDO').length;
   const aVencer = documentos.filter((d) => d.ativo && d.situacao === 'VENCE_EM_BREVE').length;
 
-  const abrir = (d: DocumentoFrota | null) => {
+  const abrir = (d: DocumentoFrota | null, renovar = false) => {
+    setRenovando(renovar);
     setEmEdicao(d);
     setChave((n) => n + 1);
     setAberto(true);
@@ -205,6 +224,11 @@ export const Documents: React.FC = () => {
                 <Edit3 size={18} />
               </button>
             )}
+            {podeEscrever && d.ativo && (
+              <button className="action-dot" title="Renovar" onClick={() => abrir(d, true)}>
+                <RefreshCw size={18} />
+              </button>
+            )}
             {podeEscrever && (
               <button
                 className="action-dot"
@@ -227,13 +251,18 @@ export const Documents: React.FC = () => {
         key={`doc-${chave}`}
         isOpen={aberto}
         item={emEdicao}
+        renovando={renovando}
         isSaving={isSaving}
         maquinas={maquinas.map((m) => ({
           value: m.id,
           label: m.placa ? `${m.nome} (${m.placa})` : m.nome,
         }))}
         onClose={() => setAberto(false)}
-        onSubmit={(d) => saveDocument(d, { onSuccess: () => setAberto(false) })}
+        onSubmit={(d) =>
+          renovando && emEdicao
+            ? renewDocument({ ...d, renovaId: emEdicao.id }, { onSuccess: () => setAberto(false) })
+            : saveDocument(d, { onSuccess: () => setAberto(false) })
+        }
       />
     </div>
   );
@@ -242,17 +271,18 @@ export const Documents: React.FC = () => {
 const DocumentForm: React.FC<{
   isOpen: boolean;
   item: DocumentoFrota | null;
+  renovando: boolean;
   isSaving: boolean;
   maquinas: { value: string; label: string }[];
   onClose: () => void;
   onSubmit: (d: DadosDocumento) => void;
-}> = ({ isOpen, item, isSaving, maquinas, onClose, onSubmit }) => {
+}> = ({ isOpen, item, renovando, isSaving, maquinas, onClose, onSubmit }) => {
   const [maquina, setMaquina] = useState(item?.maquina_id || '');
   const [tipo, setTipo] = useState<TipoDocumento>(item?.tipo || 'LICENCIAMENTO');
   const [numero, setNumero] = useState(item?.numero || '');
   const [emissor, setEmissor] = useState(item?.emissor || '');
-  const [emissao, setEmissao] = useState(item?.data_emissao || '');
-  const [validade, setValidade] = useState(item?.validade || '');
+  const [emissao, setEmissao] = useState(renovando ? '' : item?.data_emissao || '');
+  const [validade, setValidade] = useState(renovando ? '' : item?.validade || '');
   const [valor, setValor] = useState(item?.valor != null ? String(item.valor) : '');
   const [observacao, setObservacao] = useState(item?.observacao || '');
 
@@ -296,11 +326,11 @@ const DocumentForm: React.FC<{
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={handleSubmit}
-      title={item ? 'Editar documento' : 'Novo documento'}
-      subtitle="Licenciamento, seguro, tacógrafo ou garantia da máquina."
+      title={renovando ? 'Renovar documento' : item ? 'Editar documento' : 'Novo documento'}
+      subtitle="Licenciamento, IPVA, seguro, RNTRC, tacógrafo, inspeção, treinamento ou garantia."
       icon={FileText}
       loading={isSaving}
-      submitLabel={item ? 'Salvar alterações' : 'Cadastrar'}
+      submitLabel={renovando ? 'Renovar' : item ? 'Salvar alterações' : 'Cadastrar'}
       iconSubmit={Check}
     >
       <section className="tauze-form-section" style={{ marginBottom: 0 }}>

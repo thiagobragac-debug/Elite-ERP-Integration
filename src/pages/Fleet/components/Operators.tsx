@@ -206,6 +206,9 @@ const OperatorForm: React.FC<{
   const [categoria, setCategoria] = useState(item?.cnh_categoria || '');
   const [validade, setValidade] = useState(item?.cnh_validade || '');
   const [telefone, setTelefone] = useState(item?.telefone || '');
+  const [custoHora, setCustoHora] = useState(
+    item?.custo_hora !== null && item?.custo_hora !== undefined ? String(item.custo_hora) : ''
+  );
   const [observacao, setObservacao] = useState(item?.observacao || '');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -229,6 +232,7 @@ const OperatorForm: React.FC<{
       cnh_validade: validade || null,
       telefone: telefone || null,
       observacao: observacao || null,
+      custo_hora: custoHora === '' ? null : Number(custoHora),
     });
   };
 
@@ -282,6 +286,20 @@ const OperatorForm: React.FC<{
               value={telefone}
               onChange={(e) => setTelefone(e.target.value)}
               placeholder="(00) 00000-0000"
+            />
+          </div>
+          <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+            <label className="tauze-label">
+              Custo por hora (R$) — salário e encargos ÷ horas do mês
+            </label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              value={custoHora}
+              onChange={(e) => setCustoHora(e.target.value)}
+              placeholder="Opcional: entra no custo por hora da máquina"
             />
           </div>
           <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>

@@ -343,6 +343,14 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     const r = parseFloat(String(f.valor_residual_pct ?? '').replace(',', '.'));
     campos.valor_residual_pct = Number.isFinite(r) ? Math.min(Math.max(r, 0), 90) : null;
   }
+  // FRO-16: aluguel (máquina alugada) e juros do capital; só quando o formulário traz os campos
+  if (f.aluguel_mensal !== undefined) {
+    campos.aluguel_mensal = num(f.aluguel_mensal);
+  }
+  if (f.taxa_juros_aa !== undefined && String(f.taxa_juros_aa) !== '') {
+    const j = parseFloat(String(f.taxa_juros_aa).replace(',', '.'));
+    campos.taxa_juros_aa = Number.isFinite(j) ? Math.min(Math.max(j, 0), 100) : 6;
+  }
   const intervalo = int(f.intervalo_revisao);
   if (intervalo) {
     campos.intervalo_revisao = intervalo;
