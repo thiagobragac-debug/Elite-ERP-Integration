@@ -563,6 +563,7 @@ DECLARE
     v_doadora  RECORD;
     v_conc     text;
     v_raca_base text;
+    v_mae_id   uuid;
 BEGIN
     SELECT id, animal_id, data_evento, resultado INTO v_ev
       FROM eventos_reprodutivos WHERE id = p_evento_id AND tenant_id = p_tenant_id;
@@ -589,6 +590,7 @@ BEGIN
     v_raca := v_mae.raca;
     v_conc := v_pai.tipo_concepcao;
     v_raca_base := v_mae.raca;
+    v_mae_id := v_mae.id; -- PCT-31: mae_id; em TE/FIV passa a ser a doadora cadastrada (sem ela, fica a receptora)
     -- REP-11: em TE/FIV quem pariu é a RECEPTORA; a mãe genética da cria é a doadora (e a raça-base é a dela).
     SELECT e.metodo_cobertura, e.doadora_brinco INTO v_cob
       FROM eventos_reprodutivos e
@@ -598,8 +600,11 @@ BEGIN
      ORDER BY e.data_evento DESC, e.created_at DESC LIMIT 1;
     IF FOUND AND v_cob.metodo_cobertura IN ('TE', 'FIV') AND NULLIF(btrim(COALESCE(v_cob.doadora_brinco, '')), '') IS NOT NULL THEN
         v_conc := v_cob.metodo_cobertura;
-        SELECT a.raca INTO v_doadora FROM animais a
+        SELECT a.id, a.raca INTO v_doadora FROM animais a
          WHERE a.tenant_id = p_tenant_id AND a.deleted_at IS NULL AND upper(btrim(a.brinco)) = upper(btrim(v_cob.doadora_brinco)) LIMIT 1;
+        IF v_doadora.id IS NOT NULL THEN
+            v_mae_id := v_doadora.id;
+        END IF;
         IF NULLIF(btrim(COALESCE(v_doadora.raca, '')), '') IS NOT NULL THEN
             v_raca := v_doadora.raca;
             v_raca_base := v_doadora.raca;
@@ -644,7 +649,7 @@ BEGIN
         tenant_id, fazenda_id, brinco, sexo, raca, categoria, status, data_nascimento,
         peso_inicial, peso_atual, lote_id, pasto_id, especie_id, aptidao_id, finalidade,
         origem, mae_brinco, pai_brinco, tipo_parto, tipo_concepcao, receptora_brinco,
-        parto_evento_id, brinco_provisorio, composicao_racial, raca_a_confirmar
+        parto_evento_id, brinco_provisorio, composicao_racial, raca_a_confirmar, mae_id
     ) VALUES (
         p_tenant_id, v_mae.fazenda_id, v_brinco, v_sexo, v_raca,
         CASE WHEN v_sexo = 'F' THEN 'Bezerra' ELSE 'Bezerro' END, 'ATIVO', v_ev.data_evento,
@@ -652,7 +657,7 @@ BEGIN
         'Nascimento na fazenda', CASE WHEN v_conc IN ('TE', 'FIV') AND v_cob.doadora_brinco IS NOT NULL THEN btrim(v_cob.doadora_brinco) ELSE v_mae.brinco END,
         v_pai.touro, v_ev.resultado, v_conc,
         CASE WHEN v_conc IN ('TE', 'FIV') AND v_cob.doadora_brinco IS NOT NULL THEN v_mae.brinco END,
-        p_evento_id, v_prov, v_comp, v_confirma
+        p_evento_id, v_prov, v_comp, v_confirma, v_mae_id
     ) RETURNING id INTO v_id;
 
     -- Peso ao nascer é a primeira pesagem: sem ela o GMD da cria começa sem ponto inicial.

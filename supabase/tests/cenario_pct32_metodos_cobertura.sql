@@ -43,6 +43,7 @@ BEGIN
        'crias', jsonb_build_array(jsonb_build_object('brinco','ZZ32-B1','sexo','F','peso_nascimento',32,'vivo',true))), r1, NULL, '[]'::jsonb, v_ins);
   SELECT mae_brinco, receptora_brinco, tipo_concepcao, raca INTO c FROM animais WHERE brinco = 'ZZ32-B1' AND tenant_id = T;
   INSERT INTO _r(ok,teste,detalhe) VALUES (c.mae_brinco = 'ZZ32-D1' AND c.receptora_brinco = 'ZZ32-R1' AND c.tipo_concepcao = 'TE','M6 bezerro de TE: mãe = doadora D1, receptora = R1, concepção TE', coalesce(c.mae_brinco,'?')||'/'||coalesce(c.receptora_brinco,'?')||'/'||coalesce(c.tipo_concepcao,'?'));
+  INSERT INTO _r(ok,teste,detalhe) VALUES ((SELECT mae_id FROM animais WHERE brinco = 'ZZ32-B1' AND tenant_id = T) = d1,'M6b mae_id (PCT-31) do bezerro de TE = id da doadora', '');
   INSERT INTO _r(ok,teste,detalhe) VALUES (c.raca IS NOT NULL AND c.raca <> 'Nelore','M7 raça-base da cria vem da doadora (Gir), não da receptora (Nelore)', coalesce(c.raca,'?'));
   -- Parto normal (sem TE) continua com mãe = quem pariu
   PERFORM register_reproduction_event(jsonb_build_object('tipo_evento','Palpação','data_evento',h - 60,'status','completed','resultado','Prenha','metodo_diagnostico','Ultrassom'), v2, 'Prenha', '[]'::jsonb, v_ins);
@@ -50,6 +51,7 @@ BEGIN
        'crias', jsonb_build_array(jsonb_build_object('brinco','ZZ32-B2','sexo','M','peso_nascimento',30,'vivo',true))), v2, NULL, '[]'::jsonb, v_ins);
   SELECT mae_brinco, receptora_brinco, tipo_concepcao INTO c FROM animais WHERE brinco = 'ZZ32-B2' AND tenant_id = T;
   INSERT INTO _r(ok,teste,detalhe) VALUES (c.mae_brinco = 'ZZ32-M2' AND c.receptora_brinco IS NULL AND c.tipo_concepcao = 'IA','M8 parto sem TE: mãe = quem pariu, sem receptora (e concepção IA da última cobertura)', coalesce(c.mae_brinco,'?')||'/'||coalesce(c.tipo_concepcao,'?'));
+  INSERT INTO _r(ok,teste,detalhe) VALUES ((SELECT mae_id FROM animais WHERE brinco = 'ZZ32-B2' AND tenant_id = T) = v2,'M8b mae_id do parto sem TE = quem pariu', '');
   -- Concepção separa IATF de TE
   r := reproducao_concepcao_por('metodo', NULL, F);
   SELECT x INTO g FROM jsonb_array_elements(r->'grupos') x WHERE x->>'grupo' = 'TE';
