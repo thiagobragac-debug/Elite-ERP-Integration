@@ -475,6 +475,32 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     ]);
   };
 
+  // Escolher o lote já no passo 1: a dieta vigente do lote preenche sozinha (continua editável)
+  // e o lote entra na distribuição do passo 2.
+  const handleEscolherLotePasso1 = (loteId: string) => {
+    if (!loteId) {
+      return;
+    }
+    const vigente = dietaPorLote[loteId];
+    if (vigente && dietas.some((d) => String(d.id) === vigente)) {
+      setDietaId(vigente);
+    }
+    setItems((prev) =>
+      prev.some((i) => String(i.lote_id) === loteId)
+        ? prev
+        : [
+            ...prev.filter((i) => i.lote_id),
+            {
+              id: Date.now().toString(),
+              lote_id: loteId,
+              animal_id: '',
+              quantidade_kg: '',
+              previsto_kg: '',
+            },
+          ]
+    );
+  };
+
   const handleRemoveItem = (id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
@@ -1097,6 +1123,30 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                     required
                   />
                 </div>
+                {mode === 'LOTE' && (
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
+                      <Layers size={14} /> Lote (traz a dieta vigente)
+                    </label>
+                    <SearchableSelect
+                      value=""
+                      onChange={(val: any) => handleEscolherLotePasso1(String(val))}
+                      options={lotes
+                        .filter((l) => (l.num_animais ?? 0) > 0)
+                        .map((l) => ({ value: String(l.id), label: l.nome }))}
+                      placeholder="Escolha o lote (opcional)..."
+                    />
+                    {items.some((i) => i.lote_id) && (
+                      <div style={{ fontSize: '11px', marginTop: '6px', opacity: 0.8 }}>
+                        Lotes no trato:{' '}
+                        {items
+                          .map((i) => lotes.find((l) => String(l.id) === String(i.lote_id))?.nome)
+                          .filter(Boolean)
+                          .join(', ')}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="tauze-field-group">
                   <label className="tauze-label">
                     <Layers size={14} /> Dieta Fornecida
