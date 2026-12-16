@@ -93,8 +93,10 @@ export const SupportAccessTab: React.FC = () => {
       style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '8px 0' }}
     >
       <p style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
-        Registro de quando o suporte do Tauze entrou na conta desta empresa ou mexeu na verificação
-        de alguém. As ações feitas nesse período aparecem na auditoria com o aviso “[suporte]”.
+        Registro de quando o suporte do Tauze entrou na conta desta empresa e das ações sensíveis
+        que fez nela: verificação em duas etapas, acesso de pessoas, períodos reabertos, alçada e
+        dados pessoais (LGPD). As demais alterações desse período aparecem na auditoria com o aviso
+        “[suporte]”.
       </p>
       {data.map((linha) => (
         <div
