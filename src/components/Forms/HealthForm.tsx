@@ -746,6 +746,64 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
   const isRegrasDone = !!formData.status;
 
+  const blocoServico = (
+    <>
+      <div className="tauze-field-group">
+        <label className="tauze-label">Custo do serviço (R$, opcional)</label>
+        <input
+          className="tauze-input"
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="Honorário, exame de laboratório..."
+          value={formData.custo_servico ?? ''}
+          onChange={(e) => setFormData({ ...formData, custo_servico: e.target.value })}
+        />
+      </div>
+
+      {initialData?.id && Number(formData.custo_servico) > 0 && (
+        <div className="tauze-field-group">
+          {contaPagarId ? (
+            <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
+              ✅ Conta a pagar já gerada para este serviço
+            </span>
+          ) : (
+            <>
+              <label className="tauze-label">Gerar conta a pagar — vencimento</label>
+              <input
+                className="tauze-input"
+                type="date"
+                value={vencimentoCp}
+                onChange={(e) => setVencimentoCp(e.target.value)}
+              />
+              <button
+                type="button"
+                className="tauze-btn-secondary"
+                disabled={gerandoCp || !vencimentoCp}
+                onClick={gerarContaPagar}
+              >
+                {gerandoCp ? 'Gerando...' : 'Gerar conta a pagar'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="tauze-field-group">
+        <label className="tauze-label">Prestador do serviço (opcional)</label>
+        <SearchableSelect
+          value={formData.prestador_id ?? ''}
+          onChange={(v: string) => setFormData({ ...formData, prestador_id: v })}
+          options={[
+            { value: '', label: 'Nenhum' },
+            ...prestadores.map((p) => ({ value: p.id, label: p.nome })),
+          ]}
+          placeholder="Veterinário, laboratório..."
+        />
+      </div>
+    </>
+  );
+
   return (
     <SidePanel
       size="xlarge"
@@ -1475,61 +1533,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                       />
                     </div>
 
-                    <div className="tauze-field-group">
-                      <label className="tauze-label">Custo do serviço (R$, opcional)</label>
-                      <input
-                        className="tauze-input"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        placeholder="Honorário, exame de laboratório..."
-                        value={formData.custo_servico ?? ''}
-                        onChange={(e) =>
-                          setFormData({ ...formData, custo_servico: e.target.value })
-                        }
-                      />
-                    </div>
-
-                    {initialData?.id && Number(formData.custo_servico) > 0 && (
-                      <div className="tauze-field-group">
-                        {contaPagarId ? (
-                          <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
-                            ✅ Conta a pagar já gerada para este serviço
-                          </span>
-                        ) : (
-                          <>
-                            <label className="tauze-label">Gerar conta a pagar — vencimento</label>
-                            <input
-                              className="tauze-input"
-                              type="date"
-                              value={vencimentoCp}
-                              onChange={(e) => setVencimentoCp(e.target.value)}
-                            />
-                            <button
-                              type="button"
-                              className="tauze-btn-secondary"
-                              disabled={gerandoCp || !vencimentoCp}
-                              onClick={gerarContaPagar}
-                            >
-                              {gerandoCp ? 'Gerando...' : 'Gerar conta a pagar'}
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    <div className="tauze-field-group">
-                      <label className="tauze-label">Prestador do serviço (opcional)</label>
-                      <SearchableSelect
-                        value={formData.prestador_id ?? ''}
-                        onChange={(v: string) => setFormData({ ...formData, prestador_id: v })}
-                        options={[
-                          { value: '', label: 'Nenhum' },
-                          ...prestadores.map((p) => ({ value: p.id, label: p.nome })),
-                        ]}
-                        placeholder="Veterinário, laboratório..."
-                      />
-                    </div>
+                    {blocoServico}
 
                     <div className="tauze-field-group">
                       <label className="tauze-label">
@@ -1952,6 +1956,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     </div>
                   </>
                 )}
+
+                <div className="tauze-input-grid grid-col-3">{blocoServico}</div>
 
                 <CampoReceituario
                   produtoIds={[...itensValidos.map((p) => p.produto_id), formData.produto_id]}
