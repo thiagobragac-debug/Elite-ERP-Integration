@@ -19,6 +19,18 @@ const LIMITES = {
   idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
   pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
   relacaoTouroVaca: { min: 5, max: 100, nome: 'Fêmeas por touro' },
+  diasAlertaPartoProximo: { min: 1, max: 60, nome: 'Alerta de parto próximo (dias)' },
+  diasAlertaDiagnosticoPendente: {
+    min: 15,
+    max: 90,
+    nome: 'Alerta de diagnóstico pendente (dias)',
+  },
+  diasAlertaVaziaSemCobertura: { min: 7, max: 120, nome: 'Alerta de vazia sem cobertura (dias)' },
+  diasAlertaPosPartoSemCobertura: {
+    min: 15,
+    max: 180,
+    nome: 'Alerta de pós-parto sem cobertura (dias)',
+  },
   // Seca dos pastos (mesmas faixas de resolverParametrosPecuaria).
   mesSecaInicio: { min: 1, max: 12, nome: 'Mês de início da seca' },
   mesSecaFim: { min: 1, max: 12, nome: 'Mês de fim da seca' },
@@ -55,6 +67,10 @@ export const BovinoculturaSettingsTab: React.FC<{
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
     relacaoTouroVaca: 30,
+    diasAlertaPartoProximo: 15,
+    diasAlertaDiagnosticoPendente: 30,
+    diasAlertaVaziaSemCobertura: 21,
+    diasAlertaPosPartoSemCobertura: 60,
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
@@ -102,6 +118,10 @@ export const BovinoculturaSettingsTab: React.FC<{
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
           relacaoTouroVaca: configBovinocultura.relacaoTouroVaca ?? 30,
+          diasAlertaPartoProximo: configBovinocultura.diasAlertaPartoProximo ?? 15,
+          diasAlertaDiagnosticoPendente: configBovinocultura.diasAlertaDiagnosticoPendente ?? 30,
+          diasAlertaVaziaSemCobertura: configBovinocultura.diasAlertaVaziaSemCobertura ?? 21,
+          diasAlertaPosPartoSemCobertura: configBovinocultura.diasAlertaPosPartoSemCobertura ?? 60,
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
@@ -675,6 +695,29 @@ export const BovinoculturaSettingsTab: React.FC<{
                 }
               />
             </div>
+            {(
+              [
+                ['diasAlertaPartoProximo', 'Avisar parto próximo (dias antes)'],
+                ['diasAlertaDiagnosticoPendente', 'Avisar diagnóstico pendente (dias após cobrir)'],
+                ['diasAlertaVaziaSemCobertura', 'Avisar vazia sem cobertura (dias)'],
+                ['diasAlertaPosPartoSemCobertura', 'Avisar pós-parto sem cobertura (dias)'],
+              ] as const
+            ).map(([chave, rotulo]) => (
+              <div className="tauze-input-group" key={chave}>
+                <label className="tauze-label" htmlFor={`cfg-${chave}`}>
+                  {rotulo}
+                </label>
+                <input
+                  id={`cfg-${chave}`}
+                  type="number"
+                  min={LIMITES[chave].min}
+                  max={LIMITES[chave].max}
+                  className="tauze-input"
+                  value={formData[chave]}
+                  onChange={(e) => setFormData({ ...formData, [chave]: Number(e.target.value) })}
+                />
+              </div>
+            ))}
             <div className="tauze-input-group">
               <label className="tauze-label" htmlFor="cfg-touro-vaca">
                 Fêmeas por touro (máximo)

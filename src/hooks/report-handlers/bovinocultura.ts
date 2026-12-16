@@ -2412,6 +2412,9 @@ async function reproducaoViaPainel(
       query = applyScope(query, args.tenantId, args.fazendaId);
       if (args.tipoFiltro !== 'all') {
         query = query.eq('tipo_evento', args.tipoFiltro);
+      } else {
+        // REP-21: o evento "Protocolo" (uma linha por matriz em cada etapa de fármaco, legado) não entra na lista padrão.
+        query = query.neq('tipo_evento', 'Protocolo');
       }
       if (args.resultadosFiltro.length > 0) {
         query = query.in('resultado', args.resultadosFiltro);
@@ -2623,8 +2626,26 @@ export const reproducao: ReportHandler = async (
     } catch {
       alertarSemRecobertura = true;
     }
-    const analise = analisarCiclo(historicoAtivo, gestacaoDias, hojeStr, alertarSemRecobertura);
-    const analiseCompleta = analisarCiclo(historico, gestacaoDias, hojeStr, alertarSemRecobertura);
+    const limitesAlerta = {
+      partoProximo: parametros.diasAlertaPartoProximo,
+      diagnosticoPendente: parametros.diasAlertaDiagnosticoPendente,
+      vaziaSemCobertura: parametros.diasAlertaVaziaSemCobertura,
+      posPartoSemCobertura: parametros.diasAlertaPosPartoSemCobertura,
+    };
+    const analise = analisarCiclo(
+      historicoAtivo,
+      gestacaoDias,
+      hojeStr,
+      alertarSemRecobertura,
+      limitesAlerta
+    );
+    const analiseCompleta = analisarCiclo(
+      historico,
+      gestacaoDias,
+      hojeStr,
+      alertarSemRecobertura,
+      limitesAlerta
+    );
 
     const enriquecer = (item: any) => {
       const animal = Array.isArray(item.animais) ? item.animais[0] : item.animais;
@@ -2682,6 +2703,8 @@ export const reproducao: ReportHandler = async (
       query = applyScope(query, tenantId, fazendaId);
       if (tipoFiltro !== 'all') {
         query = query.eq('tipo_evento', tipoFiltro);
+      } else {
+        query = query.neq('tipo_evento', 'Protocolo');
       }
       if (resultadosFiltro.length > 0) {
         query = query.in('resultado', resultadosFiltro);

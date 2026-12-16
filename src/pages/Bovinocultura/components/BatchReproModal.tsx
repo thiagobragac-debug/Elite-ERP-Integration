@@ -34,12 +34,16 @@ import { getTodayStr, formatDateBR } from '../../../utils/date';
 import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 
+const LOTE_ALERTA = '__alerta__';
+
 interface BatchReproModalProps {
   isOpen: boolean;
   onClose: () => void;
   onBatchSubmit: (data: any) => void;
   activeFarmId: string;
   tenantId: string;
+  /** REP-17: matrizes vindas de um grupo de alerta (pula a escolha do lote). */
+  animaisAlerta?: { ids: string[]; tipo: string; rotulo: string } | null;
 }
 
 /** sexo_permitido vem como FEMEA/MACHO/MISTO (às vezes com acento); sem valor = aceita. */
@@ -76,6 +80,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   onBatchSubmit,
   activeFarmId,
   tenantId,
+  animaisAlerta,
 }) => {
   const { applyFarmFilter } = useFarmFilter();
   // REP-13: o prazo é o configurado da fazenda (o servidor usa o mesmo), não um número fixo na tela.
@@ -119,16 +124,6 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
 
   const [lotAnimals, setLotAnimals] = useState<any[]>([]);
 
-  useEffect(() => {
-    if (isOpen) {
-      queueMicrotask(() => {
-        fetchLots();
-        setStep(1);
-        setSelectedLotId('');
-      });
-    }
-  }, [isOpen]);
-
   const loadProtocolos = async (inputValue: string): Promise<Option[]> => {
     if (!tenantId) {
       return [];
@@ -147,26 +142,42 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
     return (data || []).map((p) => ({ value: p.nome, label: p.nome }));
   };
 
-  const handleLotSelect = async (lotId: string) => {
+  const handleLotSelect = async (lotId: string, ids?: string[], tipoInicial?: string) => {
     setSelectedLotId(lotId);
     setLotAnimals([]);
     // Só fêmeas vivas e não excluídas; sem .limit() o PostgREST cortaria em 1000 linhas.
     let data: any[];
     try {
-      data = await fetchAllRows<any>(
-        (from, to) =>
-          supabase
-            .from('animais')
-            .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
-            .eq('lote_id', lotId)
-            .ilike('status', 'ativo')
-            .eq('sexo', 'F')
-            .eq('tenant_id', tenantId)
-            .is('deleted_at', null)
-            .order('brinco')
-            .order('id')
-            .range(from, to) as any
-      );
+      data = ids
+        ? (
+            await Promise.all(
+              chunk(ids, 150).map(
+                (parte) =>
+                  supabase
+                    .from('animais')
+                    .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
+                    .in('id', parte)
+                    .eq('sexo', 'F')
+                    .eq('tenant_id', tenantId)
+                    .is('deleted_at', null)
+                    .ilike('status', 'ativo') as any
+              )
+            )
+          ).flatMap((r: any) => r.data || [])
+        : await fetchAllRows<any>(
+            (from, to) =>
+              supabase
+                .from('animais')
+                .select('id, brinco, raca, categoria, fase_atual, aptidao_id')
+                .eq('lote_id', lotId)
+                .ilike('status', 'ativo')
+                .eq('sexo', 'F')
+                .eq('tenant_id', tenantId)
+                .is('deleted_at', null)
+                .order('brinco')
+                .order('id')
+                .range(from, to) as any
+          );
     } catch (err: any) {
       toast.error(`Erro ao carregar as matrizes do lote: ${err.message}`);
       return;
@@ -219,11 +230,28 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
       setLotAnimals(
         base.map((a) => ({
           ...a,
-          selected: !motivoInelegivel(a, eventType, diasMinimosPosParto),
+          selected: !motivoInelegivel(a, tipoInicial ?? eventType, diasMinimosPosParto),
         }))
       );
     }
   };
+
+  useEffect(() => {
+    if (isOpen) {
+      queueMicrotask(() => {
+        fetchLots();
+        if (animaisAlerta && animaisAlerta.ids.length > 0) {
+          setEventType(animaisAlerta.tipo);
+          setSelectedLotId(LOTE_ALERTA);
+          void handleLotSelect(LOTE_ALERTA, animaisAlerta.ids, animaisAlerta.tipo);
+          setStep(2);
+        } else {
+          setStep(1);
+          setSelectedLotId('');
+        }
+      });
+    }
+  }, [isOpen]);
 
   // Elegibilidade depende do TIPO de manejo, que o usuário escolhe na etapa 2 —
   // por isso é recalculada quando o tipo muda (antes ficava fixa pelo valor
@@ -345,7 +373,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const batchStats = useMemo(() => {
     let summary: string;
     let predictedDate = '';
-    const lotName = lots.find((l) => l.id === selectedLotId)?.nome || 'Lote';
+    const lotName =
+      selectedLotId === LOTE_ALERTA
+        ? animaisAlerta?.rotulo || 'alerta'
+        : lots.find((l) => l.id === selectedLotId)?.nome || 'Lote';
 
     const selectedCount = lotAnimals.filter((a) => a.selected).length;
 
@@ -526,7 +557,10 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
                     LOTE SELECIONADO
                   </div>
                   <div style={{ fontSize: '13px', fontWeight: 800 }}>
-                    {lots.find((l) => l.id === selectedLotId)?.nome} • {lotAnimalCount} Matrizes
+                    {selectedLotId === LOTE_ALERTA
+                      ? animaisAlerta?.rotulo
+                      : lots.find((l) => l.id === selectedLotId)?.nome}{' '}
+                    • {lotAnimalCount} Matrizes
                   </div>
                 </div>
               </div>

@@ -132,6 +132,11 @@ export const ReproductionManagement: React.FC = () => {
   );
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [animaisAlerta, setAnimaisAlerta] = useState<{
+    ids: string[];
+    tipo: string;
+    rotulo: string;
+  } | null>(null);
   const [isBatchModalOpen, setIsBatchModalOpen] = usePersistentState(
     'ReproductionManagement_isBatchModalOpen',
     false
@@ -945,7 +950,15 @@ export const ReproductionManagement: React.FC = () => {
           : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
 
-      {!loading && <ReproductionAlerts alertas={(meta as any)?.alertasRepro} />}
+      {!loading && (
+        <ReproductionAlerts
+          alertas={(meta as any)?.alertasRepro}
+          onLancarLote={(tipo, ids, rotulo) => {
+            setAnimaisAlerta({ ids, tipo, rotulo });
+            setIsBatchModalOpen(true);
+          }}
+        />
+      )}
 
       <ConcepcaoPorPainel fazendaId={activeFarmId || null} />
 
@@ -1149,7 +1162,11 @@ export const ReproductionManagement: React.FC = () => {
 
       <BatchReproModal
         isOpen={isBatchModalOpen}
-        onClose={() => setIsBatchModalOpen(false)}
+        onClose={() => {
+          setIsBatchModalOpen(false);
+          setAnimaisAlerta(null);
+        }}
+        animaisAlerta={animaisAlerta}
         onBatchSubmit={handleBatchSubmit}
         activeFarmId={activeFarmId || ''}
         tenantId={activeTenantId || ''}
