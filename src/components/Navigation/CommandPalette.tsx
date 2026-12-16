@@ -307,10 +307,24 @@ const COMMANDS: CommandItem[] = [
     category: 'Bovinocultura',
   },
   {
+    id: 'pec-campo',
+    title: 'Modo Campo (pesar, mover, nasceu, morreu)',
+    icon: Activity,
+    path: '/bovinocultura/campo',
+    category: 'Bovinocultura',
+  },
+  {
     id: 'pec-evolucao',
     title: 'Evolução do Rebanho',
     icon: Activity,
     path: '/bovinocultura/evolucao',
+    category: 'Bovinocultura',
+  },
+  {
+    id: 'pec-indicadores',
+    title: 'Indicadores do Rebanho',
+    icon: Activity,
+    path: '/bovinocultura/indicadores',
     category: 'Bovinocultura',
   },
   {

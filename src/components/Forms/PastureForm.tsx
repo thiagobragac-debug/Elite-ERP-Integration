@@ -127,6 +127,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
     altura_saida_cm: '',
     dias_ocupacao_alvo: '',
     dias_descanso_alvo: '',
+    intervalo_adubacao_dias: '',
     poligono: null as [number, number][] | null,
   };
 
@@ -210,6 +211,7 @@ export const PastureForm: React.FC<PastureFormProps> = ({
       altura_saida_cm: initialData.altura_saida_cm?.toString() || '',
       dias_ocupacao_alvo: initialData.dias_ocupacao_alvo?.toString() || '',
       dias_descanso_alvo: initialData.dias_descanso_alvo?.toString() || '',
+      intervalo_adubacao_dias: initialData.intervalo_adubacao_dias?.toString() || '',
       poligono: Array.isArray(initialData.poligono) ? initialData.poligono : null,
     });
   }, [isOpen, initialData]);
@@ -835,6 +837,20 @@ export const PastureForm: React.FC<PastureFormProps> = ({
               min="0"
               value={formData.dias_descanso_alvo}
               onChange={(e) => setFormData({ ...formData, dias_descanso_alvo: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Re-adubar a cada (dias)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              min="7"
+              max="1095"
+              placeholder="Em branco = sem alerta"
+              value={formData.intervalo_adubacao_dias}
+              onChange={(e) =>
+                setFormData({ ...formData, intervalo_adubacao_dias: e.target.value })
+              }
             />
           </div>
         </div>

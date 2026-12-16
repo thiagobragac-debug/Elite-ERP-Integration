@@ -27,6 +27,12 @@ export const IMPORT_COLUMNS = [
   'origem',
   'valor_compra',
   'observacao',
+  // REB-37: campos que a planilha antiga ignorava
+  'nome',
+  'finalidade',
+  'pelagem',
+  'id_oficial',
+  'status',
 ] as const;
 
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -91,6 +97,16 @@ const ALIASES: Record<string, ImportColumn> = {
   observacao: 'observacao',
   observacoes: 'observacao',
   obs: 'observacao',
+  nome: 'nome',
+  apelido: 'nome',
+  finalidade: 'finalidade',
+  pelagem: 'pelagem',
+  cor: 'pelagem',
+  id_oficial: 'id_oficial',
+  sisbov: 'id_oficial',
+  pnib: 'id_oficial',
+  status: 'status',
+  situacao: 'status',
 };
 
 const CATEGORIAS_FEMININAS = ['bezerra', 'novilha', 'vaca'];
@@ -258,6 +274,11 @@ export function modeloCsv(): string {
       'Compra',
       '2850,00',
       'Exemplo: apague estas linhas',
+      'Mimosa',
+      'Corte',
+      'Branca',
+      '',
+      'ATIVO',
     ],
     [
       '1002',
@@ -269,6 +290,11 @@ export function modeloCsv(): string {
       '',
       '385',
       '10/11/2026',
+      '',
+      '',
+      '',
+      '',
+      '',
       '',
       '',
       '',
@@ -459,6 +485,11 @@ export interface ImportRowPayload {
   origem: string | null;
   valor_compra: number | null;
   observacao: string | null;
+  nome: string | null;
+  finalidade: string | null;
+  pelagem: string | null;
+  id_oficial: string | null;
+  status: 'ATIVO' | 'QUARENTENA' | null;
 }
 
 export interface ImportRowResult {
@@ -732,6 +763,11 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
           origem: texto(celula(cels, 'origem')) || null,
           valor_compra: valor.ok ? valor.value : null,
           observacao: texto(celula(cels, 'observacao')) || null,
+          nome: texto(celula(cels, 'nome')) || null,
+          finalidade: texto(celula(cels, 'finalidade')) || null,
+          pelagem: texto(celula(cels, 'pelagem')) || null,
+          id_oficial: texto(celula(cels, 'id_oficial')).replace(/\D/g, '') || null,
+          status: /^quarent/i.test(texto(celula(cels, 'status'))) ? 'QUARENTENA' : null,
         }
       : null;
 

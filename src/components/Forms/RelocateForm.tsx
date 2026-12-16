@@ -32,6 +32,8 @@ import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { useFormDraft } from '../../hooks/useFormDraft';
 import { RelocateConfirmModal } from './RelocateConfirmModal';
+import { fetchCarenciaAbate } from '../../hooks/report-handlers/bovinocultura';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import { loteRestringeSexo, sexoCompativel, sexoPermitidoPlural } from '../../utils/loteRegras';
 import './RelocateForm.css';
 
@@ -500,7 +502,8 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
       .from('animais')
       .select('lote_id')
       .eq('tenant_id', activeTenantId)
-      .eq('status', 'ATIVO') // P2: uma única variação — o trigger normaliza para uppercase
+      .is('deleted_at', null)
+      .in('status', ['ATIVO', 'QUARENTENA'])
       .in(
         'lote_id',
         data.map((l: any) => l.id)
@@ -526,20 +529,25 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
     setLoading(true);
     setSelectedAnimals([]);
     setCarencias([]);
-    const { data, error } = await supabase
-      .from('animais')
-      .select(
-        'id, nome, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento'
-      )
-      .eq('tenant_id', activeTenantId)
-      .eq('lote_id', lotId)
-      .eq('status', 'ATIVO') // P2: normalizado pelo trigger
-      .order('brinco');
-
-    if (error) {
+    let animaisData: any[] = [];
+    try {
+      animaisData = await fetchAllRows<any>((from, to) =>
+        supabase
+          .from('animais')
+          .select(
+            'id, nome, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento'
+          )
+          .eq('tenant_id', activeTenantId)
+          .eq('lote_id', lotId)
+          .is('deleted_at', null)
+          .eq('status', 'ATIVO') // P2: normalizado pelo trigger
+          .order('brinco')
+          .order('id')
+          .range(from, to)
+      );
+    } catch (error) {
       console.error('[RelocateForm] fetchAnimals error:', error);
     }
-    const animaisData = data || [];
     setAnimals(animaisData);
 
     // P14 — Buscar carências sanitárias dos animais do lote
@@ -550,57 +558,22 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
     setLoading(false);
   };
 
-  // P14 — Busca carências: animais com aplicação dentro do prazo de carência do produto
+  // REB-26: carência de abate pela regra única do servidor (mesma de Animais e Romaneio); só aviso
   const fetchCarencias = async (animalIds: string[]) => {
-    const { data } = await supabase
-      .from('sanidade_animais')
-      .select(
-        `
-        animal_id,
-        data_aplicacao,
-        produtos ( nome, carencia_dias )
-      `
-      )
-      .eq('tenant_id', activeTenantId)
-      .in('animal_id', animalIds)
-      .eq('tenant_id', activeTenantId)
-      .not('produtos', 'is', null);
-
-    if (!data) {
-      return;
+    try {
+      const fazenda = lots.find((l) => l.id === formData.sourceLotId)?.fazenda_id;
+      const { animalIds: emCarenciaIds } = await fetchCarenciaAbate(
+        activeTenantId as string,
+        fazenda
+      );
+      setCarencias(
+        animalIds
+          .filter((id) => emCarenciaIds.has(id))
+          .map((id) => ({ animal_id: id, dias_restantes: 0, produto_nome: 'carência de abate' }))
+      );
+    } catch {
+      setCarencias([]);
     }
-    const hoje = new Date();
-    const emCarencia: AnimalCarencia[] = [];
-
-    data.forEach((registro: any) => {
-      const produto = registro.produtos;
-      if (!produto || !produto.carencia_dias || produto.carencia_dias <= 0) {
-        return;
-      }
-      const dataAplicacao = new Date(registro.data_aplicacao);
-      const dataFimCarencia = new Date(dataAplicacao.getTime() + produto.carencia_dias * 86400000);
-      if (dataFimCarencia > hoje) {
-        const diasRestantes = Math.ceil((dataFimCarencia.getTime() - hoje.getTime()) / 86400000);
-        // Evita duplicatas por animal_id
-        const jaExiste = emCarencia.findIndex((c) => c.animal_id === registro.animal_id);
-        if (jaExiste === -1) {
-          emCarencia.push({
-            animal_id: registro.animal_id,
-            dias_restantes: diasRestantes,
-            produto_nome: produto.nome,
-          });
-        } else if (emCarencia[jaExiste].dias_restantes < diasRestantes) {
-          // Manter a carência mais longa
-          emCarencia[jaExiste] = {
-            animal_id: registro.animal_id,
-            dias_restantes: diasRestantes,
-            produto_nome: produto.nome,
-          };
-        }
-      }
-    });
-
-    setCarencias(emCarencia);
   };
 
   const fetchTargetCapacity = async (lotId: string) => {
@@ -611,7 +584,8 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
       .select('*', { count: 'exact', head: true })
       .eq('tenant_id', activeTenantId)
       .eq('lote_id', lotId)
-      .eq('status', 'ATIVO');
+      .is('deleted_at', null)
+      .in('status', ['ATIVO', 'QUARENTENA']);
     setDestCapacity({ current: count || 0, max });
   };
 
@@ -1321,8 +1295,8 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                   onChange={(v: any) => setFilterSexo(v)}
                   options={[
                     { value: '', label: 'Todos os Sexos' },
-                    { value: 'MACHO', label: 'Apenas Machos' },
-                    { value: 'FEMEA', label: 'Apenas Fêmeas' },
+                    { value: 'M', label: 'Apenas Machos' },
+                    { value: 'F', label: 'Apenas Fêmeas' },
                   ]}
                 />
               </div>
@@ -1426,7 +1400,7 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                             : isRFIDBlocked
                               ? 'Lote exige brinco eletrônico (SISBOV)'
                               : carencia
-                                ? `Em carência: ${carencia.produto_nome} (${carencia.dias_restantes}d restantes)`
+                                ? 'Em carência de abate (aviso: o remanejamento é permitido)'
                                 : ''
                         }
                       >
@@ -1453,18 +1427,18 @@ export const RelocateForm: React.FC<RelocateFormProps> = ({
                             <span
                               className="p-tag"
                               style={{
-                                background: animal.sexo === 'MACHO' ? '#eff6ff' : '#fdf2f8',
-                                color: animal.sexo === 'MACHO' ? '#3b82f6' : '#ec4899',
+                                background: animal.sexo === 'M' ? '#eff6ff' : '#fdf2f8',
+                                color: animal.sexo === 'M' ? '#3b82f6' : '#ec4899',
                               }}
                             >
-                              {animal.sexo === 'MACHO' ? 'M' : 'F'}
+                              {animal.sexo === 'M' ? 'M' : 'F'}
                             </span>
                           )}
                           {/* P14 — Badge de carência */}
                           {carencia && (
                             <span className="p-tag-carencia">
                               <AlertTriangle size={9} />
-                              {carencia.dias_restantes}d
+                              carência
                             </span>
                           )}
                         </div>

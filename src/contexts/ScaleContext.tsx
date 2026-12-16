@@ -7,10 +7,23 @@ import React, {
   useEffect,
 } from 'react';
 import toast from 'react-hot-toast';
+import {
+  DIAG_MAX,
+  lerExprCustom,
+  linhaVisivel,
+  parseWeightString,
+  salvarExprCustom,
+  type CustomScaleExpr,
+  type DiagLinha,
+  type ScaleBrand,
+} from '../utils/scaleParsers';
+
+// O interpretador mora em utils/scaleParsers (módulo puro, testado); reexportado para quem já importava daqui.
+export { parseWeightString };
+export type { ScaleBrand, CustomScaleExpr, DiagLinha };
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-export type ScaleBrand = 'TRUTEST' | 'GALLAGHER' | 'COIMMA' | 'DIGISTAR' | 'OUTRO';
 export type ScaleConnectionType = 'BLUETOOTH' | 'USB';
 export type ScaleStatus = 'IDLE' | 'CONNECTING' | 'CONNECTED' | 'ERROR';
 
@@ -26,6 +39,10 @@ export interface ScaleState {
   /** Incrementa a cada novo peso estável — consumidores reagem a ele, não ao foco/render. */
   stableSeq: number;
   rawLog: string[];
+  /** Diagnóstico: últimas linhas cruas recebidas e o peso entendido em cada uma. */
+  diag: DiagLinha[];
+  /** Expressão da marca "Outro" em uso (por aparelho). */
+  customExpr: CustomScaleExpr | null;
   errorMessage: string | null;
 }
 
@@ -37,6 +54,9 @@ type ScaleAction =
   | { type: 'EMIT_WEIGHT'; payload: number }
   | { type: 'EMIT_STABLE'; payload: number }
   | { type: 'ADD_LOG'; payload: string }
+  | { type: 'ADD_DIAG'; payload: DiagLinha }
+  | { type: 'CLEAR_DIAG' }
+  | { type: 'SET_CUSTOM_EXPR'; payload: CustomScaleExpr | null }
   | { type: 'SET_ERROR'; payload: string }
   | { type: 'DISCONNECT' };
 
@@ -106,70 +126,6 @@ const BRAND_BT_OPTIONS: Record<ScaleBrand, RequestDeviceOptions> = {
     optionalServices: ALL_SERVICES,
   },
 };
-
-// ─── Weight Parser ────────────────────────────────────────────────────────────
-//
-// Formats handled per brand:
-//
-//  TRUTEST  │ "RW,0342.7,KG\r\n"   (new firmware, comma-separated)
-//           │ "WI,0342.7,KG\r\n"   (alternate command)
-//           │ "RW0342.7KG\r\n"     (old firmware, no separator)
-//           │ "\x02RW0342.7KG\x03" (STX/ETX framing, control chars stripped)
-//
-//  GALLAGHER│ "$W,342.7,kg\r\n"    (standard Gallagher W20/W30)
-//
-//  COIMMA   │ "WT:342.7KG\r\n"     (Coimma protocol)
-//           │ "342.7\r\n"          (raw numeric fallback)
-//
-//  DIGISTAR │ "P:342.7\r\n"        (Digistar standard)
-//           │ "342.7\r\n"          (raw numeric fallback)
-//
-//  OUTRO    │ Any 2-4 digit number with optional decimal
-
-export function parseWeightString(raw: string, brand: ScaleBrand): number | null {
-  // Strip control bytes (STX, ETX, CR, LF, NUL, etc.) — keep printable ASCII
-  // eslint-disable-next-line no-control-regex -- intencional: remove bytes de controle (STX/ETX/CR/LF/NUL) vindos da balança
-  const s = raw.replace(/[\x00-\x1F\x7F]/g, ' ').trim();
-  let match: RegExpMatchArray | null;
-
-  switch (brand) {
-    case 'TRUTEST':
-      // New firmware:  RW,0342.7,KG  or  WI,342.7,KG  (comma or space separator)
-      // Old firmware:  RW0342.7KG                       (no separator, leading zero-padded)
-      match =
-        s.match(/(?:RW|WI)[,\s]+0*(\d+\.?\d*)[,\s]+KG/i) ??
-        s.match(/(?:RW|WI)0*(\d{2,4}\.?\d*)\s*KG/i);
-      break;
-
-    case 'GALLAGHER':
-      // $W,342.7,kg  or  $W 342.7 KG
-      match = s.match(/\$W[,\s]+(\d+\.?\d*)[,\s]+KG?/i);
-      break;
-
-    case 'COIMMA':
-      // WT:342.7KG  or  WT: 342.7 KG  or  bare numeric
-      match = s.match(/WT[:\s]+(\d+\.?\d*)\s*KG?/i) ?? s.match(/^(\d{2,4}\.?\d*)$/);
-      break;
-
-    case 'DIGISTAR':
-      // P:342.7  or  bare numeric
-      match = s.match(/P[:\s]+(\d+\.?\d*)/i) ?? s.match(/^(\d{2,4}\.?\d*)$/);
-      break;
-
-    default:
-      // Fallback: any 2-4 digit number with optional decimal
-      match = s.match(/\b(\d{2,4}\.?\d*)\b/);
-  }
-
-  if (match?.[1]) {
-    const peso = parseFloat(match[1]);
-    // Sanity range: 5 kg (neonato) → 1500 kg (touro adulto)
-    if (peso >= 5 && peso <= 1500) {
-      return Math.round(peso * 10) / 10;
-    }
-  }
-  return null;
-}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -256,6 +212,8 @@ const initialState: ScaleState = {
   stableWeight: null,
   stableSeq: 0,
   rawLog: [],
+  diag: [],
+  customExpr: lerExprCustom(localStorage, null),
   errorMessage: null,
 };
 
@@ -285,6 +243,12 @@ function reducer(state: ScaleState, action: ScaleAction): ScaleState {
       const log = [...state.rawLog, `[${ts()}] ${action.payload}`];
       return { ...state, rawLog: log.slice(-50) };
     }
+    case 'ADD_DIAG':
+      return { ...state, diag: [...state.diag, action.payload].slice(-DIAG_MAX) };
+    case 'CLEAR_DIAG':
+      return { ...state, diag: [] };
+    case 'SET_CUSTOM_EXPR':
+      return { ...state, customExpr: action.payload };
     case 'SET_ERROR':
       // erro: dispositivo inutilizável — não mostrar nome "pareado" com ✓
       return { ...state, status: 'ERROR', errorMessage: action.payload, deviceName: null };
@@ -309,6 +273,8 @@ export interface ScaleContextValue {
   state: ScaleState;
   setBrand: (brand: ScaleBrand) => void;
   setConnectionType: (type: ScaleConnectionType) => void;
+  /** Guarda a expressão da marca "Outro" para o aparelho conectado (ou como padrão, sem aparelho). */
+  setCustomExpr: (expr: CustomScaleExpr) => void;
   connectBluetooth: () => Promise<void>;
   connectSerial: (baudRate: number) => Promise<void>;
   disconnect: () => void;
@@ -332,6 +298,12 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
   // true enquanto o usuário está desconectando de propósito: impede a reconexão automática
   const manualRef = useRef(false);
   const stabilityRef = useRef(createStabilityDetector());
+  const customRef = useRef<CustomScaleExpr | null>(state.customExpr);
+  const deviceRef = useRef<string | null>(null);
+  useEffect(() => {
+    customRef.current = state.customExpr;
+    deviceRef.current = state.deviceName;
+  }, [state.customExpr, state.deviceName]);
 
   // ── Setters ───────────────────────────────────────────────────────────────
 
@@ -345,6 +317,16 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem('tauze_scale_type', type);
   }, []);
 
+  const setCustomExpr = useCallback((expr: CustomScaleExpr) => {
+    salvarExprCustom(localStorage, deviceRef.current, expr);
+    dispatch({ type: 'SET_CUSTOM_EXPR', payload: expr });
+  }, []);
+
+  // Ao conectar um aparelho, usa a expressão guardada para ele (ou a padrão).
+  useEffect(() => {
+    dispatch({ type: 'SET_CUSTOM_EXPR', payload: lerExprCustom(localStorage, state.deviceName) });
+  }, [state.deviceName]);
+
   // ── Raw data handler (shared by BT and Serial) ────────────────────────────
 
   const handleRawData = useCallback((raw: string, brand: ScaleBrand) => {
@@ -353,7 +335,11 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     dispatch({ type: 'ADD_LOG', payload: `RAW » ${clean}` });
-    const peso = parseWeightString(raw, brand);
+    const peso = parseWeightString(raw, brand, customRef.current);
+    dispatch({
+      type: 'ADD_DIAG',
+      payload: { hora: ts(), crua: linhaVisivel(raw), peso },
+    });
     if (peso !== null) {
       dispatch({ type: 'EMIT_WEIGHT', payload: peso });
       const estavel = stabilityRef.current.push(peso);
@@ -453,13 +439,14 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
   const connectBluetooth = useCallback(async () => {
     if (!('bluetooth' in navigator)) {
-      toast.error('Web Bluetooth não suportado. Use Chrome ou Edge no desktop.');
+      toast.error('Este navegador não tem Bluetooth. Use Chrome ou Edge no computador ou Android.');
       return;
     }
 
     const { brand } = state;
     manualRef.current = false;
     stabilityRef.current.reset();
+    dispatch({ type: 'CLEAR_DIAG' });
 
     try {
       dispatch({ type: 'SET_STATUS', payload: 'CONNECTING' });
@@ -582,13 +569,16 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
   const connectSerial = useCallback(
     async (baudRate: number) => {
       if (!('serial' in navigator)) {
-        toast.error('Web Serial não suportado. Use Chrome ou Edge no desktop.');
+        toast.error(
+          'Este navegador não tem ligação por cabo USB. Use Chrome ou Edge no computador.'
+        );
         return;
       }
 
       const { brand } = state;
       manualRef.current = false;
       stabilityRef.current.reset();
+      dispatch({ type: 'CLEAR_DIAG' });
 
       try {
         dispatch({ type: 'SET_STATUS', payload: 'CONNECTING' });
@@ -696,7 +686,15 @@ export function ScaleProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <ScaleContext.Provider
-      value={{ state, setBrand, setConnectionType, connectBluetooth, connectSerial, disconnect }}
+      value={{
+        state,
+        setBrand,
+        setConnectionType,
+        setCustomExpr,
+        connectBluetooth,
+        connectSerial,
+        disconnect,
+      }}
     >
       {children}
     </ScaleContext.Provider>

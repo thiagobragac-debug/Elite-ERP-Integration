@@ -84,7 +84,11 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
     horas_trabalhadas: '',
     custo_hora: '',
     observacoes: '',
+    servico_terceiros: '',
+    fornecedor_id: '',
+    vencimento: '',
   });
+  const [fornecedores, setFornecedores] = useState<{ id: string; nome: string }[]>([]);
   const [items, setItems] = useState<any[]>([]);
 
   // Existing Etapas (from DB if editing)
@@ -117,6 +121,9 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         horas_trabalhadas: '',
         custo_hora: '',
         observacoes: '',
+        servico_terceiros: '',
+        fornecedor_id: '',
+        vencimento: '',
       });
     } else {
       setReforma({
@@ -189,8 +196,38 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
     return total + custoInsumosCurrentEtapa + custoMaquinaCurrentEtapa;
   }, [etapasSalvas, custoInsumosCurrentEtapa, custoMaquinaCurrentEtapa]);
 
+  // REB-41: fornecedores para o serviço de terceiros (gera conta a pagar no servidor)
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    supabase
+      .from('parceiros')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .eq('is_supplier', true)
+      .order('nome')
+      .limit(500)
+      .then(({ data }) => setFornecedores((data ?? []) as { id: string; nome: string }[]));
+  }, [isOpen, activeTenantId]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // REB-41: insumo sem quantidade ou sem depósito não baixa estoque nem entra no custo
+    const itemInvalido = items.find(
+      (it: any) => it.produto_id && (!(Number(it.quantidade) > 0) || !it.deposito_id)
+    );
+    if (itemInvalido) {
+      toast.error('Todo insumo precisa de quantidade maior que zero e do depósito de onde sai.');
+      return;
+    }
+    if (
+      Number(etapaData.servico_terceiros) > 0 &&
+      (!etapaData.fornecedor_id || !etapaData.vencimento)
+    ) {
+      toast.error('Serviço de terceiros: informe o fornecedor e o vencimento da conta a pagar.');
+      return;
+    }
     setLoading(true);
     try {
       // Reforma (revolvimento do solo, calagem, plantio) com gado dentro é inviável:
@@ -220,7 +257,11 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
           tipo_etapa: activeEtapa,
           ...etapaData,
           itens_consumidos: items,
-          custo_etapa: custoInsumosCurrentEtapa + custoMaquinaCurrentEtapa,
+          // O custo final da etapa é recalculado no servidor (insumos do estoque + máquina + terceiros)
+          custo_etapa:
+            custoInsumosCurrentEtapa +
+            custoMaquinaCurrentEtapa +
+            (Number(etapaData.servico_terceiros) || 0),
         },
       };
       await onSubmit(payload);
@@ -233,6 +274,9 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
         horas_trabalhadas: '',
         custo_hora: '',
         observacoes: '',
+        servico_terceiros: '',
+        fornecedor_id: '',
+        vencimento: '',
       });
     } catch {
       // Falha já sinalizada (toast) por quem salvou: mantém o que foi digitado.
@@ -680,6 +724,55 @@ export const PastureRenovationForm: React.FC<PastureRenovationFormProps> = ({
               )}
             </div>
           )}
+
+          <div style={{ marginBottom: '24px' }}>
+            <h4 style={{ margin: '0 0 8px 0', fontSize: '13px' }}>
+              Serviço de terceiros (opcional)
+            </h4>
+            <div className="tauze-input-grid grid-col-3">
+              <div className="tauze-field-group">
+                <label className="tauze-label">Valor (R$)</label>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={etapaData.servico_terceiros}
+                  onChange={(e) =>
+                    setEtapaData({ ...etapaData, servico_terceiros: e.target.value })
+                  }
+                />
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Fornecedor</label>
+                <select
+                  className="tauze-input"
+                  value={etapaData.fornecedor_id}
+                  onChange={(e) => setEtapaData({ ...etapaData, fornecedor_id: e.target.value })}
+                >
+                  <option value="">Selecionar...</option>
+                  {fornecedores.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="tauze-field-group">
+                <label className="tauze-label">Vencimento</label>
+                <input
+                  className="tauze-input"
+                  type="date"
+                  value={etapaData.vencimento}
+                  onChange={(e) => setEtapaData({ ...etapaData, vencimento: e.target.value })}
+                />
+              </div>
+            </div>
+            <p style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+              Gera uma conta a pagar (categoria Reforma de pastagem). O custo dos insumos vem do
+              estoque, não do que for digitado.
+            </p>
+          </div>
 
           {/* Consumption Cart (Insumos) */}
           <div style={{ marginBottom: '24px' }}>

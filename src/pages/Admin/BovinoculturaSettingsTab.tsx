@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
-import { RENDIMENTO_CARCACA_PADRAO } from '../../constants/livestock';
+import { RENDIMENTO_CARCACA_PADRAO, QUEBRA_JEJUM_PCT_PADRAO } from '../../constants/livestock';
 import { AJUSTE_COCHO_PADRAO } from '../../utils/cocho';
 
 // Faixas aceitas (as mesmas que o resolvedor de parâmetros usa: fora delas o valor é descartado).
@@ -44,6 +44,8 @@ const LIMITES = {
   // GMD (PCT-20): lidos no servidor por fn_gmd_animais.
   gmdJanelaDias: { min: 30, max: 365, nome: 'Janela do GMD' },
   gmdIntervaloMinimoDias: { min: 1, max: 60, nome: 'Intervalo mínimo entre pesagens' },
+  // PCT-31 (REB-34): mesma faixa de resolverParametrosPecuaria.
+  quebraJejumPct: { min: 0, max: 15, nome: 'Quebra de jejum' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -69,7 +71,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
-    carenciaAdubacaoDias: 30,
+    carenciaAdubacaoDias: 3,
     custoArrobaSemPerdas: 0,
     rateioDespesasUA: 0,
     diariaOperacionalConfinamento: 0,
@@ -82,6 +84,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
     gmdJanelaDias: 120,
     gmdIntervaloMinimoDias: 21,
+    quebraJejumPct: QUEBRA_JEJUM_PCT_PADRAO,
   });
 
   const fetchSettings = async () => {
@@ -121,7 +124,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
-          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
+          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 3,
           custoArrobaSemPerdas: configBovinocultura.custoArrobaSemPerdas ?? 0,
           rateioDespesasUA: configBovinocultura.rateioDespesasUA ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
@@ -136,6 +139,7 @@ export const BovinoculturaSettingsTab: React.FC<{
             configBovinocultura.cochoReducaoAltaPct ?? AJUSTE_COCHO_PADRAO.reducaoAltaPct,
           gmdJanelaDias: configBovinocultura.gmdJanelaDias ?? 120,
           gmdIntervaloMinimoDias: configBovinocultura.gmdIntervaloMinimoDias ?? 21,
+          quebraJejumPct: configBovinocultura.quebraJejumPct ?? QUEBRA_JEJUM_PCT_PADRAO,
         });
       }
     } catch (error) {
@@ -666,6 +670,23 @@ export const BovinoculturaSettingsTab: React.FC<{
                 max={LIMITES.gmdIntervaloMinimoDias.max}
               />
             </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-quebra-jejum">
+                Quebra de jejum (%)
+              </label>
+              <input
+                id="cfg-quebra-jejum"
+                type="number"
+                step="0.5"
+                className="tauze-input"
+                value={formData.quebraJejumPct}
+                onChange={(e) =>
+                  setFormData({ ...formData, quebraJejumPct: Number(e.target.value) })
+                }
+                min={LIMITES.quebraJejumPct.min}
+                max={LIMITES.quebraJejumPct.max}
+              />
+            </div>
           </div>
           <span
             style={{
@@ -678,7 +699,9 @@ export const BovinoculturaSettingsTab: React.FC<{
             Uma só conta para Animais, Lotes, Pesagem, Painel e dossiê: ganho entre a pesagem mais
             recente e uma anterior com pelo menos o intervalo mínimo de diferença, dentro da janela.
             Pesagens muito próximas medem enchimento do trato digestivo, não ganho. (Padrão: 120 e
-            21 dias)
+            21 dias) Quando um par de pesagens mistura peso cheio e peso em jejum, o peso cheio é
+            convertido para o equivalente em jejum com a quebra acima (padrão 4%) e o GMD aparece
+            como "ajustado".
           </span>
         </div>
 

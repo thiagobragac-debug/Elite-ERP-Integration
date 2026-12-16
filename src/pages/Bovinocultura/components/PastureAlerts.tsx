@@ -108,8 +108,18 @@ export function buildPastureAlerts(
     }
 
     const dias = diasDesdeData(p.data_ultima_fertilizacao);
-    if (status !== PASTURE_STATUS.RENOVATION && dias !== null && dias > CARENCIA_ATENCAO_DIAS) {
-      adubacao.push({ ...base, detalhe: `${dias} dias sem adubação` });
+    // REB-33: só avisa re-adubação quando o pasto tem intervalo próprio configurado
+    const intervalo = Number((p as any).intervalo_adubacao_dias) || 0;
+    if (
+      status !== PASTURE_STATUS.RENOVATION &&
+      dias !== null &&
+      intervalo > 0 &&
+      dias > intervalo
+    ) {
+      adubacao.push({
+        ...base,
+        detalhe: `${dias} dias sem adubação (intervalo de ${intervalo} d)`,
+      });
     }
 
     if (status === PASTURE_STATUS.RESTING && cabecas > 0) {

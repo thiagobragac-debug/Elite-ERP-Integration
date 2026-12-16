@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { fetchAllRows } from '../../utils/supabasePaging';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -129,17 +130,21 @@ export const ProcessarLoteModal: React.FC<ProcessarLoteModalProps> = ({
     const fetch = async () => {
       setLoadingAnimals(true);
       try {
-        const { data, error } = await applyFarmFilter(
-          supabase
-            .from('animais')
-            .select('id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual')
-            .eq('tenant_id', activeTenantId)
-            .eq('status', 'ATIVO')
-            .is('lote_id', null)
+        const data = await fetchAllRows<any>((from, to) =>
+          applyFarmFilter(
+            supabase
+              .from('animais')
+              .select('id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual')
+              .eq('tenant_id', activeTenantId)
+              .eq('status', 'ATIVO')
+              .is('deleted_at', null)
+              .is('lote_id', null)
+          )
+            .order('brinco')
+            .order('id')
+            .range(from, to)
         );
-        if (!error && data) {
-          setAnimals(data as UnassignedAnimal[]);
-        }
+        setAnimals(data as UnassignedAnimal[]);
       } finally {
         setLoadingAnimals(false);
       }

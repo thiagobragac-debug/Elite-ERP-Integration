@@ -1,4 +1,5 @@
 import { showValidationAlert } from '../../utils/validationAlert';
+import { fetchAllRows } from '../../utils/supabasePaging';
 /**
  * AssignToLoteForm.tsx
  * Formulário especializado para associar animais sem lote ao seu primeiro lote.
@@ -481,7 +482,8 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
           .select('lote_id')
           .eq('tenant_id', activeTenantId)
           .in('lote_id', loteIds)
-          .eq('status', 'ATIVO');
+          .is('deleted_at', null)
+          .in('status', ['ATIVO', 'QUARENTENA']);
 
         (countData || []).forEach((row: { lote_id: string }) => {
           countMap[row.lote_id] = (countMap[row.lote_id] || 0) + 1;
@@ -504,19 +506,24 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
   const fetchAnimals = async () => {
     setLoadingAnimals(true);
     try {
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('animais')
-          .select(
-            'id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id'
-          )
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'ATIVO')
-          .is('lote_id', null)
+      // REB-29: percorre todas as páginas (o servidor corta em 1.000) e ignora excluídos
+      const data = await fetchAllRows<any>((from, to) =>
+        applyFarmFilter(
+          supabase
+            .from('animais')
+            .select(
+              'id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id'
+            )
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'ATIVO')
+            .is('deleted_at', null)
+            .is('lote_id', null)
+        )
+          .order('brinco')
+          .order('id')
+          .range(from, to)
       );
-      if (!error && data) {
-        setAnimals(data as UnassignedAnimal[]);
-      }
+      setAnimals(data as UnassignedAnimal[]);
     } finally {
       setLoadingAnimals(false);
     }

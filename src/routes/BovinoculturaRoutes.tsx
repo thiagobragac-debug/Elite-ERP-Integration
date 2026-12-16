@@ -16,6 +16,8 @@ const AnimalDetail = React.lazy(() =>
   import('../pages/Bovinocultura/AnimalDetail').then((m) => ({ default: m.AnimalDetail }))
 );
 const RebanhoEvolucao = React.lazy(() => import('../pages/Bovinocultura/RebanhoEvolucao'));
+const ModoCampo = React.lazy(() => import('../pages/Bovinocultura/ModoCampo'));
+const RebanhoIndicadores = React.lazy(() => import('../pages/Bovinocultura/RebanhoIndicadores'));
 const LotManagement = React.lazy(() => import('../pages/Bovinocultura/LotManagement'));
 const PastureManagement = React.lazy(() => import('../pages/Bovinocultura/PastureManagement'));
 const WeightManagement = React.lazy(() =>
@@ -89,6 +91,26 @@ export const bovinoculturaRoutes = (
         <PermissionGuard permission="bovinocultura_animais">
           <React.Suspense fallback={S('Carregando evolução do rebanho...')}>
             <RebanhoEvolucao />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="campo"
+      element={
+        <PermissionGuard permission="bovinocultura_animais">
+          <React.Suspense fallback={S('Carregando o Modo Campo...')}>
+            <ModoCampo />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="indicadores"
+      element={
+        <PermissionGuard permission="bovinocultura_dashboard">
+          <React.Suspense fallback={S('Carregando indicadores do rebanho...')}>
+            <RebanhoIndicadores />
           </React.Suspense>
         </PermissionGuard>
       }
