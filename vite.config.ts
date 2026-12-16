@@ -15,6 +15,21 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    {
+      // LGPD art. 41: sem canal do titular, a Política de Privacidade sairia sem contato. Build de produção exige.
+      name: 'exige-email-privacidade',
+      configResolved(config) {
+        if (
+          config.command === 'build' &&
+          config.mode === 'production' &&
+          !String(config.env.VITE_PRIVACY_EMAIL ?? '').trim()
+        ) {
+          throw new Error(
+            'VITE_PRIVACY_EMAIL não definido: informe o e-mail do encarregado (LGPD) antes de gerar o build de produção.'
+          );
+        }
+      },
+    },
     VitePWA({
       // 'prompt': o service worker novo espera e o usuário escolhe quando atualizar (ver src/lib/pwaUpdate.tsx)
       registerType: 'prompt',

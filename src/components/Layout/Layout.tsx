@@ -15,6 +15,7 @@ import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
 import { useTenantCore, useTenantFarm, useTenantProfile } from '../../contexts/TenantContext';
 import { normalizarStatusCliente } from '../../utils/tenantStatus';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
+import { ReaceiteTermos } from '../Lgpd/ReaceiteTermos';
 import './Layout.css';
 import '../../styles/mobile.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
@@ -87,6 +88,7 @@ export const Layout: React.FC = () => {
     <div
       className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
     >
+      <ReaceiteTermos ativo={!!userProfile?.id && !isSuporte} />
       <OfflineSyncBanner />
       <OfflineJobsIndicator />
 
