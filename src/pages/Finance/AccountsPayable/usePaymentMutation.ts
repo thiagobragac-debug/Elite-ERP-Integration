@@ -2,6 +2,7 @@
  * Hook for handling payment mutations (create, update, delete)
  */
 
+import { useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
@@ -11,6 +12,8 @@ import { salvarTitulo, traduzirErroFinanceiro, type TituloFormData } from '../ti
 
 export function usePaymentMutation(selectedBill: Account | null, onSuccess: () => void) {
   const queryClient = useQueryClient();
+  // PCT-38/INT-20: uma chave por lançamento; o reenvio (duplo clique, rede) não duplica as parcelas
+  const chaveIdem = useRef<string>(crypto.randomUUID());
   const { canCreate, insertPayload, activeTenantId: tenantId } = useFarmFilter();
 
   const refrescar = () => {
@@ -26,6 +29,7 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
         tenantId: tenantId as string,
         id: selectedBill?.id ?? null,
         insertPayload: insertPayload as Record<string, unknown>,
+        chaveIdem: chaveIdem.current,
       });
 
       // A fila de aprovação é preenchida no servidor (gatilho de contas_pagar, PCT-04/FIN-07): o
@@ -33,6 +37,7 @@ export function usePaymentMutation(selectedBill: Account | null, onSuccess: () =
       return resultado;
     },
     onSuccess: (resultado) => {
+      chaveIdem.current = crypto.randomUUID();
       refrescar();
       onSuccess();
       if (resultado.baixaFalhou) {

@@ -10931,6 +10931,16 @@ export type Database = {
         Args: { p_dados: Json };
         Returns: Json;
       };
+      financeiro_criar_parcelado_idem: {
+        Args: {
+          p_chave: string;
+          p_dados: Json;
+          p_modo?: string;
+          p_parcelas: number;
+          p_tipo: string;
+        };
+        Returns: Json;
+      };
       financeiro_criar_parcelado: {
         Args: {
           p_dados: Json;
@@ -10990,6 +11000,7 @@ export type Database = {
           peso_atual_medio: number;
           peso_projetado: number;
           preco_arroba: number;
+          preco_fonte: string;
           valor_previsto: number;
         }[];
       };
@@ -11664,6 +11675,20 @@ export type Database = {
       };
       registrar_acerto_romaneio: {
         Args: { p_acerto: Json; p_id: string; p_tenant_id: string };
+        Returns: Json;
+      };
+      registrar_adiantamento_idem: {
+        Args: {
+          p_chave: string;
+          p_conta: string;
+          p_contrato?: string;
+          p_data: string;
+          p_descricao?: string;
+          p_fazenda?: string;
+          p_parceiro: string;
+          p_tipo: string;
+          p_valor: number;
+        };
         Returns: Json;
       };
       registrar_adiantamento: {
