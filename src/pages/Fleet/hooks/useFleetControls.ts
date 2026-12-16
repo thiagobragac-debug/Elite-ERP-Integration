@@ -324,6 +324,64 @@ export interface DadosPneu {
   observacao: string | null;
 }
 
+export type TipoEventoPneu =
+  | 'INSTALACAO'
+  | 'RODIZIO'
+  | 'TROCA_MAQUINA'
+  | 'RECAPAGEM'
+  | 'REMOCAO'
+  | 'DESCARTE';
+
+export const TIPOS_EVENTO_PNEU: Record<TipoEventoPneu, string> = {
+  INSTALACAO: 'Instalação',
+  RODIZIO: 'Rodízio (mudar de posição)',
+  TROCA_MAQUINA: 'Passar para outra máquina',
+  RECAPAGEM: 'Recapagem',
+  REMOCAO: 'Retirar para o estoque',
+  DESCARTE: 'Descarte',
+};
+
+export interface DadosEventoPneu {
+  pneu_id: string;
+  tipo: TipoEventoPneu;
+  data: string | null;
+  medidor: number | null;
+  posicao: string | null;
+  maquina_destino: string | null;
+  custo: number | null;
+  vida_util: number | null;
+  observacao: string | null;
+}
+
+export interface EventoPneu {
+  id: string;
+  tipo: TipoEventoPneu;
+  data: string;
+  medidor: number | null;
+  posicao: string | null;
+  custo: number;
+  observacao: string | null;
+}
+
+/** Histórico de eventos de um pneu (mais recente primeiro). */
+export const usePneuEventos = (pneuId: string | null) =>
+  useQuery({
+    queryKey: ['frota_pneu_eventos', pneuId],
+    enabled: !!pneuId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('frota_pneu_eventos' as never)
+        .select('id, tipo, data, medidor, posicao, custo, observacao')
+        .eq('pneu_id', pneuId as string)
+        .order('data', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) {
+        throw error;
+      }
+      return (data || []) as unknown as EventoPneu[];
+    },
+  });
+
 export const usePneus = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
@@ -410,11 +468,40 @@ export const usePneus = () => {
     onError: erro('excluir'),
   });
 
+  const evento = useMutation({
+    mutationFn: async (e: DadosEventoPneu) => {
+      const { error } = await supabase.rpc(
+        'frota_pneu_evento' as never,
+        {
+          p_pneu: e.pneu_id,
+          p_tipo: e.tipo,
+          p_data: e.data || null,
+          p_medidor: e.medidor,
+          p_posicao: e.posicao,
+          p_maquina_destino: e.maquina_destino,
+          p_custo: e.custo ?? 0,
+          p_vida_util: e.vida_util,
+          p_observacao: e.observacao,
+        } as never
+      );
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      invalidar();
+      queryClient.invalidateQueries({ queryKey: ['frota_pneu_eventos'] });
+      toast.success('Evento do pneu registrado.');
+    },
+    onError: erro('registrar o evento do'),
+  });
+
   return {
     pneus,
     loading,
     savePneu: salvar.mutate,
-    isSaving: salvar.isPending,
+    isSaving: salvar.isPending || evento.isPending,
+    registerEvent: evento.mutate,
     deletePneu: excluir.mutate,
   };
 };
