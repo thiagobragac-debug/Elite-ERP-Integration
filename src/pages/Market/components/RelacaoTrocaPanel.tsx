@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Repeat } from 'lucide-react';
 import { fetchHistoricalQuotes } from '../../../lib/marketQueries';
+import { supabase } from '../../../lib/supabase';
+import { useTenant } from '../../../contexts/TenantContext';
 import {
   dataBR,
   formatarCotacao,
   lerNumeroBR,
+  precoMedioDiesel,
   resumoRelacao,
   serieRelacao,
 } from '../../../lib/marketIndicators';
@@ -40,6 +43,31 @@ export const RelacaoTrocaPanel: React.FC = () => {
   const [milho, setMilho] = useState<Cotacao[]>([]);
   const [pesoTxt, setPesoTxt] = useState(String(PESO_BOI_PADRAO_ARROBAS));
   const [erro, setErro] = useState(false);
+  const { activeTenantId } = useTenant();
+  const [diesel, setDiesel] = useState<number | null>(null);
+
+  // diesel do cliente: preço médio pago nos abastecimentos dos últimos 30 dias
+  useEffect(() => {
+    if (!activeTenantId) {
+      return;
+    }
+    let vivo = true;
+    const desde = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    supabase
+      .from('abastecimentos')
+      .select('litros, valor_total, tipo_combustivel')
+      .eq('tenant_id', activeTenantId)
+      .gte('data', desde)
+      .limit(1000)
+      .then(({ data }) => {
+        if (vivo) {
+          setDiesel(precoMedioDiesel(data ?? []));
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [activeTenantId]);
 
   useEffect(() => {
     let vivo = true;
@@ -127,6 +155,13 @@ export const RelacaoTrocaPanel: React.FC = () => {
         <p className="rtp-linha" data-testid="rtp-milho">
           1 @ de boi gordo compra <strong>{num(sacasPorArroba)}</strong> sacas de milho (confinar
           fica mais atraente quanto maior este número).
+        </p>
+      )}
+
+      {diesel !== null && precoArroba !== null && (
+        <p className="rtp-linha" data-testid="rtp-diesel">
+          1 @ de boi gordo compra <strong>{num(precoArroba / diesel, 1)}</strong> litros de diesel,
+          a {formatarCotacao(diesel)} o litro (média dos seus abastecimentos dos últimos 30 dias).
         </p>
       )}
 

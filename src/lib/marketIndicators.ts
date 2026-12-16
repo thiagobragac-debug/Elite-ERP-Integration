@@ -273,3 +273,31 @@ export function valorAMercado(
   }
   return { valor: q * p, precoArroba: p };
 }
+
+export interface AbastecimentoPreco {
+  litros: number | null;
+  valor_total: number | null;
+  tipo_combustivel?: string | null;
+}
+
+/**
+ * Preço médio do diesel pago pelo cliente (R$/L): soma do valor ÷ soma dos litros dos abastecimentos de
+ * diesel com valor informado. Sem litros ou sem valor, não há preço (null).
+ */
+export function precoMedioDiesel(linhas: AbastecimentoPreco[]): number | null {
+  let valor = 0;
+  let litros = 0;
+  for (const l of linhas) {
+    const lt = Number(l.litros);
+    const v = Number(l.valor_total);
+    if (!(lt > 0) || !(v > 0)) {
+      continue;
+    }
+    if (l.tipo_combustivel && !/diesel/i.test(l.tipo_combustivel)) {
+      continue;
+    }
+    valor += v;
+    litros += lt;
+  }
+  return litros > 0 ? valor / litros : null;
+}
