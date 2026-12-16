@@ -386,11 +386,11 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             ...safePlanData,
             base_users_limit: safePlanData.users_limit || 0,
             base_animals_limit: safePlanData.animals_limit || 0,
-            base_storage_limit: safePlanData.storage_limit || 0,
+            base_storage_limit: safePlanData.storage_gb || 0,
             // Consolidated limits
             users_limit: (safePlanData.users_limit || 0) + extraUsers,
             animals_limit: (safePlanData.animals_limit || 0) + extraAnimals,
-            storage_limit: (safePlanData.storage_limit || 0) + extraStorage,
+            storage_limit: (safePlanData.storage_gb || 0) + extraStorage,
             modules: consolidatedModules,
           };
         } // END of if(tenantData.plano)
