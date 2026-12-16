@@ -17,7 +17,11 @@ export function useChecklistAdministracao(): { itens: ItemChecklist[]; carregand
     (async () => {
       const sb = supabase as any;
       const [seg, usuarios, perfis, fechados] = await Promise.all([
-        sb.from('tenant_security_settings').select('*').eq('tenant_id', activeTenantId).maybeSingle(),
+        sb
+          .from('tenant_security_settings')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .maybeSingle(),
         sb.from('profiles_view').select('id, mfa_enabled, status').eq('tenant_id', activeTenantId),
         sb.from('perfis_usuario').select('permissoes').eq('tenant_id', activeTenantId),
         sb

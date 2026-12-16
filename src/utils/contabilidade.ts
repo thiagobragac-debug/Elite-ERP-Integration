@@ -65,6 +65,8 @@ export function lancamentosDoPeriodo(
 const ptData = (d: string | null) => (d ? d.slice(0, 10).split('-').reverse().join('/') : '');
 const ptValor = (v: number) => v.toFixed(2).replace('.', ',');
 
+const BOM = String.fromCharCode(0xfeff);
+
 export function gerarCsvContabil(itens: LancamentoContabil[], regime: Regime): string {
   const cab = ['Data', 'Tipo', 'Documento', 'Descrição', 'Valor', 'Vencimento', 'Situação'];
   const linhas = itens.map((l) =>
@@ -80,7 +82,7 @@ export function gerarCsvContabil(itens: LancamentoContabil[], regime: Regime): s
       .map((c) => `"${String(c).replace(/"/g, '""').replace(/\n/g, ' ')}"`)
       .join(';')
   );
-  return `﻿${[cab.join(';'), ...linhas].join('\n')}`;
+  return `${BOM}${[cab.join(';'), ...linhas].join('\n')}`;
 }
 
 export interface TransacaoOfx {

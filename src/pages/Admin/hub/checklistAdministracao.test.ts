@@ -12,7 +12,10 @@ const base = {
 describe('checklist da Administração (ADM-12)', () => {
   it('liga e desliga conforme tenant_security_settings (senha forte)', () => {
     const lig = montarChecklist({ ...base, seguranca: { min_8_chars: true, special_chars: true } });
-    const des = montarChecklist({ ...base, seguranca: { min_8_chars: false, special_chars: true } });
+    const des = montarChecklist({
+      ...base,
+      seguranca: { min_8_chars: false, special_chars: true },
+    });
     expect(lig.find((i) => i.id === 'senha')?.status).toBe('active');
     expect(des.find((i) => i.id === 'senha')?.status).toBe('warning');
   });
@@ -26,7 +29,11 @@ describe('checklist da Administração (ADM-12)', () => {
   it('perfis com acesso total e mês fechado', () => {
     const itens = montarChecklist({
       ...base,
-      perfis: [{ permissoes: ['all'] }, { permissoes: ['all'] }, { permissoes: { frota: ['read'] } }],
+      perfis: [
+        { permissoes: ['all'] },
+        { permissoes: ['all'] },
+        { permissoes: { frota: ['read'] } },
+      ],
       ultimoMesFechado: '11/2026',
     });
     expect(itens.find((i) => i.id === 'acesso-total')?.status).toBe('warning');

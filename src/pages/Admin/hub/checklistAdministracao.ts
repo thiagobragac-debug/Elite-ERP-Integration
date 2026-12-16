@@ -23,7 +23,8 @@ export function montarChecklist(e: EntradasChecklist): ItemChecklist[] {
   const s = e.seguranca ?? {};
   // Mesmos padrões da aba Segurança quando a linha ainda não existe.
   const ligado = (campo: string, padrao: boolean) => (s[campo] ?? padrao) === true;
-  const cobertura = e.usuariosAtivos > 0 ? Math.round((e.usuariosComMfa / e.usuariosAtivos) * 100) : 0;
+  const cobertura =
+    e.usuariosAtivos > 0 ? Math.round((e.usuariosComMfa / e.usuariosAtivos) * 100) : 0;
   const acessoTotal = e.perfis.filter((p) => perfilTemAcessoTotal(p.permissoes)).length;
   const aba = '/admin/usuarios';
 
