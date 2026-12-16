@@ -3,6 +3,14 @@
 Tudo aqui exige uma chave, uma conta ou a publicação de algo, por isso não foi feito pelo assistente.
 Projeto Supabase: `nmirpozhgcoabcjwgvqk`. Nenhum valor secreto está neste arquivo: gere os seus.
 
+## Situação em 16/12/2026 (executado com autorização do dono)
+
+- FEITO: passo 3 (as 3 Edge Functions estão publicadas e ativas: `notify` e `api-v1` com verify_jwt desligado, `saas-gateway-health` com login do dono).
+- FEITO: passo 2.4 só do `NOTIFY_CRON_SECRET` (gerado aleatório, gravado na função e no cofre do banco; ninguém precisa saber o valor).
+- FEITO: passo 4 (job `notify_avisos` ativo, de hora em hora, no minuto 5).
+- AINDA COM VOCÊ: passo 1 (`VITE_PRIVACY_EMAIL`), passo 2.1 a 2.4 só de `EMAIL_API_KEY` e `EMAIL_FROM` (conta e domínio no Resend), e os passos 5 e 6.
+- Enquanto `EMAIL_API_KEY` e `EMAIL_FROM` não existirem, o `notify` responde 503 a cada hora e não envia nada (inofensivo). Se você precisar do valor do segredo para chamar a função na mão, gere outro e troque nos dois lugares.
+
 ## 1. E-mail do encarregado (LGPD) no build de produção
 
 O build de produção **falha** sem `VITE_PRIVACY_EMAIL` (de propósito: a política de privacidade precisa de um canal real do titular).
