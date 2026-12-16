@@ -565,3 +565,20 @@ Conferido no banco vivo antes de mexer. **Já resolvido por outros pacotes (não
 - **Fora do escopo, anotado:** `sanidade.custo_servico` do manejo excluído não é zerado (o serviço terceirizado tem conta a pagar própria, PCT-32).
 
 **PCT-38 encerrado como "código completo, tela pendente" (16/12/2026).** As 7 migrations do pacote (`20270401100000` a `170000`) estão aplicadas pela sessão principal, com cenários em rollback verdes. Pendências: (1) validação na tela da 5180, que só segue quando o dono entrar (roteiro: Adiantamentos e título parcelado com duplo clique, nota de saída com aviso de divergência, Fluxo de Caixa com vendas previstas, cabeças do painel x Custo por Lote, fechamento de período); (2) INT-29 (linha de base completa das funções), decisão do dono ainda aberta; (3) prazo de diferimento do custo de pasto (`diasDiferimentoPasto`, padrão 365), decisão do dono; (4) resto do INT-30 em funções de Sanidade e Compras (PCT-21/32 e PCT-25).
+
+### PCT-35b — 2ª rodada (Onda 10, itens adiados) — 2026-12-16
+Commit `a985d2ab` (branch `claude/pct35-vendas-financeiro-p2`). **Migrations NÃO aplicadas** (a sessão principal aplica, ensaiada em BEGIN/ROLLBACK; ambas têm guarda md5 da função viva):
+- `20270403100000_pct35b_contratos_valor_fixado_encerramento_clientes.sql` — VEN-05 (valor_fixado + teto do cronograma), VEN-11 (bloqueio de exclusão, `encerrar_contrato`, conclusão automática pela tolerância), VEN-08 (tipo_cliente, prazo, banco/PIX, CPF/CNPJ único por tenant — sem duplicados hoje), FIN-19.2 (`contas_bancarias.ativa`). Cenário `cenario_pct35b_contratos.sql`: 14/14 OK em rollback no banco vivo. **Aplicar ANTES de liberar o front** (os seletores de conta consultam `ativa`).
+- `20270403110000_pct35b_dre_rendimento_configuravel.sql` — DRE econômico passa a ler o rendimento por fazenda (`rendimentoCarcaca`, 40–65, padrão 52). Cenário do DRE 9/9 com a nova função.
+- Cenário `baixa_parcial_fin04_fin05` corrigido (apontava a baixa de 6.000 por id; antes dependia do desempate aleatório): 5 execuções seguidas sem falha.
+
+**Regra do DRE (confirmada):** preço da @ = série *principal* de `vw_mercado_cotacoes` `boi_gordo_cepea` (a cotação do próprio cliente quando cadastrada, senão CEPEA — PCT-29); rendimento 52% por padrão, configurável por fazenda; @ = 15 kg de carcaça.
+
+Já resolvidos antes (só confirmei no código): VEN-10 (contrato não chama mais `submitForApproval`), FIN-19.1 (calendário busca o mês).
+
+**Decisões do dono (sem implementar):**
+- VEN-09 (comissão/frete/Funrural): (A) gerar contas a pagar de comissão e frete ao faturar, ligadas à nota; (B) só campo informativo. Funrural na venda de produção própria depende do enquadramento — contador. Recomendo A para comissão e frete (colunas `comissionado_id`, `valor_frete`, `transportadora_id`, `contas_pagar.nota_saida_id`) e Funrural só como sugestão editável lida de `tenant_config_fiscal`, nunca do código.
+- VEN-12 (documento fiscal emitido fora): (A) anotar chave de 44 dígitos (com dígito verificador), número, série, CFOP e XML/PDF na nota interna; (B) esperar a integração SEFAZ. Recomendo A (não depende da emissão; alimenta `contas_receber.documento` e o LCDPR), recusando chave repetida no tenant.
+- VEN-13 (devolução): (A) RPC `registrar_devolucao_venda` com entrada de estoque ao custo original, abatimento dos títulos em aberto e excedente como adiantamento do cliente; (B) só cancelamento total. Recomendo A, mas é fiscal (nota de devolução/entrada) — alinhar com o contador antes.
+
+**Ainda não feito nesta rodada (pendente):** VEN-06 (hedge), VEN-09/12/13 (implementação, aguardam decisão), FIN-14 (sugerir rateio), FIN-15 (centros de custo), FIN-17 (conferir `max_rows` do projeto), FIN-18, REL-04, REL-05, FIN-19.2 saldo inicial datado, e a validação na tela (máquina ZZ35 com uso medido e estorno real na data original; o navegador ficou indisponível). A tela dos itens desta rodada só pode ser validada depois de aplicadas as migrations.
