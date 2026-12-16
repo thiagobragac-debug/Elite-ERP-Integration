@@ -31,6 +31,8 @@ import {
   executarCadastroAnimal,
   executarCastracao,
   executarDesmama,
+  executarLeituraCocho,
+  executarSobraTrato,
   executarMoverPastoAnimais,
   executarMoverPastoLote,
   jobHandlers,
@@ -340,5 +342,61 @@ describe('REB-45: castração e desmama na fila', () => {
       message: expect.stringContaining('DESMAMA_CONFIRMAR'),
     });
     expect(state.rpcCalls[0].name).toBe('registrar_desmama_idem');
+  });
+});
+
+describe('nutrição sem sinal (NUT-09)', () => {
+  const nota = {
+    chave: 'leitura:lt:2026-12-16:2026-12-16T06:00:00.000Z',
+    tenantId: 't1',
+    loteId: 'lt',
+    data: '2026-12-16',
+    nota: 2,
+    ajustePct: -5,
+    observacao: null,
+    registradaEm: '2026-12-16T06:00:00.000Z',
+  };
+
+  it('leitura de cocho envia a hora em que a nota foi dada, não a do envio', async () => {
+    expect(await executarLeituraCocho(job('leitura_cocho', nota))).toEqual({ type: 'done' });
+    expect(state.rpcCalls[0].name).toBe('registrar_leitura_cocho');
+    expect(state.rpcCalls[0].args).toMatchObject({
+      p_lote_id: 'lt',
+      p_nota: 2,
+      p_registrada_em: '2026-12-16T06:00:00.000Z',
+    });
+  });
+
+  it('servidor sem o parâmetro da hora: reenvia a mesma nota sem ele', async () => {
+    state.rpcResponses = [
+      { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } },
+      { data: 'id', error: null },
+    ];
+    expect(await executarLeituraCocho(job('leitura_cocho', nota))).toEqual({ type: 'done' });
+    expect(state.rpcCalls).toHaveLength(2);
+    expect(state.rpcCalls[1].args).not.toHaveProperty('p_registrada_em');
+  });
+
+  it('sem sinal a leitura fica para depois; recusa do servidor não repete', async () => {
+    state.rpcResponses = [{ data: null, error: { message: 'Failed to fetch' }, status: 0 }];
+    expect(await executarLeituraCocho(job('leitura_cocho', nota))).toMatchObject({ type: 'retry' });
+    state.rpcResponses = [
+      { data: null, error: { message: 'Lote não encontrado.', code: 'P0001' }, status: 400 },
+    ];
+    expect(await executarLeituraCocho(job('leitura_cocho', nota))).toMatchObject({
+      type: 'rejected',
+      message: 'Lote não encontrado.',
+    });
+  });
+
+  it('sobra do trato: grava por cima; null limpa', async () => {
+    const p = { chave: 's1', tenantId: 't1', tratoId: 'tr', sobraKg: 12.5 };
+    expect(await executarSobraTrato(job('sobra_trato', p))).toEqual({ type: 'done' });
+    expect(state.rpcCalls[0]).toMatchObject({
+      name: 'registrar_sobra_trato',
+      args: { p_trato_id: 'tr', p_sobra_kg: 12.5 },
+    });
+    expect(jobHandlers.sobra_trato).toBe(executarSobraTrato);
+    expect(jobHandlers.leitura_cocho).toBe(executarLeituraCocho);
   });
 });

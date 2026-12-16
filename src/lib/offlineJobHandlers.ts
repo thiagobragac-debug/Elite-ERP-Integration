@@ -673,6 +673,60 @@ export const executarCadastroAnimal: JobHandler = async (job) => {
   }
 };
 
+// ─── Leitura de cocho e sobra do trato (NUT-09) ──────────────────────────────
+
+export interface LeituraCochoPayload {
+  chave: string;
+  tenantId: string;
+  loteId: string;
+  data: string;
+  nota: number;
+  ajustePct: number;
+  observacao: string | null;
+  /** Hora em que a nota foi DADA (no aparelho), não a do envio: a nota mais recente vence no servidor. */
+  registradaEm: string;
+}
+
+export const executarLeituraCocho: JobHandler = (job) => {
+  const p = job.payload as LeituraCochoPayload;
+  const base = {
+    p_tenant_id: p.tenantId,
+    p_lote_id: p.loteId,
+    p_data: p.data,
+    p_nota: p.nota,
+    p_ajuste_pct: p.ajustePct,
+    p_observacao: p.observacao,
+  };
+  // Servidor ainda sem o parâmetro da hora (migration não aplicada): envia sem ele, como antes.
+  return executarRpcIdem(
+    'registrar_leitura_cocho',
+    { ...base, p_registrada_em: p.registradaEm },
+    {
+      original: { nome: 'registrar_leitura_cocho', params: base },
+      recusaSuccessFalse: false,
+      msgRecusa: 'O servidor recusou a nota do cocho.',
+    }
+  );
+};
+
+export interface SobraTratoPayload {
+  chave: string;
+  tenantId: string;
+  tratoId: string;
+  /** null limpa a sobra. */
+  sobraKg: number | null;
+}
+
+/** A sobra é um valor que se grava por cima: reenviar é seguro. */
+export const executarSobraTrato: JobHandler = (job) => {
+  const p = job.payload as SobraTratoPayload;
+  return executarRpcIdem(
+    'registrar_sobra_trato',
+    { p_tenant_id: p.tenantId, p_trato_id: p.tratoId, p_sobra_kg: p.sobraKg },
+    { recusaSuccessFalse: false, msgRecusa: 'O servidor recusou a sobra.' }
+  );
+};
+
 export const jobHandlers: JobHandlers = {
   pesagens_insert: executarPesagens,
   health_event: executarManejoSanitario,
@@ -686,6 +740,8 @@ export const jobHandlers: JobHandlers = {
   cadastrar_animal: executarCadastroAnimal,
   castrar_animais: executarCastracao,
   desmamar_bezerros: executarDesmama,
+  leitura_cocho: executarLeituraCocho,
+  sobra_trato: executarSobraTrato,
 };
 
 // ─── Pontos de entrada para as telas ─────────────────────────────────────────
