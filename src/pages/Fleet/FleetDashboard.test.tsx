@@ -110,7 +110,7 @@ describe('FleetDashboard', () => {
 
   it('renders headers and KPI cards', async () => {
     renderComponent();
-    expect(screen.getAllByText('Intelligence Hub').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Painel da frota').length).toBeGreaterThan(0);
 
     // KPI Data checks based on mocked data
     await waitFor(() => {

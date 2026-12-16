@@ -108,7 +108,7 @@ describe('FuelManagement', () => {
     renderComponent();
     expect(screen.getAllByText('Abastecimentos').length).toBeGreaterThan(0);
     expect(screen.getAllByText('NOVO REGISTRO').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('KPI AUTONOMIA').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Consumo por máquina').length).toBeGreaterThan(0);
   });
 
   it('renders stats correctly', async () => {

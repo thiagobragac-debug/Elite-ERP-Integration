@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Trash2, X } from 'lucide-react';
+import { RotateCcw, Trash2, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useConfirm } from '../../../contexts/ConfirmContext';
 import { useLatestMarketQuote } from '../../../hooks/useMarketData';
 import {
   MARKET_INDICATORS,
@@ -167,6 +168,42 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
     },
   });
 
+  const { confirm } = useConfirm();
+  const excluirComConfirmacao = async (a: AlertaRow) => {
+    const ok = await confirm({
+      title: 'Excluir alerta',
+      description:
+        'O alerta de preço sai da lista e deixa de avisar. Esta ação não pode ser desfeita.',
+      confirmText: 'Excluir',
+      cancelText: 'Voltar',
+      variant: 'danger',
+    });
+    if (ok) {
+      excluir.mutate(a.id);
+    }
+  };
+
+  const reativar = useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase
+        .from('market_alerts')
+        .update({ is_active: true, triggered_at: null, triggered_value: null })
+        .eq('id', id)
+        .select('id');
+      if (error) {
+        throw error;
+      }
+      if (!data || data.length === 0) {
+        throw new Error('Sem permissão para reativar este alerta.');
+      }
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['market_alerts'] });
+      toast.success('Alerta reativado: volta a avisar quando o preço cruzar a meta.');
+    },
+    onError: (err: any) => toast.error(err?.message || 'Não foi possível reativar o alerta.'),
+  });
+
   const excluir = useMutation({
     mutationFn: async (id: string) => {
       const { data, error } = await supabase
@@ -303,7 +340,7 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                     className="pam-trash"
                     aria-label="Excluir alerta"
                     disabled={excluir.isPending}
-                    onClick={() => excluir.mutate(a.id)}
+                    onClick={() => excluirComConfirmacao(a)}
                   >
                     <Trash2 size={15} />
                   </button>
@@ -324,13 +361,25 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                       Atingido em {dataBR(a.triggered_at)} · {formatarCotacao(a.triggered_value)}
                     </small>
                   </div>
+                  {podeCriar && (
+                    <button
+                      type="button"
+                      className="pam-trash"
+                      aria-label="Reativar alerta"
+                      title="Reativar"
+                      disabled={reativar.isPending}
+                      onClick={() => reativar.mutate(a.id)}
+                    >
+                      <RotateCcw size={15} />
+                    </button>
+                  )}
                   {podeExcluir && (
                     <button
                       type="button"
                       className="pam-trash"
                       aria-label="Remover da lista"
                       disabled={excluir.isPending}
-                      onClick={() => excluir.mutate(a.id)}
+                      onClick={() => excluirComConfirmacao(a)}
                     >
                       <Trash2 size={15} />
                     </button>

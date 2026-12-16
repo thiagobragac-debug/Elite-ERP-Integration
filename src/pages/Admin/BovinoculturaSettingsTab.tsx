@@ -80,6 +80,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     despesaVendaPct: 1.5,
     frotaChecklistBloqueia: 1,
     vendaVivaCarenciaBloqueia: 0,
+    frotaBloqueiaCnhVencida: 0,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -134,6 +135,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           despesaVendaPct: configBovinocultura.despesaVendaPct ?? 1.5,
           frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
           vendaVivaCarenciaBloqueia: configBovinocultura.vendaVivaCarenciaBloqueia ?? 0,
+          frotaBloqueiaCnhVencida: configBovinocultura.frotaBloqueiaCnhVencida ?? 0,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -565,6 +567,42 @@ export const BovinoculturaSettingsTab: React.FC<{
             >
               A máquina volta a Operacional quando a ordem de serviço é concluída, ou quando alguém
               a libera na tela da máquina informando o motivo.
+            </span>
+          </div>
+        </div>
+
+        {/* Frota: CNH vencida (PCT-36c, FRO-18) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">CNH vencida bloqueia o lançamento</label>
+            <select
+              className="tauze-input"
+              value={formData.frotaBloqueiaCnhVencida >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, frotaBloqueiaCnhVencida: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Não: só avisa</option>
+              <option value={1}>
+                Sim: frete e apontamento de veículo recusam operador com CNH vencida
+              </option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Vale para o operador cadastrado na Frota com a validade da CNH informada.
             </span>
           </div>
         </div>

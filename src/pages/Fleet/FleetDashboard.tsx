@@ -385,10 +385,10 @@ export const FleetDashboard: React.FC = () => {
           <Breadcrumb
             paths={[
               { label: 'Frota & Máquinas', href: '/frota/dashboard' },
-              { label: 'Intelligence Hub' },
+              { label: 'Painel da frota' },
             ]}
           />
-          <h1 className="page-title">Intelligence Hub</h1>
+          <h1 className="page-title">Painel da frota</h1>
           <p className="page-subtitle">
             Disponibilidade da frota, custos lançados e máquinas que pedem atenção.
           </p>

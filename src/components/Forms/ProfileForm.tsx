@@ -52,6 +52,9 @@ const MODULES = [
     actions: ['read', 'write'],
   },
   { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
+  // FRO-24: quem não marcar estas duas segue a permissão geral da Frota; marcar restringe só a tela.
+  { id: 'frota_fretes', label: 'Frota: fretes', actions: ['read', 'write', 'delete'] },
+  { id: 'frota_bomba', label: 'Frota: bomba interna', actions: ['read', 'write', 'delete'] },
   { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
   // ADM-11: a Administração se divide como o servidor já divide (fn_pode_modulo).
   {
