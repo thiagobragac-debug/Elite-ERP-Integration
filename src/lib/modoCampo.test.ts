@@ -54,6 +54,7 @@ describe('prepararParaCampo', () => {
       salvos.has(chaveCachePesagemLotes({ tenantId: 't1', farmId: 'f1', isGlobalMode: false }))
     ).toBe(true);
     expect(salvos.has('campo:abastecimento_maquinas:t1')).toBe(true);
+    expect(salvos.has('pesagem-animais:t1:f1:todos')).toBe(true);
     expect(salvos.has('campo:carrinho_produtos:t1:bovinocultura_sanidade:consumption')).toBe(true);
     expect(salvos.has('campo:carrinho_depositos:t1:f1')).toBe(true);
   });
