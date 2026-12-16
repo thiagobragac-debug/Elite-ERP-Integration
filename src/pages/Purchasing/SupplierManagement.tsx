@@ -457,6 +457,10 @@ export const SupplierManagement: React.FC = () => {
               ? 'PJ'
               : null,
         produtor_rural: !!formData.produtor_rural,
+        // só envia quando o usuário mexeu (coluna nova: evita erro enquanto a migration não estiver aplicada)
+        ...(formData.funrural_retem_alterado
+          ? { funrural_retem: formData.funrural_retem ?? null }
+          : {}),
         car: formData.produtor_rural ? formData.car || null : null,
         tipos_fornecimento: formData.tipos_fornecimento || [],
         condicao_pagamento: formData.condicao_pagamento || null,

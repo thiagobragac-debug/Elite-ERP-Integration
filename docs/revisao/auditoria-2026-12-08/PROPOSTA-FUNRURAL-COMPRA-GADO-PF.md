@@ -1,6 +1,6 @@
 # Proposta: Funrural na compra de gado de produtor PF (COM-18, item 5)
 
-Estado: **proposta, nada implementado.** Depende de decisão do dono e de confirmação do contador (D-04).
+Estado: **decidido pelo dono (configurável) e implementado na branch; migration 20270309100000 ensaiada em rollback, ainda não aplicada.** Depende de decisão do dono e de confirmação do contador (D-04).
 
 ## O que existe hoje
 

@@ -69,6 +69,8 @@ import {
 } from '../utils/purchaseRules';
 import { STATUS_REBANHO_VIVO, calculateAnimalCategory } from '../../../../utils/animalUtils';
 import { useParametrosPecuaria } from '../../../../hooks/useParametrosPecuaria';
+import { useConfigFiscal } from '../../../../hooks/useConfigFiscal';
+import { calcularRetencaoFunrural } from '../utils/funruralCompra';
 import { ComparativoCepea } from '../../../../components/Market/ComparativoCepea';
 
 // ─────────────────────────────────────────────────────────────
@@ -406,6 +408,15 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
 
   // Remote data
   const [fornecedores, setFornecedores] = useState<any[]>([]);
+  // COM-18 item 5: retenção de Funrural/SENAR configurável (Configuração fiscal) na compra de produtor PF
+  const { config: configFiscal } = useConfigFiscal();
+  const [fornFunrural, setFornFunrural] = useState<{
+    produtor_rural?: boolean;
+    tipo_pessoa?: string;
+    funrural_retem?: boolean | null;
+  } | null>(null);
+  const [naoReter, setNaoReter] = useState(false);
+  const [motivoNaoReter, setMotivoNaoReter] = useState('');
   const [fazendas, setFazendas] = useState<any[]>([]);
   const [lotes, setLotes] = useState<any[]>([]);
   const [fornSearch, setFornSearch] = useState('');
@@ -722,6 +733,47 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     return kg > 0 ? kg / KG_POR_ARROBA_VIVA : null;
   }, [formData.peso_total_kg]);
 
+  useEffect(() => {
+    if (!activeTenantId || !formData.fornecedor_id) {
+      queueMicrotask(() => setFornFunrural(null));
+      return;
+    }
+    let vivo = true;
+    supabase
+      .from('parceiros')
+      .select('produtor_rural, tipo_pessoa, funrural_retem')
+      .eq('tenant_id', activeTenantId)
+      .eq('id', formData.fornecedor_id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        // coluna nova ainda não aplicada no banco: sem retenção
+        if (vivo) {
+          setFornFunrural(error ? null : data);
+        }
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [activeTenantId, formData.fornecedor_id]);
+
+  const retencaoFunrural = useMemo(
+    () =>
+      calcularRetencaoFunrural({
+        config: configFiscal,
+        fornecedor: fornFunrural,
+        valorTotal: formData.valor_total,
+        valorDesconto: formData.valor_desconto,
+        gerarFinanceiro: formData.integracao_financeira === 'new',
+      }),
+    [
+      configFiscal,
+      fornFunrural,
+      formData.valor_total,
+      formData.valor_desconto,
+      formData.integracao_financeira,
+    ]
+  );
+
   // Custo real de aquisição: frete só entra quando é FOB (em CIF o vendedor já o embute no preço).
   const custoTotal = useMemo(
     () => custoTotalAquisicao(formData),
@@ -1015,6 +1067,11 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
       // Se qualquer parte falhar (brinco duplicado, período contábil fechado, perda de rede...),
       // o banco desfaz tudo: não sobra lote, animal, nota nem conta órfã.
       const gerarFinanceiro = formData.integracao_financeira === 'new';
+      if (retencaoFunrural.valor > 0 && naoReter && motivoNaoReter.trim().length < 5) {
+        toast.error('Informe o motivo (mínimo 5 letras) para não reter o Funrural nesta compra.');
+        setSaving(false);
+        return;
+      }
       const loteCompraId = crypto.randomUUID(); // o id nomeia os brincos provisórios e as parcelas
       const fazendaId = formData.fazenda_destino_id || activeFarmId || null;
       const loteId = formData.lote_destino_id || null;
@@ -1162,6 +1219,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             ...payload,
             id: loteCompraId,
             status: 'PENDENTE',
+            funrural_zerar: retencaoFunrural.valor > 0 && naoReter,
+            funrural_motivo: retencaoFunrural.valor > 0 && naoReter ? motivoNaoReter.trim() : null,
             integracao_financeira: formData.integracao_financeira,
             forma_pagamento: formData.forma_pagamento,
             valor_entrada: parseFloat(formData.valor_entrada) || null,
@@ -2137,6 +2196,34 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       onChange={(e) => set('valor_desconto', e.target.value)}
                     />
                   </div>
+                  {retencaoFunrural.valor > 0 && (
+                    <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                      <label className="tauze-label">Funrural/SENAR retido do produtor</label>
+                      <p style={{ fontSize: 12, margin: '0 0 6px' }}>
+                        {naoReter
+                          ? 'Sem retenção nesta compra.'
+                          : `Retenção de R$ ${retencaoFunrural.valor.toFixed(2)} (INSS/RAT R$ ${retencaoFunrural.inss.toFixed(2)} + SENAR R$ ${retencaoFunrural.senar.toFixed(2)}), descontada das parcelas do produtor e lançada em 2 títulos a recolher.`}
+                      </p>
+                      <label
+                        style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={naoReter}
+                          onChange={(e) => setNaoReter(e.target.checked)}
+                        />
+                        Não reter nesta compra
+                      </label>
+                      {naoReter && (
+                        <input
+                          className="tauze-input"
+                          placeholder="Motivo (mínimo 5 letras)"
+                          value={motivoNaoReter}
+                          onChange={(e) => setMotivoNaoReter(e.target.value)}
+                        />
+                      )}
+                    </div>
+                  )}
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <Truck size={14} /> Valor do Frete (R$)
