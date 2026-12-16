@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { DadosContaPagar } from '../../../components/Forms/ContaPagarCampos';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -100,9 +101,14 @@ export const SITUACAO_DOCUMENTO: Record<
 
 export interface DocumentoFrota {
   id: string;
-  maquina_id: string;
-  maquina_nome: string;
+  maquina_id: string | null;
+  maquina_nome: string | null;
   maquina_placa: string | null;
+  operador_id: string | null;
+  operador_nome: string | null;
+  arquivo_path: string | null;
+  fornecedor_id: string | null;
+  conta_pagar_id: string | null;
   tipo: TipoDocumento;
   numero: string | null;
   emissor: string | null;
@@ -117,7 +123,12 @@ export interface DocumentoFrota {
 
 export interface DadosDocumento {
   id?: string;
-  maquina_id: string;
+  maquina_id: string | null;
+  operador_id?: string | null;
+  /** arquivo novo (CRLV, apólice, laudo); sobe para a pasta do cliente */
+  arquivo?: File | null;
+  /** quando informado, gera a conta a pagar do valor do documento */
+  conta?: DadosContaPagar | null;
   tipo: TipoDocumento;
   numero: string | null;
   emissor: string | null;
@@ -141,7 +152,10 @@ export const useDocuments = () => {
         .eq('tenant_id', activeTenantId)
         .order('validade', { ascending: true })
         .limit(1000);
-      q = applyFarmFilter(q);
+      // documento de operador não tem fazenda: aparece em qualquer fazenda do cliente
+      q = isGlobalMode
+        ? applyFarmFilter(q)
+        : q.or(`fazenda_id.eq.${activeFarmId},fazenda_id.is.null`);
       const { data, error } = await q;
       if (error) {
         throw error;
@@ -158,8 +172,20 @@ export const useDocuments = () => {
 
   const salvar = useMutation({
     mutationFn: async (d: DadosDocumento) => {
+      let arquivoPath: string | undefined;
+      if (d.arquivo) {
+        const nome = d.arquivo.name.replace(/[^\w.-]+/g, '_');
+        arquivoPath = `${activeTenantId}/${crypto.randomUUID()}-${nome}`;
+        const { error: eUp } = await supabase.storage
+          .from('frota-documentos')
+          .upload(arquivoPath, d.arquivo, { contentType: d.arquivo.type || undefined });
+        if (eUp) {
+          throw eUp;
+        }
+      }
       const campos = {
         maquina_id: d.maquina_id,
+        operador_id: d.operador_id ?? null,
         tipo: d.tipo,
         numero: d.numero,
         emissor: d.emissor,
@@ -167,18 +193,42 @@ export const useDocuments = () => {
         validade: d.validade,
         valor: d.valor,
         observacao: d.observacao,
+        ...(arquivoPath ? { arquivo_path: arquivoPath } : {}),
       };
-      const { error } = d.id
+      const { data: gravado, error } = d.id
         ? await supabase
             .from('frota_documentos')
             .update(campos)
             .eq('id', d.id)
             .eq('tenant_id', activeTenantId)
+            .select('id')
+            .single()
         : await supabase
             .from('frota_documentos')
-            .insert([{ ...campos, tenant_id: activeTenantId }]);
+            .insert([{ ...campos, tenant_id: activeTenantId }])
+            .select('id')
+            .single();
       if (error) {
+        if (arquivoPath) {
+          await supabase.storage.from('frota-documentos').remove([arquivoPath]);
+        }
         throw error;
+      }
+      if (d.conta && gravado?.id) {
+        const { error: eConta } = await supabase.rpc(
+          'gerar_conta_pagar_documento' as never,
+          {
+            p_id: gravado.id,
+            p_tenant_id: activeTenantId,
+            p_fornecedor_id: d.conta.fornecedorId,
+            p_vencimento: d.conta.vencimento,
+            p_metodo: d.conta.metodo,
+            p_documento: d.conta.documento || null,
+          } as never
+        );
+        if (eConta) {
+          throw new Error(`O documento foi salvo, mas a conta a pagar falhou: ${eConta.message}`);
+        }
       }
     },
     onSuccess: (_r, d) => {
