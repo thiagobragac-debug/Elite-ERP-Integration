@@ -28,6 +28,7 @@ import { useSidebarAlerts } from '../../hooks/useSidebarAlerts';
 import { useFrotaAlerts } from '../../hooks/useFrotaAlerts';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
+import { PrepararParaCampo } from './PrepararParaCampo';
 import './Sidebar.css';
 
 /** Preferências de alerta da sidebar — tipagem explícita */
@@ -650,6 +651,8 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
             </div>
           ))}
         </nav>
+
+        <PrepararParaCampo />
 
         <div className="sidebar-footer">
           <div className="farm-selector-wrapper">
