@@ -272,6 +272,7 @@ export const AnimalManagement: React.FC = () => {
       }
       toast.success(`${n} animal(is) saíram da quarentena e voltaram a ATIVO.`);
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['animal'] });
     });
     return () => {
       cancelado = true;
@@ -528,6 +529,7 @@ export const AnimalManagement: React.FC = () => {
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['animal'] });
       queryClient.invalidateQueries({ queryKey: ['animais-vagas'] });
       setIsModalOpen(false);
 
@@ -830,6 +832,7 @@ export const AnimalManagement: React.FC = () => {
       toast.success('✅ Animal excluído!');
       // Disparar background fetch para garantir que a paginação se reajuste
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['animal'] });
     },
     onError: (err: any, deletedId, context: any) => {
       // Reverter se der erro
@@ -2272,6 +2275,7 @@ export const AnimalManagement: React.FC = () => {
         insertPayload={insertPayload}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animal'] });
           queryClient.invalidateQueries({ queryKey: ['animais-carencia'] });
         }}
       />
@@ -2292,6 +2296,7 @@ export const AnimalManagement: React.FC = () => {
         onImported={(n) => {
           toast.success(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`);
           queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animal'] });
         }}
       />
 
@@ -2306,6 +2311,7 @@ export const AnimalManagement: React.FC = () => {
           setBaixaAnimals([]);
           limparSelecao();
           queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animal'] });
         }}
       />
 
@@ -2324,6 +2330,7 @@ export const AnimalManagement: React.FC = () => {
           setAcaoCurral(null);
           limparSelecao();
           queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animal'] });
         }}
       />
 
@@ -2342,6 +2349,7 @@ export const AnimalManagement: React.FC = () => {
           setQuarentena(null);
           limparSelecao();
           queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animal'] });
         }}
       />
 
@@ -2354,6 +2362,7 @@ export const AnimalManagement: React.FC = () => {
             `Romaneio criado para ${romaneioData.comprador}. A nota fiscal de saída é emitida em Vendas > Notas de saída.`
           );
           queryClient.invalidateQueries({ queryKey: ['report'] });
+          queryClient.invalidateQueries({ queryKey: ['animal'] });
         }}
       />
       <style>{`
