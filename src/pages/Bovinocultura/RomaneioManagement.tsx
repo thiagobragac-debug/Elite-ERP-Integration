@@ -39,6 +39,7 @@ import { RomaneioDetailsModal } from './components/RomaneioDetailsModal';
 import { RomaneioCancelModal } from './components/RomaneioCancelModal';
 import { RomaneioChegadaModal, type DadosChegada } from './components/RomaneioChegadaModal';
 import { RomaneioAcertoModal, type DadosAcerto } from './components/RomaneioAcertoModal';
+import { RendimentoAbateModal } from './components/RendimentoAbateModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { formatarReais, numeroOuNulo, type ResultadoLote } from '../../utils/resultadoLote';
@@ -70,6 +71,7 @@ export default function RomaneioManagement() {
   const { can } = usePermissions();
   const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter } = useFarmFilter();
   const navigate = useNavigate();
+  const [rendimentoAberto, setRendimentoAberto] = useState(false);
   const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = usePersistentState('RomaneioManagement_searchTerm', '');
@@ -1014,6 +1016,9 @@ export default function RomaneioManagement() {
         </div>
 
         <div className="page-actions">
+          <button className="secondary-btn" onClick={() => setRendimentoAberto(true)}>
+            RENDIMENTO DE ABATE
+          </button>
           {can('bovinocultura_romaneios', 'write') && (
             <button
               className="primary-btn"
@@ -1246,6 +1251,8 @@ export default function RomaneioManagement() {
           onConfirm={(acerto) => acertoMutation.mutate({ row: acertoTarget, acerto })}
         />
       )}
+
+      <RendimentoAbateModal isOpen={rendimentoAberto} onClose={() => setRendimentoAberto(false)} />
 
       {cancelTarget && (
         <RomaneioCancelModal
