@@ -81,6 +81,12 @@ export const menuItems: NavItem[] = [
         permission: 'admin_config',
       },
       { title: 'Assinatura & Planos', href: '/admin/assinatura', permission: 'admin_billing' },
+      { title: 'Integrações', href: '/admin/integracoes', permission: 'admin_config' },
+      {
+        title: 'Contabilidade',
+        href: '/admin/contabilidade',
+        permission: 'financeiro',
+      },
       { title: 'Logs de Auditoria', href: '/admin/auditoria', permission: 'admin_audit' },
     ],
   },

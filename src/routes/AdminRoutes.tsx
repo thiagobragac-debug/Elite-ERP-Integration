@@ -26,6 +26,8 @@ const ModuleSettings = React.lazy(() =>
 const TenantBilling = React.lazy(() =>
   import('../pages/Admin/TenantBilling').then((m) => ({ default: m.TenantBilling }))
 );
+const Integracoes = React.lazy(() => import('../pages/Admin/Integracoes'));
+const ContabilidadeExport = React.lazy(() => import('../pages/Admin/ContabilidadeExport'));
 const AuditLog = React.lazy(() =>
   import('../pages/Admin/AuditLog').then((m) => ({ default: m.AuditLog }))
 );
@@ -200,6 +202,30 @@ export const adminRoutes = (
             }
           >
             <AuditLog />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="integracoes"
+      element={
+        <PermissionGuard permission="admin_config">
+          <React.Suspense
+            fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando…" />}
+          >
+            <Integracoes />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    <Route
+      path="contabilidade"
+      element={
+        <PermissionGuard permission="financeiro">
+          <React.Suspense
+            fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando…" />}
+          >
+            <ContabilidadeExport />
           </React.Suspense>
         </PermissionGuard>
       }
