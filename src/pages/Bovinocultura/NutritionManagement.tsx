@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
 
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Beef,
   Plus,
@@ -23,6 +23,16 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { toLocalISODate } from '../../utils/zootecnia';
+import { linhasExportacaoTratos, periodoPadraoTratos } from '../../utils/tratosHistorico';
+import { DateInput } from '../../components/Form/DateInput';
+import {
+  enfileirarOuExecutar,
+  guardarTratoNutricao,
+  type SobraTratoPayload,
+} from '../../lib/offlineJobHandlers';
+import { cacheGet, cacheSet } from '../../lib/offlineCache';
+import { chaveCochoDia, comSobraNoQuadro } from '../../lib/cochoOffline';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { supabase } from '../../lib/supabase';
 import { DietForm } from '../../components/Forms/DietForm';
@@ -36,7 +46,7 @@ import { LeituraCochoPanel } from './components/LeituraCochoPanel';
 import { SobraTratoModal, type SobraAlvo } from './components/SobraTratoModal';
 import { DataTratoModal, type DataTratoAlvo } from './components/DataTratoModal';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
-import { eficienciaNoAlvo, eficienciaTrato } from '../../utils/cocho';
+import { eficienciaNoAlvo, eficienciaTrato, type CochoDia } from '../../utils/cocho';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -46,7 +56,7 @@ import { EmptyState } from '../../components/Feedback/EmptyState';
 import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { guardarTratoNutricao } from '../../lib/offlineJobHandlers';
+
 import { classifyError } from '../../lib/offlineJobs';
 
 interface Diet {
@@ -99,6 +109,7 @@ export const NutritionManagement: React.FC = () => {
   const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter, canCreate, insertPayload } =
     useFarmFilter();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
 
   // ── Lotes enriquecidos para o Simulador Nutricional ──────────────────────
@@ -470,6 +481,79 @@ export const NutritionManagement: React.FC = () => {
   const [insumosPage, setInsumosPage] = useState(1);
   const insumosPageSize = 12;
 
+  // NUT-08: histórico com período (padrão: últimos 7 dias), lote, dieta e paginação no servidor.
+  const hojeISO = toLocalISODate(new Date());
+  const [tratosIni, setTratosIni] = useState(() => periodoPadraoTratos(hojeISO).ini);
+  const [tratosFim, setTratosFim] = useState(hojeISO);
+  const [tratosLote, setTratosLote] = useState('');
+  const [tratosDieta, setTratosDieta] = useState('');
+  const [tratosPage, setTratosPage] = useState(1);
+  const tratosPageSize = 20;
+  const tratosFiltroKey = [debouncedSearchTerm, tratosIni, tratosFim, tratosLote, tratosDieta].join(
+    '|'
+  );
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- volta à 1ª página quando o filtro muda
+    setTratosPage(1);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- idem para a lista de insumos
+    setInsumosPage(1);
+  }, [tratosFiltroKey]);
+
+  const { data: dietasOpcoes } = useQuery({
+    queryKey: ['dietasOpcoes', activeTenantId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('dietas')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .order('nome');
+      if (error) {
+        throw error;
+      }
+      return (data || []) as { id: string; nome: string }[];
+    },
+    enabled: activeTab === 'TRATOS' && !!activeTenantId,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  /** Uma página do histórico (a exportação pede todas as páginas do mesmo filtro). */
+  const buscarPaginaTratos = async (offset: number, limit: number) => {
+    const { data: resumo, error: rpcError } = await (supabase as any).rpc('get_tratos_resumo', {
+      p_tenant_id: activeTenantId,
+      p_fazenda_id: activeFarmId || null,
+      p_dieta_id: tratosDieta || null,
+      p_limit: limit,
+      p_busca: debouncedSearchTerm || null,
+      p_data_ini: tratosIni || null,
+      p_data_fim: tratosFim || null,
+      p_lote_id: tratosLote || null,
+      p_offset: offset,
+    });
+    if (rpcError) {
+      return { error: rpcError, rows: [] as any[], total: 0 };
+    }
+    const rows = (resumo || []).map((r: any) => ({
+      id: r.trato_id || `${r.created_at}|${r.dieta_id}|${r.lote_id || r.animal_id}`,
+      trato_id: r.trato_id || null,
+      data_consumo: r.data_consumo,
+      created_at: r.created_at,
+      quantidade_kg: r.quantidade_kg,
+      valor_total_consumido: r.valor_total,
+      animais_count: Number(r.animais) || 1,
+      dietas: r.dieta_nome ? { nome: r.dieta_nome } : null,
+      lotes: r.lote_id ? { nome: r.lote_nome } : null,
+      animais: r.animal_id ? { brinco: r.brinco, raca: r.raca } : null,
+      depositos: r.deposito_nome ? { nome: r.deposito_nome } : null,
+      numero_trato: r.numero_trato ?? null,
+      horario: r.horario ? String(r.horario).slice(0, 5) : null,
+      previsto_kg: r.previsto_kg == null ? null : Number(r.previsto_kg),
+      sobra_kg: r.sobra_kg == null ? null : Number(r.sobra_kg),
+    }));
+    return { error: null, rows, total: Number(resumo?.[0]?.total_count ?? rows.length) };
+  };
+
   // ── Histórico de Tratos: 1 linha por trato (RPC agrega o registro por animal) ──
   // Ordem de tentativa: RPC get_tratos_resumo (migração 20260906120000) →
   // consulta direta sem o embed de depósito (coluna só existe após a migração).
@@ -478,34 +562,22 @@ export const NutritionManagement: React.FC = () => {
     isLoading: isLoadingTratos,
     error: tratosError,
   } = useQuery({
-    queryKey: ['tratosHistory', activeFarmId, activeTenantId, debouncedSearchTerm],
-    queryFn: async () => {
-      // Busca (dieta, lote ou brinco) feita no servidor, sobre todo o histórico.
-      const { data: resumo, error: rpcError } = await (supabase as any).rpc('get_tratos_resumo', {
-        p_tenant_id: activeTenantId,
-        p_fazenda_id: activeFarmId || null,
-        p_dieta_id: null,
-        p_limit: 200,
-        p_busca: debouncedSearchTerm || null,
-      });
-      if (!rpcError) {
-        return (resumo || []).map((r: any) => ({
-          id: r.trato_id || `${r.created_at}|${r.dieta_id}|${r.lote_id || r.animal_id}`,
-          trato_id: r.trato_id || null,
-          data_consumo: r.data_consumo,
-          created_at: r.created_at,
-          quantidade_kg: r.quantidade_kg,
-          valor_total_consumido: r.valor_total,
-          animais_count: Number(r.animais) || 1,
-          dietas: r.dieta_nome ? { nome: r.dieta_nome } : null,
-          lotes: r.lote_id ? { nome: r.lote_nome } : null,
-          animais: r.animal_id ? { brinco: r.brinco, raca: r.raca } : null,
-          depositos: r.deposito_nome ? { nome: r.deposito_nome } : null,
-          numero_trato: r.numero_trato ?? null,
-          horario: r.horario ? String(r.horario).slice(0, 5) : null,
-          previsto_kg: r.previsto_kg == null ? null : Number(r.previsto_kg),
-          sobra_kg: r.sobra_kg == null ? null : Number(r.sobra_kg),
-        }));
+    queryKey: [
+      'tratosHistory',
+      activeFarmId,
+      activeTenantId,
+      debouncedSearchTerm,
+      tratosIni,
+      tratosFim,
+      tratosLote,
+      tratosDieta,
+      tratosPage,
+    ],
+    queryFn: async (): Promise<{ rows: any[]; total: number }> => {
+      // Busca (dieta, lote ou brinco), período, lote e dieta são feitos no servidor, sobre todo o histórico.
+      const pagina = await buscarPaginaTratos((tratosPage - 1) * tratosPageSize, tratosPageSize);
+      if (!pagina.error) {
+        return { rows: pagina.rows, total: pagina.total };
       }
 
       // Fallback: RPC ainda não aplicada no banco.
@@ -532,7 +604,7 @@ export const NutritionManagement: React.FC = () => {
       if (error) {
         throw error;
       }
-      return data || [];
+      return { rows: data || [], total: (data || []).length };
     },
     enabled: activeTab === 'TRATOS',
     staleTime: 10 * 60 * 1000,
@@ -541,7 +613,7 @@ export const NutritionManagement: React.FC = () => {
 
   // ── Insumos: filtrados por tipo MATERIA_PRIMA com paginação server-side ──
   const { data: insumosData, isLoading: isLoadingInsumos } = useQuery({
-    queryKey: ['insumosList', activeFarmId, activeTenantId, insumosPage],
+    queryKey: ['insumosList', activeFarmId, activeTenantId, insumosPage, debouncedSearchTerm],
     queryFn: async () => {
       const from = (insumosPage - 1) * insumosPageSize;
       const to = from + insumosPageSize - 1;
@@ -556,6 +628,12 @@ export const NutritionManagement: React.FC = () => {
         .is('deleted_at', null)
         .order('nome')
         .range(from, to);
+
+      // A busca vale também nesta aba (antes ela ignorava o que o usuário digitava).
+      const termo = debouncedSearchTerm.replace(/[%,()]/g, ' ').trim();
+      if (termo) {
+        q = q.ilike('nome', `%${termo}%`);
+      }
 
       q = applyFarmFilter(q as any) as any;
       const { data, error, count } = (await q) as any;
@@ -631,7 +709,33 @@ export const NutritionManagement: React.FC = () => {
     }
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    if (activeTab === 'TRATOS') {
+      // Todas as páginas do filtro (período, lote, dieta e busca), não só a que está na tela.
+      const todas: any[] = [];
+      const passo = 1000;
+      for (let offset = 0; offset < 200000; offset += passo) {
+        const pg = await buscarPaginaTratos(offset, passo);
+        if (pg.error) {
+          toast.error('Não foi possível exportar o histórico de tratos. Tente novamente.');
+          return;
+        }
+        todas.push(...pg.rows);
+        if (pg.rows.length < passo) {
+          break;
+        }
+      }
+      const linhas = linhasExportacaoTratos(todas);
+      const nome = `tratos_${tratosIni || 'inicio'}_a_${tratosFim || 'hoje'}`;
+      if (format === 'csv') {
+        exportToCSV(linhas, nome);
+      } else if (format === 'excel') {
+        exportToExcel(linhas, nome);
+      } else {
+        exportToPDF(linhas, nome, 'Relatório Nutricional - Histórico de Tratos');
+      }
+      return;
+    }
     const exportData = ((diets || []) as unknown as Diet[]).map((item) => ({
       Nome: item.nome,
       Tipo: item.tipo,
@@ -655,7 +759,8 @@ export const NutritionManagement: React.FC = () => {
 
   // Busca e filtros já chegam aplicados do servidor (handler `dietas` e RPC de tratos).
   const filteredDiets = diets;
-  const filteredTratos = tratosHistory || [];
+  const filteredTratos = tratosHistory?.rows || [];
+  const tratosTotal = tratosHistory?.total || 0;
 
   // Ingredientes de TODAS as dietas (o handler devolve a lista completa, não só a página).
   const availableIngredients: string[] = (dietsMeta?.ingredientes as string[] | undefined) || [];
@@ -688,17 +793,44 @@ export const NutritionManagement: React.FC = () => {
   const [sobraAlvo, setSobraAlvo] = useState<SobraAlvo | null>(null);
   const sobraMutation = useMutation({
     mutationFn: async ({ tratoId, sobraKg }: { tratoId: string; sobraKg: number | null }) => {
-      const { error } = await (supabase as any).rpc('registrar_sobra_trato', {
-        p_tenant_id: activeTenantId,
-        p_trato_id: tratoId,
-        p_sobra_kg: sobraKg,
+      const quando = new Date().toISOString();
+      const payload: SobraTratoPayload = {
+        chave: `sobra:${tratoId}:${quando}`,
+        tenantId: activeTenantId as string,
+        tratoId,
+        sobraKg,
+      };
+      // Sem sinal a sobra fica guardada no aparelho e sobe sozinha (a última lançada vale).
+      return enfileirarOuExecutar('sobra_trato', {
+        tenantId: payload.tenantId,
+        chave: payload.chave,
+        label: 'Sobra de cocho',
+        payload,
       });
-      if (error) {
-        throw error;
-      }
     },
-    onSuccess: (_r, v) => {
+    onSuccess: async (r, v) => {
       setSobraAlvo(null);
+      if (r === 'queued') {
+        // Mostra a sobra no quadro do cocho guardado e avisa que ainda não foi enviada.
+        queryClient.setQueriesData<CochoDia & { doCache?: string }>(
+          { queryKey: ['cochoDia', activeTenantId] },
+          (old) =>
+            old ? { ...comSobraNoQuadro(old, v.tratoId, v.sobraKg), doCache: old.doCache } : old
+        );
+        const chave = chaveCochoDia(
+          activeTenantId as string,
+          (activeFarmId as string) ?? null,
+          hojeISO
+        );
+        const guardado = await cacheGet<CochoDia>(chave);
+        if (guardado) {
+          void cacheSet(chave, comSobraNoQuadro(guardado.data, v.tratoId, v.sobraKg));
+        }
+        toast('Sem sinal: a sobra ficou guardada neste aparelho e será enviada depois.', {
+          icon: '📴',
+        });
+        return;
+      }
       toast.success(v.sobraKg == null ? 'Sobra removida.' : 'Sobra registrada.');
       atualizarTratos();
     },
@@ -1092,7 +1224,13 @@ export const NutritionManagement: React.FC = () => {
           <input
             type="text"
             className="tauze-search-input"
-            placeholder="Buscar formulação pelo nome..."
+            placeholder={
+              activeTab === 'TRATOS'
+                ? 'Buscar por dieta, lote ou brinco...'
+                : activeTab === 'INSUMOS'
+                  ? 'Buscar matéria-prima pelo nome...'
+                  : 'Buscar formulação pelo nome...'
+            }
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -1161,13 +1299,23 @@ export const NutritionManagement: React.FC = () => {
         {activeTab === 'DIETAS' ? (
           <ModernTable
             emptyState={
-              <EmptyState
-                title="Nenhuma dieta formulada"
-                description="Não há formulações registradas para esta unidade."
-                actionLabel={podeEscrever ? 'Nova Dieta' : undefined}
-                onAction={podeEscrever ? handleOpenCreate : undefined}
-                icon={Utensils}
-              />
+              error ? (
+                <EmptyState
+                  title="Não foi possível carregar as dietas"
+                  description={`${error} Suas dietas não foram apagadas: tente novamente.`}
+                  actionLabel="Tentar novamente"
+                  onAction={refresh}
+                  icon={Utensils}
+                />
+              ) : (
+                <EmptyState
+                  title="Nenhuma dieta formulada"
+                  description="Não há formulações registradas para esta unidade."
+                  actionLabel={podeEscrever ? 'Nova Dieta' : undefined}
+                  onAction={podeEscrever ? handleOpenCreate : undefined}
+                  icon={Utensils}
+                />
+              )
             }
             data={filteredDiets}
             columns={tableColumns}
@@ -1222,8 +1370,10 @@ export const NutritionManagement: React.FC = () => {
               <EmptyState
                 title="Nenhuma matéria prima cadastrada"
                 description="Cadastre insumos nutricionais no módulo de Estoque para visualizá-los aqui."
-                actionLabel="Ir para Estoque"
-                onAction={() => (window.location.href = '/bovinocultura/estoque')}
+                actionLabel={can('logistica_armazens', 'read') ? 'Ir para Estoque' : undefined}
+                onAction={
+                  can('logistica_armazens', 'read') ? () => navigate('/estoque/insumo') : undefined
+                }
                 icon={Package}
               />
             }
@@ -1237,94 +1387,190 @@ export const NutritionManagement: React.FC = () => {
             itemsPerPage={insumosPageSize}
           />
         ) : (
-          <ModernTable
-            emptyState={
-              <EmptyState
-                title={
-                  tratosError ? 'Não foi possível carregar os tratos' : 'Nenhum trato registrado'
-                }
-                description={
-                  tratosError
-                    ? `Erro ao consultar o histórico: ${(tratosError as any)?.message || 'tente novamente.'}`
-                    : 'Você ainda não possui histórico de tratos e consumos para esta unidade.'
-                }
-                actionLabel={podeEscrever ? 'Lançar Trato' : undefined}
-                onAction={podeEscrever ? () => setIsFeedModalOpen(true) : undefined}
-                icon={Wheat}
-              />
-            }
-            data={filteredTratos}
-            columns={tratosColumns}
-            loading={isLoadingTratos}
-            hideHeader={true}
-            actions={(item: any) =>
-              !item.trato_id ? (
-                <span
-                  style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}
-                  title="Lançado antes de o sistema ligar o trato à saída do estoque. Para corrigir o saldo, faça um ajuste de inventário."
+          <>
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'flex-end',
+                gap: '12px',
+                marginBottom: '12px',
+              }}
+            >
+              <label
+                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
+              >
+                De
+                <DateInput
+                  className="tauze-input"
+                  value={tratosIni}
+                  max={tratosFim || hojeISO}
+                  onChange={(e) => setTratosIni(e.target.value)}
+                  style={{ width: '150px' }}
+                />
+              </label>
+              <label
+                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
+              >
+                Até
+                <DateInput
+                  className="tauze-input"
+                  value={tratosFim}
+                  min={tratosIni || undefined}
+                  max={hojeISO}
+                  onChange={(e) => setTratosFim(e.target.value)}
+                  style={{ width: '150px' }}
+                />
+              </label>
+              <label
+                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
+              >
+                Lote
+                <select
+                  className="tauze-input"
+                  value={tratosLote}
+                  onChange={(e) => setTratosLote(e.target.value)}
+                  style={{ minWidth: '170px' }}
                 >
-                  Trato antigo
-                </span>
-              ) : (
-                <div className="modern-actions">
-                  {podeEscrever && (
-                    <button
-                      className="action-dot info"
-                      onClick={() =>
-                        setSobraAlvo({
-                          trato_id: item.trato_id,
-                          destino: item.lotes?.nome || item.animais?.brinco || '—',
-                          data: String(item.data_consumo).split('-').reverse().join('/'),
-                          numero: item.numero_trato,
-                          fornecido_kg: Number(item.quantidade_kg) || 0,
-                          sobra_kg: item.sobra_kg,
-                        })
-                      }
-                      title="Registrar sobra de cocho"
-                    >
-                      <Scale size={18} />
-                    </button>
-                  )}
-                  {podeEscrever && (
-                    <button
-                      className="action-dot edit"
-                      onClick={() =>
-                        setDataAlvo({
-                          trato_id: item.trato_id,
-                          dieta: item.dietas?.nome || 'Sem dieta',
-                          destino: item.lotes?.nome || item.animais?.brinco || '—',
-                          data: item.data_consumo,
-                        })
-                      }
-                      title="Mudar a data do trato"
-                    >
-                      <CalendarClock size={18} />
-                    </button>
-                  )}
-                  {can('bovinocultura_nutricao', 'delete') && (
-                    <button
-                      className="action-dot delete"
-                      onClick={() =>
-                        setEstornoAlvo({
-                          trato_id: item.trato_id,
-                          dieta: item.dietas?.nome || 'Sem dieta',
-                          destino:
-                            item.lotes?.nome || item.animais?.brinco || 'Destino não informado',
-                          data: new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString(
-                            'pt-BR'
-                          ),
-                          kg: Number(item.quantidade_kg) || 0,
-                        })
-                      }
-                      title="Estornar trato (devolve o estoque)"
-                    >
-                      <Undo2 size={18} />
-                    </button>
-                  )}
-                </div>
-              )
-            }
-          />
+                  <option value="">Todos os lotes</option>
+                  {lotesSimulador.map((l: any) => (
+                    <option key={l.id} value={l.id}>
+                      {l.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label
+                style={{ display: 'flex', flexDirection: 'column', gap: '4px', fontSize: '12px' }}
+              >
+                Dieta
+                <select
+                  className="tauze-input"
+                  value={tratosDieta}
+                  onChange={(e) => setTratosDieta(e.target.value)}
+                  style={{ minWidth: '170px' }}
+                >
+                  <option value="">Todas as dietas</option>
+                  {(dietasOpcoes || []).map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.nome}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="icon-btn-secondary"
+                onClick={() => {
+                  setTratosIni(periodoPadraoTratos(hojeISO).ini);
+                  setTratosFim(hojeISO);
+                  setTratosLote('');
+                  setTratosDieta('');
+                  setSearchTerm('');
+                }}
+                style={{ height: '40px', padding: '0 12px', fontSize: '13px' }}
+              >
+                Últimos 7 dias
+              </button>
+              <span
+                style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', paddingBottom: '10px' }}
+              >
+                {tratosTotal.toLocaleString('pt-BR')} trato(s) no período
+              </span>
+            </div>
+            <ModernTable
+              emptyState={
+                <EmptyState
+                  title={
+                    tratosError ? 'Não foi possível carregar os tratos' : 'Nenhum trato registrado'
+                  }
+                  description={
+                    tratosError
+                      ? `Erro ao consultar o histórico: ${(tratosError as any)?.message || 'tente novamente.'}`
+                      : 'Você ainda não possui histórico de tratos e consumos para esta unidade.'
+                  }
+                  actionLabel={podeEscrever ? 'Lançar Trato' : undefined}
+                  onAction={podeEscrever ? () => setIsFeedModalOpen(true) : undefined}
+                  icon={Wheat}
+                />
+              }
+              data={filteredTratos}
+              columns={tratosColumns}
+              loading={isLoadingTratos}
+              hideHeader={true}
+              totalCount={tratosTotal}
+              currentPage={tratosPage}
+              onPageChange={setTratosPage}
+              itemsPerPage={tratosPageSize}
+              actions={(item: any) =>
+                !item.trato_id ? (
+                  <span
+                    style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}
+                    title="Lançado antes de o sistema ligar o trato à saída do estoque. Para corrigir o saldo, faça um ajuste de inventário."
+                  >
+                    Trato antigo
+                  </span>
+                ) : (
+                  <div className="modern-actions">
+                    {podeEscrever && (
+                      <button
+                        className="action-dot info"
+                        onClick={() =>
+                          setSobraAlvo({
+                            trato_id: item.trato_id,
+                            destino: item.lotes?.nome || item.animais?.brinco || '—',
+                            data: String(item.data_consumo).split('-').reverse().join('/'),
+                            numero: item.numero_trato,
+                            fornecido_kg: Number(item.quantidade_kg) || 0,
+                            sobra_kg: item.sobra_kg,
+                          })
+                        }
+                        title="Registrar sobra de cocho"
+                      >
+                        <Scale size={18} />
+                      </button>
+                    )}
+                    {podeEscrever && (
+                      <button
+                        className="action-dot edit"
+                        onClick={() =>
+                          setDataAlvo({
+                            trato_id: item.trato_id,
+                            dieta: item.dietas?.nome || 'Sem dieta',
+                            destino: item.lotes?.nome || item.animais?.brinco || '—',
+                            data: item.data_consumo,
+                          })
+                        }
+                        title="Mudar a data do trato"
+                      >
+                        <CalendarClock size={18} />
+                      </button>
+                    )}
+                    {can('bovinocultura_nutricao', 'delete') && (
+                      <button
+                        className="action-dot delete"
+                        onClick={() =>
+                          setEstornoAlvo({
+                            trato_id: item.trato_id,
+                            dieta: item.dietas?.nome || 'Sem dieta',
+                            destino:
+                              item.lotes?.nome || item.animais?.brinco || 'Destino não informado',
+                            data: new Date(`${item.data_consumo}T12:00:00Z`).toLocaleDateString(
+                              'pt-BR'
+                            ),
+                            kg: Number(item.quantidade_kg) || 0,
+                          })
+                        }
+                        title="Estornar trato (devolve o estoque)"
+                      >
+                        <Undo2 size={18} />
+                      </button>
+                    )}
+                  </div>
+                )
+              }
+            />
+          </>
         )}
       </div>
 
