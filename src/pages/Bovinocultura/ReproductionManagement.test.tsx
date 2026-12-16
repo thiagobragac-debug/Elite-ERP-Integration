@@ -99,6 +99,7 @@ vi.mock('../../components/Modals/HistoryModal', () => ({
     ) : null,
 }));
 
+vi.mock('./components/ConcepcaoPorPainel', () => ({ ConcepcaoPorPainel: () => null }));
 vi.mock('./components/BatchReproModal', () => ({
   BatchReproModal: ({ isOpen, onClose, onBatchSubmit }: any) =>
     isOpen ? (

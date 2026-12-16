@@ -41,6 +41,7 @@ import { BatchReproModal } from './components/BatchReproModal';
 import { ReproductionFilterModal } from './components/ReproductionFilterModal';
 import { ReproductionAlerts } from './components/ReproductionAlerts';
 import { EstacaoMontaPanel } from './components/EstacaoMontaPanel';
+import { ConcepcaoPorPainel } from './components/ConcepcaoPorPainel';
 import { DesmamaModal } from './components/DesmamaModal';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -939,6 +940,8 @@ export const ReproductionManagement: React.FC = () => {
       </div>
 
       {!loading && <ReproductionAlerts alertas={(meta as any)?.alertasRepro} />}
+
+      <ConcepcaoPorPainel fazendaId={activeFarmId || null} />
 
       {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
 
