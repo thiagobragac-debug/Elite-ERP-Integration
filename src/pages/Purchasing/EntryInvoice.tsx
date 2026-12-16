@@ -497,7 +497,11 @@ export const EntryInvoice: React.FC = () => {
       if (error) {
         throw error;
       }
-      return resultado as { divergencia?: number; pedido_status?: string } | null;
+      return resultado as {
+        divergencia?: number;
+        pedido_status?: string;
+        aviso_parcelas?: { soma: number; esperado: number; diferenca: number } | null;
+      } | null;
     },
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['purchasing_invoices'] });
@@ -510,6 +514,16 @@ export const EntryInvoice: React.FC = () => {
             icon: 'ℹ️',
             duration: 7000,
           }
+        );
+      }
+      // INT-30: a soma das parcelas não bate com o valor líquido da nota (só aviso; a nota já foi gravada)
+      const avisoParcelas = res?.aviso_parcelas;
+      if (avisoParcelas && Math.abs(Number(avisoParcelas.diferenca)) > 0.05) {
+        const brl = (v: number) =>
+          Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        toast(
+          `A soma das parcelas (${brl(avisoParcelas.soma)}) difere do valor líquido da nota (${brl(avisoParcelas.esperado)}) em ${brl(Math.abs(avisoParcelas.diferenca))}. Confira em Financeiro > Contas a Pagar.`,
+          { icon: '⚠️', duration: 9000 }
         );
       }
       const divergencia = Number(res?.divergencia ?? 0);
@@ -588,7 +602,9 @@ export const EntryInvoice: React.FC = () => {
       toast.error(
         msg.includes('NOTA_COM_COMPENSACAO')
           ? 'Há adiantamento compensado nas parcelas desta nota. Estorne a compensação em Financeiro > Adiantamentos antes de excluir.'
-          : `Erro ao excluir nota fiscal: ${msg}`
+          : msg.includes('NOTA_DE_COMPRA_DE_ANIMAIS')
+            ? 'Esta nota foi gerada por uma compra de animais. Para desfazê-la, exclua (ou cancele) a compra em Bovinocultura > Compras.'
+            : `Erro ao excluir nota fiscal: ${msg}`
       );
     },
   });
