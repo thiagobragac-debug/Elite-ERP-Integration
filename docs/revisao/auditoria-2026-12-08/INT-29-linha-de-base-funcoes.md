@@ -6,7 +6,7 @@ Captura: 2026-12-16 22:20 UTC, banco vivo (`public`, 706 funções). Gerado por 
 
 - **45** funções (por assinatura) com corpo vivo diferente do último CREATE em `supabase/migrations`: **45 de lógica**, **0 só de formatação/comentário/cast**.
 - **8** assinaturas que só existem no banco (4 funções novas de nome + 4 sobrecargas `p_manter_pasto`).
-- Total na linha de base: **53** (migrations `20270403100000_pct40_linha_de_base_funcoes_p1.sql` e `20270403110000_pct40_linha_de_base_funcoes_p2.sql`).
+- Total na linha de base: **53** (migrations `20270402200000_pct40_linha_de_base_funcoes_p1.sql` e `20270402210000_pct40_linha_de_base_funcoes_p2.sql`).
 - 51 das 53 não têm **nenhum** CREATE em qualquer worktree/branch local: foram alteradas direto no banco (substituição de texto/aplicação sem arquivo). As demais já têm o corpo vivo em migration de branch ainda não mergeada (coluna Origem).
 - **Contagem da auditoria (53 + 4)** era por *nome*: tratava sobrecargas como uma só. Por *assinatura* o número exato é 45 + 8. Saíram 4 falsos positivos de sobrecarga (`encerrar_ciclo_confinamento`, `clone_tenant_from_template`, `fn_pecuaria_parametro`, `fn_saida_e_descarte`: a sobrecarga viva bate com o repo) e entraram as sobrecargas novas `p_manter_pasto`.
 - Critério de formatação: igual depois de remover comentários, espaços, aspas, `public.`, `pg_catalog.`, casts (`::tipo`), parênteses e pontuação. **Nenhuma** divergência caiu nessa classe: todas são mudança de lógica real (em geral guardas `auth_helpers.exige_fazenda/fazenda_efetiva`, `fn_pode_ler_modulo_ou_tela`, pasto, custo).
@@ -75,4 +75,5 @@ Nenhuma. A varredura heurística (relações e funções `fn_/rpc_/trg_/auth_hel
 
 ## Aplicação (16/12/2026)
 
-Partes p1 e p2 aplicadas no banco real (nmirpozhgcoabcjwgvqk) via `supabase db query`, sem erro (guardas md5 passaram). Renomeadas para o prefixo `20270403…` porque o PCT-39 (`int30-restante`) usa `20270402100000`/`110000`. Depois: restam 3 divergentes, todas do PCT-39 (`rpc_delete_health_event`, `rpc_excluir_nota_entrada`, `rpc_registrar_nota_entrada`), cujo CREATE está nas migrations `20270402100000_int30_…` e `20270402110000_int30_…` ainda não mergeadas; o verificador zera quando elas entrarem.
+Partes p1 e p2 aplicadas no banco real (nmirpozhgcoabcjwgvqk) via `supabase db query`, sem erro (guardas md5 passaram). Renomeadas para o prefixo `20270402200000`/`210000` porque o PCT-39 (`int30-restante`) usa `20270402100000`/`110000`. Depois: restam 3 divergentes, todas do PCT-39 (`rpc_delete_health_event`, `rpc_excluir_nota_entrada`, `rpc_registrar_nota_entrada`), cujo CREATE está nas migrations `20270402100000_int30_…` e `20270402110000_int30_…` ainda não mergeadas; o verificador zera quando elas entrarem.
+Depois do merge de `claude/int30-restante` neste branch, o verificador dá **0 divergentes, 0 só-no-banco** (706 funções).
