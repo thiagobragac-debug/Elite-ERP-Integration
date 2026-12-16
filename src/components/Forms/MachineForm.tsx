@@ -31,6 +31,7 @@ import { MachineMeterAndRelease } from '../../pages/Fleet/components/MachineMete
 import { MachineQrLabel } from '../../pages/Fleet/components/MachineQrLabel';
 import { MachineCostBreakdown } from '../../pages/Fleet/components/MachineCostBreakdown';
 import { MachineOccurrences } from '../../pages/Fleet/components/MachineOccurrences';
+import { MachineLubricants } from '../../pages/Fleet/components/MachineLubricants';
 import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
@@ -1128,6 +1129,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         </div>
 
         {initialData?.id && <MachineCostBreakdown maquinaId={initialData.id} />}
+
+        {initialData?.id && <MachineLubricants maquinaId={initialData.id} />}
 
         {initialData?.id && <MachineOccurrences maquinaId={initialData.id} />}
 
