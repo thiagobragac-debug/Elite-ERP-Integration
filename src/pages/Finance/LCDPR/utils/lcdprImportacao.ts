@@ -17,6 +17,30 @@ export const ORIGEM_RECEBER = 'CONTAS_RECEBER';
 export const ORIGEM_PAGAR = 'CONTAS_PAGAR';
 export const ORIGEM_ADIANTAMENTO = 'ADIANTAMENTO';
 
+/**
+ * TIPO_DOC do registro Q100 (leiaute 1.3): 1 nota fiscal, 2 fatura, 3 recibo, 4 contrato,
+ * 5 folha de pagamento, 6 outros. Mapa por origem do lançamento:
+ *  - título de nota de entrada ou de saída → 1;
+ *  - parcela de financiamento (cédula/contrato) → 4;
+ *  - adiantamento (recibo do dinheiro) → 3;
+ *  - o resto → 6.
+ */
+export const tipoDocumentoDoTitulo = (x: Row): number => {
+  if (x.financiamento_id) {
+    return 4;
+  }
+  if (x.nota_entrada_id || x.nota_saida_id) {
+    return 1;
+  }
+  return 6;
+};
+
+/** NUM_DOC do leiaute tem até 30 caracteres. */
+export const numeroDocumento = (v: unknown): string | null => {
+  const t = String(v ?? '').trim();
+  return t ? t.slice(0, 30) : null;
+};
+
 /** Colunas que só existem depois da migration 20261209110000 (a tela tolera a ausência). */
 export const COLUNAS_OPCIONAIS_LANCAMENTO = ['tipo_documento', 'tipo_lanc'] as const;
 
@@ -91,6 +115,11 @@ export interface OpcoesImportacao {
   valorBase?: 'PAGO' | 'TITULO';
   /** barter recebido: NAO_LANCAR (padrão) ou NA_RECEBIMENTO (receita na data do recebimento, valor do barter) */
   barter?: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
+  /**
+   * Parcela de financiamento (decisão do contador, padrão provisório): SO_JUROS lança só o juro (amortização
+   * de principal não é despesa); PARCELA_INTEIRA lança tudo; NAO_LANCAR deixa as parcelas fora.
+   */
+  financiamento?: 'SO_JUROS' | 'PARCELA_INTEIRA' | 'NAO_LANCAR';
 }
 
 export interface ImportacaoResultado {
@@ -99,7 +128,41 @@ export interface ImportacaoResultado {
   semDataPagamento: number;
   foraDoAno: number;
   semParticipante: number;
+  /** lançamentos cuja categoria não tem natureza do LCDPR (saem com a natureza padrão) */
+  semNatureza: number;
+  /** parcelas de financiamento lançadas só pelo juro (a amortização ficou de fora) */
+  financiamentoSoJuros: number;
+  /** parcelas de financiamento deixadas de fora */
+  financiamentoOmitido: number;
 }
+
+/** Valor da parcela de financiamento que vai para o livro, conforme a opção do contador. */
+export const valorParcelaFinanciamento = (
+  x: Row,
+  valor: number,
+  modo: 'SO_JUROS' | 'PARCELA_INTEIRA' | 'NAO_LANCAR'
+): number => {
+  if (modo === 'PARCELA_INTEIRA') {
+    return valor;
+  }
+  if (modo === 'NAO_LANCAR') {
+    return 0;
+  }
+  const juros = Number(x.valor_juros);
+  const original = Number(x.valor_original ?? x.valor_total);
+  if (
+    x.valor_juros === null ||
+    x.valor_juros === undefined ||
+    !Number.isFinite(juros) ||
+    !(original > 0)
+  ) {
+    return valor; // contrato antigo, sem a separação juros/amortização: lança a parcela inteira
+  }
+  // principal baixado × proporção de juros da parcela + encargos de atraso (juros/multa da baixa, que são despesa)
+  const principal = Math.min(Number(x.valor_total) || valor, valor);
+  const encargos = Math.max(valor - principal, 0);
+  return Math.round((principal * (juros / original) + encargos) * 100) / 100;
+};
 
 /** Natureza da categoria do título, se for do mesmo tipo (receitas 01–09, despesas 11–29); senão o padrão. */
 export const naturezaDaCategoria = (
@@ -123,6 +186,9 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
     semDataPagamento: 0,
     foraDoAno: 0,
     semParticipante: 0,
+    semNatureza: 0,
+    financiamentoSoJuros: 0,
+    financiamentoOmitido: 0,
   };
   const inicio = `${p.ano}-01-01`;
   const fim = `${p.ano}-12-31`;
@@ -162,12 +228,26 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
       }
       // Regime de caixa: vale o que de fato entrou/saiu (valor_baixado = soma de principal + juros/multa das baixas em dinheiro).
       const pago = Number(x.valor_baixado);
-      const valor =
-        usaPago && Number.isFinite(pago) && pago > 0 ? pago : Number(x.valor_total) || 0;
+      let valor = usaPago && Number.isFinite(pago) && pago > 0 ? pago : Number(x.valor_total) || 0;
       if (valor <= 0) {
         return;
       }
+      if (x.financiamento_id) {
+        const modo = op.financiamento || 'SO_JUROS';
+        const parcial = valorParcelaFinanciamento(x, valor, modo);
+        if (parcial <= 0) {
+          r.financiamentoOmitido += 1;
+          return;
+        }
+        if (parcial < valor) {
+          r.financiamentoSoJuros += 1;
+        }
+        valor = parcial;
+      }
       vistos.add(chave);
+      if (!x.categoria_id || !p.naturezaPorCategoria?.get(String(x.categoria_id))) {
+        r.semNatureza += 1;
+      }
       const parceiro = x[campoParceiro] ? p.parceiros.get(String(x[campoParceiro])) : undefined;
       const doc = soDigitos(parceiro?.cnpj_cpf);
       if (!doc) {
@@ -188,11 +268,11 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
         descricao: x.descricao || (tipo === 'R' ? 'Receita importada' : 'Despesa importada'),
         cpf_cnpj_participante: doc || null,
         nome_participante: parceiro?.nome || null,
-        num_documento: null,
+        num_documento: numeroDocumento(x.documento),
         valor,
         origem,
         origem_id: x.id,
-        tipo_documento: 6,
+        tipo_documento: tipoDocumentoDoTitulo(x),
         tipo_lanc: tipo === 'R' ? 1 : 2,
       });
     });
@@ -251,11 +331,11 @@ export const montarLancamentosImportados = (p: ImportacaoParams): ImportacaoResu
             : 'Adiantamento pago') + (a.descricao ? `: ${a.descricao}` : ''),
       cpf_cnpj_participante: doc || null,
       nome_participante: parceiro?.nome || null,
-      num_documento: null,
+      num_documento: numeroDocumento(a.documento),
       valor,
       origem: ORIGEM_ADIANTAMENTO,
       origem_id: a.id,
-      tipo_documento: 6,
+      tipo_documento: 3,
       tipo_lanc: tipo === 'R' ? 1 : 2,
     });
   });

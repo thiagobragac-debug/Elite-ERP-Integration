@@ -29,6 +29,7 @@ export interface ConfigFiscal {
   lcdpr_natureza_adiant_despesa: string;
   lcdpr_valor_base: 'PAGO' | 'TITULO';
   barter_lcdpr: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
+  financiamento_lcdpr: 'SO_JUROS' | 'PARCELA_INTEIRA' | 'NAO_LANCAR';
   contador_nome: string | null;
   contador_email: string | null;
   observacoes: string | null;
@@ -56,6 +57,7 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   lcdpr_natureza_adiant_despesa: '29',
   lcdpr_valor_base: 'PAGO',
   barter_lcdpr: 'NAO_LANCAR',
+  financiamento_lcdpr: 'SO_JUROS',
   contador_nome: null,
   contador_email: null,
   observacoes: null,

@@ -147,3 +147,10 @@ O leiaute 1.3 (.xlsx) e o Manual de Preenchimento da Receita foram lidos diretam
 - Dados reais: só 3 de 12 títulos pagos têm `data_pagamento` e nenhum recebido tem `data_recebimento`; pelo regime de caixa eles ficam fora da importação (a tela avisa).
 
 Feito no código: builder reescrito (0000, 0010, 0030, 0040, 0045, 0050, Q100, Q200, 9999), mapeamento, importação por regime de caixa sem duplicar, validações e 56 testes. A tela segue rotulada **"Pré-visualização"**: o arquivo nunca passou pelo validador da Receita. Migrations `20261209100000` (tabela) e `20261209110000` (colunas de cadastro e `lcdpr_terceiros`) escritas e com sintaxe testada em transação revertida, **não aplicadas**. Faltam: formulários de cadastro (empresa, fazenda, conta bancária, terceiros), regenerar tipos, rateio entre imóveis e testar no validador oficial.
+
+### 7.2 FIN-12 (PCT-27, 15/12/2026): livro acompanha o Financeiro
+
+- **Sincronização:** a tela compara o livro com as baixas e classifica em novo / igual / divergente / órfão (baixa estornada, título cancelado, adiantamento cancelado). "Sincronizar" remove órfãos, regrava data, valor e documento dos divergentes e inclui os novos. Lançamento manual não é tocado; participante, natureza e conta ajustados à mão são mantidos.
+- **NUM_DOC e TIPO_DOC:** NUM_DOC = coluna `documento` do título (até 30 caracteres). TIPO_DOC (1 nota fiscal, 2 fatura, 3 recibo, 4 contrato, 5 folha, 6 outros): título de nota de entrada ou saída = 1; parcela de financiamento = 4; adiantamento = 3; o resto = 6. Os códigos 1 a 6 conferem com o leiaute 1.3 (seção 3) e com a restrição da coluna; **falta confirmar o mapa com o contador**.
+- **Financiamento:** a parcela entra só pelo juro (padrão provisório, configurável em Configuração fiscal); a liberação do crédito e a amortização não entram. Perguntas ao contador em `docs/pergunta-contador-barter-lcdpr.md`.
+- **Validação oficial: PENDENTE.** O arquivo continua rotulado como pré-visualização. Falta gerar um arquivo real, passar no validador da Receita com o contador e registrar o resultado aqui (data, versão do validador, erros). Só então retirar o rótulo.
