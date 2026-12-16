@@ -59,7 +59,17 @@ export const useMaquinasOpcoes = () => {
 
 /* ───────────────────────── documentos e vencimentos ───────────────────────── */
 
-export type TipoDocumento = 'LICENCIAMENTO' | 'SEGURO' | 'TACOGRAFO' | 'GARANTIA' | 'OUTRO';
+export type TipoDocumento =
+  | 'LICENCIAMENTO'
+  | 'SEGURO'
+  | 'TACOGRAFO'
+  | 'GARANTIA'
+  | 'OUTRO'
+  | 'IPVA'
+  | 'RNTRC'
+  | 'INSPECAO'
+  | 'TREINAMENTO'
+  | 'TOXICOLOGICO';
 export type SituacaoDocumento = 'VENCIDO' | 'VENCE_EM_BREVE' | 'VALIDO';
 
 export const TIPOS_DOCUMENTO: Record<TipoDocumento, string> = {
@@ -67,6 +77,11 @@ export const TIPOS_DOCUMENTO: Record<TipoDocumento, string> = {
   SEGURO: 'Seguro',
   TACOGRAFO: 'Tacógrafo (aferição)',
   GARANTIA: 'Garantia',
+  IPVA: 'IPVA',
+  RNTRC: 'RNTRC / ANTT',
+  INSPECAO: 'Laudo de inspeção',
+  TREINAMENTO: 'Treinamento (NR-31)',
+  TOXICOLOGICO: 'Exame toxicológico',
   OUTRO: 'Outro',
 };
 
@@ -173,6 +188,32 @@ export const useDocuments = () => {
     onError: (err: any) => toast.error(`Não foi possível salvar o documento: ${mensagemErro(err)}`),
   });
 
+  // Renovar: cria o documento novo e arquiva o antigo numa operação só no servidor
+  const renovar = useMutation({
+    mutationFn: async (d: DadosDocumento & { renovaId: string }) => {
+      const { error } = await supabase.rpc(
+        'frota_documento_renovar' as never,
+        {
+          p_antigo: d.renovaId,
+          p_validade: d.validade,
+          p_numero: d.numero,
+          p_data_emissao: d.data_emissao,
+          p_valor: d.valor,
+          p_observacao: d.observacao,
+        } as never
+      );
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      invalidar();
+      toast.success('Documento renovado: o anterior foi arquivado.');
+    },
+    onError: (err: any) =>
+      toast.error(`Não foi possível renovar o documento: ${mensagemErro(err)}`),
+  });
+
   const alternar = useMutation({
     mutationFn: async ({ id, ativo }: { id: string; ativo: boolean }) => {
       const { error } = await supabase
@@ -219,7 +260,8 @@ export const useDocuments = () => {
     documentos,
     loading,
     saveDocument: salvar.mutate,
-    isSaving: salvar.isPending,
+    isSaving: salvar.isPending || renovar.isPending,
+    renewDocument: renovar.mutate,
     toggleDocument: alternar.mutate,
     deleteDocument: excluir.mutate,
   };
