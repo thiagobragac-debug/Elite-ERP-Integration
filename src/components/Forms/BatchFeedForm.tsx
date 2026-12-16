@@ -14,6 +14,7 @@ import {
   type CochoDia,
   type PrevistoDia,
 } from '../../utils/cocho';
+import { rotuloConsumo, unidadeConsumo } from '../../utils/dietaComposicao';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -73,6 +74,7 @@ interface Dieta {
   nome: string;
   tipo: string;
   consumo_esperado?: number;
+  consumo_unidade?: string | null;
   percentual_ms?: number;
   custo_por_kg?: number;
   ingredientes?: any[];
@@ -328,7 +330,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
     };
   }, [isOpen, dataTrato, activeTenantId, activeFarmId]);
 
-  const ehSal = selectedDieta?.tipo === 'Sal Mineral';
+  const ehSal = unidadeConsumo(selectedDieta) === 'G_CAB_DIA';
 
   const previstoDoLote = (loteId: string): PrevistoDia | null => {
     const lote = lotes.find((l) => String(l.id) === String(loteId));
@@ -424,7 +426,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
           supabase
             .from('dietas')
             .select(
-              'id, nome, tipo, consumo_esperado, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante'
+              'id, nome, tipo, consumo_esperado, consumo_unidade, percentual_ms, custo_por_kg, ingredientes, data_vigencia, vigencia_bloqueante'
             )
             .eq('tenant_id', activeTenantId)
             .eq('status', 'active')
@@ -1225,9 +1227,7 @@ export const BatchFeedForm: React.FC<BatchFeedFormProps> = ({ isOpen, onClose, o
                             color: 'hsl(38 92% 40%)',
                           }}
                         >
-                          {selectedDieta.tipo === 'Sal Mineral'
-                            ? `${selectedDieta.consumo_esperado}g/cab`
-                            : `${selectedDieta.consumo_esperado}% PV`}
+                          {`${selectedDieta.consumo_esperado} ${rotuloConsumo(selectedDieta)}`}
                         </span>
                       )}
                     </div>

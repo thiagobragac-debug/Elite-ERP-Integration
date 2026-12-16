@@ -24,6 +24,7 @@ import {
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { toLocalISODate } from '../../utils/zootecnia';
+import { rotuloConsumo } from '../../utils/dietaComposicao';
 import { linhasExportacaoTratos, periodoPadraoTratos } from '../../utils/tratosHistorico';
 import { DateInput } from '../../components/Form/DateInput';
 import {
@@ -373,6 +374,7 @@ export const NutritionManagement: React.FC = () => {
       pb: data.pb ? parseFloat(data.pb) : null,
       ndt: data.ndt ? parseFloat(data.ndt) : null,
       consumo_esperado: data.consumo_esperado ? parseFloat(data.consumo_esperado) : null,
+      consumo_unidade: data.consumo_unidade || 'PCT_PV',
     };
     saveDietMutation.mutate(payload);
   };
@@ -938,7 +940,7 @@ export const NutritionManagement: React.FC = () => {
                   border: '1px solid hsl(217 91% 50% / 0.2)',
                 }}
               >
-                {ce}% PV
+                {ce} {rotuloConsumo(item)}
               </span>
             ) : (
               <span style={{ fontSize: '10px', color: '#94a3b8', fontStyle: 'italic' }}>
