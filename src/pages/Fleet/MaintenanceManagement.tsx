@@ -189,6 +189,11 @@ export const MaintenanceManagement: React.FC = () => {
         id: data.orderId,
         custo_pecas_externas: data.custoPecasExternas,
         custo_mao_obra: data.custoMaoObra,
+        mao_obra_propria_horas: data.maoObraPropriaHoras,
+        mao_obra_propria_valor_hora: data.maoObraPropriaValorHora,
+        mecanico: data.mecanico,
+        parada_inicio: data.paradaInicio,
+        parada_fim: data.paradaFim,
         // meio-dia local: a data escolhida não escorrega para o dia anterior ao virar timestamp
         data_fim: `${data.closingDate}T12:00:00`,
         responsavel: data.responsavel,

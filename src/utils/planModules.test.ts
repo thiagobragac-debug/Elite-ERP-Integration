@@ -42,6 +42,17 @@ describe('planoTemModulo: telas com nome diferente e telas novas', () => {
     expect(planoTemModulo(plano, 'Mercado:Ofertas por praça')).toBe(false);
   });
   it('tela já catalogada e ausente do plano continua escondida (plano menor por desenho)', () => {
-    expect(planoTemModulo(plano, 'Financeiro & Banco:LCDPR')).toBe(false);
+    expect(planoTemModulo(plano, 'Financeiro & Banco:Contas a Receber')).toBe(false);
+  });
+  it('UX-02: tela fora do cadastro de planos (Fluxo de Caixa, LCDPR) aparece com o módulo', () => {
+    const p = ['Financeiro & Banco', 'Financeiro & Banco:Contas a Pagar'];
+    expect(planoTemModulo(p, 'Financeiro & Banco:Contas a Pagar')).toBe(true);
+    expect(planoTemModulo(p, 'Financeiro & Banco:Fluxo de Caixa')).toBe(true);
+    expect(planoTemModulo(p, 'Financeiro & Banco:LCDPR')).toBe(true);
+    expect(planoTemModulo(p, 'Financeiro & Banco:Contas a Receber')).toBe(false);
+  });
+  it('plano sem nenhuma tela listada libera todas as telas do módulo', () => {
+    expect(planoTemModulo(['Estoque'], 'Estoque:Inventário')).toBe(true);
+    expect(planoTemModulo(['Estoque'], 'Frota:Qualquer')).toBe(false);
   });
 });

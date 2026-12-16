@@ -9802,6 +9802,42 @@ export type Database = {
       };
     };
     Views: {
+      vw_nota_entrada_pagamento: {
+        Row: {
+          em_aberto: number | null;
+          nota_entrada_id: string | null;
+          pago: number | null;
+          situacao: string | null;
+          tenant_id: string | null;
+          total: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      vw_nota_saida_recebimento: {
+        Row: {
+          em_aberto: number | null;
+          nota_saida_id: string | null;
+          pago: number | null;
+          situacao: string | null;
+          tenant_id: string | null;
+          total: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
+      vw_romaneio_recebimento: {
+        Row: {
+          em_aberto: number | null;
+          romaneio_id: string | null;
+          pago: number | null;
+          situacao: string | null;
+          tenant_id: string | null;
+          total: number | null;
+        };
+        ComputedFields: never;
+        Relationships: [];
+      };
       animal_events_timeline: {
         Row: {
           animal_id: string | null;
@@ -10796,6 +10832,10 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
+      estornar_conclusao_romaneio: {
+        Args: { p_id: string; p_motivo: string; p_tenant_id: string };
+        Returns: Json;
+      };
       estornar_compensacao: {
         Args: { p_id: string; p_motivo: string };
         Returns: Json;
@@ -10870,6 +10910,14 @@ export type Database = {
         };
         Returns: Json;
       };
+      financeiro_conciliar_linha_varios: {
+        Args: { p_linha_id: string; p_titulos: string[] };
+        Returns: Json;
+      };
+      financeiro_conciliar_linha_movimento: {
+        Args: { p_linha_id: string; p_movimento_id: string };
+        Returns: Json;
+      };
       financeiro_conciliar_linha_nova: {
         Args: {
           p_categoria_id: string;
@@ -10881,6 +10929,16 @@ export type Database = {
       };
       financeiro_contratar_financiamento: {
         Args: { p_dados: Json };
+        Returns: Json;
+      };
+      financeiro_criar_parcelado_idem: {
+        Args: {
+          p_chave: string;
+          p_dados: Json;
+          p_modo?: string;
+          p_parcelas: number;
+          p_tipo: string;
+        };
         Returns: Json;
       };
       financeiro_criar_parcelado: {
@@ -10915,6 +10973,14 @@ export type Database = {
         Args: { p_linha_id: string; p_motivo: string };
         Returns: undefined;
       };
+      financeiro_extrato_confronto: {
+        Args: { p_conta_id: string };
+        Returns: Json;
+      };
+      financeiro_extrato_saldo_gravar: {
+        Args: { p_arquivo?: string; p_conta_id: string; p_data: string; p_saldo: number };
+        Returns: undefined;
+      };
       financeiro_importar_extrato: {
         Args: { p_arquivo: string; p_conta_id: string; p_linhas: Json };
         Returns: Json;
@@ -10928,12 +10994,14 @@ export type Database = {
           data_prevista: string;
           fazenda_id: string;
           gmd_do_lote: boolean;
+          gmd_fonte: string;
           gmd_usado: number;
           lote_id: string;
           lote_nome: string;
           peso_atual_medio: number;
           peso_projetado: number;
           preco_arroba: number;
+          preco_fonte: string;
           valor_previsto: number;
         }[];
       };
@@ -11157,6 +11225,11 @@ export type Database = {
         }[];
       };
       frota_frete_excluir: { Args: { p_id: string }; Returns: undefined };
+      frota_frete_salvar_idem: { Args: { p: Json; p_chave: string }; Returns: string };
+      registrar_nota_saida_idem: {
+        Args: { p_chave: string; p_itens?: Json; p_nota: Json; p_titulos?: Json };
+        Returns: Json;
+      };
       frota_frete_salvar: { Args: { p: Json }; Returns: string };
       generate_auto_purchase_request: {
         Args: {
@@ -11220,10 +11293,6 @@ export type Database = {
         Returns: Json;
       };
       get_auth_tenant: { Args: Record<PropertyKey, never>; Returns: string };
-      get_average_ecc_latest: {
-        Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
-        Returns: number;
-      };
       get_average_weight_latest: {
         Args: { p_fazenda_id?: string; p_limit?: number; p_tenant_id: string };
         Returns: number;
@@ -11332,10 +11401,6 @@ export type Database = {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
       };
-      get_livestock_metrics: {
-        Args: { p_fazenda_id?: string; p_tenant_id: string };
-        Returns: Json;
-      };
       get_lot_weight_performance: {
         Args: { p_fazenda_id?: string; p_lote_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11361,6 +11426,10 @@ export type Database = {
         Returns: Json;
       };
       get_my_tenant_id: { Args: Record<PropertyKey, never>; Returns: string };
+      get_nutricao_indicadores: {
+        Args: { p_fazenda_id?: string; p_tenant_id: string };
+        Returns: Json;
+      };
       get_paddock_lotation_summary: {
         Args: { p_fazenda_id?: string; p_tenant_id: string };
         Returns: Json;
@@ -11614,6 +11683,20 @@ export type Database = {
         Args: { p_acerto: Json; p_id: string; p_tenant_id: string };
         Returns: Json;
       };
+      registrar_adiantamento_idem: {
+        Args: {
+          p_chave: string;
+          p_conta: string;
+          p_contrato?: string;
+          p_data: string;
+          p_descricao?: string;
+          p_fazenda?: string;
+          p_parceiro: string;
+          p_tipo: string;
+          p_valor: number;
+        };
+        Returns: Json;
+      };
       registrar_adiantamento: {
         Args: {
           p_conta: string;
@@ -11741,20 +11824,6 @@ export type Database = {
       rpc_excluir_parceiro: {
         Args: { p_parceiro_id: string; p_tenant_id: string };
         Returns: Json;
-      };
-      rpc_execute_protocol_step: {
-        Args: {
-          p_animais_aplicados: string[];
-          p_data_realizada: string;
-          p_etapa_id: string;
-          p_fazenda_id: string;
-          p_notas: string;
-          p_observacoes_evento: string;
-          p_pulados: Json;
-          p_tenant_id: string;
-          p_tipo_evento: string;
-        };
-        Returns: undefined;
       };
       rpc_importar_animais: {
         Args: { p_fazenda_id: string; p_linhas: Json; p_tenant_id: string };

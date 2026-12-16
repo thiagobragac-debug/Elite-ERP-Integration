@@ -16,6 +16,11 @@ import {
   pesoTotalDeChegada,
   quarentenaAte,
   todayISO,
+  valorFinalNaChegada,
+  quebraPedeConfirmacao,
+  QUEBRA_ESPERADA,
+  BASE_PESO_LABEL,
+  type BasePeso,
 } from '../utils/purchaseRules';
 
 export interface DadosChegadaCompra {
@@ -26,6 +31,10 @@ export interface DadosChegadaCompra {
   pastoId: string | null;
   /** Animais que morreram no transporte: recebem baixa por morte na data da chegada. */
   mortos: string[];
+  /** Valor final recalculado pela base de peso combinada (null = o valor da compra não muda). */
+  valorFinal: number | null;
+  /** Peso fora da faixa (VIVO-02) confirmado pelo usuário. */
+  pesoConfirmado: boolean;
 }
 
 interface ChegadaModalProps {
@@ -53,6 +62,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
   const [peso, setPeso] = useState('');
   const [pastoId, setPastoId] = useState('');
   const [mortos, setMortos] = useState<Set<string>>(new Set());
+  const [confirmaPeso, setConfirmaPeso] = useState(false);
 
   // Reabre limpo a cada compra (ajuste de estado durante a renderização, sem efeito)
   const chave = isOpen && compra ? compra.id : null;
@@ -68,6 +78,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       setPeso('');
       setPastoId('');
       setMortos(new Set());
+      setConfirmaPeso(false);
     }
   }
 
@@ -138,6 +149,28 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       return novo;
     });
   const mediaForaFaixa = mediaChegada !== null && (mediaChegada < 5 || mediaChegada > 1500);
+  // PCT-18 (VIVO-02): ganho de peso ou perda acima de 10% quase sempre é erro de digitação ou de balança
+  const pesoSuspeito = quebraPedeConfirmacao(quebra?.quebraPct) && !mediaForaFaixa;
+  // PCT-18 (CPA-02): valor final pela base de peso combinada e/ou morte por conta do vendedor
+  const basePeso: BasePeso = (compra.base_peso as BasePeso) || 'ORIGEM';
+  const valorAtual = Number(compra.valor_total) || 0;
+  const valorFinal = valorFinalNaChegada({
+    forma: (compra.forma_negociacao as any) || null,
+    precoNegociado: compra.preco_negociado != null ? Number(compra.preco_negociado) : null,
+    precoArroba: compra.preco_arroba != null ? Number(compra.preco_arroba) : null,
+    basePeso,
+    quebraCombinadaPct:
+      compra.quebra_combinada_pct != null ? Number(compra.quebra_combinada_pct) : null,
+    morteTransportePor: compra.morte_por_conta === 'VENDEDOR' ? 'VENDEDOR' : 'COMPRADOR',
+    valorOriginal: Number(compra.valor_original ?? compra.valor_total) || 0,
+    cabecasCompradas: qtd,
+    pesoOrigemKg: pesoCompra,
+    pesoChegadaKg: totalChegada,
+    mortos: mortos.size,
+  });
+  const valorMuda = valorFinal !== null && Math.abs(valorFinal - valorAtual) >= 0.01;
+  const faltaPesoDestino = basePeso === 'DESTINO' && totalChegada === null;
+  const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const dataCompra: string = compra.data_compra || '';
   const dataInvalida =
     !dataChegada || dataChegada > todayISO() || (!!dataCompra && dataChegada < dataCompra);
@@ -147,7 +180,7 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (dataInvalida || mediaForaFaixa) {
+    if (dataInvalida || mediaForaFaixa || faltaPesoDestino || (pesoSuspeito && !confirmaPeso)) {
       return;
     }
     onConfirm({
@@ -155,6 +188,8 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       pesoChegadaKg: totalChegada,
       pastoId: pastoId || null,
       mortos: [...mortos],
+      valorFinal: valorMuda ? valorFinal : null,
+      pesoConfirmado: pesoSuspeito && confirmaPeso,
     });
   };
 
@@ -171,7 +206,9 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
       iconSubmit={CheckCircle}
       submitLabel="Confirmar chegada"
       loading={loading}
-      submitDisabled={dataInvalida || mediaForaFaixa}
+      submitDisabled={
+        dataInvalida || mediaForaFaixa || faltaPesoDestino || (pesoSuspeito && !confirmaPeso)
+      }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div className="tauze-field-group">
@@ -315,13 +352,75 @@ export const ChegadaModal: React.FC<ChegadaModalProps> = ({
               Quebra acima de {QUEBRA_ALERTA_PCT}%: confira o peso informado antes de confirmar.
             </span>
           )}
-          {quebra && quebra.quebraPct < 0 && (
+          {quebra && (
             <span style={{ color: 'hsl(var(--text-muted))', fontSize: '12px' }}>
-              O lote chegou mais pesado que na balança de origem (ganho de{' '}
-              {Math.abs(quebra.quebraPct).toLocaleString('pt-BR')}%).
+              Quebra esperada no transporte: {QUEBRA_ESPERADA.min} a {QUEBRA_ESPERADA.max}%.
+              {quebra.quebraPct < 0 &&
+                ` O lote chegou mais pesado que na balança de origem (ganho de ${Math.abs(quebra.quebraPct).toLocaleString('pt-BR')}%).`}
+            </span>
+          )}
+          {pesoSuspeito && (
+            <label
+              style={{
+                display: 'flex',
+                gap: '8px',
+                alignItems: 'flex-start',
+                fontSize: '12px',
+                fontWeight: 600,
+                color: '#b45309',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={confirmaPeso}
+                onChange={(e) => setConfirmaPeso(e.target.checked)}
+              />
+              <span>
+                Quebra de {quebra?.quebraPct.toLocaleString('pt-BR')}% fora do esperado. Confirmo o
+                peso informado.
+              </span>
+            </label>
+          )}
+          {faltaPesoDestino && (
+            <span style={{ color: '#ef4444', fontSize: '12px', fontWeight: 600 }}>
+              Esta compra foi fechada pelo peso de chegada: informe o peso para calcular o valor.
             </span>
           )}
         </div>
+
+        {(valorMuda || basePeso !== 'ORIGEM' || compra.morte_por_conta === 'VENDEDOR') && (
+          <div
+            style={{
+              padding: '14px',
+              borderRadius: '12px',
+              background: 'hsl(var(--bg-main))',
+              border: '1px solid hsl(var(--border))',
+              fontSize: '12px',
+              lineHeight: 1.6,
+            }}
+          >
+            <div style={{ fontWeight: 700, fontSize: '13px', marginBottom: '4px' }}>
+              Acerto do valor na chegada
+            </div>
+            <div style={{ color: 'hsl(var(--text-muted))' }}>
+              {BASE_PESO_LABEL[basePeso]}
+              {compra.morte_por_conta === 'VENDEDOR'
+                ? ' · morte no transporte por conta do vendedor'
+                : ''}
+            </div>
+            {valorFinal === null || !valorMuda ? (
+              <div>
+                Valor da compra: {brl(valorAtual)} (sem alteração até informar o peso e as mortes).
+              </div>
+            ) : (
+              <div>
+                Valor recalculado: <strong>{brl(valorFinal)}</strong> (era {brl(valorAtual)},
+                diferença de {brl(valorFinal - valorAtual)}). As parcelas ainda abertas do vendedor,
+                o custo por cabeça e a nota de entrada são ajustados ao confirmar.
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="tauze-field-group">
           <label className="tauze-label" htmlFor="chegada-pasto">

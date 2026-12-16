@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { usePersistentState } from '../../../hooks/usePersistentState';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
@@ -39,7 +40,14 @@ import {
 } from './utils/lcdprFileBuilder';
 import { montarLCDPRInput, mapearImoveis } from './utils/lcdprMapeamento';
 import { LCDPRTerceiros } from './LCDPRTerceiros';
-import { combinarTitulosEBaixas } from './utils/lcdprBaixas';
+import { colunasTituloDaBaixa, combinarTitulosEBaixas } from './utils/lcdprBaixas';
+import {
+  ORIGENS_SINCRONIZAVEIS,
+  planejarSincronizacao,
+  planoTemDiferencas,
+  resumoDoPlano,
+  type PlanoSincronizacao,
+} from './utils/lcdprSincronizacao';
 import {
   montarLancamentosImportados,
   removerColunasOpcionais,
@@ -67,6 +75,9 @@ const todayLocalISO = () =>
 export const LCDPRPage: React.FC = () => {
   const { tenant, activeFarm } = useTenant();
   const { config: cfgFiscal } = useConfigFiscal();
+  // Perfil só de leitura vê o livro, mas não escreve (o servidor recusaria de qualquer forma).
+  const { can } = usePermissions();
+  const podeEscrever = can('financeiro', 'write');
   const { confirm } = useConfirm();
   const [anoCalendario, setAnoCalendario] = useState(ANO_ATUAL);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -87,6 +98,13 @@ export const LCDPRPage: React.FC = () => {
   const [editingItem, setEditingItem] = useState<any>(null);
   const [filterTipo, setFilterTipo] = useState<'TODOS' | 'R' | 'D'>('TODOS');
   const [generatingFile, setGeneratingFile] = useState(false);
+  // Conferência com o Financeiro (FIN-12): resultado da última comparação do livro com as baixas
+  const [conferencia, setConferencia] = useState<{
+    plano: PlanoSincronizacao;
+    semNatureza: number;
+    financiamentoSoJuros: number;
+    financiamentoOmitido: number;
+  } | null>(null);
 
   // Form state
   const [form, setForm] = useState({
@@ -204,6 +222,35 @@ export const LCDPRPage: React.FC = () => {
     },
     enabled: !!tenant?.id,
   });
+
+  // Categorias em uso no ano que ainda não têm natureza do LCDPR: o lançamento sairia com a natureza padrão.
+  const { data: categoriasSemNatureza = [] } = useQuery({
+    queryKey: ['lcdpr_categorias_sem_natureza', tenant?.id, anoCalendario],
+    enabled: !!tenant?.id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const nomes = new Set<string>();
+      for (const tabela of ['contas_pagar', 'contas_receber'] as const) {
+        const { data, error } = await (supabase.from(tabela) as any)
+          .select('categoria_id, categorias_sistema!inner(nome, natureza_lcdpr)')
+          .eq('tenant_id', tenant?.id)
+          .is('categorias_sistema.natureza_lcdpr', null)
+          .gte('data_vencimento', `${anoCalendario}-01-01`)
+          .lte('data_vencimento', `${anoCalendario}-12-31`)
+          .neq('status', 'CANCELADO')
+          .limit(5000);
+        if (error) {
+          return [] as string[];
+        }
+        (data || []).forEach((r: any) => nomes.add(String(r.categorias_sistema?.nome || '')));
+      }
+      return [...nomes].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    },
+  });
+  const avisoSemNatureza =
+    categoriasSemNatureza.length === 0
+      ? ''
+      : `${categoriasSemNatureza.length} categoria(s) em uso em ${anoCalendario} sem natureza do LCDPR (${categoriasSemNatureza.slice(0, 4).join(', ')}${categoriasSemNatureza.length > 4 ? '…' : ''}): os lançamentos delas saem com a natureza padrão. Defina a natureza em Plano de contas antes de importar.`;
 
   const loading = loadingLancamentos || loadingFazendas || loadingUnidade || loadingContas;
 
@@ -392,7 +439,7 @@ export const LCDPRPage: React.FC = () => {
   };
 
   const importFinanceiroMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (modo: 'conferir' | 'importar' | 'sincronizar') => {
       if (!tenant?.id) {
         return null;
       }
@@ -422,9 +469,11 @@ export const LCDPRPage: React.FC = () => {
           .lte('data_pagamento', ate),
         supabase
           .from('lcdpr_lancamentos')
-          .select('origem_id')
+          .select(
+            'id, origem, origem_id, ano_calendario, data_lancamento, valor, num_documento, tipo_documento, descricao'
+          )
           .eq('tenant_id', tenantId)
-          .in('origem', [ORIGEM_RECEBER, ORIGEM_PAGAR, ORIGEM_ADIANTAMENTO])
+          .in('origem', ORIGENS_SINCRONIZAVEIS)
           .not('origem_id', 'is', null),
         supabase
           .from('contas_receber')
@@ -503,12 +552,7 @@ export const LCDPRPage: React.FC = () => {
         ['contas_receber', idsReceberBaixa],
       ] as const) {
         const linhas = await porLotes<any>(ids, (lote) =>
-          supabase
-            .from(tabela)
-            .select(
-              'id, descricao, categoria_id, fazenda_id, conta_bancaria_id, cliente_id, fornecedor_id'
-            )
-            .in('id', lote)
+          supabase.from(tabela).select(colunasTituloDaBaixa(tabela)).in('id', lote)
         );
         linhas.forEach((t) => titulosDasBaixas.set(String(t.id), t));
       }
@@ -526,7 +570,8 @@ export const LCDPRPage: React.FC = () => {
         baixas: baixasAno || [],
         titulosDasBaixas,
         titulosComBaixa: new Set(comBaixa.map((b) => String(b.titulo_id))),
-        jaImportados: new Set((impRes.data || []).map((x) => String(x.origem_id))),
+        // a comparação com o livro é feita adiante (planejarSincronizacao): aqui entra tudo o que o Financeiro tem
+        jaImportados: new Set<string>(),
       });
 
       // Participante: o título só guarda o id do parceiro (cliente_id / fornecedor_id).
@@ -571,30 +616,66 @@ export const LCDPRPage: React.FC = () => {
         pagar: combinados.pagar,
         parceiros,
         codImovelPorFazenda: codPorFazenda,
-        jaImportados: new Set((impRes.data || []).map((x) => String(x.origem_id))),
+        jaImportados: new Set<string>(),
         adiantamentos: adiRes.data || [],
         opcoes: {
           naturezaAdiantReceita: cfgFiscal?.lcdpr_natureza_adiant_receita,
           naturezaAdiantDespesa: cfgFiscal?.lcdpr_natureza_adiant_despesa,
           valorBase: cfgFiscal?.lcdpr_valor_base,
           barter: cfgFiscal?.barter_lcdpr,
+          financiamento: cfgFiscal?.financiamento_lcdpr,
         },
         unidadePorFazenda: new Map(fazendas.map((f) => [String(f.id), f.unidade_id || null])),
       });
 
-      if (resultado.linhas.length > 0) {
-        let { error } = await supabase.from('lcdpr_lancamentos').insert(resultado.linhas);
-        if (error && erroColunaAusente(error)) {
-          ({ error } = await supabase
-            .from('lcdpr_lancamentos')
-            .insert(resultado.linhas.map(removerColunasOpcionais)));
+      const plano = planejarSincronizacao({
+        ano: anoCalendario,
+        existentes: impRes.data || [],
+        desejados: resultado.linhas,
+      });
+      if (modo !== 'conferir') {
+        if (modo === 'sincronizar') {
+          // órfãos saem; divergentes são regravados só nos campos que vêm do Financeiro
+          for (let i = 0; i < plano.orfaos.length; i += 100) {
+            const { error } = await supabase
+              .from('lcdpr_lancamentos')
+              .delete()
+              .eq('tenant_id', tenantId)
+              .in(
+                'id',
+                plano.orfaos.slice(i, i + 100).map((o) => o.id)
+              );
+            if (error) {
+              throw error;
+            }
+          }
+          for (const d of plano.divergentes) {
+            const { error } = await supabase
+              .from('lcdpr_lancamentos')
+              .update(d.patch)
+              .eq('id', d.id)
+              .eq('tenant_id', tenantId);
+            if (error) {
+              throw error;
+            }
+          }
         }
-        if (error) {
-          throw error;
+        if (plano.novos.length > 0) {
+          let { error } = await supabase.from('lcdpr_lancamentos').insert(plano.novos);
+          if (error && erroColunaAusente(error)) {
+            ({ error } = await supabase
+              .from('lcdpr_lancamentos')
+              .insert(plano.novos.map(removerColunasOpcionais)));
+          }
+          if (error) {
+            throw error;
+          }
         }
       }
       return {
         ...resultado,
+        modo,
+        plano,
         pagasSemData: (semDataRec.count || 0) + (semDataPag.count || 0),
       };
     },
@@ -603,10 +684,51 @@ export const LCDPRPage: React.FC = () => {
       if (!res) {
         return;
       }
-      toast.success(`${res.linhas.length} lançamento(s) importado(s) do Financeiro.`);
+      const aposAplicar: PlanoSincronizacao =
+        res.modo === 'sincronizar'
+          ? {
+              novos: [],
+              iguais: res.plano.iguais + res.plano.divergentes.length,
+              divergentes: [],
+              orfaos: [],
+            }
+          : res.modo === 'importar'
+            ? { ...res.plano, iguais: res.plano.iguais + res.plano.novos.length, novos: [] }
+            : res.plano;
+      setConferencia({
+        plano: aposAplicar,
+        semNatureza: res.semNatureza,
+        financiamentoSoJuros: res.financiamentoSoJuros,
+        financiamentoOmitido: res.financiamentoOmitido,
+      });
+      queryClient.invalidateQueries({ queryKey: ['lcdpr_lancamentos', tenant?.id] });
+      if (res.modo === 'conferir') {
+        toast(resumoDoPlano(res.plano), { duration: 7000 });
+        return;
+      }
+      toast.success(
+        res.modo === 'sincronizar'
+          ? `Livro sincronizado: ${res.plano.novos.length} novo(s), ${res.plano.divergentes.length} regravado(s), ${res.plano.orfaos.length} removido(s).`
+          : `${res.plano.novos.length} lançamento(s) importado(s) do Financeiro.`
+      );
       const notas: string[] = [];
-      if (res.duplicados > 0) {
-        notas.push(`${res.duplicados} já estavam no LCDPR e foram ignorados`);
+      if (res.modo === 'importar' && res.plano.orfaos.length + res.plano.divergentes.length > 0) {
+        notas.push(
+          `${res.plano.orfaos.length} lançamento(s) sem baixa correspondente e ${res.plano.divergentes.length} diferente(s) do Financeiro: use Sincronizar`
+        );
+      }
+      if (res.semNatureza > 0) {
+        notas.push(
+          `${res.semNatureza} lançamento(s) com categoria sem natureza do LCDPR (saem com a natureza padrão): classifique em Plano de contas`
+        );
+      }
+      if (res.financiamentoSoJuros > 0) {
+        notas.push(
+          `${res.financiamentoSoJuros} parcela(s) de financiamento entraram só pelo juro; o tratamento da amortização está pendente do contador`
+        );
+      }
+      if (res.financiamentoOmitido > 0) {
+        notas.push(`${res.financiamentoOmitido} parcela(s) de financiamento ficaram fora do livro`);
       }
       if (res.pagasSemData > 0) {
         notas.push(
@@ -631,6 +753,16 @@ export const LCDPRPage: React.FC = () => {
     },
   });
 
+  // Faixa da aba Gerar: o que o validador da Receita vai cobrar
+  const contagens = useMemo(
+    () => ({
+      semParticipante: lancamentos.filter((l: any) => !String(l.cpf_cnpj_participante || '').trim())
+        .length,
+      semDocumento: lancamentos.filter((l: any) => !String(l.num_documento || '').trim()).length,
+    }),
+    [lancamentos]
+  );
+
   // --- Importar do Financeiro ---
   const handleImportFinanceiro = async () => {
     if (!tenant?.id) {
@@ -638,7 +770,7 @@ export const LCDPRPage: React.FC = () => {
     }
     const isConfirmed = await confirm({
       title: 'Importar do Financeiro',
-      description: `Importar para o LCDPR as contas pagas/recebidas em ${anoCalendario}, pela data do pagamento (regime de caixa)? Títulos já importados não são duplicados.`,
+      description: `Importar para o LCDPR as contas pagas/recebidas em ${anoCalendario}, pela data do pagamento (regime de caixa)? O que já está no livro não é duplicado; baixas estornadas ou corrigidas só aparecem na conferência, e o livro só muda quando você pedir Sincronizar.${avisoSemNatureza ? ` Atenção: ${avisoSemNatureza}` : ''}`,
       confirmText: 'Importar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -646,7 +778,26 @@ export const LCDPRPage: React.FC = () => {
     if (!isConfirmed) {
       return;
     }
-    importFinanceiroMutation.mutate();
+    importFinanceiroMutation.mutate('importar');
+  };
+
+  const handleConferir = () => importFinanceiroMutation.mutate('conferir');
+
+  const handleSincronizar = async () => {
+    if (!conferencia) {
+      return;
+    }
+    const { plano } = conferencia;
+    const ok = await confirm({
+      title: 'Sincronizar com o Financeiro',
+      description: `Serão removidos ${plano.orfaos.length} lançamento(s) sem baixa correspondente, regravados ${plano.divergentes.length} com dados diferentes e incluídos ${plano.novos.length} novo(s). Lançamentos manuais não são tocados. Participante, natureza e conta ajustados à mão são mantidos.`,
+      confirmText: 'Sincronizar',
+      cancelText: 'Cancelar',
+      variant: 'danger',
+    });
+    if (ok) {
+      importFinanceiroMutation.mutate('sincronizar');
+    }
   };
 
   // --- Arquivo: montagem, validação e pendências ---
@@ -666,13 +817,16 @@ export const LCDPRPage: React.FC = () => {
   const pendencias: LCDPRPendencia[] = useMemo(
     () => [
       ...validarLCDPR(mapeamento.input),
+      ...(avisoSemNatureza
+        ? [{ nivel: 'aviso' as const, registro: 'Plano de contas', mensagem: avisoSemNatureza }]
+        : []),
       ...mapeamento.avisos.map((mensagem) => ({
         nivel: 'aviso' as const,
         registro: 'Cadastro',
         mensagem,
       })),
     ],
-    [mapeamento]
+    [mapeamento, avisoSemNatureza]
   );
   const erros = pendencias.filter((p) => p.nivel === 'erro');
   const avisos = pendencias.filter((p) => p.nivel === 'aviso');
@@ -845,16 +999,89 @@ export const LCDPRPage: React.FC = () => {
         <div className="page-actions" style={{ gap: 10 }}>
           <button
             className="glass-btn secondary sm"
-            onClick={handleImportFinanceiro}
-            disabled={generatingFile}
+            onClick={handleConferir}
+            disabled={generatingFile || importFinanceiroMutation.isPending}
+            title="Compara o livro com as baixas do Financeiro, sem gravar nada"
           >
-            <RefreshCw size={15} /> Importar Financeiro
+            <CheckCircle size={15} /> Conferir com o Financeiro
           </button>
-          <button className="primary-btn" onClick={openNew}>
-            <Plus size={16} /> Novo Lançamento
-          </button>
+          {podeEscrever && (
+            <button
+              className="glass-btn secondary sm"
+              onClick={handleImportFinanceiro}
+              disabled={generatingFile || importFinanceiroMutation.isPending}
+            >
+              <RefreshCw size={15} /> Importar Financeiro
+            </button>
+          )}
+          {podeEscrever && (
+            <button className="primary-btn" onClick={openNew}>
+              <Plus size={16} /> Novo Lançamento
+            </button>
+          )}
         </div>
       </header>
+
+      {avisoSemNatureza && (
+        <div
+          role="alert"
+          data-testid="lcdpr-aviso-sem-natureza"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '10px 16px',
+            marginBottom: 16,
+            borderRadius: 12,
+            border: '1px solid #f59e0b55',
+            background: '#f59e0b14',
+            fontSize: 13,
+          }}
+        >
+          <AlertCircle size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
+          <span>{avisoSemNatureza}</span>
+        </div>
+      )}
+
+      {conferencia && (
+        <div
+          role="status"
+          data-testid="lcdpr-conferencia"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            flexWrap: 'wrap',
+            padding: '12px 16px',
+            marginBottom: 16,
+            borderRadius: 12,
+            border: `1px solid ${planoTemDiferencas(conferencia.plano) ? '#f59e0b55' : '#10b98155'}`,
+            background: planoTemDiferencas(conferencia.plano) ? '#f59e0b14' : '#10b98114',
+            fontSize: 13,
+          }}
+        >
+          {planoTemDiferencas(conferencia.plano) ? (
+            <AlertCircle size={18} color="#f59e0b" />
+          ) : (
+            <CheckCircle size={18} color="#10b981" />
+          )}
+          <span style={{ flex: 1 }}>
+            <strong>Conferência com o Financeiro ({anoCalendario}):</strong>{' '}
+            {resumoDoPlano(conferencia.plano)}
+            {conferencia.semNatureza > 0 &&
+              ` · ${conferencia.semNatureza} com categoria sem natureza do LCDPR`}
+          </span>
+          {podeEscrever && planoTemDiferencas(conferencia.plano) && (
+            <button
+              className="primary-btn"
+              onClick={handleSincronizar}
+              disabled={importFinanceiroMutation.isPending}
+            >
+              <RefreshCw size={15} /> Sincronizar
+            </button>
+          )}
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="next-gen-kpi-grid" style={{ marginBottom: 24 }}>
@@ -1031,44 +1258,46 @@ export const LCDPRPage: React.FC = () => {
               data={filteredLancs}
               columns={columns}
               loading={loading}
-              actions={(l) => (
-                <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                  <button
-                    onClick={() => openEdit(l)}
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 8,
-                      border: '1px solid hsl(var(--border))',
-                      background: 'transparent',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: 'hsl(var(--brand))',
-                    }}
-                  >
-                    <Edit3 size={14} />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(l.id)}
-                    style={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 8,
-                      border: '1px solid #ef444430',
-                      background: 'transparent',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#ef4444',
-                    }}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              )}
+              actions={(l) =>
+                !podeEscrever ? null : (
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <button
+                      onClick={() => openEdit(l)}
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 8,
+                        border: '1px solid hsl(var(--border))',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: 'hsl(var(--brand))',
+                      }}
+                    >
+                      <Edit3 size={14} />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(l.id)}
+                      style={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 8,
+                        border: '1px solid #ef444430',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: '#ef4444',
+                      }}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                )
+              }
             />
           )}
         </div>
@@ -1270,13 +1499,23 @@ export const LCDPRPage: React.FC = () => {
                 ok: !!(unidadeMatriz?.contador_cpf && unidadeMatriz?.contador_nome),
               },
               { label: `Lançamentos em ${anoCalendario}`, ok: lancamentos.length > 0 },
+              {
+                label: 'Todos os lançamentos com CPF/CNPJ do participante',
+                ok: contagens.semParticipante === 0,
+                detalhe: `${contagens.semParticipante} sem participante`,
+              },
+              {
+                label: 'Todos os lançamentos com número do documento',
+                ok: contagens.semDocumento === 0,
+                detalhe: `${contagens.semDocumento} sem documento`,
+              },
               { label: 'Imóveis com NIRF/CAFIR', ok: fazendas.some((f) => f.nirf) },
               {
                 label: 'Pelo menos uma conta bancária (registro 0050)',
                 ok: contas.some((c) => String(c.tipo || '').toUpperCase() !== 'CAIXA'),
               },
               { label: 'Sem pendências de validação', ok: erros.length === 0 },
-            ].map(({ label, ok }) => (
+            ].map(({ label, ok, detalhe }: { label: string; ok: boolean; detalhe?: string }) => (
               <div
                 key={label}
                 style={{
@@ -1305,7 +1544,7 @@ export const LCDPRPage: React.FC = () => {
                   <span
                     style={{ marginLeft: 'auto', fontSize: 11, color: '#f59e0b', fontWeight: 700 }}
                   >
-                    PENDENTE
+                    {detalhe ? detalhe.toUpperCase() : 'PENDENTE'}
                   </span>
                 )}
               </div>

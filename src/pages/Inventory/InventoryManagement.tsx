@@ -52,6 +52,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { usePermissions } from '../../hooks/usePermissions';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 export const InventoryManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -375,6 +376,17 @@ export const InventoryManagement: React.FC = () => {
           data.tipo === 'servico' ? null : parseInt(data.carencia_abate_dias) || 0,
         carencia_leite_dias:
           data.tipo === 'servico' ? null : parseInt(data.carencia_leite_dias) || 0,
+        // SAN-12 / SAN-19: exigências do manejo sanitário e apresentação do fármaco.
+        exige_veterinario: data.tipo === 'servico' ? false : !!data.exige_veterinario,
+        exige_receituario: data.tipo === 'servico' ? false : !!data.exige_receituario,
+        conteudo_embalagem:
+          data.tipo === 'servico' ? null : parseFloat(String(data.conteudo_embalagem)) || null,
+        unidade_conteudo:
+          data.tipo === 'servico' ? null : String(data.unidade_conteudo || '').trim() || null,
+        concentracao:
+          data.tipo === 'servico' ? null : parseFloat(String(data.concentracao)) || null,
+        unidade_concentracao:
+          data.tipo === 'servico' ? null : String(data.unidade_concentracao || '').trim() || null,
         // EST-14: subcategoria e campos de farmácia veterinária.
         subcategoria_id: data.subcategoria_id || null,
         codigo: String(data.codigo || '').trim() || null,
@@ -394,6 +406,7 @@ export const InventoryManagement: React.FC = () => {
         fabricante: data.tipo === 'servico' ? null : String(data.fabricante || '').trim() || null,
         armazenagem: data.tipo === 'servico' ? null : data.armazenagem || null,
         exige_receita: data.tipo === 'servico' ? false : !!data.exige_receita,
+        tipo_combustivel: data.tipo === 'servico' ? null : data.tipo_combustivel || null,
       };
 
       if (!campos.nome) {
@@ -423,6 +436,12 @@ export const InventoryManagement: React.FC = () => {
           'is_active',
           'carencia_abate_dias',
           'carencia_leite_dias',
+          'exige_veterinario',
+          'exige_receituario',
+          'conteudo_embalagem',
+          'unidade_conteudo',
+          'concentracao',
+          'unidade_concentracao',
           'controla_lote',
           'estoque_maximo',
           'ponto_pedido',
@@ -439,6 +458,7 @@ export const InventoryManagement: React.FC = () => {
           'fabricante',
           'armazenagem',
           'exige_receita',
+          'tipo_combustivel',
         ]) {
           delete campos[campo];
         }
@@ -475,14 +495,20 @@ export const InventoryManagement: React.FC = () => {
       let productId = selectedProduct?.id;
 
       if (selectedProduct) {
-        const { error } = await supabase
+        const lidoEm = (selectedProduct as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('produtos')
           .update(payload)
           .eq('id', selectedProduct.id)
           .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizados, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizados, lidoEm);
         // Limites da fazenda selecionada (em branco = vale o limite do item).
         if (!isGlobalMode && activeFarmId && data.tipo !== 'servico') {
           const num = (v: any) => (String(v ?? '').trim() === '' ? null : Number(v));

@@ -3,6 +3,7 @@ name: CI Pipeline
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
@@ -171,7 +172,15 @@ jobs:
     name: Deploy to Production
     runs-on: ubuntu-latest
     needs: [test, e2e, security]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # DESLIGADO NO PUSH: este job nao tem configuracao real (o repo nao tem os secrets
+    # VITE_*_PROD / SENTRY_* e o passo "Deploy to production" e apenas um echo), entao
+    # falhava a cada push na main. Agora so roda manualmente (Actions > Run workflow, na main).
+    # Para reativar o deploy automatico falta: (1) cadastrar os secrets VITE_SUPABASE_URL_PROD,
+    # VITE_SUPABASE_ANON_KEY_PROD, VITE_STRIPE_PUBLISHABLE_KEY_PROD, VITE_SENTRY_DSN,
+    # VITE_SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT, VITE_POSTHOG_KEY/HOST;
+    # (2) implementar o passo real de deploy (hospedagem); (3) trocar a condicao abaixo por
+    # "github.ref == 'refs/heads/main' && github.event_name == 'push'".
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     environment:
       name: production
       url: https://your-production-url.com

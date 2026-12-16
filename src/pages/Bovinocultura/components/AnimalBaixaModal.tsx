@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Skull, Calendar, AlertTriangle } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
-import { supabase } from '../../../lib/supabase';
+import toast from 'react-hot-toast';
+import {
+  enfileirarOuExecutar,
+  novaChave,
+  type BaixaPayload,
+} from '../../../lib/offlineJobHandlers';
 import { getTodayStr } from '../../../utils/date';
 import {
   MAX_BAIXA_POR_OPERACAO,
@@ -44,8 +49,13 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
   const [data, setData] = useState(getTodayStr());
   const [causa, setCausa] = useState('');
   const [observacao, setObservacao] = useState('');
+  const [peso, setPeso] = useState('');
+  const [valor, setValor] = useState('');
+  const [documento, setDocumento] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // Uma chave por confirmação: reenviar (rede caiu depois de gravar) não baixa duas vezes.
+  const [chave, setChave] = useState<string>(novaChave);
 
   // Reabre limpo a cada abertura (ajuste de estado durante a renderização, sem efeito)
   const [abertoAntes, setAbertoAntes] = useState(false);
@@ -56,7 +66,11 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       setData(getTodayStr());
       setCausa('');
       setObservacao('');
+      setPeso('');
+      setValor('');
+      setDocumento('');
       setErro(null);
+      setChave(novaChave());
     }
   }
 
@@ -81,7 +95,19 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
   const tipoInfo = TIPOS_BAIXA.find((t) => t.id === tipo)!;
   // Morte exige a causa (o servidor também recusa): sem ela não há análise de mortalidade.
   const causaFaltando = tipo === 'MORTE' && causa.trim().length < 3;
-  const bloqueado = elegiveis.length === 0 || dataInvalida || excedeLimite || causaFaltando;
+  // Peso, valor e documento são por animal: só aparecem na baixa de um animal (o servidor recusa em lote)
+  const individual = elegiveis.length === 1;
+  const pesoNum = parseFloat(peso.replace(',', '.'));
+  const valorNum = parseFloat(valor.replace(',', '.'));
+  const pesoFaltando = tipo === 'ABATE_INTERNO' && individual && !(pesoNum > 0);
+  const loteSemPeso = tipo === 'ABATE_INTERNO' && elegiveis.length > 1;
+  const bloqueado =
+    elegiveis.length === 0 ||
+    dataInvalida ||
+    excedeLimite ||
+    causaFaltando ||
+    pesoFaltando ||
+    loteSemPeso;
 
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -91,18 +117,36 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
     setSalvando(true);
     setErro(null);
     try {
-      const { data: res, error } = await supabase.rpc('rpc_baixar_animal', {
-        p_tenant_id: activeTenantId,
-        p_animal_ids: elegiveis.map((a) => a.id),
-        p_tipo: tipo,
-        p_data: data,
-        p_motivo: observacao.trim() || null,
-        p_causa: causa.trim() || null,
+      const payload: BaixaPayload = {
+        chave,
+        tenantId: activeTenantId,
+        animalIds: elegiveis.map((a) => a.id),
+        tipo,
+        data,
+        motivo: observacao.trim() || null,
+        causa: causa.trim() || null,
+        pesoKg: individual && pesoNum > 0 ? pesoNum : null,
+        valor: individual && valorNum >= 0 && valor.trim() !== '' ? valorNum : null,
+        documento: individual ? documento.trim() || null : null,
+      };
+      // Com sinal grava na hora; sem sinal fica guardada no aparelho e sobe sozinha (mesma chave).
+      const r = await enfileirarOuExecutar('baixar_animais', {
+        tenantId: activeTenantId,
+        chave: payload.chave,
+        label: `Baixa (${tipoInfo.label}) · ${elegiveis.length} animal(is) · ${fmtBR(data)}`,
+        payload,
       });
-      if (error) {
-        throw error;
+      if (r === 'queued') {
+        toast(
+          'Sem sinal: a baixa ficou guardada neste aparelho e será enviada quando houver conexão.',
+          {
+            icon: '📴',
+          }
+        );
+        onClose();
+        return;
       }
-      onSuccess(Number((res as { baixados?: number } | null)?.baixados ?? elegiveis.length));
+      onSuccess(elegiveis.length);
     } catch (err: any) {
       setErro(err?.message || 'Não foi possível registrar a baixa.');
     } finally {
@@ -129,6 +173,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       submitLabel="Confirmar baixa"
       loading={salvando}
       submitDisabled={bloqueado}
+      submitDisabledHint="Preencha tipo, data e causa para confirmar"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
         <div className="tauze-field-group">
@@ -195,6 +240,50 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
           )}
         </div>
 
+        {individual && tipo !== 'DOACAO' && (
+          <div className="tauze-input-grid grid-col-3">
+            <div className="tauze-field-group">
+              <label className="tauze-label">Peso (kg){tipo === 'ABATE_INTERNO' ? ' *' : ''}</label>
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                placeholder={tipo === 'ABATE_INTERNO' ? 'Obrigatório' : 'Opcional'}
+                value={peso}
+                onChange={(e) => setPeso(e.target.value)}
+              />
+            </div>
+            {(tipo === 'ABATE_INTERNO' || tipo === 'MORTE' || tipo === 'ROUBO_EXTRAVIO') && (
+              <div className="tauze-field-group">
+                <label className="tauze-label">
+                  {tipo === 'ABATE_INTERNO' ? 'Valor (R$)' : 'Indenização (R$)'}
+                </label>
+                <input
+                  className="tauze-input"
+                  inputMode="decimal"
+                  placeholder="Opcional"
+                  value={valor}
+                  onChange={(e) => setValor(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="tauze-field-group">
+              <label className="tauze-label">Nº do laudo / B.O.</label>
+              <input
+                className="tauze-input"
+                maxLength={60}
+                placeholder="Opcional"
+                value={documento}
+                onChange={(e) => setDocumento(e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+        {loteSemPeso && (
+          <div style={{ color: '#ef4444', fontSize: '12px' }}>
+            O abate interno exige o peso de cada animal: registre um animal por vez.
+          </div>
+        )}
+
         <div className="tauze-field-group">
           <label className="tauze-label">Observação</label>
           <textarea
@@ -248,7 +337,9 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
         </div>
 
         <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}>
-          A baixa não tem botão de desfazer nesta tela. Confira o tipo e a data antes de confirmar.
+          Se lançar errado, a baixa manual pode ser desfeita no dossiê do animal (Desfazer baixa).
+          Descarte não é baixa: use "Marcar para descarte" na lista; o animal segue no rebanho até
+          ser vendido ou abatido.
         </div>
 
         {erro && (

@@ -54,16 +54,21 @@ export function equilibrioHoje(base: BaseCusteio, precoArroba: number): Resultad
 /** Sem configuração fiscal do cliente, a despesa de venda parte deste percentual (editável; confirmar com o contador). */
 export const DESPESA_VENDA_PADRAO_PCT = 1.5;
 
-/** O que sobra de cada @ vendida: preço − despesas sobre a venda (%) − frete por @. */
-export const receitaLiquidaArroba = (preco: number, despesaPct: number, freteArroba = 0): number =>
-  preco * (1 - despesaPct / 100) - freteArroba;
+/** O que sobra de cada @ vendida: preço − quebra no embarque (%) − despesas sobre a venda (%) − frete por @. */
+export const receitaLiquidaArroba = (
+  preco: number,
+  despesaPct: number,
+  freteArroba = 0,
+  quebraPct = 0
+): number => preco * (1 - quebraPct / 100) * (1 - despesaPct / 100) - freteArroba;
 
 /** Caminho inverso: a que preço vender para sobrar `liquido` por @ depois das despesas. */
 export const precoBrutoParaLiquido = (
   liquido: number,
   despesaPct: number,
-  freteArroba = 0
-): number => (liquido + freteArroba) / (1 - despesaPct / 100);
+  freteArroba = 0,
+  quebraPct = 0
+): number => (liquido + freteArroba) / ((1 - despesaPct / 100) * (1 - quebraPct / 100));
 
 export interface ResultadoSegurar {
   /** @ de carcaça ganhas por dia */

@@ -1,4 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { vi, describe, it, expect } from 'vitest';
+
+// o 1º import dinâmico do exceljs (945 KB) é lento sob carga: dá folga aos testes de planilha
+vi.setConfig({ testTimeout: 30000 });
 import {
   IMPORT_COLUMNS,
   gerarCsv,
@@ -149,6 +152,34 @@ describe('validarPlanilha', () => {
       lote_id: null,
     });
     expect(r.linhas[0].avisos).toEqual([]);
+  });
+
+  it('data de entrada e castrado (PCT-20): lê, valida e recusa incoerências', () => {
+    const H = [...HEADER, 'data_entrada', 'castrado'];
+    const ok = validarPlanilha(
+      [H, ['1001', 'M', 'Nelore', '15/03/2024', '412,5', '01/12/2026', '10/10/2026', 'S']],
+      ctx
+    );
+    expect(ok.comErro).toBe(0);
+    expect(ok.linhas[0].payload).toMatchObject({ data_entrada: '2026-10-10', castrado: 'S' });
+
+    const antes = validarPlanilha(
+      [H, ['1002', 'M', 'Nelore', '15/03/2024', '', '', '01/01/2024', '']],
+      ctx
+    );
+    expect(antes.linhas[0].erros.join(' ')).toMatch(/entrada anterior ao nascimento/i);
+
+    const pesagemAntes = validarPlanilha(
+      [H, ['1003', 'M', 'Nelore', '', '400', '01/05/2026', '10/10/2026', '']],
+      ctx
+    );
+    expect(pesagemAntes.linhas[0].erros.join(' ')).toMatch(/pesagem anterior à data de entrada/i);
+
+    const femea = validarPlanilha([H, ['1004', 'F', 'Nelore', '', '', '', '', 'S']], ctx);
+    expect(femea.linhas[0].erros.join(' ')).toMatch(/fêmea não pode/i);
+
+    const ruim = validarPlanilha([H, ['1005', 'M', 'Nelore', '', '', '', '', 'talvez']], ctx);
+    expect(ruim.linhas[0].erros.join(' ')).toMatch(/castrado/i);
   });
 
   it('ignora linhas em branco mas mantém o número real da linha', () => {
@@ -319,11 +350,11 @@ describe('gerarCsv / relatorioErrosCsv', () => {
 
 describe('lerPlanilha (XLSX real)', () => {
   const montarXlsx = async (linhas: unknown[][], nome = 'rebanho.xlsx') => {
-    const XLSX = await import('xlsx');
-    const ws = XLSX.utils.aoa_to_sheet(linhas, { cellDates: false });
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Animais');
-    const bytes = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Animais');
+    linhas.forEach((l) => ws.addRow(l.map((c) => (c === '' ? null : c))));
+    const bytes = (await wb.xlsx.writeBuffer()) as ArrayBuffer;
     return new File([bytes], nome, {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     });

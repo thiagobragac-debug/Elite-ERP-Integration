@@ -35,6 +35,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { TemplateForm } from './TemplateForm';
 import toast from 'react-hot-toast';
+import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS
@@ -50,7 +51,12 @@ interface Protocolo {
   data_fim_monta?: string;
   observacoes?: string;
   protocolo_etapas?: EtapaProtocolo[];
-  protocolo_animais?: { id: string; status?: string | null; resultado_final?: string | null }[];
+  protocolo_animais?: {
+    id: string;
+    status?: string | null;
+    resultado_final?: string | null;
+    etapa_saida_id?: string | null;
+  }[];
   template?: { nome: string };
 }
 
@@ -62,6 +68,7 @@ interface EtapaProtocolo {
   data_realizada?: string;
   status: string;
   ordem: number;
+  tipo_acao?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -74,9 +81,46 @@ const hojeLocalISO = (offsetDias = 0) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-// Animais que seguem no protocolo (quem foi pulado em etapa obrigatória ou saiu do rebanho não conta).
-const qtdAnimais = (p: Protocolo) =>
-  (p.protocolo_animais || []).filter((a) => (a.status ?? 'ativo') === 'ativo').length;
+/** REP-19: contagens vindas do servidor (RPC protocolos_resumo) em vez de baixar todas as matrizes de todos os protocolos. */
+interface ResumoProtocolos {
+  por_protocolo: Record<string, { ativos: number; total: number }>;
+  inseminadas: number;
+  prenhas: number;
+}
+
+/** Mesma regra da RPC, para quando a função ainda não existe no banco. */
+export function resumirProtocolos(lista: Protocolo[]): ResumoProtocolos {
+  const por: ResumoProtocolos['por_protocolo'] = {};
+  let inseminadas = 0;
+  let prenhas = 0;
+  for (const p of lista) {
+    const animais = p.protocolo_animais || [];
+    por[p.id] = {
+      ativos: animais.filter((a) => (a.status ?? 'ativo') === 'ativo').length,
+      total: animais.length,
+    };
+    if (p.status === 'cancelado') {
+      continue;
+    }
+    const ia = (p.protocolo_etapas || []).find(
+      (e) => e.tipo_acao === 'ia' && e.status === 'realizada'
+    );
+    if (!ia) {
+      continue;
+    }
+    const ordemPorEtapa = new Map((p.protocolo_etapas || []).map((e) => [e.id, e.ordem]));
+    for (const a of animais) {
+      const ordemSaida = a.etapa_saida_id ? ordemPorEtapa.get(a.etapa_saida_id) : undefined;
+      if (a.status !== 'excluido' || (ordemSaida !== undefined && ordemSaida > ia.ordem)) {
+        inseminadas += 1;
+        if (a.resultado_final === 'Prenha') {
+          prenhas += 1;
+        }
+      }
+    }
+  }
+  return { por_protocolo: por, inseminadas, prenhas };
+}
 
 const fmtDate = (d?: string | null) =>
   d ? new Date(String(d).length <= 10 ? `${d}T12:00:00` : d).toLocaleDateString('pt-BR') : '---';
@@ -104,6 +148,8 @@ interface Template {
   tipo: string;
   descricao: string;
   is_sistema: boolean;
+  aptidao?: string | null;
+  revisao_tecnica?: boolean | null;
   protocolo_template_etapas?: any[];
 }
 
@@ -131,6 +177,37 @@ export const ProtocolManagement: React.FC<{
   const { can } = usePermissions();
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
+  const { responsaveis, revisados, cadastrarResponsavel, revisar } = useRevisoesTecnicas();
+  const registrarRevisao = async (templateId: string) => {
+    try {
+      let resp = responsaveis[0];
+      if (!resp) {
+        const nome = window.prompt(
+          'Nenhum responsável técnico cadastrado. Nome do médico-veterinário responsável:'
+        );
+        if (!nome) {
+          return;
+        }
+        const crmv = window.prompt('Registro profissional (ex.: CRMV-SP 12345):') || '';
+        await cadastrarResponsavel(nome, crmv);
+        toast.success('Responsável técnico cadastrado. Clique de novo em "Registrar revisão".');
+        return;
+      }
+      if (responsaveis.length > 1) {
+        const escolha = window.prompt(
+          `Quem revisou? Digite o número:\n${responsaveis.map((r, i) => `${i + 1} - ${r.nome}`).join('\n')}`
+        );
+        resp = responsaveis[Number(escolha) - 1];
+        if (!resp) {
+          return;
+        }
+      }
+      await revisar(templateId, resp.id);
+      toast.success(`Revisão técnica registrada por ${resp.nome}.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
   const { isSuperAdmin } = useSuperAdmin();
 
   const [showFiltersLocal, setShowFiltersLocal] = usePersistentState(
@@ -169,8 +246,7 @@ export const ProtocolManagement: React.FC<{
           `
           *,
           template:protocolo_templates(nome),
-          protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem),
-          protocolo_animais(id, status, resultado_final)
+          protocolo_etapas(id, nome_etapa, dia_relativo, data_prevista, data_realizada, status, ordem, tipo_acao)
         `
         )
         .order('created_at', { ascending: false });
@@ -182,6 +258,32 @@ export const ProtocolManagement: React.FC<{
       return (data || []) as Protocolo[];
     },
   });
+
+  // Contagens e taxa de concepção no servidor; sem a função no banco, cai no cálculo local (como era antes).
+  const { data: resumo } = useQuery<ResumoProtocolos>({
+    queryKey: ['protocolos_resumo', activeTenantId, activeFarmId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('protocolos_resumo', {
+        p_fazenda_id: activeFarmId || null,
+      });
+      if (!error && data) {
+        return data as ResumoProtocolos;
+      }
+      let query = supabase
+        .from('protocolos_reprodutivos')
+        .select(
+          'id, status, protocolo_etapas(id, ordem, tipo_acao, status), protocolo_animais(id, status, resultado_final, etapa_saida_id)'
+        );
+      query = applyFarmFilter(query);
+      const { data: legado, error: erroLegado } = await query;
+      if (erroLegado) {
+        throw erroLegado;
+      }
+      return resumirProtocolos((legado || []) as unknown as Protocolo[]);
+    },
+  });
+  const qtdAnimais = (p: Protocolo) => resumo?.por_protocolo?.[p.id]?.ativos ?? 0;
 
   // ── Query templates (para o gerenciador) ────────────────────────────────────────
   const { data: templates = [], isLoading: isLoadingTemplates } = useQuery<Template[]>({
@@ -226,6 +328,30 @@ export const ProtocolManagement: React.FC<{
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   {t.nome}
                 </span>
+                {t.aptidao === 'LEITE' && (
+                  <span className="status-pill info" style={{ fontSize: '9px' }}>
+                    Leite
+                  </span>
+                )}
+                {t.revisao_tecnica && !revisados.has(t.id) && (
+                  <button
+                    type="button"
+                    className="status-pill info"
+                    style={{ fontSize: '9px', cursor: 'pointer', border: 'none' }}
+                    onClick={() => registrarRevisao(t.id)}
+                  >
+                    Registrar revisão técnica
+                  </button>
+                )}
+                {t.revisao_tecnica && !revisados.has(t.id) && (
+                  <span
+                    className="status-pill warning"
+                    style={{ fontSize: '9px' }}
+                    title="Em revisão por responsável técnico: confira doses e dias antes de usar"
+                  >
+                    Em revisão técnica
+                  </span>
+                )}
                 <span
                   style={{
                     fontSize: '10px',
@@ -327,16 +453,12 @@ export const ProtocolManagement: React.FC<{
     }).length;
     const atrasadas = pendentes.filter((e) => String(e.data_prevista).slice(0, 10) < hoje).length;
 
-    // Taxa de concepção: animais prenhas ÷ animais diagnosticados (resultado_final gravado na
-    // etapa de diagnóstico), em todos os protocolos que não foram cancelados.
-    const diagnosticados = protocolos
-      .filter((p) => p.status !== 'cancelado')
-      .flatMap((p) => p.protocolo_animais || [])
-      .filter((a) => a.resultado_final === 'Prenha' || a.resultado_final === 'Vazia');
-    const prenhas = diagnosticados.filter((a) => a.resultado_final === 'Prenha').length;
+    // Taxa de concepção (REP-20): prenhas ÷ INSEMINADAS (regra no servidor: protocolos_resumo; ver resumirProtocolos).
+    const inseminadas = { length: resumo?.inseminadas ?? 0 };
+    const prenhas = resumo?.prenhas ?? 0;
     const concluidos = protocolos.filter((p) => p.status === 'concluido');
     const taxaConcep =
-      diagnosticados.length > 0 ? `${Math.round((prenhas / diagnosticados.length) * 100)}%` : '---';
+      inseminadas.length > 0 ? `${Math.round((prenhas / inseminadas.length) * 100)}%` : '---';
 
     return [
       {
@@ -376,26 +498,26 @@ export const ProtocolManagement: React.FC<{
         value: taxaConcep,
         icon: TrendingUp,
         color: 'hsl(258 90% 66%)',
-        subtitle: 'Prenhas ÷ diagnosticadas',
+        subtitle: 'Prenhas ÷ inseminadas no protocolo',
         change:
-          diagnosticados.length > 0
-            ? `${prenhas} de ${diagnosticados.length} diagnosticada(s)`
+          inseminadas.length > 0
+            ? `${prenhas} de ${inseminadas.length} inseminada(s)`
             : concluidos.length > 0
               ? `${concluidos.length} concluído(s), sem diagnóstico`
               : 'Sem diagnósticos',
         trend: 'neutral' as const,
       },
     ];
-  }, [protocolos]);
+  }, [protocolos, resumo]);
 
   // ── Cancelar protocolo ────────────────────────────────────────────────────
   const cancelMutation = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
       // Cascata no servidor: etapas, agenda reprodutiva e manejos sanitários pendentes.
       const { data, error } = await supabase.rpc('cancelar_protocolo_reprodutivo', {
         p_protocolo_id: id,
         p_tenant_id: activeTenantId,
-        p_motivo: null,
+        p_motivo: motivo,
       });
       if (error) {
         throw error;
@@ -416,6 +538,14 @@ export const ProtocolManagement: React.FC<{
   });
 
   const handleCancel = async (id: string) => {
+    // REP-15: o motivo do cancelamento é obrigatório (a RPC já o gravava, mas a tela nunca perguntava).
+    const motivo = (
+      window.prompt('Motivo do cancelamento do protocolo (obrigatório):') ?? ''
+    ).trim();
+    if (!motivo) {
+      toast.error('Informe o motivo para cancelar o protocolo.');
+      return;
+    }
     const ok = await confirm({
       title: 'Cancelar Protocolo',
       description:
@@ -424,7 +554,7 @@ export const ProtocolManagement: React.FC<{
       variant: 'danger',
     });
     if (ok) {
-      cancelMutation.mutate(id);
+      cancelMutation.mutate({ id, motivo });
     }
   };
 
@@ -673,8 +803,16 @@ export const ProtocolManagement: React.FC<{
   ];
 
   // ── JSX ───────────────────────────────────────────────────────────────────
+  const cartaoConcepcao = stats.find((s) => s.label === 'Taxa Concepção Média');
+
   return (
     <>
+      {/* REP-20: a taxa de concepção dos protocolos (prenhas ÷ inseminadas) já era calculada e nunca aparecia. */}
+      {activeTab === 'PROTOCOLOS' && cartaoConcepcao && !isLoading && (
+        <div className="next-gen-kpi-grid" style={{ marginBottom: '16px' }}>
+          <TauzeStatCard {...cartaoConcepcao} />
+        </div>
+      )}
       {/* Sub-navegação interna: Protocolos ↔ Templates */}
       <div
         style={{

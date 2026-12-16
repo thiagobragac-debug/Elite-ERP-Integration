@@ -19,6 +19,7 @@ import {
   Flag,
   Pencil,
   HandCoins,
+  Undo2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +39,7 @@ import { RomaneioDetailsModal } from './components/RomaneioDetailsModal';
 import { RomaneioCancelModal } from './components/RomaneioCancelModal';
 import { RomaneioChegadaModal, type DadosChegada } from './components/RomaneioChegadaModal';
 import { RomaneioAcertoModal, type DadosAcerto } from './components/RomaneioAcertoModal';
+import { RendimentoAbateModal } from './components/RendimentoAbateModal';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { formatarReais, numeroOuNulo, type ResultadoLote } from '../../utils/resultadoLote';
@@ -69,6 +71,7 @@ export default function RomaneioManagement() {
   const { can } = usePermissions();
   const { activeFarm, activeFarmId, activeTenantId, applyFarmFilter } = useFarmFilter();
   const navigate = useNavigate();
+  const [rendimentoAberto, setRendimentoAberto] = useState(false);
   const queryClient = useQueryClient();
 
   const [searchTerm, setSearchTerm] = usePersistentState('RomaneioManagement_searchTerm', '');
@@ -136,6 +139,32 @@ export default function RomaneioManagement() {
     enabled: !!activeFarmId && !!activeTenantId,
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
+  });
+
+  // Quanto do título do romaneio já foi recebido (FIN-09): selo Recebido / Parcial / Em aberto.
+  const { data: recebimentos = {} } = useQuery({
+    queryKey: ['romaneio_recebimento', activeTenantId, romaneiosList.length],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('vw_romaneio_recebimento')
+        .select('romaneio_id, situacao, total, pago');
+      if (error) {
+        throw error;
+      }
+      const mapa: Record<string, { situacao: string; pago: number; total: number }> = {};
+      for (const r of data || []) {
+        if (r.romaneio_id) {
+          mapa[r.romaneio_id] = {
+            situacao: String(r.situacao),
+            pago: Number(r.pago || 0),
+            total: Number(r.total || 0),
+          };
+        }
+      }
+      return mapa;
+    },
+    enabled: !!activeTenantId && romaneiosList.length > 0,
+    staleTime: 60 * 1000,
   });
 
   // Calculate dynamic stats for KPIs
@@ -347,8 +376,36 @@ export default function RomaneioManagement() {
         finalY + 8
       );
 
+      // ─── VENDA DE ANIMAL VIVO EM CARÊNCIA DE ABATE (D-05) ────────────────
+      let fimY = finalY;
+      const carVenda: any[] = Array.isArray(row.carencia_venda) ? row.carencia_venda : [];
+      if (carVenda.length > 0) {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9);
+        doc.setTextColor(180, 83, 9);
+        doc.text(
+          'ANIMAIS EM CARÊNCIA DE ABATE — venda de animal vivo (o comprador foi informado)',
+          14,
+          finalY + 20
+        );
+        autoTable(doc, {
+          head: [['Brinco', 'Manejo sanitário', 'Em carência até']],
+          body: carVenda.map((c) => [`#${c.brinco}`, c.manejo || '—', formatarDataBR(c.liberacao)]),
+          startY: finalY + 23,
+          theme: 'striped',
+          headStyles: { fillColor: [180, 83, 9], textColor: [255, 255, 255], fontSize: 8 },
+          styles: { fontSize: 8, cellPadding: 2 },
+        });
+        fimY = (doc as any).lastAutoTable.finalY - 8;
+      }
+
       // ─── ASSINATURAS E RESPONSABILIDADES ─────────────────────────────────
-      const signatureY = finalY + 35;
+      let signatureY = fimY + 35;
+      // Tabela de carência longa empurra as assinaturas para fora da folha: vai para uma nova página.
+      if (signatureY > (doc as any).internal.pageSize.getHeight() - 25) {
+        doc.addPage();
+        signatureY = 30;
+      }
       doc.line(14, signatureY, 64, signatureY);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
@@ -577,13 +634,66 @@ export default function RomaneioManagement() {
     },
   });
 
+  // Estorno da conclusão (INT-11): venda concluída por engano volta para "Em trânsito".
+  const [estornoTarget, setEstornoTarget] = useState<any | null>(null);
+
+  const estornoMutation = useMutation({
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
+      const { data, error } = await supabase.rpc('estornar_conclusao_romaneio', {
+        p_id: id,
+        p_tenant_id: activeTenantId,
+        p_motivo: motivo,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as {
+        animais?: number;
+        sem_lote?: number;
+        titulo_removido?: boolean;
+        frete_vinculado?: string | null;
+        anexos?: string[];
+      } | null;
+    },
+    onSuccess: async (res) => {
+      setEstornoTarget(null);
+      // As linhas dos anexos do título já saíram no banco; o arquivo no Storage sai aqui.
+      if (res?.anexos?.length) {
+        const { error: eStorage } = await supabase.storage
+          .from('financeiro-anexos')
+          .remove(res.anexos);
+        if (eStorage) {
+          console.error('[Romaneio] Arquivos do título não removidos do Storage:', eStorage);
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['romaneios_list'] });
+      queryClient.invalidateQueries({ queryKey: ['romaneio_historico'] });
+      queryClient.invalidateQueries({ queryKey: ['animais_embarque'] });
+      queryClient.invalidateQueries({ queryKey: ['animais'] });
+      queryClient.invalidateQueries({ queryKey: ['contas_receber'] });
+      const avisos = [
+        'Os animais voltaram para "Em trânsito"; realoque os pastos ao concluir de novo ou ao cancelar.',
+        res?.sem_lote
+          ? `${res.sem_lote} animal(is) ficaram sem lote (o lote de origem não existe mais).`
+          : '',
+        res?.frete_vinculado
+          ? `Há frete ligado a este romaneio (${res.frete_vinculado}): confira na Frota, ele não foi alterado.`
+          : '',
+      ].filter(Boolean);
+      toast.success(`Conclusão estornada. ${avisos.join(' ')}`, { duration: 9000 });
+    },
+    onError: (err: any) => toast.error(`Não foi possível estornar: ${err.message}`),
+  });
+
   const handleCancelRomaneio = async (row: any) => {
     if (row.status === 'Cancelado') {
       toast.error('Este romaneio já está cancelado.');
       return;
     }
     if (row.status === 'Concluído') {
-      toast.error('Romaneio concluído não pode ser cancelado.');
+      toast.error(
+        'Romaneio concluído: use "Estornar conclusão" (desfaz a venda) e depois cancele.'
+      );
       return;
     }
     // Abre o modal que exige o motivo; o cancelamento só roda ao confirmar lá.
@@ -654,6 +764,19 @@ export default function RomaneioManagement() {
           {row.status === 'Concluído' && row.tipo_destino !== 'TRANSFERENCIA' && (
             <span className="sub-meta" style={{ fontSize: '10px' }}>
               {row.acerto_data ? 'acertado' : 'estimado · sem acerto'}
+            </span>
+          )}
+          {recebimentos[row.id] && (
+            <span
+              className="sub-meta"
+              style={{ fontSize: '10px', fontWeight: 700 }}
+              title={`Recebido ${recebimentos[row.id].pago.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} de ${recebimentos[row.id].total.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`}
+            >
+              {recebimentos[row.id].situacao === 'RECEBIDO'
+                ? 'Recebido'
+                : recebimentos[row.id].situacao === 'PARCIAL'
+                  ? 'Recebido em parte'
+                  : 'A receber'}
             </span>
           )}
         </div>
@@ -769,6 +892,16 @@ export default function RomaneioManagement() {
                 <HandCoins size={14} />
               </button>
             )}
+          {can('bovinocultura_romaneios', 'delete') && row.status === 'Concluído' && (
+            <button
+              onClick={() => setEstornoTarget(row)}
+              className="action-dot delete"
+              title="Estornar conclusão (desfazer a venda)"
+              aria-label="Estornar conclusão do romaneio"
+            >
+              <Undo2 size={14} />
+            </button>
+          )}
           {can('bovinocultura_romaneios', 'delete') &&
             row.status !== 'Cancelado' &&
             row.status !== 'Concluído' && (
@@ -888,6 +1021,9 @@ export default function RomaneioManagement() {
         </div>
 
         <div className="page-actions">
+          <button className="secondary-btn" onClick={() => setRendimentoAberto(true)}>
+            RENDIMENTO DE ABATE
+          </button>
           {can('bovinocultura_romaneios', 'write') && (
             <button
               className="primary-btn"
@@ -1121,6 +1257,8 @@ export default function RomaneioManagement() {
         />
       )}
 
+      <RendimentoAbateModal isOpen={rendimentoAberto} onClose={() => setRendimentoAberto(false)} />
+
       {cancelTarget && (
         <RomaneioCancelModal
           isOpen
@@ -1128,6 +1266,17 @@ export default function RomaneioManagement() {
           saving={cancelMutation.isPending}
           onClose={() => setCancelTarget(null)}
           onConfirm={(motivo) => cancelMutation.mutate({ id: cancelTarget.id, motivo })}
+        />
+      )}
+
+      {estornoTarget && (
+        <RomaneioCancelModal
+          isOpen
+          variante="estornar"
+          codigo={estornoTarget.codigo || estornoTarget.id}
+          saving={estornoMutation.isPending}
+          onClose={() => setEstornoTarget(null)}
+          onConfirm={(motivo) => estornoMutation.mutate({ id: estornoTarget.id, motivo })}
         />
       )}
 

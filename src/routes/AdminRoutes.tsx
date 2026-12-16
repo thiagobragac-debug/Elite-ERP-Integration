@@ -26,6 +26,8 @@ const ModuleSettings = React.lazy(() =>
 const TenantBilling = React.lazy(() =>
   import('../pages/Admin/TenantBilling').then((m) => ({ default: m.TenantBilling }))
 );
+const Integracoes = React.lazy(() => import('../pages/Admin/Integracoes'));
+const ContabilidadeExport = React.lazy(() => import('../pages/Admin/ContabilidadeExport'));
 const AuditLog = React.lazy(() =>
   import('../pages/Admin/AuditLog').then((m) => ({ default: m.AuditLog }))
 );
@@ -117,17 +119,19 @@ export const adminRoutes = (
     <Route
       path="intelligence"
       element={
-        <React.Suspense
-          fallback={
-            <LoadingSkeleton
-              variant="card"
-              fullScreen={true}
-              message="Carregando hub de inteligência..."
-            />
-          }
-        >
-          <AdminIntelligenceHub />
-        </React.Suspense>
+        <PermissionGuard permission="admin_users" anyOf={['admin_users', 'admin_config']}>
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="card"
+                fullScreen={true}
+                message="Carregando hub de inteligência..."
+              />
+            }
+          >
+            <AdminIntelligenceHub />
+          </React.Suspense>
+        </PermissionGuard>
       }
     />
     <Route
@@ -202,23 +206,50 @@ export const adminRoutes = (
         </PermissionGuard>
       }
     />
-    {/* A Central saiu de /admin: quem só aprova (sem acesso à Administração) precisa chegar a ela. */}
-    <Route path="aprovacoes" element={<Navigate to="/aprovacoes" replace />} />
     <Route
-      path="sentry-test"
+      path="integracoes"
       element={
-        <React.Suspense
-          fallback={
-            <LoadingSkeleton
-              variant="card"
-              fullScreen={true}
-              message="Carregando teste de erros..."
-            />
-          }
-        >
-          <SentryErrorTest />
-        </React.Suspense>
+        <PermissionGuard permission="admin_config">
+          <React.Suspense
+            fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando…" />}
+          >
+            <Integracoes />
+          </React.Suspense>
+        </PermissionGuard>
       }
     />
+    <Route
+      path="contabilidade"
+      element={
+        <PermissionGuard permission="financeiro">
+          <React.Suspense
+            fallback={<LoadingSkeleton variant="table" fullScreen={true} message="Carregando…" />}
+          >
+            <ContabilidadeExport />
+          </React.Suspense>
+        </PermissionGuard>
+      }
+    />
+    {/* A Central saiu de /admin: quem só aprova (sem acesso à Administração) precisa chegar a ela. */}
+    <Route path="aprovacoes" element={<Navigate to="/aprovacoes" replace />} />
+    {/* Tela de teste do Sentry: só em desenvolvimento (ADM-14); em produção cai no 404. */}
+    {import.meta.env.DEV && (
+      <Route
+        path="sentry-test"
+        element={
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="card"
+                fullScreen={true}
+                message="Carregando teste de erros..."
+              />
+            }
+          >
+            <SentryErrorTest />
+          </React.Suspense>
+        }
+      />
+    )}
   </Route>
 );

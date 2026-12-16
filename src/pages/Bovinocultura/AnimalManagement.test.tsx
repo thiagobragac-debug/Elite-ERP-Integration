@@ -202,7 +202,7 @@ vi.mock('../../components/Modals/RomaneioEmbarqueModal', () => ({
 }));
 
 const ultimaChamadaUseReportData = () => {
-  const calls = vi.mocked(useReportData).mock.calls;
+  const { calls } = vi.mocked(useReportData).mock;
   return calls[calls.length - 1][1] as {
     page: number;
     pageSize: number;
@@ -255,10 +255,10 @@ describe('AnimalManagement', () => {
     expect(screen.getByText('#002')).toBeInTheDocument();
   });
 
-  it('filters animals when switching to Ativos tab', () => {
+  it('filters animals when switching to No rebanho tab', () => {
     renderComponent();
 
-    const ativosTab = screen.getByRole('button', { name: 'Ativos' });
+    const ativosTab = screen.getByRole('button', { name: 'No rebanho' });
     fireEvent.click(ativosTab);
 
     expect(screen.getByText('#001')).toBeInTheDocument();
@@ -267,7 +267,7 @@ describe('AnimalManagement', () => {
   it('filters by search term', () => {
     renderComponent();
 
-    const searchInput = screen.getByPlaceholderText('Filtrar por brinco, raça ou lote...');
+    const searchInput = screen.getByPlaceholderText('Buscar por brinco, nome, chip, lote...');
     fireEvent.change(searchInput, { target: { value: 'Angus' } });
 
     expect(screen.getByText('#002')).toBeInTheDocument();
@@ -376,14 +376,15 @@ describe('AnimalManagement', () => {
   it('chip de carência avisa quantos estão ocultos e o clique mostra todos', async () => {
     renderComponent();
     const chip = await screen.findByTestId('chip-carencia');
-    expect(chip).toHaveTextContent('Ocultando animais em carência (3) — mostrar');
-    expect(ultimaChamadaUseReportData().filters.sanidadeOk).toBe(true);
+    // REB-20: por padrão a lista mostra todos (inclusive em carência); "só aptos" é opt-in
+    expect(chip).toHaveTextContent('Mostrando animais em carência (3)');
+    expect(ultimaChamadaUseReportData().filters.sanidadeOk).toBe(false);
 
     fireEvent.click(chip);
     await waitFor(() => {
-      expect(ultimaChamadaUseReportData().filters.sanidadeOk).toBe(false);
+      expect(ultimaChamadaUseReportData().filters.sanidadeOk).toBe(true);
     });
-    expect(screen.getByTestId('chip-carencia')).toHaveTextContent('Mostrando animais em carência');
+    expect(screen.getByTestId('chip-carencia')).toHaveTextContent('Ocultando animais em carência');
   });
 
   it('sem permissão de escrita esconde Novo, Importar, Manejo, Editar, Baixa e Excluir', () => {
@@ -421,6 +422,9 @@ describe('AnimalManagement', () => {
         ...mockAnimals[0],
         lote: 'Recria 01',
         computed_gmd: 0.8,
+        gmd_dias: 60,
+        gmd_data_ini: '2026-10-01',
+        gmd_data_fim: '2026-11-30',
         computed_weight: 250,
         isSanitaryBlocked: false,
       },

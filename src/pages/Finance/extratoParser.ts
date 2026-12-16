@@ -279,3 +279,53 @@ export function pontuar(
   }
   return Math.min(100, pts);
 }
+
+/** Movimento já lançado no sistema (Liquidar, transferência, ajuste) que ainda não tem linha do extrato. */
+export interface MovimentoLivre {
+  id: string;
+  data: string;
+  tipo: 'DEBITO' | 'CREDITO';
+  valor: number;
+  descricao: string | null;
+}
+
+/** Quantos dias de diferença entre a linha do banco e o lançamento do sistema ainda contam como o mesmo. */
+export const JANELA_MOVIMENTO_DIAS = 3;
+
+/**
+ * FIN-06: para cada linha pendente do extrato, o movimento do sistema com o mesmo sentido, o mesmo valor
+ * (ao centavo) e a data a até 3 dias. Um movimento só serve a uma linha; vale o par de data mais próxima.
+ */
+export function casarComMovimentos(
+  linhas: { id: string; data: string; valor: number }[],
+  movimentos: MovimentoLivre[]
+): Map<string, MovimentoLivre> {
+  const pares: { id: string; mov: MovimentoLivre; dias: number }[] = [];
+  for (const l of linhas) {
+    for (const m of movimentos) {
+      if (l.valor < 0 !== (m.tipo === 'DEBITO')) {
+        continue;
+      }
+      if (Math.round(Math.abs(l.valor) * 100) !== Math.round(Math.abs(Number(m.valor)) * 100)) {
+        continue;
+      }
+      const dias = diasEntre(l.data, m.data);
+      if (dias <= JANELA_MOVIMENTO_DIAS) {
+        pares.push({ id: l.id, mov: m, dias });
+      }
+    }
+  }
+  pares.sort((a, b) => a.dias - b.dias);
+  const usadas = new Set<string>();
+  const usados = new Set<string>();
+  const out = new Map<string, MovimentoLivre>();
+  for (const p of pares) {
+    if (usadas.has(p.id) || usados.has(p.mov.id)) {
+      continue;
+    }
+    usadas.add(p.id);
+    usados.add(p.mov.id);
+    out.set(p.id, p.mov);
+  }
+  return out;
+}

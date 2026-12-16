@@ -8,7 +8,11 @@ import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
 import { useTenant } from '../../../contexts/TenantContext';
+import { useConfirm } from '../../../contexts/ConfirmContext';
+import { traduzErroVendas } from '../../../lib/vendasErros';
 import { formatDateBR, getTodayStr, parseLocalDate } from '../../../utils/date';
+import { converterParaContrato, situacaoDaEntrega } from '../../../lib/contratoEntrega';
+import { useFonteMercado } from '../../../hooks/useMercado';
 
 interface Props {
   isOpen: boolean;
@@ -43,11 +47,14 @@ export const ContractExecutionModal: React.FC<Props> = ({
   podeExcluir,
 }) => {
   const { activeTenantId } = useTenant();
+  const { confirm } = useConfirm();
   const [loading, setLoading] = useState(false);
   const [notas, setNotas] = useState<any[]>([]);
   const [fixacoes, setFixacoes] = useState<any[]>([]);
   const [hedges, setHedges] = useState<any[]>([]);
   const [cepea, setCepea] = useState<number | null>(null);
+  const [volumeEntregue, setVolumeEntregue] = useState<number | null>(null);
+  const fonte = useFonteMercado();
   const [novoHedge, setNovoHedge] = useState({
     instrumento: 'FUTURO_B3',
     vencimento: '',
@@ -79,11 +86,11 @@ export const ContractExecutionModal: React.FC<Props> = ({
       return;
     }
     setLoading(true);
-    const [n, f, cr, bt, pr, dp, hd, cq] = await Promise.all([
+    const [n, f, cr, bt, pr, dp, hd, cq, ve] = await Promise.all([
       supabase
         .from('notas_saida')
         .select(
-          'id, numero_nota, data_emissao, status, valor_total, notas_saida_itens(quantidade, unidade)'
+          'id, numero_nota, data_emissao, status, valor_total, notas_saida_itens(quantidade, unidade, base_peso)'
         )
         .eq('tenant_id', activeTenantId)
         .eq('contrato_id', contratoId)
@@ -136,7 +143,14 @@ export const ContractExecutionModal: React.FC<Props> = ({
         .eq('principal', true)
         .order('date', { ascending: false })
         .limit(1),
+      supabase
+        .from('contratos')
+        .select('volume_entregue')
+        .eq('tenant_id', activeTenantId)
+        .eq('id', contratoId)
+        .maybeSingle(),
     ]);
+    setVolumeEntregue(ve.data ? Number(ve.data.volume_entregue) : null);
     setHedges(hd.data || []);
     setCepea(cq.data?.[0] ? Number(cq.data[0].value) : null);
     setCron(cr.data || []);
@@ -163,24 +177,41 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const unidade = String(contrato.objeto?.unidade || contrato.unidade || '');
   const contratado = Number(contrato.objeto?.quantidade || contrato.quantidade || 0);
   const ativas = notas.filter((n) => n.status !== 'canceled');
-  // Soma na unidade do contrato, convertendo kg/t/@ entre si; unidade sem conversão (sc, cab) fica de fora.
-  const entregue = ativas.reduce(
+  // Fonte única: contratos.volume_entregue, mantido pelo banco (notas não canceladas, na unidade do contrato).
+  // A soma local só serve de reserva enquanto a leitura do servidor não chegou.
+  const somaLocal = ativas.reduce(
     (a, n) =>
       a +
       (n.notas_saida_itens || []).reduce(
         (b: number, i: any) =>
-          b + (paraUnidade(Number(i.quantidade || 0), String(i.unidade || ''), unidade) ?? 0),
+          b +
+          (converterParaContrato(
+            Number(i.quantidade || 0),
+            String(i.unidade || ''),
+            i.base_peso,
+            unidade
+          ) ?? 0),
         0
       ),
     0
   );
+  const entregue = volumeEntregue ?? somaLocal;
+  const situacao = situacaoDaEntrega({
+    contratado,
+    entregue,
+    toleranciaPct: contrato.tolerancia_pct === null ? null : Number(contrato.tolerancia_pct),
+    multaPct: contrato.multa_pct === null ? null : Number(contrato.multa_pct),
+    precoUnitario: Number(contrato.objeto?.preco || contrato.preco_unitario || 0),
+    entregaFim: contrato.entrega_fim || contrato.data_fim || null,
+    hoje: getTodayStr(),
+  });
   const fixado = fixacoes.reduce((a, f) => a + Number(f.quantidade || 0), 0);
   const precoMedio =
     fixado > 0
       ? fixacoes.reduce((a, f) => a + Number(f.quantidade) * Number(f.preco_unitario), 0) / fixado
       : 0;
   const aFixar = Math.max(0, contratado - fixado);
-  const saldo = Math.max(0, contratado - entregue);
+  const { saldo } = situacao;
   const pct = contratado > 0 ? Math.min(100, (entregue / contratado) * 100) : 0;
   const mecanismo = contrato.objeto?.mecanismo || contrato.mecanismo_preco || '';
   const aprovado = !contrato.aprovacao || contrato.aprovacao === 'APROVADO';
@@ -196,7 +227,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       .from('contratos_cronograma')
       .insert(linhas.map((l) => ({ tenant_id: activeTenantId, contrato_id: contrato.id, ...l })));
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return false;
     }
     void carregar();
@@ -247,20 +278,39 @@ export const ContractExecutionModal: React.FC<Props> = ({
       .eq('id', p.id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível atualizar (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível atualizar: ${traduzErroVendas(error)}`
+          : 'Não foi possível atualizar (sem permissão).'
+      );
       return;
     }
     void carregar();
   };
 
   const removerParcela = async (id: string) => {
+    if (
+      !(await confirm({
+        title: 'Remover a parcela do cronograma?',
+        description: 'Ela deixa de entrar na previsão de recebimento deste contrato.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_cronograma')
       .delete()
       .eq('id', id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
@@ -301,7 +351,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       corretora: novoHedge.corretora.trim() || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     setNovoHedge({
@@ -326,20 +376,39 @@ export const ContractExecutionModal: React.FC<Props> = ({
       .eq('id', h.id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível encerrar (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível encerrar: ${traduzErroVendas(error)}`
+          : 'Não foi possível encerrar (sem permissão).'
+      );
       return;
     }
     void carregar();
   };
 
   const removerHedge = async (id: string) => {
+    if (
+      !(await confirm({
+        title: 'Remover o hedge?',
+        description: 'A posição deixa de ser acompanhada neste contrato.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_hedge')
       .delete()
       .eq('id', id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
@@ -373,7 +442,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       data_prevista: novoBarter.data || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     setNovoBarter({
@@ -397,7 +466,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       p_deposito: depositoRecebe || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     toast.success(
@@ -409,13 +478,28 @@ export const ContractExecutionModal: React.FC<Props> = ({
   };
 
   const removerBarter = async (b: any) => {
+    if (
+      !(await confirm({
+        title: 'Remover a troca (barter)?',
+        description: 'O item some do contrato.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_barter')
       .delete()
       .eq('id', b.id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
@@ -437,7 +521,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       observacao: nova.obs.trim() || null,
     });
     if (error) {
-      toast.error(`❌ ${error.message}`);
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
       return;
     }
     toast.success('Fixação registrada.');
@@ -446,13 +530,28 @@ export const ContractExecutionModal: React.FC<Props> = ({
   };
 
   const removerFixacao = async (id: string) => {
+    if (
+      !(await confirm({
+        title: 'Remover a fixação de preço?',
+        description: 'O volume volta a ficar sem preço fixado e o preço médio do contrato muda.',
+        confirmText: 'Remover',
+        cancelText: 'Manter',
+        variant: 'danger',
+      }))
+    ) {
+      return;
+    }
     const { data, error } = await supabase
       .from('contratos_fixacoes')
       .delete()
       .eq('id', id)
       .select('id');
     if (error || !data || data.length === 0) {
-      toast.error(error?.message || 'Não foi possível remover (sem permissão).');
+      toast.error(
+        error
+          ? `Não foi possível remover: ${traduzErroVendas(error)}`
+          : 'Não foi possível remover (sem permissão).'
+      );
       return;
     }
     void carregar();
@@ -509,6 +608,24 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 }}
               />
             </div>
+            {situacao.dentroDaTolerancia && saldo > 0 && (
+              <p style={{ fontSize: 12, color: 'hsl(var(--success))', fontWeight: 700 }}>
+                Dentro da tolerância de {num(Number(contrato.tolerancia_pct), 2)}%: o contrato pode
+                ser dado como cumprido.
+              </p>
+            )}
+            {situacao.janelaVencida && (
+              <p
+                role="alert"
+                style={{ fontSize: 12, color: 'hsl(var(--danger))', fontWeight: 700 }}
+              >
+                Janela de entrega vencida em{' '}
+                {formatDateBR(contrato.entrega_fim || contrato.data_fim)} com saldo de{' '}
+                {num(saldo, 0)} {unidade}.
+                {situacao.multaEstimada !== null &&
+                  ` Multa estimada: R$ ${num(situacao.multaEstimada)} (informativa; nenhum título é gerado).`}
+              </p>
+            )}
           </>
         ) : (
           <p style={{ fontSize: 12 }}>
@@ -535,15 +652,24 @@ export const ContractExecutionModal: React.FC<Props> = ({
               </span>
               <span>
                 {(n.notas_saida_itens || [])
-                  .map((i: any) => `${num(i.quantidade, 0)} ${i.unidade || ''}`)
-                  .join(' + ') || 'sem itens (venda de animais)'}
+                  .map((i: any) => {
+                    const conv = converterParaContrato(
+                      Number(i.quantidade || 0),
+                      String(i.unidade || ''),
+                      i.base_peso,
+                      unidade
+                    );
+                    return `${num(i.quantidade, 0)} ${i.unidade || ''}${i.base_peso === 'VIVO' ? ' (peso vivo)' : ''}${conv === null ? ' · unidade diferente do contrato, não soma' : ''}`;
+                  })
+                  .join(' + ') || 'sem itens'}
               </span>
             </div>
           ))
         )}
         <small style={{ color: 'hsl(var(--text-muted))' }}>
-          Entram no saldo as linhas na unidade do contrato ({unidade || 'não definida'}); kg, t e @
-          (15 kg) são convertidos entre si.
+          Entram no saldo as linhas na unidade do contrato ({unidade || 'não definida'}); kg de
+          carcaça, t e @ (15 kg) são convertidos entre si. Peso vivo nunca vira @. O saldo vem do
+          banco e acompanha o cancelamento da nota.
         </small>
       </section>
       <section className="tauze-form-section">
@@ -956,7 +1082,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
         </div>
         <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
           Controle interno das operações de proteção feitas para este contrato (futuro, NDF, opção,
-          termo). Não envia ordem à bolsa nem à corretora. O resultado em aberto usa o último CEPEA
+          termo). Não envia ordem à bolsa nem à corretora. O resultado em aberto usa o último preço
+          de {fonte.rotuloCurto}
           do boi gordo como referência.
         </p>
         <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontWeight: 700, fontSize: 13 }}>
@@ -969,7 +1096,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
           ) : (
             <span>Cobertura: volume do contrato não convertível em @</span>
           )}
-          <span>CEPEA boi: {cepea !== null ? `R$ ${num(cepea)}` : 'sem cotação'}</span>
+          <span>
+            {fonte.coletaAtiva ? 'CEPEA' : 'Cotação'} boi:{' '}
+            {cepea !== null ? `R$ ${num(cepea)}` : 'sem cotação'}
+          </span>
         </div>
         {hedges.map((h) => {
           const res = resultadoHedge(h);

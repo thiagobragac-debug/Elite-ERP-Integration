@@ -97,6 +97,9 @@ const getInitialForm = (tenantSettings?: any) => ({
   sexo: 'M',
   data_nascimento: '',
   idade_meses: '',
+  data_entrada: getTodayStr(),
+  castrado: false,
+  data_castracao: '',
   fazenda_id: '',
   lote_id: '',
   pasto_id: '',
@@ -108,6 +111,16 @@ const getInitialForm = (tenantSettings?: any) => ({
   // Nascido na Fazenda
   mae_brinco: '',
   pai_brinco: '',
+  mae_id: '',
+  pai_id: '',
+  pai_nome_externo: '',
+  fornecedor_id: '',
+  // Identificação oficial (SISBOV/PNIB) — REB-25
+  id_oficial: '',
+  id_oficial_tipo: '',
+  id_oficial_data: '',
+  // Idade informada em meses = data estimada (dia 15) — REB-40
+  data_nascimento_estimada: false,
   // Comprado
   fornecedor: '',
   nota_fiscal: '',
@@ -127,7 +140,7 @@ const getInitialForm = (tenantSettings?: any) => ({
 interface AnimalFormProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: any) => void;
+  onSubmit: (data: any) => void | Promise<unknown>;
   initialData?: any;
   loading?: boolean;
   /** @deprecated — mantido por compatibilidade com chamadores existentes */
@@ -254,6 +267,10 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         sexo: initialData.sexo || 'M',
         data_nascimento: initialData.data_nascimento || '',
         idade_meses: initialData.idade_meses || '',
+        // Animal anterior ao PCT-20 pode ter a coluna vazia: a leitura cai no dia do cadastro
+        data_entrada: String(initialData.data_entrada || initialData.created_at || '').slice(0, 10),
+        castrado: !!initialData.castrado,
+        data_castracao: String(initialData.data_castracao || '').slice(0, 10),
         fazenda_id: initialData.fazenda_id || '',
         lote_id: initialData.lote_id || '',
         pasto_id: initialData.pasto_id || '',
@@ -266,6 +283,14 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         origem: initialData.origem || 'Nascido',
         mae_brinco: initialData.mae_brinco || '',
         pai_brinco: initialData.pai_brinco || '',
+        mae_id: initialData.mae_id || '',
+        pai_id: initialData.pai_id || '',
+        pai_nome_externo: initialData.pai_nome_externo || '',
+        fornecedor_id: initialData.fornecedor_id || '',
+        id_oficial: initialData.id_oficial || '',
+        id_oficial_tipo: initialData.id_oficial_tipo || '',
+        id_oficial_data: String(initialData.id_oficial_data || '').slice(0, 10),
+        data_nascimento_estimada: !!initialData.data_nascimento_estimada,
         fornecedor: initialData.fornecedor || '',
         nota_fiscal: initialData.nota_fiscal || '',
         valor_compra: initialData.valor_compra
@@ -279,7 +304,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         tipo_parto: initialData.tipo_parto || '',
         tipo_concepcao: initialData.tipo_concepcao || '',
       });
-      setCategoriaEditadaManualmente(true);
+      // REB-22: só protege a categoria quando ela foi mesmo definida à mão (senão a regra segue valendo)
+      setCategoriaEditadaManualmente(!!initialData.categoria_manual);
       setDuplicateBrinco(false);
       return;
     }
@@ -437,10 +463,11 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     try {
       const { data } = await supabase
         .from('lotes')
-        .select('id, nome, pasto_id')
+        .select('id, nome, pasto_id, status')
         .eq('tenant_id', activeTenantId)
         .eq('fazenda_id', fazendaId)
-        .eq('tenant_id', activeTenantId)
+        .is('deleted_at', null)
+        .in('status', ['ATIVO', 'Ativo', 'PENDENTE'])
         .order('nome');
       setLotes(data || []);
     } catch {
@@ -545,16 +572,38 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       if (isNaN(m)) {
         return { ...prev, idade_meses: meses };
       }
-      const date = new Date();
-      date.setMonth(date.getMonth() - m);
-      return { ...prev, idade_meses: meses, data_nascimento: date.toISOString().split('T')[0] };
+      // REB-40: data estimada no dia 15 do mês (sem fuso: monta o texto AAAA-MM-DD direto)
+      const ref = new Date();
+      const alvo = new Date(ref.getFullYear(), ref.getMonth() - m, 15);
+      const iso = `${alvo.getFullYear()}-${String(alvo.getMonth() + 1).padStart(2, '0')}-15`;
+      return { ...prev, idade_meses: meses, data_nascimento: iso, data_nascimento_estimada: true };
     });
   };
+
+  /** REB-24: procura mãe/pai pelo brinco no cadastro (mãe = fêmea, pai = macho). */
+  const buscarGenitor = useCallback(
+    async (brinco: string, sexo: 'M' | 'F') => {
+      const b = brinco.trim();
+      if (!b || !activeTenantId) {
+        return null;
+      }
+      const { data } = await supabase
+        .from('animais')
+        .select('id, brinco, sexo, data_nascimento')
+        .eq('tenant_id', activeTenantId)
+        .eq('brinco', b)
+        .is('deleted_at', null)
+        .limit(1);
+      const a = data?.[0];
+      return a && a.sexo === sexo ? a : null;
+    },
+    [activeTenantId]
+  );
 
   const handleDataNascimentoChange = (dataStr: string) => {
     setFormData((prev) => {
       if (!dataStr) {
-        return { ...prev, data_nascimento: '', idade_meses: '' };
+        return { ...prev, data_nascimento: '', idade_meses: '', data_nascimento_estimada: false };
       }
       // Criar data ao meio-dia para evitar que fuso horário (ex: GMT-3) altere o dia para o mês anterior
       const birth = new Date(`${dataStr}T12:00:00`);
@@ -577,7 +626,12 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
         months = 0;
       }
 
-      return { ...prev, data_nascimento: dataStr, idade_meses: months.toString() };
+      return {
+        ...prev,
+        data_nascimento: dataStr,
+        idade_meses: months.toString(),
+        data_nascimento_estimada: false,
+      };
     });
   };
 
@@ -597,6 +651,8 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     const peso = parseFloat(String(formData.peso_inicial).replace(',', '.')) || 0;
     const calculada = calculateAnimalCategory(formData.sexo, peso, months, limitesCategoria, {
       finalidade: formData.finalidade,
+      castrado: formData.castrado,
+      partos: initialData?.partos,
     });
     const suggestedCat = calculada === 'N/I' ? '' : calculada;
 
@@ -610,11 +666,27 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     formData.sexo,
     formData.peso_inicial,
     formData.finalidade,
+    formData.castrado,
     categoriaEditadaManualmente,
     pesoBoiGordo,
     pesoVaca,
     idadeVaca,
   ]);
+
+  // Nascido na fazenda entra no dia do nascimento (cadastro novo; o usuário ainda pode mudar a data)
+  React.useEffect(() => {
+    if (initialData || !isOpen) {
+      return;
+    }
+    if (formData.origem === 'Nascido' && formData.data_nascimento) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- data de entrada derivada do nascimento
+      setFormData((prev) =>
+        prev.data_entrada === prev.data_nascimento
+          ? prev
+          : { ...prev, data_entrada: prev.data_nascimento }
+      );
+    }
+  }, [formData.origem, formData.data_nascimento, initialData, isOpen]);
 
   // ── FIX #16: Criação de raça com toast informativo ────────────────────────
   const handleRacaChange = async (val: string) => {
@@ -740,6 +812,20 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
       }
     }
 
+    // Data de entrada (REB-05): não futura e não anterior ao nascimento
+    if (!formData.data_entrada) {
+      showValidationAlert('Informe a data de entrada do animal na fazenda.');
+      return;
+    }
+    if (formData.data_entrada > getTodayStr()) {
+      showValidationAlert('A data de entrada não pode ser futura.');
+      return;
+    }
+    if (formData.data_nascimento && formData.data_entrada < formData.data_nascimento) {
+      showValidationAlert('A data de entrada não pode ser anterior ao nascimento.');
+      return;
+    }
+
     // Validação de Regras de Negócio via Zod
     const parsed = animalSchema.safeParse(formData);
     if (!parsed.success) {
@@ -766,9 +852,21 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
 
     setLoading(true);
     try {
-      await onSubmit(formData);
+      // Categoria escolhida à mão que difere da regra vale como manual (REB-11); senão a regra recalcula.
+      const meses = parseInt(formData.idade_meses) || 0;
+      const pesoCat = parseFloat(String(formData.peso_inicial).replace(',', '.')) || 0;
+      const regra = calculateAnimalCategory(formData.sexo, pesoCat, meses, limitesCategoria, {
+        finalidade: formData.finalidade,
+        castrado: formData.castrado,
+        partos: initialData?.partos,
+      });
+      const categoriaManual =
+        !!formData.categoria && regra !== 'N/I' && formData.categoria !== regra;
+      await onSubmit({ ...formData, categoria_manual: categoriaManual });
       clearDraft(); // draft limpo apenas após sucesso
       toast.dismiss('draft-restore-animal');
+    } catch {
+      // REB-23: o erro já foi mostrado por quem salvou; o rascunho fica para o usuário corrigir e reenviar
     } finally {
       setLoading(false);
     }
@@ -779,7 +877,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
     const valor = parseFloat(formData.valor_compra);
     const peso = parseFloat(formData.peso_inicial);
     if (!isNaN(valor) && !isNaN(peso) && peso > 0) {
-      const arrobas = peso / 30; // Padrão CEPEA: 1@ = 30 kg (peso vivo comercial boi gordo)
+      const arrobas = peso / 30; // R$/@ viva: 1 @ = 30 kg de peso vivo (carcaça seria 15 kg)
       return (valor / arrobas).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     }
     return null;
@@ -859,6 +957,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           loadingPastos={loadingPastos}
           pastoOriginalId={initialData?.pasto_id}
           fazendaTravada={!!initialData?.fazenda_id}
+          isEdit={!!initialData}
         />
       </section>
 
@@ -873,6 +972,7 @@ export const AnimalForm: React.FC<AnimalFormProps> = ({
           setFormData={setFormData}
           custoArroba={custoArroba}
           fornecedores={fornecedores}
+          buscarGenitor={buscarGenitor}
         />
       </section>
 

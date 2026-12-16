@@ -34,6 +34,7 @@ import {
   type CaLimites,
 } from '../../../constants/livestock';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
+import { useCepea } from '../../../contexts/CepeaContext';
 import toast from 'react-hot-toast';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -77,7 +78,7 @@ const ARROBA_BASES = [
 
 // ─── Motor de Simulação ───────────────────────────────────────────────────────
 
-function calcSimulation(params: {
+export function calcSimulation(params: {
   cabecas: number;
   pesoEntrada: number;
   diasTrato: number;
@@ -91,6 +92,8 @@ function calcSimulation(params: {
   arrobaBase: 'viva' | 'carcaca';
   rendCarcaca: number;
   caLimites: CaLimites;
+  /** Sal mineral e afins: consumo em g/cab/dia (sem peso). Quando > 0, ignora o % do PV. */
+  gramasCabDia?: number;
 }) {
   const {
     cabecas,
@@ -106,6 +109,7 @@ function calcSimulation(params: {
     arrobaBase,
     rendCarcaca,
     caLimites,
+    gramasCabDia = 0,
   } = params;
 
   // ─── Projeção de peso com GMD progressivo ──────────────────────────────
@@ -120,8 +124,9 @@ function calcSimulation(params: {
   // de MS da dieta. Antes o %PV era tratado como MN, subestimando o fornecido
   // e o custo diário em dietas úmidas (silagem ~35% MS).
   const msFrac = percentualMS > 0 ? percentualMS / 100 : 0.88;
-  const consumoMSDia = pesoMedioPeriodo * (percPV / 100); // kg MS/cab/dia
-  const consumoMNDia = consumoMSDia / msFrac; // kg MN/cab/dia
+  const consumoMNDia =
+    gramasCabDia > 0 ? gramasCabDia / 1000 : (pesoMedioPeriodo * (percPV / 100)) / msFrac; // kg MN/cab/dia
+  const consumoMSDia = consumoMNDia * msFrac; // kg MS/cab/dia
   const consumoMNLoteDia = consumoMNDia * cabecas;
   const consumoMSTotalCab = consumoMSDia * diasTrato; // total MS no período
 
@@ -286,7 +291,14 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
   const [diasTrato, setDiasTrato] = usePersistentState('sim_dias', '90');
   const [percPV, setPercPV] = usePersistentState('sim_percPV', '2.5');
   const [gmd, setGmd] = usePersistentState('sim_gmd', '1.5');
-  const [preco, setPreco] = usePersistentState('sim_preco', '240');
+  // NUT-13: sem valor salvo, o preço de venda abre na cotação do dia (e não num número fixo).
+  const [preco, setPreco] = usePersistentState('sim_preco', '');
+  const { live: cotacaoDia } = useCepea();
+  useEffect(() => {
+    if (preco === '' && cotacaoDia?.valorNum && cotacaoDia.valorNum > 0) {
+      setPreco(cotacaoDia.valorNum.toFixed(2));
+    }
+  }, [preco, cotacaoDia?.valorNum, setPreco]);
   const [custoAquis, setCustoAquis] = usePersistentState('sim_custoAq', '');
   const [outrosCustos, setOutrosCustos] = usePersistentState('sim_outros', '');
   const [arrobaBase, setArrobaBase] = usePersistentState<'viva' | 'carcaca'>(
@@ -367,13 +379,29 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
     baseParams.percPV > 0 && (baseParams.percPV < 0.5 || baseParams.percPV > 4);
 
   // ─── Engine ───────────────────────────────────────────────────────────
-  const sim1 = calcSimulation({ ...baseParams, costPerKg: costPerKg1, percentualMS: pms1 });
+  // Sal mineral e suplementos em g/cab/dia: não dependem do peso e não têm CA nem @ produzida próprias.
+  const gramasDiet = (d: any) =>
+    d && d.tipo === 'Sal Mineral' && Number(d.consumo_esperado) > 0
+      ? Number(d.consumo_esperado)
+      : 0;
+  const ehSal1 = gramasDiet(diet1) > 0;
+  const sim1 = calcSimulation({
+    ...baseParams,
+    costPerKg: costPerKg1,
+    percentualMS: pms1,
+    gramasCabDia: gramasDiet(diet1),
+  });
   const params2 = {
     ...baseParams,
     gmd: gmd2.trim() !== '' ? pos(gmd2) : baseParams.gmd,
     percPV: percPV2.trim() !== '' ? pos(percPV2) : baseParams.percPV,
   };
-  const sim2 = calcSimulation({ ...params2, costPerKg: costPerKg2, percentualMS: pms2 });
+  const sim2 = calcSimulation({
+    ...params2,
+    costPerKg: costPerKg2,
+    percentualMS: pms2,
+    gramasCabDia: gramasDiet(diet2),
+  });
 
   // ─── Preencher com lote real ──────────────────────────────────────────
   const handleSelectLote = (id: string) => {
@@ -988,7 +1016,8 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 </label>
                 <input
                   type="number"
-                  step="1"
+                  step="0.01"
+                  placeholder="Cotação do dia"
                   className="tauze-input"
                   value={preco}
                   onChange={(e) => setPreco(e.target.value)}
@@ -1182,71 +1211,83 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                   value={money(sim1.custoAlimLotePeriodo)}
                   sub={semDieta ? undefined : `${fmtBrl(sim1.custoAlimCabPeriodo)}/cab`}
                 />
-                <div
-                  style={{
-                    padding: '14px 16px',
-                    background: caEval1.bg,
-                    border: `1px solid ${caEval1.color}40`,
-                    borderRadius: '12px',
-                  }}
-                >
+                {!ehSal1 && (
                   <div
                     style={{
-                      fontSize: '10px',
-                      fontWeight: 800,
-                      color: 'hsl(var(--text-muted))',
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.5px',
-                      marginBottom: '6px',
+                      padding: '14px 16px',
+                      background: caEval1.bg,
+                      border: `1px solid ${caEval1.color}40`,
+                      borderRadius: '12px',
                     }}
                   >
-                    Conversão Alimentar (MS)
-                    <InfoTip text="Calculado sobre a Matéria Seca, que é o padrão técnico correto. CA = kg MS consumido / kg de ganho de peso." />
+                    <div
+                      style={{
+                        fontSize: '10px',
+                        fontWeight: 800,
+                        color: 'hsl(var(--text-muted))',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        marginBottom: '6px',
+                      }}
+                    >
+                      Conversão Alimentar (MS)
+                      <InfoTip text="Calculado sobre a Matéria Seca, que é o padrão técnico correto. CA = kg MS consumido / kg de ganho de peso." />
+                    </div>
+                    <div style={{ fontSize: '16px', fontWeight: 900, color: caEval1.color }}>
+                      {fmtNum(sim1.conversaoAlimentar, 2)} : 1
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        color: caEval1.color,
+                        marginTop: '4px',
+                      }}
+                    >
+                      {caEval1.label}
+                    </div>
                   </div>
-                  <div style={{ fontSize: '16px', fontWeight: 900, color: caEval1.color }}>
-                    {fmtNum(sim1.conversaoAlimentar, 2)} : 1
-                  </div>
-                  <div
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      color: caEval1.color,
-                      marginTop: '4px',
-                    }}
-                  >
-                    {caEval1.label}
-                  </div>
+                )}
+              </div>
+
+              {ehSal1 && (
+                <div style={{ fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
+                  Sal mineral em g/cab/dia: sem conversão alimentar nem @ produzida próprias. Veja o
+                  custo por cabeça/dia e no período acima.
                 </div>
-              </div>
+              )}
+              {!ehSal1 && (
+                <>
+                  {/* ── Zootecnia ─────────────────────────── */}
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                    <SimKPI
+                      label="Ganho de Peso / cab"
+                      value={`+${fmtNum(sim1.ganhoPesoCabPeriodo, 1)} kg`}
+                      sub={`em ${diasTrato} dias`}
+                      color="hsl(217 91% 50%)"
+                    />
+                    <SimKPI
+                      label={`Arrobas produzidas / cab (${arrobaBase === 'viva' ? '30 kg vivo/@' : `carcaça ${rendCarcaca}%`})`}
+                      value={`${fmtNum(sim1.arrobasProduzidasCab, 2)} @`}
+                      sub={`${fmtNum(sim1.arrobasProduzidasLote, 1)} @ no lote`}
+                      color="hsl(38 92% 40%)"
+                      bg="hsl(38 92% 50% / 0.08)"
+                      border="hsl(38 92% 50% / 0.25)"
+                    />
+                  </div>
 
-              {/* ── Zootecnia ─────────────────────────── */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <SimKPI
-                  label="Ganho de Peso / cab"
-                  value={`+${fmtNum(sim1.ganhoPesoCabPeriodo, 1)} kg`}
-                  sub={`em ${diasTrato} dias`}
-                  color="hsl(217 91% 50%)"
-                />
-                <SimKPI
-                  label={`Arrobas produzidas / cab (${arrobaBase === 'viva' ? '30 kg vivo/@' : `carcaça ${rendCarcaca}%`})`}
-                  value={`${fmtNum(sim1.arrobasProduzidasCab, 2)} @`}
-                  sub={`${fmtNum(sim1.arrobasProduzidasLote, 1)} @ no lote`}
-                  color="hsl(38 92% 40%)"
-                  bg="hsl(38 92% 50% / 0.08)"
-                  border="hsl(38 92% 50% / 0.25)"
-                />
-              </div>
-
-              {/* ── Custo @ produzida ─────────────────── */}
-              <SimKPI
-                label="Custo da @ Produzida (alimentação)"
-                value={money(sim1.custoArrobaProduzida)}
-                sub="Custo de alimentação ÷ arrobas ganhas no período"
-                color="hsl(38 92% 40%)"
-                bg="hsl(38 92% 50% / 0.08)"
-                border="hsl(38 92% 50% / 0.25)"
-                size="lg"
-              />
+                  {/* ── Custo @ produzida ─────────────────── */}
+                  <SimKPI
+                    label="Custo da @ Produzida (alimentação)"
+                    value={money(sim1.custoArrobaProduzida)}
+                    sub="Custo de alimentação ÷ arrobas ganhas no período"
+                    color="hsl(38 92% 40%)"
+                    bg="hsl(38 92% 50% / 0.08)"
+                    border="hsl(38 92% 50% / 0.25)"
+                    size="lg"
+                  />
+                </>
+              )}
 
               {/* ── Margem / Lucro ─────────────────────── */}
               <div

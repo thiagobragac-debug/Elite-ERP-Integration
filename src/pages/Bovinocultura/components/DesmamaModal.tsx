@@ -4,6 +4,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { supabase } from '../../../lib/supabase';
+import {
+  chamarRpcOuGuardar,
+  novaChave,
+  type DesmamaPayload,
+} from '../../../lib/offlineJobHandlers';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { fetchAllRows } from '../../../utils/supabasePaging';
@@ -138,23 +143,50 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
       if (selecionados.length === 0) {
         throw new Error('Marque ao menos um bezerro.');
       }
-      const chamar = (forcar: boolean) =>
-        supabase.rpc('registrar_desmama', {
-          p_tenant_id: activeTenantId,
-          p_fazenda_id: activeFarmId,
-          p_data: data,
-          p_itens: selecionados.map((b) => ({
-            animal_id: b.id,
-            peso: linhaDe(b).peso.replace(',', '.').trim() || null,
-          })),
-          p_lote_destino_id: destinoId || null,
-          p_forcar: forcar,
+      // Sem sinal a desmama fica guardada no aparelho e sobe sozinha (mesma chave: não duplica).
+      const chamar = (forcar: boolean) => {
+        const itens = selecionados.map((b) => ({
+          animal_id: b.id,
+          peso: linhaDe(b).peso.replace(',', '.').trim() || null,
+        }));
+        const chave = novaChave();
+        const payload: DesmamaPayload = {
+          chave,
+          tenantId: activeTenantId as string,
+          fazendaId: activeFarmId as string,
+          data,
+          itens,
+          loteDestinoId: destinoId || null,
+          forcar,
+        };
+        return chamarRpcOuGuardar({
+          kind: 'desmamar_bezerros',
+          nome: 'registrar_desmama_idem',
+          original: 'registrar_desmama',
+          params: {
+            p_tenant_id: activeTenantId,
+            p_fazenda_id: activeFarmId,
+            p_data: data,
+            p_itens: itens,
+            p_lote_destino_id: destinoId || null,
+            p_forcar: forcar,
+          },
+          ctx: {
+            tenantId: activeTenantId as string,
+            chave,
+            label: `Desmama · ${selecionados.length} bezerro(s) · ${formatDateBR(data)}`,
+            payload,
+          },
         });
-      let { data: r, error } = await chamar(false);
-      if (error?.message?.startsWith('DESMAMA_CONFIRMAR:')) {
+      };
+      let resp = await chamar(false);
+      if (!resp.queued && resp.error?.message?.startsWith('DESMAMA_CONFIRMAR:')) {
+        const { error } = resp;
         const ok = await confirm({
           title: 'Confirmar a desmama destes bezerros?',
-          description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${error.message
+          description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${(
+            error.message ?? ''
+          )
             .replace('DESMAMA_CONFIRMAR:', '')
             .trim()}.`,
           confirmText: 'Confirmar',
@@ -163,15 +195,28 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
         if (!ok) {
           return null;
         }
-        ({ data: r, error } = await chamar(true));
+        resp = await chamar(true);
       }
-      if (error) {
-        throw error;
+      if (resp.queued) {
+        return { desmamados: selecionados.length, sem_mae: [] as string[], queued: true };
       }
-      return r as { desmamados: number; sem_mae: string[] };
+      if (resp.error) {
+        throw new Error(resp.error.message);
+      }
+      return { ...(resp.data as { desmamados: number; sem_mae: string[] }), queued: false };
     },
     onSuccess: (r) => {
       if (!r) {
+        return;
+      }
+      if (r.queued) {
+        toast(
+          'Sem sinal: a desmama ficou guardada neste aparelho e será enviada quando houver conexão.',
+          {
+            icon: '📴',
+          }
+        );
+        fechar();
         return;
       }
       toast.success(

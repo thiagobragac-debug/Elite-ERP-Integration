@@ -205,17 +205,34 @@ export const extratoBancario: ReportHandler = async (
   ];
 
   try {
-    const scope = fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId };
     const from = (page - 1) * pageSize;
     const to = from + pageSize - 1;
 
+    // Conta bancária costuma ser da empresa (sem fazenda): com uma fazenda ativa, filtrar só por
+    // fazenda_id deixava a lista vazia. Mesma regra do saldo (get_banking_consolidated_balance).
+    let contasQuery = supabase
+      .from('contas_bancarias')
+      .select('*', { count: 'exact' })
+      .eq('tenant_id', tenantId);
+    if (fazendaId) {
+      const { data: faz } = await supabase
+        .from('fazendas')
+        .select('unidade_id')
+        .eq('id', fazendaId)
+        .maybeSingle();
+      contasQuery = contasQuery.or(
+        [
+          `fazenda_id.eq.${fazendaId}`,
+          'is_global.is.true',
+          'and(fazenda_id.is.null,unidade_id.is.null)',
+          ...(faz?.unidade_id ? [`unidade_id.eq.${faz.unidade_id}`] : []),
+        ].join(',')
+      );
+    }
+
     const [contasRes, summaryRes] = await Promise.all([
       withTimeout(
-        supabase
-          .from('contas_bancarias')
-          .select('*', { count: 'exact' })
-          .match(scope)
-          .range(from, to) as unknown as Promise<any>
+        contasQuery.order('banco').order('id').range(from, to) as unknown as Promise<any>
       ),
       withTimeout(
         supabase.rpc('get_banking_consolidated_balance', {
@@ -267,7 +284,7 @@ export const extratoBancario: ReportHandler = async (
       stats: [
         {
           label: 'Saldo Consolidado',
-          subtitle: _lastBankDate ? `Sincronizado em ${_lastBankDate}` : `Posição em ${todayBR()}`,
+          subtitle: _lastBankDate ? `Atualizado em ${_lastBankDate}` : `Posição em ${todayBR()}`,
           sparkline: spContas,
           value: saldoTotal !== 0 ? fmt(saldoTotal) : '---',
           change: saldoTotal > 0 ? 'Total auditado' : saldoTotal < 0 ? 'Negativo!' : 'Sem saldo',
@@ -291,13 +308,11 @@ export const extratoBancario: ReportHandler = async (
           trend: 'neutral' as const,
         },
         {
-          label: 'Bancos Conectados',
-          subtitle: _lastBankDate
-            ? `Sincronizado em ${_lastBankDate}`
-            : `Sincronizado em ${todayBR()}`,
+          label: 'Contas cadastradas',
+          subtitle: `Posição em ${todayBR()}`,
           sparkline: spContas,
           value: contasRes.count !== null && contasRes.count > 0 ? String(contasRes.count) : '---',
-          change: contasRes.count > 0 ? 'Sincronizado' : 'Nenhuma conta',
+          change: contasRes.count > 0 ? 'Contas bancárias' : 'Nenhuma conta',
           trend: 'neutral' as const,
         },
       ],
@@ -434,8 +449,8 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
             currentRatio < 1.5 && {
               id: 4,
               type: 'warning',
-              title: 'Liquidez Abaixo do Ideal',
-              desc: `Índice de liquidez em ${currentRatio.toFixed(2)} (ideal > 1.5). Reforçar capital de giro.`,
+              title: 'Pouca folga para pagar as contas',
+              desc: `O saldo mais o que há a receber cobre ${currentRatio.toFixed(2).replace('.', ',')} vez(es) o que há a pagar. Vale reforçar o capital de giro.`,
               impact: 'ALTO',
               color: '#ef4444',
             },
@@ -483,7 +498,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
         },
         {
           id: 'runway',
-          label: 'Runway (Fôlego)',
+          label: 'Quanto tempo o caixa aguenta',
           subtitle: 'Saldo ÷ média mensal paga (90 dias)',
           sparkline: spPay,
           value: runway ? `${runway} meses` : '---',
@@ -495,12 +510,12 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
           trend: runway && Number(runway) > 6 ? ('up' as const) : ('neutral' as const),
           color: '#8b5cf6',
           progress: runway ? Math.min(100, (parseFloat(runway) / 24) * 100) : 0,
-          periodLabel: 'Autonomia de Caixa',
+          periodLabel: 'Dá para pagar as contas por esse tempo',
         },
         {
           id: 'liquidez',
-          label: 'Índice de Liquidez',
-          subtitle: `Calculado em ${todayBR()}`,
+          label: 'Folga para pagar as contas',
+          subtitle: `(A receber + saldo) ÷ a pagar, em ${todayBR()}`,
           sparkline: spReceive,
           value: currentRatio > 0 ? currentRatio.toFixed(2) : '---',
           change:
@@ -513,7 +528,7 @@ export const financeOverview: ReportHandler = async (tenantId, fazendaId) => {
                 : ('neutral' as const),
           color: '#f59e0b',
           progress: currentRatio > 0 ? Math.min(100, (currentRatio / 3) * 100) : 0,
-          periodLabel: 'Meta: > 1.50',
+          periodLabel: 'Acima de 1 cobre tudo o que há a pagar',
         },
       ],
       columns,

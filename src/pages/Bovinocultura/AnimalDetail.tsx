@@ -17,10 +17,13 @@ import {
   MapPin,
   Info,
   DollarSign,
+  Undo2,
 } from 'lucide-react';
 import { formatDateBR } from '../../utils/date';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 import {
   animalPodeReceberBaixa,
+  baixaManualEstornavel,
   mensagemBrincoRepetido,
   calculateGMD,
   calculateDiasParaAbate,
@@ -36,17 +39,18 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { RastreabilidadeModal } from '../../components/Modals/RastreabilidadeModal';
 import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { QuickManejoModal } from './components/QuickManejoModal';
+import { DesfazerBaixaModal } from './components/DesfazerBaixaModal';
 import { CostStatementModal } from '../../components/Modals/CostStatementModal';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useTenant } from '../../contexts/TenantContext';
+import { useConfirm } from '../../contexts/ConfirmContext';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { exportToPDF } from '../../utils/export';
 import toast from 'react-hot-toast';
 import './AnimalDetail.css';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { usePersistentState } from '../../hooks/usePersistentState';
 import {
   custoDoDossie,
   type CustoAnimalItem,
@@ -99,32 +103,27 @@ const AnimatedNumber = ({ value, isCurrency = false }: { value: number; isCurren
   return <>{new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(displayValue)}</>;
 };
 
+const fmtDiaMes = (iso: string) => {
+  const [, m, d] = String(iso).slice(0, 10).split('-');
+  return `${d}/${m}`;
+};
+
 export const AnimalDetail: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { activeFarmId, activeTenantId, insertPayload } = useFarmFilter();
+  const { askText } = useConfirm();
   // Escrita no módulo: sem ela, esconde Editar / Novo manejo (o servidor também bloqueia).
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_animais', 'write');
   const { farms } = useTenant();
   const parametrosPecuaria = useParametrosPecuaria();
-  const [showRastreabilidade, setShowRastreabilidade] = usePersistentState(
-    'AnimalDetail_showRastreabilidade',
-    false
-  );
-  const [isEditModalOpen, setIsEditModalOpen] = usePersistentState(
-    'AnimalDetail_isEditModalOpen',
-    false
-  );
-  const [isManejoModalOpen, setIsManejoModalOpen] = usePersistentState(
-    'AnimalDetail_isManejoModalOpen',
-    false
-  );
-  const [isExtratoModalOpen, setIsExtratoModalOpen] = usePersistentState(
-    'AnimalDetail_isExtratoModalOpen',
-    false
-  );
+  const [showRastreabilidade, setShowRastreabilidade] = useState(false);
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isManejoModalOpen, setIsManejoModalOpen] = useState(false);
+  const [isDesfazerBaixaOpen, setIsDesfazerBaixaOpen] = useState(false);
+  const [isExtratoModalOpen, setIsExtratoModalOpen] = useState(false);
 
   // Fetch animal info
   // Hook ANTES dos returns antecipados (loading / !animal): depois deles o React lança o
@@ -136,7 +135,7 @@ export const AnimalDetail: React.FC = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('animais')
-        .select('*, lotes(nome)')
+        .select('*, lotes(nome, gmd_alvo), fazendas(nome)')
         .eq('id', id)
         .eq('tenant_id', activeTenantId)
         .single();
@@ -146,6 +145,33 @@ export const AnimalDetail: React.FC = () => {
       return data;
     },
     enabled: !!id,
+    staleTime: 10 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  });
+
+  // GMD da janela (regra única do servidor: fn_gmd_animais, mesma de Animais, Lotes e Pesagem)
+  const { data: gmdJanela } = useQuery({
+    queryKey: ['animal_gmd_janela', id],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_gmd_animais', {
+        p_tenant: activeTenantId,
+        p_animal_ids: [id],
+      });
+      if (error) {
+        return null;
+      }
+      const r = (data as any[] | null)?.[0];
+      if (!r || !(Number(r.dias) > 0)) {
+        return null;
+      }
+      return {
+        gmd: Number(r.ganho_kg) / Number(r.dias),
+        dias: Number(r.dias),
+        ini: String(r.data_ini),
+        fim: String(r.data_fim),
+      };
+    },
+    enabled: !!id && !!activeTenantId,
     staleTime: 10 * 60 * 1000,
     refetchOnWindowFocus: false,
   });
@@ -195,7 +221,7 @@ export const AnimalDetail: React.FC = () => {
         const sanidadeIds = [...new Set(saRes.data.map((r: any) => r.sanidade_id).filter(Boolean))];
         const { data: sanidadeRows, error: sanErr } = await supabase
           .from('sanidade')
-          .select('id, titulo, tipo, carencia_dias, status, observacao')
+          .select('id, titulo, tipo, carencia_dias, carencia_abate_dias, status, observacao')
           .eq('tenant_id', activeTenantId)
           .is('deleted_at', null)
           .in('id', sanidadeIds);
@@ -290,7 +316,9 @@ export const AnimalDetail: React.FC = () => {
       return null;
     }
     let melhor: { peso: number; idade: number; ajustado: number } | null = null;
-    for (const w of weights as any[]) {
+    // REB-34: a pesagem marcada como DESMAMA vale mais que a mais próxima dos 205 dias
+    const marcadas = (weights as any[]).filter((w) => w.tipo === 'DESMAMA');
+    for (const w of marcadas.length > 0 ? marcadas : (weights as any[])) {
       const dia = parseLocalDate(w.data_pesagem);
       if (!dia) {
         continue;
@@ -307,6 +335,71 @@ export const AnimalDetail: React.FC = () => {
     }
     return melhor;
   }, [weights, animal?.data_nascimento, animal?.peso_inicial]);
+
+  // REB-24: filhos desta matriz (vínculo por mae_id), com peso ajustado aos 205 dias quando houver
+  const { data: filhos = [] } = useQuery({
+    queryKey: ['animal_filhos', id],
+    enabled: !!id && !!activeTenantId && animal?.sexo === 'F',
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('animais')
+        .select('id, brinco, nome, sexo, data_nascimento, status')
+        .eq('tenant_id', activeTenantId)
+        .eq('mae_id', id)
+        .is('deleted_at', null)
+        .order('data_nascimento', { ascending: false })
+        .limit(100);
+      return (data ?? []) as any[];
+    },
+  });
+
+  // REB-30: última movimentação de lote do animal (o histórico é imutável: erro se corrige estornando)
+  const { data: ultimaMov } = useQuery({
+    queryKey: ['animal_ultima_mov_lote', id],
+    enabled: !!id && !!activeTenantId,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('historico_movimentacao_animal')
+        .select('id, lote_destino_id, data_movimentacao')
+        .eq('tenant_id', activeTenantId)
+        .eq('animal_id', id)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      return (data?.[0] ?? null) as { id: string; lote_destino_id: string | null } | null;
+    },
+  });
+  const estornarUltimaMov = async () => {
+    if (!ultimaMov) {
+      return;
+    }
+    const motivo =
+      (await askText({
+        title: 'Estornar a última movimentação de lote',
+        description: 'Informe o motivo do estorno. Fica registrado na auditoria.',
+        confirmText: 'Estornar',
+        variant: 'warning',
+        input: { label: 'Motivo', placeholder: 'Ex.: lançado no lote errado', minLength: 3 },
+      })) ?? '';
+    if (!motivo) {
+      return;
+    }
+    const { data, error } = await supabase.rpc('estornar_movimentacao_lote', {
+      p_historico_id: ultimaMov.id,
+      p_motivo: motivo,
+      p_tenant_id: activeTenantId as string,
+    });
+    const res = data as { success?: boolean; error?: string } | null;
+    if (error || res?.success === false) {
+      toast.error(`Não foi possível estornar: ${error?.message ?? res?.error}`);
+      return;
+    }
+    toast.success('Movimentação estornada. (O pasto não é revertido: confira em Pastos.)');
+    queryClient.invalidateQueries({ queryKey: ['animal', id] });
+    queryClient.invalidateQueries({ queryKey: ['animal_ultima_mov_lote', id] });
+    queryClient.invalidateQueries({ queryKey: ['animal_timeline', id] });
+  };
 
   const gmdHistory = React.useMemo(() => {
     const gmdHistoryData: any[] = [];
@@ -336,7 +429,7 @@ export const AnimalDetail: React.FC = () => {
     queryFn: async () => {
       const { data, error } = await supabase.rpc('get_animal_timeline', {
         p_animal_id: id,
-        p_limit: 50,
+        p_limit: 300,
       });
       if (error) {
         throw error;
@@ -349,17 +442,8 @@ export const AnimalDetail: React.FC = () => {
   });
 
   const events = React.useMemo(() => {
+    // REB-28: a entrada, as movimentações e a baixa agora vêm da própria linha do tempo do servidor
     if (!timelineData || timelineData.length === 0) {
-      if (animal) {
-        return [
-          {
-            date: animal.created_at,
-            type: 'ENTRADA',
-            category: 'entrada',
-            desc: 'Entrada na fazenda (Compra/Nascimento)',
-          },
-        ];
-      }
       return [];
     }
 
@@ -374,6 +458,14 @@ export const AnimalDetail: React.FC = () => {
         category = 'nutricao';
       } else if (ev.event_type === 'REPRODUCAO') {
         category = 'reproducao';
+      } else if (ev.event_type === 'MOVIMENTACAO') {
+        category = 'movimentacao';
+      } else if (ev.event_type === 'ENTRADA') {
+        category = 'entrada';
+      } else if (ev.event_type === 'BAIXA') {
+        category = 'baixa';
+      } else if (ev.event_type === 'CASTRACAO') {
+        category = 'castracao';
       }
 
       return {
@@ -384,15 +476,6 @@ export const AnimalDetail: React.FC = () => {
       };
     });
 
-    if (animal) {
-      mappedEvents.push({
-        date: animal.created_at,
-        type: 'ENTRADA',
-        category: 'entrada',
-        desc: 'Entrada na fazenda (Compra/Nascimento)',
-      });
-    }
-
     return mappedEvents.sort(
       (a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime()
     );
@@ -400,14 +483,20 @@ export const AnimalDetail: React.FC = () => {
 
   const editAnimalMutation = useMutation({
     mutationFn: async (payload: any) => {
-      const { error } = await supabase
+      const lidoEm = (animal as { updated_at?: string } | null | undefined)?.updated_at;
+      let consulta = supabase
         .from('animais')
         .update(payload)
         .eq('id', id)
         .eq('tenant_id', activeTenantId);
+      if (lidoEm) {
+        consulta = consulta.eq('updated_at', lidoEm);
+      }
+      const { data: atualizadas, error } = await consulta.select('id');
       if (error) {
         throw error;
       }
+      exigirLinhaAtualizada(atualizadas, lidoEm);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['animal', id] });
@@ -438,14 +527,59 @@ export const AnimalDetail: React.FC = () => {
       tipo_concepcao: formData.tipo_concepcao || null,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
+      nome: String(formData.nome || '').trim() || null,
+      data_nascimento_estimada: !!formData.data_nascimento_estimada && !!formData.data_nascimento,
+      fornecedor_id: formData.fornecedor_id || null,
+      origem_parceiro_nome: formData.fornecedor || formData.doador || null,
+      origem_documento: formData.nota_fiscal || null,
+      mae_id: formData.mae_id || null,
+      pai_id: formData.pai_id || null,
+      pai_nome_externo: formData.pai_id ? null : formData.pai_nome_externo || null,
+      id_oficial: formData.id_oficial_tipo
+        ? String(formData.id_oficial || '').replace(/\D/g, '') || null
+        : null,
+      id_oficial_tipo: formData.id_oficial_tipo || null,
+      id_oficial_data: formData.id_oficial_tipo ? formData.id_oficial_data || null : null,
     };
-    // RFID só vale completo (15 dígitos); o prefixo "076" sozinho não é RFID
-    if (String(formData.brinco_eletronico || '').replace(/\D/g, '').length >= 15) {
+    // REB-24: troca de chip de animal que já tinha chip passa pela RPC (motivo + auditoria)
+    const chipNovo = String(formData.brinco_eletronico || '').replace(/\D/g, '');
+    const chipAtual = String(animal?.brinco_eletronico || '').replace(/\D/g, '');
+    const chipNovoValido = chipNovo.length >= 15 ? chipNovo : '';
+    if (chipAtual && chipNovoValido !== chipAtual) {
+      const motivo =
+        (await askText({
+          title: 'Troca do brinco eletrônico',
+          description:
+            'Informe o motivo da troca (ex.: perda, defeito). Fica registrado na auditoria.',
+          confirmText: 'Trocar chip',
+          input: { label: 'Motivo', placeholder: 'Ex.: brinco perdido', minLength: 3 },
+        })) ?? '';
+      if (!motivo) {
+        toast.error('A troca do brinco eletrônico exige um motivo.');
+        throw new Error('motivo');
+      }
+      const { data: chipRes, error: chipErr } = await supabase.rpc('trocar_brinco_eletronico', {
+        p_animal_id: id as string,
+        p_novo: chipNovoValido || null,
+        p_motivo: motivo,
+        p_tenant_id: activeTenantId as string,
+      });
+      if (chipErr || chipRes?.success === false) {
+        toast.error(`Erro ao trocar o brinco eletrônico: ${chipErr?.message ?? chipRes?.error}`);
+        throw chipErr ?? new Error(String(chipRes?.error));
+      }
+    } else if (chipNovoValido) {
+      // RFID só vale completo (15 dígitos); o prefixo "076" sozinho não é RFID
       payload.brinco_eletronico = formData.brinco_eletronico;
     }
-    if (formData.fazenda_id) {
-      payload.fazenda_id = formData.fazenda_id;
+    // Fazenda, lote e pasto não mudam por edição (PCT-20/REB-04): Remanejar e Romaneio gravam o histórico.
+    if (formData.data_entrada) {
+      payload.data_entrada = formData.data_entrada;
     }
+    payload.castrado = formData.sexo === 'M' ? !!formData.castrado : false;
+    payload.data_castracao =
+      formData.sexo === 'M' && formData.castrado ? formData.data_castracao || null : null;
+    payload.categoria_manual = !!formData.categoria_manual;
     const pesoInicial = parseFloat(formData.peso_inicial);
     if (Number.isFinite(pesoInicial) && pesoInicial > 0) {
       payload.peso_inicial = pesoInicial;
@@ -459,60 +593,73 @@ export const AnimalDetail: React.FC = () => {
       payload.valor_compra = valorCompra;
     }
 
-    editAnimalMutation.mutate(payload);
+    await editAnimalMutation.mutateAsync(payload);
   };
 
   const isSubmitting = editAnimalMutation.isPending;
 
+  // REB-26: a carência de abate vem da visão do servidor (mesma regra de Animais, Remanejar e Romaneio)
+  const { data: carenciaServidor } = useQuery({
+    queryKey: ['animal_carencia_abate', id],
+    enabled: !!id && !!activeTenantId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('vw_animais_metricas_dashboard')
+        .select('carencia_abate_ate, em_carencia_abate')
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
+      return data as {
+        carencia_abate_ate: string | null;
+        em_carencia_abate: boolean | null;
+      } | null;
+    },
+  });
+
   const carenciaStatus = React.useMemo(() => {
-    if (!financialData?.health || financialData.health.length === 0) {
+    const statusAnimal = String(animal?.status || '').toUpperCase();
+    if (statusAnimal === 'QUARENTENA') {
       return {
-        status: 'liberado',
-        text: 'Pronto p/ Abate',
-        color: '#10b981',
-        bg: 'rgba(16, 185, 129, 0.1)',
+        status: 'quarentena',
+        text: 'Em quarentena',
+        color: '#64748b',
+        bg: 'rgba(100, 116, 139, 0.12)',
       };
     }
-
-    // Mesma regra do embarque (romaneio): bloqueado enquanto data_manejo + carência >= hoje,
-    // ou seja, o ÚLTIMO dia bloqueado é data+carência (inclusive) e liberado a partir do dia seguinte.
-    const hoje = new Date();
-    hoje.setHours(0, 0, 0, 0);
-    let maxVencimento: Date | null = null;
-
-    for (const h of financialData.health as any[]) {
-      if (h.sanidade?.carencia_dias > 0 && h.data_aplicacao) {
-        const dataApl = parseLocalDate(h.data_aplicacao);
-        if (!dataApl) {
-          continue;
-        }
-        const ultimoDiaBloqueado = new Date(dataApl);
-        ultimoDiaBloqueado.setDate(ultimoDiaBloqueado.getDate() + Number(h.sanidade.carencia_dias));
-        if (ultimoDiaBloqueado >= hoje && (!maxVencimento || ultimoDiaBloqueado > maxVencimento)) {
-          maxVencimento = ultimoDiaBloqueado;
-        }
-      }
-    }
-    const temCarencia = maxVencimento !== null;
-
-    if (temCarencia && maxVencimento) {
-      const liberadoEm = new Date(maxVencimento);
-      liberadoEm.setDate(liberadoEm.getDate() + 1);
+    if (carenciaServidor?.em_carencia_abate) {
+      const ate = String(carenciaServidor.carencia_abate_ate || '')
+        .slice(0, 10)
+        .split('-')
+        .reverse()
+        .join('/');
       return {
         status: 'carencia',
-        text: `Em Carência (bloqueado até ${(maxVencimento as Date).toLocaleDateString('pt-BR')}; libera em ${liberadoEm.toLocaleDateString('pt-BR')})`,
+        text: `Em carência até ${ate}`,
         color: '#f59e0b',
         bg: 'rgba(245, 158, 11, 0.15)',
       };
     }
-
+    const ultimoPeso = Number(weights[weights.length - 1]?.peso ?? animal?.peso_inicial ?? 0);
+    const meta = animal
+      ? metaAbateKg(animal.raca, animal.sexo, parametrosPecuaria.pesoBoiGordo)
+      : Infinity;
+    const ehCorte = !/repro|leite|matriz/i.test(String(animal?.finalidade ?? ''));
+    if (statusAnimal === 'ATIVO' && ehCorte && ultimoPeso >= meta) {
+      return {
+        status: 'liberado',
+        text: 'Pronto para abate',
+        color: '#10b981',
+        bg: 'rgba(16, 185, 129, 0.1)',
+      };
+    }
     return {
-      status: 'liberado',
-      text: 'Pronto p/ Abate',
-      color: '#10b981',
-      bg: 'rgba(16, 185, 129, 0.1)',
+      status: 'sem_carencia',
+      text: 'Sem carência sanitária',
+      color: '#64748b',
+      bg: 'rgba(100, 116, 139, 0.12)',
     };
-  }, [financialData]);
+  }, [animal, weights, carenciaServidor, parametrosPecuaria.pesoBoiGordo]);
 
   if (loading) {
     return (
@@ -731,7 +878,7 @@ export const AnimalDetail: React.FC = () => {
                 doc.setFontSize(9);
                 doc.setTextColor(148, 163, 184);
                 doc.text('REGISTRO DE RASTREABILIDADE INDIVIDUAL', 15, 25);
-                doc.text(`Fazenda: ${animal.fazendas?.name || 'Visão Geral'}`, 15, 30);
+                doc.text(`Fazenda: ${animal.fazendas?.nome || 'Visão Geral'}`, 15, 30);
 
                 // Big ID Pill Badge on the Right
                 doc.setFillColor(16, 185, 129);
@@ -741,7 +888,9 @@ export const AnimalDetail: React.FC = () => {
                 doc.setFontSize(14);
                 doc.text(`#${animal.brinco}`, 170, 23, { align: 'center' });
                 doc.setFontSize(8);
-                doc.text('BRINCO ATIVO', 170, 27, { align: 'center' });
+                doc.text(`BRINCO ${String(animal.status || 'ATIVO').toUpperCase()}`, 170, 27, {
+                  align: 'center',
+                });
 
                 // ─── GRID DE DADOS (DADOS CADASTRAIS vs MÉTRICAS) ───
                 // Left Box - Cadastro
@@ -1041,6 +1190,11 @@ export const AnimalDetail: React.FC = () => {
                   ? ` · ${String(animal.baixa_tipo).replace('_', ' ').toLowerCase().replace('transferencia', 'transferência')}`
                   : ''}
                 {animal.baixa_causa ? ` · ${animal.baixa_causa}` : ''}
+                {animal.baixa_peso_kg ? ` · ${animal.baixa_peso_kg} kg` : ''}
+                {animal.baixa_valor
+                  ? ` · ${Number(animal.baixa_valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`
+                  : ''}
+                {animal.baixa_documento ? ` · doc. ${animal.baixa_documento}` : ''}
                 {animal.data_nascimento
                   ? ` · nasc. ${String(animal.data_nascimento).slice(0, 4)}`
                   : ''}
@@ -1088,6 +1242,18 @@ export const AnimalDetail: React.FC = () => {
             >
               <FileText size={18} />
             </button>
+            {can('bovinocultura_animais', 'delete') && baixaManualEstornavel(animal) && (
+              <button className="glass-btn secondary" onClick={() => setIsDesfazerBaixaOpen(true)}>
+                <Undo2 size={18} /> DESFAZER BAIXA
+              </button>
+            )}
+            {podeEscrever &&
+              ultimaMov?.lote_destino_id &&
+              animalPodeReceberBaixa(animal.status) && (
+                <button className="glass-btn secondary" onClick={estornarUltimaMov}>
+                  <Undo2 size={18} /> ESTORNAR MOV. DE LOTE
+                </button>
+              )}
             {podeEscrever && animalPodeReceberBaixa(animal.status) && (
               <button className="primary-btn" onClick={() => setIsManejoModalOpen(true)}>
                 <Activity size={18} /> NOVO MANEJO
@@ -1125,14 +1291,22 @@ export const AnimalDetail: React.FC = () => {
           interpolate={false}
         />
         <TauzeStatCard
-          label="GMD Médio Real"
-          value={`${realGmd.toFixed(3)} kg`}
+          label="GMD"
+          value={gmdJanela ? `${gmdJanela.gmd.toFixed(3)} kg` : 'Sem base'}
           icon={TrendingUp}
-          color={realGmd > 0.8 ? '#10b981' : '#f59e0b'}
-          progress={realGmd * 100}
-          change={realGmd > 0.8 ? 'Meta Atingida' : 'Abaixo da Meta'}
-          trend={realGmd > 0.7 ? 'up' : 'down'}
-          periodLabel="Desde a Entrada"
+          color={
+            (gmdJanela?.gmd ?? 0) > (Number(animal.lotes?.gmd_alvo) || 0.8) ? '#10b981' : '#f59e0b'
+          }
+          progress={(gmdJanela?.gmd ?? 0) * 100}
+          change={`Permanência: ${realGmd.toFixed(3)} kg/dia`}
+          trend={
+            (gmdJanela?.gmd ?? 0) > (Number(animal.lotes?.gmd_alvo) || 0.8) - 0.1 ? 'up' : 'down'
+          }
+          periodLabel={
+            gmdJanela
+              ? `${fmtDiaMes(gmdJanela.ini)} a ${fmtDiaMes(gmdJanela.fim)} · ${gmdJanela.dias} dias`
+              : 'Menos de 21 dias entre pesagens'
+          }
           sparkline={gmdHistory}
           interpolate={false}
         />
@@ -1257,8 +1431,15 @@ export const AnimalDetail: React.FC = () => {
               </div>
             </div>
             <div className="chart-container-tauze">
-              {weightHistory.length > 0 ? (
+              {weightHistory.length > 1 ? (
                 <TauzeMainChart data={weightHistory} color="#3b82f6" height="100%" unit="kg" />
+              ) : weightHistory.length === 1 ? (
+                <div className="empty-chart-placeholder">
+                  <p>
+                    Só uma pesagem ({weightHistory[0].value} kg em {weightHistory[0].label}). A
+                    curva aparece a partir da segunda.
+                  </p>
+                </div>
               ) : (
                 <div className="empty-chart-placeholder">
                   <p>Nenhuma pesagem registrada para este animal.</p>
@@ -1705,7 +1886,11 @@ export const AnimalDetail: React.FC = () => {
                           {event.type}
                         </span>
                         <span className="event-date">
-                          {event.date ? new Date(event.date).toLocaleDateString('pt-BR') : '—'}
+                          {event.date
+                            ? (
+                                parseLocalDate(event.date) ?? new Date(event.date)
+                              ).toLocaleDateString('pt-BR')
+                            : '—'}
                         </span>
                       </div>
                       <p className="event-desc">{event.desc}</p>
@@ -1734,6 +1919,24 @@ export const AnimalDetail: React.FC = () => {
           </section>
         </div>
       </div>
+      {filhos.length > 0 && (
+        <section style={{ margin: '16px 0', padding: '12px 16px' }} aria-label="Filhos da matriz">
+          <h4 style={{ margin: '0 0 8px', fontSize: 14 }}>Filhos ({filhos.length})</h4>
+          <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
+            {filhos.map((f: any) => (
+              <li key={f.id}>
+                <a href={`/bovinocultura/animal/${f.id}`}>#{f.brinco}</a>
+                {f.nome ? ` · ${f.nome}` : ''} · {f.sexo === 'M' ? 'macho' : 'fêmea'}
+                {f.data_nascimento
+                  ? ` · nasc. ${String(f.data_nascimento).slice(0, 10).split('-').reverse().join('/')}`
+                  : ''}
+                {f.status ? ` · ${String(f.status).toLowerCase()}` : ''}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <RastreabilidadeModal
         isOpen={showRastreabilidade}
         onClose={() => setShowRastreabilidade(false)}
@@ -1746,6 +1949,22 @@ export const AnimalDetail: React.FC = () => {
         onSubmit={handleEditSubmit}
         initialData={animal}
         loading={isSubmitting}
+      />
+      <DesfazerBaixaModal
+        isOpen={isDesfazerBaixaOpen}
+        onClose={() => setIsDesfazerBaixaOpen(false)}
+        animals={animal ? [animal] : []}
+        activeTenantId={activeTenantId || ''}
+        onSuccess={(_n, semLote) => {
+          setIsDesfazerBaixaOpen(false);
+          queryClient.invalidateQueries({ queryKey: ['animal', id] });
+          queryClient.invalidateQueries({ queryKey: ['report'] });
+          toast.success(
+            semLote > 0
+              ? '✅ Baixa desfeita. O animal voltou sem lote: não tinha lote ou o de antes não pôde recebê-lo.'
+              : '✅ Baixa desfeita: o animal voltou ao lote e ao pasto de antes.'
+          );
+        }}
       />
       <QuickManejoModal
         isOpen={isManejoModalOpen && podeEscrever && animalPodeReceberBaixa(animal.status)}

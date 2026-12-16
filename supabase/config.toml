@@ -25,3 +25,11 @@ verify_jwt = false
 # SAAS-10: chamada só pelo agendador do banco (segredo x-cron-key), sem login de usuário.
 [functions.saas-purge-tenants]
 verify_jwt = false
+
+# PCT-37 (SAAS-23): chamada só pelo agendador do banco (segredo x-cron-secret), sem login de usuário.
+[functions.notify]
+verify_jwt = false
+
+# PCT-37 (UX-11): chamada por sistemas externos com a chave x-api-key (validada dentro da função), sem login de usuário.
+[functions.api-v1]
+verify_jwt = false

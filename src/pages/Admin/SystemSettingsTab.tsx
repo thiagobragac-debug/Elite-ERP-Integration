@@ -410,10 +410,6 @@ export const SystemSettingsTab: React.FC<{
     lotacao: { mode: 'manual', manualValue: 1.5, autoFormula: 'Capacidade Nominal' },
     caixa: { mode: 'auto', manualValue: 100000, autoFormula: 'Projeção Mensal' },
   });
-  const [auditLogsEnabled, setAuditLogsEnabled] = useState<boolean>(
-    (tenant?.settings?.security as { auditLogsEnabled?: boolean } | undefined)?.auditLogsEnabled ??
-      true
-  );
   const [sidebarAlerts, setSidebarAlerts] = useState<{
     enabled: boolean;
     lotes: boolean;
@@ -606,43 +602,6 @@ export const SystemSettingsTab: React.FC<{
 
   const toggleBloquearCarencia = () => setBloquearCarencia((prev) => !prev);
 
-  const toggleAuditLogs = async () => {
-    const newValue = !auditLogsEnabled;
-    setAuditLogsEnabled(newValue);
-
-    if (tenant?.id) {
-      try {
-        const { data: tenantData } = await supabase
-          .from('tenants')
-          .select('settings')
-          .eq('id', tenant.id)
-          .single();
-
-        const currentSettings = tenantData?.settings || {};
-        const newSettings = {
-          ...currentSettings,
-          security: {
-            ...(currentSettings.security || {}),
-            auditLogsEnabled: newValue,
-          },
-        };
-
-        const { error } = await supabase
-          .from('tenants')
-          .update({ settings: newSettings })
-          .eq('id', tenant.id);
-
-        if (error) {
-          throw error;
-        }
-        await refreshData();
-      } catch (err) {
-        console.warn('Failed to sync audit logs setting with database:', err);
-        setAuditLogsEnabled(!newValue); // revert on failure
-      }
-    }
-  };
-
   return (
     <div className="tab-content-wrapper animate-slide-up">
       <main className="hub-content" style={{ padding: 0 }}>
@@ -686,17 +645,14 @@ export const SystemSettingsTab: React.FC<{
                         <span className="t">Autenticação em 2 Etapas</span>
                         <span className="d">Proteger contas administrativas.</span>
                       </div>
-                      <div className="toggle-box active" />
+                      <span className="d">Ative em Meu Perfil › Segurança.</span>
                     </div>
                     <div className="premium-switch">
                       <div className="info">
                         <span className="t">Logs de Auditoria</span>
                         <span className="d">Rastrear todas as ações do sistema.</span>
                       </div>
-                      <div
-                        className={`toggle-box ${auditLogsEnabled ? 'active' : ''}`}
-                        onClick={toggleAuditLogs}
-                      />
+                      <span className="d">Sempre ativo</span>
                     </div>
                   </div>
                 </section>

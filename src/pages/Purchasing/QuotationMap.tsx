@@ -72,6 +72,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTenant } from '../../contexts/TenantContext';
 import { QuotationForm } from '../../components/Forms/QuotationForm';
 import { QuotationMatrixModal } from './components/QuotationMatrixModal';
+import { QuotationGroupModal } from './components/QuotationGroupModal';
+import { agruparCotacoes } from './utils/cotacaoGrupo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { ModernTable } from '../../components/DataTable/ModernTable';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
@@ -113,6 +115,7 @@ export const QuotationMap: React.FC = () => {
   };
   const [selectedQuotation, setSelectedQuotation] = useState<any>(null);
   const [selectedMatrixQuotation, setSelectedMatrixQuotation] = useState<any>(null);
+  const [grupoAberto, setGrupoAberto] = useState<string | null>(null);
   const [isMatrixOpen, setIsMatrixOpen] = useState(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'QuotationMap_showAdvancedFilters',
@@ -146,7 +149,7 @@ export const QuotationMap: React.FC = () => {
       let query = supabase
         .from('mapas_cotacao')
         .select(
-          'id, status, produto_id, quantidade, unidade, dados_fornecedores, fazenda_id, tenant_id, created_at, produtos(nome)'
+          'id, status, produto_id, quantidade, unidade, dados_fornecedores, fazenda_id, tenant_id, created_at, grupo_id, solicitacao_item_idx, produtos(nome)'
         )
         .eq('tenant_id', activeTenantId)
         .limit(500)
@@ -204,6 +207,10 @@ export const QuotationMap: React.FC = () => {
     },
     enabled: isReady,
   });
+
+  // COM-03: mapas do mesmo grupo aparecem numa linha só
+  const linhas = React.useMemo(() => agruparCotacoes(quotations), [quotations]);
+  const grupoSelecionado = linhas.find((l: any) => l.grupo && l.grupo_id === grupoAberto) || null;
 
   // Calculate real saving metrics dynamically
   const abertas = quotations.filter((q) => q.status === 'analyzing').length;
@@ -273,6 +280,10 @@ export const QuotationMap: React.FC = () => {
   };
 
   const handleOpenEdit = (quot: any) => {
+    if (quot.grupo) {
+      toast.error('Cotação de vários itens: abra o comparativo para contratar por item.');
+      return;
+    }
     if (!podeEscrever) {
       toast.error('Seu perfil não tem permissão para editar em Compras.');
       return;
@@ -287,6 +298,27 @@ export const QuotationMap: React.FC = () => {
 
   const saveQuotationMutation = useMutation({
     mutationFn: async (formData: any) => {
+      // COM-03: solicitação com vários itens grava um mapa por item, todos no mesmo grupo (insert único: a
+      // solicitação continua aprovada durante a gravação).
+      if (!selectedQuotation && Array.isArray(formData.mapas) && formData.mapas.length > 0) {
+        const grupoId = crypto.randomUUID();
+        const linhas = formData.mapas.map((m: any) => ({
+          produto_id: m.item_id,
+          quantidade: parseFloat(m.quantity),
+          unidade: m.unit,
+          dados_fornecedores: m.suppliers,
+          status: 'analyzing',
+          ...insertPayload,
+          solicitacao_id: formData.request_id || null,
+          grupo_id: grupoId,
+          solicitacao_item_idx: m.solicitacao_item_idx,
+        }));
+        const { error: erroGrupo } = await supabase.from('mapas_cotacao').insert(linhas);
+        if (erroGrupo) {
+          throw erroGrupo;
+        }
+        return;
+      }
       const payload = {
         produto_id: formData.item_id,
         quantidade: parseFloat(formData.quantity),
@@ -369,7 +401,11 @@ export const QuotationMap: React.FC = () => {
       toast.error('Seu perfil não tem permissão para excluir em Compras.');
       return;
     }
-    const alvo = quotations.find((q: any) => q.id === id);
+    const alvo = linhas.find((q: any) => q.id === id);
+    if (alvo?.grupo && alvo.mapas.some((m: any) => m.pedido || m.status === 'closed')) {
+      toast.error('Há item contratado ou com pedido neste grupo: não dá para excluir o grupo.');
+      return;
+    }
     if (alvo?.pedido) {
       toast.error(
         `Este mapa gerou o pedido #${alvo.pedido.numero}. Exclua ou cancele o pedido primeiro.`
@@ -386,10 +422,20 @@ export const QuotationMap: React.FC = () => {
     if (!isConfirmed) {
       return;
     }
+    if (alvo?.grupo) {
+      for (const m of alvo.mapas) {
+        await deleteQuotationMutation.mutateAsync(m.id);
+      }
+      return;
+    }
     deleteQuotationMutation.mutate(id);
   };
 
   const handleViewDetails = (quot: any) => {
+    if (quot.grupo) {
+      setGrupoAberto(quot.grupo_id);
+      return;
+    }
     setSelectedMatrixQuotation(quot);
     setIsMatrixOpen(true);
   };
@@ -448,6 +494,60 @@ export const QuotationMap: React.FC = () => {
     },
   });
 
+  // COM-03: contrata um fornecedor por item do grupo (cada item encerra o seu mapa)
+  const contratarGrupo = async (escolhas: { mapaId: string; indice: number }[]) => {
+    if (!podeAprovar) {
+      toast.error('Seu perfil não tem permissão para aprovar cotações.');
+      return;
+    }
+    const alvo = linhas.find((l: any) => l.grupo && l.grupo_id === grupoAberto);
+    const itens = escolhas.map((e) => {
+      const m = alvo?.mapas.find((x: any) => x.id === e.mapaId);
+      return { m, p: m?.resumo.propostas[e.indice], e };
+    });
+    for (const { m, p } of itens) {
+      const motivo = p ? motivoNaoAprovar(p) : 'Proposta não encontrada.';
+      if (motivo) {
+        toast.error(`${m?.titulo || 'Item'}: ${motivo}`);
+        return;
+      }
+    }
+    const ok = await confirm({
+      title: 'Contratar os itens escolhidos?',
+      description: `${itens
+        .map(({ m, p }) => `${m.titulo}: ${p.nome}`)
+        .join(' · ')}. Cada mapa será encerrado e não poderá ser reaberto.`,
+      confirmText: 'Contratar',
+      cancelText: 'Voltar',
+      variant: 'warning',
+    });
+    if (!ok) {
+      return;
+    }
+    try {
+      for (const { m, e } of itens) {
+        const atualizados = (m.dados_fornecedores || []).map((s: any, i: number) => ({
+          ...s,
+          isWinner: i === e.indice,
+          vencedor: i === e.indice,
+        }));
+        const { error } = await supabase
+          .from('mapas_cotacao')
+          .update({ status: 'closed', dados_fornecedores: atualizados })
+          .eq('id', m.id)
+          .eq('tenant_id', activeTenantId);
+        if (error) {
+          throw error;
+        }
+      }
+      queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
+      toast.success('Itens contratados e mapas encerrados!');
+    } catch (err: any) {
+      queryClient.invalidateQueries({ queryKey: ['purchasing_quotations'] });
+      toast.error(`Erro ao contratar: ${err.message || 'Erro desconhecido'}`);
+    }
+  };
+
   const handleApproveSupplier = async (quotationId: string, chosenSupplier: any) => {
     if (!podeAprovar) {
       toast.error('Seu perfil não tem permissão para aprovar cotações.');
@@ -488,7 +588,7 @@ export const QuotationMap: React.FC = () => {
   };
 
   const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = quotations.filter(passaFiltro);
+    const filteredData = linhas.filter(passaFiltro);
 
     const exportData = filteredData.map((item: any) => {
       const r = item.resumo;
@@ -573,6 +673,13 @@ export const QuotationMap: React.FC = () => {
       header: 'Fornecedor contratado',
       accessor: (item: any) => {
         const { vencedor } = item.resumo;
+        if (item.grupo && item.vencedoresTexto) {
+          return (
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#059669' }}>
+              <CheckCircle2 size={12} color="#059669" /> {item.vencedoresTexto}
+            </span>
+          );
+        }
         return vencedor ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span
@@ -813,7 +920,7 @@ export const QuotationMap: React.FC = () => {
       <div className="management-content">
         <ModernTable
           emptyState={
-            quotations.filter((q) =>
+            linhas.filter((q) =>
               activeTab === 'OPEN' ? q.status !== 'closed' : q.status === 'closed'
             ).length === 0 ? (
               <EmptyState
@@ -839,7 +946,7 @@ export const QuotationMap: React.FC = () => {
               />
             )
           }
-          data={quotations.filter(passaFiltro)}
+          data={linhas.filter(passaFiltro)}
           columns={tableColumns}
           loading={loading}
           hideHeader={true}
@@ -848,7 +955,11 @@ export const QuotationMap: React.FC = () => {
               {item.status === 'closed' && !item.pedido && (
                 <button
                   className="action-dot info"
-                  onClick={() => navigate(`/compras/pedido?cotacao=${item.id}`)}
+                  onClick={() =>
+                    item.grupo
+                      ? setGrupoAberto(item.grupo_id)
+                      : navigate(`/compras/pedido?cotacao=${item.id}`)
+                  }
                   title="Gerar pedido de compra com o fornecedor contratado"
                 >
                   <ShoppingCart size={18} />
@@ -889,6 +1000,15 @@ export const QuotationMap: React.FC = () => {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
         initialData={selectedQuotation}
+      />
+
+      <QuotationGroupModal
+        isOpen={!!grupoSelecionado}
+        onClose={() => setGrupoAberto(null)}
+        grupo={grupoSelecionado}
+        podeAprovar={podeAprovar}
+        onContratar={contratarGrupo}
+        onGerarPedido={(mapaId) => navigate(`/compras/pedido?cotacao=${mapaId}`)}
       />
 
       <QuotationMatrixModal

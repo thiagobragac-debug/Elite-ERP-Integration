@@ -8,10 +8,19 @@ interface RomaneioCancelModalProps {
   saving?: boolean;
   onClose: () => void;
   onConfirm: (motivo: string) => void;
+  /** 'estornar' desfaz a conclusão de um romaneio concluído (INT-11); o padrão cancela um romaneio em aberto. */
+  variante?: 'cancelar' | 'estornar';
 }
 
 export const MOTIVO_MIN = 5;
 export const MOTIVO_MAX = 300;
+
+const MOTIVOS_ESTORNO = [
+  'Romaneio ou lote errado',
+  'Destino errado',
+  'Animais a mais ou a menos',
+  'Venda desfeita',
+];
 
 const MOTIVOS_RAPIDOS = [
   'Comprador desistiu',
@@ -27,7 +36,9 @@ export const RomaneioCancelModal: React.FC<RomaneioCancelModalProps> = ({
   saving = false,
   onClose,
   onConfirm,
+  variante = 'cancelar',
 }) => {
+  const estorno = variante === 'estornar';
   const [motivo, setMotivo] = useState('');
 
   useEffect(() => {
@@ -91,19 +102,20 @@ export const RomaneioCancelModal: React.FC<RomaneioCancelModalProps> = ({
             id="romaneio-cancel-title"
             style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: 'hsl(var(--text-main))' }}
           >
-            Cancelar romaneio {codigo}
+            {estorno ? 'Estornar conclusão do romaneio' : 'Cancelar romaneio'} {codigo}
           </h3>
         </div>
 
         <p
           style={{ margin: 0, fontSize: '13px', color: 'hsl(var(--text-muted))', lineHeight: 1.5 }}
         >
-          Os animais voltam a ficar ativos e disponíveis para um novo embarque. Informe o motivo:
-          ele fica registrado no histórico do romaneio.
+          {estorno
+            ? 'Os animais voltam para "Em trânsito" (no lote de origem, sem pasto), a conta a receber do romaneio é apagada e o acerto some. Depois você pode concluir de novo ou cancelar o romaneio. Só é possível se o valor ainda não foi recebido e não há nota de saída. Informe o motivo: ele fica registrado no histórico.'
+            : 'Os animais voltam a ficar ativos e disponíveis para um novo embarque. Informe o motivo: ele fica registrado no histórico do romaneio.'}
         </p>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-          {MOTIVOS_RAPIDOS.map((m) => (
+          {(estorno ? MOTIVOS_ESTORNO : MOTIVOS_RAPIDOS).map((m) => (
             <button
               key={m}
               type="button"
@@ -126,7 +138,7 @@ export const RomaneioCancelModal: React.FC<RomaneioCancelModalProps> = ({
             htmlFor="romaneio-cancel-motivo"
             style={{ fontSize: '12px', fontWeight: 700, color: 'hsl(var(--text-main))' }}
           >
-            Motivo do cancelamento
+            {estorno ? 'Motivo do estorno' : 'Motivo do cancelamento'}
           </label>
           <textarea
             id="romaneio-cancel-motivo"
@@ -136,7 +148,9 @@ export const RomaneioCancelModal: React.FC<RomaneioCancelModalProps> = ({
             value={motivo}
             autoFocus
             onChange={(e) => setMotivo(e.target.value)}
-            placeholder="Ex.: comprador desistiu da compra"
+            placeholder={
+              estorno ? 'Ex.: concluído no romaneio errado' : 'Ex.: comprador desistiu da compra'
+            }
             style={{ resize: 'vertical', minHeight: '72px' }}
           />
           <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', textAlign: 'right' }}>
@@ -169,7 +183,13 @@ export const RomaneioCancelModal: React.FC<RomaneioCancelModalProps> = ({
               opacity: !valido || saving ? 0.6 : 1,
             }}
           >
-            {saving ? 'Cancelando…' : 'Cancelar romaneio'}
+            {saving
+              ? estorno
+                ? 'Estornando…'
+                : 'Cancelando…'
+              : estorno
+                ? 'Estornar conclusão'
+                : 'Cancelar romaneio'}
           </button>
         </div>
       </div>

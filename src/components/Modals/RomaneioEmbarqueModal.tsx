@@ -45,6 +45,7 @@ import {
   gtaValida,
   placaValida,
   valorPorCategoria,
+  formatarDataBR,
 } from '../../utils/romaneio';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -62,6 +63,8 @@ interface Animal {
   lote_id?: string;
   lote_nome?: string;
   em_carencia?: boolean;
+  /** Último dia da carência de abate (YYYY-MM-DD), quando em carência. */
+  liberacao?: string | null;
   /** Data da última pesagem usada como peso atual (YYYY-MM-DD), se houver. */
   data_pesagem?: string | null;
   /** true quando o peso foi digitado na seleção (balança do embarque), não veio da última pesagem. */
@@ -454,6 +457,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           data_pesagem: a.data_ultima_pesagem,
           categoria,
           em_carencia: !!a.em_carencia,
+          liberacao: a.liberacao ? String(a.liberacao).slice(0, 10) : null,
         };
       });
     },
@@ -516,7 +520,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   //  - VENDA/TRANSFERÊNCIA (animal vivo): "@ viva" (30 kg) sobre o peso da balança
   //    da fazenda, sem quebra nem rendimento.
   // Quebra e rendimento são configuráveis em Configurações > Bovinocultura.
-  const { rendimentoCarcacaPct, quebraEmbarquePct } = useParametrosPecuaria();
+  const { rendimentoCarcacaPct, quebraEmbarquePct, vendaVivaCarenciaBloqueia } =
+    useParametrosPecuaria();
   const carga = useMemo(() => {
     const preco = parseFloat(formData.preco_por_arroba) || 0;
     const abate = formData.tipo_destino === 'ABATE';
@@ -573,8 +578,23 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   ]);
   const arrobasTotal = carga.arrobas.toFixed(1);
   const valorEstimado = carga.valor.toFixed(2);
-  // A carência de abate só impede ABATE/VENDA (mesma regra do banco); transferência não.
-  const bloqueiaCarencia = formData.tipo_destino !== 'TRANSFERENCIA';
+  // A carência de abate bloqueia o ABATE sempre; na VENDA de animal vivo só se a fazenda escolheu bloquear
+  // (D-05: padrão é avisar e registrar). Transferência não é afetada (mesma regra do banco).
+  const vendaOuAbate = formData.tipo_destino !== 'TRANSFERENCIA';
+  const bloqueiaCarencia =
+    formData.tipo_destino === 'ABATE' ||
+    (formData.tipo_destino === 'VENDA' && vendaVivaCarenciaBloqueia);
+  // VIVO-08: ao trocar o destino, sai da seleção quem passou a ser inválido
+  const trocarTipoDestino = (novo: FormData['tipo_destino']) => {
+    const passaABloquear = novo === 'ABATE' || (novo === 'VENDA' && vendaVivaCarenciaBloqueia);
+    const removidos = passaABloquear ? animaisSelecionados.filter((a) => a.em_carencia) : [];
+    setFormData((f) => ({ ...f, tipo_destino: novo }));
+    if (removidos.length > 0) {
+      const ids = new Set(removidos.map((a) => a.id));
+      setAnimaisSelecionados((sel) => sel.filter((a) => !ids.has(a.id)));
+      toast(`${removidos.length} animal(is) em carência removido(s) da seleção.`, { icon: '⚠️' });
+    }
+  };
   // Sem outra fazenda cadastrada, a transferência só pode ser para propriedade de terceiro.
   const destinoExterno =
     formData.tipo_destino === 'TRANSFERENCIA' &&
@@ -929,8 +949,29 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       toast.error('Informe a propriedade e o município que recebem os animais.');
       return;
     }
-    if (bloqueiaCarencia) {
-      const emCarencia = animaisSelecionados.filter((a) => a.em_carencia);
+    const emCarenciaSel = animaisSelecionados.filter((a) => a.em_carencia);
+    let confirmaCarenciaVenda = false;
+    if (formData.tipo_destino === 'VENDA' && !bloqueiaCarencia && emCarenciaSel.length > 0) {
+      // D-05: avisa e registra; o comprador precisa saber
+      const ate = emCarenciaSel
+        .map((a) => a.liberacao)
+        .filter(Boolean)
+        .sort()
+        .pop();
+      const ok = await confirm({
+        title: 'Animais em carência de abate',
+        description: `${emCarenciaSel.length} animal(is) estão em carência de abate (ex.: brinco ${emCarenciaSel[0].brinco}${ate ? `, a última liberação é em ${formatarDataBR(ate)}` : ''}). Vender vivo é permitido, mas o comprador deve ser informado: a lista e a data de liberação ficam gravadas no romaneio e saem no PDF. Confirmar a venda?`,
+        confirmText: 'Confirmar venda',
+        cancelText: 'Voltar',
+        variant: 'warning',
+      });
+      if (!ok) {
+        return;
+      }
+      confirmaCarenciaVenda = true;
+    }
+    if (vendaOuAbate) {
+      const emCarencia = bloqueiaCarencia ? emCarenciaSel : [];
       if (emCarencia.length > 0) {
         toast.error(
           `${emCarencia.length} animal(is) em carência de abate (ex.: brinco ${emCarencia[0].brinco}) não podem ir para ${formData.tipo_destino === 'ABATE' ? 'abate' : 'venda'}. Remova-os ou escolha Transferência.`
@@ -1035,6 +1076,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               data_embarque: formData.data_embarque,
             },
             tipo_destino: formData.tipo_destino,
+            confirma_carencia_venda: confirmaCarenciaVenda || undefined,
             override_sanitario: justificativa ? { justificativa } : undefined,
             animaisQtd: animaisSelecionados.length,
             valorTotal: valor_estimado,
@@ -2054,10 +2096,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           aria-label="Tipo de destino do embarque"
                           value={formData.tipo_destino}
                           onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              tipo_destino: e.target.value as FormData['tipo_destino'],
-                            })
+                            trocarTipoDestino(e.target.value as FormData['tipo_destino'])
                           }
                           style={{ height: '32px', fontSize: '12px', flex: 1, cursor: 'pointer' }}
                         >
@@ -2606,10 +2645,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           className="tauze-input"
                           value={formData.tipo_destino}
                           onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              tipo_destino: e.target.value as FormData['tipo_destino'],
-                            })
+                            trocarTipoDestino(e.target.value as FormData['tipo_destino'])
                           }
                           style={{ cursor: tipoDestinoTravado ? 'not-allowed' : 'pointer' }}
                           disabled={tipoDestinoTravado}

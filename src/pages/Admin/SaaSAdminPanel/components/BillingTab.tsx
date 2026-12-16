@@ -253,7 +253,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                     confirmText: 'Gerar Novo Link',
                     variant: 'primary',
                   });
-                  if (confirmed) await handleResendCharge(item);
+                  if (confirmed) {
+                    await handleResendCharge(item);
+                  }
                 }}
                 title="Re-enviar Cobrança (Gerar Novo Link)"
                 style={{ color: '#3b82f6' }}
@@ -269,7 +271,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                     confirmText: 'Confirmar',
                     variant: 'primary',
                   });
-                  if (confirmed) await handleMarkPaid(item);
+                  if (confirmed) {
+                    await handleMarkPaid(item);
+                  }
                 }}
                 title="Marcar como Pago"
                 style={{ color: '#10b981' }}
@@ -305,7 +309,9 @@ export const BillingTab: React.FC<BillingTabProps> = ({
                   confirmText: 'Suspender',
                   variant: 'danger',
                 });
-                if (confirmed) await handleBlockInvoice(item);
+                if (confirmed) {
+                  await handleBlockInvoice(item);
+                }
               }}
               title="Suspender por Inadimplência"
             >
@@ -319,9 +325,15 @@ export const BillingTab: React.FC<BillingTabProps> = ({
   // ✅ Melhoria 13: conta filtros ativos para badge visual
   const activeFilterCount = React.useMemo(() => {
     let count = 0;
-    if (filterValues.status !== 'all') count++;
-    if (filterValues.minPrice > 0 || filterValues.maxPrice < 10000) count++;
-    if (filterValues.dateStart || filterValues.dateEnd) count++;
+    if (filterValues.status !== 'all') {
+      count++;
+    }
+    if (filterValues.minPrice > 0 || filterValues.maxPrice < 10000) {
+      count++;
+    }
+    if (filterValues.dateStart || filterValues.dateEnd) {
+      count++;
+    }
     return count;
   }, [filterValues]);
 
@@ -583,7 +595,7 @@ export const BillingTab: React.FC<BillingTabProps> = ({
               action: handleFiscalReport,
             },
             {
-              label: 'Políticas de Retenção',
+              label: 'Prazos da inadimplência',
               icon: Shield,
               color: '#64748b',
               action: () => setIsRetentionModalOpen(true),

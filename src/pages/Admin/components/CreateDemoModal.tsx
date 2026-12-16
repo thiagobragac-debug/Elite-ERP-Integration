@@ -221,8 +221,8 @@ export const CreateDemoModal: React.FC<CreateDemoModalProps> = ({
                 </label>
               </div>
               <p style={{ margin: 0, fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-                Injeta registros fictícios de vendas e faturas na instância para pronta
-                demonstração.
+                Cria 12 pastos, 6 lotes, 300 animais e as pesagens, para a demonstração já ter
+                rebanho.
               </p>
             </div>
           </div>

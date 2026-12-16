@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { HandCoins, Plus, Scale, Undo2, Ban, ListChecks } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -391,6 +391,8 @@ const NovoAdiantamentoPanel: React.FC<{
     },
   });
 
+  // PCT-38/INT-20: uma chave por adiantamento; reenviar com a mesma chave não movimenta a conta duas vezes
+  const chaveIdem = useRef<string>(crypto.randomUUID());
   const salvar = async (e?: React.FormEvent) => {
     e?.preventDefault?.();
     const v = Number(String(valor).replace(',', '.'));
@@ -408,7 +410,8 @@ const NovoAdiantamentoPanel: React.FC<{
     }
     setLoading(true);
     try {
-      const { error } = await supabase.rpc('registrar_adiantamento', {
+      const { error } = await supabase.rpc('registrar_adiantamento_idem', {
+        p_chave: chaveIdem.current,
         p_parceiro: parceiro,
         p_tipo: tipo,
         p_valor: v,
@@ -424,6 +427,9 @@ const NovoAdiantamentoPanel: React.FC<{
           ? 'Adiantamento recebido registrado e lançado no extrato da conta.'
           : 'Adiantamento pago registrado e lançado no extrato da conta.'
       );
+      // Sem corrida: o botao fica travado por loading enquanto a chamada esta em curso.
+      // eslint-disable-next-line require-atomic-updates
+      chaveIdem.current = crypto.randomUUID();
       setParceiro('');
       setValor('');
       setDescricao('');

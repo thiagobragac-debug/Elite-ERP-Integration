@@ -31,6 +31,7 @@ import {
   Weight,
   Clock,
   Ban,
+  Ruler,
   XCircle,
   Info,
   Activity,
@@ -44,18 +45,20 @@ import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { logAudit } from '../../utils/audit';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../Form/DateInput';
 import { AssignConfirmModal } from './AssignConfirmModal';
-import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { fetchAllRows } from '../../utils/supabasePaging';
+import { cacheGet, cacheSet } from '../../lib/offlineCache';
+import { chaveListaCampo } from '../../lib/listaComCache';
 import {
-  STATUS_OCUPA_PASTO,
-  atualizarStatusPasto,
-  fetchLotacaoPorPasto,
-  registrarMovimentacoesPasto,
-} from './pastureOccupancy';
+  erroDeRede,
+  guardarNoAparelho,
+  type MoverPastoAnimaisPayload,
+} from '../../lib/offlineJobHandlers';
+import { numeroDoCampo } from './PastureManejoForm';
+import { STATUS_OCUPA_PASTO, fetchLotacaoPorPasto } from './pastureOccupancy';
 import {
   MOTIVOS_REMANEJAMENTO,
   PASTURE_STATUS,
@@ -530,6 +533,8 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [movDate, setMovDate] = useState(todayIso());
   const [motivo, setMotivo] = useState('');
+  const [alturaEntrada, setAlturaEntrada] = useState('');
+  const tentativaRef = useRef<string>(crypto.randomUUID());
 
   // Bloqueio de destino
   const [destBloqueio, setDestBloqueio] = useState<'renovation' | 'carencia' | null>(null);
@@ -544,16 +549,29 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
   // ── Buscar pastos (batch count UA + cabeças, sem N+1) ───────────────────
   const fetchPastos = async () => {
     setLoadingPastos(true);
+    const chavePastos = chaveListaCampo('pastos_associar', activeTenantId, activeFarmId);
     try {
-      const { data: pastosData, error } = await applyFarmFilter(
-        supabase
-          .from('pastos')
-          .select('*')
-          .eq('tenant_id', activeTenantId)
-          .is('deleted_at', null)
-          .order('nome')
-      );
-      if (error || !pastosData) {
+      let pastosData: any[] | null = null;
+      try {
+        const res = await applyFarmFilter(
+          supabase
+            .from('pastos')
+            .select('*')
+            .eq('tenant_id', activeTenantId)
+            .is('deleted_at', null)
+            .order('nome')
+        );
+        pastosData = res.error ? null : res.data;
+      } catch {
+        pastosData = null;
+      }
+      if (!pastosData) {
+        // REB-45: sem sinal, usa a última cópia guardada no aparelho.
+        const guardado = await cacheGet<any[]>(chavePastos);
+        if (guardado) {
+          setPastos(guardado.data);
+          toast('Sem sinal: pastos guardados neste aparelho.', { icon: '📴' });
+        }
         return;
       }
 
@@ -566,24 +584,24 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       const uaMap: Record<string, number> = lotacao.ua;
       const cabMap: Record<string, number> = lotacao.cabecas;
 
-      setPastos(
-        pastosData.map((p: any) => {
-          const capUaInformada = parseFloat(p.capacidade_ua);
-          const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
-          const areaPasto = parseFloat(p.area) || 0;
-          // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
-          const maxUa = capacidadeInformada
-            ? areaPasto * capUaInformada
-            : areaPasto * CAPACIDADE_UA_HA_PADRAO;
-          return {
-            ...p,
-            _currentUa: uaMap[p.id] || 0,
-            _maxUa: maxUa,
-            _cabecas: cabMap[p.id] || 0,
-            _capacidadeInformada: capacidadeInformada,
-          };
-        })
-      );
+      const montados = pastosData.map((p: any) => {
+        const capUaInformada = parseFloat(p.capacidade_ua);
+        const capacidadeInformada = !isNaN(capUaInformada) && capUaInformada > 0;
+        const areaPasto = parseFloat(p.area) || 0;
+        // capacidade_ua é UA/ha — precisa multiplicar pela área do pasto.
+        const maxUa = capacidadeInformada
+          ? areaPasto * capUaInformada
+          : areaPasto * CAPACIDADE_UA_HA_PADRAO;
+        return {
+          ...p,
+          _currentUa: uaMap[p.id] || 0,
+          _maxUa: maxUa,
+          _cabecas: cabMap[p.id] || 0,
+          _capacidadeInformada: capacidadeInformada,
+        };
+      });
+      void cacheSet(chavePastos, montados);
+      setPastos(montados);
     } finally {
       setLoadingPastos(false);
     }
@@ -607,7 +625,16 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
               .order('id', { ascending: true })
           ).range(from, to) as any
       );
+      void cacheSet(chaveListaCampo('animais_sem_pasto', activeTenantId, activeFarmId), data);
       setAnimals(data);
+    } catch {
+      const guardado = await cacheGet<UnassignedAnimal[]>(
+        chaveListaCampo('animais_sem_pasto', activeTenantId, activeFarmId)
+      );
+      if (guardado) {
+        setAnimals(guardado.data);
+        toast('Sem sinal: animais sem pasto guardados neste aparelho.', { icon: '📴' });
+      }
     } finally {
       setLoadingAnimals(false);
     }
@@ -629,6 +656,7 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       setFilterCategoria('');
       setShowConfirm(false);
       setMotivo('');
+      setAlturaEntrada('');
       setMovDate(todayIso());
       setDestBloqueio(null);
       setDestBloqueioMsg('');
@@ -797,105 +825,92 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
   };
 
   // ── Submit ────────────────────────────────────────────────────────────────
+  /** Sem sinal: guarda a associação no aparelho; sobe depois com a mesma chave (não duplica). */
+  const guardarParaDepois = async (motivoErro: string): Promise<boolean> => {
+    if (!activeTenantId) {
+      return false;
+    }
+    const payload: MoverPastoAnimaisPayload = {
+      chave: `associar-pasto:${tentativaRef.current}`,
+      tenantId: activeTenantId,
+      animalIds: selectedIds,
+      pastoOrigem: null,
+      pastoDestino: selectedPastoId,
+      data: movDate,
+      motivo,
+      alturaEntradaCm: numeroDoCampo(alturaEntrada),
+      somenteSemPasto: true,
+    };
+    try {
+      await guardarNoAparelho('mover_pasto_animais', {
+        tenantId: activeTenantId,
+        chave: payload.chave,
+        label: `Animais para o pasto ${selectedPasto?.nome ?? ''} · ${selectedIds.length} animal(is)`,
+        payload,
+        sentOnce: true,
+        motivo: motivoErro,
+      });
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+    // eslint-disable-next-line require-atomic-updates
+    tentativaRef.current = crypto.randomUUID();
+    toast(
+      'Sem sinal: a associação ficou guardada neste aparelho e será enviada quando houver conexão.',
+      { icon: '📴' }
+    );
+    setShowConfirm(false);
+    onClose();
+    return true;
+  };
+
   const handleSubmit = async () => {
     if (!activeTenantId) {
       return;
     }
     setSubmitting(true);
     try {
-      // UPDATE seguro: apenas IDs selecionados que ainda estejam sem pasto, vivos. Em blocos de
-      // 100 ids (centenas de UUIDs estouravam a URL) e devolvendo os ids REALMENTE atualizados:
-      // histórico, auditoria e contagem só valem para eles (outro usuário pode ter associado
-      // parte dos animais antes).
-      const associados: string[] = [];
-      for (const bloco of chunk(selectedIds, 100)) {
-        const { data: atualizados, error } = await supabase
-          .from('animais')
-          .update({ pasto_id: selectedPastoId, updated_at: new Date().toISOString() })
-          .eq('tenant_id', activeTenantId)
-          .in('id', bloco)
-          .in('status', STATUS_OCUPA_PASTO as unknown as string[])
-          .is('deleted_at', null)
-          .is('pasto_id', null)
-          .select('id');
-        if (error) {
-          throw error;
+      // REB-13: associar é uma RPC só (animais sem pasto, histórico, status do destino, auditoria): entra
+      // inteira ou não entra. A mesma chave nas tentativas desta confirmação evita repetir se a rede cair.
+      const { data, error } = await supabase.rpc('mover_animais_de_pasto', {
+        p_chave: `associar-pasto:${tentativaRef.current}`,
+        p_tenant_id: activeTenantId,
+        p_animal_ids: selectedIds,
+        p_pasto_origem: null,
+        p_pasto_destino: selectedPastoId,
+        p_data: movDate,
+        p_motivo: motivo,
+        p_altura_entrada_cm: numeroDoCampo(alturaEntrada),
+        p_somente_sem_pasto: true,
+      });
+      if (error) {
+        if (erroDeRede(error) && (await guardarParaDepois(error.message))) {
+          return;
         }
-        associados.push(...(atualizados || []).map((r: { id: string }) => r.id));
+        throw error;
       }
-      if (associados.length === 0) {
-        toast.error('Nenhum animal foi associado: eles já foram alocados em outro pasto.');
-        onSubmit({ count: 0, pastoId: selectedPastoId });
-        onClose();
+      const res = data as { success?: boolean; error?: string; movidos?: number } | null;
+      if (!res?.success) {
+        toast.error(
+          res?.error || 'Nenhum animal foi associado: eles já foram alocados em outro pasto.'
+        );
+        setShowConfirm(false);
         return;
       }
+      // Nova chave só depois do sucesso: o ref pertence a este envio.
+      // eslint-disable-next-line require-atomic-updates
+      tentativaRef.current = crypto.randomUUID();
+      const associados = { length: res.movidos || 0 };
       if (associados.length < selectedIds.length) {
         toast(
           `${associados.length} de ${selectedIds.length} animais foram associados; os demais já estavam em um pasto.`,
           { icon: '⚠️' }
         );
       }
-
-      // Histórico de movimentação (data de entrada no pasto). Não derruba a associação.
-      const historicoOk = await registrarMovimentacoesPasto(
-        activeTenantId,
-        activeFarmId || (selectedPasto as any)?.fazenda_id || null,
-        user?.id,
-        associados.map((animalId) => ({
-          animal_id: animalId,
-          pasto_origem_id: null,
-          pasto_destino_id: selectedPastoId,
-          data_entrada: movDate,
-          data_saida: null,
-          motivo,
-        }))
-      );
-      if (!historicoOk) {
-        toast('Animais associados, mas o histórico de movimentação não foi gravado.', {
-          icon: '⚠️',
-        });
-      }
-
-      // Pasto em descanso que recebeu animais volta a "Em Pastejo".
       if (destIsResting) {
-        const okStatus = await atualizarStatusPasto(
-          activeTenantId,
-          selectedPastoId,
-          PASTURE_STATUS.GRAZING
-        );
-        if (okStatus) {
-          toast(`O pasto "${selectedPasto?.nome}" passou para "Em Pastejo".`, { icon: '🌱' });
-        }
+        toast(`O pasto "${selectedPasto?.nome}" passou para "Em Pastejo".`, { icon: '🌱' });
       }
-
-      // Auditoria em lote
-      await logAudit({
-        tenant_id: activeTenantId,
-        user_id: user?.id,
-        action: 'ASSIGN_BATCH',
-        entity: 'Pasto',
-        entity_id: selectedPastoId,
-        description: `${associados.length} animais associados ao pasto "${selectedPasto?.nome}" | Motivo: ${motivo} | Data: ${movDate} | UA adicionada: ${selectedAddingUa.toFixed(1)}`,
-        old_data: { pasto_id: null },
-        new_data: { pasto_id: selectedPastoId, motivo, data: movDate },
-      });
-
-      // Auditoria individual por animal (rastreabilidade completa)
-      await Promise.all(
-        associados.map((animalId) => {
-          const animal = animals.find((a) => a.id === animalId);
-          return logAudit({
-            tenant_id: activeTenantId,
-            user_id: user?.id,
-            action: 'ASSIGN',
-            entity: 'Animal',
-            entity_id: animalId,
-            description: `Animal ${animalLabel(animal || { id: animalId })} associado ao pasto "${selectedPasto?.nome}" | Motivo: ${motivo} | UA: ${getUa(animal?.peso_atual).toFixed(2)}`,
-            old_data: { pasto_id: null },
-            new_data: { pasto_id: selectedPastoId, motivo, data: movDate },
-          });
-        })
-      );
 
       toast.success(
         `✅ ${associados.length} ${associados.length === 1 ? 'animal associado' : 'animais associados'} com sucesso!`
@@ -904,6 +919,9 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
       onClose();
     } catch (err: any) {
       console.error('[AssignToPastoForm] submit error:', err);
+      if (erroDeRede(err) && (await guardarParaDepois(String(err?.message ?? err)))) {
+        return;
+      }
       toast.error(err?.message || 'Erro ao associar animais. Tente novamente.');
       setShowConfirm(false);
     } finally {
@@ -1118,6 +1136,18 @@ export const AssignToPastoForm: React.FC<AssignToPastoFormProps> = ({
                   { value: '', label: 'Selecione o motivo...' },
                   ...MOTIVOS_REMANEJAMENTO.map((m) => ({ value: m, label: m })),
                 ]}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <Ruler size={14} /> Altura do capim na entrada (cm, opcional)
+              </label>
+              <input
+                type="text"
+                inputMode="decimal"
+                className="tauze-input"
+                value={alturaEntrada}
+                onChange={(e) => setAlturaEntrada(e.target.value)}
               />
             </div>
           </div>

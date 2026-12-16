@@ -196,3 +196,24 @@ export const CampoReceituario: React.FC<{
     </div>
   );
 };
+
+/** SAN-12: true quando algum dos produtos exige veterinário (marca o campo com asterisco). */
+export function useExigeVeterinario(produtoIds: string[]): boolean {
+  const { activeTenantId } = useTenant();
+  const ids = Array.from(new Set(produtoIds.filter(Boolean))).sort();
+  const { data } = useQuery({
+    queryKey: ['produtos_exigem_vet', activeTenantId, ids.join(',')],
+    enabled: !!activeTenantId && ids.length > 0,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data: rows } = await (supabase as any)
+        .from('produtos')
+        .select('id, exige_veterinario')
+        .in('id', ids);
+      return ((rows || []) as Array<{ exige_veterinario?: boolean }>).some(
+        (p) => p.exige_veterinario
+      );
+    },
+  });
+  return !!data;
+}

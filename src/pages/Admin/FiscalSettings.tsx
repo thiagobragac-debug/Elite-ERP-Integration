@@ -69,6 +69,12 @@ export const FiscalSettings: React.FC = () => {
       regime_tributario: form.regime_tributario || null,
       usa_lcdpr: !!form.usa_lcdpr,
       funrural_retem_compra: !!form.funrural_retem_compra,
+      credita_ipi_st_compras: !!form.credita_ipi_st_compras,
+      funrural_animais_retem: !!form.funrural_animais_retem,
+      // só grava se a coluna já existe no banco (migration do PCT-18 aplicada)
+      ...(config && 'funrural_venda_base' in config
+        ? { funrural_venda_base: form.funrural_venda_base || 'BRUTO_BONIF' }
+        : {}),
       adiantamento_lcdpr: form.adiantamento_lcdpr,
       adiantamento_desconta_limite: !!form.adiantamento_desconta_limite,
       conta_contabil_adiant_clientes:
@@ -79,6 +85,7 @@ export const FiscalSettings: React.FC = () => {
       lcdpr_natureza_adiant_despesa: String(form.lcdpr_natureza_adiant_despesa || '').trim(),
       lcdpr_valor_base: form.lcdpr_valor_base,
       barter_lcdpr: form.barter_lcdpr,
+      financiamento_lcdpr: form.financiamento_lcdpr || 'SO_JUROS',
       contador_nome: String(form.contador_nome || '').trim() || null,
       contador_email: String(form.contador_email || '').trim() || null,
       observacoes: String(form.observacoes || '').trim() || null,
@@ -105,6 +112,26 @@ export const FiscalSettings: React.FC = () => {
       toast.error('A natureza do LCDPR tem 2 dígitos (ex.: 01).');
       return;
     }
+    const numAnimais = (v: any, padrao: number) => {
+      const bruto = String(v ?? '')
+        .replace(',', '.')
+        .trim();
+      return bruto === '' ? padrao : Number(bruto);
+    };
+    const inssAn = numAnimais(form.funrural_animais_aliq_inss, 1.3);
+    const senarAn = numAnimais(form.funrural_animais_aliq_senar, 0.2);
+    const diaAn = numAnimais(form.funrural_animais_dia_venc, 20);
+    if (![inssAn, senarAn].every((n) => Number.isFinite(n) && n >= 0 && n <= 5)) {
+      toast.error('As alíquotas de retenção na compra de gado ficam entre 0 e 5%.');
+      return;
+    }
+    if (!Number.isInteger(diaAn) || diaAn < 1 || diaAn > 28) {
+      toast.error('O dia de vencimento da retenção vai de 1 a 28.');
+      return;
+    }
+    payload.funrural_animais_aliq_inss = inssAn;
+    payload.funrural_animais_aliq_senar = senarAn;
+    payload.funrural_animais_dia_venc = diaAn;
     const dias = String(form.adiantamento_alerta_dias ?? '').trim();
     if (dias === '') {
       payload.adiantamento_alerta_dias = null;
@@ -232,8 +259,74 @@ export const FiscalSettings: React.FC = () => {
               checked={!!form.funrural_retem_compra}
               onChange={(e) => set('funrural_retem_compra', e.target.checked)}
             />
-            Reter na compra de produtor rural pessoa física
+            Reter na compra de produtor rural pessoa física (só vale para empresa pessoa jurídica)
           </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12 }}>
+            <input
+              type="checkbox"
+              disabled={dis}
+              checked={!!form.credita_ipi_st_compras}
+              onChange={(e) => set('credita_ipi_st_compras', e.target.checked)}
+            />
+            A empresa aproveita crédito de IPI e ICMS-ST nas compras (não somar ao custo do estoque)
+          </label>
+          <div
+            style={{
+              borderTop: '1px solid rgba(148,163,184,0.25)',
+              paddingTop: 12,
+              marginBottom: 12,
+            }}
+          >
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+              <input
+                type="checkbox"
+                disabled={dis}
+                checked={!!form.funrural_animais_retem}
+                onChange={(e) => set('funrural_animais_retem', e.target.checked)}
+              />
+              Reter Funrural/SENAR na compra de gado de produtor rural pessoa física (só vale para
+              empresa pessoa jurídica)
+            </label>
+            <div className="tauze-input-grid grid-col-2">
+              <Campo
+                rotulo="INSS + RAT na compra de gado (%)"
+                ajuda="Padrão provisório 1,3%. Confirme com o contador."
+              >
+                <input
+                  className="tauze-input"
+                  inputMode="decimal"
+                  disabled={dis}
+                  value={form.funrural_animais_aliq_inss ?? ''}
+                  onChange={(e) => set('funrural_animais_aliq_inss', e.target.value)}
+                />
+              </Campo>
+              <Campo rotulo="SENAR na compra de gado (%)" ajuda="Padrão provisório 0,2%.">
+                <input
+                  className="tauze-input"
+                  inputMode="decimal"
+                  disabled={dis}
+                  value={form.funrural_animais_aliq_senar ?? ''}
+                  onChange={(e) => set('funrural_animais_aliq_senar', e.target.value)}
+                />
+              </Campo>
+              <Campo
+                rotulo="Dia de vencimento da guia (mês seguinte)"
+                ajuda="De 1 a 28. Padrão: dia 20."
+              >
+                <input
+                  className="tauze-input"
+                  inputMode="numeric"
+                  disabled={dis}
+                  value={form.funrural_animais_dia_venc ?? ''}
+                  onChange={(e) => set('funrural_animais_dia_venc', e.target.value)}
+                />
+              </Campo>
+            </div>
+            <div style={{ fontSize: 12, opacity: 0.7, marginTop: 4 }}>
+              Por fornecedor, marque "não retém" no cadastro; em cada compra dá para zerar a
+              retenção informando o motivo.
+            </div>
+          </div>
           <div className="tauze-input-grid grid-col-2">
             <Campo
               rotulo="Funrural na compra (%)"
@@ -258,6 +351,21 @@ export const FiscalSettings: React.FC = () => {
                 value={form.funrural_aliquota_venda ?? ''}
                 onChange={(e) => set('funrural_aliquota_venda', e.target.value)}
               />
+            </Campo>
+            <Campo
+              rotulo="Base do Funrural na venda"
+              ajuda="Valor sobre o qual o comprador calcula a retenção no acerto do romaneio. Padrão provisório: confirmar com o contador."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.funrural_venda_base || 'BRUTO_BONIF'}
+                onChange={(e) => set('funrural_venda_base', e.target.value)}
+              >
+                <option value="BRUTO">Valor bruto</option>
+                <option value="BRUTO_BONIF">Bruto + bonificações (padrão: valor da nota)</option>
+                <option value="BRUTO_BONIF_DESC">Bruto + bonificações − descontos</option>
+              </select>
             </Campo>
             <Campo rotulo="RAT (%)">
               <input
@@ -374,6 +482,21 @@ export const FiscalSettings: React.FC = () => {
               >
                 <option value="NAO_LANCAR">Não lançar (padrão)</option>
                 <option value="NA_RECEBIMENTO">Receita na data do recebimento</option>
+              </select>
+            </Campo>
+            <Campo
+              rotulo="Parcela de financiamento (crédito rural)"
+              ajuda="Confirmar com o contador. Amortização do principal não é despesa; por padrão só o juro entra no livro. A liberação do crédito não é lançada."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.financiamento_lcdpr || 'SO_JUROS'}
+                onChange={(e) => set('financiamento_lcdpr', e.target.value)}
+              >
+                <option value="SO_JUROS">Só o juro (padrão provisório)</option>
+                <option value="PARCELA_INTEIRA">A parcela inteira (juro + amortização)</option>
+                <option value="NAO_LANCAR">Não lançar</option>
               </select>
             </Campo>
             <Campo rotulo="Natureza: adiantamento recebido" ajuda="2 dígitos da tabela do LCDPR.">

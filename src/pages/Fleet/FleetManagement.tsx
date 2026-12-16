@@ -63,6 +63,9 @@ import { Operators } from './components/Operators';
 import { Documents } from './components/Documents';
 import { Tires } from './components/Tires';
 import { PumpClosing } from './components/PumpClosing';
+import { DieselReceiptPanel } from './components/DieselReceiptPanel';
+import { PlannedOperations } from './components/PlannedOperations';
+import { TelemetryImport } from './components/TelemetryImport';
 import { Checklist } from './components/Checklist';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -98,7 +101,6 @@ import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { MachineForm } from '../../components/Forms/MachineForm';
-import { MaintenanceForm } from '../../components/Forms/MaintenanceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -163,8 +165,11 @@ export const FleetManagement: React.FC = () => {
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
-        if (a !== 'maquinas') n.set('aba', a);
-        else n.delete('aba');
+        if (a !== 'maquinas') {
+          n.set('aba', a);
+        } else {
+          n.delete('aba');
+        }
         return n;
       },
       { replace: true }
@@ -174,10 +179,6 @@ export const FleetManagement: React.FC = () => {
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
-  const [isMaintenanceModalOpen, setIsMaintenanceModalOpen] = usePersistentState(
-    'FleetManagement_isMaintenanceModalOpen',
-    false
-  );
   const [selectedMachine, setSelectedMachine] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'FleetManagement_isHistoryModalOpen',
@@ -193,8 +194,6 @@ export const FleetManagement: React.FC = () => {
   const [filterValues, setFilterValues] = useState({
     status: 'all',
     marcas: [] as string[],
-    minUsage: 0,
-    maxUsage: 10000,
     minYear: '',
     maxYear: '',
   });
@@ -231,13 +230,15 @@ export const FleetManagement: React.FC = () => {
         .eq('tenant_id', activeTenantId);
       machQuery = applyFarmFilter(machQuery);
 
-      if (searchTerm) {
+      // vírgula e parênteses quebram o filtro "or" do PostgREST
+      const termoBusca = searchTerm.replace(/[,()]/g, ' ').trim();
+      if (termoBusca) {
         machQuery = machQuery.or(
-          `nome.ilike.%${searchTerm}%,placa.ilike.%${searchTerm}%,modelo.ilike.%${searchTerm}%`
+          `nome.ilike.%${termoBusca}%,placa.ilike.%${termoBusca}%,modelo.ilike.%${termoBusca}%`
         );
       }
       if (activeCategory !== 'All') {
-        machQuery = machQuery.eq('tipo', activeCategory);
+        machQuery = machQuery.eq('classe', activeCategory);
       }
       if (filterValues.status !== 'all') {
         machQuery = machQuery.eq('status', filterValues.status);
@@ -512,46 +513,6 @@ export const FleetManagement: React.FC = () => {
     saveMutation.mutate(formData);
   };
 
-  const maintenanceMutation = useMutation({
-    mutationFn: async (data: any) => {
-      const { error } = await supabase.from('manutencao_frota').insert([
-        {
-          maquina_id: data.maquina_id,
-          tipo: data.tipo,
-          descricao: data.descricao,
-          data_inicio: data.data_inicio,
-          custo: (parseFloat(data.custo_pecas) || 0) + (parseFloat(data.custo_mao_obra) || 0),
-          responsavel: data.responsavel,
-          status: data.status,
-          ...insertPayload,
-        },
-      ]);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ['machines', activeFarmId, activeTenantId, isGlobalMode],
-      });
-      setIsMaintenanceModalOpen(false);
-      toast.success('Manutenção registrada com sucesso!');
-    },
-    onError: (err: any) => {
-      toast.error(`Erro ao salvar manutenção: ${err.message}`);
-    },
-  });
-
-  const handleMaintenanceSubmit = async (data: any) => {
-    if (!canCreate) {
-      toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma manutenção. No modo Visão Global, a fazenda deve ser definida.'
-      );
-      return;
-    }
-    maintenanceMutation.mutate(data);
-  };
-
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -577,7 +538,8 @@ export const FleetManagement: React.FC = () => {
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Deseja excluir este ativo?',
+      description:
+        'Excluir este ativo? Abastecimentos, ordens de serviço e apontamentos ligados a ele deixam de aparecer na máquina. Não dá para desfazer.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -865,7 +827,17 @@ export const FleetManagement: React.FC = () => {
     },
   ];
 
-  const categories = ['All', 'Trator', 'Caminhão', 'Implemento', 'Picape', 'Máquina'];
+  const categories: [string, string][] = [
+    ['All', 'Todas as classes'],
+    ['TRATOR', 'Trator'],
+    ['COLHEDORA', 'Colhedora'],
+    ['MAQUINA_PESADA', 'Máquina pesada'],
+    ['IMPLEMENTO', 'Implemento'],
+    ['CAMINHAO', 'Caminhão'],
+    ['UTILITARIO', 'Utilitário / picape'],
+    ['MOTO', 'Moto'],
+    ['OUTRO', 'Outras'],
+  ];
 
   return (
     <div className="fleet-page animate-slide-up">
@@ -905,12 +877,14 @@ export const FleetManagement: React.FC = () => {
         >
           Apontamento de uso
         </button>
-        <button
-          className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
-          onClick={() => setAba('fretes')}
-        >
-          Fretes
-        </button>
+        {can('frota_fretes', 'read') && (
+          <button
+            className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
+            onClick={() => setAba('fretes')}
+          >
+            Fretes
+          </button>
+        )}
         <button
           className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`}
           onClick={() => setAba('operadores')}
@@ -929,12 +903,14 @@ export const FleetManagement: React.FC = () => {
         >
           Pneus
         </button>
-        <button
-          className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
-          onClick={() => setAba('bomba')}
-        >
-          Bomba interna
-        </button>
+        {can('frota_bomba', 'read') && (
+          <button
+            className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
+            onClick={() => setAba('bomba')}
+          >
+            Bomba interna
+          </button>
+        )}
         <button
           className={`tauze-tab-item ${aba === 'checklist' ? 'active' : ''}`}
           onClick={() => setAba('checklist')}
@@ -943,12 +919,23 @@ export const FleetManagement: React.FC = () => {
         </button>
       </div>
 
-      {aba === 'uso' && <UsageLog />}
-      {aba === 'fretes' && <Freights />}
+      {aba === 'uso' && (
+        <>
+          <UsageLog />
+          <PlannedOperations />
+          <TelemetryImport />
+        </>
+      )}
+      {aba === 'fretes' && can('frota_fretes', 'read') && <Freights />}
       {aba === 'operadores' && <Operators />}
       {aba === 'documentos' && <Documents />}
       {aba === 'pneus' && <Tires />}
-      {aba === 'bomba' && <PumpClosing />}
+      {aba === 'bomba' && can('frota_bomba', 'read') && (
+        <>
+          <PumpClosing />
+          <DieselReceiptPanel />
+        </>
+      )}
       {aba === 'checklist' && <Checklist />}
 
       <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
@@ -1001,9 +988,9 @@ export const FleetManagement: React.FC = () => {
             value={activeCategory}
             onChange={(e) => setActiveCategory(e.target.value)}
           >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === 'All' ? 'Todos os Tipos' : cat}
+            {categories.map(([valor, rotulo]) => (
+              <option key={valor} value={valor}>
+                {rotulo}
               </option>
             ))}
           </select>
@@ -1581,18 +1568,11 @@ export const FleetManagement: React.FC = () => {
         initialData={selectedMachine}
       />
 
-      <MaintenanceForm
-        isOpen={isMaintenanceModalOpen}
-        onClose={() => setIsMaintenanceModalOpen(false)}
-        actionId={formActionId}
-        onSubmit={handleMaintenanceSubmit}
-      />
-
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         title={historyTitle}
-        subtitle="Rastreabilidade completa de manutenções e intervenções"
+        subtitle="Últimos eventos da máquina: manutenções e intervenções"
         items={historyItems}
         loading={historyLoading}
       />

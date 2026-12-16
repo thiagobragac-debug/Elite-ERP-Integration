@@ -9,7 +9,6 @@ import {
   ChevronUp,
   ShieldAlert,
   ServerCrash,
-  FileJson,
 } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { usePersistentState } from '../../../hooks/usePersistentState';
@@ -25,7 +24,6 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
   onClose,
   auditLogsList,
 }) => {
-  const [expandedLog, setExpandedLog] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
     'SystemAuditDrawer_showAdvancedFilters',
@@ -33,58 +31,23 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
   );
   const [filterRisk, setFilterRisk] = useState('Todos');
 
-  // Enriching logs with fake IP and payload data for the "Auditor" feel
-  const enrichedLogs = auditLogsList.map((log, idx) => {
-    let fakePayload: string;
+  // A trilha não registra IP nem serviço de origem; só o risco é derivado do tipo da ação.
+  const enrichedLogs = auditLogsList.map((log) => {
     let riskLevel = 'info';
-    let origin = 'Web Dashboard';
-    let ip = `192.168.1.${10 + idx}`;
 
     if (log.action.includes('DELETE') || log.action.includes('FAIL')) {
       riskLevel = 'critical';
-      origin = 'API Gateway';
-      ip = '200.192.10.45';
-      fakePayload = JSON.stringify(
-        {
-          status: 'failed',
-          reason: 'unauthorized_token',
-          target_resource: log.tenant || 'global_settings',
-        },
-        null,
-        2
-      );
     } else if (log.action.includes('UPDATE')) {
       riskLevel = 'warning';
-      fakePayload = JSON.stringify(
-        {
-          before: { status: 'active', value: 1500 },
-          after: { status: 'blocked', value: null },
-        },
-        null,
-        2
-      );
-    } else {
-      fakePayload = JSON.stringify(
-        {
-          event: log.action,
-          assigned_to: 'User#001',
-          timestamp: new Date().toISOString(),
-        },
-        null,
-        2
-      );
     }
 
-    return { ...log, fakePayload, riskLevel, origin, ip };
+    return { ...log, riskLevel };
   });
 
   const filteredLogs = enrichedLogs.filter((l) => {
     const term = searchTerm.toLowerCase();
     const matchesSearch =
-      l.action.toLowerCase().includes(term) ||
-      l.admin.toLowerCase().includes(term) ||
-      l.ip.includes(term) ||
-      l.origin.toLowerCase().includes(term);
+      l.action.toLowerCase().includes(term) || l.admin.toLowerCase().includes(term);
 
     let matchesRisk = true;
     if (filterRisk === 'Crítico') {
@@ -302,8 +265,6 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
                 {filteredLogs.map((log) => {
-                  const isExpanded = expandedLog === log.id;
-
                   // Definindo cores do node central
                   let nodeColor = 'hsl(var(--brand))';
                   let bgNodeColor = 'hsl(var(--brand)/0.1)';
@@ -348,22 +309,15 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
                           flex: 1,
                           background: 'hsl(var(--bg-card))',
                           borderRadius: '12px',
-                          border: `1px solid ${isExpanded ? nodeColor : 'hsl(var(--border))'}`,
+                          border: '1px solid hsl(var(--border))',
                           overflow: 'hidden',
                           transition: 'all 0.2s',
-                          boxShadow: isExpanded ? `0 4px 20px ${bgNodeColor}` : 'none',
                         }}
                       >
                         {/* Card Header (Clickable) */}
                         <div
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            setExpandedLog(isExpanded ? null : log.id);
-                          }}
                           style={{
                             padding: '16px',
-                            cursor: 'pointer',
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'flex-start',
@@ -422,117 +376,7 @@ export const SystemAuditDrawer: React.FC<SystemAuditDrawerProps> = ({
                               </div>
                             )}
                           </div>
-
-                          <div
-                            style={{
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'flex-end',
-                              gap: '8px',
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span
-                                style={{
-                                  fontSize: '10px',
-                                  color: 'hsl(var(--text-muted))',
-                                  textTransform: 'uppercase',
-                                  fontWeight: 800,
-                                }}
-                              >
-                                IP Origem:
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  fontFamily: 'monospace',
-                                  background: 'hsl(var(--bg-main))',
-                                  padding: '2px 6px',
-                                  borderRadius: '4px',
-                                  border: '1px dashed hsl(var(--border))',
-                                }}
-                              >
-                                {log.ip}
-                              </span>
-                            </div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                              <span
-                                style={{
-                                  fontSize: '10px',
-                                  color: 'hsl(var(--text-muted))',
-                                  textTransform: 'uppercase',
-                                  fontWeight: 800,
-                                }}
-                              >
-                                Serviço:
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: '10px',
-                                  fontWeight: 700,
-                                  color: 'hsl(var(--text-primary))',
-                                }}
-                              >
-                                {log.origin}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                color: 'hsl(var(--brand))',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '4px',
-                                fontSize: '11px',
-                                fontWeight: 800,
-                                marginTop: '4px',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <FileJson size={14} />{' '}
-                              {isExpanded ? 'Esconder Payload' : 'Ver Payload Diff'}
-                              {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                            </button>
-                          </div>
                         </div>
-
-                        {/* Expanded Payload Area */}
-                        {isExpanded && (
-                          <div
-                            style={{
-                              background: '#0f172a', // Dark theme for code
-                              padding: '16px',
-                              borderTop: `1px solid ${nodeColor}`,
-                            }}
-                          >
-                            <div
-                              style={{
-                                fontSize: '10px',
-                                color: '#94a3b8',
-                                fontWeight: 800,
-                                marginBottom: '8px',
-                                textTransform: 'uppercase',
-                                letterSpacing: '1px',
-                              }}
-                            >
-                              JSON Payload Inspection
-                            </div>
-                            <pre
-                              style={{
-                                margin: 0,
-                                fontSize: '12px',
-                                fontFamily: 'monospace',
-                                color: '#38bdf8',
-                                whiteSpace: 'pre-wrap',
-                                wordBreak: 'break-all',
-                              }}
-                            >
-                              {log.fakePayload}
-                            </pre>
-                          </div>
-                        )}
                       </div>
                     </div>
                   );

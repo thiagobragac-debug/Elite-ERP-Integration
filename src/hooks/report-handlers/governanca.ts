@@ -340,9 +340,14 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
   };
 
   try {
-    const [userRes, tenantRes, logsRes] = await Promise.all([
-      // Só os usuários DESTE tenant (a contagem anterior somava todos os usuários visíveis).
-      supabase.from('profiles_view').select('id, mfa_enabled').eq('tenant_id', tenantId),
+    // ADM-12: só fatos com consulta rastreável (sem nota inventada). "Sem acesso há 60 dias" usa o último login.
+    const limite60 = new Date(Date.now() - 60 * 24 * 3600 * 1000).toISOString();
+    const sb = supabase as any; // profiles_view tem colunas que o arquivo de tipos ainda não conhece
+    const [userRes, tenantRes, logsRes, pendRes] = await Promise.all([
+      sb
+        .from('profiles_view')
+        .select('id, mfa_enabled, ultimo_acesso, status')
+        .eq('tenant_id', tenantId),
       supabase.from('tenants').select('plano').eq('id', tenantId).maybeSingle(),
       supabase
         .from('audit_logs')
@@ -350,14 +355,23 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
         .eq('tenant_id', tenantId)
         .order('created_at', { ascending: false })
         .limit(20),
+      supabase
+        .from('approval_queue')
+        .select('id', { count: 'exact', head: true })
+        .eq('tenant_id', tenantId)
+        .eq('status', 'pending'),
     ]);
 
-    const usuarios = userRes.data || [];
+    const usuarios = ((userRes.data || []) as any[]).filter((u) => u.status !== 'inactive');
     const userCount = usuarios.length;
     const comMfa = usuarios.filter((u: any) => u.mfa_enabled).length;
     const coberturaMfa = userCount > 0 ? Math.round((comMfa / userCount) * 100) : 0;
+    const semAcesso = usuarios.filter(
+      (u: any) => !u.ultimo_acesso || String(u.ultimo_acesso) < limite60
+    ).length;
+    const pendentes = pendRes.count ?? 0;
 
-    // Limite e nome do plano reais (antes: "/25" e "Plano Enterprise" fixos no texto).
+    // Limite e nome do plano reais.
     const planoNome: string = (tenantRes.data as any)?.plano || '';
     let limiteUsuarios = 0;
     if (planoNome) {
@@ -368,35 +382,28 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
         .maybeSingle();
       limiteUsuarios = Number((plano as any)?.users_limit) || 0;
     }
-    const _lastAdminLogDate =
-      logsRes.data && logsRes.data.length > 0 ? fmtDateBR(logsRes.data[0].created_at) : null;
-    const criticalEvents = (logsRes.data || []).filter(
-      (l: any) => l.action === 'DELETE' || l.action === 'SECURITY_ALERT'
-    ).length;
-
-    const scoreGovernanca = Math.max(0, 100 - criticalEvents * 5);
+    const spark = buildSparkline(logsRes.data || [], 'created_at', null);
 
     return {
       data: logsRes.data || [],
       stats: [
         {
-          id: 'governanca',
-          label: 'Score de Governança',
-          subtitle: _lastAdminLogDate
-            ? `Calculado em ${_lastAdminLogDate}`
-            : 'Sem eventos registrados',
-          sparkline: buildSparkline(logsRes.data || [], 'created_at', null),
-          value: `${scoreGovernanca}%`,
-          change: scoreGovernanca === 100 ? 'Nível Máximo' : 'Atenção Necessária',
-          trend: scoreGovernanca >= 90 ? 'up' : 'down',
-          color: 'hsl(var(--brand))',
-          progress: scoreGovernanca,
+          id: 'pendencias',
+          label: 'Aprovações pendentes',
+          subtitle: 'Itens aguardando decisão na Central de Aprovações',
+          sparkline: spark,
+          value: pendentes,
+          change: pendentes > 0 ? 'Aguardando decisão' : 'Nada pendente',
+          trend: pendentes > 0 ? ('down' as const) : ('up' as const),
+          color: pendentes > 0 ? '#f59e0b' : '#10b981',
+          progress: pendentes > 0 ? 50 : 100,
         },
         {
           id: 'licencas',
-          label: 'Licenças Ativas',
-          subtitle: `Plano ativo em ${todayBR()}`,
-          sparkline: buildSparkline(logsRes.data || [], 'created_at', null),
+          label: 'Usuários ativos',
+          subtitle:
+            limiteUsuarios > 0 ? 'Contra o limite do plano' : 'Plano sem limite de usuários',
+          sparkline: spark,
           value: limiteUsuarios > 0 ? `${userCount}/${limiteUsuarios}` : `${userCount}`,
           change: planoNome || 'Plano não identificado',
           trend: 'neutral' as const,
@@ -405,30 +412,20 @@ export const adminOverview: ReportHandler = async (tenantId, fazendaId) => {
         },
         {
           id: 'alertas',
-          label: 'Alertas de Segurança',
-          subtitle:
-            criticalEvents > 0 && _lastAdminLogDate
-              ? `Último alerta em ${_lastAdminLogDate}`
-              : `Status em ${todayBR()}`,
-          sparkline: buildSparkline(
-            (logsRes.data || []).filter(
-              (l: any) => l.action === 'DELETE' || l.action === 'SECURITY_ALERT'
-            ),
-            'created_at',
-            null
-          ),
-          value: criticalEvents,
-          change: criticalEvents > 0 ? 'Ação Requerida' : 'Ambiente Seguro',
-          trend: criticalEvents > 0 ? 'down' : 'up',
-          color: criticalEvents > 0 ? '#ef4444' : '#10b981',
-          progress: criticalEvents > 5 ? 30 : 100,
+          label: 'Sem acesso há 60 dias',
+          subtitle: 'Usuários ativos que não entram: revise o acesso',
+          sparkline: spark,
+          value: semAcesso,
+          change: semAcesso > 0 ? 'Revise em Usuários' : 'Todos ativos',
+          trend: semAcesso > 0 ? ('down' as const) : ('up' as const),
+          color: semAcesso > 0 ? '#f59e0b' : '#10b981',
+          progress: userCount > 0 ? Math.round(((userCount - semAcesso) / userCount) * 100) : 100,
         },
         {
-          // Substitui "Saúde Operacional 100%" (valor fixo, sem medição por trás) por um número real.
           id: 'saude',
           label: 'Usuários com 2FA',
           subtitle: `${comMfa} de ${userCount} usuário(s) com verificação em duas etapas`,
-          sparkline: buildSparkline(logsRes.data || [], 'created_at', null),
+          sparkline: spark,
           value: `${coberturaMfa}%`,
           change: coberturaMfa >= 80 ? 'Boa cobertura' : 'Ative o 2FA da equipe',
           trend: coberturaMfa >= 80 ? ('up' as const) : ('down' as const),

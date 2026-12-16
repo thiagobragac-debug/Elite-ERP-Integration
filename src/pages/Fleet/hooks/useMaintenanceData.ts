@@ -123,6 +123,11 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
       id: string;
       custo_pecas_externas: number;
       custo_mao_obra: number;
+      mao_obra_propria_horas?: number | null;
+      mao_obra_propria_valor_hora?: number | null;
+      mecanico?: string;
+      parada_inicio?: string | null;
+      parada_fim?: string | null;
       data_fim: string;
       valor_medidor: number | null;
       responsavel: string;
@@ -134,6 +139,11 @@ export const useMaintenanceData = (filterValues: any, activeTab: string, searchT
           tenant_id: activeTenantId,
           custo_pecas_externas: data.custo_pecas_externas,
           custo_mao_obra: data.custo_mao_obra,
+          mao_obra_propria_horas: data.mao_obra_propria_horas ?? null,
+          mao_obra_propria_valor_hora: data.mao_obra_propria_valor_hora ?? null,
+          mecanico: data.mecanico ?? '',
+          parada_inicio: data.parada_inicio ?? null,
+          parada_fim: data.parada_fim ?? null,
           data_fim: data.data_fim,
           ...(data.valor_medidor !== null ? { valor_medidor: data.valor_medidor } : {}),
           responsavel: data.responsavel,
