@@ -20,9 +20,14 @@ export interface MaquinaOpcao {
   id: string;
   nome: string;
   tipo: string | null;
+  classe?: string | null;
   placa: string | null;
   status: string | null;
 }
+
+/** Implemento = classe IMPLEMENTO (o texto da categoria é livre e não decide). */
+export const ehImplemento = (m: { classe?: string | null; tipo?: string | null }): boolean =>
+  m.classe ? m.classe === 'IMPLEMENTO' : m.tipo === 'Implemento';
 
 export const useMaquinasOpcoes = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
@@ -32,7 +37,7 @@ export const useMaquinasOpcoes = () => {
     queryFn: async () => {
       let q = supabase
         .from('maquinas')
-        .select('id, nome, tipo, placa, status')
+        .select('id, nome, tipo, classe, placa, status')
         .eq('tenant_id', activeTenantId)
         .neq('status', 'inactive')
         .order('nome');
@@ -47,8 +52,8 @@ export const useMaquinasOpcoes = () => {
   });
   return {
     maquinas: data,
-    implementos: data.filter((m) => m.tipo === 'Implemento'),
-    motorizadas: data.filter((m) => m.tipo !== 'Implemento'),
+    implementos: data.filter((m) => ehImplemento(m)),
+    motorizadas: data.filter((m) => !ehImplemento(m)),
   };
 };
 

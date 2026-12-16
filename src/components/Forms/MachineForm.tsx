@@ -56,7 +56,18 @@ const SectionBadge = ({
 );
 
 // ─── Validation Schema ────────────────────────────────────────────────────────
-const getMachineSchema = (unidadeMedida: string) => {
+const CLASSES_MAQUINA = [
+  { value: 'TRATOR', label: 'Trator' },
+  { value: 'COLHEDORA', label: 'Colhedora' },
+  { value: 'MAQUINA_PESADA', label: 'Máquina pesada' },
+  { value: 'IMPLEMENTO', label: 'Implemento (sem motor)' },
+  { value: 'CAMINHAO', label: 'Caminhão' },
+  { value: 'UTILITARIO', label: 'Utilitário / picape' },
+  { value: 'MOTO', label: 'Moto' },
+  { value: 'OUTRO', label: 'Outra (o sistema tenta deduzir pela categoria)' },
+];
+
+const getMachineSchema = (unidadeMedida: string, ehImplemento = false) => {
   const currentYear = new Date().getFullYear();
   return z.object({
     nome: z.string().min(1, 'O Nome do Ativo é obrigatório.'),
@@ -89,7 +100,7 @@ const getMachineSchema = (unidadeMedida: string) => {
         ? z.string().min(7, 'Placa é obrigatória para veículos de rua.')
         : z.string().optional(),
     chassi:
-      unidadeMedida === 'horas'
+      unidadeMedida === 'horas' && !ehImplemento
         ? z
             .string()
             .min(3, 'Chassi/Série é altamente recomendado para maquinário (mín 3 caracteres).')
@@ -147,6 +158,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     data_proxima_revisao: '',
     observacoes: '',
     unidade_medida: 'horas',
+    classe: 'OUTRO',
     propriedade: 'Próprio',
     telemetry_id: '',
     telemetry_provider: 'Nenhum',
@@ -259,6 +271,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         ano_fabricacao: initialData.ano?.toString() || new Date().getFullYear().toString(),
         ano_modelo: initialData.ano_modelo?.toString() || new Date().getFullYear().toString(),
         status: initialData.status || 'active',
+        classe: initialData.classe || 'OUTRO',
         chassi: initialData.chassi || '',
         combustivel: initialData.combustivel || 'Diesel',
         capacidade_tanque: initialData.capacidade_tanque?.toString() || '',
@@ -290,7 +303,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const schema = getMachineSchema(formData.unidade_medida);
+    const schema = getMachineSchema(formData.unidade_medida, formData.classe === 'IMPLEMENTO');
     const parsed = schema.safeParse(formData);
 
     if (!parsed.success) {
@@ -396,7 +409,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           className="tauze-input-grid"
           style={{
             display: 'grid',
-            gridTemplateColumns: '1.2fr 2fr 1.2fr',
+            gridTemplateColumns: '1.2fr 2fr 1.2fr 1.2fr',
             gap: '16px',
             alignItems: 'flex-end',
             marginBottom: '16px',
@@ -425,6 +438,16 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               value={formData.nome}
               onChange={(e) => setFormData({ ...formData, nome: e.target.value.toUpperCase() })}
               required
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Settings size={14} /> Classe
+            </label>
+            <SearchableSelect
+              value={formData.classe}
+              onChange={(val: any) => setFormData({ ...formData, classe: val || 'OUTRO' })}
+              options={CLASSES_MAQUINA}
             />
           </div>
           <div className="tauze-field-group">

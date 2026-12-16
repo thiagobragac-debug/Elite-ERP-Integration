@@ -314,6 +314,7 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     nome: f.nome,
     patrimonio: f.patrimonio,
     tipo: f.categoria,
+    classe: f.classe || 'OUTRO',
     marca: f.marca,
     modelo: f.modelo,
     ano: int(f.ano_fabricacao ?? f.ano),

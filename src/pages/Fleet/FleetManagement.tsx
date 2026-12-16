@@ -235,7 +235,7 @@ export const FleetManagement: React.FC = () => {
         );
       }
       if (activeCategory !== 'All') {
-        machQuery = machQuery.eq('tipo', activeCategory);
+        machQuery = machQuery.eq('classe', activeCategory);
       }
       if (filterValues.status !== 'all') {
         machQuery = machQuery.eq('status', filterValues.status);
@@ -824,7 +824,17 @@ export const FleetManagement: React.FC = () => {
     },
   ];
 
-  const categories = ['All', 'Trator', 'Caminhão', 'Implemento', 'Picape', 'Máquina'];
+  const categories: [string, string][] = [
+    ['All', 'Todas as classes'],
+    ['TRATOR', 'Trator'],
+    ['COLHEDORA', 'Colhedora'],
+    ['MAQUINA_PESADA', 'Máquina pesada'],
+    ['IMPLEMENTO', 'Implemento'],
+    ['CAMINHAO', 'Caminhão'],
+    ['UTILITARIO', 'Utilitário / picape'],
+    ['MOTO', 'Moto'],
+    ['OUTRO', 'Outras'],
+  ];
 
   return (
     <div className="fleet-page animate-slide-up">
@@ -960,9 +970,9 @@ export const FleetManagement: React.FC = () => {
             value={activeCategory}
             onChange={(e) => setActiveCategory(e.target.value)}
           >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === 'All' ? 'Todos os Tipos' : cat}
+            {categories.map(([valor, rotulo]) => (
+              <option key={valor} value={valor}>
+                {rotulo}
               </option>
             ))}
           </select>

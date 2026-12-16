@@ -5,6 +5,7 @@ import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
+import { ehImplemento } from '../hooks/useFleetControls';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { formatDateBR, getTodayStr } from '../../../utils/date';
 import { usaKm } from '../../../utils/manutencaoFrota';
@@ -398,8 +399,8 @@ const UsageForm: React.FC<UsageFormProps> = ({
   const [medFim, setMedFim] = useState(
     item?.medidor_final != null ? String(item.medidor_final) : ''
   );
-  const motorizadas = opcoes.maquinas.filter((m) => m.tipo !== 'Implemento');
-  const implementos = opcoes.maquinas.filter((m) => m.tipo === 'Implemento');
+  const motorizadas = opcoes.maquinas.filter((m) => !ehImplemento(m));
+  const implementos = opcoes.maquinas.filter((m) => ehImplemento(m));
 
   const maquina = opcoes.maquinas.find((m) => m.id === maquinaId);
   const emKm = item ? usaKm(item.maquinas?.tipo_medidor) : usaKm(maquina?.tipo_medidor);
