@@ -35,6 +35,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { TemplateForm } from './TemplateForm';
 import toast from 'react-hot-toast';
+import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TIPOS
@@ -176,6 +177,37 @@ export const ProtocolManagement: React.FC<{
   const { can } = usePermissions();
   const { activeTenantId, activeFarmId, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
+  const { responsaveis, revisados, cadastrarResponsavel, revisar } = useRevisoesTecnicas();
+  const registrarRevisao = async (templateId: string) => {
+    try {
+      let resp = responsaveis[0];
+      if (!resp) {
+        const nome = window.prompt(
+          'Nenhum responsável técnico cadastrado. Nome do médico-veterinário responsável:'
+        );
+        if (!nome) {
+          return;
+        }
+        const crmv = window.prompt('Registro profissional (ex.: CRMV-SP 12345):') || '';
+        await cadastrarResponsavel(nome, crmv);
+        toast.success('Responsável técnico cadastrado. Clique de novo em "Registrar revisão".');
+        return;
+      }
+      if (responsaveis.length > 1) {
+        const escolha = window.prompt(
+          `Quem revisou? Digite o número:\n${responsaveis.map((r, i) => `${i + 1} - ${r.nome}`).join('\n')}`
+        );
+        resp = responsaveis[Number(escolha) - 1];
+        if (!resp) {
+          return;
+        }
+      }
+      await revisar(templateId, resp.id);
+      toast.success(`Revisão técnica registrada por ${resp.nome}.`);
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  };
   const { isSuperAdmin } = useSuperAdmin();
 
   const [showFiltersLocal, setShowFiltersLocal] = usePersistentState(
@@ -301,7 +333,17 @@ export const ProtocolManagement: React.FC<{
                     Leite
                   </span>
                 )}
-                {t.revisao_tecnica && (
+                {t.revisao_tecnica && !revisados.has(t.id) && (
+                  <button
+                    type="button"
+                    className="status-pill info"
+                    style={{ fontSize: '9px', cursor: 'pointer', border: 'none' }}
+                    onClick={() => registrarRevisao(t.id)}
+                  >
+                    Registrar revisão técnica
+                  </button>
+                )}
+                {t.revisao_tecnica && !revisados.has(t.id) && (
                   <span
                     className="status-pill warning"
                     style={{ fontSize: '9px' }}

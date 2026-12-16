@@ -30,6 +30,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { TemplateForm } from './TemplateForm';
+import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
 import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -138,6 +139,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
   // REP-21: modelos de manejo leiteiro ficam escondidos por padrão numa pecuária de corte.
   const [mostrarLeite, setMostrarLeite] = useState(false);
+  const { revisados } = useRevisoesTecnicas();
   const [templateFormOpen, setTemplateFormOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
 
@@ -854,7 +856,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                         <span style={{ fontWeight: 700, fontSize: '13px' }}>
                                           {t.nome}
                                         </span>
-                                        {t.revisao_tecnica && (
+                                        {t.revisao_tecnica && !revisados.has(t.id) && (
                                           <span
                                             title="Modelo em revisão por responsável técnico: confira doses e dias antes de usar"
                                             style={{
