@@ -1,7 +1,7 @@
 -- PCT-32 (SAN-25): custo de serviço (honorário, exame de laboratório) entra no custo sanitário. register_health_event aceita
 -- "custo_servico" e "prestador_id" no item; o valor é rateado entre os animais atendidos em sanidade_animais.valor_servico e somado
--- a valor_total_aplicado (que alimenta o custeio). Só para manejo REALIZADO no registro; "gerar conta a pagar" fica fora (depende do financeiro).
--- Parte da definição da migration 20270306150000 (SAN-13).
+-- a valor_total_aplicado (que alimenta o custeio). Só para manejo REALIZADO no registro. Depende da 20270306150000 (SAN-13).
+-- Refeita em 15/12/2026 a partir da definição VIVA + 150000 (com o bloco client_uuid / PCT-30).
 ALTER TABLE public.sanidade ADD COLUMN IF NOT EXISTS custo_servico numeric NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS prestador_id uuid;
 ALTER TABLE public.sanidade_animais ADD COLUMN IF NOT EXISTS valor_servico numeric NOT NULL DEFAULT 0;
 
@@ -53,6 +53,7 @@ DECLARE
     v_tem_lotes BOOLEAN;
     v_sem_baixa BOOLEAN;
     v_caso JSON;
+    v_client UUID;
     v_ids UUID[] := ARRAY[]::UUID[];
     v_pos INT := 0;
     v_origem_id UUID;
@@ -85,6 +86,7 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
         v_animal_id := NULLIF(item->>'animal_id', '')::UUID;
         v_lote_id   := NULLIF(item->>'lote_id', '')::UUID;
         -- SAN-13: manejo de uma SELEÇÃO de animais = 1 linha em sanidade, N em sanidade_animais, 1 movimento de estoque.
+        -- O item da seleção tem um client_uuid só (bloco do PCT-30 abaixo), então o reenvio não duplica linha nem estoque.
         v_sel := NULL;
         -- SAN-25: custo de serviço (honorário, exame) sem insumo de estoque; rateado igualmente entre os animais atendidos.
         v_servico := COALESCE(NULLIF(item->>'custo_servico', '')::NUMERIC, 0);
@@ -93,6 +95,18 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
         END IF;
         IF json_typeof(item->'animal_ids') = 'array' AND json_array_length(item->'animal_ids') > 0 THEN
             SELECT array_agg(DISTINCT x::UUID) INTO v_sel FROM json_array_elements_text(item->'animal_ids') x;
+        END IF;
+
+        -- PCT-30 (UX-03): reenvio da fila offline. Item com client_uuid já gravado é pulado ANTES de qualquer
+        -- efeito (estoque, custo, caso clínico): reenviar o mesmo trabalho nunca baixa o frasco duas vezes.
+        -- O id existente entra em v_ids para o "reforco_de" dos itens seguintes continuar apontando certo.
+        v_client := NULLIF(item->>'client_uuid', '')::UUID;
+        IF v_client IS NOT NULL THEN
+            SELECT id INTO v_sanidade_id FROM sanidade WHERE tenant_id = v_auth_tenant AND client_uuid = v_client;
+            IF v_sanidade_id IS NOT NULL THEN
+                v_ids := v_ids || v_sanidade_id;
+                CONTINUE;
+            END IF;
         END IF;
 
         IF v_status NOT IN ('REALIZADO', 'PENDENTE') THEN
@@ -264,7 +278,7 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
             data_revisao, temperatura_aplicacao, custo,
             carencia_dias, carencia_abate_dias, carencia_leite_dias,
             deposito_id, lote_produto, validade_produto, created_at, updated_at,
-            origem, protocolo_sanitario_id, calendario_item_id, caso_id, manejo_origem_id,
+            origem, protocolo_sanitario_id, calendario_item_id, caso_id, manejo_origem_id, client_uuid,
             alvo_tipo, alvo_qtd, custo_servico, prestador_id
         ) VALUES (
             v_auth_tenant, p_fazenda_id, v_lote_id, v_animal_id, v_data,
@@ -278,10 +292,17 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
             COALESCE(NULLIF(item->>'custo', '')::NUMERIC, 0),
             v_carencia_abate, v_carencia_abate, v_carencia_leite,
             v_deposito_req, NULLIF(btrim(item->>'lote_produto'), ''), v_validade, NOW(), NOW(),
-            v_origem, v_proto_id, v_cal_id, v_caso_id, v_origem_id,
+            v_origem, v_proto_id, v_cal_id, v_caso_id, v_origem_id, v_client,
             CASE WHEN v_sel IS NOT NULL THEN 'SELECAO' END, cardinality(v_sel),
             v_servico, NULLIF(item->>'prestador_id', '')::UUID
-        ) RETURNING id INTO v_sanidade_id;
+        ) ON CONFLICT (tenant_id, client_uuid) WHERE client_uuid IS NOT NULL DO NOTHING
+        RETURNING id INTO v_sanidade_id;
+        -- corrida entre dois reenvios: quem perdeu o índice único não repete os efeitos
+        IF v_sanidade_id IS NULL THEN
+            SELECT id INTO v_sanidade_id FROM sanidade WHERE tenant_id = v_auth_tenant AND client_uuid = v_client;
+            v_ids := v_ids || v_sanidade_id;
+            CONTINUE;
+        END IF;
         v_ids := v_ids || v_sanidade_id;
 
         IF v_status <> 'REALIZADO' THEN

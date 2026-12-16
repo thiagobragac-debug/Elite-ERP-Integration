@@ -17,6 +17,12 @@ BEGIN
   SELECT id, alvo_qtd INTO s, q FROM sanidade WHERE tenant_id=T AND titulo='ZZ32 seleção';
   SELECT count(*) INTO n FROM sanidade_animais WHERE sanidade_id = s;
   INSERT INTO _r(ok,teste,detalhe) VALUES (l = 1 AND n = 5 AND q = 5,'G1 seleção de 5: 1 linha em sanidade (alvo_qtd 5) e 5 em sanidade_animais', l||'/'||n||'/'||q);
+  -- reenvio da mesma seleção com o mesmo client_uuid (fila offline): não duplica linha nem dose
+  PERFORM register_health_event(json_build_array(json_build_object('tipo','vacina','titulo','ZZ32 sel offline','produto','ZZ32 sem estoque','dose','2','animal_ids',to_json(ids),'data_manejo',h,'carencia_abate_dias',0,'status','REALIZADO','sem_baixa',true,'client_uuid','00000000-0000-4000-8000-000000320013'))::json, T, F);
+  PERFORM register_health_event(json_build_array(json_build_object('tipo','vacina','titulo','ZZ32 sel offline','produto','ZZ32 sem estoque','dose','2','animal_ids',to_json(ids),'data_manejo',h,'carencia_abate_dias',0,'status','REALIZADO','sem_baixa',true,'client_uuid','00000000-0000-4000-8000-000000320013'))::json, T, F);
+  SELECT count(*) INTO l FROM sanidade WHERE tenant_id=T AND titulo='ZZ32 sel offline';
+  SELECT count(*) INTO n FROM sanidade_animais sa JOIN sanidade z ON z.id = sa.sanidade_id WHERE z.tenant_id=T AND z.titulo='ZZ32 sel offline';
+  INSERT INTO _r(ok,teste,detalhe) VALUES (l = 1 AND n = 5,'G3 reenvio com o mesmo client_uuid não duplica linha nem doses', l||'/'||n);
   BEGIN
     PERFORM register_health_event(json_build_array(json_build_object('tipo','vacina','titulo','ZZ32 sel ruim','produto','x','dose','1','animal_ids',to_json(ARRAY[ids[1], gen_random_uuid()]),'data_manejo',h,'status','REALIZADO','sem_baixa',true))::json, T, F);
     INSERT INTO _r(ok,teste,detalhe) VALUES (false,'G2 recusa seleção com animal inexistente','aceitou');
