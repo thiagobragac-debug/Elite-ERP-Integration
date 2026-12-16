@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { precoMedioDiesel } from './marketIndicators';
+import { agioBezerro, precoMedioDiesel } from './marketIndicators';
 
 describe('preço médio do diesel do cliente', () => {
   it('média ponderada por litros, só diesel com valor', () => {
@@ -18,5 +18,18 @@ describe('preço médio do diesel do cliente', () => {
   });
   it('arroba a R$ 300 e diesel a R$ 6,00 compra 50 L', () => {
     expect(300 / (precoMedioDiesel([{ litros: 10, valor_total: 60 }]) as number)).toBe(50);
+  });
+});
+
+describe('ágio do bezerro', () => {
+  it('bezerro de 200 kg a R$ 3.600 contra boi a R$ 300/@ (52%)', () => {
+    const r = agioBezerro(3600, 200, 300)!;
+    expect(r.precoKg).toBe(18);
+    // boi vivo: 300 / (15 / 0,52) = R$ 10,40/kg → ágio de 73,1%
+    expect(r.agioPct).toBeCloseTo(73.08, 1);
+  });
+  it('sem preço ou peso não há ágio', () => {
+    expect(agioBezerro(null, 200, 300)).toBeNull();
+    expect(agioBezerro(3600, 0, 300)).toBeNull();
   });
 });

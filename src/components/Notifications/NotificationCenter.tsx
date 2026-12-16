@@ -116,7 +116,7 @@ export const NotificationCenter: React.FC = () => {
       const desde = new Date(Date.now() - 7 * 86_400_000).toISOString();
       const alertsQuery = supabase
         .from('market_alerts')
-        .select('id, indicator, target_price, direction, triggered_at, triggered_value')
+        .select('id, indicator, tipo, target_price, direction, triggered_at, triggered_value')
         .eq('tenant_id', activeTenantId)
         .eq('is_active', false)
         .gte('triggered_at', desde)
@@ -135,7 +135,12 @@ export const NotificationCenter: React.FC = () => {
           id: `mkt-${a.id}`,
           type: 'alert',
           title: 'Alvo de preço atingido',
-          description: `${indicadorPorId(a.indicator)?.nome ?? a.indicator} ${a.direction === 'UP' ? 'subiu' : 'caiu'} até ${formatarCotacao(a.target_price)} · cotação ${formatarCotacao(a.triggered_value)}`,
+          description:
+            a.tipo === 'BASE'
+              ? `Base da praça ${a.direction === 'UP' ? 'subiu' : 'caiu'} até ${formatarCotacao(a.target_price)} por @ · base ${formatarCotacao(a.triggered_value)}`
+              : a.tipo === 'RELACAO_TROCA'
+                ? `Relação de troca ${indicadorPorId(a.indicator)?.nome ?? a.indicator} ${a.direction === 'UP' ? 'subiu' : 'caiu'} até ${String(a.target_price).replace('.', ',')} @ por bezerro · hoje ${String(a.triggered_value).replace('.', ',')} @`
+                : `${indicadorPorId(a.indicator)?.nome ?? a.indicator} ${a.direction === 'UP' ? 'subiu' : 'caiu'} até ${formatarCotacao(a.target_price)} · cotação ${formatarCotacao(a.triggered_value)}`,
           time: dataBR(a.triggered_at),
           // não lida enquanto tiver até 48 h
           read: Date.now() - new Date(a.triggered_at).getTime() > 2 * 86_400_000,

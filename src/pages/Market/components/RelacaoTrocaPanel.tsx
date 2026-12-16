@@ -6,6 +6,7 @@ import { useTenant } from '../../../contexts/TenantContext';
 import {
   dataBR,
   formatarCotacao,
+  agioBezerro,
   lerNumeroBR,
   precoMedioDiesel,
   resumoRelacao,
@@ -41,6 +42,7 @@ export const RelacaoTrocaPanel: React.FC = () => {
   const [ms, setMs] = useState<Cotacao[]>([]);
   const [sp, setSp] = useState<Cotacao[]>([]);
   const [milho, setMilho] = useState<Cotacao[]>([]);
+  const [pesoBezerroTxt, setPesoBezerroTxt] = useState('200');
   const [pesoTxt, setPesoTxt] = useState(String(PESO_BOI_PADRAO_ARROBAS));
   const [erro, setErro] = useState(false);
   const { activeTenantId } = useTenant();
@@ -101,6 +103,7 @@ export const RelacaoTrocaPanel: React.FC = () => {
   }, []);
 
   const peso = lerNumeroBR(pesoTxt);
+  const pesoBezerro = lerNumeroBR(pesoBezerroTxt);
   const pesoOk = Number.isFinite(peso) && peso > 0 && peso < 60;
 
   const linhas = useMemo(
@@ -149,6 +152,16 @@ export const RelacaoTrocaPanel: React.FC = () => {
           />
           @
         </label>
+        <label className="rtp-peso">
+          Bezerro de
+          <input
+            inputMode="decimal"
+            value={pesoBezerroTxt}
+            onChange={(e) => setPesoBezerroTxt(e.target.value)}
+            aria-label="Peso do bezerro em kg"
+          />
+          kg
+        </label>
       </div>
 
       {sacasPorArroba !== null && (
@@ -169,6 +182,7 @@ export const RelacaoTrocaPanel: React.FC = () => {
         {linhas.map(({ nome, resumo, preco }) => {
           const r = resumo!;
           const ultimoPreco = preco[preco.length - 1]?.value ?? null;
+          const agio = agioBezerro(ultimoPreco, pesoBezerro, precoArroba);
           const bezerrosPorBoi =
             pesoOk && ultimoPreco && precoArroba ? (peso * precoArroba) / ultimoPreco : null;
           return (
@@ -181,6 +195,12 @@ export const RelacaoTrocaPanel: React.FC = () => {
                 <div className="rtp-linha">
                   1 boi de {num(peso, peso % 1 ? 1 : 0)} @ compra{' '}
                   <strong>{num(bezerrosPorBoi)}</strong> bezerros
+                </div>
+              )}
+              {agio && (
+                <div className="rtp-linha" data-testid="rtp-agio">
+                  {formatarCotacao(agio.precoKg)}/kg · ágio de{' '}
+                  <strong>{num(agio.agioPct, 1)}%</strong> sobre o boi gordo vivo
                 </div>
               )}
               <div className="rtp-barra" title={`Mín. ${num(r.minimo)} · máx. ${num(r.maximo)}`}>

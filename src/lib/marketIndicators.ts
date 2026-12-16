@@ -301,3 +301,23 @@ export function precoMedioDiesel(linhas: AbastecimentoPreco[]): number | null {
   }
   return litros > 0 ? valor / litros : null;
 }
+
+/**
+ * Ágio do bezerro sobre o boi gordo: R$/kg vivo do bezerro ÷ R$/kg vivo do boi (arroba de carcaça de 15 kg
+ * com rendimento de 52%, convenção do sistema). Retorna o R$/kg do bezerro e o ágio em %.
+ */
+export function agioBezerro(
+  precoBezerro: number | null | undefined,
+  pesoKg: number,
+  precoArroba: number | null | undefined,
+  rendimentoPct = 52
+): { precoKg: number; agioPct: number } | null {
+  const b = Number(precoBezerro);
+  const a = Number(precoArroba);
+  if (!(b > 0) || !(a > 0) || !(pesoKg > 0) || !(rendimentoPct > 0)) {
+    return null;
+  }
+  const precoKg = b / pesoKg;
+  const boiKgVivo = a / (15 / (rendimentoPct / 100));
+  return { precoKg, agioPct: (precoKg / boiKgVivo - 1) * 100 };
+}
