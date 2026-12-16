@@ -100,6 +100,8 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
 
   // Products from inventory
   const [availableProducts, setAvailableProducts] = useState<any[]>([]);
+  const [depositos, setDepositos] = useState<Array<{ id: string; nome: string }>>([]);
+  const [depositoId, setDepositoId] = useState('');
 
   // Reset forms on open/change animal
   useEffect(() => {
@@ -136,6 +138,21 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
         validade_produto: '',
         observacao: '',
         status: 'REALIZADO',
+      });
+
+      // SAN-13: depósitos ativos da fazenda para escolher de onde baixa o estoque.
+      setDepositoId('');
+      let dq = supabase
+        .from('depositos')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('status', 'ativo')
+        .is('deleted_at', null);
+      if (activeFarmId) {
+        dq = dq.or(`fazenda_id.eq.${activeFarmId},fazenda_id.is.null`);
+      }
+      dq.order('created_at').then(({ data }) => {
+        setDepositos((data as Array<{ id: string; nome: string }>) ?? []);
       });
 
       // Fetch products from inventory (storable, with custo_medio)
@@ -304,6 +321,7 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
           data_manejo: healthData.data_manejo,
           produto: healthData.produto,
           produto_id: healthData.produto_id,
+          deposito_id: depositoId || undefined,
           dose: healthData.dose || null,
           via_aplicacao: healthData.via_aplicacao || null,
           local_aplicacao: healthData.local_aplicacao || null,
@@ -671,6 +689,21 @@ export const QuickManejoModal: React.FC<QuickManejoModalProps> = ({
               placeholder="Selecione o produto do estoque..."
               disabled={isSubmitting}
             />
+            {depositos.length > 1 && (
+              <div style={{ marginTop: '8px' }}>
+                <label className="tauze-label">Depósito de onde baixa o estoque</label>
+                <SearchableSelect
+                  value={depositoId}
+                  onChange={(v: string) => setDepositoId(v)}
+                  options={[
+                    { value: '', label: 'Padrão da fazenda' },
+                    ...depositos.map((d) => ({ value: d.id, label: d.nome })),
+                  ]}
+                  placeholder="Padrão da fazenda"
+                  disabled={isSubmitting}
+                />
+              </div>
+            )}
             {healthData.produto_custo_medio > 0 && (
               <div
                 style={{ fontSize: '10px', color: '#10b981', fontWeight: 700, marginTop: '4px' }}
