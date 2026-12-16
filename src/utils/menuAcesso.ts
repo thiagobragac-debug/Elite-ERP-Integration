@@ -38,9 +38,9 @@ export function planoSemRestricao(tenant: TenantDoMenu | null | undefined): bool
 /** Itens do menu que o usuário vê: mesma regra da barra lateral (perfil + plano). */
 export function filtrarMenuPorAcesso<T extends ItemMenu>(
   items: T[],
-  ctx: { can: PodeFn; tenant: TenantDoMenu | null | undefined; auditEnabled?: unknown }
+  ctx: { can: PodeFn; tenant: TenantDoMenu | null | undefined }
 ): T[] {
-  const { can, tenant, auditEnabled = true } = ctx;
+  const { can, tenant } = ctx;
   const planModules = tenant?.plan_details?.modules;
   const restrito = !!tenant && !planoSemRestricao(tenant) && Array.isArray(planModules);
   const checkPermission = (p?: string, anyOf?: string[]) =>
@@ -64,12 +64,9 @@ export function filtrarMenuPorAcesso<T extends ItemMenu>(
       }
       return {
         ...item,
-        subItems: item.subItems.filter((sub) => {
-          if (!checkPermission(sub.permission, sub.anyOf) || !checkPlan(item.title, sub.title)) {
-            return false;
-          }
-          return !(sub.title === 'Logs de Auditoria' && auditEnabled === false);
-        }),
+        subItems: item.subItems.filter(
+          (sub) => checkPermission(sub.permission, sub.anyOf) && checkPlan(item.title, sub.title)
+        ),
       };
     })
     .filter((item) => !item.subItems || item.subItems.length > 0 || item.href);

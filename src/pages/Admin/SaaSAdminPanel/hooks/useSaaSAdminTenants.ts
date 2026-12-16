@@ -215,7 +215,6 @@ export const useSaaSAdminTenants = (
           if (cloneError) {
             console.error('Erro ao clonar dados do template master:', cloneError);
           } else {
-            await supabase.from('audit_logs').delete().eq('tenant_id', newTenant.id);
             await supabase.from('tenants').update({ is_template: false }).eq('id', newTenant.id);
           }
         }
@@ -330,7 +329,6 @@ export const useSaaSAdminTenants = (
           console.error('Erro ao clonar dados para a Demo:', cloneError);
           toast.error(`Erro ao criar base/clonar: ${cloneError.message}`);
         } else {
-          await supabase.from('audit_logs').delete().eq('tenant_id', newTenant.id);
           await supabase.from('tenants').update({ is_template: false }).eq('id', newTenant.id);
         }
       }

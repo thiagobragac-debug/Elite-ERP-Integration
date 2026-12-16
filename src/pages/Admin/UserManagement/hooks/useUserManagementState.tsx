@@ -264,21 +264,17 @@ export function useUserManagementState() {
 
     if (activeTenantId) {
       try {
-        const { error } = await supabase.from('audit_logs').insert([
-          {
-            tenant_id: activeTenantId,
-            user_id: userProfile?.id || null,
-            action:
-              action === 'dismiss'
-                ? 'SECURITY_DISMISS'
-                : action === 'block'
-                  ? 'SECURITY_BLOCK'
-                  : 'SECURITY_SUSPEND',
-            entity: 'system_guard',
-            entity_id: anom?.id && /^[0-9a-fA-F-]{36}$/.test(anom.id) ? anom.id : null,
-            description: `System Guard: ${actionText} Alvo: ${anom?.user || 'Desconhecido'}`,
-          },
-        ]);
+        const { error } = await supabase.rpc('registrar_auditoria', {
+          p_action:
+            action === 'dismiss'
+              ? 'SECURITY_DISMISS'
+              : action === 'block'
+                ? 'SECURITY_BLOCK'
+                : 'SECURITY_SUSPEND',
+          p_entity: 'system_guard',
+          p_entity_id: anom?.id && /^[0-9a-fA-F-]{36}$/.test(anom.id) ? anom.id : null,
+          p_description: `System Guard: ${actionText} Alvo: ${anom?.user || 'Desconhecido'}`,
+        });
 
         if (error) {
           console.warn('Failed to persist mitigation log to database:', error);

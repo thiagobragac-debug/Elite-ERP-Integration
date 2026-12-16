@@ -365,22 +365,13 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
       };
     }, [activeTenantId]);
 
-    const auditEnabled = useMemo(
-      () =>
-        (userProfile?.settings as Record<string, unknown> | null)
-          ? ((userProfile?.settings as Record<string, Record<string, unknown>>)?.security
-              ?.auditLogsEnabled ?? true)
-          : true,
-      [userProfile?.settings]
-    );
-
     // Helper para checar permissão (agora utiliza a Matriz de CRUD)
     const { can } = usePermissions();
 
     // Dynamically compute the menu items the user has access to
     const filteredMenuItems = useMemo(
-      () => filtrarMenuPorAcesso(menuItems, { can, tenant, auditEnabled }),
-      [auditEnabled, tenant, can]
+      () => filtrarMenuPorAcesso(menuItems, { can, tenant }),
+      [tenant, can]
     );
 
     // When the user navigates to a new module section, automatically open it
