@@ -13,6 +13,7 @@ export interface Operador {
   telefone: string | null;
   observacao: string | null;
   ativo: boolean;
+  custo_hora?: number | null;
   situacao_cnh: SituacaoCNH;
   dias_cnh: number | null;
 }
@@ -24,6 +25,7 @@ export interface DadosOperador {
   cnh_validade: string | null;
   telefone: string | null;
   observacao: string | null;
+  custo_hora?: number | null;
 }
 
 export const SITUACAO_CNH: Record<SituacaoCNH, { rotulo: string; cor: string; fundo: string }> = {
@@ -58,7 +60,16 @@ export const useOperators = () => {
       if (error) {
         throw error;
       }
-      return (data || []) as Operador[];
+      // o custo/hora fica na tabela (a visão da CNH não traz a coluna nova)
+      const { data: custos } = await supabase
+        .from('frota_operadores')
+        .select('id, custo_hora')
+        .eq('tenant_id', activeTenantId);
+      const porId = new Map((custos || []).map((c: any) => [c.id, c.custo_hora]));
+      return ((data || []) as Operador[]).map((o) => ({
+        ...o,
+        custo_hora: porId.get(o.id) ?? null,
+      }));
     },
     enabled: !!activeTenantId,
   });
@@ -73,6 +84,7 @@ export const useOperators = () => {
         cnh_validade: d.cnh_validade,
         telefone: d.telefone,
         observacao: d.observacao,
+        custo_hora: d.custo_hora ?? null,
       };
       const { error } = d.id
         ? await supabase
