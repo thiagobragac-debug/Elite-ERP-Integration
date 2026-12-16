@@ -223,12 +223,15 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     setFormData({ ...formData, categoria: val });
     if (val && !categories.find((c) => String(c.nome) === val)) {
       try {
-        await supabase.from('categorias_sistema').insert({
+        const { error: erroCategoria } = await supabase.from('categorias_sistema').insert({
           tenant_id: activeTenantId,
           modulo: 'frota',
           nome: val,
           is_active: true,
         });
+        if (erroCategoria) {
+          throw erroCategoria;
+        }
         toast.success(`Categoria "${val}" criada com sucesso.`);
         fetchCategories();
       } catch (err) {
@@ -354,8 +357,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         formData.categoria
       ),
       s2: !!(formData.unidade_id && formData.combustivel),
-      s3: !!(formData.valor_compra || formData.intervalo_revisao || formData.data_proxima_revisao),
-      s4: !!(formData.telemetry_id || formData.telemetry_provider !== 'Nenhum'),
+      s3: !!(formData.valor_compra || formData.intervalo_revisao),
       s5: !!formData.observacoes,
     };
   }, [formData]);
@@ -985,66 +987,6 @@ export const MachineForm: React.FC<MachineFormProps> = ({
               onChange={(e) => setFormData({ ...formData, intervalo_revisao: e.target.value })}
             />
           </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Calendar size={14} /> Data Próx. Revisão
-            </label>
-            <DateInput
-              className="tauze-input"
-              type="date"
-              value={formData.data_proxima_revisao}
-              onChange={(e) => setFormData({ ...formData, data_proxima_revisao: e.target.value })}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════════════════════════════════════════
-          4 — INTEGRAÇÃO & TELEMETRIA
-      ══════════════════════════════════════════════════════════════════ */}
-      <section className="tauze-form-section">
-        <SectionBadge
-          step="PASSO 04"
-          label="Integração & Telemetria"
-          complete={sectionProgress.s4}
-        />
-
-        <div className="tauze-input-grid grid-col-2">
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Wifi size={14} /> Provedor de Telemetria
-            </label>
-            <SearchableSelect
-              value={formData.telemetry_provider}
-              onChange={(val: any) => setFormData({ ...formData, telemetry_provider: val })}
-              options={[
-                { value: 'Nenhum', label: 'Sem Integração' },
-                { value: 'Solis', label: 'Solis AgTech' },
-                { value: 'JohnDeere', label: 'John Deere Operations Center' },
-                { value: 'Trimble', label: 'Trimble Ag' },
-                { value: 'Custom', label: 'API Customizada' },
-              ]}
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Hash size={14} /> ID do Dispositivo (Tracker ID)
-            </label>
-            <input
-              className="tauze-input"
-              type="text"
-              placeholder="Ex: IMEI ou Serial do rastreador"
-              value={formData.telemetry_id}
-              disabled={formData.telemetry_provider === 'Nenhum'}
-              style={{
-                opacity: formData.telemetry_provider === 'Nenhum' ? 0.6 : 1,
-                background: formData.telemetry_provider === 'Nenhum' ? '#f8fafc' : undefined,
-              }}
-              onChange={(e) => setFormData({ ...formData, telemetry_id: e.target.value })}
-            />
-          </div>
         </div>
       </section>
 
@@ -1052,7 +994,7 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           5 — STATUS E OBSERVAÇÕES
       ══════════════════════════════════════════════════════════════════ */}
       <section className="tauze-form-section" style={{ marginBottom: 0 }}>
-        <SectionBadge step="PASSO 05" label="Status e Observações" complete={sectionProgress.s5} />
+        <SectionBadge step="PASSO 04" label="Status e Observações" complete={sectionProgress.s5} />
 
         {/* HEADER DE STATUS (Business Rule) */}
         <div style={{ marginBottom: '24px' }}>

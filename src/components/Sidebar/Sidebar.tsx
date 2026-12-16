@@ -80,11 +80,11 @@ const menuItems: NavItem[] = [
     icon: Globe,
     permission: 'mercado',
     subItems: [
-      { title: 'Intelligence Hub', href: '/mercado/indicadores' },
-      { title: 'Análise Avançada', href: '/mercado/analise' },
+      { title: 'Cotações', href: '/mercado/indicadores' },
+      { title: 'Gráficos e médias', href: '/mercado/analise' },
       { title: 'Sazonalidade', href: '/mercado/sazonalidade' },
       { title: 'Ofertas por praça', href: '/mercado/ofertas' },
-      { title: 'Calculadora B3', href: '/mercado/b3' },
+      { title: 'Calculadora de Base', href: '/mercado/b3' },
     ],
   },
   {
