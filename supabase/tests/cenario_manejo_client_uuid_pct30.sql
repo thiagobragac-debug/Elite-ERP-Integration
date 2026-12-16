@@ -17,16 +17,16 @@ BEGIN
   INSERT INTO produtos (tenant_id, fazenda_id, nome, unidade, is_storable, custo_medio, carencia_abate_dias, carencia_dias, carencia_leite_dias)
     VALUES (v_t, v_f, 'ZZ30 Vacina Cenario', 'ml', true, 5, 0, 0, 0) RETURNING id INTO v_p;
   INSERT INTO movimentacoes_estoque (tenant_id, fazenda_id, produto_id, deposito_id, tipo, quantidade, custo_unitario, data_movimentacao, origem_destino, responsavel)
-    VALUES (v_t, v_f, v_p, v_dep, 'ENTRADA', 100, 5, current_date - 5, 'ZZ30 entrada', 'ZZ30');
+    VALUES (v_t, v_f, v_p, v_dep, 'ENTRADA', 100, 5, (now() AT TIME ZONE 'America/Sao_Paulo')::date - 5, 'ZZ30 entrada', 'ZZ30');
   INSERT INTO lotes (tenant_id, fazenda_id, nome) VALUES (v_t, v_f, 'ZZ30 Lote') RETURNING id INTO v_lote;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ30-1', v_lote, 'ATIVO', 300) RETURNING id INTO v_a1;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ30-2', v_lote, 'ATIVO', 310) RETURNING id INTO v_a2;
   SELECT quantidade INTO v_q0 FROM saldos_estoque WHERE produto_id = v_p AND deposito_id = v_dep;
 
   v_payload := json_build_array(
-    json_build_object('client_uuid', v_uu1, 'tipo','vacina','titulo','ZZ30 manejo','data_manejo', current_date,'produto','ZZ30 Vacina Cenario',
+    json_build_object('client_uuid', v_uu1, 'tipo','vacina','titulo','ZZ30 manejo','data_manejo', (now() AT TIME ZONE 'America/Sao_Paulo')::date,'produto','ZZ30 Vacina Cenario',
       'produto_id', v_p,'dose','2 ml','animal_id', v_a1,'status','REALIZADO','deposito_id', v_dep),
-    json_build_object('client_uuid', v_uu2, 'tipo','vacina','titulo','ZZ30 manejo','data_manejo', current_date,'produto','ZZ30 Vacina Cenario',
+    json_build_object('client_uuid', v_uu2, 'tipo','vacina','titulo','ZZ30 manejo','data_manejo', (now() AT TIME ZONE 'America/Sao_Paulo')::date,'produto','ZZ30 Vacina Cenario',
       'produto_id', v_p,'dose','2 ml','animal_id', v_a2,'status','REALIZADO','deposito_id', v_dep));
 
   -- 1) primeiro envio grava 2 manejos e baixa 4 ml
@@ -43,13 +43,13 @@ BEGIN
 
   -- 3) reenvio parcial (um item já gravado + um novo): só o novo entra
   PERFORM register_health_event(json_build_array(v_payload->0,
-    json_build_object('client_uuid', gen_random_uuid(), 'tipo','vacina','titulo','ZZ30 manejo','data_manejo', current_date,'produto','ZZ30 Vacina Cenario',
+    json_build_object('client_uuid', gen_random_uuid(), 'tipo','vacina','titulo','ZZ30 manejo','data_manejo', (now() AT TIME ZONE 'America/Sao_Paulo')::date,'produto','ZZ30 Vacina Cenario',
       'produto_id', v_p,'dose','2 ml','animal_id', v_a2,'status','REALIZADO','deposito_id', v_dep)), v_t, v_f);
   SELECT quantidade INTO v_q FROM saldos_estoque WHERE produto_id = v_p AND deposito_id = v_dep;
   v_res := v_res || E'\n3) item repetido + item novo: baixa só do novo (total 6 ml): ' || CASE WHEN v_q = v_q0 - 6 THEN 'OK' ELSE 'FALHA saldo=' || v_q END;
 
   -- 4) sem client_uuid o comportamento antigo continua (grava de novo)
-  PERFORM register_health_event(json_build_array(json_build_object('tipo','vacina','titulo','ZZ30 sem uuid','data_manejo', current_date,'produto','ZZ30 Vacina Cenario',
+  PERFORM register_health_event(json_build_array(json_build_object('tipo','vacina','titulo','ZZ30 sem uuid','data_manejo', (now() AT TIME ZONE 'America/Sao_Paulo')::date,'produto','ZZ30 Vacina Cenario',
       'produto_id', v_p,'dose','2 ml','animal_id', v_a1,'status','REALIZADO','deposito_id', v_dep)), v_t, v_f);
   SELECT quantidade INTO v_q FROM saldos_estoque WHERE produto_id = v_p AND deposito_id = v_dep;
   v_res := v_res || E'\n4) item sem client_uuid segue como antes (baixa 2 ml): ' || CASE WHEN v_q = v_q0 - 8 THEN 'OK' ELSE 'FALHA saldo=' || v_q END;
@@ -57,7 +57,7 @@ BEGIN
   -- 5) client_uuid é por empresa: o índice único não deixa duas linhas iguais na mesma empresa
   BEGIN
     INSERT INTO sanidade (tenant_id, fazenda_id, animal_id, data_manejo, titulo, status, client_uuid)
-      VALUES (v_t, v_f, v_a1, current_date, 'ZZ30 dup', 'PENDENTE', v_uu1);
+      VALUES (v_t, v_f, v_a1, (now() AT TIME ZONE 'America/Sao_Paulo')::date, 'ZZ30 dup', 'PENDENTE', v_uu1);
     v_res := v_res || E'\n5) índice único (tenant, client_uuid): FALHA (passou)';
   EXCEPTION WHEN unique_violation THEN
     v_res := v_res || E'\n5) índice único (tenant, client_uuid): OK';

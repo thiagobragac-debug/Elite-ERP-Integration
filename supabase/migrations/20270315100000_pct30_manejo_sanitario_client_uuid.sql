@@ -1,9 +1,10 @@
 -- PCT-30 (UX-03): idempotência real do manejo sanitário enviado pela fila offline.
 -- Antes o aparelho "adivinhava" o que já tinha chegado (animal+título+data+produto criados depois do
 -- trabalho). Agora cada item leva um client_uuid gerado no aparelho; o servidor grava uma vez só.
--- register_health_event recriada a partir da definição VIVA (mantém pct05-fazenda, fn_pode_modulo,
--- carência/lote/reserva do PCT-21 e PCT-32, custo retroativo e terceiros). Item sem client_uuid segue como antes.
--- Aviso à sessão principal: recria public.register_health_event (também recriada por pacotes de sanidade).
+-- register_health_event recriada a partir da definição VIVA de 15/12/2026 (com reforço de origem e
+-- animais do lote na data do PCT-32/PCT-13; mantém pct05-fazenda, fn_pode_modulo, carência/lote/reserva,
+-- custo retroativo e terceiros). Item sem client_uuid segue como antes.
+-- Aviso: recria public.register_health_event; se outro pacote de sanidade a recriar depois, precisa manter o client_uuid.
 
 ALTER TABLE public.sanidade ADD COLUMN IF NOT EXISTS client_uuid uuid;
 CREATE UNIQUE INDEX IF NOT EXISTS ux_sanidade_tenant_client_uuid
@@ -55,6 +56,9 @@ DECLARE
     v_sem_baixa BOOLEAN;
     v_caso JSON;
     v_client UUID;
+    v_ids UUID[] := ARRAY[]::UUID[];
+    v_pos INT := 0;
+    v_origem_id UUID;
 BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
 
     -- Matriz de perfis também no servidor (só para usuário logado).
@@ -78,6 +82,7 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
 
     FOR item IN SELECT * FROM json_array_elements(p_payload)
     LOOP
+        v_pos := v_pos + 1;
         v_status    := COALESCE(NULLIF(item->>'status', ''), 'REALIZADO');
         v_data      := (item->>'data_manejo')::DATE;
         v_animal_id := NULLIF(item->>'animal_id', '')::UUID;
@@ -85,11 +90,14 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
 
         -- PCT-30 (UX-03): reenvio da fila offline. Item com client_uuid já gravado é pulado ANTES de qualquer
         -- efeito (estoque, custo, caso clínico): reenviar o mesmo trabalho nunca baixa o frasco duas vezes.
+        -- O id existente entra em v_ids para o "reforco_de" dos itens seguintes continuar apontando certo.
         v_client := NULLIF(item->>'client_uuid', '')::UUID;
-        IF v_client IS NOT NULL AND EXISTS (
-            SELECT 1 FROM sanidade WHERE tenant_id = v_auth_tenant AND client_uuid = v_client
-        ) THEN
-            CONTINUE;
+        IF v_client IS NOT NULL THEN
+            SELECT id INTO v_sanidade_id FROM sanidade WHERE tenant_id = v_auth_tenant AND client_uuid = v_client;
+            IF v_sanidade_id IS NOT NULL THEN
+                v_ids := v_ids || v_sanidade_id;
+                CONTINUE;
+            END IF;
         END IF;
 
         IF v_status NOT IN ('REALIZADO', 'PENDENTE') THEN
@@ -143,6 +151,10 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
             SELECT 1 FROM protocolo_sanitario_templates WHERE id = v_proto_id AND (is_sistema OR tenant_id = v_auth_tenant)
         ) THEN
             RAISE EXCEPTION 'Protocolo sanitário não encontrado neste tenant.';
+        END IF;
+        v_origem_id := NULL;
+        IF COALESCE(item->>'reforco_de', '') ~ '^[0-9]+$' THEN
+            v_origem_id := v_ids[(item->>'reforco_de')::INT + 1];
         END IF;
         v_cal_id := NULLIF(item->>'calendario_item_id', '')::UUID;
         IF v_cal_id IS NOT NULL AND NOT EXISTS (
@@ -250,7 +262,7 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
             data_revisao, temperatura_aplicacao, custo,
             carencia_dias, carencia_abate_dias, carencia_leite_dias,
             deposito_id, lote_produto, validade_produto, created_at, updated_at,
-            origem, protocolo_sanitario_id, calendario_item_id, caso_id, client_uuid
+            origem, protocolo_sanitario_id, calendario_item_id, caso_id, manejo_origem_id, client_uuid
         ) VALUES (
             v_auth_tenant, p_fazenda_id, v_lote_id, v_animal_id, v_data,
             item->>'titulo', item->>'produto', v_produto_id, item->>'dose',
@@ -263,13 +275,16 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
             COALESCE(NULLIF(item->>'custo', '')::NUMERIC, 0),
             v_carencia_abate, v_carencia_abate, v_carencia_leite,
             v_deposito_req, NULLIF(btrim(item->>'lote_produto'), ''), v_validade, NOW(), NOW(),
-            v_origem, v_proto_id, v_cal_id, v_caso_id, v_client
+            v_origem, v_proto_id, v_cal_id, v_caso_id, v_origem_id, v_client
         ) ON CONFLICT (tenant_id, client_uuid) WHERE client_uuid IS NOT NULL DO NOTHING
         RETURNING id INTO v_sanidade_id;
         -- corrida entre dois reenvios: quem perdeu o índice único não repete os efeitos
         IF v_sanidade_id IS NULL THEN
+            SELECT id INTO v_sanidade_id FROM sanidade WHERE tenant_id = v_auth_tenant AND client_uuid = v_client;
+            v_ids := v_ids || v_sanidade_id;
             CONTINUE;
         END IF;
+        v_ids := v_ids || v_sanidade_id;
 
         IF v_status <> 'REALIZADO' THEN
             -- Agendado: já valida a conversão de unidade p/ o erro aparecer no agendamento,
@@ -338,11 +353,10 @@ BEGIN /*pct05-fazenda*/ PERFORM auth_helpers.exige_fazenda(p_fazenda_id);
                       v_data);
         IF v_lote_id IS NOT NULL THEN
 
-            IF NOT EXISTS (SELECT 1 FROM animais WHERE lote_id = v_lote_id AND tenant_id = v_auth_tenant
-                          AND status IN ('ATIVO', 'QUARENTENA') AND deleted_at IS NULL) THEN
+            IF NOT EXISTS (SELECT 1 FROM public.fn_animais_do_lote_em(v_auth_tenant, v_lote_id, v_data)) THEN
             RAISE EXCEPTION 'O lote não tem animais ativos para receber o manejo sanitário.';
         END IF;
-        FOR v_animal IN (SELECT id, peso_atual FROM animais WHERE lote_id = v_lote_id AND tenant_id = v_auth_tenant AND status IN ('ATIVO', 'QUARENTENA') AND deleted_at IS NULL)
+        FOR v_animal IN (SELECT c.id, c.peso_atual FROM public.fn_animais_do_lote_em(v_auth_tenant, v_lote_id, v_data) c)
             LOOP
                 v_dose := CASE WHEN v_produto_id IS NOT NULL
                                THEN public.fn_dose_para_estoque(item->>'dose', v_unidade, v_animal.peso_atual, v_produto_nome)
