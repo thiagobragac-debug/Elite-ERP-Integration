@@ -111,7 +111,8 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
       return margemDeEquilibrio(data as Record<string, unknown> | null);
     },
   });
-  const nomeDoLote = (id?: string | null) => lotes.find((l) => l.lote_id === id)?.nome ?? 'lote';
+  const nomeDoLote = (id?: string | null) =>
+    lotes.find((l) => l.lote_id === id)?.nome ?? '(lote removido)';
   const ultimoValor = margem
     ? (equilibrio ?? null)
     : base
@@ -134,7 +135,7 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
       const { data, error } = await supabase
         .from('market_alerts')
         .select(
-          'id, indicator, target_price, direction, tipo, is_active, triggered_at, triggered_value, created_at'
+          'id, indicator, target_price, direction, tipo, lote_id, is_active, triggered_at, triggered_value, created_at'
         )
         .eq('tenant_id', activeTenantId!)
         .order('created_at', { ascending: false })
