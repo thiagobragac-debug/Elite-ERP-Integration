@@ -68,7 +68,7 @@ import {
   Scale,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
@@ -107,7 +107,6 @@ export const Contracts: React.FC = () => {
     canCreate,
     insertPayload,
   } = useFarmFilter();
-  const location = useLocation();
   const [searchTerm, setSearchTerm] = useState('');
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -302,34 +301,7 @@ export const Contracts: React.FC = () => {
     ];
   }, [contracts]);
 
-  useEffect(() => {
-    // Ponte 1: Auto-open form if coming from B3 Calculator
-    if (location.state?.createHedge) {
-      // Pré-preenche um contrato NOVO (sem id) com os dados da Calculadora de Base.
-      const { b3Ticker, futurePrice, arrobas } = location.state as {
-        b3Ticker: string;
-        futurePrice: number;
-        arrobas?: number;
-      };
-      const qtd = Number(arrobas) > 0 ? Number(arrobas) : 0;
-      const hedgeContract = {
-        numero_contrato: `HEDGE-${b3Ticker}`,
-        tipo: 'Venda de Gado (Futuro)',
-        descricao: `Hedge na B3 · contrato ${b3Ticker} · preço de referência R$ ${Number(futurePrice).toFixed(2)}/@`,
-        status: 'active',
-        product_unit: '@',
-        product_quantity: qtd,
-        product_price: Number(futurePrice),
-        valor_total: qtd * Number(futurePrice),
-      };
-      queueMicrotask(() => {
-        setSelectedContract(hedgeContract);
-        setFormActionId(newActionId());
-        setIsModalOpen(true);
-      });
-      window.history.replaceState({}, document.title);
-    }
-  }, [location.state]);
+  // MER-04: a calculadora da B3 não abre mais contrato de venda; a posição de hedge é registrada em Mercado › Hedge na B3.
 
   const handleOpenCreate = () => {
     if (!podeEscrever) {
@@ -365,6 +337,21 @@ export const Contracts: React.FC = () => {
       if (!data.end_date) {
         throw new Error('Informe a data limite de entrega / vencimento.');
       }
+      const pct = (v: unknown, rotulo: string) => {
+        if (v === '' || v === null || v === undefined) {
+          return null;
+        }
+        const n = Number(v);
+        if (!Number.isFinite(n) || n < 0 || n > 100) {
+          throw new Error(`${rotulo} deve ficar entre 0 e 100.`);
+        }
+        return n;
+      };
+      const numOuNulo = (v: unknown) =>
+        v === '' || v === null || v === undefined ? null : Number(v);
+      if (data.entrega_inicio && data.entrega_fim && data.entrega_fim < data.entrega_inicio) {
+        throw new Error('O fim da janela de entrega não pode ser anterior ao início.');
+      }
       if (data.start_date && data.end_date < data.start_date) {
         throw new Error('A data de vencimento não pode ser anterior à data de início.');
       }
@@ -382,6 +369,18 @@ export const Contracts: React.FC = () => {
         valor_total: valorTotal,
         status: data.status || 'active',
         descricao: String(data.description || '').trim(),
+        entrega_inicio: data.entrega_inicio || null,
+        entrega_fim: data.entrega_fim || null,
+        tolerancia_pct: pct(data.tolerancia_pct, 'A tolerância'),
+        multa_pct: pct(data.multa_pct, 'A multa'),
+        base_preco: data.base_preco || null,
+        rendimento_minimo_pct: pct(data.rendimento_minimo_pct, 'O rendimento mínimo'),
+        praca: String(data.praca || '').trim() || null,
+        indexador: data.indexador || null,
+        indexador_vencimento: String(data.indexador_vencimento || '').trim() || null,
+        diferencial_base: numOuNulo(data.diferencial_base),
+        prazo_pagamento_dias: numOuNulo(data.prazo_pagamento_dias),
+        categoria_animal: String(data.categoria_animal || '').trim() || null,
         ...colunasDoObjeto({
           produto: data.product_name || '',
           quantidade: Number(data.product_quantity) || 0,

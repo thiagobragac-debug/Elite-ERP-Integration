@@ -39,6 +39,8 @@ interface OutputInvoiceFormProps {
   onSubmit: (data: any) => unknown;
   initialData?: any;
   actionId?: number;
+  /** Pedido a faturar (botão "Faturar" em Pedidos): preenche cliente, contrato e itens. */
+  pedidoId?: string | null;
 }
 
 export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
@@ -47,6 +49,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   onSubmit,
   initialData,
   actionId,
+  pedidoId,
 }) => {
   const { activeFarm, companies, activeCompany, activeTenantId } = useTenant();
   const { formData, setFormData, clearDraft } = useFormDraft({
@@ -217,6 +220,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
           .from('notas_saida')
           .select('romaneio_id')
           .eq('tenant_id', activeTenantId)
+          .neq('status', 'canceled')
           .not('romaneio_id', 'is', null),
       ]);
       if (cancelado) {
@@ -249,15 +253,15 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
   };
 
   // Escolher um pedido traz os itens dele (o depósito de saída o usuário informa).
-  const escolherPedido = async (pedidoId: string) => {
-    setFormData((prev) => ({ ...prev, sales_order_id: pedidoId }));
-    if (!pedidoId) {
+  const escolherPedido = async (idPedido: string) => {
+    setFormData((prev) => ({ ...prev, sales_order_id: idPedido }));
+    if (!idPedido) {
       return;
     }
     const { data: itens } = await supabase
       .from('pedidos_venda_itens')
       .select('produto_id, descricao, quantidade, unidade, preco_unitario, desconto')
-      .eq('pedido_id', pedidoId)
+      .eq('pedido_id', idPedido)
       .order('created_at');
     if (!itens || itens.length === 0) {
       toast('Este pedido não tem itens gravados; adicione os itens manualmente.');
@@ -274,7 +278,7 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
     });
     setItems(
       itens.map((i: any, n: number) => ({
-        id: `ped-${pedidoId}-${n}`,
+        id: `ped-${idPedido}-${n}`,
         produto_id: i.produto_id || '',
         nome: i.descricao || '',
         quantidade: Number(i.quantidade) || 0,
@@ -294,6 +298,36 @@ export const OutputInvoiceForm: React.FC<OutputInvoiceFormProps> = ({
       })) as InsumoItem[]
     );
   };
+
+  // "Faturar" em Pedidos: abre a nota já com cliente, contrato e itens do pedido.
+  useEffect(() => {
+    if (!isOpen || !pedidoId || !activeTenantId || !actionId) {
+      return;
+    }
+    let cancelado = false;
+    supabase
+      .from('pedidos_venda')
+      .select('id, cliente_id, contrato_id, status')
+      .eq('tenant_id', activeTenantId)
+      .eq('id', pedidoId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (cancelado || !data) {
+          return;
+        }
+        setFormData((prev) => ({
+          ...prev,
+          client_id: data.cliente_id || '',
+          contrato_id: data.contrato_id || '',
+          romaneio_id: '',
+        }));
+        void escolherPedido(pedidoId);
+      });
+    return () => {
+      cancelado = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, pedidoId, activeTenantId, actionId]);
 
   // Reseta estados secundários ao fechar o painel
   useEffect(() => {

@@ -17,6 +17,8 @@ import { SidePanel } from '../../../components/Layout/SidePanel';
 import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { supabase } from '../../../lib/supabase';
 import { formatDateBR } from '../../../utils/date';
+import { useFonteMercado } from '../../../hooks/useMercado';
+import { cenariosDeHedge } from '../../../lib/hedge';
 
 interface HedgeSimulationModalProps {
   isOpen: boolean;
@@ -24,6 +26,7 @@ interface HedgeSimulationModalProps {
 }
 
 export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOpen, onClose }) => {
+  const fonte = useFonteMercado();
   const [params, setParams] = useState({
     asset: 'soja',
     instrument: 'put',
@@ -67,40 +70,15 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
       { label: 'Alta Expressiva', pct: 0.2 },
     ];
 
-    const scenarios = variations.map((v) => {
-      const simulatedPriceBase = params.currentPrice * (1 + v.pct);
-
-      // 1. RESULTADO NO MERCADO FÍSICO (Venda da Safra)
-      const physicalResultBRL = simulatedPriceBase * params.quantity * fx;
-      const physicalDiff = physicalResultBRL - exposureBRL;
-
-      // 2. RESULTADO NO MERCADO FINANCEIRO (Bolsa - Ajuste do Derivativo)
-      let financialGainBRL = 0;
-
-      if (params.instrument === 'put') {
-        // Opção de Venda: Só ganha se o preço cair abaixo do Strike (Target)
-        if (simulatedPriceBase < params.targetPrice) {
-          financialGainBRL = (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
-        }
-      } else if (params.instrument === 'future' || params.instrument === 'ndf') {
-        // Mercado Futuro/Termo: Compensa exatamente a diferença (ganha na queda, perde na alta do físico)
-        financialGainBRL = (params.targetPrice - simulatedPriceBase) * params.quantity * fx;
-      }
-
-      // 3. RESULTADO LÍQUIDO FINAL (Hedge Accounting)
-      // Caixa Físico + Ajuste Bolsa - Custo do Prêmio
-      const netResultBRL = physicalResultBRL + financialGainBRL - costTotalBRL;
-
-      return {
-        label: v.label,
-        simulatedPriceBase,
-        physicalResultBRL,
-        financialGainBRL,
-        costTotalBRL,
-        netResultBRL,
-        // Diferença final contra a exposição original (se não fizesse hedge)
-        diffVsUnhedged: netResultBRL - exposureBRL,
-      };
+    // Conta extraída para src/lib/hedge.ts (a calculadora da B3 usa a mesma).
+    const scenarios = cenariosDeHedge({
+      instrument: params.instrument,
+      currentPrice: params.currentPrice,
+      targetPrice: params.targetPrice,
+      quantity: params.quantity,
+      fx,
+      costTotalBRL,
+      variations,
     });
 
     // Calcula a eficiência media de proteção nas quedas
@@ -246,7 +224,7 @@ export const HedgeSimulationModal: React.FC<HedgeSimulationModalProps> = ({ isOp
               />
               {cotacao ? (
                 <small style={{ color: 'hsl(var(--text-muted))', fontSize: '10px' }}>
-                  CEPEA de {formatDateBR(cotacao.data)}: R${' '}
+                  {fonte.coletaAtiva ? 'CEPEA' : 'Cotação'} de {formatDateBR(cotacao.data)}: R${' '}
                   {cotacao.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} (preço base
                   preenchido; edite se quiser)
                 </small>

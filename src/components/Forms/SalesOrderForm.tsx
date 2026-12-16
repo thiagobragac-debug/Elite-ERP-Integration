@@ -343,7 +343,10 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
               onChange={(val: any) => setFormData({ ...formData, status: val })}
               options={[
                 { value: 'pending', label: 'Pendente' },
-                { value: 'delivered', label: 'Entregue' },
+                // "Entregue" só nasce da nota (VEN-03): aparece apenas quando o pedido já está assim.
+                ...(formData.status === 'delivered'
+                  ? [{ value: 'delivered', label: 'Entregue (com nota)' }]
+                  : []),
                 { value: 'canceled', label: 'Cancelado' },
               ]}
             />
