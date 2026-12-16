@@ -173,7 +173,7 @@ BEGIN
   PERFORM pg_temp.recusa('REB-17 pôr o animal em lote de outra fazenda pela edição: recusado', format('UPDATE animais SET lote_id = %L WHERE id = %L', LF2, x), 'Romaneio (tipo Transferência)');
   PERFORM pg_temp.recusa('REB-17 mudar a fazenda de lote com animais: recusado', format('UPDATE lotes SET fazenda_id = %L WHERE id = %L', F2, L2), 'Romaneio (tipo Transferência)');
   INSERT INTO pastos (tenant_id, fazenda_id, nome) VALUES (T, F2, 'ZZ13 Pasto F2') RETURNING id INTO P1;
-  PERFORM pg_temp.recusa('REB-17 lote com animais em pasto de outra fazenda: recusado', format('UPDATE lotes SET pasto_id = %L WHERE id = %L', P1, L2), 'Romaneio (tipo Transferência)');
+  PERFORM pg_temp.recusa('REB-17 lote com animais em pasto de outra fazenda: recusado', format('UPDATE lotes SET pasto_id = %L WHERE id = %L', P1, L2), 'Mover de pasto');
   UPDATE animais SET raca = 'Angus', fazenda_id = F WHERE id = x;
   INSERT INTO lotes (tenant_id, fazenda_id, nome, status) VALUES (T, F, 'ZZ13 L3', 'ATIVO') RETURNING id INTO lc;
   UPDATE lotes SET fazenda_id = F2 WHERE id = lc;

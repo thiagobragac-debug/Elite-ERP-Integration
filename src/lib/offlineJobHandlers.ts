@@ -582,6 +582,67 @@ export const executarAssociarLote: JobHandler = (job) => {
   );
 };
 
+export interface CastracaoPayload {
+  chave: string;
+  tenantId: string;
+  animalIds: string[];
+  data: string;
+  metodo: string;
+  observacao: string | null;
+}
+
+export const executarCastracao: JobHandler = (job) => {
+  const p = job.payload as CastracaoPayload;
+  const base = {
+    p_tenant_id: p.tenantId,
+    p_animal_ids: p.animalIds,
+    p_data: p.data,
+    p_metodo: p.metodo,
+    p_observacao: p.observacao,
+  };
+  return executarRpcIdem(
+    'rpc_registrar_castracao_idem',
+    { p_chave: p.chave, ...base },
+    {
+      original: { nome: 'rpc_registrar_castracao', params: base },
+      recusaSuccessFalse: false,
+      msgRecusa: 'O servidor recusou a castração.',
+    }
+  );
+};
+
+export interface DesmamaPayload {
+  chave: string;
+  tenantId: string;
+  fazendaId: string;
+  data: string;
+  itens: { animal_id: string; peso: string | number | null }[];
+  loteDestinoId: string | null;
+  forcar: boolean;
+}
+
+/** Desmama offline: se o servidor pedir confirmação (idade fora do usual), o trabalho fica recusado com o motivo e o usuário refaz na tela. */
+export const executarDesmama: JobHandler = (job) => {
+  const p = job.payload as DesmamaPayload;
+  const base = {
+    p_tenant_id: p.tenantId,
+    p_fazenda_id: p.fazendaId,
+    p_data: p.data,
+    p_itens: p.itens,
+    p_lote_destino_id: p.loteDestinoId,
+    p_forcar: p.forcar,
+  };
+  return executarRpcIdem(
+    'registrar_desmama_idem',
+    { p_chave: p.chave, ...base },
+    {
+      original: { nome: 'registrar_desmama', params: base },
+      recusaSuccessFalse: false,
+      msgRecusa: 'O servidor recusou a desmama.',
+    }
+  );
+};
+
 export interface CadastroAnimalPayload {
   /** Linha completa do animal. `id` é o uuid gerado no aparelho: é a chave de idempotência (chave primária). */
   row: { id: string; tenant_id: string; [k: string]: unknown };
@@ -623,6 +684,8 @@ export const jobHandlers: JobHandlers = {
   mover_pasto_lote: executarMoverPastoLote,
   associar_lote: executarAssociarLote,
   cadastrar_animal: executarCadastroAnimal,
+  castrar_animais: executarCastracao,
+  desmamar_bezerros: executarDesmama,
 };
 
 // ─── Pontos de entrada para as telas ─────────────────────────────────────────
@@ -816,6 +879,45 @@ export async function guardarNoAparelho<P>(
     dedupeKey: ctx.chave,
   });
   await enqueueJob(job, { sentOnce: ctx.sentOnce, reason: ctx.motivo });
+}
+
+/**
+ * Chama uma RPC idempotente (`nome`, com `p_chave`) e devolve a resposta inteira, para telas que mostram o
+ * resultado (ex.: contagem). Sem sinal, guarda no aparelho com a MESMA chave (`sentOnce`) e devolve `queued`.
+ * Função `*_idem` ainda não aplicada no banco: cai na original.
+ */
+export async function chamarRpcOuGuardar<P>(opts: {
+  kind: JobKind;
+  nome: string;
+  original: string;
+  params: Record<string, unknown>;
+  ctx: EnfileirarCtx<P>;
+}): Promise<
+  | { queued: true }
+  | { queued: false; data: Record<string, unknown> | null; error: { message?: string } | null }
+> {
+  let res: RespostaRpc;
+  try {
+    res = await chamarRpc(opts.nome, { p_chave: opts.ctx.chave, ...opts.params });
+    if (funcaoAusente(res)) {
+      res = await chamarRpc(opts.original, opts.params);
+    }
+  } catch (e) {
+    res = { error: { message: msgErro(e) }, status: 0 };
+  }
+  if (res.error && erroDeRede(res.error, res.status)) {
+    await guardarNoAparelho(opts.kind, {
+      ...opts.ctx,
+      sentOnce: true,
+      motivo: 'Sem conexão com o servidor',
+    });
+    return { queued: true };
+  }
+  return {
+    queued: false,
+    data: (res.data as Record<string, unknown> | null | undefined) ?? null,
+    error: res.error,
+  };
 }
 
 /** True se o erro do Supabase é "não consegui falar com o servidor" (vale guardar no aparelho). */

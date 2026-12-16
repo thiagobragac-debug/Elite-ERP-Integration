@@ -74,7 +74,11 @@ import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { AnimalFilterModal } from './components/AnimalFilterModal';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { AnimalImportModal } from './components/AnimalImportModal';
-import { enfileirarOuExecutar } from '../../lib/offlineJobHandlers';
+import {
+  enfileirarOuExecutar,
+  guardarNoAparelho,
+  type PesagemRow,
+} from '../../lib/offlineJobHandlers';
 import { ImportPesagensModal } from './components/ImportPesagensModal';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
 import { CastracaoDescarteModal, type AcaoCurral } from './components/CastracaoDescarteModal';
@@ -184,7 +188,7 @@ const fmtDM = (iso?: string | null) => {
 };
 
 export const AnimalManagement: React.FC = () => {
-  const { confirm } = useConfirm();
+  const { confirm, askText } = useConfirm();
   const { can } = usePermissions();
   const podeEscrever = can('bovinocultura_animais', 'write');
   // Quarentena é decisão sanitária: mesma permissão exigida no servidor.
@@ -493,7 +497,31 @@ export const AnimalManagement: React.FC = () => {
       } catch (e: any) {
         throw new Error(e?.message ?? 'Erro ao cadastrar o animal.', { cause: e });
       }
+      const pesoEntradaOff = Number(payload.peso_inicial);
+      const dataEntradaOff = String(payload.data_entrada || '').slice(0, 10);
       if (resultado === 'queued') {
+        // A pesagem de entrada vai junto, na fila, logo depois do cadastro (a fila roda em ordem de criação).
+        if (Number.isFinite(pesoEntradaOff) && pesoEntradaOff > 0) {
+          const d0 = new Date();
+          const hoje0 = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
+          const linha: PesagemRow = {
+            tenant_id: activeTenantId as string,
+            fazenda_id: (payload.fazenda_id ?? insertPayload.fazenda_id) as string,
+            animal_id: novoId,
+            peso: pesoEntradaOff,
+            data_pesagem: dataEntradaOff || hoje0,
+            observacao: 'Pesagem de entrada — cadastro',
+            tipo: 'ENTRADA',
+          };
+          await guardarNoAparelho('pesagens_insert', {
+            tenantId: activeTenantId as string,
+            chave: `${novoId}:entrada`,
+            label: `Pesagem de entrada · brinco ${payload.brinco}`,
+            payload: { rows: [linha], brincos: { [novoId]: String(payload.brinco) } },
+            sentOnce: false,
+            motivo: 'Cadastro guardado no aparelho',
+          });
+        }
         return { isUpdate: false, payload, queued: true as const };
       }
       const criado = {
@@ -518,6 +546,7 @@ export const AnimalManagement: React.FC = () => {
             peso: pesoEntrada,
             data_pesagem: hoje,
             observacao: 'Pesagem de entrada — cadastro',
+            tipo: 'ENTRADA',
           },
         ]);
         if (pesErr) {
@@ -603,9 +632,14 @@ export const AnimalManagement: React.FC = () => {
       const atual = String(selectedAnimal.brinco_eletronico || '').replace(/\D/g, '');
       const novo = rfidDigitos.length >= 15 ? rfidDigitos : '';
       if (atual !== novo && atual !== '') {
-        const motivo = (
-          window.prompt('Troca do brinco eletrônico: informe o motivo (ex.: perda, defeito).') || ''
-        ).trim();
+        const motivo =
+          (await askText({
+            title: 'Troca do brinco eletrônico',
+            description:
+              'Informe o motivo da troca (ex.: perda, defeito). Fica registrado na auditoria.',
+            confirmText: 'Trocar chip',
+            input: { label: 'Motivo', placeholder: 'Ex.: brinco perdido', minLength: 3 },
+          })) ?? '';
         if (!motivo) {
           const m = 'A troca do brinco eletrônico exige um motivo.';
           showValidationAlert(m);
