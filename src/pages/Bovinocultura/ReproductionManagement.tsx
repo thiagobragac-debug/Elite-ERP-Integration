@@ -805,6 +805,15 @@ export const ReproductionManagement: React.FC = () => {
             <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
               {item.tipo_evento}
             </span>
+            {item.metodo_cobertura && (
+              <span
+                className="status-pill info"
+                style={{ fontSize: '9px' }}
+                title="Método de cobertura"
+              >
+                {String(item.metodo_cobertura).replace('_', ' ')}
+              </span>
+            )}
           </div>
           {item.touro && (
             <span
