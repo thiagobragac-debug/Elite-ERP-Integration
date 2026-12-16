@@ -543,6 +543,17 @@ export const useSaaSAdminState = () => {
     });
   }, []);
 
+  // MRR e churn reais (faturas pagas e cancelamentos), calculados no servidor (SAAS-20)
+  const [indicadores, setIndicadores] = useState<{ mrr: number; churn_pct: number } | null>(null);
+  useEffect(() => {
+    void (async () => {
+      const { data, error } = await supabase.rpc('saas_indicadores_receita');
+      if (!error && data) {
+        setIndicadores(data as { mrr: number; churn_pct: number });
+      }
+    })();
+  }, []);
+
   const kpis = useMemo(() => {
     const totalTenants = tenantsList.length;
     const totalUsers = tenantsList.reduce((acc, t) => acc + (Number(t.users) || 0), 0);
@@ -583,14 +594,14 @@ export const useSaaSAdminState = () => {
       .reduce((acc, inv) => acc + (Number(inv.amount) || 0), 0);
 
     return {
-      mrr,
+      mrr: indicadores ? Number(indicadores.mrr) : mrr,
       totalTenants,
       totalUsers,
       health: Number(health.toFixed(2)),
       inadimplencia,
       newTenantsThisMonth,
     };
-  }, [tenantsList, plansList, invoicesList]);
+  }, [tenantsList, plansList, invoicesList, indicadores]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -617,9 +628,12 @@ export const useSaaSAdminState = () => {
   }, [invoicesList]);
 
   const churnRate = React.useMemo(() => {
+    if (indicadores) {
+      return Number(indicadores.churn_pct);
+    }
     const suspendedCount = tenantsList.filter((t) => t.status === 'suspenso').length;
     return tenantsList.length > 0 ? (suspendedCount / tenantsList.length) * 100 : 0;
-  }, [tenantsList]);
+  }, [tenantsList, indicadores]);
 
   const dbLoadData = React.useMemo(() => {
     const dbNode = nodesList.find((n) => n.id === 'node-db');

@@ -41,11 +41,20 @@ export const useSaaSAdminTenants = (
         throw error;
       }
 
+      // Usuários e animais reais por organização (as colunas ficavam sempre em 0)
+      const { data: usoData } = await supabase.rpc('saas_tenants_uso');
+      const uso = new Map<string, { usuarios: number; animais: number }>(
+        ((usoData as Array<{ tenant_id: string; usuarios: number; animais: number }>) || []).map(
+          (u) => [u.tenant_id, u]
+        )
+      );
+
       const mappedData = (data || []).map((t: any) => ({
         ...t,
+        animals: uso.get(t.id)?.animais ?? 0,
         name: t.name || t.nome || 'Tenant Sem Nome',
         plan: t.plan || t.plano || 'Starter',
-        users: Number(t.users) || 0,
+        users: uso.get(t.id)?.usuarios ?? (Number(t.users) || 0),
         storage: t.storage || '0 GB',
         status: normalizarStatusCliente(t.status),
       }));
@@ -296,9 +305,12 @@ export const useSaaSAdminTenants = (
           {
             nome: config.name.trim(),
             email: 'demo@sistema.internal',
-            plano: 'Porteira Aberta',
+            plano: 'Plano Prenhez (Trial 14 Dias)',
             status: 'ativo',
             is_demo: true,
+            trial_ends_at: new Date(
+              Date.now() + Math.max(1, Number(config.trialDuration) || 14) * 86400000
+            ).toISOString(),
             is_template: true,
             settings: {
               trialDuration: config.trialDuration,
@@ -330,12 +342,24 @@ export const useSaaSAdminTenants = (
           toast.error(`Erro ao criar base/clonar: ${cloneError.message}`);
         } else {
           await supabase.from('tenants').update({ is_template: false }).eq('id', newTenant.id);
+          // Dados de exemplo de verdade (fazendas, lotes, animais, pesagens, contas): só para demo
+          if (config.seedData) {
+            const { error: seedError } = await supabase.rpc('seed_demo_tenant', {
+              p_tenant: newTenant.id,
+            });
+            if (seedError) {
+              toast.error(
+                'A demonstração foi criada, mas os dados de exemplo falharam. Tente de novo.'
+              );
+            }
+          }
         }
       }
 
       logAudit({
         tenant_id: '00000000-0000-0000-0000-000000000000',
         user_id: undefined,
+        direto: true,
         action: 'Create Demo Tenant',
         entity: 'Tenants',
         new_data: { details: `Demo Tenant ${config.name.trim()} created`, status: 'success' },
