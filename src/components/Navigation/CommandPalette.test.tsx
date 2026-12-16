@@ -7,6 +7,16 @@ import { ThemeProvider } from '../../contexts/ThemeContext';
 import { TenantProvider } from '../../contexts/TenantContext';
 import { AuthProvider } from '../../contexts/AuthContext';
 
+const acesso = vi.hoisted(() => ({ negados: new Set<string>() }));
+
+vi.mock('../../hooks/usePermissions', () => ({
+  usePermissions: () => ({ can: (m: string) => !acesso.negados.has(m) }),
+}));
+vi.mock('../../hooks/useFarmFilter', () => ({
+  useFarmFilter: () => ({ applyFarmFilter: (q: unknown) => q, activeTenantId: 't1' }),
+}));
+vi.mock('../../lib/supabase', () => ({ supabase: { from: vi.fn() } }));
+
 // Mock contexts
 vi.mock('../../contexts/ThemeContext', () => ({
   ThemeProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -25,6 +35,7 @@ vi.mock('../../contexts/TenantContext', () => ({
     ],
     activeFarm: { id: '1', name: 'Fazenda Teste', location: 'São Paulo', totalArea: 1000 },
     setActiveFarm: vi.fn(),
+    tenant: { plano: 'BETA_FREE' },
   }),
 }));
 
@@ -41,6 +52,20 @@ describe('CommandPalette', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    acesso.negados.clear();
+  });
+
+  describe('Acesso (UX-04)', () => {
+    it('esconde telas que o perfil não pode abrir', () => {
+      acesso.negados.add('financeiro_operacoes');
+      renderCommandPalette();
+      expect(screen.queryByText('Lançar pagamento')).not.toBeInTheDocument();
+    });
+
+    it('mostra a tela quando o perfil pode', () => {
+      renderCommandPalette();
+      expect(screen.getByText('Lançar pagamento')).toBeInTheDocument();
+    });
   });
 
   const renderCommandPalette = (isOpen: boolean = true) => {
@@ -60,7 +85,7 @@ describe('CommandPalette', () => {
 
     it('should find commands with exact match', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       await userEvent.type(searchInput, 'Bovinocultura');
 
@@ -71,7 +96,7 @@ describe('CommandPalette', () => {
 
     it('should find commands with fuzzy match - partial text', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       // Type "pcr" which should fuzzy match "Bovinocultura"
       await userEvent.type(searchInput, 'pcr');
@@ -84,7 +109,7 @@ describe('CommandPalette', () => {
 
     it('should find commands by keywords', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       // Search for "animais" which is a keyword for Bovinocultura
       await userEvent.type(searchInput, 'animais');
@@ -98,7 +123,7 @@ describe('CommandPalette', () => {
 
     it('should handle typos with fuzzy matching', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       // Type "finaceiro" (typo) which should still match "Financeiro"
       await userEvent.type(searchInput, 'finaceiro');
@@ -111,7 +136,7 @@ describe('CommandPalette', () => {
 
     it('should show no results message when nothing matches', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       await userEvent.type(searchInput, 'xyzabc123nonexistent');
 
@@ -134,7 +159,7 @@ describe('CommandPalette', () => {
 
     it('should navigate down with ArrowDown key', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       await userEvent.type(searchInput, 'dashboard');
 
@@ -147,7 +172,7 @@ describe('CommandPalette', () => {
 
     it('should navigate up with ArrowUp key', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       await userEvent.type(searchInput, 'dashboard');
 
@@ -166,7 +191,7 @@ describe('CommandPalette', () => {
 
       // Check for some known shortcuts
       const shortcutsText = document.body.textContent;
-      expect(shortcutsText).toMatch(/Ctrl\+1|⌘\+1/);
+      expect(shortcutsText).toMatch(/Alt\+1/);
     });
 
     it('should format shortcuts based on platform', () => {
@@ -181,7 +206,7 @@ describe('CommandPalette', () => {
   describe('Command Execution', () => {
     it('should execute navigation when selecting a command', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       await userEvent.type(searchInput, 'Dashboard');
 
@@ -195,7 +220,7 @@ describe('CommandPalette', () => {
 
     it('should handle theme toggle action', async () => {
       renderCommandPalette();
-      const searchInput = screen.getByPlaceholderText(/busque por páginas/i);
+      const searchInput = screen.getByPlaceholderText(/busque telas/i);
 
       await userEvent.type(searchInput, 'modo escuro');
 

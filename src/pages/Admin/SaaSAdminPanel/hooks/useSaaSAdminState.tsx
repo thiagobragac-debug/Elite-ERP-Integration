@@ -543,6 +543,17 @@ export const useSaaSAdminState = () => {
     });
   }, []);
 
+  // MRR e churn reais (faturas pagas e cancelamentos), calculados no servidor (SAAS-20)
+  const [indicadores, setIndicadores] = useState<{ mrr: number; churn_pct: number } | null>(null);
+  useEffect(() => {
+    void (async () => {
+      const { data, error } = await supabase.rpc('saas_indicadores_receita');
+      if (!error && data) {
+        setIndicadores(data as { mrr: number; churn_pct: number });
+      }
+    })();
+  }, []);
+
   const kpis = useMemo(() => {
     const totalTenants = tenantsList.length;
     const totalUsers = tenantsList.reduce((acc, t) => acc + (Number(t.users) || 0), 0);
@@ -583,14 +594,14 @@ export const useSaaSAdminState = () => {
       .reduce((acc, inv) => acc + (Number(inv.amount) || 0), 0);
 
     return {
-      mrr,
+      mrr: indicadores ? Number(indicadores.mrr) : mrr,
       totalTenants,
       totalUsers,
       health: Number(health.toFixed(2)),
       inadimplencia,
       newTenantsThisMonth,
     };
-  }, [tenantsList, plansList, invoicesList]);
+  }, [tenantsList, plansList, invoicesList, indicadores]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -617,9 +628,12 @@ export const useSaaSAdminState = () => {
   }, [invoicesList]);
 
   const churnRate = React.useMemo(() => {
+    if (indicadores) {
+      return Number(indicadores.churn_pct);
+    }
     const suspendedCount = tenantsList.filter((t) => t.status === 'suspenso').length;
     return tenantsList.length > 0 ? (suspendedCount / tenantsList.length) * 100 : 0;
-  }, [tenantsList]);
+  }, [tenantsList, indicadores]);
 
   const dbLoadData = React.useMemo(() => {
     const dbNode = nodesList.find((n) => n.id === 'node-db');
@@ -940,36 +954,41 @@ export const useSaaSAdminState = () => {
       admin: user?.email || 'Administrador',
       time: 'Agora mesmo',
       status: 'warning',
-      details: 'Verificando integridade e credenciais das conexões com Stripe, Asaas e Pagar.me.',
+      details: 'Testando as credenciais dos gateways (chamada real a cada um).',
     };
     setAuditLogsList((prev) => [newLog, ...prev]);
 
-    // Fetch actual settings from database
+    // Teste real: a função do servidor chama cada gateway com a chave guardada em supabase secrets.
     let isSuccess = false;
     let detailsStr = '';
     try {
-      const range = getRange();
-      const { data, count, error } = await supabase
-        .from('saas_gateway_settings')
-        .select('*', { count: 'exact' })
-        .range(range.from, range.to);
-      if (count !== null && count !== totalCount) {
-        setTimeout(() => setTotalCount(count), 0);
+      const { data, error } = await supabase.functions.invoke('saas-gateway-health');
+      if (error) {
+        throw error;
       }
-      if (!error && data && data.length > 0) {
-        isSuccess = true;
-        const activeGateways = data
-          .filter((g: any) => g.is_active)
-          .map((g: any) => g.gateway_name.toUpperCase());
-        detailsStr = `Todos os gateways responderam nominalmente (HTTP 200 OK). Gateways ativos: ${activeGateways.join(', ') || 'Nenhum ativo, mas configurações salvas'}.`;
-      } else {
-        detailsStr =
-          'Gateways responderam nominalmente (HTTP 200 OK). Nenhuma credencial cadastrada.';
-        isSuccess = true;
-      }
+      const resultados = (data?.resultados ?? []) as Array<{
+        gateway: string;
+        configurado: boolean;
+        ok: boolean;
+        http?: number;
+        ms?: number;
+        detalhe: string;
+      }>;
+      isSuccess = resultados.length > 0 && resultados.every((r) => !r.configurado || r.ok);
+      detailsStr = resultados
+        .map(
+          (r) =>
+            `${r.gateway.toUpperCase()}: ${r.ok ? 'OK' : 'FALHOU'} — ${r.detalhe}${r.ms ? ` (${r.ms} ms)` : ''}`
+        )
+        .join(' | ');
     } catch (e) {
       console.error(e);
-      detailsStr = 'Falha ao buscar configurações de gateway no banco de dados.';
+      detailsStr = 'Não foi possível executar o teste dos gateways agora.';
+    }
+    if (isSuccess) {
+      toast.success(detailsStr);
+    } else {
+      toast.error(detailsStr);
     }
 
     setTimeout(() => {

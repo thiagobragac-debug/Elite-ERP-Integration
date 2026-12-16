@@ -27,6 +27,7 @@ import { useReportData } from '../../hooks/useReportData';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { usePermissions } from '../../hooks/usePermissions';
 import { planoTemModulo } from '../../utils/planModules';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import { useCepea } from '../../contexts/CepeaContext';
 import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
@@ -52,7 +53,7 @@ export const LivestockDashboard: React.FC = () => {
   const [carenciaAberta, setCarenciaAberta] = useState(false);
 
   const planModules = tenant?.plan_details?.modules || [];
-  const hasPlanRestriction = tenant && tenant.plano !== 'BETA_FREE' && planModules.length > 0;
+  const hasPlanRestriction = tenant && !planoSemRestricao(tenant) && planModules.length > 0;
 
   const hasModule = (subName: string) => {
     if (!hasPlanRestriction) {

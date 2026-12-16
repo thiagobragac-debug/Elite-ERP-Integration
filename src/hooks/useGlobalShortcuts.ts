@@ -5,6 +5,8 @@ export interface GlobalShortcut {
   key: string;
   action: () => void;
   requireModifier?: boolean;
+  /** Usa Alt (em vez de Ctrl/Cmd): atalhos do navegador (Ctrl+P, Ctrl+F, Ctrl+T...) ficam livres. */
+  alt?: boolean;
   requireShift?: boolean;
   preventDefault?: boolean;
   description?: string;
@@ -33,6 +35,7 @@ export function useGlobalShortcuts(shortcuts: GlobalShortcut[], enabled: boolean
           key,
           action,
           requireModifier = true,
+          alt = false,
           requireShift = false,
           preventDefault = true,
         } = shortcut;
@@ -41,7 +44,9 @@ export function useGlobalShortcuts(shortcuts: GlobalShortcut[], enabled: boolean
         const keyMatches = event.key.toLowerCase() === key.toLowerCase();
 
         // Check if modifier requirement is met
-        const modifierMatches = requireModifier ? isModifierPressed(event) : true;
+        const modifierMatches = alt
+          ? event.altKey && !event.ctrlKey && !event.metaKey
+          : (requireModifier ? isModifierPressed(event) : true) && !event.altKey;
 
         // Check if shift requirement is met
         const shiftMatches = requireShift ? event.shiftKey : !event.shiftKey;

@@ -61,6 +61,7 @@ import {
 } from '../../constants/livestock';
 import { usePermissions } from '../../hooks/usePermissions';
 import { parseLocalDate } from '../../utils/zootecnia';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 const PASTURES_FETCH_LIMIT = 500; // pastos carregados de uma vez (paginação é local)
 const PASTURES_PAGE_SIZE = 12;
@@ -550,14 +551,20 @@ const PastureManagement: React.FC = () => {
         if (fazendaFinal) {
           updatePayload.fazenda_id = fazendaFinal;
         }
-        const { error } = await supabase
+        const lidoEm = (selectedPasture as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('pastos')
           .update(updatePayload)
           .eq('id', selectedPasture.id)
           .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizadas, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizadas, lidoEm);
       } else {
         if (!payload.fazenda_id) {
           throw new Error('Selecione a fazenda do pasto.');

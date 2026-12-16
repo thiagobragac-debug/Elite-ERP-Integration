@@ -5,8 +5,6 @@ import {
   ShieldCheck,
   Edit2,
   Zap,
-  Eye,
-  EyeOff,
   Save,
   RefreshCw,
   AlertTriangle,
@@ -39,8 +37,6 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
   handleSaveSettings,
   updateGatewayField,
 }) => {
-  const [showStripeKey, setShowStripeKey] = useState(false);
-
   // Verifica se pelo menos um gateway está ativo
   const hasActiveGateway = gatewaySettings?.asaas?.is_active || gatewaySettings?.pagarme?.is_active;
 
@@ -344,86 +340,10 @@ export const GatewaySettingsPage: React.FC<GatewaySettingsPageProps> = ({
                           <option value="production">Produção</option>
                         </select>
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                        <div className="tauze-field-group">
-                          <label
-                            style={{
-                              display: 'block',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: 'hsl(var(--text-muted))',
-                              marginBottom: 8,
-                              letterSpacing: '0.05em',
-                            }}
-                          >
-                            CHAVE PÚBLICA
-                          </label>
-                          <input
-                            type="text"
-                            value={gatewaySettings?.stripe?.api_key || ''}
-                            onChange={(e) =>
-                              updateGatewayField('stripe', 'api_key', e.target.value)
-                            }
-                            placeholder="pk_live_..."
-                            className="tauze-input"
-                            style={{ fontFamily: 'monospace', fontSize: 12 }}
-                          />
-                        </div>
-                        <div className="tauze-field-group">
-                          <label
-                            style={{
-                              display: 'block',
-                              fontSize: 11,
-                              fontWeight: 700,
-                              color: 'hsl(var(--text-muted))',
-                              marginBottom: 8,
-                              letterSpacing: '0.05em',
-                            }}
-                          >
-                            CHAVE SECRETA
-                          </label>
-                          <div
-                            style={{
-                              display: 'flex',
-                              background: 'hsl(var(--bg-main))',
-                              border: '1px solid hsl(var(--border))',
-                              borderRadius: 8,
-                              paddingRight: 8,
-                            }}
-                          >
-                            <input
-                              type={showStripeKey ? 'text' : 'password'}
-                              value={gatewaySettings?.stripe?.secret_key || ''}
-                              onChange={(e) =>
-                                updateGatewayField('stripe', 'secret_key', e.target.value)
-                              }
-                              placeholder="sk_live_..."
-                              style={{
-                                flex: 1,
-                                background: 'transparent',
-                                border: 'none',
-                                padding: '10px 14px',
-                                color: 'hsl(var(--text-primary))',
-                                fontFamily: 'monospace',
-                                fontSize: 12,
-                                outline: 'none',
-                              }}
-                            />
-                            <button
-                              type="button"
-                              onClick={() => setShowStripeKey(!showStripeKey)}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                cursor: 'pointer',
-                                color: 'hsl(var(--text-muted))',
-                              }}
-                            >
-                              {showStripeKey ? <EyeOff size={16} /> : <Eye size={16} />}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
+                      <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))', margin: 0 }}>
+                        As chaves de API ficam guardadas no servidor (variáveis seguras) e nunca são
+                        digitadas nem exibidas aqui. Use "Testar conexão" para conferir.
+                      </p>
                     </div>
                   </div>
                 </motion.div>
