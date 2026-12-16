@@ -169,9 +169,6 @@ export function montarDre(
     });
     lista.forEach((l) => add({ ...l, nivel: 'item' }));
   }
-  if (regime === 'COMPETENCIA') {
-    itens(['INFO']).forEach((l) => add({ ...l, nivel: 'info' }));
-  }
 
   const resultado = r2(acumulado.reduce((a, b) => a + b, 0));
 
@@ -221,6 +218,10 @@ export function montarDre(
       });
     }
   }
+  if (regime === 'COMPETENCIA') {
+    itens(['INFO']).forEach((l) => add({ ...l, nivel: 'info' }));
+  }
+
   return {
     meses,
     linhas,
