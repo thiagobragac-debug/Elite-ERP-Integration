@@ -20,10 +20,10 @@ DECLARE
   v_tot numeric; v_tot_a numeric; v_tot_todos numeric;
 BEGIN
   -- ══ fixtures como dono ══
-  PERFORM public.zz05_adm(format('UPDATE animais SET lote_id = %L, status = ''ATIVO'', created_at = now() - interval ''60 days'' WHERE id = %L', la, ana));
-  PERFORM public.zz05_adm(format('UPDATE animais SET lote_id = %L, status = ''ATIVO'', created_at = now() - interval ''60 days'' WHERE id = %L', lb, anb));
-  PERFORM public.zz05_adm(format('INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES (%L, %L, %L, 300, current_date - 20), (%L, %L, %L, 320, current_date - 2)', t, a, ana, t, a, ana));
-  PERFORM public.zz05_adm(format('INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES (%L, %L, %L, 300, current_date - 20), (%L, %L, %L, 340, current_date - 2)', t, b, anb, t, b, anb));
+  PERFORM public.zz05_adm(format('UPDATE animais SET lote_id = %L, status = ''ATIVO'', created_at = now() - interval ''60 days'', data_entrada = current_date - 60 WHERE id = %L', la, ana));
+  PERFORM public.zz05_adm(format('UPDATE animais SET lote_id = %L, status = ''ATIVO'', created_at = now() - interval ''60 days'', data_entrada = current_date - 60 WHERE id = %L', lb, anb));
+  PERFORM public.zz05_adm(format('INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES (%L, %L, %L, 300, current_date - 30), (%L, %L, %L, 320, current_date - 2)', t, a, ana, t, a, ana));
+  PERFORM public.zz05_adm(format('INSERT INTO pesagens (tenant_id, fazenda_id, animal_id, peso, data_pesagem) VALUES (%L, %L, %L, 300, current_date - 30), (%L, %L, %L, 340, current_date - 2)', t, b, anb, t, b, anb));
   PERFORM public.zz05_adm(format('INSERT INTO contas_bancarias (id, tenant_id, fazenda_id, banco, descricao, saldo_atual) VALUES (%L, %L, %L, ''ZZ05'', ''ZZ05 conta A'', 100), (%L, %L, %L, ''ZZ05'', ''ZZ05 conta B'', 1000)', v_ca, t, a, v_cb, t, b));
   PERFORM public.zz05_adm(format('INSERT INTO movimentos_bancarios (tenant_id, conta_bancaria_id, data, tipo, valor, descricao, origem) VALUES (%L, %L, current_date, ''CREDITO'', 1, ''ZZ05 mov A'', ''AJUSTE''), (%L, %L, current_date, ''CREDITO'', 1, ''ZZ05 mov B'', ''AJUSTE'')', t, v_ca, t, v_cb));
   PERFORM public.zz05_adm(format('INSERT INTO romaneios (id, tenant_id, fazenda_id, codigo, comprador, destino) VALUES (%L, %L, %L, ''ZZ05-RA'', ''x'', ''x''), (%L, %L, %L, ''ZZ05-RB'', ''x'', ''x'')', v_ra, t, a, v_rb, t, b));
