@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '../../../lib/supabase';
+import { lerNumeroBR } from '../../../lib/marketIndicators';
 
 interface Composicao {
   uso: number | null;
@@ -12,6 +13,38 @@ interface Composicao {
   fixos_un: number | null;
   operador_un: number | null;
 }
+
+export interface ComparacaoTerceirizar {
+  /** custo próprio − preço da hora contratada, por unidade (positivo = terceirizar sai mais barato) */
+  diferencaPorUnidade: number;
+  terceirizarCompensa: boolean;
+  /** custo anual a mais (ou a menos) de manter a máquina, no uso atual */
+  diferencaAnual: number | null;
+}
+
+/** Comprar × terceirizar: custo próprio por hora (ou km) contra o preço de mercado digitado. */
+export function compararTerceirizar(
+  custoPorUnidade: number,
+  precoMercado: number,
+  usoAno: number | null
+): ComparacaoTerceirizar | null {
+  if (!(custoPorUnidade > 0) || !(precoMercado > 0)) {
+    return null;
+  }
+  const diferencaPorUnidade = custoPorUnidade - precoMercado;
+  return {
+    diferencaPorUnidade,
+    terceirizarCompensa: diferencaPorUnidade > 0,
+    diferencaAnual: usoAno && usoAno > 0 ? diferencaPorUnidade * usoAno : null,
+  };
+}
+
+/** Hora de troca: quanto de manutenção já se gastou em relação ao que a máquina valeria se vendida. */
+export const manutencaoSobreRevenda = (
+  manutencaoAcumulada: number,
+  valorRevenda: number
+): number | null =>
+  manutencaoAcumulada >= 0 && valorRevenda > 0 ? (manutencaoAcumulada / valorRevenda) * 100 : null;
 
 const brl = (v: number | null | undefined) =>
   v === null || v === undefined
@@ -25,6 +58,8 @@ export const totalPorUnidade = (c: Composicao): number =>
     .reduce((a, b) => a + b, 0);
 
 export const MachineCostBreakdown: React.FC<{ maquinaId: string }> = ({ maquinaId }) => {
+  const [precoHora, setPrecoHora] = useState('');
+  const [revenda, setRevenda] = useState('');
   const { data, isLoading } = useQuery({
     queryKey: ['frota_custo_composicao', maquinaId],
     queryFn: async () => {
@@ -80,6 +115,61 @@ export const MachineCostBreakdown: React.FC<{ maquinaId: string }> = ({ maquinaI
           Ainda não há leituras suficientes para calcular o custo por {un}.
         </p>
       )}
+      {data.uso ? (
+        <div style={{ marginTop: 12, fontSize: 13 }} data-testid="comprar-x-terceirizar">
+          <strong>Comprar × terceirizar</strong>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '6px 0' }}>
+            <label>
+              Preço de mercado da {un === 'km' ? 'km rodado' : 'hora-máquina'} (R$){' '}
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                value={precoHora}
+                onChange={(e) => setPrecoHora(e.target.value)}
+                aria-label="Preço de mercado da hora-máquina"
+              />
+            </label>
+            <label>
+              Valor de revenda (R$){' '}
+              <input
+                className="tauze-input"
+                inputMode="decimal"
+                value={revenda}
+                onChange={(e) => setRevenda(e.target.value)}
+                aria-label="Valor de revenda"
+              />
+            </label>
+          </div>
+          {(() => {
+            const c = compararTerceirizar(totalPorUnidade(data), lerNumeroBR(precoHora), null);
+            const manutJanela = (Number(data.manutencao_un) || 0) * Number(data.uso || 0);
+            const rev = manutencaoSobreRevenda(manutJanela, lerNumeroBR(revenda));
+            return (
+              <>
+                {c && (
+                  <div>
+                    Custo próprio {brl(totalPorUnidade(data))}/{un} contra{' '}
+                    {brl(lerNumeroBR(precoHora))}/{un} contratado:{' '}
+                    <strong>
+                      {c.terceirizarCompensa
+                        ? `terceirizar economiza ${brl(c.diferencaPorUnidade)}/${un}`
+                        : `ter a máquina economiza ${brl(-c.diferencaPorUnidade)}/${un}`}
+                    </strong>
+                    .
+                  </div>
+                )}
+                {rev !== null && (
+                  <div>
+                    Manutenção do período ={' '}
+                    {rev.toLocaleString('pt-BR', { maximumFractionDigits: 0 })}% do valor de revenda
+                    {rev >= 50 ? ': hora de avaliar a troca.' : '.'}
+                  </div>
+                )}
+              </>
+            );
+          })()}
+        </div>
+      ) : null}
     </div>
   );
 };
