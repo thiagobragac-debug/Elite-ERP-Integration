@@ -78,6 +78,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       carencia_leite_dias: '',
       reforco_dias: '',
       veterinario: '',
+      custo_servico: '',
       aplicador: '',
       temperatura_aplicacao: '',
       data_revisao: '',
@@ -241,6 +242,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         carencia_leite_dias: initialData.carencia_leite_dias?.toString() || '',
         reforco_dias: initialData.reforco_dias?.toString() || '',
         veterinario: initialData.veterinario || '',
+        custo_servico: initialData.custo_servico ? String(initialData.custo_servico) : '',
         aplicador: initialData.aplicador || '',
         temperatura_aplicacao: initialData.temperatura_aplicacao || '',
         data_revisao: initialData.data_revisao || '',
@@ -285,6 +287,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         carencia_leite_dias: '',
         reforco_dias: '',
         veterinario: '',
+        custo_servico: '',
         aplicador: '',
         temperatura_aplicacao: '',
         data_revisao: '',
@@ -1421,6 +1424,21 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         placeholder="Nome do Médico Veterinário"
                         value={formData.veterinario}
                         onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                      />
+                    </div>
+
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">Custo do serviço (R$, opcional)</label>
+                      <input
+                        className="tauze-input"
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        placeholder="Honorário, exame de laboratório..."
+                        value={formData.custo_servico ?? ''}
+                        onChange={(e) =>
+                          setFormData({ ...formData, custo_servico: e.target.value })
+                        }
                       />
                     </div>
 

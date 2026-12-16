@@ -372,8 +372,19 @@ export const sanidadeAnimal: ReportHandler = async (
           dataLiberacao,
           diasRestantes,
           isBlocked,
-          targetName: animalNomeStr || lote?.nome || 'Manejo Geral',
-          targetType: animal ? 'INDIVIDUAL' : lote ? 'LOTE' : 'GERAL',
+          targetName:
+            animalNomeStr ||
+            lote?.nome ||
+            ((s as any).alvo_tipo === 'SELECAO'
+              ? `Seleção (${(s as any).alvo_qtd ?? '?'} animais)`
+              : 'Manejo Geral'),
+          targetType: animal
+            ? 'INDIVIDUAL'
+            : lote
+              ? 'LOTE'
+              : (s as any).alvo_tipo === 'SELECAO'
+                ? 'SELECAO'
+                : 'GERAL',
         };
       }),
       columns,
@@ -2332,8 +2343,26 @@ export const reproducao: ReportHandler = async (
       !e.animais?.deleted_at &&
       ['ATIVO', 'QUARENTENA'].includes(String(e.animais?.status || 'ATIVO').toUpperCase());
     const historicoAtivo = historico.filter(animalAtivo);
-    const analise = analisarCiclo(historicoAtivo, gestacaoDias, hojeStr);
-    const analiseCompleta = analisarCiclo(historico, gestacaoDias, hojeStr);
+    // REP-17: com estações cadastradas, "sem recobertura" só vale com uma estação em andamento.
+    let alertarSemRecobertura = true;
+    try {
+      const { data: estacoes } = await withTimeout(
+        supabase
+          .from('estacoes_monta')
+          .select('data_inicio, data_fim')
+          .match(fazendaId ? { fazenda_id: fazendaId } : { tenant_id: tenantId })
+          .is('deleted_at', null) as unknown as Promise<any>
+      );
+      if (Array.isArray(estacoes) && estacoes.length > 0) {
+        alertarSemRecobertura = estacoes.some(
+          (e: any) => e.data_inicio <= hojeStr && (!e.data_fim || e.data_fim >= hojeStr)
+        );
+      }
+    } catch {
+      alertarSemRecobertura = true;
+    }
+    const analise = analisarCiclo(historicoAtivo, gestacaoDias, hojeStr, alertarSemRecobertura);
+    const analiseCompleta = analisarCiclo(historico, gestacaoDias, hojeStr, alertarSemRecobertura);
 
     const enriquecer = (item: any) => {
       const animal = Array.isArray(item.animais) ? item.animais[0] : item.animais;

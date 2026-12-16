@@ -108,7 +108,9 @@ export interface AnaliseCiclo {
 export function analisarCiclo(
   eventos: EventoReproBase[],
   gestacaoDias: (raca?: string | null) => number,
-  hojeStr: string
+  hojeStr: string,
+  /** REP-17: false quando a fazenda usa estação de monta e nenhuma está em andamento (fora da estação não se cobra recobertura). */
+  alertarSemRecobertura = true
 ): AnaliseCiclo {
   const hoje = parseLocalDate(hojeStr) ?? new Date();
   const porAnimal = new Map<string, EventoReproBase[]>();
@@ -277,7 +279,7 @@ export function analisarCiclo(
       if (dRef && !cobDepois) {
         const desde = diffDias(dRef, hoje);
         const limite = ultimoConclusivo.tipo === 'VAZIA' ? 21 : 60;
-        if (desde > limite) {
+        if (alertarSemRecobertura && desde > limite) {
           alertas.push({
             tipo: 'SEM_RECOBERTURA',
             animal_id: animalId,

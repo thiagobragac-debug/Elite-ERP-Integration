@@ -411,12 +411,12 @@ export const ProtocolManagement: React.FC<{
 
   // ── Cancelar protocolo ────────────────────────────────────────────────────
   const cancelMutation = useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, motivo }: { id: string; motivo: string }) => {
       // Cascata no servidor: etapas, agenda reprodutiva e manejos sanitários pendentes.
       const { data, error } = await supabase.rpc('cancelar_protocolo_reprodutivo', {
         p_protocolo_id: id,
         p_tenant_id: activeTenantId,
-        p_motivo: null,
+        p_motivo: motivo,
       });
       if (error) {
         throw error;
@@ -437,6 +437,14 @@ export const ProtocolManagement: React.FC<{
   });
 
   const handleCancel = async (id: string) => {
+    // REP-15: o motivo do cancelamento é obrigatório (a RPC já o gravava, mas a tela nunca perguntava).
+    const motivo = (
+      window.prompt('Motivo do cancelamento do protocolo (obrigatório):') ?? ''
+    ).trim();
+    if (!motivo) {
+      toast.error('Informe o motivo para cancelar o protocolo.');
+      return;
+    }
     const ok = await confirm({
       title: 'Cancelar Protocolo',
       description:
@@ -445,7 +453,7 @@ export const ProtocolManagement: React.FC<{
       variant: 'danger',
     });
     if (ok) {
-      cancelMutation.mutate(id);
+      cancelMutation.mutate({ id, motivo });
     }
   };
 

@@ -246,7 +246,7 @@ export const HealthManagement: React.FC = () => {
     const isConfirmed = await confirm({
       title: 'Excluir registro sanitário?',
       description:
-        'Remove também a movimentação de estoque vinculada. Esta ação não pode ser desfeita.',
+        'Remove também a movimentação de estoque vinculada e cancela os reforços ainda pendentes deste manejo. Esta ação não pode ser desfeita.',
       confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -754,8 +754,10 @@ export const HealthManagement: React.FC = () => {
     if (!dataReforco) {
       return base;
     }
-    const reforcos = base.map((p) => ({
+    const reforcos = base.map((p, i) => ({
       ...p,
+      // SAN-18: liga o reforço ao manejo de origem (posição no mesmo envio); excluir a dose cancela o reforço pendente.
+      reforco_de: i,
       titulo: `Reforço: ${p.titulo || p.produto || 'Vacina'}`,
       data_manejo: dataReforco,
       status: 'PENDENTE',
@@ -770,6 +772,11 @@ export const HealthManagement: React.FC = () => {
     origem: data.calendario_item_id ? 'CALENDARIO' : 'MANUAL',
     calendario_item_id: data.calendario_item_id || undefined,
     caso_id: data.caso_id || undefined,
+    // SAN-25: custo de serviço (honorário, exame) sem insumo; só segue quando informado.
+    custo_servico:
+      parseFloat(String(data.custo_servico || 0)) > 0
+        ? parseFloat(String(data.custo_servico))
+        : undefined,
     caso_novo: data.caso_novo_doenca_id
       ? {
           doenca_id: data.caso_novo_doenca_id,
