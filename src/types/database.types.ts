@@ -10994,6 +10994,7 @@ export type Database = {
           data_prevista: string;
           fazenda_id: string;
           gmd_do_lote: boolean;
+          gmd_fonte: string;
           gmd_usado: number;
           lote_id: string;
           lote_nome: string;
@@ -11224,6 +11225,11 @@ export type Database = {
         }[];
       };
       frota_frete_excluir: { Args: { p_id: string }; Returns: undefined };
+      frota_frete_salvar_idem: { Args: { p: Json; p_chave: string }; Returns: string };
+      registrar_nota_saida_idem: {
+        Args: { p_chave: string; p_itens?: Json; p_nota: Json; p_titulos?: Json };
+        Returns: Json;
+      };
       frota_frete_salvar: { Args: { p: Json }; Returns: string };
       generate_auto_purchase_request: {
         Args: {
