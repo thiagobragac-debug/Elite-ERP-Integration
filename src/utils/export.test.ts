@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// o 1º import dinâmico do exceljs (945 KB) é lento sob carga: dá folga aos testes de planilha
+vi.setConfig({ testTimeout: 30000 });
 import { exportToCSV, exportToExcel, exportToPDF } from './export';
 
 // Create mock instances that will be shared
@@ -20,15 +23,6 @@ const mockDoc = {
 };
 
 // Mock dependencies
-vi.mock('xlsx', () => ({
-  utils: {
-    json_to_sheet: vi.fn(),
-    book_new: vi.fn(),
-    book_append_sheet: vi.fn(),
-  },
-  writeFile: vi.fn(),
-}));
-
 vi.mock('jspdf', () => ({
   jsPDF: vi.fn(function (this: any) {
     return mockDoc;
@@ -46,7 +40,6 @@ vi.mock('react-hot-toast', () => ({
 }));
 
 // Import mocked modules after mocking
-import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import toast from 'react-hot-toast';
@@ -184,19 +177,35 @@ describe('exportToCSV', () => {
 });
 
 describe('exportToExcel', () => {
-  let mockWorksheet: any;
-  let mockWorkbook: any;
+  let blobs: Blob[];
+  let link: { href: string; download: string; click: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    mockWorksheet = { name: 'mock-worksheet' };
-    mockWorkbook = { SheetNames: [], Sheets: {} };
-
-    vi.mocked(XLSX.utils.json_to_sheet).mockReturnValue(mockWorksheet);
-    vi.mocked(XLSX.utils.book_new).mockReturnValue(mockWorkbook);
     vi.clearAllMocks();
+    blobs = [];
+    link = { href: '', download: '', click: vi.fn() };
+    const realCreate = document.createElement.bind(document);
+    vi.spyOn(document, 'createElement').mockImplementation(((tag: string) =>
+      tag === 'a' ? link : realCreate(tag)) as any);
+    vi.spyOn(document.body, 'appendChild').mockImplementation((n: any) => n);
+    vi.spyOn(document.body, 'removeChild').mockImplementation((n: any) => n);
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b: any) => {
+      blobs.push(b);
+      return 'blob:mock-url';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
   });
 
-  it('should export data to Excel with sample data', async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const lerBlob = async (b: Blob) => {
+    const { lerMatrizXlsx } = await import('./planilha');
+    return lerMatrizXlsx(await b.arrayBuffer());
+  };
+
+  it('gera um .xlsx real com as colunas e valores e dispara o download', async () => {
     const testData = [
       { animal_id: 'A001', breed: 'Nelore', weight: 450 },
       { animal_id: 'A002', breed: 'Angus', weight: 480 },
@@ -204,16 +213,20 @@ describe('exportToExcel', () => {
 
     await exportToExcel(testData, 'animals-export');
 
-    expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(testData);
-    expect(XLSX.utils.book_new).toHaveBeenCalled();
-    expect(XLSX.utils.book_append_sheet).toHaveBeenCalledWith(mockWorkbook, mockWorksheet, 'Dados');
-    expect(XLSX.writeFile).toHaveBeenCalled();
+    expect(link.click).toHaveBeenCalledTimes(1);
+    expect(blobs).toHaveLength(1);
+    expect(blobs[0].type).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    expect(await lerBlob(blobs[0])).toEqual([
+      ['animal_id', 'breed', 'weight'],
+      ['A001', 'Nelore', 450],
+      ['A002', 'Angus', 480],
+    ]);
   });
 
   it('should handle empty array by showing error toast', async () => {
     await exportToExcel([], 'test');
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
-    expect(XLSX.utils.json_to_sheet).not.toHaveBeenCalled();
+    expect(link.click).not.toHaveBeenCalled();
   });
 
   it('should handle null data by showing error toast', async () => {
@@ -226,41 +239,28 @@ describe('exportToExcel', () => {
     expect(toast.error).toHaveBeenCalledWith('Não há dados para exportar.');
   });
 
-  it('should export data with various data types', async () => {
-    const testData = [{ name: 'Test', id: 123, active: true, weight: 456.78, notes: null }];
-    await exportToExcel(testData, 'mixed-data');
-    expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(testData);
+  it('preserva tipos: texto, número, booleano e nulo (célula vazia)', async () => {
+    await exportToExcel(
+      [{ name: 'Test', id: 123, active: true, weight: 456.78, notes: null }],
+      'mixed-data'
+    );
+    expect((await lerBlob(blobs[0]))[1]).toEqual(['Test', 123, true, 456.78, '']);
   });
 
   it('should include date in filename', async () => {
-    const testData = [{ name: 'Test' }];
-    await exportToExcel(testData, 'test-export');
-    const writeFileArgs = vi.mocked(XLSX.writeFile).mock.calls[0];
-    expect(writeFileArgs[1]).toMatch(/test-export_\d{4}-\d{2}-\d{2}\.xlsx/);
-  });
-
-  it('should create worksheet with correct sheet name', async () => {
-    const testData = [{ id: 1, name: 'Test' }];
-    await exportToExcel(testData, 'test');
-    expect(XLSX.utils.book_append_sheet).toHaveBeenCalledWith(mockWorkbook, mockWorksheet, 'Dados');
+    await exportToExcel([{ name: 'Test' }], 'test-export');
+    expect(link.download).toMatch(/^test-export_\d{4}-\d{2}-\d{2}\.xlsx$/);
   });
 
   it('should handle large dataset', async () => {
-    const largeData = Array.from({ length: 1000 }, (_, i) => ({
-      id: i,
-      name: `Item ${i}`,
-      value: Math.random() * 1000,
-    }));
-
+    const largeData = Array.from({ length: 1000 }, (_, i) => ({ id: i, name: `Item ${i}` }));
     await exportToExcel(largeData, 'large-export');
-    expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(largeData);
-    expect(XLSX.writeFile).toHaveBeenCalled();
+    expect(await lerBlob(blobs[0])).toHaveLength(1001);
   });
 
-  it('should handle data with nested objects', async () => {
-    const testData = [{ id: 1, details: { color: 'red', size: 'large' } }];
-    await exportToExcel(testData, 'nested-data');
-    expect(XLSX.utils.json_to_sheet).toHaveBeenCalledWith(testData);
+  it('objetos aninhados viram texto JSON', async () => {
+    await exportToExcel([{ id: 1, details: { color: 'red' } }], 'nested-data');
+    expect((await lerBlob(blobs[0]))[1]).toEqual([1, '{"color":"red"}']);
   });
 });
 
