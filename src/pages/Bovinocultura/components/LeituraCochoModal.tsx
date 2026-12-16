@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { supabase } from '../../../lib/supabase';
+import { enfileirarOuExecutar, type LeituraCochoPayload } from '../../../lib/offlineJobHandlers';
+import { cacheGet, cacheSet } from '../../../lib/offlineCache';
+import { chaveCochoDia, comNotaNoQuadro } from '../../../lib/cochoOffline';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
-import { ajustePorNota, NOTAS_COCHO, type CochoLote } from '../../../utils/cocho';
+import { ajustePorNota, NOTAS_COCHO, type CochoDia, type CochoLote } from '../../../utils/cocho';
 import { NutricaoDialogo } from './NutricaoDialogo';
 
 interface LeituraCochoModalProps {
   lote: CochoLote | null;
   data: string;
   tenantId: string | null;
+  fazendaId?: string | null;
   onClose: () => void;
 }
 
@@ -18,6 +21,7 @@ export const LeituraCochoModal: React.FC<LeituraCochoModalProps> = ({
   lote,
   data,
   tenantId,
+  fazendaId = null,
   onClose,
 }) => {
   const { ajusteCocho } = useParametrosPecuaria();
@@ -38,21 +42,51 @@ export const LeituraCochoModal: React.FC<LeituraCochoModalProps> = ({
 
   const salvar = useMutation({
     mutationFn: async () => {
-      const { error } = await (supabase as any).rpc('registrar_leitura_cocho', {
-        p_tenant_id: tenantId,
-        p_lote_id: lote?.lote_id,
-        p_data: data,
-        p_nota: nota,
-        p_ajuste_pct: Number(ajuste),
-        p_observacao: observacao.trim() || null,
+      // A hora fica gravada AGORA (no aparelho): se o envio for depois, o servidor sabe quando a nota foi dada.
+      const registradaEm = new Date().toISOString();
+      const payload: LeituraCochoPayload = {
+        chave: `leitura:${lote?.lote_id}:${data}:${registradaEm}`,
+        tenantId: tenantId ?? '',
+        loteId: lote?.lote_id as string,
+        data,
+        nota: nota as number,
+        ajustePct: Number(ajuste),
+        observacao: observacao.trim() || null,
+        registradaEm,
+      };
+      const r = await enfileirarOuExecutar('leitura_cocho', {
+        tenantId: tenantId ?? '',
+        chave: payload.chave,
+        label: `Nota do cocho · ${lote?.nome}`,
+        payload,
       });
-      if (error) {
-        throw error;
-      }
+      return { r, payload };
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['cochoDia'] });
-      toast.success('Nota do cocho registrada.');
+    onSuccess: async ({ r, payload }) => {
+      if (r === 'queued') {
+        // Sem sinal: o quadro mostra a nota guardada e o envio acontece depois.
+        const leitura = {
+          nota: payload.nota,
+          ajuste_pct: payload.ajustePct,
+          observacao: payload.observacao,
+        };
+        queryClient.setQueriesData<CochoDia & { doCache?: string }>(
+          { queryKey: ['cochoDia', tenantId] },
+          (old) =>
+            old ? { ...comNotaNoQuadro(old, payload.loteId, leitura), doCache: old.doCache } : old
+        );
+        const chave = chaveCochoDia(tenantId, fazendaId, data);
+        const guardado = await cacheGet<CochoDia>(chave);
+        if (guardado) {
+          void cacheSet(chave, comNotaNoQuadro(guardado.data, payload.loteId, leitura));
+        }
+        toast('Sem sinal: a nota ficou guardada neste aparelho e será enviada depois.', {
+          icon: '📴',
+        });
+      } else {
+        queryClient.invalidateQueries({ queryKey: ['cochoDia'] });
+        toast.success('Nota do cocho registrada.');
+      }
       onClose();
     },
     onError: (err: any) => toast.error(`Não foi possível registrar a nota: ${err?.message || err}`),
