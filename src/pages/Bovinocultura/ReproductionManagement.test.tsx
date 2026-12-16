@@ -99,6 +99,7 @@ vi.mock('../../components/Modals/HistoryModal', () => ({
     ) : null,
 }));
 
+vi.mock('./components/ConcepcaoPorPainel', () => ({ ConcepcaoPorPainel: () => null }));
 vi.mock('./components/BatchReproModal', () => ({
   BatchReproModal: ({ isOpen, onClose, onBatchSubmit }: any) =>
     isOpen ? (
@@ -125,6 +126,23 @@ vi.mock('../../components/Forms/ReproductionForm', () => ({
     isOpen ? (
       <div data-testid="mock-repro-form">
         <button onClick={() => onSubmit({ tipo_evento: 'IATF' })}>Salvar Mock</button>
+        <button
+          onClick={() =>
+            onSubmit({
+              tipo_evento: 'IATF',
+              animal_id: 'a1',
+              data_evento: '2026-12-01',
+              resultado: 'J-Synch',
+              touro: 'T1',
+              touro_animal_id: 'touro-1',
+              metodo_cobertura: 'TE',
+              doadora_brinco: 'D1',
+              embriao_identificacao: 'EMB-9',
+            })
+          }
+        >
+          Salvar TE Mock
+        </button>
         <button onClick={onClose}>Cancelar</button>
       </div>
     ) : null,
@@ -214,6 +232,25 @@ describe('ReproductionManagement', () => {
 
     await waitFor(() => {
       expect(screen.queryByTestId('mock-repro-form')).not.toBeInTheDocument();
+    });
+  });
+
+  it('REP-11/REP-12: a cobertura envia touro cadastrado, método, doadora, embrião e nome do protocolo', async () => {
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: /NOVO EVENTO|NOVO REGISTRO|Novo/i }));
+    fireEvent.click(await screen.findByText('Salvar TE Mock'));
+    await waitFor(() => {
+      const chamada = (supabase.rpc as any).mock.calls.find((c: any[]) =>
+        String(c[0]).startsWith('register_reproduction_event')
+      );
+      expect(chamada).toBeTruthy();
+      expect(chamada[1].p_repro_payload).toMatchObject({
+        touro_animal_id: 'touro-1',
+        metodo_cobertura: 'TE',
+        doadora_brinco: 'D1',
+        embriao_identificacao: 'EMB-9',
+        protocolo_nome: 'J-Synch',
+      });
     });
   });
 
