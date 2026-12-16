@@ -4,6 +4,8 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { supabase } from '../../lib/supabase';
 import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { SearchableSelect } from './SearchableSelect';
+import { LeitorCodigoBarras } from './LeitorCodigoBarras';
+import { acharPorCodigo } from '../../lib/leitorCodigo';
 import { Plus, Trash2, Package, Layers, Activity, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SaldoDoItem, SeletorLoteSaida, CampoLoteEntrada } from './ConsumptionCartSaldo';
@@ -288,7 +290,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
         .from('produtos')
         .select(
           `
-          id, nome, unidade, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, controla_lote, categoria_id, carencia_abate_dias, carencia_leite_dias,
+          id, nome, unidade, ean, codigo, peso_unitario_kg, custo_medio, custo_padrao, custo_ultima_compra, is_storable, controla_lote, categoria_id, carencia_abate_dias, carencia_leite_dias,
           categorias_sistema!produtos_categoria_id_fkey(nome)
         `
         )
@@ -391,7 +393,29 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
     onChange(items.map((item) => (item.id === id ? { ...item, ...updates } : item)));
   };
 
-  const handleSelectProduct = (itemId: string, productId: string) => {
+  // Leitor de código: soma 1 se o produto já está na lista; senão preenche a linha em branco.
+  const aoLerCodigo = (codigo: string) => {
+    const produto = acharPorCodigo(products, codigo);
+    if (!produto) {
+      toast.error(`Código ${codigo} não está cadastrado.`);
+      return;
+    }
+    const existente = items.find((i) => i.produto_id === produto.id);
+    if (existente) {
+      handleUpdateItem(existente.id, { quantidade: Number(existente.quantidade || 0) + 1 });
+      toast.success(`${produto.nome}: +1`);
+      return;
+    }
+    const vazio = [...items].reverse().find((i) => !i.produto_id);
+    if (!vazio) {
+      toast.error('Não há linha em branco: use Adicionar Item e leia de novo.');
+      return;
+    }
+    handleSelectProduct(vazio.id, produto.id, 1);
+    toast.success(`${produto.nome} adicionado`);
+  };
+
+  const handleSelectProduct = (itemId: string, productId: string, quantidadeInicial?: number) => {
     const product = products.find((p) => p.id === productId);
     if (!product) {
       return;
@@ -415,6 +439,7 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
       custo_medio: custoRef,
       custo_padrao: product.custo_padrao || 0,
       peso_unitario_kg: product.peso_unitario_kg ?? null,
+      ...(quantidadeInicial !== undefined && { quantidade: quantidadeInicial }),
       // Entrada manual: o valor unitário já vem preenchido (custo médio, última compra ou custo
       // padrão) para a entrada não nascer a custo zero e baixar o custo médio do produto.
       ...(mode === 'movement' &&
@@ -517,25 +542,28 @@ export const ConsumptionCart: React.FC<ConsumptionCartProps> = ({
             {subtitle}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleAddItem}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            background: 'hsl(var(--brand))',
-            color: '#fff',
-            border: 'none',
-            padding: '8px 14px',
-            borderRadius: '10px',
-            fontSize: '11px',
-            fontWeight: 800,
-            cursor: 'pointer',
-          }}
-        >
-          <Plus size={14} /> Adicionar Item
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <LeitorCodigoBarras onCodigo={aoLerCodigo} />
+          <button
+            type="button"
+            onClick={handleAddItem}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              background: 'hsl(var(--brand))',
+              color: '#fff',
+              border: 'none',
+              padding: '8px 14px',
+              borderRadius: '10px',
+              fontSize: '11px',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            <Plus size={14} /> Adicionar Item
+          </button>
+        </div>
       </div>
 
       {!loading && products.length === 0 && (
