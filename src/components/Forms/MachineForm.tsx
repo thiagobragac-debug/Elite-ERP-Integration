@@ -30,6 +30,7 @@ import { usaKm } from '../../utils/manutencaoFrota';
 import { MachineMeterAndRelease } from '../../pages/Fleet/components/MachineMeterAndRelease';
 import { MachineQrLabel } from '../../pages/Fleet/components/MachineQrLabel';
 import { MachineCostBreakdown } from '../../pages/Fleet/components/MachineCostBreakdown';
+import { MachineOccurrences } from '../../pages/Fleet/components/MachineOccurrences';
 import { padraoDepreciacao, textoDepreciacao } from '../../pages/Fleet/utils/depreciacao';
 
 // ─── Section Badge ───────────────────────────────────────────────────────────
@@ -148,6 +149,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
     capacidade_tanque: '',
     valor_compra: '',
     aluguel_mensal: '',
+    garantia_ate: '',
+    garantia_obs: '',
     taxa_juros_aa: '6',
     data_aquisicao: '',
     medidor_aquisicao: '',
@@ -281,6 +284,8 @@ export const MachineForm: React.FC<MachineFormProps> = ({
         capacidade_tanque: initialData.capacidade_tanque?.toString() || '',
         valor_compra: initialData.valor_compra?.toString() || '',
         aluguel_mensal: initialData.aluguel_mensal?.toString() || '',
+        garantia_ate: initialData.garantia_ate?.toString() || '',
+        garantia_obs: initialData.garantia_obs?.toString() || '',
         taxa_juros_aa: initialData.taxa_juros_aa?.toString() || '6',
         data_aquisicao: initialData.data_aquisicao || '',
         medidor_aquisicao: initialData.medidor_aquisicao
@@ -1101,7 +1106,30 @@ export const MachineForm: React.FC<MachineFormProps> = ({
           </div>
         </div>
 
+        <div className="tauze-input-grid grid-col-2">
+          <div className="tauze-field-group">
+            <label className="tauze-label">Garantia até</label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={formData.garantia_ate}
+              onChange={(e) => setFormData({ ...formData, garantia_ate: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">O que a garantia cobre</label>
+            <input
+              className="tauze-input"
+              placeholder="Ex.: motor e transmissão, concessionária X"
+              value={formData.garantia_obs}
+              onChange={(e) => setFormData({ ...formData, garantia_obs: e.target.value })}
+            />
+          </div>
+        </div>
+
         {initialData?.id && <MachineCostBreakdown maquinaId={initialData.id} />}
+
+        {initialData?.id && <MachineOccurrences maquinaId={initialData.id} />}
 
         {initialData?.id && (
           <MachineQrLabel maquinaId={initialData.id} nome={String(initialData.nome || 'Máquina')} />
