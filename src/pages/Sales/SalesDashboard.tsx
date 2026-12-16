@@ -407,21 +407,8 @@ export const SalesDashboard: React.FC = () => {
         change: `Ativos: ${activeClients}`,
         trend: 'up' as const,
         periodLabel: 'Base CRM',
-        sparkline:
-          clients?.length > 0
-            ? (() => {
-                const total = clients?.length || 0;
-                return [
-                  Math.max(total - 6, 0),
-                  Math.max(total - 5, 0),
-                  Math.max(total - 4, 0),
-                  Math.max(total - 3, 0),
-                  Math.max(total - 2, 0),
-                  Math.max(total - 1, 0),
-                  total,
-                ].map((v, i) => ({ value: v, label: i < 6 ? `Sem ${i + 1}` : `Hoje: ${v}` }));
-              })()
-            : [],
+        // VEN-15: sem minigráfico — a rampa antiga era inventada (total−6 … total); só mostra série que vem de dado gravado.
+        sparkline: [],
       },
       {
         label: 'Pedidos Entregues',

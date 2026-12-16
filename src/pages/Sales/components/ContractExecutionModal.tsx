@@ -217,7 +217,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const aprovado = !contrato.aprovacao || contrato.aprovacao === 'APROVADO';
   const permiteFixar = aprovado && (mecanismo === 'to_fix' || mecanismo === 'exchange');
 
-  const valorContrato = Number(contrato.valor_total || 0);
+  const valorContrato = Math.max(
+    Number(contrato.valor_total || 0),
+    Number(contrato.valor_fixado || 0)
+  );
   const programado = cron.reduce((a, p) => a + Number(p.valor || 0), 0);
 
   const inserirParcelas = async (

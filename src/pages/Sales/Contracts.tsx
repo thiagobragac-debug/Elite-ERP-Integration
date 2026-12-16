@@ -66,6 +66,7 @@ import {
   Check,
   X,
   Scale,
+  Archive,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSearchParams } from 'react-router-dom';
@@ -92,6 +93,13 @@ import { useBoiGordoCepea } from '../../hooks/useMarketData';
 import { dataBR, formatarCotacao, valorAMercado } from '../../lib/marketIndicators';
 
 const newActionId = () => Date.now();
+
+// Contrato de preço fixo vale o valor_total; o "a fixar" vale o que já foi fixado (VEN-05).
+const valorContratado = (c: any): number =>
+  c.isFixed ? Number(c.valor_total || 0) : Number(c.valor_fixado || 0);
+
+const rotuloSituacao = (status: string): string =>
+  status === 'active' ? 'Vigente' : status === 'canceled' ? 'Distratado' : 'Concluído';
 
 export const Contracts: React.FC = () => {
   const { data: boiCepea } = useBoiGordoCepea();
@@ -240,10 +248,7 @@ export const Contracts: React.FC = () => {
       ];
     }
     const vigentes = contracts.filter((c: any) => c.status === 'active');
-    const valorVigente = vigentes.reduce(
-      (acc: number, c: any) => acc + Number(c.valor_total || 0),
-      0
-    );
+    const valorVigente = vigentes.reduce((acc: number, c: any) => acc + valorContratado(c), 0);
     const fixados = vigentes.filter((c: any) => c.isFixed).length;
     const hoje = new Date();
     const limite = new Date(hoje);
@@ -277,7 +282,7 @@ export const Contracts: React.FC = () => {
         icon: DollarSign,
         color: '#3b82f6',
         progress: valorVigente > 0 ? 100 : 0,
-        change: 'Contratos vigentes com preço fixo',
+        change: 'Preço fixo + volume já fixado nos contratos a fixar',
         sparkline: serie,
       },
       {
@@ -519,7 +524,7 @@ export const Contracts: React.FC = () => {
         (c.parceiros?.nome || c.fornecedores?.nome || '')
           .toLowerCase()
           .includes(searchTerm.toLowerCase());
-      const matchesTab = activeTab === 'ACTIVE' ? c.status === 'active' : c.status === 'completed';
+      const matchesTab = activeTab === 'ACTIVE' ? c.status === 'active' : c.status !== 'active';
       const matchesStatus = filterValues.status === 'all' || c.status === filterValues.status;
       const matchesPriceType =
         filterValues.priceType === 'all' || c.priceType === filterValues.priceType;
@@ -539,7 +544,7 @@ export const Contracts: React.FC = () => {
         : '',
       Tipo_Preco: item.priceType,
       Valor_Total: Number(item.valor_total || 0),
-      Status: item.status === 'active' ? 'Vigente' : 'Concluído',
+      Status: rotuloSituacao(item.status),
     }));
 
     if (format === 'csv') {
@@ -554,6 +559,11 @@ export const Contracts: React.FC = () => {
   // Aprovação por alçada: o servidor decide quem precisa aprovar; aqui só se mostra e se age.
   const [rejeitando, setRejeitando] = useState<any | null>(null);
   const [motivoRejeicao, setMotivoRejeicao] = useState('');
+  const [encerrando, setEncerrando] = useState<any | null>(null);
+  const [situacaoEncerramento, setSituacaoEncerramento] = useState<'completed' | 'canceled'>(
+    'completed'
+  );
+  const [motivoEncerramento, setMotivoEncerramento] = useState('');
   const [alcadaAberta, setAlcadaAberta] = useState(false);
   const [alcadaTexto, setAlcadaTexto] = useState('');
 
@@ -599,6 +609,29 @@ export const Contracts: React.FC = () => {
     onError: (err: any) =>
       toast.error(
         `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível registrar a decisão.'}`
+      ),
+  });
+
+  const encerrarMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc('encerrar_contrato', {
+        p_id: encerrando.id,
+        p_situacao: situacaoEncerramento,
+        p_motivo: motivoEncerramento.trim(),
+      });
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['contracts'] });
+      setEncerrando(null);
+      setMotivoEncerramento('');
+      toast.success('Contrato encerrado.');
+    },
+    onError: (err: any) =>
+      toast.error(
+        `❌ ${err.message ? traduzErroVendas(err) : 'Não foi possível encerrar o contrato.'}`
       ),
   });
 
@@ -688,7 +721,7 @@ export const Contracts: React.FC = () => {
       accessor: (item: any) => (
         <div className="flex flex-col items-end gap-1">
           <span className="font-bold text-slate-900" style={{ fontSize: '13px' }}>
-            {Number(item.valor_total).toLocaleString('pt-BR', {
+            {valorContratado(item).toLocaleString('pt-BR', {
               style: 'currency',
               currency: 'BRL',
             })}
@@ -732,7 +765,7 @@ export const Contracts: React.FC = () => {
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
             <span className={`status-pill ${item.status === 'active' ? 'active' : 'info'}`}>
-              {item.status === 'active' ? 'Vigente' : 'Concluído'}
+              {rotuloSituacao(item.status)}
             </span>
             {item.aprovacao && item.aprovacao !== 'APROVADO' && (
               <span
@@ -942,7 +975,7 @@ export const Contracts: React.FC = () => {
                 .toLowerCase()
                 .includes(searchTerm.toLowerCase());
             const matchesTab =
-              activeTab === 'ACTIVE' ? c.status === 'active' : c.status === 'completed';
+              activeTab === 'ACTIVE' ? c.status === 'active' : c.status !== 'active';
 
             const matchesStatus = filterValues.status === 'all' || c.status === filterValues.status;
             const matchesPriceType =
@@ -989,6 +1022,19 @@ export const Contracts: React.FC = () => {
                     </button>
                   </>
                 )}
+              {podeEscrever && item.status === 'active' && (
+                <button
+                  className="action-dot info"
+                  onClick={() => {
+                    setSituacaoEncerramento('completed');
+                    setMotivoEncerramento('');
+                    setEncerrando(item);
+                  }}
+                  title="Encerrar contrato (concluído ou distratado)"
+                >
+                  <Archive size={18} />
+                </button>
+              )}
               {podeEscrever && (
                 <button
                   className="action-dot edit"
@@ -1079,6 +1125,68 @@ export const Contracts: React.FC = () => {
                 }
               >
                 Rejeitar contrato
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {encerrando && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15,23,42,0.5)',
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+          onClick={() => setEncerrando(null)}
+        >
+          <div
+            style={{
+              background: 'hsl(var(--bg-card, 0 0% 100%))',
+              borderRadius: 12,
+              padding: 24,
+              width: 440,
+              maxWidth: '92vw',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 800 }}>Encerrar contrato</h3>
+            <p style={{ fontSize: 13, color: 'hsl(var(--text-muted))' }}>
+              Contrato executado é documento: ele não se apaga, se encerra. Escolha como termina e
+              registre o motivo.
+            </p>
+            <select
+              className="tauze-input"
+              value={situacaoEncerramento}
+              onChange={(e) => setSituacaoEncerramento(e.target.value as 'completed' | 'canceled')}
+              style={{ width: '100%', marginBottom: 8 }}
+              aria-label="Como o contrato termina"
+            >
+              <option value="completed">Concluído (entregue e acertado)</option>
+              <option value="canceled">Distratado (cancelado entre as partes)</option>
+            </select>
+            <textarea
+              className="tauze-input"
+              placeholder="Motivo do encerramento (mínimo 5 caracteres)"
+              value={motivoEncerramento}
+              onChange={(e) => setMotivoEncerramento(e.target.value)}
+              rows={3}
+              style={{ width: '100%' }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
+              <button className="secondary-btn" onClick={() => setEncerrando(null)}>
+                Voltar
+              </button>
+              <button
+                className="primary-btn"
+                disabled={encerrarMutation.isPending || motivoEncerramento.trim().length < 5}
+                onClick={() => encerrarMutation.mutate()}
+              >
+                Encerrar contrato
               </button>
             </div>
           </div>

@@ -57,6 +57,7 @@ import {
   ChevronRight,
   TrendingUp,
   Trash2,
+  Power,
   Edit3,
   ArrowUpRight,
   Zap,
@@ -400,6 +401,47 @@ export const BankAccounts: React.FC = () => {
     },
   });
 
+  // FIN-19: conta que não se usa mais é desativada (some dos seletores), não apagada: o extrato continua.
+  const ativaMutation = useMutation({
+    mutationFn: async ({ id, ativa }: { id: string; ativa: boolean }) => {
+      const { error } = await supabase
+        .from('contas_bancarias')
+        .update({ ativa })
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
+      return ativa;
+    },
+    onSuccess: (ativa) => {
+      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+      queryClient.invalidateQueries({ queryKey: ['contas_bancarias'] });
+      toast.success(
+        ativa ? 'Conta reativada.' : 'Conta desativada: não aparece mais nos seletores.'
+      );
+    },
+    onError: (err: any) => toast.error(traduzirErroFinanceiro(err)),
+  });
+
+  const handleAlternarAtiva = async (acc: any) => {
+    const desativar = acc.ativa !== false;
+    if (desativar) {
+      const ok = await confirm({
+        title: 'Desativar conta',
+        description:
+          'A conta deixa de aparecer ao lançar pagamentos, recebimentos e transferências. O extrato e o saldo continuam consultáveis e você pode reativá-la depois.',
+        confirmText: 'Desativar',
+        cancelText: 'Cancelar',
+        variant: 'danger',
+      });
+      if (!ok) {
+        return;
+      }
+    }
+    ativaMutation.mutate({ id: acc.id, ativa: !desativar });
+  };
+
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -551,6 +593,11 @@ export const BankAccounts: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
             {item.banco}
+            {item.ativa === false && (
+              <span className="status-pill info" style={{ marginLeft: 8 }}>
+                Inativa
+              </span>
+            )}
           </span>
           <span
             className="sub-meta"
@@ -976,6 +1023,15 @@ export const BankAccounts: React.FC = () => {
                 )}
                 {canWrite && (
                   <button
+                    className="action-dot info"
+                    onClick={() => handleAlternarAtiva(item)}
+                    title={item.ativa === false ? 'Reativar conta' : 'Desativar conta'}
+                  >
+                    <Power size={18} />
+                  </button>
+                )}
+                {canWrite && (
+                  <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
                     title="Excluir"
@@ -1109,6 +1165,15 @@ export const BankAccounts: React.FC = () => {
                           title="Editar"
                         >
                           <Edit3 size={14} />
+                        </button>
+                      )}
+                      {canWrite && (
+                        <button
+                          className="action-icon-btn edit"
+                          onClick={() => handleAlternarAtiva(acc)}
+                          title={acc.ativa === false ? 'Reativar conta' : 'Desativar conta'}
+                        >
+                          <Power size={14} />
                         </button>
                       )}
                       {canWrite && (
