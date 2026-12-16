@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
+import { ehImplemento } from '../../pages/Fleet/hooks/useFleetControls';
 
 import {
   Fuel,
@@ -22,6 +23,7 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { supabase } from '../../lib/supabase';
+import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -57,7 +59,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   actionId,
 }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId } = useFarmFilter();
   const { can } = usePermissions();
   // pagar na hora mexe no saldo da conta, e não lançar deixa a despesa fora: só quem lança no Financeiro
   const podeFinanceiro = can('financeiro', 'write');
@@ -118,9 +120,25 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const fetchData = async () => {
     // Máquinas que podem ser abastecidas: tudo menos as baixadas (máquina na oficina também
     // recebe combustível para teste e deslocamento).
-    const { data: mData } = await applyFarmFilter(
-      supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId)
-    ).neq('status', 'inactive');
+    // PCT-36 (FRO-20): todas as máquinas do cliente (a do grupo abastece na bomba de outra
+    // fazenda); as da fazenda ativa vêm primeiro.
+    // Modo campo (UX-03): cada lista é guardada no aparelho e serve de reserva quando falta sinal
+    const { data: mDataTodas } = await listaComCache<any>(
+      chaveListaCampo('abastecimento_maquinas', activeTenantId),
+      () =>
+        supabase
+          .from('maquinas')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .neq('status', 'inactive')
+    );
+    const mData = mDataTodas
+      ? [...mDataTodas].sort(
+          (a: any, b: any) =>
+            Number(b.fazenda_id === activeFarmId) - Number(a.fazenda_id === activeFarmId) ||
+            String(a.nome).localeCompare(String(b.nome))
+        )
+      : mDataTodas;
     if (mData) {
       const transformed = mData.map((m: any) => ({
         ...m,
@@ -135,42 +153,54 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     }
 
     // Fetch Inventory Locations (Tanks), active and type Tanque
-    const { data: lData } = await applyFarmFilter(
-      supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
-    )
-      .eq('status', 'ativo')
-      .is('deleted_at', null)
-      .eq('tipo', 'Tanque');
+    const { data: lData } = await listaComCache<any>(
+      chaveListaCampo('abastecimento_tanques', activeTenantId, activeFarmId),
+      () =>
+        applyFarmFilter(
+          supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
+        )
+          .eq('status', 'ativo')
+          .is('deleted_at', null)
+          .eq('tipo', 'Tanque')
+    );
     if (lData) {
       setLocations(lData);
     }
 
     // Operadores cadastrados na Frota (tratoristas e motoristas, com a validade da CNH)
-    const { data: opData } = await supabase
-      .from('vw_frota_operadores')
-      .select('id, nome, situacao_cnh, dias_cnh')
-      .eq('tenant_id', activeTenantId)
-      .eq('ativo', true)
-      .order('nome');
+    const { data: opData } = await listaComCache<any>(
+      chaveListaCampo('abastecimento_operadores', activeTenantId),
+      () =>
+        supabase
+          .from('vw_frota_operadores')
+          .select('id, nome, situacao_cnh, dias_cnh')
+          .eq('tenant_id', activeTenantId)
+          .eq('ativo', true)
+          .order('nome')
+    );
     if (opData) {
       setOperadores(opData);
     }
 
     // Fetch Profiles
-    const { data: profData } = await supabase
-      .from('profiles')
-      .select('id, full_name')
-      .eq('tenant_id', activeTenantId);
+    const { data: profData } = await listaComCache<any>(
+      chaveListaCampo('abastecimento_usuarios', activeTenantId),
+      () => supabase.from('profiles').select('id, full_name').eq('tenant_id', activeTenantId)
+    );
     if (profData) {
       setProfiles(profData);
     }
 
     // Fetch Fornecedores
-    const { data: fornData } = await supabase
-      .from('parceiros')
-      .select('id, nome, fantasia, contato')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true);
+    const { data: fornData } = await listaComCache<any>(
+      chaveListaCampo('abastecimento_fornecedores', activeTenantId),
+      () =>
+        supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, contato')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_supplier', true)
+    );
     if (fornData) {
       setFornecedores(fornData);
     }
@@ -507,9 +537,15 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     onChange={(val: any) => setFormData({ ...formData, machine_id: val })}
                     placeholder="Selecione a máquina..."
                     options={machines
-                      .filter((m) => m.tipo !== 'Implemento')
+                      .filter((m) => !ehImplemento(m))
                       .map((m) => ({ value: m.id, label: m.nome }))}
                   />
+                  {selectedMachine?.status === 'broken' && (
+                    <div className="tauze-field-hint" role="alert" style={{ color: '#b91c1c' }}>
+                      Atenção: esta máquina está marcada como Quebrada/bloqueada (checklist
+                      reprovado ou avaria). Confira antes de abastecer.
+                    </div>
+                  )}
                   {selectedMachine && (
                     <div
                       className="tauze-field-hint"

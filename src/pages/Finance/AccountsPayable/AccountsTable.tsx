@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Check,
   FileText,
@@ -14,11 +15,20 @@ import {
   Undo2,
   Paperclip,
   Layers,
+  Link2,
 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { formatDateBR } from '../../../utils/date';
-import { estaBaixado, estaEmAberto, temBaixaParcial, diasParaVencer } from '../titulos';
+import {
+  estaBaixado,
+  estaEmAberto,
+  temBaixaParcial,
+  diasParaVencer,
+  origemDoTitulo,
+  temOrigem,
+  rotaDaOrigem,
+} from '../titulos';
 import type { Account } from './types';
 
 interface AccountsTableProps {
@@ -61,6 +71,7 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
   onDelete,
   onCreateNew,
 }) => {
+  const navigate = useNavigate();
   const columns = [
     {
       header: 'Vencimento',
@@ -312,9 +323,25 @@ export const AccountsTable: React.FC<AccountsTableProps> = ({
               <Edit3 size={18} />
             </button>
           )}
-          {!readOnly && !estaBaixado(item.status) && (
+          {!readOnly && !estaBaixado(item.status) && !temOrigem(item) && (
             <button className="action-dot delete" onClick={() => onDelete(item.id)} title="Excluir">
               <Trash2 size={18} />
+            </button>
+          )}
+          {!readOnly && !estaBaixado(item.status) && temOrigem(item) && (
+            <button
+              className="action-dot info"
+              disabled={!rotaDaOrigem(item)}
+              onClick={() => {
+                const rota = rotaDaOrigem(item);
+                if (rota) {
+                  navigate(rota);
+                }
+              }}
+              title={`Abrir origem: ${origemDoTitulo(item)}. Exclua ou altere por lá.`}
+              aria-label="Abrir a origem do título"
+            >
+              <Link2 size={18} />
             </button>
           )}
         </div>

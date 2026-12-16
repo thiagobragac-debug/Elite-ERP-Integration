@@ -100,7 +100,7 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
     const { data: mapas } = await supabase
       .from('mapas_cotacao')
       .select(
-        'id, produto_id, quantidade, unidade, dados_fornecedores, solicitacao_id, produtos(nome, unidade_medida, tipo, is_storable)'
+        'id, produto_id, quantidade, unidade, dados_fornecedores, solicitacao_id, grupo_id, produtos(nome, unidade_medida, tipo, is_storable)'
       )
       .eq('tenant_id', activeTenantId)
       .eq('status', 'closed')
@@ -108,11 +108,32 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       .limit(200);
     const { data: usados } = await supabase
       .from('pedidos_compra')
-      .select('cotacao_id')
+      .select('cotacao_id, solicitacao_id, itens, status')
       .eq('tenant_id', activeTenantId)
-      .not('cotacao_id', 'is', null);
-    const jaGerados = new Set((usados || []).map((u: any) => u.cotacao_id));
-    setCotacoes((mapas || []).filter((m: any) => !jaGerados.has(m.id)));
+      .not('status', 'in', '(cancelled,rejected)');
+    const jaGerados = new Set((usados || []).map((u: any) => u.cotacao_id).filter(Boolean));
+    // COM-03: pedido de um grupo leva só o cotacao_id de um mapa; os outros itens do mesmo grupo
+    // são reconhecidos pelo produto dentro de um pedido da mesma solicitação.
+    const produtosPorSolicitacao = new Map<string, Set<string>>();
+    (usados || []).forEach((u: any) => {
+      if (!u.solicitacao_id || !Array.isArray(u.itens)) {
+        return;
+      }
+      const s = produtosPorSolicitacao.get(u.solicitacao_id) || new Set<string>();
+      u.itens.forEach((it: any) => it?.produto_id && s.add(String(it.produto_id)));
+      produtosPorSolicitacao.set(u.solicitacao_id, s);
+    });
+    setCotacoes(
+      (mapas || []).filter(
+        (m: any) =>
+          !jaGerados.has(m.id) &&
+          !(
+            m.grupo_id &&
+            m.solicitacao_id &&
+            produtosPorSolicitacao.get(m.solicitacao_id)?.has(String(m.produto_id))
+          )
+      )
+    );
   };
 
   const aplicarCotacao = async (id: string, lista: any[] = cotacoes) => {
@@ -125,7 +146,18 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       toast.error('Esta cotação não tem fornecedor contratado.');
       return;
     }
-    const quantidade = Number(mapa.quantidade) || 0;
+    // COM-03: cotação de grupo traz todos os itens do grupo em que este fornecedor venceu.
+    const doGrupo = mapa.grupo_id
+      ? lista.filter(
+          (m) =>
+            m.grupo_id === mapa.grupo_id &&
+            normalizarPropostas(m).find((pr) => pr.vencedor)?.supplier_id === vencedor.supplier_id
+        )
+      : [mapa];
+    const frete = doGrupo.reduce(
+      (s, m) => s + (normalizarPropostas(m).find((pr) => pr.vencedor)?.frete || 0),
+      0
+    );
     const prazo = Math.max(0, Number(vencedor.prazo) || 0);
     const entrega = new Date(Date.now() - new Date().getTimezoneOffset() * 60000 + prazo * 86400000)
       .toISOString()
@@ -134,40 +166,56 @@ export const PurchaseOrderForm: React.FC<PurchaseOrderFormProps> = ({
       ...prev,
       quotation_id: id,
       supplier_id: vencedor.supplier_id,
-      freight_type: vencedor.frete > 0 ? 'FOB' : prev.freight_type,
-      freight_value: vencedor.frete > 0 ? String(vencedor.frete) : '',
+      freight_type: frete > 0 ? 'FOB' : prev.freight_type,
+      freight_value: frete > 0 ? String(frete) : '',
       delivery_date: prev.delivery_date || entrega,
     }));
     // Cotação feita por embalagem (ex.: "Saco 25 kg"): o item do pedido mantém a embalagem e o
     // fator, para o estoque entrar na unidade base na hora do recebimento.
     const { data: embs } = await supabase
       .from('produto_embalagens')
-      .select('id, descricao, fator')
+      .select('id, produto_id, descricao, fator')
       .eq('tenant_id', activeTenantId)
-      .eq('produto_id', mapa.produto_id);
-    const emb = (embs || []).find((e: any) => String(e.descricao) === String(mapa.unidade));
-    setItems([
-      {
-        id: Math.random().toString(36).slice(2, 11),
-        embalagem_id: emb?.id,
-        embalagem_fator: emb ? Number(emb.fator) : undefined,
-        embalagem_nome: emb?.descricao,
-        produto_id: mapa.produto_id,
-        nome: mapa.produtos?.nome || '',
-        quantidade,
-        unidade: emb
-          ? mapa.produtos?.unidade_medida || 'UN'
-          : mapa.unidade || mapa.produtos?.unidade_medida || 'UN',
-        preco_unitario: vencedor.preco,
-        despesa_adicional: 0,
-        desconto: 0,
-        deposito_id: '',
-        total: quantidade * vencedor.preco,
-        match_status: 'manual',
-        tipo: mapa.produtos?.tipo,
-        is_storable: mapa.produtos?.is_storable,
-      },
-    ]);
+      .in(
+        'produto_id',
+        doGrupo.map((m) => m.produto_id)
+      );
+    setItems(
+      doGrupo.map((m) => {
+        const prop = normalizarPropostas(m).find((pr) => pr.vencedor)!;
+        const quantidade = Number(m.quantidade) || 0;
+        const emb = (embs || []).find(
+          (e: any) =>
+            String(e.produto_id) === String(m.produto_id) &&
+            String(e.descricao) === String(m.unidade)
+        );
+        return {
+          id: Math.random().toString(36).slice(2, 11),
+          embalagem_id: emb?.id,
+          embalagem_fator: emb ? Number(emb.fator) : undefined,
+          embalagem_nome: emb?.descricao,
+          produto_id: m.produto_id,
+          nome: m.produtos?.nome || '',
+          quantidade,
+          unidade: emb
+            ? m.produtos?.unidade_medida || 'UN'
+            : m.unidade || m.produtos?.unidade_medida || 'UN',
+          preco_unitario: prop.preco,
+          despesa_adicional: 0,
+          desconto: 0,
+          deposito_id: '',
+          total: quantidade * prop.preco,
+          match_status: 'manual',
+          tipo: m.produtos?.tipo,
+          is_storable: m.produtos?.is_storable,
+        };
+      })
+    );
+    if (doGrupo.length > 1) {
+      toast.success(
+        `${doGrupo.length} itens do grupo com este fornecedor. Os demais vencedores geram outro pedido.`
+      );
+    }
   };
 
   const fetchBankAccounts = async () => {

@@ -9,10 +9,19 @@ export interface ConfigFiscal {
   regime_tributario: 'simples' | 'presumido' | 'real' | null;
   usa_lcdpr: boolean;
   funrural_retem_compra: boolean;
+  /** COM-06: empresa que aproveita crédito de IPI e ICMS-ST não os soma ao custo. */
+  credita_ipi_st_compras?: boolean;
+  /** COM-18: retenção configurável na compra de gado de produtor rural PF (padrão desligada). */
+  funrural_animais_retem?: boolean;
+  funrural_animais_aliq_inss?: number;
+  funrural_animais_aliq_senar?: number;
+  funrural_animais_dia_venc?: number;
   funrural_aliquota_compra: number | null;
   rat_aliquota_compra: number | null;
   senar_aliquota_compra: number | null;
   funrural_aliquota_venda: number | null;
+  /** VIVO-09: base do Funrural retido no acerto de venda/abate (padrão provisório até o contador confirmar). */
+  funrural_venda_base?: 'BRUTO' | 'BRUTO_BONIF' | 'BRUTO_BONIF_DESC';
   adiantamento_lcdpr: 'DATA_DO_DINHEIRO' | 'NAO_LANCAR';
   adiantamento_desconta_limite: boolean;
   conta_contabil_adiant_clientes: string | null;
@@ -22,6 +31,7 @@ export interface ConfigFiscal {
   lcdpr_natureza_adiant_despesa: string;
   lcdpr_valor_base: 'PAGO' | 'TITULO';
   barter_lcdpr: 'NAO_LANCAR' | 'NA_RECEBIMENTO';
+  financiamento_lcdpr: 'SO_JUROS' | 'PARCELA_INTEIRA' | 'NAO_LANCAR';
   contador_nome: string | null;
   contador_email: string | null;
   observacoes: string | null;
@@ -31,11 +41,16 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   tipo_pessoa: null,
   regime_tributario: null,
   usa_lcdpr: false,
-  funrural_retem_compra: true,
+  funrural_retem_compra: false,
+  funrural_animais_retem: false,
+  funrural_animais_aliq_inss: 1.3,
+  funrural_animais_aliq_senar: 0.2,
+  funrural_animais_dia_venc: 20,
   funrural_aliquota_compra: null,
   rat_aliquota_compra: null,
   senar_aliquota_compra: null,
   funrural_aliquota_venda: null,
+  funrural_venda_base: 'BRUTO_BONIF_DESC',
   adiantamento_lcdpr: 'DATA_DO_DINHEIRO',
   adiantamento_desconta_limite: true,
   conta_contabil_adiant_clientes: null,
@@ -45,6 +60,7 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   lcdpr_natureza_adiant_despesa: '29',
   lcdpr_valor_base: 'PAGO',
   barter_lcdpr: 'NAO_LANCAR',
+  financiamento_lcdpr: 'SO_JUROS',
   contador_nome: null,
   contador_email: null,
   observacoes: null,

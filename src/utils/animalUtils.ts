@@ -11,26 +11,36 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
   if (!dataNascimento) {
     return 0;
   }
-  const birthDate = new Date(dataNascimento);
+  // REB-40: diferença de calendário (mês a mês) com a data lida no fuso local; antes dividia por 30,44
+  // e 'AAAA-MM-DD' virava o dia anterior à noite (UTC).
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dataNascimento));
+  const birthDate = m
+    ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    : new Date(dataNascimento);
   if (isNaN(birthDate.getTime())) {
     return 0;
   }
-
-  return Math.floor((new Date().getTime() - birthDate.getTime()) / (1000 * 3600 * 24 * 30.44));
+  const hoje = new Date();
+  let meses =
+    (hoje.getFullYear() - birthDate.getFullYear()) * 12 + (hoje.getMonth() - birthDate.getMonth());
+  if (hoje.getDate() < birthDate.getDate()) {
+    meses -= 1;
+  }
+  return Math.max(0, meses);
 }
 
 /**
- * Calcula a categoria zootécnica do animal (sexo, idade, peso, castração e partos).
- * Os limites podem ser sobrescritos pelas configurações da fazenda.
+ * Calcula a categoria zootécnica do animal (sexo, idade, castração, partos e, no macho adulto, peso).
+ * Regra do PCT-20 (REB-11); os limites podem ser sobrescritos pelas configurações da fazenda.
  *
- * Machos: Bezerro (≤12 m) → Garrote (12–24 m) → após 24 m: Touro (inteiro de
- *   reprodução), Boi Gordo (acima do peso de abate) ou Boi Magro. Antes, qualquer
- *   macho com mais de 36 meses virava "Boi Gordo" mesmo magro e sem distinguir touro.
- * Fêmeas: Bezerra (≤12 m) → Novilha → Vaca. Vaca é quem já pariu (eventos de parto
- *   registrados); sem parto registrado vale a regra legada de peso/idade, porque
- *   "nenhum parto lançado" não prova que nunca pariu.
- * Sem idade conhecida não se chuta categoria por peso: devolve 'N/I' (exceto peso
- *   acima do limite de abate/vaca, que já é suficiente).
+ * Fêmea: com parto registrado → Vaca; sem parto, acima de `idadeVaca` (padrão 36 meses) → Vaca;
+ *   até 12 meses → Bezerra; senão Novilha. O peso NÃO conta: novilha gorda de 14 meses continua novilha.
+ * Macho: até 12 meses → Bezerro; de 12 a 24 meses → Garrote (inteiro) ou Novilho (castrado); acima de
+ *   24 meses: inteiro de reprodução → Touro; os demais → Boi Gordo (peso ≥ `pesoBoiGordo`) ou Boi Magro.
+ *   O macho inteiro que não é de reprodução sai como boi pelo mesmo critério de peso, e a lista mostra
+ *   "(inteiro)" ao lado (ver `inteiroDeCorte`).
+ * Sem idade conhecida não se chuta categoria por peso (devolve 'N/I'), exceto macho com peso de boi
+ *   gordo e fêmea com parto registrado.
  *
  * @param sexo - 'M' ou 'F'
  * @param pesoAtual - peso do animal em Kg
@@ -40,6 +50,7 @@ export function calculateIdadeMeses(dataNascimento: string | null | undefined): 
  */
 export interface LimitesCategoria {
   pesoBoiGordo?: number;
+  /** Sem uso na regra desde o PCT-20 (vaca é quem pariu ou passou da idade); mantido por compatibilidade. */
   pesoVaca?: number;
   idadeVaca?: number;
 }
@@ -52,49 +63,90 @@ export function calculateAnimalCategory(
   ctx?: { castrado?: boolean | null; partos?: number | null; finalidade?: string | null }
 ): string {
   const pesoBoiGordo = config?.pesoBoiGordo || 500;
-  const pesoVaca = config?.pesoVaca || 450;
   const idadeVaca = config?.idadeVaca || 36;
   const idadeConhecida = idadeMeses > 0;
 
   if (sexo === 'M') {
-    // Reprodutor inteiro vem ANTES da regra de peso: um touro de 700 kg não é boi gordo.
-    if (
-      idadeMeses > 24 &&
-      !ctx?.castrado &&
-      String(ctx?.finalidade || '')
-        .toLowerCase()
-        .startsWith('reprod')
-    ) {
-      return 'Touro';
-    }
-    if (pesoAtual > pesoBoiGordo && (idadeMeses > 12 || !idadeConhecida)) {
-      return 'Boi Gordo';
-    }
     if (!idadeConhecida) {
-      return 'N/I';
+      return pesoAtual >= pesoBoiGordo ? 'Boi Gordo' : 'N/I';
     }
     if (idadeMeses <= 12) {
       return 'Bezerro';
     }
     if (idadeMeses <= 24) {
-      return 'Garrote';
+      return ctx?.castrado ? 'Novilho' : 'Garrote';
     }
-    return 'Boi Magro';
+    // Reprodutor inteiro vem ANTES da regra de peso: um touro de 700 kg não é boi gordo.
+    if (!ctx?.castrado && ehFinalidadeReproducao(ctx?.finalidade)) {
+      return 'Touro';
+    }
+    return pesoAtual >= pesoBoiGordo ? 'Boi Gordo' : 'Boi Magro';
   }
 
   if (sexo === 'F') {
     if ((ctx?.partos ?? 0) > 0) {
       return 'Vaca';
     }
-    if (pesoAtual > pesoVaca || idadeMeses > idadeVaca) {
-      return 'Vaca';
-    }
     if (!idadeConhecida) {
       return 'N/I';
+    }
+    if (idadeMeses > idadeVaca) {
+      return 'Vaca';
     }
     return idadeMeses <= 12 ? 'Bezerra' : 'Novilha';
   }
   return 'N/I';
+}
+
+function ehFinalidadeReproducao(finalidade: unknown): boolean {
+  return String(finalidade || '')
+    .toLowerCase()
+    .startsWith('reprod');
+}
+
+/** Macho inteiro acima de 24 meses que a regra chama de boi (não é de reprodução): a lista marca "(inteiro)". */
+export function inteiroDeCorte(
+  item: { sexo?: string | null; castrado?: boolean | null; finalidade?: string | null } | null,
+  categoria: string,
+  idadeMeses: number
+): boolean {
+  return (
+    item?.sexo === 'M' &&
+    !item.castrado &&
+    idadeMeses > 24 &&
+    (categoria === 'Boi Gordo' || categoria === 'Boi Magro') &&
+    !ehFinalidadeReproducao(item.finalidade)
+  );
+}
+
+/** Faixa etária (era) usada em declaração de rebanho, GTA e conversa com comprador. */
+export type EraAnimal = '0-12' | '13-24' | '25-36' | '+36';
+export const ERAS_ANIMAL: { id: EraAnimal; label: string }[] = [
+  { id: '0-12', label: '0 a 12 meses' },
+  { id: '13-24', label: '13 a 24 meses' },
+  { id: '25-36', label: '25 a 36 meses' },
+  { id: '+36', label: 'Acima de 36 meses' },
+];
+
+/** Era pelo tempo de vida em meses; sem idade conhecida devolve null (a lista agrupa por sexo à parte). */
+export function eraDoAnimal(idadeMeses: number): EraAnimal | null {
+  if (!(idadeMeses > 0)) {
+    return null;
+  }
+  if (idadeMeses <= 12) {
+    return '0-12';
+  }
+  if (idadeMeses <= 24) {
+    return '13-24';
+  }
+  if (idadeMeses <= 36) {
+    return '25-36';
+  }
+  return '+36';
+}
+
+export function rotuloEra(era: EraAnimal | null): string {
+  return ERAS_ANIMAL.find((e) => e.id === era)?.label ?? 'Sem idade';
 }
 
 /** Categorias que a regra automática pode produzir (para busca por categoria). */
@@ -102,6 +154,7 @@ export const CATEGORIAS_CALCULADAS = [
   'Bezerro',
   'Bezerra',
   'Garrote',
+  'Novilho',
   'Novilha',
   'Vaca',
   'Touro',
@@ -155,15 +208,38 @@ export function statusDoAnimal(status: unknown): string {
     .toUpperCase();
 }
 
-/** Tipos de baixa aceitos por `rpc_baixar_animal` e o status em que o animal fica. */
+/**
+ * Tipos de baixa aceitos por `rpc_baixar_animal` e o status em que o animal fica.
+ * "Descarte" não é baixa (PCT-20/REB-12): é a marca `finalidade = 'Descarte'` (rpc_marcar_descarte); o animal
+ * segue no rebanho até ser vendido ou abatido. Registros antigos com status DESCARTADO continuam legíveis.
+ */
 export const TIPOS_BAIXA = [
   { id: 'MORTE', label: 'Morte', status: 'MORTO' },
-  { id: 'DESCARTE', label: 'Descarte', status: 'DESCARTADO' },
   { id: 'ABATE_INTERNO', label: 'Abate interno (consumo na fazenda)', status: 'ABATIDO' },
   { id: 'ROUBO_EXTRAVIO', label: 'Roubo / extravio', status: 'EXTRAVIADO' },
+  { id: 'DOACAO', label: 'Doação', status: 'VENDIDO' },
 ] as const;
 
 export type TipoBaixa = (typeof TIPOS_BAIXA)[number]['id'];
+
+/** Baixas manuais que `rpc_estornar_baixa` desfaz (venda e abate de romaneio se desfazem pelo romaneio). */
+export function baixaManualEstornavel(a: {
+  status?: unknown;
+  baixa_tipo?: string | null;
+  romaneio_id?: string | null;
+}): boolean {
+  if (a.romaneio_id) {
+    return false;
+  }
+  const s = statusDoAnimal(a.status);
+  const t = String(a.baixa_tipo ?? '');
+  return (
+    (s === 'MORTO' && t === 'MORTE') ||
+    (s === 'EXTRAVIADO' && t === 'ROUBO_EXTRAVIO') ||
+    (s === 'ABATIDO' && t === 'ABATE_INTERNO') ||
+    (s === 'VENDIDO' && t === 'DOACAO')
+  );
+}
 
 /** Limite do servidor por operação de baixa. */
 export const MAX_BAIXA_POR_OPERACAO = 2000;

@@ -490,12 +490,24 @@ export const RomaneioDetailsModal: React.FC<RomaneioDetailsModalProps> = ({
                   {BASE_ACERTO_LABEL[romaneio.acerto_base as BaseAcerto] || '—'}
                   {Number(romaneio.preco_acerto) > 0
                     ? ` · ${moeda(romaneio.preco_acerto)}${
-                        { CARCACA: '/@', PESO_VIVO: '/kg', CABECA: '/cab.', VALOR: '' }[
-                          romaneio.acerto_base as BaseAcerto
-                        ] ?? ''
+                        {
+                          CARCACA: '/@',
+                          PESO_VIVO: '/kg',
+                          CABECA: '/cab.',
+                          VALOR: '',
+                          CATEGORIA: '/@ (média)',
+                          ANIMAL: '/@ (média)',
+                        }[romaneio.acerto_base as BaseAcerto] ?? ''
                       }`
                     : ''}
                 </span>
+                {romaneio.divergencia_cabecas ? (
+                  <span style={{ color: 'hsl(38 92% 40%)' }}>
+                    <strong>Divergência de cabeças:</strong>{' '}
+                    {romaneio.divergencia_cabecas > 0 ? '+' : ''}
+                    {romaneio.divergencia_cabecas} ({romaneio.divergencia_motivo})
+                  </span>
+                ) : null}
                 {romaneio.peso_carcaca_kg ? (
                   <span>
                     <strong>Carcaça:</strong>{' '}

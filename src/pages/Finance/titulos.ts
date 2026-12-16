@@ -127,6 +127,13 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('TITULO_JA_E_CUSTO')) {
     return 'Este título já entra no custo do lote por outro caminho (compra de animais, consumo de estoque, máquina ou frete) e não pode ser rateado.';
   }
+  if (msg.includes('SOMA:')) {
+    return msg.replace(/^.*?SOMA:\s*/s, '');
+  }
+  if (msg.includes('TITULO_DE_ORIGEM')) {
+    // O servidor diz de onde o título veio ("este título veio de um romaneio: ...").
+    return msg.replace(/^.*?TITULO_DE_ORIGEM:\s*/s, '');
+  }
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Este título tem adiantamento compensado. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
@@ -346,6 +353,36 @@ export function origemDoTitulo(t: any): string {
     return 'Frota (ordem de serviço / abastecimento)';
   }
   return 'Lançamento manual';
+}
+
+/** O título nasceu em outro módulo (nota, compra, romaneio, frota, financiamento)? Nele o valor, o parceiro e o lote não se editam aqui. */
+export const temOrigem = (t: any): boolean => origemDoTitulo(t) !== 'Lançamento manual';
+
+/** Tela onde se altera o documento de origem do título ("Abrir origem"); nulo se não há tela própria. */
+export function rotaDaOrigem(t: any): string | null {
+  if (t?.financiamento_id) {
+    return '/financeiro/credito-rural';
+  }
+  if (t?.nota_entrada_id) {
+    return '/compras/nota';
+  }
+  if (t?.compra_id) {
+    return '/bovinocultura/compras';
+  }
+  if (t?.romaneio_id) {
+    return '/bovinocultura/romaneios';
+  }
+  if (t?.nota_saida_id) {
+    return '/vendas/notas';
+  }
+  if (
+    String(t?.centro_custo || '')
+      .toLowerCase()
+      .startsWith('frota:')
+  ) {
+    return '/frota';
+  }
+  return null;
 }
 
 /** Linha do tempo real do título: emissão, vencimento, origem e cada baixa/estorno do extrato. */

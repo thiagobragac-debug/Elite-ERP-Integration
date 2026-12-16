@@ -18,6 +18,7 @@ import { useTenantProfile } from '../../contexts/TenantContext';
 import { getRoleLabel } from '../../types/tenant';
 import { NotificationCenter } from '../Notifications/NotificationCenter';
 import { CepeaBadge } from '../Market/CepeaBadge';
+import { AjudaPanel } from '../Ajuda/AjudaPanel';
 import './Header.css';
 
 interface HeaderProps {
@@ -47,9 +48,8 @@ export const Header: React.FC<HeaderProps> = ({
   // Derive user-facing role label from real profile data
   const roleLabel = getRoleLabel(userProfile?.role);
 
-  const handleOpenSupport = () => {
-    window.open('mailto:suporte@tauze.com.br?subject=Suporte%20Tauze%20ERP', '_blank');
-  };
+  const [ajudaAberta, setAjudaAberta] = React.useState(false);
+  const handleOpenSupport = () => setAjudaAberta(true);
 
   React.useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -131,6 +131,8 @@ export const Header: React.FC<HeaderProps> = ({
         <button className="action-btn" onClick={handleOpenSupport} title="Ajuda & Suporte">
           <HelpCircle size={20} />
         </button>
+
+        <AjudaPanel aberto={ajudaAberta} onFechar={() => setAjudaAberta(false)} />
 
         <div className="user-profile-wrapper" ref={dropdownRef}>
           <div

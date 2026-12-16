@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
-import { RENDIMENTO_CARCACA_PADRAO } from '../../constants/livestock';
+import { RENDIMENTO_CARCACA_PADRAO, QUEBRA_JEJUM_PCT_PADRAO } from '../../constants/livestock';
 import { AJUSTE_COCHO_PADRAO } from '../../utils/cocho';
 
 // Faixas aceitas (as mesmas que o resolvedor de parâmetros usa: fora delas o valor é descartado).
@@ -48,10 +48,23 @@ const LIMITES = {
   rateioDespesasUA: { min: 0, max: 1, nome: 'Rateio das despesas' },
   diariaOperacionalConfinamento: { min: 0, max: 500, nome: 'Diária operacional do confinamento' },
   custoFixoCabDia: { min: 0, max: 1000, nome: 'Custo fixo por cabeça/dia' },
+  // Mercado (PCT-36, MER-11): desconto que traz oferta a prazo a valor à vista.
+  taxaDescontoPrazoMes: {
+    min: 0,
+    max: 10,
+    nome: 'Taxa para trazer oferta a prazo a valor à vista',
+  },
+  // Mercado (PCT-29b): despesa de venda do ponto de equilíbrio, lida no servidor por fn_pecuaria_parametro.
+  despesaVendaPct: { min: 0, max: 100, nome: 'Despesa de venda' },
   // Leitura de cocho (PCT-23): as mesmas faixas de resolverParametrosPecuaria.
   cochoAumentoPct: { min: 0, max: 20, nome: 'Aumento com cocho limpo' },
   cochoReducaoLevePct: { min: 0, max: 20, nome: 'Redução com sobra moderada' },
   cochoReducaoAltaPct: { min: 0, max: 30, nome: 'Redução com muita sobra' },
+  // GMD (PCT-20): lidos no servidor por fn_gmd_animais.
+  gmdJanelaDias: { min: 30, max: 365, nome: 'Janela do GMD' },
+  gmdIntervaloMinimoDias: { min: 1, max: 60, nome: 'Intervalo mínimo entre pesagens' },
+  // PCT-31 (REB-34): mesma faixa de resolverParametrosPecuaria.
+  quebraJejumPct: { min: 0, max: 15, nome: 'Quebra de jejum' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -84,14 +97,22 @@ export const BovinoculturaSettingsTab: React.FC<{
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
-    carenciaAdubacaoDias: 30,
+    carenciaAdubacaoDias: 3,
     custoArrobaSemPerdas: 0,
     rateioDespesasUA: 0,
     diariaOperacionalConfinamento: 0,
     custoFixoCabDia: 0,
+    taxaDescontoPrazoMes: 1,
+    despesaVendaPct: 1.5,
+    frotaChecklistBloqueia: 1,
+    vendaVivaCarenciaBloqueia: 0,
+    frotaBloqueiaCnhVencida: 0,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
+    gmdJanelaDias: 120,
+    gmdIntervaloMinimoDias: 21,
+    quebraJejumPct: QUEBRA_JEJUM_PCT_PADRAO,
   });
 
   const fetchSettings = async () => {
@@ -138,16 +159,24 @@ export const BovinoculturaSettingsTab: React.FC<{
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
-          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
+          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 3,
           custoArrobaSemPerdas: configBovinocultura.custoArrobaSemPerdas ?? 0,
           rateioDespesasUA: configBovinocultura.rateioDespesasUA ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
           custoFixoCabDia: configBovinocultura.custoFixoCabDia ?? 0,
+          taxaDescontoPrazoMes: configBovinocultura.taxaDescontoPrazoMes ?? 1,
+          despesaVendaPct: configBovinocultura.despesaVendaPct ?? 1.5,
+          frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
+          vendaVivaCarenciaBloqueia: configBovinocultura.vendaVivaCarenciaBloqueia ?? 0,
+          frotaBloqueiaCnhVencida: configBovinocultura.frotaBloqueiaCnhVencida ?? 0,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
           cochoReducaoAltaPct:
             configBovinocultura.cochoReducaoAltaPct ?? AJUSTE_COCHO_PADRAO.reducaoAltaPct,
+          gmdJanelaDias: configBovinocultura.gmdJanelaDias ?? 120,
+          gmdIntervaloMinimoDias: configBovinocultura.gmdIntervaloMinimoDias ?? 21,
+          quebraJejumPct: configBovinocultura.quebraJejumPct ?? QUEBRA_JEJUM_PCT_PADRAO,
         });
       }
     } catch (error) {
@@ -439,6 +468,178 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
         </div>
 
+        {/* Mercado: ofertas a prazo (PCT-36, MER-11) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">Taxa para oferta a prazo (% ao mês)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.taxaDescontoPrazoMes}
+              onChange={(e) =>
+                setFormData({ ...formData, taxaDescontoPrazoMes: Number(e.target.value) })
+              }
+              min={LIMITES.taxaDescontoPrazoMes.min}
+              max={LIMITES.taxaDescontoPrazoMes.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Traz o preço de uma oferta com prazo para o valor à vista, na comparação das ofertas e
+              no preço da praça. Padrão 1% ao mês.
+            </span>
+          </div>
+          <div className="tauze-input-group" style={{ marginTop: '16px' }}>
+            <label className="tauze-label">Despesa de venda (% do preço da @)</label>
+            <input
+              type="number"
+              className="tauze-input"
+              value={formData.despesaVendaPct}
+              onChange={(e) =>
+                setFormData({ ...formData, despesaVendaPct: Number(e.target.value) })
+              }
+              min={LIMITES.despesaVendaPct.min}
+              max={LIMITES.despesaVendaPct.max}
+              step={0.1}
+            />
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Contribuição sobre a comercialização, comissão e outras despesas que saem do preço da
+              @ na venda. Entra no ponto de equilíbrio do Mercado. Padrão 1,5%; confirme o valor com
+              o seu contador.
+            </span>
+          </div>
+        </div>
+
+        {/* Venda de animal vivo em carência (PCT-18, VIVO-07) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label" htmlFor="cfg-venda-viva-carencia">
+              Venda de animal vivo em carência de abate
+            </label>
+            <select
+              id="cfg-venda-viva-carencia"
+              className="tauze-input"
+              value={formData.vendaVivaCarenciaBloqueia >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, vendaVivaCarenciaBloqueia: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Avisar e registrar (padrão)</option>
+              <option value={1}>Bloquear</option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              A carência de abate impede o abate, não a venda de animal vivo para recria ou engorda.
+              Em "avisar", o romaneio de venda pede confirmação e grava a lista de animais em
+              carência com a data de liberação (sai no PDF). O abate continua sempre bloqueado.
+            </span>
+          </div>
+        </div>
+
+        {/* Frota: checklist reprovado (PCT-36b) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">Checklist reprovado bloqueia a máquina</label>
+            <select
+              className="tauze-input"
+              value={formData.frotaChecklistBloqueia >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, frotaChecklistBloqueia: Number(e.target.value) })
+              }
+            >
+              <option value={1}>Sim: item crítico reprovado deixa a máquina Quebrada</option>
+              <option value={0}>Não: só abre a ordem de serviço</option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              A máquina volta a Operacional quando a ordem de serviço é concluída, ou quando alguém
+              a libera na tela da máquina informando o motivo.
+            </span>
+          </div>
+        </div>
+
+        {/* Frota: CNH vencida (PCT-36c, FRO-18) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">CNH vencida bloqueia o lançamento</label>
+            <select
+              className="tauze-input"
+              value={formData.frotaBloqueiaCnhVencida >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, frotaBloqueiaCnhVencida: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Não: só avisa</option>
+              <option value={1}>
+                Sim: frete e apontamento de veículo recusam operador com CNH vencida
+              </option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Vale para o operador cadastrado na Frota com a validade da CNH informada.
+            </span>
+          </div>
+        </div>
+
         {/* Leitura de cocho (PCT-23) */}
         <div
           style={{
@@ -532,6 +733,90 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
         </div>
 
+        {/* GMD */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <h3
+            style={{
+              fontSize: '15px',
+              fontWeight: 600,
+              marginBottom: '16px',
+              color: 'var(--text-main)',
+            }}
+          >
+            Ganho médio diário (GMD)
+          </h3>
+          <div
+            className="form-grid-2"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}
+          >
+            <div className="tauze-input-group">
+              <label className="tauze-label">Janela do GMD (dias)</label>
+              <input
+                type="number"
+                className="tauze-input"
+                value={formData.gmdJanelaDias}
+                onChange={(e) =>
+                  setFormData({ ...formData, gmdJanelaDias: Number(e.target.value) })
+                }
+                min={LIMITES.gmdJanelaDias.min}
+                max={LIMITES.gmdJanelaDias.max}
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label">Intervalo mínimo entre pesagens (dias)</label>
+              <input
+                type="number"
+                className="tauze-input"
+                value={formData.gmdIntervaloMinimoDias}
+                onChange={(e) =>
+                  setFormData({ ...formData, gmdIntervaloMinimoDias: Number(e.target.value) })
+                }
+                min={LIMITES.gmdIntervaloMinimoDias.min}
+                max={LIMITES.gmdIntervaloMinimoDias.max}
+              />
+            </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-quebra-jejum">
+                Quebra de jejum (%)
+              </label>
+              <input
+                id="cfg-quebra-jejum"
+                type="number"
+                step="0.5"
+                className="tauze-input"
+                value={formData.quebraJejumPct}
+                onChange={(e) =>
+                  setFormData({ ...formData, quebraJejumPct: Number(e.target.value) })
+                }
+                min={LIMITES.quebraJejumPct.min}
+                max={LIMITES.quebraJejumPct.max}
+              />
+            </div>
+          </div>
+          <span
+            style={{
+              fontSize: '12px',
+              color: 'var(--text-muted)',
+              marginTop: '8px',
+              display: 'block',
+            }}
+          >
+            Uma só conta para Animais, Lotes, Pesagem, Painel e dossiê: ganho entre a pesagem mais
+            recente e uma anterior com pelo menos o intervalo mínimo de diferença, dentro da janela.
+            Pesagens muito próximas medem enchimento do trato digestivo, não ganho. (Padrão: 120 e
+            21 dias) Quando um par de pesagens mistura peso cheio e peso em jejum, o peso cheio é
+            convertido para o equivalente em jejum com a quebra acima (padrão 4%) e o GMD aparece
+            como "ajustado".
+          </span>
+        </div>
+
         {/* Machos */}
         <div
           style={{
@@ -602,15 +887,6 @@ export const BovinoculturaSettingsTab: React.FC<{
             style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}
           >
             <div className="tauze-input-group">
-              <label className="tauze-label">Peso Vaca (Kg)</label>
-              <input
-                type="number"
-                className="tauze-input"
-                value={formData.pesoVaca}
-                onChange={(e) => setFormData({ ...formData, pesoVaca: Number(e.target.value) })}
-              />
-            </div>
-            <div className="tauze-input-group">
               <label className="tauze-label">Idade (Meses)</label>
               <input
                 type="number"
@@ -628,8 +904,8 @@ export const BovinoculturaSettingsTab: React.FC<{
               display: 'block',
             }}
           >
-            Fêmea que já pariu, ou acima do peso ou da idade informados, é classificada
-            automaticamente como "Vaca".
+            Fêmea que já pariu, ou acima da idade informada, é classificada automaticamente como
+            "Vaca". O peso não classifica mais fêmea (uma novilha pesada continua novilha).
           </span>
         </div>
 

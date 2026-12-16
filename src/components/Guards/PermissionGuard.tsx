@@ -5,17 +5,21 @@ import { useTenantCore } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { UpgradeRequired } from '../Feedback/UpgradeRequired';
 import { planoTemModulo } from '../../utils/planModules';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import toast from 'react-hot-toast';
 
 interface PermissionGuardProps {
   children: React.ReactNode;
   permission: string;
+  /** Basta uma destas (lidas em leitura): ex. tela que serve a mais de uma área da Administração. */
+  anyOf?: string[];
   fallback?: React.ReactNode;
 }
 
 export const PermissionGuard: React.FC<PermissionGuardProps> = ({
   children,
   permission,
+  anyOf,
   fallback,
 }) => {
   const { isAuthenticated } = useAuth();
@@ -106,13 +110,13 @@ export const PermissionGuard: React.FC<PermissionGuardProps> = ({
 
   // Chave completa da tela primeiro (ex.: bovinocultura_pesagem); sem chave específica no perfil,
   // can() cai na chave geral do módulo — o mesmo critério que o servidor usa (fn_pode_modulo).
-  const hasRolePermission = can(permission, 'read');
+  const hasRolePermission = anyOf ? anyOf.some((p) => can(p, 'read')) : can(permission, 'read');
 
   // Checks if the Tenant's Plan has access to this module
   let hasPlanPermission = true;
   const planModules = tenant?.plan_details?.modules;
 
-  if (tenant && tenant.plano !== 'BETA_FREE' && Array.isArray(planModules)) {
+  if (tenant && !planoSemRestricao(tenant) && Array.isArray(planModules)) {
     if (mappedSubModule) {
       hasPlanPermission = planoTemModulo(planModules, mappedSubModule);
     } else {

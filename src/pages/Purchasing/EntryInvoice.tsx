@@ -217,8 +217,20 @@ export const EntryInvoice: React.FC = () => {
       }
 
       // Data already includes parceiros via JOIN - no need for separate query
+      // FIN-09: quanto do título da nota já foi pago (Pago / Parcial / A pagar).
+      const { data: pagto } = await supabase
+        .from('vw_nota_entrada_pagamento')
+        .select('nota_entrada_id, situacao')
+        .in(
+          'nota_entrada_id',
+          data.map((d: any) => d.id)
+        );
+      const situacaoPorNota = new Map(
+        (pagto || []).map((r) => [String(r.nota_entrada_id), String(r.situacao)])
+      );
       const enriched = data.map((d: any) => ({
         ...d,
+        pagamento: situacaoPorNota.get(d.id) || null,
         parceiros: d.parceiros || { nome: 'N/A' },
       }));
 
@@ -476,6 +488,8 @@ export const EntryInvoice: React.FC = () => {
           pis_retido: payload.pis_retido,
           cofins_retido: payload.cofins_retido,
           inss_retido: payload.inss_retido,
+          // COM-05: o aprovador pode lançar a nota com divergência do pedido (o servidor confere a permissão)
+          aceitar_divergencias: data.aceitar_divergencias ? 'true' : undefined,
         },
         p_itens: itens,
         p_contas: contas,
@@ -507,6 +521,10 @@ export const EntryInvoice: React.FC = () => {
       }
     },
     onError: (err: any) => {
+      // quem aprova compras recebe a pergunta "lançar com divergência?" no handleSubmit
+      if (/DIVERGENCIA_PEDIDO/.test(err?.message || '') && can('compras', 'approve')) {
+        return;
+      }
       const mensagem = traduzErroEstoque(err.message || '')
         // códigos técnicos do servidor (LOTE_OBRIGATORIO:, NOTA_DUPLICADA: ...)
         .replace(/^[A-Z_]{5,}:\s*/, '');
@@ -527,7 +545,22 @@ export const EntryInvoice: React.FC = () => {
       throw new Error('SEM_FAZENDA');
     }
     // mutateAsync: o formulário só fecha e limpa o rascunho (e os itens) se a gravação deu certo.
-    await saveInvoiceMutation.mutateAsync(data);
+    try {
+      await saveInvoiceMutation.mutateAsync(data);
+    } catch (err: any) {
+      const texto = String(err?.message || '');
+      if (
+        /DIVERGENCIA_PEDIDO/.test(texto) &&
+        can('compras', 'approve') &&
+        window.confirm(
+          `A nota diverge do pedido:\n${texto.replace(/^.*DIVERGENCIA_PEDIDO:\s*/, '')}\n\nLançar com divergência? Ela fica registrada com o seu nome.`
+        )
+      ) {
+        await saveInvoiceMutation.mutateAsync({ ...data, aceitar_divergencias: true });
+        return;
+      }
+      throw err;
+    }
   };
 
   const deleteInvoiceMutation = useMutation({
@@ -745,6 +778,25 @@ export const EntryInvoice: React.FC = () => {
               currency: 'BRL',
             })}
           </span>
+        </div>
+      ),
+      align: 'center' as const,
+    },
+    {
+      header: 'Pagamento',
+      accessor: (item: any) => (
+        <div style={{ display: 'flex', justifyContent: 'center' }}>
+          {item.pagamento ? (
+            <span className={`status-pill ${item.pagamento === 'PAGO' ? 'active' : 'warning'}`}>
+              {item.pagamento === 'PAGO'
+                ? 'Pago'
+                : item.pagamento === 'PARCIAL'
+                  ? 'Pago em parte'
+                  : 'A pagar'}
+            </span>
+          ) : (
+            <span className="sub-meta">—</span>
+          )}
         </div>
       ),
       align: 'center' as const,

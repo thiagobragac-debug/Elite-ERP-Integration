@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
+import { LeitorCodigoBarras } from './LeitorCodigoBarras';
+import { acharPorCodigo } from '../../lib/leitorCodigo';
 import { AsyncSearchableSelect } from './AsyncSearchableSelect';
 import { supabase } from '../../lib/supabase';
 import { remessaTerceirosFaltando, sugestaoRemessaTerceiros } from '../../lib/estoqueConsultas';
@@ -152,7 +154,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
 
   const fetchProducts = async () => {
     let query = supabase.from('produtos').select(`
-        id, nome, unidade, custo_medio, categoria_id, ncm, controla_lote,
+        id, nome, unidade, ean, codigo, custo_medio, categoria_id, ncm, controla_lote,
         categorias_sistema!produtos_categoria_id_fkey (
           nome
         )
@@ -502,7 +504,7 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       }
       subtitle={
         formData.tipo === 'transfer'
-          ? 'Mova insumos entre depósitos da mesma unidade.'
+          ? 'Mova insumos entre depósitos. Para outra fazenda, o destino confere e recebe.'
           : 'Registre a movimentação física (Multi-itens).'
       }
       icon={
@@ -955,6 +957,21 @@ export const MovementForm: React.FC<MovementFormProps> = ({
                       : 'Selecione um item...'
                   }
                 />
+                <div style={{ marginTop: '6px' }}>
+                  <LeitorCodigoBarras
+                    onCodigo={(codigo) => {
+                      const produto = acharPorCodigo(products, codigo);
+                      if (!produto) {
+                        toast.error(`Código ${codigo} não está cadastrado.`);
+                        return;
+                      }
+                      const newItems = [...items];
+                      newItems[0].produto_id = produto.id;
+                      setItems(newItems);
+                      toast.success(produto.nome);
+                    }}
+                  />
+                </div>
               </div>
 
               <div className="tauze-field-group">

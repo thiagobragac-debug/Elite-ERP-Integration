@@ -24,6 +24,11 @@ export interface OSClosingData {
   custoPecasExternas: number;
   /** mão de obra (R$) */
   custoMaoObra: number;
+  maoObraPropriaHoras: number | null;
+  maoObraPropriaValorHora: number | null;
+  mecanico: string;
+  paradaInicio: string | null;
+  paradaFim: string | null;
   closingDate: string;
   /** leitura final do horímetro/hodômetro; null quando não informada */
   horometroFinal: number | null;
@@ -50,6 +55,27 @@ const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', curren
  * O custo final tem três parcelas: as peças do almoxarifado (já baixadas do estoque pela OS, só
  * leitura aqui), o que foi comprado fora e a mão de obra. O total é somado pelo servidor.
  */
+/** O servidor guarda o instante em UTC; o campo datetime-local mostra e recebe o horário do aparelho. */
+export const paraCampoLocal = (iso: string | null | undefined): string => {
+  if (!iso) {
+    return '';
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return '';
+  }
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+export const paraInstante = (campoLocal: string): string | null => {
+  if (!campoLocal) {
+    return null;
+  }
+  const d = new Date(campoLocal);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
 export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
   isOpen,
   order,
@@ -67,6 +93,15 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
     String(order?.custo_pecas_externas ?? Math.max(Number(order?.custo || 0) - pecasEstoque, 0))
   );
   const [maoObra, setMaoObra] = useState<string>(String(order?.custo_mao_obra ?? 0));
+  const [horasProprias, setHorasProprias] = useState<string>(
+    order?.mao_obra_propria_horas != null ? String(order.mao_obra_propria_horas) : ''
+  );
+  const [valorHora, setValorHora] = useState<string>(
+    order?.mao_obra_propria_valor_hora != null ? String(order.mao_obra_propria_valor_hora) : ''
+  );
+  const [mecanico, setMecanico] = useState<string>(order?.mecanico || '');
+  const [paradaInicio, setParadaInicio] = useState<string>(paraCampoLocal(order?.parada_inicio));
+  const [paradaFim, setParadaFim] = useState<string>(paraCampoLocal(order?.parada_fim));
   const [closingDate, setClosingDate] = useState<string>(getTodayStr());
   const [horometroFinal, setHorometroFinal] = useState<string>(
     order?.valor_medidor !== null && order?.valor_medidor !== undefined
@@ -90,7 +125,9 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
   }
 
   const valorDeFora = (Number(pecasFora) || 0) + (Number(maoObra) || 0);
-  const total = pecasEstoque + valorDeFora;
+  const custoProprio =
+    Math.round((Number(horasProprias) || 0) * (Number(valorHora) || 0) * 100) / 100;
+  const total = pecasEstoque + valorDeFora + custoProprio;
   const tituloPago = String(tituloExistente?.status || '').toUpperCase() === 'PAGO';
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -99,6 +136,19 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
     const mo = Number(maoObra === '' ? 0 : maoObra);
     if (!Number.isFinite(fora) || fora < 0 || !Number.isFinite(mo) || mo < 0) {
       toast.error('Os custos da ordem de serviço não podem ser negativos.');
+      return;
+    }
+    const hp = horasProprias === '' ? null : Number(horasProprias);
+    const vh = valorHora === '' ? null : Number(valorHora);
+    if (
+      (hp !== null && (!Number.isFinite(hp) || hp < 0)) ||
+      (vh !== null && (!Number.isFinite(vh) || vh < 0))
+    ) {
+      toast.error('As horas e o valor/hora da mão de obra da fazenda não podem ser negativos.');
+      return;
+    }
+    if (paradaInicio && paradaFim && paradaFim < paradaInicio) {
+      toast.error('O fim da parada não pode ser antes do início.');
       return;
     }
     if (!closingDate) {
@@ -146,6 +196,11 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
       orderId: order.id,
       custoPecasExternas: fora,
       custoMaoObra: mo,
+      maoObraPropriaHoras: hp,
+      maoObraPropriaValorHora: vh,
+      mecanico: mecanico.trim(),
+      paradaInicio: paraInstante(paradaInicio),
+      paradaFim: paraInstante(paradaFim),
       closingDate,
       horometroFinal: leitura,
       responsavel: responsavel.trim(),
@@ -226,7 +281,7 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
 
           <div className="tauze-field-group">
             <label className="tauze-label">
-              <DollarSign size={14} /> Mão de obra (R$)
+              <DollarSign size={14} /> Mão de obra de terceiros (R$)
             </label>
             <input
               type="number"
@@ -236,6 +291,62 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
               value={maoObra}
               disabled={tituloPago}
               onChange={(e) => setMaoObra(e.target.value)}
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">Mecânico da fazenda: horas</label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              className="tauze-input"
+              value={horasProprias}
+              disabled={tituloPago}
+              onChange={(e) => setHorasProprias(e.target.value)}
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">Mecânico da fazenda: R$/hora</label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              className="tauze-input"
+              value={valorHora}
+              disabled={tituloPago}
+              onChange={(e) => setValorHora(e.target.value)}
+            />
+            <small>Custo próprio: {brl(custoProprio)} (não gera conta a pagar)</small>
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">Quem executou</label>
+            <input
+              className="tauze-input"
+              value={mecanico}
+              onChange={(e) => setMecanico(e.target.value)}
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">Máquina parada de</label>
+            <input
+              type="datetime-local"
+              className="tauze-input"
+              value={paradaInicio}
+              onChange={(e) => setParadaInicio(e.target.value)}
+            />
+          </div>
+
+          <div className="tauze-field-group">
+            <label className="tauze-label">até</label>
+            <input
+              type="datetime-local"
+              className="tauze-input"
+              value={paradaFim}
+              onChange={(e) => setParadaFim(e.target.value)}
             />
           </div>
 

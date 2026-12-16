@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descreverPrecoPraca, referenciaDaPraca, type PrecoPraca } from './precoPraca';
+import { descreverPrecoPraca, referenciaDaPraca, valorAVista, type PrecoPraca } from './precoPraca';
 
 const base: PrecoPraca = {
   valor: 376.55,
@@ -38,5 +38,23 @@ describe('preço da praça', () => {
     expect(referenciaDaPraca(base)).toBeCloseTo(376.55, 6);
     expect(referenciaDaPraca({ ...base, base: null })).toBe(394.55);
     expect(referenciaDaPraca({ ...base, indicador_valor: null })).toBeNull();
+  });
+});
+
+describe('valorAVista (MER-11)', () => {
+  it('oferta à vista não muda', () => {
+    expect(valorAVista({ preco: 300, prazo_dias: 0 }, 1)).toBe(300);
+  });
+  it('traz oferta a prazo para o valor à vista pela taxa do cliente', () => {
+    expect(valorAVista({ preco: 303, prazo_dias: 30 }, 1)).toBeCloseTo(300, 6);
+    expect(valorAVista({ preco: 306.03, prazo_dias: 60 }, 1)).toBeCloseTo(300, 2);
+  });
+  it('taxa zero não desconta', () => {
+    expect(valorAVista({ preco: 300, prazo_dias: 90 }, 0)).toBe(300);
+  });
+  it('um prazo maior vale menos à vista (a oferta mais alta nem sempre é a melhor)', () => {
+    expect(valorAVista({ preco: 310, prazo_dias: 90 }, 2)).toBeLessThan(
+      valorAVista({ preco: 305, prazo_dias: 0 }, 2)
+    );
   });
 });

@@ -52,9 +52,41 @@ const MODULES = [
     actions: ['read', 'write'],
   },
   { id: 'frota', label: 'Máquinas & Frota', actions: ['read', 'write', 'delete'] },
+  // FRO-24: quem não marcar estas duas segue a permissão geral da Frota; marcar restringe só a tela.
+  { id: 'frota_fretes', label: 'Frota: fretes', actions: ['read', 'write', 'delete'] },
+  { id: 'frota_bomba', label: 'Frota: bomba interna', actions: ['read', 'write', 'delete'] },
   { id: 'mercado', label: 'Mercado & Cotações', actions: ['read', 'write', 'delete'] },
-  { id: 'admin', label: 'Administração do Sistema', actions: ['read', 'write', 'delete'] },
+  // ADM-11: a Administração se divide como o servidor já divide (fn_pode_modulo).
+  {
+    id: 'admin_users',
+    label: 'Administração: usuários e perfis',
+    actions: ['read', 'write', 'delete'],
+  },
+  {
+    id: 'admin_config',
+    label: 'Administração: empresas, fazendas e configurações',
+    actions: ['read', 'write', 'delete'],
+  },
+  { id: 'admin_billing', label: 'Administração: assinatura e faturas', actions: ['read', 'write'] },
+  { id: 'admin_audit', label: 'Administração: auditoria', actions: ['read'] },
 ];
+
+const ADMIN_IDS = MODULES.filter((m) => m.id.startsWith('admin_')).map((m) => m.id);
+
+/** Perfil antigo com a chave única "admin": vira as quatro chaves, com as ações que cada uma aceita. */
+export function expandirAdministracao(perms: Record<string, string[]>): Record<string, string[]> {
+  const saida = { ...perms };
+  const geral = saida.admin;
+  delete saida.admin;
+  if (Array.isArray(geral) && geral.length > 0) {
+    MODULES.filter((m) => ADMIN_IDS.includes(m.id)).forEach((m) => {
+      if (!saida[m.id]) {
+        saida[m.id] = geral.filter((a) => m.actions.includes(a));
+      }
+    });
+  }
+  return saida;
+}
 
 const BOV_TELAS = [
   { id: 'dashboard', label: 'Dashboard (indicadores)' },
@@ -162,11 +194,16 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       // Formato legado (array): 'all' vira acesso total; o resto é mapeado módulo a módulo.
       const legado = initialData.permissoes.map((p: unknown) => String(p).toLowerCase());
       MODULES.forEach((m) => {
-        if (legado.includes('all') || legado.includes(m.id)) {
+        if (
+          legado.includes('all') ||
+          legado.includes(m.id) ||
+          (m.id.startsWith('admin_') && legado.includes('admin'))
+        ) {
           perms[m.id] = [...m.actions];
         }
       });
     }
+    perms = expandirAdministracao(perms);
 
     setFormData({
       nome: initialData.nome || '',
@@ -196,7 +233,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.frota = ['read'];
     } else if (templateId === 'gerente_fazenda') {
       MODULES.forEach((m) => {
-        if (m.id !== 'admin' && m.id !== 'financeiro') {
+        if (!m.id.startsWith('admin_') && m.id !== 'financeiro') {
           newPerms[m.id] = m.actions.filter((a) => a !== 'delete');
         }
       });
@@ -207,7 +244,9 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.frota = ['read', 'write'];
     } else if (templateId === 'proprietario') {
       MODULES.forEach((m) => {
-        newPerms[m.id] = m.id === 'admin' ? ['read', 'write'] : [...m.actions];
+        newPerms[m.id] = m.id.startsWith('admin_')
+          ? m.actions.filter((a) => a !== 'delete')
+          : [...m.actions];
       });
     } else if (templateId === 'capataz') {
       newPerms.bovinocultura = ['read', 'write'];
@@ -223,10 +262,12 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       newPerms.financeiro = ['read', 'write'];
       newPerms.compras = ['read'];
       newPerms.comercial = ['read'];
+      newPerms.admin_billing = ['read', 'write']; // paga a assinatura e vê faturas, sem mexer em usuários
     } else if (templateId === 'contador') {
       ['financeiro', 'compras', 'comercial', 'logistica'].forEach(
         (id) => (newPerms[id] = ['read'])
       );
+      newPerms.admin_audit = ['read'];
     } else if (templateId === 'auditor') {
       MODULES.forEach((m) => (newPerms[m.id] = ['read']));
     }

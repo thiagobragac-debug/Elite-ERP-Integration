@@ -1,4 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { supabase } from '../../lib/supabase';
+import { nomeExibidoDoPlano } from '../../utils/nomePlano';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import { Lock, Zap, Shield, TrendingUp, CheckCircle, ArrowRight } from 'lucide-react';
@@ -18,6 +20,29 @@ export const TrialExpiredScreen: React.FC<TrialExpiredScreenProps> = ({ onConsul
   const { settings } = useSystemSettings();
   const nomeDoSistema = settings.system_name || 'o sistema';
   const [exportando, setExportando] = useState(false);
+  const [planoSugerido, setPlanoSugerido] = useState<string | null>(null);
+
+  // Plano que o cliente escolheu no cadastro (settings.plano_preferido) ou, na falta, o recomendado.
+  useEffect(() => {
+    let vivo = true;
+    void (async () => {
+      const preferido = (tenant?.settings as { plano_preferido?: string } | undefined)
+        ?.plano_preferido;
+      const { data } = await supabase.from('saas_plans').select('name, settings');
+      if (!vivo || !data) {
+        return;
+      }
+      const achou =
+        data.find((p: { name: string }) => p.name === preferido) ??
+        data.find(
+          (p: { settings?: { isRecommended?: boolean } }) => p.settings?.isRecommended === true
+        );
+      setPlanoSugerido(achou ? (achou as { name: string }).name : null);
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [tenant?.settings]);
 
   // SAAS-10: os dados são do cliente mesmo com o teste vencido.
   const baixarMeusDados = async () => {
@@ -80,7 +105,9 @@ export const TrialExpiredScreen: React.FC<TrialExpiredScreenProps> = ({ onConsul
             className="group relative flex items-center justify-center gap-3 w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-lg py-4 px-6 rounded-xl transition-all duration-200 shadow-[0_0_20px_rgba(16,185,129,0.3)] hover:shadow-[0_0_30px_rgba(16,185,129,0.5)]"
           >
             <Zap size={20} className="text-slate-900 fill-slate-900" />
-            Ver planos
+            {planoSugerido
+              ? `Ver planos (sugerido: ${nomeExibidoDoPlano(planoSugerido)})`
+              : 'Ver planos'}
             <ArrowRight size={20} className="group-hover:translate-x-1 transition-transform" />
           </button>
 

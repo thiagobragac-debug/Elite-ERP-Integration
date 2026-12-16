@@ -502,12 +502,12 @@ export const AnimalImportModal: React.FC<AnimalImportModalProps> = ({
                 Arraste a planilha aqui ou escolha um arquivo
               </p>
               <p style={{ margin: '0 0 14px', fontSize: '12px', color: 'hsl(var(--text-muted))' }}>
-                .csv, .xlsx ou .xls — até {IMPORT_MAX_ROWS.toLocaleString('pt-BR')} linhas e 10 MB
+                .csv ou .xlsx — até {IMPORT_MAX_ROWS.toLocaleString('pt-BR')} linhas e 10 MB
               </p>
               <input
                 ref={inputRef}
                 type="file"
-                accept=".csv,.txt,.xlsx,.xls"
+                accept=".csv,.txt,.xlsx"
                 hidden
                 data-testid="import-file-input"
                 onChange={(e) => abrirArquivo(e.target.files?.[0])}

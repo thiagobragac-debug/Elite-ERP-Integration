@@ -96,8 +96,6 @@ export const SaaSAdminPanel: React.FC = () => {
     fetchInvoices,
     selectedAuditTenant,
     auditLogsList,
-    retentionSettings,
-    setRetentionSettings,
     gatewaySettings,
     isLoadingSettings,
     handleSaveSettings,
@@ -149,16 +147,22 @@ export const SaaSAdminPanel: React.FC = () => {
         {/* Global SaaS Quick Actions */}
         <div className="page-actions">
           {activeTab === 'tenants' && (
-            <button
-              className="primary-btn"
-              onClick={() => {
-                saasState.setSelectedTenant(null);
-                setIsTenantModalOpen(true);
-              }}
-            >
-              <Plus size={16} />
-              <span>NOVO PARCEIRO</span>
-            </button>
+            <>
+              <button className="secondary-btn" onClick={() => setIsCreateDemoModalOpen(true)}>
+                <Activity size={16} />
+                <span>NOVA DEMONSTRAÇÃO</span>
+              </button>
+              <button
+                className="primary-btn"
+                onClick={() => {
+                  saasState.setSelectedTenant(null);
+                  setIsTenantModalOpen(true);
+                }}
+              >
+                <Plus size={16} />
+                <span>NOVO PARCEIRO</span>
+              </button>
+            </>
           )}
 
           {activeTab === 'plans' && (
@@ -324,8 +328,6 @@ export const SaaSAdminPanel: React.FC = () => {
         <RetentionPolicyModal
           isOpen={isRetentionModalOpen}
           onClose={() => setIsRetentionModalOpen(false)}
-          initialSettings={retentionSettings}
-          onSave={handleSaveSettings}
         />
 
         <SaaSFilterModal

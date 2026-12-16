@@ -83,6 +83,8 @@ import { useServerPagination } from '../../hooks/useServerPagination';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { mensagemAmigavel } from '../../utils/erros';
+import { resumirDependentes, type DependentesExclusao } from './dependentesExclusao';
 import {
   montarCamposOpcionais,
   parsePercentual,
@@ -568,26 +570,57 @@ export const CompanyManagement: React.FC = () => {
       }
     }
 
+    // ADM-09: antes de excluir, o servidor diz o que depende dela (animais, contas, depósitos...).
+    const nomeDoItem =
+      type === 'company'
+        ? (companies.find((c) => c.id === id)?.nome as string | undefined)
+        : (farms.find((f) => f.id === id)?.nome as string | undefined);
+    const rotulo = type === 'company' ? 'empresa' : 'fazenda';
+    try {
+      const { data: dep, error: depErr } = await supabase.rpc(
+        type === 'company' ? 'unidade_pode_excluir' : 'fazenda_pode_excluir',
+        { p_id: id }
+      );
+      if (depErr) {
+        throw depErr;
+      }
+      const resumo = resumirDependentes(dep as DependentesExclusao | null);
+      if (resumo) {
+        toast.error(`Esta ${rotulo} tem ${resumo}. Transfira ou exclua esses registros antes.`, {
+          duration: 9000,
+        });
+        return;
+      }
+    } catch (err) {
+      console.error(err);
+      toast.error(
+        `Não foi possível conferir o que depende desta ${rotulo}: ${mensagemAmigavel(err)}`
+      );
+      return;
+    }
+
     const isConfirmed = await confirm({
-      title: 'Atenção',
-      description: `Tem certeza que deseja excluir esta ${type === 'company' ? 'empresa' : 'fazenda'}?`,
-      confirmText: 'Confirmar',
+      title: `Excluir ${rotulo}`,
+      description: `Esta ${rotulo} não tem registros ligados. A exclusão não pode ser desfeita. Confirme para excluir ${nomeDoItem ? `"${nomeDoItem}"` : 'o cadastro'}.`,
+      confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
     });
     if (!isConfirmed) {
       return;
     }
-    try {
-      await supabase
-        .from(type === 'company' ? 'unidades' : 'fazendas')
-        .delete()
-        .eq('id', id)
-        .eq('tenant_id', activeTenantId);
-      fetchData();
-    } catch (err) {
-      console.error(err);
+    const { error } = await supabase
+      .from(type === 'company' ? 'unidades' : 'fazendas')
+      .delete()
+      .eq('id', id)
+      .eq('tenant_id', activeTenantId);
+    if (error) {
+      console.error(error);
+      toast.error(`Não foi possível excluir: ${mensagemAmigavel(error)}`);
+      return;
     }
+    toast.success(type === 'company' ? 'Empresa excluída.' : 'Fazenda excluída.');
+    fetchData();
   };
 
   const handleViewLogs = async (item: any) => {
@@ -596,9 +629,11 @@ export const CompanyManagement: React.FC = () => {
     try {
       const { data, error } = await supabase
         .from('audit_logs')
-        .select('*', { count: 'exact' })
+        .select('id, action, description, user_email, created_at')
         .eq('tenant_id', tenant!.id)
-        .order('created_at', { ascending: false });
+        .eq('record_id', item.id)
+        .order('created_at', { ascending: false })
+        .limit(50);
       if (error) {
         throw error;
       }
@@ -610,7 +645,7 @@ export const CompanyManagement: React.FC = () => {
             date: log.created_at,
             title: log.action || 'Ação do Sistema',
             subtitle: log.user_email || 'Usuário do Sistema',
-            value: log.details || log.entity_name,
+            value: log.description,
             status:
               log.action?.toLowerCase().includes('erro') ||
               log.action?.toLowerCase().includes('falha')
@@ -651,7 +686,7 @@ export const CompanyManagement: React.FC = () => {
       fetchData();
     } catch (err: any) {
       console.error('Erro ao sincronizar com tenant:', err);
-      toast.error(`Falha ao sincronizar dados: ${err.message || 'Erro desconhecido.'}`);
+      toast.error(`Falha ao sincronizar dados: ${mensagemAmigavel(err, 'Erro desconhecido.')}`);
     } finally {
       setLoading(false);
     }

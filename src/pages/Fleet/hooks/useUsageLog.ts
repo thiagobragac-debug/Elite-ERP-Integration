@@ -146,7 +146,9 @@ export const useUsageLog = () => {
     queryFn: async () => {
       let m = supabase
         .from('maquinas')
-        .select('id, nome, tipo, tipo_medidor, status, horimetro_atual, quilometragem_atual')
+        .select(
+          'id, nome, tipo, classe, tipo_medidor, status, horimetro_atual, quilometragem_atual'
+        )
         .eq('tenant_id', activeTenantId)
         .neq('status', 'inactive')
         .order('nome');

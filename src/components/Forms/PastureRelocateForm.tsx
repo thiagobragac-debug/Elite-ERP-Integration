@@ -18,6 +18,7 @@ import {
   XCircle,
   Info,
   Ban,
+  Ruler,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
@@ -26,18 +27,19 @@ import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useConfirm } from '../../contexts/ConfirmContext';
-import { logAudit } from '../../utils/audit';
 import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
-import { fetchAllRows, chunk } from '../../utils/supabasePaging';
+import { fetchAllRows } from '../../utils/supabasePaging';
+import { cacheGet, cacheSet } from '../../lib/offlineCache';
+import { chaveListaCampo, listaComCache } from '../../lib/listaComCache';
 import {
-  STATUS_OCUPA_PASTO,
-  atualizarStatusPasto,
-  contarAnimaisNoPasto,
-  fetchLotacaoPorPasto,
-  registrarMovimentacoesPasto,
-} from './pastureOccupancy';
+  erroDeRede,
+  guardarNoAparelho,
+  type MoverPastoAnimaisPayload,
+} from '../../lib/offlineJobHandlers';
+import { numeroDoCampo } from './PastureManejoForm';
+import { STATUS_OCUPA_PASTO, atualizarStatusPasto, fetchLotacaoPorPasto } from './pastureOccupancy';
 import {
   MOTIVOS_REMANEJAMENTO,
   carenciaDoPasto,
@@ -490,6 +492,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
   const [targetPastureName, setTargetPastureName] = useState('');
   const [date, setDate] = useState(hojeIso());
   const [motivo, setMotivo] = useState('');
+  const tentativaRef = useRef<string>(crypto.randomUUID());
+  const [alturaSaida, setAlturaSaida] = useState('');
+  const [alturaEntrada, setAlturaEntrada] = useState('');
 
   const canFetch = activeFarmId || (isGlobalMode && activeTenantId);
 
@@ -511,12 +516,14 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       setTargetPastureName('');
       setDate(hojeIso());
       setMotivo('');
+      setAlturaSaida('');
+      setAlturaEntrada('');
     }
   }, [isOpen, initialSourcePastureId]);
 
   // ── Fetchers ─────────────────────────────────────────────────────────────
   const fetchPastures = useCallback(async () => {
-    const { data, error } = await applyFarmFilter(
+    const res = await applyFarmFilter(
       supabase
         .from('pastos')
         .select('*')
@@ -524,13 +531,18 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         .is('deleted_at', null)
         .order('nome')
     );
-    if (error) {
-      console.error('[PastureRelocateForm] fetchPastures error:', error);
+    if (res.error) {
+      console.error('[PastureRelocateForm] fetchPastures error:', res.error);
     }
+    // REB-45: sem sinal, usa a última cópia guardada no aparelho ("Preparar para o campo" / última abertura).
+    const { data } = await listaComCache<any>(
+      chaveListaCampo('pastos_form', activeTenantId, activeFarmId),
+      res
+    );
     if (data) {
       setPastures(data);
     }
-  }, [applyFarmFilter, activeTenantId]);
+  }, [applyFarmFilter, activeTenantId, activeFarmId]);
 
   const fetchAnimals = async (pastureId: string) => {
     setLoading(true);
@@ -550,10 +562,19 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             .order('id', { ascending: true })
             .range(from, to) as any
       );
+      void cacheSet(chaveListaCampo('animais_do_pasto', activeTenantId, pastureId), data);
       setAnimals(data);
     } catch (err) {
       console.error('[PastureRelocateForm] fetchAnimals error:', err);
-      toast.error('Não foi possível carregar os animais do pasto.');
+      const guardado = await cacheGet<any[]>(
+        chaveListaCampo('animais_do_pasto', activeTenantId, pastureId)
+      );
+      if (guardado) {
+        setAnimals(guardado.data);
+        toast('Sem sinal: lista de animais do pasto guardada neste aparelho.', { icon: '📴' });
+      } else {
+        toast.error('Não foi possível carregar os animais do pasto.');
+      }
     } finally {
       setLoading(false);
     }
@@ -773,157 +794,123 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     await handleSubmit();
   };
 
+  /** Sem sinal: guarda a troca de pasto no aparelho; sobe sozinha depois, com a mesma chave (não duplica). */
+  const guardarParaDepois = async (motivoErro: string): Promise<boolean> => {
+    if (!activeTenantId) {
+      return false;
+    }
+    const payload: MoverPastoAnimaisPayload = {
+      chave: `mover-pasto:${tentativaRef.current}`,
+      tenantId: activeTenantId,
+      animalIds: selectedAnimals,
+      pastoOrigem: sourcePastureId || null,
+      pastoDestino: targetPastureId,
+      data: date,
+      motivo,
+      alturaSaidaCm: sourcePastureId ? numeroDoCampo(alturaSaida) : null,
+      alturaEntradaCm: numeroDoCampo(alturaEntrada),
+    };
+    try {
+      await guardarNoAparelho('mover_pasto_animais', {
+        tenantId: activeTenantId,
+        chave: payload.chave,
+        label: `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`,
+        payload,
+        sentOnce: true,
+        motivo: motivoErro,
+      });
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+    // eslint-disable-next-line require-atomic-updates
+    tentativaRef.current = crypto.randomUUID();
+    toast(
+      'Sem sinal: a troca de pasto ficou guardada neste aparelho e será enviada quando houver conexão.',
+      {
+        icon: '📴',
+      }
+    );
+    onClose();
+    return true;
+  };
+
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
-      // Só move quem AINDA está na origem, vivo e ocupando pasto (outro usuário pode ter vendido/
-      // remanejado entre abrir e confirmar). Em blocos de 100 ids: "marcar todos" com centenas
-      // de animais estourava o tamanho da URL. O resultado devolve os ids realmente movidos,
-      // e só eles vão para histórico/auditoria.
-      let error: unknown = null;
-      const movidos: string[] = [];
-      for (const bloco of chunk(selectedAnimals, 100)) {
-        let q = supabase
-          .from('animais')
-          .update({ pasto_id: targetPastureId })
-          .eq('tenant_id', activeTenantId)
-          .in('id', bloco)
-          .in('status', STATUS_OCUPA_PASTO as unknown as string[])
-          .is('deleted_at', null);
-        if (sourcePastureId) {
-          q = q.eq('pasto_id', sourcePastureId);
+      // REB-13: a movimentação inteira (animais, histórico, status do destino, alturas, auditoria) é uma
+      // RPC só: entra inteira ou não entra. A mesma chave nas tentativas desta confirmação evita repetir
+      // a movimentação se a rede cair depois de gravar.
+      const { data, error } = await supabase.rpc('mover_animais_de_pasto', {
+        p_chave: `mover-pasto:${tentativaRef.current}`,
+        p_tenant_id: activeTenantId as string,
+        p_animal_ids: selectedAnimals,
+        p_pasto_origem: sourcePastureId || null,
+        p_pasto_destino: targetPastureId,
+        p_data: date,
+        p_motivo: motivo,
+        p_altura_saida_cm: sourcePastureId ? numeroDoCampo(alturaSaida) : undefined,
+        p_altura_entrada_cm: numeroDoCampo(alturaEntrada),
+      });
+      if (error) {
+        if (erroDeRede(error) && (await guardarParaDepois(error.message))) {
+          return;
         }
-        const { data: atualizados, error: erroBloco } = await q.select('id');
-        if (erroBloco) {
-          error = erroBloco;
-          break;
-        }
-        movidos.push(...(atualizados || []).map((r: { id: string }) => r.id));
-      }
-
-      if (!error && movidos.length === 0) {
-        toast.error('Nenhum animal foi remanejado: eles já mudaram de pasto ou saíram do rebanho.');
-        onSubmit({ count: 0, source: sourcePastureId, target: targetPastureId });
-        onClose();
+        toast.error(`Erro ao salvar remanejamento: ${error.message}`);
         return;
       }
-      if (!error && movidos.length < selectedAnimals.length) {
+      const res = data as {
+        success?: boolean;
+        error?: string;
+        movidos?: number;
+        ignorados?: number;
+        origem_vazia?: boolean;
+      } | null;
+      if (!res?.success) {
+        toast.error(res?.error || 'Erro ao salvar remanejamento. Tente novamente.');
+        return;
+      }
+      // Nova chave só depois do sucesso: o ref pertence a este envio.
+      // eslint-disable-next-line require-atomic-updates
+      tentativaRef.current = crypto.randomUUID();
+      const movidos = res.movidos || 0;
+      if ((res.ignorados || 0) > 0) {
         toast(
-          `${movidos.length} de ${selectedAnimals.length} animais foram remanejados; os demais já tinham mudado de pasto.`,
+          `${movidos} de ${selectedAnimals.length} animais foram remanejados; os demais já tinham mudado de pasto.`,
           { icon: '⚠️' }
         );
       }
-
-      if (!error) {
-        // Histórico (saída da origem + entrada no destino na mesma data). Não derruba o remanejamento.
-        const pastoDestino = pastures.find((p) => p.id === targetPastureId);
-        const historicoOk = await registrarMovimentacoesPasto(
-          activeTenantId as string,
-          activeFarmId || pastoDestino?.fazenda_id || null,
-          user?.id,
-          movidos.map((animalId) => ({
-            animal_id: animalId,
-            pasto_origem_id: sourcePastureId || null,
-            pasto_destino_id: targetPastureId,
-            data_entrada: date,
-            data_saida: date,
-            motivo,
-          }))
+      if (targetIsResting) {
+        toast(`O pasto "${targetName}" passou para "Em Pastejo".`, { icon: '🌱' });
+      }
+      toast.success(
+        `✅ ${movidos} ${movidos === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`
+      );
+      // Origem ficou vazia: sugere o descanso (quem decide é o usuário).
+      if (sourcePastureId && activeTenantId && res.origem_vazia) {
+        const statusOrigem = normalizePastureStatus(
+          pastures.find((p) => p.id === sourcePastureId)?.status || ''
         );
-        if (!historicoOk) {
-          toast('Animais remanejados, mas o histórico de movimentação não foi gravado.', {
-            icon: '⚠️',
+        if (statusOrigem !== PASTURE_STATUS.RESTING && statusOrigem !== PASTURE_STATUS.RENOVATION) {
+          const descansar = await confirm({
+            title: 'Pasto de origem vazio',
+            description: `O pasto "${sourceName}" ficou sem animais. Colocar em descanso agora?`,
+            confirmText: 'Colocar em descanso',
+            cancelText: 'Manter como está',
+            variant: 'primary',
           });
-        }
-
-        // Destino em descanso que recebeu animais volta a "Em Pastejo".
-        if (
-          targetIsResting &&
-          (await atualizarStatusPasto(
-            activeTenantId as string,
-            targetPastureId,
-            PASTURE_STATUS.GRAZING
-          ))
-        ) {
-          toast(`O pasto "${targetName}" passou para "Em Pastejo".`, { icon: '🌱' });
-        }
-
-        if (activeTenantId) {
-          const afterUa = (destCap?.current || 0) + selectedUaTotal;
-          const afterUaHa = destCap && destCap.area > 0 ? (afterUa / destCap.area).toFixed(2) : '—';
-
-          await logAudit({
-            tenant_id: activeTenantId,
-            user_id: user?.id,
-            action: 'TRANSFER_BATCH',
-            entity: 'Pasto',
-            entity_id: sourcePastureId,
-            description: `Transferência de ${movidos.length} animais (${selectedUaTotal.toFixed(1)} UA) do pasto "${sourceName}" para "${targetName}" | Motivo: ${motivo} | Data: ${date} | Pressão pós: ${afterUaHa} UA/ha`,
-            old_data: { pasto_id: sourcePastureId, animals_count: movidos.length },
-            new_data: { pasto_id: targetPastureId, motivo, data: date },
-          });
-
-          await Promise.all(
-            movidos.map((animalId) => {
-              const animal = animals.find((a) => a.id === animalId);
-              return logAudit({
-                tenant_id: activeTenantId,
-                user_id: user?.id,
-                action: 'TRANSFER',
-                entity: 'Animal',
-                entity_id: animalId,
-                description: `Animal #${animal?.brinco || animalId} transferido de "${sourceName}" para "${targetName}" | Motivo: ${motivo}`,
-                old_data: { pasto_id: sourcePastureId },
-                new_data: { pasto_id: targetPastureId, motivo, data: date },
-              });
-            })
-          );
-        }
-
-        toast.success(
-          `✅ ${movidos.length} ${movidos.length === 1 ? 'animal remanejado' : 'animais remanejados'} com sucesso!`
-        );
-        // Origem ficou vazia: sugere o descanso (quem decide é o usuário).
-        if (sourcePastureId && activeTenantId) {
-          const restantes = await contarAnimaisNoPasto(activeTenantId, sourcePastureId);
-          const statusOrigem = normalizePastureStatus(
-            pastures.find((p) => p.id === sourcePastureId)?.status || ''
-          );
-          if (
-            restantes === 0 &&
-            statusOrigem !== PASTURE_STATUS.RESTING &&
-            statusOrigem !== PASTURE_STATUS.RENOVATION
-          ) {
-            const descansar = await confirm({
-              title: 'Pasto de origem vazio',
-              description: `O pasto "${sourceName}" ficou sem animais. Colocar em descanso agora?`,
-              confirmText: 'Colocar em descanso',
-              cancelText: 'Manter como está',
-              variant: 'primary',
-            });
-            if (descansar) {
-              await atualizarStatusPasto(activeTenantId, sourcePastureId, PASTURE_STATUS.RESTING);
-            }
+          if (descansar) {
+            await atualizarStatusPasto(activeTenantId, sourcePastureId, PASTURE_STATUS.RESTING);
           }
         }
-
-        onSubmit({
-          count: movidos.length,
-          source: sourcePastureId,
-          target: targetPastureId,
-        });
-        onClose();
-      } else {
-        const msg = (error as { message?: string })?.message;
-        // Mostra o motivo do servidor (pasto em carência/reforma barrado pelo gatilho)
-        toast.error(
-          msg
-            ? `Erro ao salvar remanejamento: ${msg}`
-            : 'Erro ao salvar remanejamento. Tente novamente.'
-        );
       }
+      onSubmit({ count: movidos, source: sourcePastureId, target: targetPastureId });
+      onClose();
     } catch (err) {
       console.error(err);
+      if (erroDeRede(err) && (await guardarParaDepois(String((err as Error)?.message ?? err)))) {
+        return;
+      }
       toast.error('Erro inesperado ao processar remanejamento.');
     } finally {
       setSubmitting(false);
@@ -1134,6 +1121,35 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
                 { value: '', label: 'Selecione o motivo...' },
                 ...MOTIVOS_REMANEJAMENTO.map((m) => ({ value: m, label: m })),
               ]}
+            />
+          </div>
+
+          {/* Altura do capim (REB-19): opcional, alimenta a decisão de entrada e saída */}
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Ruler size={14} /> Altura do capim na saída (cm, opcional)
+            </label>
+            <input
+              type="text"
+              inputMode="decimal"
+              className="tauze-input"
+              placeholder="Pasto de origem"
+              value={alturaSaida}
+              disabled={!sourcePastureId}
+              onChange={(e) => setAlturaSaida(e.target.value)}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">
+              <Ruler size={14} /> Altura do capim na entrada (cm, opcional)
+            </label>
+            <input
+              type="text"
+              inputMode="decimal"
+              className="tauze-input"
+              placeholder="Pasto de destino"
+              value={alturaEntrada}
+              onChange={(e) => setAlturaEntrada(e.target.value)}
             />
           </div>
         </div>

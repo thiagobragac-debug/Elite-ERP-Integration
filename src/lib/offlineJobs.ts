@@ -22,7 +22,14 @@ export type JobKind =
   | 'health_event'
   | 'nutricao_trato'
   | 'reproducao_evento'
-  | 'remanejar_animais';
+  | 'remanejar_animais'
+  | 'baixar_animais'
+  | 'mover_pasto_animais'
+  | 'mover_pasto_lote'
+  | 'associar_lote'
+  | 'cadastrar_animal'
+  | 'castrar_animais'
+  | 'desmamar_bezerros';
 
 export interface OfflineJob<P = unknown> {
   id: string;
@@ -31,6 +38,11 @@ export interface OfflineJob<P = unknown> {
   tenantId: string;
   /** Texto curto para a lista de pendências (ex.: "12 pesagens · 07/12/2026"). */
   label: string;
+  /**
+   * Chave de idempotência do lançamento (a mesma enviada ao servidor). Guardar duas vezes um trabalho
+   * com a mesma chave (mesmo usuário) mantém só um: duplo clique / reenvio da tela não duplica na fila.
+   */
+  dedupeKey?: string;
   payload: P;
   createdAt: string;
   /** Tentativas de envio já feitas. */
@@ -162,7 +174,7 @@ const novoId = (): string =>
 
 export function buildJob<P>(
   kind: JobKind,
-  base: { userId: string; tenantId: string; label: string; payload: P }
+  base: { userId: string; tenantId: string; label: string; payload: P; dedupeKey?: string }
 ): OfflineJob<P> {
   return {
     id: novoId(),
@@ -170,6 +182,7 @@ export function buildJob<P>(
     userId: base.userId,
     tenantId: base.tenantId,
     label: base.label,
+    dedupeKey: base.dedupeKey,
     payload: base.payload,
     createdAt: new Date().toISOString(),
     attempts: 0,
@@ -183,6 +196,22 @@ export class JobRejectedError extends Error {
     super(message);
     this.name = 'JobRejectedError';
   }
+}
+
+/**
+ * Guarda o trabalho na fila, a menos que já exista outro do mesmo usuário com a mesma chave de
+ * idempotência (então mantém o que já está lá e não duplica).
+ */
+async function guardarUnico(store: JobStore, job: OfflineJob): Promise<void> {
+  if (job.dedupeKey) {
+    const ja = (await store.list()).find(
+      (j) => j.dedupeKey === job.dedupeKey && j.userId === job.userId && j.id !== job.id
+    );
+    if (ja) {
+      return;
+    }
+  }
+  await store.put(job);
 }
 
 export interface SubmitDeps {
@@ -224,7 +253,7 @@ export async function submitOrQueue(
     if (outcome.type === 'rejected') {
       throw new JobRejectedError(outcome.message);
     }
-    await store.put({
+    await guardarUnico(store, {
       ...job,
       attempts: 1,
       sentOnce: outcome.sent,
@@ -235,7 +264,7 @@ export async function submitOrQueue(
     return 'queued';
   }
 
-  await store.put({ ...job, error: 'Sem conexão' });
+  await guardarUnico(store, { ...job, error: 'Sem conexão' });
   notifyJobsChanged();
   return 'queued';
 }
@@ -249,7 +278,7 @@ export async function enqueueJob(
   opts: { sentOnce: boolean; reason: string; store?: JobStore }
 ): Promise<void> {
   const store = opts.store ?? getJobStore();
-  await store.put({
+  await guardarUnico(store, {
     ...job,
     attempts: opts.sentOnce ? 1 : 0,
     sentOnce: opts.sentOnce,

@@ -81,6 +81,7 @@ const MODULO_PERMISSAO: Record<string, string> = {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { mensagemAmigavel } from '../../utils/erros';
 
 export const ApprovalCenter: React.FC = () => {
   const { page, pageSize, setPage } = useServerPagination(20);
@@ -244,7 +245,7 @@ export const ApprovalCenter: React.FC = () => {
       toast.success('Regra atualizada com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao alternar regra: ${err.message}`);
+      toast.error(`❌ Erro ao alternar regra: ${mensagemAmigavel(err)}`);
     },
   });
 
@@ -272,7 +273,7 @@ export const ApprovalCenter: React.FC = () => {
       toast.success('Regra excluída com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao excluir regra: ${err.message}`);
+      toast.error(`❌ Erro ao excluir regra: ${mensagemAmigavel(err)}`);
     },
   });
 
@@ -329,7 +330,7 @@ export const ApprovalCenter: React.FC = () => {
       toast.success('Regra salva com sucesso!');
     },
     onError: (err: any) => {
-      toast.error(`❌ Erro ao salvar regra: ${err.message}`);
+      toast.error(`❌ Erro ao salvar regra: ${mensagemAmigavel(err)}`);
     },
   });
 
@@ -368,7 +369,7 @@ export const ApprovalCenter: React.FC = () => {
       setLimiteTexto(null);
       toast.success('Regra da compra sem pedido salva.');
     },
-    onError: (err: any) => toast.error(`❌ ${err.message}`),
+    onError: (err: any) => toast.error(`❌ ${mensagemAmigavel(err)}`),
   });
 
   const handleSaveRule = async (data: any) => {
@@ -409,7 +410,7 @@ export const ApprovalCenter: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(err.message || 'Não foi possível registrar a decisão.');
+      toast.error(mensagemAmigavel(err, 'Não foi possível registrar a decisão.'));
     },
   });
 
@@ -461,10 +462,6 @@ export const ApprovalCenter: React.FC = () => {
       progress: pendingCount > 0 ? 100 : 0,
       change: 'Revisão',
       periodLabel: 'Requisições pendentes',
-      sparkline:
-        pendingCount > 0
-          ? [{ value: 5 }, { value: 3 }, { value: 4 }, { value: 2 }, { value: pendingCount }]
-          : [],
     },
     {
       label: 'Volume Pendente',
@@ -474,16 +471,6 @@ export const ApprovalCenter: React.FC = () => {
       progress: pendingAmount > 0 ? 100 : 0,
       change: 'Capital',
       periodLabel: 'Impacto financeiro retido',
-      sparkline:
-        pendingAmount > 0
-          ? [
-              { value: 10000 },
-              { value: 15000 },
-              { value: 12000 },
-              { value: 17000 },
-              { value: pendingAmount },
-            ]
-          : [],
     },
     {
       label: 'Aprovados',
@@ -493,10 +480,6 @@ export const ApprovalCenter: React.FC = () => {
       progress: approvedCount > 0 ? 100 : 0,
       change: 'Concluído',
       periodLabel: 'Nos últimos 7 dias',
-      sparkline:
-        approvedCount > 0
-          ? [{ value: 10 }, { value: 12 }, { value: 9 }, { value: 11 }, { value: approvedCount }]
-          : [],
     },
     {
       label: 'Recusados',
@@ -506,10 +489,6 @@ export const ApprovalCenter: React.FC = () => {
       progress: rejectedCount > 0 ? 100 : 0,
       change: 'Bloqueado',
       periodLabel: 'Nos últimos 7 dias',
-      sparkline:
-        rejectedCount > 0
-          ? [{ value: 0 }, { value: 1 }, { value: 0 }, { value: 2 }, { value: rejectedCount }]
-          : [],
     },
   ];
   const pendencyColumns = [
@@ -913,7 +892,6 @@ export const ApprovalCenter: React.FC = () => {
                 progress={stat.progress}
                 change={stat.change}
                 periodLabel={stat.periodLabel}
-                sparkline={stat.sparkline}
               />
             ))}
       </div>

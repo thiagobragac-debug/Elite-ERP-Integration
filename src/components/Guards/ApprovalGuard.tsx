@@ -5,6 +5,7 @@ import { useTenantCore } from '../../contexts/TenantContext';
 import { usePermissions } from '../../hooks/usePermissions';
 import { podeAprovarAlgo } from '../../utils/alcadaAcesso';
 import { planoTemModulo } from '../../utils/planModules';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 
 /**
  * Central de Aprovações: abre para quem tem a ação "aprovar" em algum módulo (financeiro, compras,
@@ -29,7 +30,7 @@ export const ApprovalGuard: React.FC<{ children: React.ReactNode }> = ({ childre
   const planModules = tenant?.plan_details?.modules;
   if (
     tenant &&
-    tenant.plano !== 'BETA_FREE' &&
+    !planoSemRestricao(tenant) &&
     Array.isArray(planModules) &&
     !planoTemModulo(planModules, 'Administração')
   ) {

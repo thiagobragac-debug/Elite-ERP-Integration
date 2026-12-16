@@ -64,12 +64,13 @@ export const dataBR = (iso: string | null | undefined): string => {
 const MS_DIA = 86_400_000;
 const diaUTC = (iso: string) => Date.parse(`${iso.split('T')[0]}T00:00:00Z`);
 
-export const hojeISO = (): string => {
-  const d = new Date();
+export const dataLocalISO = (d: Date): string => {
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
   return `${d.getFullYear()}-${mm}-${dd}`;
 };
+
+export const hojeISO = (): string => dataLocalISO(new Date());
 
 export interface LacunaCotacao {
   de: string; // primeiro dia SEM cotação
@@ -245,4 +246,30 @@ export function compararComCepea(
     diferenca: precoCarcaca - cepea,
     diferencaPct: (precoCarcaca / cepea - 1) * 100,
   };
+}
+
+export interface ValorAMercado {
+  valor: number;
+  precoArroba: number;
+}
+
+/**
+ * Contrato de venda sem preço fixado, em arrobas, de boi: quantidade × cotação do boi gordo (R$/@ de
+ * carcaça). Sem quantidade, sem cotação ou em outra unidade/produto, não há o que marcar a mercado.
+ */
+export function valorAMercado(
+  quantidade: number | null | undefined,
+  unidade: string | null | undefined,
+  produto: string | null | undefined,
+  precoArroba: number | null | undefined
+): ValorAMercado | null {
+  const q = Number(quantidade);
+  const p = Number(precoArroba);
+  if (!(q > 0) || !(p > 0) || unidade !== '@') {
+    return null;
+  }
+  if (produto && !/boi|gordo|bovin|novilh|vaca/i.test(produto)) {
+    return null;
+  }
+  return { valor: q * p, precoArroba: p };
 }

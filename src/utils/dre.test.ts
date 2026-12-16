@@ -21,7 +21,7 @@ const SERVIDOR: LinhaServidorDre[] = [
   l('DESPESA', 'Nutrição Animal', '2025-02-01', 200),
   l('DESPESA', 'Sem categoria', '2025-03-01', 70, { sem_categoria: true, qtd: 2 }),
   l('PERDA', 'Animais mortos', '2025-03-01', 2000),
-  l('FIN_DESPESA', 'Juros de financiamentos (estimado)', '2025-03-01', 2000),
+  l('FIN_DESPESA', 'Juros de financiamentos', '2025-03-01', 2000),
   l('INFO', 'Compras de animais no período', '2025-02-01', 50000),
 ];
 

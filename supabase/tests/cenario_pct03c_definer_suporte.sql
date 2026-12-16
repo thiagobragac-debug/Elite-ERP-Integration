@@ -287,7 +287,8 @@ BEGIN
   -- posições 1..22 = leituras e a numeração de documentos (sem fn_pode_modulo): o trial do cliente 123 já venceu e
   -- fn_pode_modulo barra as escritas de qualquer usuário dele (posições 23+). Ao inserir comando, manter essa ordem.
   -- proximo_numero_documento fica de fora: desde o PCT-04e a numeração exige o módulo Vendas, que o ADMIN do cliente 123 não tem
-  v_txt := public.zz03_rodar(ARRAY(SELECT c FROM unnest(v_cmds[1:22]) c WHERE c NOT LIKE '%proximo_numero_documento%') || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
+  -- rebuild_kardex_fn tambem fica de fora: a reconstrucao do saldo de estoque exige perfil de Estoque, que o ADMIN do cliente 123 nao tem (PCT-24/34); nao e brecha de suporte
+  v_txt := public.zz03_rodar(ARRAY(SELECT c FROM unnest(v_cmds[1:22]) c WHERE c NOT LIKE '%proximo_numero_documento%' AND c NOT LIKE '%rebuild_kardex_fn%') || v_cmds[v_n1 + 1:v_n1 + v_ro2], v_a, false);
   v_res := v_res || E'\n[ADMIN do cliente A] o próprio cliente segue funcionando (leituras): ' || CASE WHEN v_txt = '' THEN 'OK' ELSE 'FALHA' || v_txt END;
   SELECT count(*) INTO v_n FROM profiles_view WHERE tenant_id = v_b;
   v_res := v_res || E'\n[ADMIN do cliente A] profiles_view não lista o cliente B (0): ' || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END;
@@ -367,7 +368,8 @@ BEGIN
        'saas_listar_usuarios_tenant', 'saas_redefinir_mfa_usuario', 'fn_saas_auditoria_global',                       -- painel do dono (PCT-03, lista de usuarios)
        'fn_alcada_audita',                                                                   -- so prefixa '[suporte]' na descricao da auditoria (como process_audit_log); o tenant vem do chamador
        'mercado_fonte_salvar', 'mercado_saude_coleta',                                       -- PCT-29: fonte e saude da coleta de cotacoes sao da plataforma (nao tem cliente)
-       'get_tenant_efetivo');                                                                -- helper do PCT-03e: testa is_saas_admin() de proposito
+       'get_tenant_efetivo',                                                                 -- helper do PCT-03e: testa is_saas_admin() de proposito
+       'suporte_registrar_acao');                                                            -- trilha das acoes do suporte: so age para super admin em outro tenant, exige sessao vigente
   v_res := v_res || E'\n[cobertura] funções que ainda testam is_saas_admin() sem sessão fora da lista do painel: ' || CASE WHEN v_txt IS NULL THEN 'OK (nenhuma)' ELSE 'FALHA (' || v_txt || ')' END;
 
   -- 2a parte: nenhuma função compara p_tenant/p_tenant_id com o tenant do usuário (get_auth_tenant) para NEGAR sem olhar a sessão

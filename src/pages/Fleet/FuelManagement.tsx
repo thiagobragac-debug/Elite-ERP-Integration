@@ -379,7 +379,7 @@ export const FuelManagement: React.FC = () => {
     if (!kpiData) {
       return [
         {
-          label: 'Consumo Energético',
+          label: 'Litros abastecidos',
           value: '0 L',
           icon: Droplets,
           color: '#10b981',
@@ -422,7 +422,7 @@ export const FuelManagement: React.FC = () => {
 
     return [
       {
-        label: 'Consumo Energético',
+        label: 'Litros abastecidos',
         value: totalLitros > 0 ? `${totalLitros.toLocaleString()} L` : '0 L',
         icon: Droplets,
         color: '#10b981',
@@ -519,6 +519,18 @@ export const FuelManagement: React.FC = () => {
       if (itens.length === 0 || itens.some((i: any) => i.quantidade <= 0)) {
         throw new Error('Informe o combustível e a quantidade abastecida (maior que zero).');
       }
+      // PCT-36 (FRO-20): a fazenda do abastecimento (centro de custo) é a da máquina; na Visão
+      // Global não há fazenda ativa e o registro não pode ser abandonado em silêncio.
+      const { data: maqFazenda } = await supabase
+        .from('maquinas')
+        .select('fazenda_id')
+        .eq('id', formData.machine_id)
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle();
+      const fazendaDoRegistro = maqFazenda?.fazenda_id || activeFarm?.id;
+      if (!fazendaDoRegistro) {
+        throw new Error('Não foi possível identificar a fazenda da máquina escolhida.');
+      }
       const interno = formData.is_interno !== false;
       if (interno && itens.some((i: any) => !i.deposito_id)) {
         throw new Error('Informe o tanque de onde sai o combustível.');
@@ -547,7 +559,7 @@ export const FuelManagement: React.FC = () => {
         ...(comTitulo ? { conta_pagar: formData.conta_pagar } : {}),
         id: idAbastecimento,
         tenant_id: activeTenantId,
-        fazenda_id: activeFarm?.id,
+        fazenda_id: fazendaDoRegistro,
         maquina_id: formData.machine_id,
         data: formData.date,
         valor_medidor: formData.meter_value === '' ? null : formData.meter_value,
@@ -558,7 +570,17 @@ export const FuelManagement: React.FC = () => {
         tanque_cheio: !!formData.tanque_cheio,
         itens,
       };
-      const { data, error, status } = await supabase.rpc(rpc, { payload: payloadAbastecimento });
+      let { data, error, status } = await supabase.rpc(rpc, { payload: payloadAbastecimento });
+      // PCT-36 (FRO-11): combustível diferente do cadastro da máquina pede confirmação
+      if (error && String(error.message).includes('COMBUSTIVEL_DIVERGENTE')) {
+        const aviso = String(error.message).replace(/^.*COMBUSTIVEL_DIVERGENTE:\s*/, '');
+        if (!window.confirm(aviso)) {
+          throw new Error('Abastecimento não registrado: confira o combustível.');
+        }
+        ({ data, error, status } = await supabase.rpc(rpc, {
+          payload: { ...payloadAbastecimento, confirmar_combustivel: true },
+        }));
+      }
       if (error) {
         // Sem sinal, sessão vencida ou servidor fora: guarda no aparelho com o mesmo id (reenvio seguro).
         if (activeTenantId && deveGuardarNaFila(Object.assign(error, { status }))) {
@@ -612,9 +634,6 @@ export const FuelManagement: React.FC = () => {
   });
 
   const handleSubmit = async (formData: any) => {
-    if (!activeFarm) {
-      return;
-    }
     saveMutation.mutate(formData);
   };
 
@@ -695,7 +714,8 @@ export const FuelManagement: React.FC = () => {
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Deseja excluir este abastecimento?',
+      description:
+        'Excluir este abastecimento? O combustível volta ao tanque e a conta a pagar em aberto é excluída. Não dá para desfazer.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -876,7 +896,7 @@ export const FuelManagement: React.FC = () => {
         <div className="page-actions">
           <button className="glass-btn primary" onClick={() => setIsAnalysisOpen(true)}>
             <Zap size={18} />
-            KPI AUTONOMIA
+            Consumo por máquina
           </button>
           {podeEscrever && (
             <button className="primary-btn" onClick={handleOpenCreate}>
@@ -945,7 +965,7 @@ export const FuelManagement: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'LOG' ? 'active' : ''}`}
             onClick={() => setActiveTab('LOG')}
           >
-            Log de Abastecimento
+            Abastecimentos
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'ANALYSIS' ? 'active' : ''}`}
@@ -1270,7 +1290,7 @@ export const FuelManagement: React.FC = () => {
               {/* Ranking Grid */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '16px' }}>
                 {autonomyAnalysis.map((m: any, index: number) => {
-                  const isGargalo = index < 2 && m.custoTotal > 5000;
+                  const isGargalo = index < 2 && m.custoTotal > 0;
                   return (
                     <div
                       key={index}
@@ -1325,7 +1345,7 @@ export const FuelManagement: React.FC = () => {
                                   borderRadius: '12px',
                                 }}
                               >
-                                GARGALO
+                                MAIOR GASTO
                               </span>
                             )}
                           </span>
