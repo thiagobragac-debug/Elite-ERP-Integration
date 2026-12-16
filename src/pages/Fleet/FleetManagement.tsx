@@ -63,6 +63,7 @@ import { Operators } from './components/Operators';
 import { Documents } from './components/Documents';
 import { Tires } from './components/Tires';
 import { PumpClosing } from './components/PumpClosing';
+import { DieselReceiptPanel } from './components/DieselReceiptPanel';
 import { Checklist } from './components/Checklist';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -921,7 +922,12 @@ export const FleetManagement: React.FC = () => {
       {aba === 'operadores' && <Operators />}
       {aba === 'documentos' && <Documents />}
       {aba === 'pneus' && <Tires />}
-      {aba === 'bomba' && can('frota_bomba', 'read') && <PumpClosing />}
+      {aba === 'bomba' && can('frota_bomba', 'read') && (
+        <>
+          <PumpClosing />
+          <DieselReceiptPanel />
+        </>
+      )}
       {aba === 'checklist' && <Checklist />}
 
       <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
