@@ -88,10 +88,13 @@ import { formatDateBR } from '../../utils/date';
 import { colunasDoObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useAuth } from '../../contexts/AuthContext';
+import { useBoiGordoCepea } from '../../hooks/useMarketData';
+import { dataBR, formatarCotacao, valorAMercado } from '../../lib/marketIndicators';
 
 const newActionId = () => Date.now();
 
 export const Contracts: React.FC = () => {
+  const { data: boiCepea } = useBoiGordoCepea();
   const { can } = usePermissions();
   const podeEscrever = can('comercial_pedidos', 'write');
   const podeExcluir = can('comercial_pedidos', 'delete');
@@ -701,6 +704,24 @@ export const Contracts: React.FC = () => {
           >
             Valor Total
           </span>
+          {(() => {
+            const m = item.isFixed
+              ? null
+              : valorAMercado(
+                  item.objeto?.quantidade,
+                  item.objeto?.unidade,
+                  item.objeto?.produto,
+                  boiCepea ? Number(boiCepea.value) : null
+                );
+            return m && boiCepea ? (
+              <span
+                className="text-[10px] font-bold text-amber-700"
+                title={`Quantidade × ${formatarCotacao(m.precoArroba)} (boi gordo CEPEA/B3 de ${dataBR(boiCepea.date)}). Estimativa: o preço ainda não foi fixado.`}
+              >
+                A mercado: {m.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
+              </span>
+            ) : null;
+          })()}
         </div>
       ),
       align: 'right' as const,

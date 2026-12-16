@@ -1108,6 +1108,18 @@ export const LotManagement: React.FC = () => {
                 >
                   <Eye size={18} />
                 </button>
+                {can('financeiro', 'read') &&
+                  can('mercado', 'read') &&
+                  item.status?.toUpperCase() === 'ATIVO' && (
+                    <button
+                      className="action-dot info"
+                      onClick={() => navigate(`/mercado/indicadores?lote=${item.id}`)}
+                      title="Venda projetada: margem hoje e segurando o lote"
+                      aria-label="Venda projetada do lote"
+                    >
+                      <TrendingUp size={18} />
+                    </button>
+                  )}
                 {can('bovinocultura_pastos', 'write') && item.status?.toUpperCase() === 'ATIVO' && (
                   <button
                     className="action-dot info"
