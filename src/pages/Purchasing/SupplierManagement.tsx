@@ -96,6 +96,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 export const SupplierManagement: React.FC = () => {
   // Gravar/excluir seguem a matriz de permissões do perfil (o servidor também confere).
@@ -493,7 +494,8 @@ export const SupplierManagement: React.FC = () => {
       };
 
       if (selectedSupplier) {
-        const { error } = await supabase
+        const lidoEm = (selectedSupplier as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('parceiros')
           .update({
             ...payload,
@@ -503,9 +505,14 @@ export const SupplierManagement: React.FC = () => {
           })
           .eq('id', selectedSupplier.id)
           .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizados, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizados, lidoEm);
         await gravarBanco(selectedSupplier.id);
       } else {
         // Verificar se já existe um parceiro com esse CNPJ/CPF
