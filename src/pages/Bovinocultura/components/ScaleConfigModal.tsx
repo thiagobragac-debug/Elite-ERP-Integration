@@ -19,6 +19,13 @@ import {
   type ScaleBrand,
   type ScaleConnectionType,
 } from '../../../contexts/ScaleContext';
+import {
+  avisoSuporteNavegador,
+  CUSTOM_EXPR_PADRAO,
+  montarTextoSuporte,
+  type CustomScaleExpr,
+  type CustomUnit,
+} from '../../../utils/scaleParsers';
 import './ScaleConfigModal.css';
 
 interface ScaleConfigModalProps {
@@ -32,6 +39,7 @@ const BAUD_RATES = ['1200', '2400', '4800', '9600', '19200', '38400', '115200'];
 
 const BT_SUPPORT = 'bluetooth' in navigator;
 const SERIAL_SUPPORT = 'serial' in navigator;
+const AVISO_SUPORTE = avisoSuporteNavegador({ bluetooth: BT_SUPPORT, serial: SERIAL_SUPPORT });
 
 const BAUD_KEY = 'tauze_scale_baud';
 function lerBaudSalvo(): string {
@@ -40,8 +48,15 @@ function lerBaudSalvo(): string {
 }
 
 export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
-  const { state, setBrand, setConnectionType, connectBluetooth, connectSerial, disconnect } =
-    useScale();
+  const {
+    state,
+    setBrand,
+    setConnectionType,
+    setCustomExpr,
+    connectBluetooth,
+    connectSerial,
+    disconnect,
+  } = useScale();
   const {
     status,
     brand,
@@ -50,11 +65,22 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
     currentWeight,
     stableWeight,
     rawLog,
+    diag,
+    customExpr,
     errorMessage,
   } = state;
 
   const terminalRef = useRef<HTMLDivElement>(null);
   const [baudRate, setBaudRate] = useState<string>(lerBaudSalvo);
+  const [mostrarDiag, setMostrarDiag] = useState(false);
+  const [expr, setExpr] = useState<CustomScaleExpr>(customExpr ?? CUSTOM_EXPR_PADRAO);
+
+  // Troca de aparelho: carrega a expressão guardada para ele (ajuste durante a renderização, sem efeito)
+  const [exprBase, setExprBase] = useState(customExpr);
+  if (exprBase !== customExpr) {
+    setExprBase(customExpr);
+    setExpr(customExpr ?? CUSTOM_EXPR_PADRAO);
+  }
 
   // Auto-scroll terminal
   useEffect(() => {
@@ -81,6 +107,23 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
       toast.success('Log copiado.');
     } catch {
       toast.error('Não foi possível copiar o log.');
+    }
+  };
+
+  const handleCopySuporte = async () => {
+    const texto = montarTextoSuporte({
+      marca: brand,
+      conexao: connectionType === 'BLUETOOTH' ? 'Bluetooth' : `USB/serial a ${baudRate} baud`,
+      aparelho: deviceName,
+      navegador: navigator.userAgent,
+      expr: customExpr,
+      linhas: diag,
+    });
+    try {
+      await navigator.clipboard.writeText(texto);
+      toast.success('Diagnóstico copiado. Cole na conversa com o suporte.');
+    } catch {
+      toast.error('Não foi possível copiar. Selecione o texto e copie manualmente.');
     }
   };
 
@@ -118,6 +161,13 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
       size="medium"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        {AVISO_SUPORTE && (
+          <div className="scale-status-panel error" role="alert">
+            <AlertCircle size={18} style={{ flexShrink: 0 }} />
+            <span style={{ fontSize: 13 }}>{AVISO_SUPORTE}</span>
+          </div>
+        )}
+
         {/* ── Marca / Fabricante ──────────────────────────────── */}
         <div>
           <p
@@ -147,6 +197,85 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
           </div>
         </div>
 
+        {brand === 'OUTRO' && (
+          <div
+            style={{
+              padding: 14,
+              background: 'hsl(var(--bg-secondary))',
+              borderRadius: 12,
+              border: '1px solid hsl(var(--border))',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 10,
+            }}
+          >
+            <p style={{ fontSize: 12, fontWeight: 700, color: 'hsl(var(--text-muted))' }}>
+              Como ler o peso deste aparelho
+            </p>
+            <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+              Veja no Diagnóstico (abaixo) o que o indicador envia e diga em qual posição da linha
+              está o peso. Fica guardado neste aparelho{deviceName ? ` (${deviceName})` : ''}.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+              <div className="scale-input-group">
+                <label className="scale-input-label" htmlFor="scale-sep">
+                  Separador
+                </label>
+                <input
+                  id="scale-sep"
+                  className="tauze-input"
+                  value={expr.separador}
+                  maxLength={3}
+                  placeholder="vazio = linha toda"
+                  onChange={(e) => setExpr({ ...expr, separador: e.target.value })}
+                />
+              </div>
+              <div className="scale-input-group">
+                <label className="scale-input-label" htmlFor="scale-pos">
+                  Posição do peso
+                </label>
+                <input
+                  id="scale-pos"
+                  className="tauze-input"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={expr.posicao}
+                  onChange={(e) =>
+                    setExpr({ ...expr, posicao: Math.max(1, parseInt(e.target.value, 10) || 1) })
+                  }
+                />
+              </div>
+              <div className="scale-input-group">
+                <label className="scale-input-label" htmlFor="scale-un">
+                  Unidade
+                </label>
+                <select
+                  id="scale-un"
+                  className="tauze-input"
+                  value={expr.unidade}
+                  onChange={(e) => setExpr({ ...expr, unidade: e.target.value as CustomUnit })}
+                >
+                  <option value="KG">kg</option>
+                  <option value="G">gramas</option>
+                  <option value="LB">libras</option>
+                </select>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn-secondary"
+              style={{ alignSelf: 'flex-start' }}
+              onClick={() => {
+                setCustomExpr(expr);
+                toast.success('Leitura guardada para este aparelho.');
+              }}
+            >
+              Guardar
+            </button>
+          </div>
+        )}
+
         {/* ── Tipo de Comunicação ─────────────────────────────── */}
         <div>
           <p
@@ -168,7 +297,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               className={`scale-conn-btn ${connectionType === 'BLUETOOTH' ? 'active' : ''}`}
               onClick={() => setConnectionType('BLUETOOTH')}
               disabled={isDisabled || !BT_SUPPORT}
-              title={!BT_SUPPORT ? 'Requer Chrome ou Edge no desktop' : undefined}
+              title={!BT_SUPPORT ? 'Use Chrome ou Edge no computador ou Android' : undefined}
             >
               <Bluetooth size={22} />
               BLUETOOTH
@@ -193,7 +322,7 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
               className={`scale-conn-btn ${connectionType === 'USB' ? 'active' : ''}`}
               onClick={() => setConnectionType('USB')}
               disabled={isDisabled || !SERIAL_SUPPORT}
-              title={!SERIAL_SUPPORT ? 'Requer Chrome ou Edge no desktop' : undefined}
+              title={!SERIAL_SUPPORT ? 'Use Chrome ou Edge no computador' : undefined}
             >
               <Usb size={22} />
               USB / SERIAL
@@ -421,6 +550,46 @@ export function ScaleConfigModal({ isOpen, onClose }: ScaleConfigModalProps) {
             </div>
           </div>
         )}
+
+        {/* ── Diagnóstico ─────────────────────────────────────── */}
+        <div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setMostrarDiag((v) => !v)}
+            aria-expanded={mostrarDiag}
+          >
+            <Terminal size={14} /> {mostrarDiag ? 'Esconder diagnóstico' : 'Diagnóstico da balança'}
+          </button>
+          {mostrarDiag && (
+            <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+                Últimas {diag.length} de até 20 linhas recebidas do indicador, como chegaram, e o
+                peso que o sistema entendeu. Se aparecer "não entendido", copie e envie ao suporte.
+              </p>
+              <div className="scale-terminal-body" style={{ maxHeight: 220, overflowY: 'auto' }}>
+                {diag.length === 0 && (
+                  <span style={{ opacity: 0.6 }}>
+                    Nada recebido ainda. Conecte a balança e pese algo.
+                  </span>
+                )}
+                {diag.map((l, i) => (
+                  <div key={i} className={l.peso === null ? 'scale-log-error' : 'scale-log-weight'}>
+                    {l.hora} | {l.crua} | {l.peso === null ? 'não entendido' : `${l.peso} kg`}
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ alignSelf: 'flex-start' }}
+                onClick={handleCopySuporte}
+              >
+                <Copy size={14} /> Copiar para o suporte
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* ── Nota de compatibilidade ─────────────────────────── */}
         <div

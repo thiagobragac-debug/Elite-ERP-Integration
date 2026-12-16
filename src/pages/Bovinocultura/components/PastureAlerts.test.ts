@@ -43,12 +43,23 @@ describe('buildPastureAlerts', () => {
 
   it('detecta adubação vencida acima de 90 dias, exceto em reforma', () => {
     const antiga = dataRelativa(-120);
-    expect(chaves([{ ...base, data_ultima_fertilizacao: antiga }])).toContain('adubacao');
+    // REB-33: só alerta quando o pasto tem intervalo de adubação configurado
+    expect(chaves([{ ...base, data_ultima_fertilizacao: antiga }])).not.toContain('adubacao');
+    expect(
+      chaves([{ ...base, intervalo_adubacao_dias: 90, data_ultima_fertilizacao: antiga }])
+    ).toContain('adubacao');
     expect(chaves([{ ...base, data_ultima_fertilizacao: dataRelativa(-30) }])).not.toContain(
       'adubacao'
     );
     expect(
-      chaves([{ ...base, status: 'em_reforma', data_ultima_fertilizacao: antiga }])
+      chaves([
+        {
+          ...base,
+          status: 'em_reforma',
+          intervalo_adubacao_dias: 90,
+          data_ultima_fertilizacao: antiga,
+        },
+      ])
     ).not.toContain('adubacao');
   });
 

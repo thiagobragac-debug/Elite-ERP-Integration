@@ -31,6 +31,13 @@ import toast from 'react-hot-toast';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { cacheGet, cacheSet } from '../../lib/offlineCache';
+import { chaveListaCampo, listaComCache } from '../../lib/listaComCache';
+import {
+  erroDeRede,
+  guardarNoAparelho,
+  type MoverPastoAnimaisPayload,
+} from '../../lib/offlineJobHandlers';
 import { numeroDoCampo } from './PastureManejoForm';
 import { STATUS_OCUPA_PASTO, atualizarStatusPasto, fetchLotacaoPorPasto } from './pastureOccupancy';
 import {
@@ -516,7 +523,7 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
 
   // ── Fetchers ─────────────────────────────────────────────────────────────
   const fetchPastures = useCallback(async () => {
-    const { data, error } = await applyFarmFilter(
+    const res = await applyFarmFilter(
       supabase
         .from('pastos')
         .select('*')
@@ -524,13 +531,18 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         .is('deleted_at', null)
         .order('nome')
     );
-    if (error) {
-      console.error('[PastureRelocateForm] fetchPastures error:', error);
+    if (res.error) {
+      console.error('[PastureRelocateForm] fetchPastures error:', res.error);
     }
+    // REB-45: sem sinal, usa a última cópia guardada no aparelho ("Preparar para o campo" / última abertura).
+    const { data } = await listaComCache<any>(
+      chaveListaCampo('pastos_form', activeTenantId, activeFarmId),
+      res
+    );
     if (data) {
       setPastures(data);
     }
-  }, [applyFarmFilter, activeTenantId]);
+  }, [applyFarmFilter, activeTenantId, activeFarmId]);
 
   const fetchAnimals = async (pastureId: string) => {
     setLoading(true);
@@ -550,10 +562,19 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
             .order('id', { ascending: true })
             .range(from, to) as any
       );
+      void cacheSet(chaveListaCampo('animais_do_pasto', activeTenantId, pastureId), data);
       setAnimals(data);
     } catch (err) {
       console.error('[PastureRelocateForm] fetchAnimals error:', err);
-      toast.error('Não foi possível carregar os animais do pasto.');
+      const guardado = await cacheGet<any[]>(
+        chaveListaCampo('animais_do_pasto', activeTenantId, pastureId)
+      );
+      if (guardado) {
+        setAnimals(guardado.data);
+        toast('Sem sinal: lista de animais do pasto guardada neste aparelho.', { icon: '📴' });
+      } else {
+        toast.error('Não foi possível carregar os animais do pasto.');
+      }
     } finally {
       setLoading(false);
     }
@@ -773,6 +794,47 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
     await handleSubmit();
   };
 
+  /** Sem sinal: guarda a troca de pasto no aparelho; sobe sozinha depois, com a mesma chave (não duplica). */
+  const guardarParaDepois = async (motivoErro: string): Promise<boolean> => {
+    if (!activeTenantId) {
+      return false;
+    }
+    const payload: MoverPastoAnimaisPayload = {
+      chave: `mover-pasto:${tentativaRef.current}`,
+      tenantId: activeTenantId,
+      animalIds: selectedAnimals,
+      pastoOrigem: sourcePastureId || null,
+      pastoDestino: targetPastureId,
+      data: date,
+      motivo,
+      alturaSaidaCm: sourcePastureId ? numeroDoCampo(alturaSaida) : null,
+      alturaEntradaCm: numeroDoCampo(alturaEntrada),
+    };
+    try {
+      await guardarNoAparelho('mover_pasto_animais', {
+        tenantId: activeTenantId,
+        chave: payload.chave,
+        label: `Troca de pasto · ${selectedAnimals.length} animal(is) → ${targetPastureName || 'destino'}`,
+        payload,
+        sentOnce: true,
+        motivo: motivoErro,
+      });
+    } catch (e) {
+      toast.error((e as Error).message);
+      return false;
+    }
+    // eslint-disable-next-line require-atomic-updates
+    tentativaRef.current = crypto.randomUUID();
+    toast(
+      'Sem sinal: a troca de pasto ficou guardada neste aparelho e será enviada quando houver conexão.',
+      {
+        icon: '📴',
+      }
+    );
+    onClose();
+    return true;
+  };
+
   const handleSubmit = async () => {
     setSubmitting(true);
     try {
@@ -791,6 +853,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
         p_altura_entrada_cm: numeroDoCampo(alturaEntrada),
       });
       if (error) {
+        if (erroDeRede(error) && (await guardarParaDepois(error.message))) {
+          return;
+        }
         toast.error(`Erro ao salvar remanejamento: ${error.message}`);
         return;
       }
@@ -843,6 +908,9 @@ export const PastureRelocateForm: React.FC<PastureRelocateFormProps> = ({
       onClose();
     } catch (err) {
       console.error(err);
+      if (erroDeRede(err) && (await guardarParaDepois(String((err as Error)?.message ?? err)))) {
+        return;
+      }
       toast.error('Erro inesperado ao processar remanejamento.');
     } finally {
       setSubmitting(false);

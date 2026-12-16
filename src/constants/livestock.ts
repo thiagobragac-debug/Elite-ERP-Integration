@@ -178,7 +178,9 @@ export const PLANTAS_DANINHAS_OPTIONS = [
 // Período de Carência Química (dias após fertilização)
 // ---------------------------------------------------------------------------
 
-export const CARENCIA_QUIMICA_DIAS = 30; // dias mínimos de carência
+// REB-33: adubo químico comum não tem carência de 30 dias (isso é de bula de defensivo): padrão 3 dias,
+// configurável em Configurações > Bovinocultura; a carência de produto (bula) vai em carencia_ate.
+export const CARENCIA_QUIMICA_DIAS = 3;
 export const CARENCIA_ATENCAO_DIAS = 90; // dias para alerta de re-adubação
 /** Limite de segurança para a carência informada de um produto (bula). */
 export const CARENCIA_PRODUTO_MAX_DIAS = 365;
@@ -216,7 +218,7 @@ export interface CarenciaPasto {
 
 /**
  * Carência de um pasto — fonte única para card, Associar, Remanejar e servidor.
- * Vale a que termina por último entre: (1) última adubação + diasAdubacao (padrão 30) e
+ * Vale a que termina por último entre: (1) última adubação + diasAdubacao (padrão 3) e
  * (2) `carencia_ate`, informada no Manejo conforme a bula do produto.
  */
 export function carenciaDoPasto(
@@ -416,6 +418,8 @@ export interface ParametrosPecuaria {
   gmdJanelaDias: number;
   /** Intervalo mínimo entre duas pesagens para o GMD valer, em dias. */
   gmdIntervaloMinimoDias: number;
+  /** PCT-31 (REB-34): quebra de jejum (%) para comparar peso cheio com peso em jejum no GMD. */
+  quebraJejumPct: number;
   /** Período de espera pós-parto (dias): o servidor lê o mesmo valor em fn_matrizes_inaptas_cobertura. */
   diasMinimosPosParto: number;
   /** Idade mínima (meses) para cobertura; a monta natural só avisa (REP-18). */
@@ -425,6 +429,9 @@ export interface ParametrosPecuaria {
 }
 
 export const GMD_JANELA_DIAS_PADRAO = 120;
+
+/** Peso cheio x peso em jejum difere 4–6% (REB-34): padrão 4%. */
+export const QUEBRA_JEJUM_PCT_PADRAO = 4;
 
 /** Mesmo padrão do servidor (fn_pecuaria_parametro 'diasMinimosPosParto'). */
 export const DIAS_MINIMOS_POS_PARTO_PADRAO = 30;
@@ -478,6 +485,7 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     relacaoTouroVaca: numEntre(c.relacaoTouroVaca, 5, 100, RELACAO_TOURO_VACA_PADRAO),
     gmdJanelaDias: Math.round(numEntre(c.gmdJanelaDias, 30, 365, GMD_JANELA_DIAS_PADRAO)),
     gmdIntervaloMinimoDias: Math.round(numEntre(c.gmdIntervaloMinimoDias, 1, 60, 21)),
+    quebraJejumPct: numEntre(c.quebraJejumPct, 0, 15, QUEBRA_JEJUM_PCT_PADRAO),
     diasMinimosPosParto: Math.round(
       numEntre(c.diasMinimosPosParto, 0, 120, DIAS_MINIMOS_POS_PARTO_PADRAO)
     ),

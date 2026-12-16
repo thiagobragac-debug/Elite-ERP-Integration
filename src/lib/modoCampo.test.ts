@@ -25,7 +25,7 @@ vi.mock('./supabase', () => {
   return { supabase: { from: () => cadeia } };
 });
 
-import { prepararParaCampo } from './modoCampo';
+import { CHAVES_CAMPO, prepararParaCampo } from './modoCampo';
 import { chaveCachePesagemAnimais, chaveCachePesagemLotes } from './pesagemCampo';
 
 const ctx = {
@@ -56,6 +56,10 @@ describe('prepararParaCampo', () => {
     expect(salvos.has('campo:abastecimento_maquinas:t1')).toBe(true);
     expect(salvos.has('campo:carrinho_produtos:t1:bovinocultura_sanidade:consumption')).toBe(true);
     expect(salvos.has('campo:carrinho_depositos:t1:f1')).toBe(true);
+    // REB-45: lotes, pastos e animais vivos para baixa e troca de pasto sem sinal
+    expect(salvos.has(CHAVES_CAMPO.lotes('t1', 'f1'))).toBe(true);
+    expect(salvos.has(CHAVES_CAMPO.pastos('t1', 'f1'))).toBe(true);
+    expect(salvos.has(CHAVES_CAMPO.animaisVivos('t1', 'f1'))).toBe(true);
   });
 
   it('chave da pesagem separa fazenda, visão global e lote', () => {

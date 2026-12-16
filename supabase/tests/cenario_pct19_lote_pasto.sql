@@ -48,6 +48,7 @@ BEGIN
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, peso_atual) VALUES (T, F, 'ZZ19-4', 'M', 'ATIVO', 900) RETURNING id INTO a4;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status) VALUES (T, F, 'ZZ19-5', 'M', 'ATIVO') RETURNING id INTO a5;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, peso_atual) VALUES (T, F, 'ZZ19-6', 'M', 'ATIVO', 450) RETURNING id INTO a6;
+  UPDATE animais SET data_entrada = h - 90 WHERE tenant_id = T AND brinco LIKE 'ZZ19-%'; -- PCT-31: movimentação não pode ser anterior à entrada
 
   -- estrutura das funções vivas ───────────────────────────────────────────
   SELECT count(*) INTO n FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname IN ('assign_animals','relocate_animals','relocate_animals_idem','processar_lote_pendente');

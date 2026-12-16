@@ -5,6 +5,7 @@
  * As consultas do carrinho e da pesagem são as mesmas das telas (carrinhoCampo.ts, pesagemCampo.ts).
  */
 import { supabase } from './supabase';
+import { fetchAllRows } from '../utils/supabasePaging';
 import { cacheSet } from './offlineCache';
 import { chaveListaCampo } from './listaComCache';
 import { buscarDepositosDoCarrinho, buscarProdutosDoCarrinho } from './carrinhoCampo';
@@ -15,6 +16,16 @@ import {
   montarLinhasPesagem,
   type EscopoPesagem,
 } from './pesagemCampo';
+
+/** Chaves das listas do Modo Campo (a tela lê sob as mesmas chaves em que "Preparar para o campo" grava). */
+export const CHAVES_CAMPO = {
+  lotes: (t: string, escopo: string | null | undefined) =>
+    chaveListaCampo('lotes_campo', t, escopo),
+  pastos: (t: string, escopo: string | null | undefined) =>
+    chaveListaCampo('pastos_campo', t, escopo),
+  animaisVivos: (t: string, escopo: string | null | undefined) =>
+    chaveListaCampo('animais_vivos_campo', t, escopo),
+};
 
 export interface ContextoCampo {
   tenantId: string;
@@ -165,5 +176,52 @@ export async function prepararParaCampo(ctx: ContextoCampo): Promise<ItemPrepara
         .eq('is_supplier', true)
     )
   );
+
+  // 4) Baixa (morte), troca de pasto e associação (REB-45): lotes, pastos e animais vivos
+  //    (cada animal traz lote_id e pasto_id: dá para filtrar por lote ou pasto sem sinal).
+  const escopoFazenda = isGlobalMode ? 'global' : farmId;
+  const tarefa = 'Baixa e troca de pasto';
+  out.push(
+    await baixar(tarefa, 'Lotes', CHAVES_CAMPO.lotes(t, escopoFazenda), () =>
+      applyFarmFilter(
+        supabase
+          .from('lotes')
+          .select('id, nome, status, pasto_id, fazenda_id')
+          .eq('tenant_id', t)
+          .is('deleted_at', null)
+          .order('nome')
+      )
+    ),
+    await baixar(tarefa, 'Pastos', CHAVES_CAMPO.pastos(t, escopoFazenda), () =>
+      applyFarmFilter(
+        supabase.from('pastos').select('*').eq('tenant_id', t).is('deleted_at', null).order('nome')
+      )
+    )
+  );
+  try {
+    const vivos = await fetchAllRows<any>(
+      (from, to) =>
+        applyFarmFilter(
+          supabase
+            .from('animais')
+            .select('id, brinco, status, data_nascimento, lote_id, pasto_id, fazenda_id')
+            .eq('tenant_id', t)
+            .in('status', ['ATIVO', 'QUARENTENA'])
+            .is('deleted_at', null)
+            .order('brinco', { ascending: true })
+            .order('id', { ascending: true })
+        ).range(from, to) as any
+    );
+    await cacheSet(CHAVES_CAMPO.animaisVivos(t, escopoFazenda), vivos);
+    out.push({ tarefa, lista: 'Animais vivos', ok: true, quantidade: vivos.length });
+  } catch (e) {
+    out.push({
+      tarefa,
+      lista: 'Animais vivos',
+      ok: false,
+      quantidade: 0,
+      erro: String((e as Error)?.message ?? e),
+    });
+  }
   return out;
 }

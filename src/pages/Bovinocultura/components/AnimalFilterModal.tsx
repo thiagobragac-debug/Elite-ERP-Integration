@@ -74,6 +74,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
     { id: 'MORTO', label: 'Morto' },
     { id: 'DESCARTADO', label: 'Descartado' },
     { id: 'EXTRAVIADO', label: 'Roubo / extravio' },
+    { id: 'TRANSFERIDO', label: 'Transferido' },
   ];
   const sexos = [
     { id: 'M', label: 'Machos' },
@@ -94,7 +95,15 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
       lote: 'all',
       racas: [],
       minWeight: 0,
-      sanidadeOk: true,
+      maxWeight: 0,
+      idadeMin: 0,
+      idadeMax: 0,
+      semLote: false,
+      semPasto: false,
+      semPesagemDias: 0,
+      origem: 'all',
+      finalidade: 'all',
+      sanidadeOk: false,
     });
   };
 
@@ -159,7 +168,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
               ))}
             </select>
             <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
-              Com uma aba diferente de "Todos" selecionada, a aba tem prioridade.
+              Escolher uma situação aqui substitui o grupo da aba selecionada.
             </span>
           </div>
 
@@ -192,7 +201,7 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
                 checked={filters.sanidadeOk}
                 onChange={(e) => setFilters({ ...filters, sanidadeOk: e.target.checked })}
               />
-              <span className="checkbox-label">Apenas Animais em Dia</span>
+              <span className="checkbox-label">Somente aptos a embarque (sem carência)</span>
               <div className="checkbox-visual">
                 <Check size={12} />
               </div>
@@ -218,6 +227,96 @@ export const AnimalFilterModal: React.FC<AnimalFilterModalProps> = ({
                 className="tauze-range-slider"
               />
             </div>
+          </div>
+
+          <div className="tauze-filter-section">
+            <label className="tauze-filter-label">Localização e idade</label>
+            <label className="checkbox-item-premium">
+              <input
+                type="checkbox"
+                checked={!!filters.semLote}
+                onChange={(e) => setFilters({ ...filters, semLote: e.target.checked })}
+              />
+              <span className="checkbox-label">Sem lote</span>
+              <div className="checkbox-visual">
+                <Check size={12} />
+              </div>
+            </label>
+            <label className="checkbox-item-premium">
+              <input
+                type="checkbox"
+                checked={!!filters.semPasto}
+                onChange={(e) => setFilters({ ...filters, semPasto: e.target.checked })}
+              />
+              <span className="checkbox-label">Sem pasto</span>
+              <div className="checkbox-visual">
+                <Check size={12} />
+              </div>
+            </label>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                className="tauze-input"
+                type="number"
+                min={0}
+                placeholder="Idade mín. (meses)"
+                aria-label="Idade mínima em meses"
+                value={filters.idadeMin || ''}
+                onChange={(e) => setFilters({ ...filters, idadeMin: Number(e.target.value) || 0 })}
+              />
+              <input
+                className="tauze-input"
+                type="number"
+                min={0}
+                placeholder="Idade máx. (meses)"
+                aria-label="Idade máxima em meses"
+                value={filters.idadeMax || ''}
+                onChange={(e) => setFilters({ ...filters, idadeMax: Number(e.target.value) || 0 })}
+              />
+            </div>
+            <div style={{ display: 'flex', gap: '8px' }}>
+              <input
+                className="tauze-input"
+                type="number"
+                min={0}
+                placeholder="Peso máx. (kg)"
+                aria-label="Peso máximo em kg"
+                value={filters.maxWeight || ''}
+                onChange={(e) => setFilters({ ...filters, maxWeight: Number(e.target.value) || 0 })}
+              />
+              <input
+                className="tauze-input"
+                type="number"
+                min={0}
+                placeholder="Sem pesar há (dias)"
+                aria-label="Sem pesagem há N dias"
+                value={filters.semPesagemDias || ''}
+                onChange={(e) =>
+                  setFilters({ ...filters, semPesagemDias: Number(e.target.value) || 0 })
+                }
+              />
+            </div>
+            <select
+              className="tauze-input"
+              aria-label="Origem"
+              value={filters.origem || 'all'}
+              onChange={(e) => setFilters({ ...filters, origem: e.target.value })}
+            >
+              <option value="all">Qualquer origem</option>
+              <option value="Nascido">Nascido na fazenda</option>
+              <option value="Comprado">Comprado</option>
+              <option value="Doação">Doação</option>
+            </select>
+            <select
+              className="tauze-input"
+              aria-label="Finalidade"
+              value={filters.finalidade || 'all'}
+              onChange={(e) => setFilters({ ...filters, finalidade: e.target.value })}
+            >
+              <option value="all">Qualquer finalidade</option>
+              <option value="Corte">Corte</option>
+              <option value="Reprodução">Reprodução</option>
+              <option value="Leite">Leite</option>
+            </select>
           </div>
 
           <div className="tauze-filter-section">

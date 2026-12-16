@@ -13,11 +13,11 @@ const dia = (offset: number) => {
 };
 
 describe('carência de adubação configurável', () => {
-  it('sem configuração vale 30 dias (comportamento anterior)', () => {
+  it('sem configuração vale o padrão (3 dias — REB-33)', () => {
     expect(resolverParametrosPecuaria(null).carenciaAdubacaoDias).toBe(CARENCIA_QUIMICA_DIAS);
-    const c = carenciaDoPasto({ data_ultima_fertilizacao: dia(-15) }, hoje);
+    const c = carenciaDoPasto({ data_ultima_fertilizacao: dia(-1) }, hoje);
     expect(c.ativa).toBe(true);
-    expect(c.diasRestantes).toBe(15);
+    expect(c.diasRestantes).toBe(2);
   });
 
   it('usa os dias configurados', () => {
@@ -35,11 +35,15 @@ describe('carência de adubação configurável', () => {
   });
 
   it('descarta valor inválido ou fora da faixa 0–180', () => {
-    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 999 }).carenciaAdubacaoDias).toBe(30);
-    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 'abc' }).carenciaAdubacaoDias).toBe(
-      30
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 999 }).carenciaAdubacaoDias).toBe(
+      CARENCIA_QUIMICA_DIAS
     );
-    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: -3 }).carenciaAdubacaoDias).toBe(30);
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 'abc' }).carenciaAdubacaoDias).toBe(
+      CARENCIA_QUIMICA_DIAS
+    );
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: -3 }).carenciaAdubacaoDias).toBe(
+      CARENCIA_QUIMICA_DIAS
+    );
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 0 }).carenciaAdubacaoDias).toBe(0);
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 21 }).carenciaAdubacaoDias).toBe(21);
   });

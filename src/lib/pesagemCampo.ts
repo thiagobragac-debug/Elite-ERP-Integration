@@ -34,10 +34,29 @@ export interface WeightRow {
   raca?: string | null;
   sexo?: string | null;
   categoria?: string | null;
+  /** Lote em que o animal está agora (origem do remanejamento da sessão de curral). */
+  lote_id?: string | null;
+  /** REB-34: a pesagem anterior foi em jejum? (par que mistura jejum e cheio tem GMD ajustado). */
+  lastEmJejum?: boolean;
+  /** GMD calculado com conversão de jejum (selo "ajustado"). */
+  gmdAjustado?: boolean;
+  /** REB-34: de onde veio o peso digitado (balança/bastão ou teclado). */
+  origem?: 'MANUAL' | 'BALANCA' | 'IMPORTACAO';
+  /** REB-34: escore de condição corporal opcional (1 a 5), texto da caixa. */
+  ecc?: string;
+  /** REB-35: dados do animal para as caixas de castrar/desmamar. */
+  castrado?: boolean | null;
+  data_nascimento?: string | null;
+  data_desmama?: string | null;
+  /** REB-35: marcas da sessão de curral. */
+  castrar?: boolean;
+  desmamar?: boolean;
+  /** REB-35: destino escolhido à mão; undefined = usa o sugerido pela faixa; '' = fica onde está. */
+  destinoManual?: string;
 }
 
 export const COLUNAS_ANIMAL_PESAGEM =
-  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id';
+  'id, brinco, brinco_eletronico, fazenda_id, peso_atual, peso_inicial, lote_id, raca, sexo, categoria, created_at, lote_compra_id, castrado, data_nascimento, data_desmama';
 
 export interface EscopoPesagem {
   tenantId: string;
@@ -92,7 +111,7 @@ export async function montarLinhasPesagem(
         (from, to) =>
           supabase
             .from('pesagens')
-            .select('animal_id, peso, data_pesagem')
+            .select('animal_id, peso, data_pesagem, em_jejum')
             .eq('tenant_id', tenantId)
             .in('animal_id', ids)
             .order('data_pesagem', { ascending: false })
@@ -140,6 +159,7 @@ export async function montarLinhasPesagem(
         ? Number(a.peso_atual)
         : Number(a.peso_inicial || 0);
     const lastDate = lastW ? lastW.data_pesagem : null;
+    const lastEmJejum = lastW ? lastW.em_jejum === true : false;
     const cadastroDia = a.created_at
       ? new Date(new Date(a.created_at).getTime() - new Date().getTimezoneOffset() * 60000)
           .toISOString()
@@ -158,6 +178,11 @@ export async function montarLinhasPesagem(
       brinco_eletronico: a.brinco_eletronico ?? null,
       lastWeight,
       lastDate,
+      lastEmJejum,
+      lote_id: a.lote_id ?? null,
+      castrado: a.castrado ?? null,
+      data_nascimento: a.data_nascimento ?? null,
+      data_desmama: a.data_desmama ?? null,
       newWeight: '',
       evolucao: 0,
       gmd: 0,

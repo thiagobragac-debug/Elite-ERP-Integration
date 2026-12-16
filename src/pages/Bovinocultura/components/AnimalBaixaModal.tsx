@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Skull, Calendar, AlertTriangle } from 'lucide-react';
 import { SidePanel } from '../../../components/Layout/SidePanel';
-import { supabase } from '../../../lib/supabase';
+import toast from 'react-hot-toast';
+import {
+  enfileirarOuExecutar,
+  novaChave,
+  type BaixaPayload,
+} from '../../../lib/offlineJobHandlers';
 import { getTodayStr } from '../../../utils/date';
 import {
   MAX_BAIXA_POR_OPERACAO,
@@ -49,6 +54,8 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
   const [documento, setDocumento] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // Uma chave por confirmação: reenviar (rede caiu depois de gravar) não baixa duas vezes.
+  const [chave, setChave] = useState<string>(novaChave);
 
   // Reabre limpo a cada abertura (ajuste de estado durante a renderização, sem efeito)
   const [abertoAntes, setAbertoAntes] = useState(false);
@@ -63,6 +70,7 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
       setValor('');
       setDocumento('');
       setErro(null);
+      setChave(novaChave());
     }
   }
 
@@ -109,21 +117,36 @@ export const AnimalBaixaModal: React.FC<AnimalBaixaModalProps> = ({
     setSalvando(true);
     setErro(null);
     try {
-      const { data: res, error } = await supabase.rpc('rpc_baixar_animal', {
-        p_tenant_id: activeTenantId,
-        p_animal_ids: elegiveis.map((a) => a.id),
-        p_tipo: tipo,
-        p_data: data,
-        p_motivo: observacao.trim() || null,
-        p_causa: causa.trim() || null,
-        p_peso_kg: individual && pesoNum > 0 ? pesoNum : null,
-        p_valor: individual && valorNum >= 0 && valor.trim() !== '' ? valorNum : null,
-        p_documento: individual ? documento.trim() || null : null,
+      const payload: BaixaPayload = {
+        chave,
+        tenantId: activeTenantId,
+        animalIds: elegiveis.map((a) => a.id),
+        tipo,
+        data,
+        motivo: observacao.trim() || null,
+        causa: causa.trim() || null,
+        pesoKg: individual && pesoNum > 0 ? pesoNum : null,
+        valor: individual && valorNum >= 0 && valor.trim() !== '' ? valorNum : null,
+        documento: individual ? documento.trim() || null : null,
+      };
+      // Com sinal grava na hora; sem sinal fica guardada no aparelho e sobe sozinha (mesma chave).
+      const r = await enfileirarOuExecutar('baixar_animais', {
+        tenantId: activeTenantId,
+        chave: payload.chave,
+        label: `Baixa (${tipoInfo.label}) · ${elegiveis.length} animal(is) · ${fmtBR(data)}`,
+        payload,
       });
-      if (error) {
-        throw error;
+      if (r === 'queued') {
+        toast(
+          'Sem sinal: a baixa ficou guardada neste aparelho e será enviada quando houver conexão.',
+          {
+            icon: '📴',
+          }
+        );
+        onClose();
+        return;
       }
-      onSuccess(Number((res as { baixados?: number } | null)?.baixados ?? elegiveis.length));
+      onSuccess(elegiveis.length);
     } catch (err: any) {
       setErro(err?.message || 'Não foi possível registrar a baixa.');
     } finally {

@@ -29,6 +29,8 @@ import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
 import { DateInput } from '../../components/Form/DateInput';
 import { fetchAllRows } from '../../utils/supabasePaging';
+import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { TIPOS_PESAGEM, gmdDoPar, textoGmdAjustado } from '../../utils/curral';
 import {
   FILTRO_ANIMAL_PESAVEL,
   arrobasCarcaca,
@@ -137,6 +139,7 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   actionId,
 }) => {
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
+  const { quebraJejumPct } = useParametrosPecuaria();
   const [animals, setAnimals] = useState<any[]>([]);
   const [lastWeighing, setLastWeighing] = useState<any>(null);
   const [weightHistory, setWeightHistory] = useState<any[]>([]);
@@ -156,6 +159,9 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       peso: '',
       ecc: null as number | null,
       observacao: '',
+      // REB-34: tipo da pesagem e condição (jejum)
+      tipo: 'ROTINA' as string,
+      em_jejum: false,
     },
     isOpen,
     isEditMode: !!initialData,
@@ -191,6 +197,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       peso: '',
       ecc: null,
       observacao: '',
+      tipo: keepDate ? (formData.tipo ?? 'ROTINA') : 'ROTINA',
+      em_jejum: keepDate ? !!formData.em_jejum : false,
     });
     setSearchQuery('');
     setLastWeighing(null);
@@ -337,6 +345,8 @@ export const WeightForm: React.FC<WeightFormProps> = ({
       peso: initialData.peso?.toString() || '',
       ecc: initialData.ecc ?? null,
       observacao: initialData.observacao || '',
+      tipo: initialData.tipo || 'ROTINA',
+      em_jejum: !!initialData.em_jejum,
     });
     if (initialData.animal_id) {
       const animal = animals.find((a) => a.id === initialData.animal_id);
@@ -627,9 +637,22 @@ export const WeightForm: React.FC<WeightFormProps> = ({
   const currDateObj = parseLocalDate(formData.data_pesagem) ?? new Date();
 
   // GMD só existe com pesagem anterior em dia DIFERENTE (mesmo dia => sem GMD)
-  const gmdRaw = hasWeight
-    ? computeGmd(newWeightVal, formData.data_pesagem, lastWeightVal || null, lastDateStr)
-    : null;
+  // REB-34: par que mistura peso cheio e peso em jejum converte o cheio (GMD "ajustado").
+  const parGmd = hasWeight
+    ? gmdDoPar(
+        {
+          pesoAtual: newWeightVal,
+          jejumAtual: !!formData.em_jejum,
+          pesoAnterior: lastWeightVal,
+          jejumAnterior: lastWeighing?.em_jejum === true,
+          dataAtual: formData.data_pesagem,
+          dataAnterior: lastDateStr,
+        },
+        quebraJejumPct
+      )
+    : { gmd: null, ajustado: false };
+  const gmdRaw = lastWeightVal > 0 ? parGmd.gmd : null;
+  const gmdAjustado = parGmd.ajustado;
   const gmd = gmdRaw ?? 0;
 
   let daysToSlaughter = 0;
@@ -1585,6 +1608,23 @@ export const WeightForm: React.FC<WeightFormProps> = ({
                             kg/dia
                           </span>
                         </span>
+                        {gmdAjustado && (
+                          <span
+                            title={textoGmdAjustado(quebraJejumPct)}
+                            style={{
+                              fontSize: '9px',
+                              fontWeight: 800,
+                              color: 'hsl(38 92% 40%)',
+                              background: 'hsl(38 92% 50% / 0.12)',
+                              borderRadius: '6px',
+                              padding: '1px 6px',
+                              cursor: 'help',
+                              marginRight: '6px',
+                            }}
+                          >
+                            ajustado
+                          </span>
+                        )}
                         <span
                           style={{
                             fontSize: '9px',
@@ -1756,6 +1796,41 @@ export const WeightForm: React.FC<WeightFormProps> = ({
 
           <div className="tauze-input-grid grid-col-2">
             {/* ── #7 — ECC Slider ── */}
+            {/* REB-34: tipo da pesagem e condição */}
+            <div className="tauze-field-group">
+              <label className="tauze-label" htmlFor="weight-tipo">
+                Tipo da pesagem
+              </label>
+              <select
+                id="weight-tipo"
+                className="tauze-input"
+                value={formData.tipo ?? 'ROTINA'}
+                onChange={(e) => setFormData({ ...formData, tipo: e.target.value })}
+              >
+                {TIPOS_PESAGEM.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
+              <label
+                className="tauze-label"
+                htmlFor="weight-jejum"
+                title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Bovinocultura).`}
+                style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}
+              >
+                <input
+                  id="weight-jejum"
+                  type="checkbox"
+                  checked={!!formData.em_jejum}
+                  onChange={(e) => setFormData({ ...formData, em_jejum: e.target.checked })}
+                />
+                Animal em jejum
+              </label>
+            </div>
+
             <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
               <label
                 className="tauze-label"

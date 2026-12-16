@@ -74,6 +74,8 @@ import { AnimalForm } from '../../components/Forms/AnimalForm';
 import { AnimalFilterModal } from './components/AnimalFilterModal';
 import { QuickManejoModal } from './components/QuickManejoModal';
 import { AnimalImportModal } from './components/AnimalImportModal';
+import { enfileirarOuExecutar } from '../../lib/offlineJobHandlers';
+import { ImportPesagensModal } from './components/ImportPesagensModal';
 import { AnimalBaixaModal } from './components/AnimalBaixaModal';
 import { CastracaoDescarteModal, type AcaoCurral } from './components/CastracaoDescarteModal';
 import { QuarentenaModal, type AcaoQuarentena } from './components/QuarentenaModal';
@@ -106,6 +108,8 @@ interface Animal {
   peso_atual?: number;
   peso_inicial?: number;
   data_nascimento?: string;
+  data_nascimento_estimada?: boolean;
+  fazenda_nome?: string;
   data_entrada?: string;
   gmd_periodo?: number;
   tenant_id?: string;
@@ -129,6 +133,15 @@ interface Animal {
 }
 
 const PAGE_SIZES = [25, 50, 100] as const;
+
+// REB-20: grupos de status por aba. "Todos" não filtra por grupo.
+const GRUPOS_STATUS: Record<string, string[] | undefined> = {
+  NO_REBANHO: ['ATIVO', 'QUARENTENA', 'EM_EMBARQUE', 'EM_TRANSITO'],
+  QUARENTENA: ['QUARENTENA'],
+  EM_MOVIMENTO: ['EM_EMBARQUE', 'EM_TRANSITO'],
+  SAIDAS: ['VENDIDO', 'ABATIDO', 'MORTO', 'DESCARTADO', 'EXTRAVIADO', 'TRANSFERIDO'],
+  TODOS: undefined,
+};
 const EXPORT_PAGE_SIZE = 1000;
 /** Manejo em massa renderiza um campo por animal: acima disso a tela fica inutilizável. */
 const MAX_MANEJO_MASSA = 500;
@@ -200,10 +213,7 @@ export const AnimalManagement: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedAnimal, setSelectedAnimal] = useState<any>(null);
   const [formActionId, setFormActionId] = useState<number>(0);
-  const [isManejoModalOpen, setIsManejoModalOpen] = usePersistentState(
-    'AnimalManagement_isManejoModalOpen',
-    false
-  );
+  const [isManejoModalOpen, setIsManejoModalOpen] = useState(false);
   const [manejoAnimals, setManejoAnimals] = useState<any[]>([]);
   // Seleção guardada como mapa id → animal: sobrevive à troca de página e alimenta o Manejo/Baixa
   const [selectedMap, setSelectedMap] = useState<Record<string, Animal>>({});
@@ -214,26 +224,35 @@ export const AnimalManagement: React.FC = () => {
   const [isImportOpen, setIsImportOpen] = useState(
     () => new URLSearchParams(window.location.search).get('importar') === '1'
   );
+  const [isImportPesagensOpen, setIsImportPesagensOpen] = useState(false);
   const [baixaAnimals, setBaixaAnimals] = useState<Animal[]>([]);
   const [isBaixaOpen, setIsBaixaOpen] = useState(false);
+  // REB-20: a lista abre em "No rebanho" (quem está na fazenda); as saídas ficam em aba própria.
+  // Chaves novas (_v2): a preferência antiga era "Todos" + só aptos e escondia animais sem aviso.
   const [activeTab, setActiveTab] = usePersistentState<
-    'TODOS' | 'ATIVO' | 'ABATIDO' | 'EM_EMBARQUE' | 'EM_TRANSITO'
-  >('AnimalManagement_activeTab', 'TODOS');
-  const [showRomaneio, setShowRomaneio] = usePersistentState(
-    'AnimalManagement_showRomaneio',
-    false
-  );
-  const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
-    'AnimalManagement_showAdvancedFilters',
-    false
-  );
-  const [filterValues, setFilterValues] = usePersistentState('AnimalManagement_filterValues', {
+    'NO_REBANHO' | 'QUARENTENA' | 'EM_MOVIMENTO' | 'SAIDAS' | 'TODOS'
+  >('AnimalManagement_activeTab_v2', 'NO_REBANHO');
+  const [showRomaneio, setShowRomaneio] = useState(false);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [filterValues, setFilterValues] = usePersistentState('AnimalManagement_filterValues_v2', {
     status: 'all',
     sexo: 'all',
     lote: 'all',
     racas: [] as string[],
     minWeight: 0,
-    sanidadeOk: true,
+    maxWeight: 0,
+    idadeMin: 0,
+    idadeMax: 0,
+    semLote: false,
+    semPasto: false,
+    semPesagemDias: 0,
+    origem: 'all',
+    finalidade: 'all',
+    sanidadeOk: false,
+  });
+  const [ordenacao, setOrdenacao] = useState<{ key: string; dir: 'asc' | 'desc' }>({
+    key: 'brinco',
+    dir: 'asc',
   });
 
   const [page, setPage] = useState(1);
@@ -285,19 +304,17 @@ export const AnimalManagement: React.FC = () => {
       ...filterValues,
       searchTerm: debouncedSearchTerm.trim() || undefined,
       // Normalize tab selection into status filter
-      status:
-        activeTab !== 'TODOS'
-          ? activeTab
-          : filterValues.status !== 'all'
-            ? filterValues.status
-            : 'all',
+      status: filterValues.status,
+      // Situação escolhida nos filtros avançados substitui o grupo da aba
+      statusList: filterValues.status !== 'all' ? undefined : GRUPOS_STATUS[activeTab],
+      orderBy: ordenacao,
     }),
-    [filterValues, debouncedSearchTerm, activeTab]
+    [filterValues, debouncedSearchTerm, activeTab, ordenacao]
   );
 
   // Reset page when any filter changes (prevents stale pagination).
   // Ajuste de estado durante a renderização (padrão do React): evita buscar com a página antiga.
-  const filterKey = `${debouncedSearchTerm}|${activeTab}|${JSON.stringify(filterValues)}`;
+  const filterKey = `${debouncedSearchTerm}|${activeTab}|${JSON.stringify(filterValues)}|${ordenacao.key}${ordenacao.dir}`;
   const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
   if (prevFilterKey !== filterKey) {
     setPrevFilterKey(filterKey);
@@ -353,10 +370,30 @@ export const AnimalManagement: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const { tenant } = useTenantCore();
-  const animalsLimit = tenant?.plan_details?.animals_limit || 999999;
-
-  // Opção A (Hubspot Model): Limite baseado no tamanho absoluto do banco de dados (Ativos + Inativos)
-  const isAnimalLimitReached = totalCount >= animalsLimit;
+  // REB-43: vagas do plano vêm do servidor (animais não excluídos do tenant inteiro), não do total do filtro
+  const { data: vagasPlano } = useQuery({
+    queryKey: ['animais-vagas', activeTenantId],
+    enabled: !!activeTenantId,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_animais_vagas', {
+        p_tenant_id: activeTenantId as string,
+      });
+      if (error) {
+        throw error;
+      }
+      return data as { ilimitado?: boolean; limite?: number; usados?: number; vagas?: number };
+    },
+  });
+  const animalsLimit = vagasPlano?.limite
+    ? Number(vagasPlano.limite)
+    : tenant?.plan_details?.animals_limit || 999999;
+  const animaisUsados = Number(vagasPlano?.usados ?? totalCount);
+  const isAnimalLimitReached = !vagasPlano?.ilimitado && animaisUsados >= animalsLimit;
+  const usoPlanoPct =
+    !vagasPlano?.ilimitado && animalsLimit > 0 && animalsLimit < 999999
+      ? (animaisUsados / animalsLimit) * 100
+      : 0;
 
   const handleOpenCreate = () => {
     if (!podeEscrever) {
@@ -387,6 +424,12 @@ export const AnimalManagement: React.FC = () => {
 
   // Deep Linking: Abre o animal automaticamente se vier com ?id=
   useEffect(() => {
+    // Modo Campo > Nasceu: abre o cadastro (origem Nascido é o padrão do formulário)
+    if (searchParams.get('novo') === 'nascimento' && podeEscrever) {
+      window.history.replaceState({}, '', window.location.pathname);
+      queueMicrotask(() => handleOpenCreate());
+      return;
+    }
     const id = searchParams.get('id');
     if (!id || !(animals?.length > 0)) {
       return;
@@ -435,14 +478,28 @@ export const AnimalManagement: React.FC = () => {
         }
         return { isUpdate: true, payload };
       }
-      const { data: criado, error } = await supabase
-        .from('animais')
-        .insert([{ ...insertPayload, ...payload }])
-        .select('id, fazenda_id, peso_inicial')
-        .single();
-      if (error) {
-        throw error;
+      // REB-45: o id nasce no aparelho e serve de chave: sem sinal o cadastro fica guardado e sobe
+      // uma vez só quando a rede volta (a pesagem de entrada, se houver, é lançada pela pesagem em lote).
+      const novoId = crypto.randomUUID();
+      let resultado: 'saved' | 'queued';
+      try {
+        resultado = await enfileirarOuExecutar('cadastrar_animal', {
+          tenantId: activeTenantId as string,
+          chave: novoId,
+          label: `Cadastro · brinco ${payload.brinco}`,
+          payload: { row: { id: novoId, ...insertPayload, ...payload } },
+        });
+      } catch (e: any) {
+        throw new Error(e?.message ?? 'Erro ao cadastrar o animal.', { cause: e });
       }
+      if (resultado === 'queued') {
+        return { isUpdate: false, payload, queued: true as const };
+      }
+      const criado = {
+        id: novoId,
+        fazenda_id: (payload.fazenda_id ?? insertPayload.fazenda_id) as string,
+        peso_inicial: payload.peso_inicial,
+      };
       // Pesagem de entrada: sem ela o primeiro período (entrada até a 1ª pesagem) nunca entrava no
       // GMD e o animal aparecia "Sem pesagem". Compra e importação já faziam isso; o cadastro manual não.
       const pesoEntrada = Number(criado?.peso_inicial);
@@ -471,11 +528,18 @@ export const AnimalManagement: React.FC = () => {
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
+      queryClient.invalidateQueries({ queryKey: ['animais-vagas'] });
       setIsModalOpen(false);
 
       const isUpdate = result?.isUpdate;
       const payload = result?.payload;
 
+      if ((result as any)?.queued) {
+        toast.success(
+          'Sem sinal: o cadastro ficou guardado no aparelho e sobe quando a rede voltar.'
+        );
+        return;
+      }
       toast.success(isUpdate ? '✅ Animal atualizado!' : '✅ Animal cadastrado!');
 
       // Track animal registration event (only for new animals)
@@ -506,10 +570,59 @@ export const AnimalManagement: React.FC = () => {
     // parcial = erro (antes todo animal ia para o banco com brinco_eletronico "076").
     const rfidDigitos = String(formData.brinco_eletronico || '').replace(/\D/g, '');
     if (rfidDigitos.length > 3 && rfidDigitos.length < 15) {
-      showValidationAlert(
-        'Brinco eletrônico incompleto: informe os 15 dígitos ou deixe em branco.'
-      );
-      return;
+      const m = 'Brinco eletrônico incompleto: informe os 15 dígitos ou deixe em branco.';
+      showValidationAlert(m);
+      throw new Error(m);
+    }
+    // REB-40: peso de entrada é opcional, mas quando informado precisa ser plausível
+    const pesoInformado = parseFloat(String(formData.peso_inicial).replace(',', '.'));
+    if (
+      Number.isFinite(pesoInformado) &&
+      pesoInformado !== 0 &&
+      (pesoInformado < 5 || pesoInformado > 1500)
+    ) {
+      const m = 'O peso de entrada deve ficar entre 5 e 1500 kg (ou deixe em branco).';
+      showValidationAlert(m);
+      throw new Error(m);
+    }
+    const idOficial = String(formData.id_oficial || '').replace(/\D/g, '');
+    if (
+      formData.id_oficial_tipo &&
+      formData.id_oficial_tipo !== 'OUTRO' &&
+      idOficial.length !== 15
+    ) {
+      const m = `${formData.id_oficial_tipo} tem 15 dígitos: confira o número.`;
+      showValidationAlert(m);
+      throw new Error(m);
+    }
+    // REB-24: troca de chip de animal já cadastrado passa pela RPC (motivo + auditoria)
+    let chipTrocado = false;
+    if (selectedAnimal) {
+      const atual = String(selectedAnimal.brinco_eletronico || '').replace(/\D/g, '');
+      const novo = rfidDigitos.length >= 15 ? rfidDigitos : '';
+      if (atual !== novo && atual !== '') {
+        const motivo = (
+          window.prompt('Troca do brinco eletrônico: informe o motivo (ex.: perda, defeito).') || ''
+        ).trim();
+        if (!motivo) {
+          const m = 'A troca do brinco eletrônico exige um motivo.';
+          showValidationAlert(m);
+          throw new Error(m);
+        }
+        const { data: chipRes, error: chipErr0 } = await supabase.rpc('trocar_brinco_eletronico', {
+          p_animal_id: selectedAnimal.id,
+          p_novo: novo || null,
+          p_motivo: motivo,
+          p_tenant_id: activeTenantId,
+        });
+        const chipErr =
+          chipErr0 ?? (chipRes?.success === false ? new Error(String(chipRes.error)) : null);
+        if (chipErr) {
+          toast.error(`Erro ao trocar o brinco eletrônico: ${chipErr.message}`);
+          throw chipErr;
+        }
+        chipTrocado = true;
+      }
     }
     const payload = {
       ...insertPayload,
@@ -532,7 +645,18 @@ export const AnimalManagement: React.FC = () => {
         String(formData.status || '').toUpperCase() === 'QUARENTENA'
           ? formData.quarentena_ate || null
           : null,
-      peso_inicial: parseFloat(formData.peso_inicial) || 0,
+      peso_inicial: Number.isFinite(pesoInformado) ? pesoInformado : 0,
+      nome: String(formData.nome || '').trim() || null,
+      data_nascimento_estimada: !!formData.data_nascimento_estimada && !!formData.data_nascimento,
+      fornecedor_id: formData.fornecedor_id || null,
+      origem_parceiro_nome: formData.fornecedor || formData.doador || null,
+      origem_documento: formData.nota_fiscal || null,
+      mae_id: formData.mae_id || null,
+      pai_id: formData.pai_id || null,
+      pai_nome_externo: formData.pai_id ? null : formData.pai_nome_externo || null,
+      id_oficial: formData.id_oficial_tipo ? idOficial || null : null,
+      id_oficial_tipo: formData.id_oficial_tipo || null,
+      id_oficial_data: formData.id_oficial_tipo ? formData.id_oficial_data || null : null,
       pelagem: formData.pelagem,
       origem: formData.origem,
       mae_brinco: formData.mae_brinco,
@@ -543,12 +667,14 @@ export const AnimalManagement: React.FC = () => {
       valor_venda: parseFloat(formData.valor_venda) || 0,
       categoria: formData.categoria,
       finalidade: formData.finalidade,
-      brinco_eletronico: rfidDigitos.length >= 15 ? formData.brinco_eletronico : null,
+      ...(chipTrocado
+        ? {}
+        : { brinco_eletronico: rfidDigitos.length >= 15 ? formData.brinco_eletronico : null }),
       especie_id: formData.especie_id || 'bovino',
       aptidao_id: formData.aptidao_id || 'corte',
     };
 
-    saveAnimalMutation.mutate(payload);
+    await saveAnimalMutation.mutateAsync(payload);
   };
 
   const isSubmitting = saveAnimalMutation.isPending;
@@ -720,9 +846,12 @@ export const AnimalManagement: React.FC = () => {
     if (!podeExcluir) {
       return;
     }
+    const brincoExcluir = (animals ?? []).find((a: any) => a.id === id)?.brinco;
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Tem certeza que deseja excluir este animal?',
+      description: brincoExcluir
+        ? `Tem certeza que deseja excluir o animal #${brincoExcluir}?`
+        : 'Tem certeza que deseja excluir este animal?',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -890,10 +1019,17 @@ export const AnimalManagement: React.FC = () => {
     (a) => statusDoAnimal(a.status) === 'QUARENTENA'
   );
 
+  const alternarOrdenacao = useCallback((key: string) => {
+    setOrdenacao((o) =>
+      o.key === key ? { key, dir: o.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
+    );
+  }, []);
+
   const tableColumns = useMemo(
     () => [
       {
         header: 'Brinco / Identificação',
+        sortKey: 'brinco',
         accessor: (item: any) => {
           return (
             <div
@@ -903,8 +1039,15 @@ export const AnimalManagement: React.FC = () => {
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   #{item.brinco}
                 </span>
+                {item.nome && (
+                  <span className="sub-meta" style={{ fontWeight: 600 }}>
+                    {item.nome}
+                  </span>
+                )}
+                {/* REB-27: "PRONTO" só para animal de corte, no rebanho, fora de quarentena e acima da meta */}
                 {statusDoAnimal(item.status) === 'ATIVO' &&
-                  item.computedWeight > metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
+                  !/repro|leite|matriz/i.test(String(item.finalidade ?? '')) &&
+                  item.computedWeight >= metaAbateKg(item.raca, item.sexo, pesoBoiGordo) && (
                     <span
                       className="status-pill warning"
                       style={{ fontSize: '9px', padding: '2px 6px' }}
@@ -924,12 +1067,13 @@ export const AnimalManagement: React.FC = () => {
         align: 'left' as const,
       },
       {
-        header: 'Lote / Rastreabilidade',
+        header: 'Lote / Pasto',
         accessor: (item: any) => (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
             <span className="main-text" style={{ fontWeight: 600 }}>
-              Lote: {item.lote || 'N/A'}
+              Lote: {item.lote || 'Sem lote'}
             </span>
+            <span className="sub-meta">Pasto: {item.pasto || 'Sem pasto'}</span>
             <span
               className="sub-meta"
               style={{ textTransform: 'uppercase', letterSpacing: '0.03em' }}
@@ -942,6 +1086,7 @@ export const AnimalManagement: React.FC = () => {
       },
       {
         header: 'Idade & Ciclo',
+        sortKey: 'idade',
         accessor: (item: any) => {
           return (
             <div
@@ -949,6 +1094,7 @@ export const AnimalManagement: React.FC = () => {
             >
               <span className="main-text" style={{ fontWeight: 600 }}>
                 {item.computedAgeStr}
+                {item.data_nascimento_estimada ? ' (estimada)' : ''}
               </span>
               <span
                 className="sub-meta"
@@ -963,6 +1109,7 @@ export const AnimalManagement: React.FC = () => {
       },
       {
         header: 'Peso Atual',
+        sortKey: 'peso',
         accessor: (item: any) => {
           const weight = item.computedWeight;
           const semPesagem = weight === 0;
@@ -987,6 +1134,7 @@ export const AnimalManagement: React.FC = () => {
       },
       {
         header: 'Ganho de Peso / GMD',
+        sortKey: 'gmd',
         accessor: (item: any) => {
           const gain = item.computed_gain || item.computedGain || 0;
           const gmd = item.computed_gmd || 0;
@@ -1055,10 +1203,18 @@ export const AnimalManagement: React.FC = () => {
         header: 'Status Operacional',
         accessor: (item: any) => {
           return (
-            <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <div
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}
+            >
               <span className={`status-pill ${statusPillClass(item.status)}`}>
                 {statusRotulo(item.status)}
               </span>
+              {item.baixa_data && (
+                <span className="sub-meta">
+                  {String(item.baixa_data).slice(0, 10).split('-').reverse().join('/')}
+                  {item.baixa_tipo ? ` • ${String(item.baixa_tipo).toLowerCase()}` : ''}
+                </span>
+              )}
             </div>
           );
         },
@@ -1073,7 +1229,16 @@ export const AnimalManagement: React.FC = () => {
       filterValues.sexo !== 'all' ||
       filterValues.lote !== 'all' ||
       filterValues.racas.length > 0 ||
-      filterValues.minWeight > 0
+      filterValues.minWeight > 0 ||
+      filterValues.maxWeight > 0 ||
+      filterValues.idadeMin > 0 ||
+      filterValues.idadeMax > 0 ||
+      filterValues.semLote ||
+      filterValues.semPasto ||
+      filterValues.semPesagemDias > 0 ||
+      filterValues.origem !== 'all' ||
+      filterValues.finalidade !== 'all' ||
+      filterValues.sanidadeOk
     );
   }, [filterValues]);
 
@@ -1097,6 +1262,12 @@ export const AnimalManagement: React.FC = () => {
             <button className="glass-btn secondary" onClick={() => setShowRomaneio(true)}>
               <Truck size={18} />
               Romaneio
+            </button>
+          )}
+          {podeEscrever && (
+            <button className="glass-btn secondary" onClick={() => setIsImportPesagensOpen(true)}>
+              <Scale size={18} />
+              Importar pesagens
             </button>
           )}
           {podeEscrever && (
@@ -1171,6 +1342,23 @@ export const AnimalManagement: React.FC = () => {
         </div>
       </header>
 
+      {usoPlanoPct >= 90 && (
+        <div
+          role="status"
+          style={{
+            margin: '0 0 12px',
+            padding: '8px 12px',
+            borderRadius: '8px',
+            background: usoPlanoPct >= 100 ? 'rgba(239,68,68,0.1)' : 'rgba(245,158,11,0.12)',
+            fontSize: '13px',
+            fontWeight: 600,
+          }}
+        >
+          {animaisUsados.toLocaleString('pt-BR')} de {animalsLimit.toLocaleString('pt-BR')} animais
+          do plano em uso. {usoPlanoPct >= 100 ? 'Limite atingido.' : 'O limite está perto.'}
+        </div>
+      )}
+
       <div className="next-gen-kpi-grid">
         {loading
           ? Array(4)
@@ -1183,11 +1371,11 @@ export const AnimalManagement: React.FC = () => {
         <div className="tauze-tab-group">
           {(
             [
+              { key: 'NO_REBANHO', label: 'No rebanho' },
+              { key: 'QUARENTENA', label: 'Quarentena' },
+              { key: 'EM_MOVIMENTO', label: 'Em embarque / trânsito' },
+              { key: 'SAIDAS', label: 'Saídas' },
               { key: 'TODOS', label: 'Todos' },
-              { key: 'ATIVO', label: 'Ativos' },
-              { key: 'EM_EMBARQUE', label: 'Em Embarque' },
-              { key: 'EM_TRANSITO', label: 'Em Trânsito' },
-              { key: 'ABATIDO', label: 'Abatidos' },
             ] as const
           ).map(({ key, label }) => (
             <button
@@ -1208,7 +1396,7 @@ export const AnimalManagement: React.FC = () => {
           <input
             type="text"
             className="tauze-search-input"
-            placeholder="Filtrar por brinco, raça ou lote..."
+            placeholder="Buscar por brinco, nome, chip, lote..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -1429,6 +1617,8 @@ export const AnimalManagement: React.FC = () => {
             columns={tableColumns}
             loading={loading}
             hideHeader={true}
+            sort={ordenacao}
+            onSort={alternarOrdenacao}
             selectable={podeEscrever}
             selectedItems={selectedAnimalIds}
             onSelectionChange={handleSelectionChange}
@@ -1436,7 +1626,7 @@ export const AnimalManagement: React.FC = () => {
             currentPage={page}
             onPageChange={setPage}
             itemsPerPage={pageSize}
-            searchPlaceholder="Filtrar por brinco, raça ou lote..."
+            searchPlaceholder="Buscar por brinco, nome, chip, lote..."
             actions={(item) => (
               <div className="modern-actions">
                 <button
@@ -1602,7 +1792,7 @@ export const AnimalManagement: React.FC = () => {
                     }
 
                     // Calcular idade em meses
-                    const ageText = a.computedAgeStr;
+                    const ageText = `${a.computedAgeStr}${a.data_nascimento_estimada ? ' (estimada)' : ''}`;
 
                     // Calcular performance (Ganho de peso)
                     const currentWeight = a.computed_weight || a.computedWeight || 0;
@@ -1622,9 +1812,11 @@ export const AnimalManagement: React.FC = () => {
                     const daysToSlaughter = projecaoCard?.dias || 0;
 
                     let progressGradient = 'linear-gradient(90deg, #f59e0b, #ef4444)'; // Bezerro/Leve (<350kg)
-                    if (currentWeight >= 350 && currentWeight <= 450) {
+                    // REB-44: faixas proporcionais à meta de abate (antes 350/450 kg fixos)
+                    const metaCard = metaAbateKg(a.raca, a.sexo, pesoBoiGordo) || 1;
+                    if (currentWeight >= metaCard * 0.7 && currentWeight <= metaCard * 0.9) {
                       progressGradient = 'linear-gradient(90deg, #6366f1, #3b82f6)'; // Recria
-                    } else if (currentWeight > 450) {
+                    } else if (currentWeight > metaCard * 0.9) {
                       progressGradient = 'linear-gradient(90deg, #10b981, #059669)'; // Engorda/Pronto
                     }
 
@@ -1785,6 +1977,7 @@ export const AnimalManagement: React.FC = () => {
                                   {a.raca || 'Nelore'} • {ageText} •{' '}
                                   <span style={{ color: 'hsl(var(--brand))' }}>{category}</span> •{' '}
                                   {a.computedEra}
+                                  {a.fazenda_nome && <span>• {a.fazenda_nome}</span>}
                                   {a.emDescarte && (
                                     <span style={{ color: '#b45309', fontWeight: 800 }}>
                                       {' '}
@@ -2083,13 +2276,19 @@ export const AnimalManagement: React.FC = () => {
         }}
       />
 
+      <ImportPesagensModal
+        isOpen={isImportPesagensOpen}
+        onClose={() => setIsImportPesagensOpen(false)}
+        activeTenantId={activeTenantId || ''}
+        activeFarmId={activeFarmId || null}
+      />
       <AnimalImportModal
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         activeTenantId={activeTenantId || ''}
         activeFarmId={activeFarmId || null}
         animalsLimit={animalsLimit}
-        animalsAtuais={totalCount}
+        animalsAtuais={animaisUsados}
         onImported={(n) => {
           toast.success(`${n.toLocaleString('pt-BR')} animal(is) importado(s).`);
           queryClient.invalidateQueries({ queryKey: ['report'] });
@@ -2152,7 +2351,7 @@ export const AnimalManagement: React.FC = () => {
         onGerarNF={(romaneioData) => {
           setShowRomaneio(false);
           toast.success(
-            `✅ Romaneio de Embarque criado para ${romaneioData.comprador}! Nota Fiscal de Saída emitida com sucesso.`
+            `Romaneio criado para ${romaneioData.comprador}. A nota fiscal de saída é emitida em Vendas > Notas de saída.`
           );
           queryClient.invalidateQueries({ queryKey: ['report'] });
         }}
