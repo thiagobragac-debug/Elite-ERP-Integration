@@ -302,7 +302,26 @@ export const ReproductionManagement: React.FC = () => {
         selectedEvent ? '✅ Evento reprodutivo atualizado!' : '✅ Evento reprodutivo cadastrado!'
       );
     },
-    onError: (err: any) => {
+    onError: async (err: any, variaveis: any) => {
+      // REP-13/16: regra do servidor que quem tem permissão de aprovação pode forçar (parto fora do intervalo, toque antes do mínimo).
+      if (
+        String(err?.message ?? '').includes('lançar forçado') &&
+        can('bovinocultura_reproducao', 'approve') &&
+        !variaveis?.reproPayload?.forcar
+      ) {
+        const ok = await confirm({
+          title: 'Lançar fora da regra?',
+          description: `${err.message}\n\nVocê tem permissão de aprovação. Confira o brinco e a data antes de forçar.`,
+          confirmText: 'Lançar mesmo assim',
+        });
+        if (ok) {
+          saveReproMutation.mutate({
+            ...variaveis,
+            reproPayload: { ...variaveis.reproPayload, forcar: true },
+          });
+          return;
+        }
+      }
       toast.error(`❌ Erro ao salvar evento reprodutivo: ${traduzErroEstoque(err.message)}`);
     },
   });
