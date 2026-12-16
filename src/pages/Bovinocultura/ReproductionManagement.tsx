@@ -329,6 +329,12 @@ export const ReproductionManagement: React.FC = () => {
       tecnico: data.tecnico || null,
       partida_semen: ehCobertura ? data.partida_semen || null : null,
       touro: ehCobertura ? data.touro || null : null,
+      // REP-12 / REP-11: touro cadastrado, método da cobertura (IA, IATF, TE, FIV, monta), doadora e embrião.
+      touro_animal_id: ehCobertura ? data.touro_animal_id || null : null,
+      metodo_cobertura: ehCobertura ? data.metodo_cobertura || null : null,
+      doadora_brinco: ehCobertura ? data.doadora_brinco || null : null,
+      embriao_identificacao: ehCobertura ? data.embriao_identificacao || null : null,
+      protocolo_nome: tipo === 'IATF' ? data.resultado || null : null,
       metodo_diagnostico: ehPalpacao ? data.metodo_diagnostico || null : null,
       numero_fetos: ehPalpacao && resultado === 'Prenha' ? data.numero_fetos || null : null,
       dias_gestacao:

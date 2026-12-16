@@ -168,6 +168,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       cadastrar_crias: true,
       touro: '',
       touro_animal_id: '',
+      metodo_cobertura: '',
+      doadora_brinco: '',
+      embriao_identificacao: '',
       ecc: '', // vazio = não avaliado (antes gravava "3" em todo evento)
       observacoes: '',
       status: 'completed', // o usuário lança o que JÁ aconteceu; "Agendado" é opção explícita
@@ -211,6 +214,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         cadastrar_crias: true,
         touro: initialData.touro || '',
         touro_animal_id: initialData.touro_animal_id || '',
+        metodo_cobertura: initialData.metodo_cobertura || '',
+        doadora_brinco: initialData.doadora_brinco || '',
+        embriao_identificacao: initialData.embriao_identificacao || '',
         ecc: initialData.ecc?.toString() || '',
         observacoes: initialData.observacoes || '',
         status: initialData.status || 'completed',
@@ -491,6 +497,9 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       dias_gestacao: '',
       touro: tipo === 'IATF' || tipo === 'Monta' ? prev.touro : '',
       touro_animal_id: tipo === 'IATF' || tipo === 'Monta' ? prev.touro_animal_id : '',
+      metodo_cobertura: '',
+      doadora_brinco: '',
+      embriao_identificacao: '',
       partida_semen: tipo === 'IATF' || tipo === 'Monta' ? prev.partida_semen : '',
       retencao_placenta: false,
       dificuldade_parto: 1,
@@ -1086,6 +1095,73 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                   {(formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') && (
                     <>
                       {/* Protocolo hormonal só existe na IATF; a monta natural não usa. */}
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">
+                          <Activity size={14} /> Método da cobertura
+                        </label>
+                        <select
+                          className="tauze-input"
+                          aria-label="Método da cobertura"
+                          value={formData.metodo_cobertura}
+                          onChange={(e) =>
+                            setFormData({ ...formData, metodo_cobertura: e.target.value })
+                          }
+                        >
+                          <option value="">
+                            {formData.tipo_evento === 'IATF'
+                              ? 'IATF (padrão)'
+                              : 'Monta natural (padrão)'}
+                          </option>
+                          {formData.tipo_evento === 'IATF' ? (
+                            <>
+                              <option value="IA">Inseminação por cio observado (IA)</option>
+                              <option value="IATF">IATF</option>
+                              <option value="TE">Transferência de embrião (TE)</option>
+                              <option value="FIV">FIV</option>
+                            </>
+                          ) : (
+                            <>
+                              <option value="MONTA_NATURAL">Monta natural</option>
+                              <option value="MONTA_CONTROLADA">Monta controlada</option>
+                            </>
+                          )}
+                        </select>
+                      </div>
+                      {(formData.metodo_cobertura === 'TE' ||
+                        formData.metodo_cobertura === 'FIV') && (
+                        <>
+                          <div className="tauze-field-group">
+                            <label className="tauze-label">
+                              <Hash size={14} /> Doadora (brinco) *
+                            </label>
+                            <input
+                              className="tauze-input"
+                              type="text"
+                              placeholder="Brinco da doadora do embrião"
+                              value={formData.doadora_brinco}
+                              onChange={(e) =>
+                                setFormData({ ...formData, doadora_brinco: e.target.value })
+                              }
+                            />
+                            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                              A matriz do lançamento é a RECEPTORA; a cria nasce com mãe = doadora.
+                            </span>
+                          </div>
+                          <div className="tauze-field-group">
+                            <label className="tauze-label">
+                              <Hash size={14} /> Identificação do embrião (opcional)
+                            </label>
+                            <input
+                              className="tauze-input"
+                              type="text"
+                              value={formData.embriao_identificacao}
+                              onChange={(e) =>
+                                setFormData({ ...formData, embriao_identificacao: e.target.value })
+                              }
+                            />
+                          </div>
+                        </>
+                      )}
                       {formData.tipo_evento === 'IATF' && (
                         <div className="tauze-field-group">
                           <label className="tauze-label">
