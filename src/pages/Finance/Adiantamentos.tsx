@@ -427,6 +427,8 @@ const NovoAdiantamentoPanel: React.FC<{
           ? 'Adiantamento recebido registrado e lançado no extrato da conta.'
           : 'Adiantamento pago registrado e lançado no extrato da conta.'
       );
+      // Sem corrida: o botao fica travado por loading enquanto a chamada esta em curso.
+      // eslint-disable-next-line require-atomic-updates
       chaveIdem.current = crypto.randomUUID();
       setParceiro('');
       setValor('');
