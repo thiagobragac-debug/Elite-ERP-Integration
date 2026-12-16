@@ -781,6 +781,7 @@ export const HealthManagement: React.FC = () => {
       parseFloat(String(data.custo_servico || 0)) > 0
         ? parseFloat(String(data.custo_servico))
         : undefined,
+    prestador_id: data.prestador_id || undefined,
     caso_novo: data.caso_novo_doenca_id
       ? {
           doenca_id: data.caso_novo_doenca_id,

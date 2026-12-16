@@ -32,6 +32,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
+import { useQuery } from '@tanstack/react-query';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart, type ConsumptionTarget } from './ConsumptionCart';
 import { CampoReceituario, useExigeVeterinario } from './ReservaReceitaCampos';
@@ -79,6 +80,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       reforco_dias: '',
       veterinario: '',
       custo_servico: '',
+      prestador_id: '',
       aplicador: '',
       temperatura_aplicacao: '',
       data_revisao: '',
@@ -243,6 +245,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         reforco_dias: initialData.reforco_dias?.toString() || '',
         veterinario: initialData.veterinario || '',
         custo_servico: initialData.custo_servico ? String(initialData.custo_servico) : '',
+        prestador_id: initialData.prestador_id || '',
         aplicador: initialData.aplicador || '',
         temperatura_aplicacao: initialData.temperatura_aplicacao || '',
         data_revisao: initialData.data_revisao || '',
@@ -288,6 +291,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         reforco_dias: '',
         veterinario: '',
         custo_servico: '',
+        prestador_id: '',
         aplicador: '',
         temperatura_aplicacao: '',
         data_revisao: '',
@@ -398,6 +402,20 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     () => produtosAplicados.filter((p) => !!p.produto_id),
     [produtosAplicados]
   );
+  const { data: prestadores = [] } = useQuery({
+    queryKey: ['prestadores_sanidade', activeTenantId],
+    enabled: !!activeTenantId && isOpen,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('status', 'ATIVO')
+        .order('nome');
+      return (data as Array<{ id: string; nome: string }>) ?? [];
+    },
+  });
   const exigeVet = useExigeVeterinario([
     ...itensValidos.map((p) => p.produto_id),
     formData.produto_id,
@@ -1444,6 +1462,19 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         onChange={(e) =>
                           setFormData({ ...formData, custo_servico: e.target.value })
                         }
+                      />
+                    </div>
+
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">Prestador do serviço (opcional)</label>
+                      <SearchableSelect
+                        value={formData.prestador_id ?? ''}
+                        onChange={(v: string) => setFormData({ ...formData, prestador_id: v })}
+                        options={[
+                          { value: '', label: 'Nenhum' },
+                          ...prestadores.map((p) => ({ value: p.id, label: p.nome })),
+                        ]}
+                        placeholder="Veterinário, laboratório..."
                       />
                     </div>
 
