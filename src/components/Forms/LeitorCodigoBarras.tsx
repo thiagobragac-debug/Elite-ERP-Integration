@@ -145,13 +145,17 @@ export const LeitorCodigoBarras: React.FC<LeitorCodigoBarrasProps> = ({
     if (!aberto) {
       return;
     }
+    // Fase de captura + stopPropagation: o leitor abre por cima de painéis laterais
+    // (contagem, saída, nota) que também fecham no Escape. Sem isso o Escape do leitor
+    // fechava o painel inteiro e perdia o que já tinha sido contado.
     const aoTeclar = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         fechar();
       }
     };
-    window.addEventListener('keydown', aoTeclar);
-    return () => window.removeEventListener('keydown', aoTeclar);
+    window.addEventListener('keydown', aoTeclar, true);
+    return () => window.removeEventListener('keydown', aoTeclar, true);
   }, [aberto, fechar]);
 
   const enviarDigitado = (e: React.FormEvent) => {
