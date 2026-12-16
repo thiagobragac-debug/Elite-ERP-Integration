@@ -184,8 +184,10 @@ export async function salvarTitulo(args: {
   tenantId: string;
   id?: string | null;
   insertPayload?: Record<string, unknown>;
+  /** PCT-38/INT-20: chave do formulário; reenviar com a mesma chave não lança as parcelas de novo. */
+  chaveIdem?: string;
 }): Promise<{ id: string; baixaFalhou?: string; parcelasCriadas?: number }> {
-  const { tipo, dados, tenantId, id, insertPayload } = args;
+  const { tipo, dados, tenantId, id, insertPayload, chaveIdem } = args;
   const tabela = tipo === 'payable' ? 'contas_pagar' : 'contas_receber';
   const payload = montarPayloadTitulo(dados, tipo);
 
@@ -203,7 +205,8 @@ export async function salvarTitulo(args: {
 
   if (Number(dados.parcelas || 1) > 1) {
     const p = payload as Record<string, unknown>;
-    const { data: r, error: eParc } = await supabase.rpc('financeiro_criar_parcelado', {
+    const { data: r, error: eParc } = await supabase.rpc('financeiro_criar_parcelado_idem', {
+      p_chave: chaveIdem ?? crypto.randomUUID(),
       p_tipo: tipo === 'payable' ? 'PAGAR' : 'RECEBER',
       p_parcelas: Number(dados.parcelas),
       p_modo: dados.modoParcelas || 'DIVIDIR',

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -176,9 +176,12 @@ export const AccountsReceivable: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
   };
 
+  // PCT-38/INT-20: uma chave por lançamento; o reenvio (duplo clique, rede) não duplica as parcelas
+  const chaveIdem = useRef<string>(crypto.randomUUID());
   const saveMutation = useMutation({
     mutationFn: (formData: TituloFormData) =>
       salvarTitulo({
+        chaveIdem: chaveIdem.current,
         tipo: 'receivable',
         dados: formData,
         tenantId: activeTenantId as string,
@@ -186,6 +189,7 @@ export const AccountsReceivable: React.FC = () => {
         insertPayload: insertPayload as Record<string, unknown>,
       }),
     onSuccess: (resultado) => {
+      chaveIdem.current = crypto.randomUUID();
       refrescar();
       setIsModalOpen(false);
       if (resultado.baixaFalhou) {
