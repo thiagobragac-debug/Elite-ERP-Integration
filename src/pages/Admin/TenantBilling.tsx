@@ -56,6 +56,7 @@ import { dataCurta, limitesDoPlano, type SimulacaoTroca } from '../../utils/troc
 import { ConfirmarAlteracaoModal } from './components/ConfirmarAlteracaoModal';
 import { AcoesDoAddon } from './components/AcoesDoAddon';
 import { SAAS_MODULES } from '../../config/saasModules';
+import { mensagemAmigavel } from '../../utils/erros';
 
 export const TenantBilling: React.FC = () => {
   const { tenant } = useTenant();
@@ -185,7 +186,7 @@ export const TenantBilling: React.FC = () => {
       setCheckoutAmount(Number(item.amount));
       setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
-      toast.error(err.message || 'Não foi possível abrir o pagamento.');
+      toast.error(mensagemAmigavel(err, 'Não foi possível abrir o pagamento.'));
     } finally {
       setGerandoCobranca(false);
     }
@@ -208,7 +209,7 @@ export const TenantBilling: React.FC = () => {
       }
     } catch (err: any) {
       if (minha === simulacaoSeq.current) {
-        setErroSimulacao(err.message || 'Não foi possível calcular a troca de plano.');
+        setErroSimulacao(mensagemAmigavel(err, 'Não foi possível calcular a troca de plano.'));
       }
     }
   };
@@ -246,7 +247,7 @@ export const TenantBilling: React.FC = () => {
         // o uso mudou entre a simulação e a confirmação: mostra a lista de novo
         setSimulacao({ ...simulacao, excedentes: err.excedentes });
       } else {
-        setErroSimulacao(err.message || 'Não foi possível concluir a troca.');
+        setErroSimulacao(mensagemAmigavel(err, 'Não foi possível concluir a troca.'));
         setSimulacao(null);
       }
     } finally {
@@ -272,7 +273,7 @@ export const TenantBilling: React.FC = () => {
       }
     } catch (err: any) {
       if (minha === simAddonSeq.current) {
-        setErroAddon(err.message || 'Não foi possível calcular agora.');
+        setErroAddon(mensagemAmigavel(err, 'Não foi possível calcular agora.'));
       }
     }
   };
@@ -306,7 +307,7 @@ export const TenantBilling: React.FC = () => {
       fecharAddon();
       setRecarregar((n) => n + 1);
     } catch (err: any) {
-      setErroAddon(err.message || 'Não foi possível concluir agora.');
+      setErroAddon(mensagemAmigavel(err, 'Não foi possível concluir agora.'));
       setSimAddon(null);
     } finally {
       setOcupadoAddon(false);
@@ -360,7 +361,7 @@ export const TenantBilling: React.FC = () => {
       setIsEmbeddedCheckoutOpen(true);
     } catch (err: any) {
       console.error(err);
-      toast.error(err.message || 'Não foi possível gerar a cobrança.');
+      toast.error(mensagemAmigavel(err, 'Não foi possível gerar a cobrança.'));
     } finally {
       setGerandoCobranca(false);
       setIsChangingPlan(false);

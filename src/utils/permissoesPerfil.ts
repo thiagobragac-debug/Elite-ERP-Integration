@@ -39,11 +39,16 @@ export const perfilTemAcessoTotal = (permissoes: unknown): boolean => {
     return p.some((x) => typeof x === 'string' && x.toLowerCase() === 'all');
   }
   if (p && typeof p === 'object') {
-    const entradas = Object.values(p as Record<string, unknown>);
+    const entradas = Object.entries(p as Record<string, unknown>);
+    // Assinatura e auditoria não têm ação de excluir (ADM-11): leitura e gravação bastam.
+    const semExcluir = (chave: string) => chave === 'admin_billing' || chave === 'admin_audit';
     return (
       entradas.length >= MODULOS_PERMISSAO_TOTAL &&
       entradas.every(
-        (acoes) => Array.isArray(acoes) && acoes.includes('read') && acoes.includes('delete')
+        ([chave, acoes]) =>
+          Array.isArray(acoes) &&
+          acoes.includes('read') &&
+          (acoes.includes('delete') || (semExcluir(chave) && acoes.length > 0))
       )
     );
   }

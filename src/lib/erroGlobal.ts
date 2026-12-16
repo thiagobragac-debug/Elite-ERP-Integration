@@ -1,4 +1,10 @@
 import toast from 'react-hot-toast';
+import { assinaturaEstaSemEscrita } from '../utils/erros';
+
+const SEM_PERMISSAO = () =>
+  `seu perfil não tem permissão para esta ação, ou sua assinatura está em modo consulta.${
+    assinaturaEstaSemEscrita() ? ' Regularize em Administração › Assinatura.' : ''
+  }`;
 
 /** Troca trechos técnicos de erro do banco/rede por texto que o usuário entende. */
 export function traduzMensagemTecnica(texto: string): string {
@@ -9,11 +15,10 @@ export function traduzMensagemTecnica(texto: string): string {
       /^\s*(PERIOD_CLOSED|AUTO_LOCKED|PERIODO_FECHADO)\s*$/i,
       'O período contábil dessa data está fechado. Reabra o período em Administração para alterar.',
     ],
-    [
-      /new row violates row-level security policy.*$/is,
-      'seu perfil não tem permissão para esta ação.',
-    ],
-    [/permission denied for .*$/is, 'seu perfil não tem permissão para esta ação.'],
+    [/new row violates row-level security policy.*$/is, () => SEM_PERMISSAO()],
+    [/permission denied for .*$/is, () => SEM_PERMISSAO()],
+    [/invalid login credentials/i, 'e-mail ou senha incorretos.'],
+    [/email not confirmed/i, 'confirme seu e-mail pelo link que enviamos.'],
     [/duplicate key value violates unique constraint.*$/is, 'já existe um registro igual a este.'],
     [
       /null value in column "([^"]+)".*$/is,

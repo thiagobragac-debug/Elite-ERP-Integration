@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { planoTemModulo } from '../../utils/planModules';
-import { podeAprovarAlgo } from '../../utils/alcadaAcesso';
+import { filtrarMenuPorAcesso } from '../../utils/menuAcesso';
 import {
   LayoutDashboard,
   Settings,
@@ -55,10 +54,10 @@ interface NavItem {
   permission?: string;
   /** Só para quem aprova (e não vê a Administração, onde a Central também aparece). */
   soAprovador?: boolean;
-  subItems?: { title: string; href: string; permission?: string }[];
+  subItems?: { title: string; href: string; permission?: string; anyOf?: string[] }[];
 }
 
-const menuItems: NavItem[] = [
+export const menuItems: NavItem[] = [
   { title: 'Dashboard', icon: LayoutDashboard, href: '/painel' },
   { title: 'Aprovações', icon: ClipboardCheck, href: '/aprovacoes', soAprovador: true },
   {
@@ -66,14 +65,23 @@ const menuItems: NavItem[] = [
     icon: Settings,
     permission: 'admin',
     subItems: [
-      { title: 'Intelligence Hub', href: '/admin/intelligence' },
-      { title: 'Aprovações', href: '/aprovacoes' },
-      { title: 'Usuários', href: '/admin/usuarios' },
-      { title: 'Empresas & Fazendas', href: '/admin/config' },
-      { title: 'Configurações', href: '/admin/configuracoes' },
-      { title: 'Configuração fiscal', href: '/admin/configuracao-fiscal' },
-      { title: 'Assinatura & Planos', href: '/admin/assinatura' },
-      { title: 'Logs de Auditoria', href: '/admin/auditoria' },
+      {
+        title: 'Intelligence Hub',
+        href: '/admin/intelligence',
+        permission: 'admin_users',
+        anyOf: ['admin_users', 'admin_config'],
+      },
+      { title: 'Aprovações', href: '/aprovacoes', permission: 'admin_config' },
+      { title: 'Usuários', href: '/admin/usuarios', permission: 'admin_users' },
+      { title: 'Empresas & Fazendas', href: '/admin/config', permission: 'admin_config' },
+      { title: 'Configurações', href: '/admin/configuracoes', permission: 'admin_config' },
+      {
+        title: 'Configuração fiscal',
+        href: '/admin/configuracao-fiscal',
+        permission: 'admin_config',
+      },
+      { title: 'Assinatura & Planos', href: '/admin/assinatura', permission: 'admin_billing' },
+      { title: 'Logs de Auditoria', href: '/admin/auditoria', permission: 'admin_audit' },
     ],
   },
   {
@@ -368,64 +376,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
 
     // Helper para checar permissão (agora utiliza a Matriz de CRUD)
     const { can } = usePermissions();
-    const checkPermission = useCallback(
-      (modulePermission?: string): boolean => {
-        if (!modulePermission) {
-          return true;
-        }
-        return can(modulePermission, 'read'); // Para o menu lateral, apenas 'read' é exigido
-      },
-      [can]
-    );
 
     // Dynamically compute the menu items the user has access to
-    const filteredMenuItems = useMemo(() => {
-      const planModules = tenant?.plan_details?.modules;
-      // BETA_FREE gets all features. If planModules is null, it means unrestricted/legacy plan.
-      const hasPlanRestriction =
-        tenant && tenant.plano !== 'BETA_FREE' && Array.isArray(planModules);
-
-      const checkPlanModule = (moduleName: string, subModuleName?: string) => {
-        if (!hasPlanRestriction) {
-          return true;
-        }
-        if (subModuleName) {
-          return planoTemModulo(planModules, `${moduleName}:${subModuleName}`);
-        }
-        return planoTemModulo(planModules, moduleName);
-      };
-
-      const veAdministracao = checkPermission('admin');
-      return menuItems
-        .filter((item) => {
-          if (item.soAprovador) {
-            // Quem entra na Administração já vê a Central lá dentro; aqui só o aprovador sem esse acesso.
-            return !veAdministracao && podeAprovarAlgo(can);
-          }
-          return checkPermission(item.permission) && checkPlanModule(item.title);
-        })
-        .map((item) => {
-          if (!item.subItems) {
-            return item;
-          }
-          return {
-            ...item,
-            subItems: item.subItems.filter((sub) => {
-              if (!checkPermission(sub.permission)) {
-                return false;
-              }
-              if (!checkPlanModule(item.title, sub.title)) {
-                return false;
-              }
-              if (sub.title === 'Logs de Auditoria' && !auditEnabled) {
-                return false;
-              }
-              return true;
-            }),
-          };
-        })
-        .filter((item) => !item.subItems || item.subItems.length > 0 || item.href);
-    }, [checkPermission, auditEnabled, tenant, can]);
+    const filteredMenuItems = useMemo(
+      () => filtrarMenuPorAcesso(menuItems, { can, tenant, auditEnabled }),
+      [auditEnabled, tenant, can]
+    );
 
     // When the user navigates to a new module section, automatically open it
     // (but don't close others — let the user manage that with clicks).
@@ -690,7 +646,7 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
                   exit={{ opacity: 0, y: 10, scale: 0.95 }}
                   className="farm-dropdown"
                 >
-                  <div className="dropdown-header">Mudar Unidade Ativa</div>
+                  <div className="dropdown-header">Fazenda ativa</div>
                   <div className="farm-list">
                     {/* ── Global Mode Option (UX-01: só com a permissão e 2+ fazendas) ── */}
                     {canGlobalView && (

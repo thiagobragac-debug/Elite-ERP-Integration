@@ -117,17 +117,19 @@ export const adminRoutes = (
     <Route
       path="intelligence"
       element={
-        <React.Suspense
-          fallback={
-            <LoadingSkeleton
-              variant="card"
-              fullScreen={true}
-              message="Carregando hub de inteligência..."
-            />
-          }
-        >
-          <AdminIntelligenceHub />
-        </React.Suspense>
+        <PermissionGuard permission="admin_users" anyOf={['admin_users', 'admin_config']}>
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="card"
+                fullScreen={true}
+                message="Carregando hub de inteligência..."
+              />
+            }
+          >
+            <AdminIntelligenceHub />
+          </React.Suspense>
+        </PermissionGuard>
       }
     />
     <Route
@@ -204,21 +206,24 @@ export const adminRoutes = (
     />
     {/* A Central saiu de /admin: quem só aprova (sem acesso à Administração) precisa chegar a ela. */}
     <Route path="aprovacoes" element={<Navigate to="/aprovacoes" replace />} />
-    <Route
-      path="sentry-test"
-      element={
-        <React.Suspense
-          fallback={
-            <LoadingSkeleton
-              variant="card"
-              fullScreen={true}
-              message="Carregando teste de erros..."
-            />
-          }
-        >
-          <SentryErrorTest />
-        </React.Suspense>
-      }
-    />
+    {/* Tela de teste do Sentry: só em desenvolvimento (ADM-14); em produção cai no 404. */}
+    {import.meta.env.DEV && (
+      <Route
+        path="sentry-test"
+        element={
+          <React.Suspense
+            fallback={
+              <LoadingSkeleton
+                variant="card"
+                fullScreen={true}
+                message="Carregando teste de erros..."
+              />
+            }
+          >
+            <SentryErrorTest />
+          </React.Suspense>
+        }
+      />
+    )}
   </Route>
 );

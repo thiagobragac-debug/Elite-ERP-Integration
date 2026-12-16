@@ -16,16 +16,16 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
-import { useTenant } from '../../contexts/TenantContext';
 import { supabase } from '../../lib/supabase';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
+import { useChecklistAdministracao } from './hub/useChecklistAdministracao';
 
 export const AdminIntelligenceHub: React.FC = () => {
-  const { tenant } = useTenant();
   const {
     stats: reportStats,
     data: auditLogs,
@@ -33,6 +33,7 @@ export const AdminIntelligenceHub: React.FC = () => {
     error,
     refresh,
   } = useReportData('admin-overview');
+  const { itens: checklist } = useChecklistAdministracao();
 
   if (error) {
     console.error('[AdminHub] Load Error:', error);
@@ -40,7 +41,7 @@ export const AdminIntelligenceHub: React.FC = () => {
 
   const getStatIcon = (id: string) => {
     switch (id) {
-      case 'governanca':
+      case 'pendencias':
         return Shield;
       case 'licencas':
         return Users;
@@ -96,41 +97,6 @@ export const AdminIntelligenceHub: React.FC = () => {
       });
     }
   }
-
-  const secSettings = (tenant?.settings?.security || {}) as {
-    mfaEnabled?: boolean;
-    strongPasswords?: boolean;
-    bruteForceProtection?: boolean;
-    auditLogsEnabled?: boolean;
-    blockMultipleSessions?: boolean;
-  };
-  const checklist = [
-    {
-      label: 'Autenticação de Dois Fatores (MFA)',
-      status: secSettings.mfaEnabled ? 'active' : 'warning',
-      desc: secSettings.mfaEnabled ? 'Habilitado' : 'Recomendado',
-    },
-    {
-      label: 'Política de Senhas Fortes',
-      status: secSettings.strongPasswords ? 'active' : 'warning',
-      desc: secSettings.strongPasswords ? '8+ chars, Especial' : 'Padrão básico',
-    },
-    {
-      label: 'Bloqueio de Brute Force',
-      status: secSettings.bruteForceProtection ? 'active' : 'warning',
-      desc: secSettings.bruteForceProtection ? 'Ativo após 5 tentativas' : 'Não configurado',
-    },
-    {
-      label: 'Logs de Auditoria Full',
-      status: secSettings.auditLogsEnabled !== false ? 'active' : 'warning',
-      desc: secSettings.auditLogsEnabled !== false ? 'Retenção ativada' : 'Desabilitada',
-    },
-    {
-      label: 'Sessões Simultâneas',
-      status: secSettings.blockMultipleSessions ? 'active' : 'warning',
-      desc: secSettings.blockMultipleSessions ? 'Bloqueio ativo' : 'Múltiplos logins permitidos',
-    },
-  ];
 
   const criticalEventsList =
     auditLogs && auditLogs.length > 0
@@ -231,8 +197,13 @@ export const AdminIntelligenceHub: React.FC = () => {
             </div>
           </div>
           <div className="security-checklist">
-            {checklist.map((item, i) => (
-              <div key={i} className="checklist-item">
+            {checklist.map((item) => (
+              <Link
+                key={item.id}
+                to={item.to}
+                className="checklist-item"
+                style={{ textDecoration: 'none' }}
+              >
                 <div className={`check-icon ${item.status}`}>
                   <CheckCircle2 size={16} />
                 </div>
@@ -240,7 +211,7 @@ export const AdminIntelligenceHub: React.FC = () => {
                   <span className="check-label">{item.label}</span>
                   <span className="check-desc">{item.desc}</span>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         </section>
