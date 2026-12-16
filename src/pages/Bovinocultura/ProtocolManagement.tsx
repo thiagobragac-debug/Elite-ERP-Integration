@@ -147,6 +147,8 @@ interface Template {
   tipo: string;
   descricao: string;
   is_sistema: boolean;
+  aptidao?: string | null;
+  revisao_tecnica?: boolean | null;
   protocolo_template_etapas?: any[];
 }
 
@@ -294,6 +296,20 @@ export const ProtocolManagement: React.FC<{
                 <span className="main-text" style={{ fontWeight: 800 }}>
                   {t.nome}
                 </span>
+                {t.aptidao === 'LEITE' && (
+                  <span className="status-pill info" style={{ fontSize: '9px' }}>
+                    Leite
+                  </span>
+                )}
+                {t.revisao_tecnica && (
+                  <span
+                    className="status-pill warning"
+                    style={{ fontSize: '9px' }}
+                    title="Em revisão por responsável técnico: confira doses e dias antes de usar"
+                  >
+                    Em revisão técnica
+                  </span>
+                )}
                 <span
                   style={{
                     fontSize: '10px',

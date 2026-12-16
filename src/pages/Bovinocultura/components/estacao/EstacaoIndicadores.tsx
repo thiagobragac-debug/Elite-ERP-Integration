@@ -37,8 +37,19 @@ const qtd = (n: number, palavras: string) => {
 };
 const conta = (r: Razao, num: string, den: string) => `${qtd(r.num, num)} ÷ ${qtd(r.den, den)}`;
 
+/** REP-17: matrizes que falharam na estação (lista de descarte): toque Vazia; com a estação encerrada, também as sem toque. */
+export function falhadasDaEstacao(matrizes: FatoMatriz[], encerrada: boolean): FatoMatriz[] {
+  return matrizes.filter(
+    (m) => !m.data_saida && (m.toque === 'Vazia' || (encerrada && !m.toque && !m.parto_data))
+  );
+}
+
 export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }) => {
   const hoje = getTodayStr();
+  const falhadas = useMemo(
+    () => falhadasDaEstacao(fatos.matrizes, hoje > estacao.data_fim),
+    [fatos.matrizes, estacao.data_fim, hoje]
+  );
   const [quebra, setQuebra] = useState<Quebra>('ordem');
   const r = useMemo(
     () => resumoEstacao(fatos.matrizes, estacao, hoje),
@@ -301,6 +312,46 @@ export const EstacaoIndicadores: React.FC<AbaEstacaoProps> = ({ estacao, fatos }
           </table>
         </div>
       )}
+      <div className="estacao-quebra" style={{ marginTop: 16 }}>
+        <h4 style={{ fontSize: 13, fontWeight: 800 }}>Falhadas da estação ({falhadas.length})</h4>
+        <p className="estacao-aviso">
+          Lista de descarte: matrizes com toque vazio
+          {hoje > estacao.data_fim ? ' ou sem toque' : ''}.
+        </p>
+        {falhadas.length > 0 && (
+          <>
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={() =>
+                void exportToExcel(
+                  falhadas.map((m) => ({
+                    Brinco: m.brinco,
+                    Categoria: m.categoria ?? '',
+                    Lote: m.lote ?? '',
+                    Toque: m.toque ?? 'sem toque',
+                    'Data do toque': m.toque_data ?? '',
+                    Inseminações: m.inseminacoes?.length ?? 0,
+                  })),
+                  `falhadas-${estacao.nome}`
+                )
+              }
+            >
+              <Download size={14} /> Exportar lista
+            </button>
+            <ul
+              style={{ listStyle: 'none', padding: 0, margin: '8px 0 0', display: 'grid', gap: 2 }}
+            >
+              {falhadas.map((m) => (
+                <li key={m.id} style={{ fontSize: 12 }}>
+                  <strong>#{m.brinco}</strong> · {m.categoria ?? '—'}
+                  {m.lote ? ` · ${m.lote}` : ''} · {m.toque ?? 'sem toque'}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
     </>
   );
 };

@@ -19,6 +19,8 @@ const LIMITES = {
   idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
   pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
   relacaoTouroVaca: { min: 5, max: 100, nome: 'Fêmeas por touro' },
+  diasMinDiagnosticoUltrassom: { min: 14, max: 60, nome: 'Mínimo de dias para ultrassom' },
+  diasMinDiagnosticoPalpacao: { min: 30, max: 90, nome: 'Mínimo de dias para palpação' },
   diasAlertaPartoProximo: { min: 1, max: 60, nome: 'Alerta de parto próximo (dias)' },
   diasAlertaDiagnosticoPendente: {
     min: 15,
@@ -80,6 +82,8 @@ export const BovinoculturaSettingsTab: React.FC<{
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
     relacaoTouroVaca: 30,
+    diasMinDiagnosticoUltrassom: 28,
+    diasMinDiagnosticoPalpacao: 45,
     diasAlertaPartoProximo: 15,
     diasAlertaDiagnosticoPendente: 30,
     diasAlertaVaziaSemCobertura: 21,
@@ -139,6 +143,8 @@ export const BovinoculturaSettingsTab: React.FC<{
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
           relacaoTouroVaca: configBovinocultura.relacaoTouroVaca ?? 30,
+          diasMinDiagnosticoUltrassom: configBovinocultura.diasMinDiagnosticoUltrassom ?? 28,
+          diasMinDiagnosticoPalpacao: configBovinocultura.diasMinDiagnosticoPalpacao ?? 45,
           diasAlertaPartoProximo: configBovinocultura.diasAlertaPartoProximo ?? 15,
           diasAlertaDiagnosticoPendente: configBovinocultura.diasAlertaDiagnosticoPendente ?? 30,
           diasAlertaVaziaSemCobertura: configBovinocultura.diasAlertaVaziaSemCobertura ?? 21,
@@ -973,6 +979,8 @@ export const BovinoculturaSettingsTab: React.FC<{
             </div>
             {(
               [
+                ['diasMinDiagnosticoUltrassom', 'Ultrassom: mínimo de dias após cobrir'],
+                ['diasMinDiagnosticoPalpacao', 'Palpação: mínimo de dias após cobrir'],
                 ['diasAlertaPartoProximo', 'Avisar parto próximo (dias antes)'],
                 ['diasAlertaDiagnosticoPendente', 'Avisar diagnóstico pendente (dias após cobrir)'],
                 ['diasAlertaVaziaSemCobertura', 'Avisar vazia sem cobertura (dias)'],
