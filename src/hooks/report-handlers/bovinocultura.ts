@@ -1501,6 +1501,18 @@ export const dietas: ReportHandler = async (
     // ── Conversão alimentar, consumo de MS e suplemento: calculados no servidor ─
     // (get_nutricao_indicadores: só dieta total entra na CA, com intervalo e cobertura mínimos).
     // Se a consulta falhar, os dois primeiros cartões continuam valendo.
+    // NUT-10: diária média por cabeça (30 dias), ponderada por animal-dia. Sem a função, o cartão cai na média das dietas.
+    const indicadoresLotePromise = withTimeout(
+      (supabase as any).rpc('get_nutricao_indicadores_lote', {
+        p_tenant_id: tenantId,
+        p_fazenda_id: fazendaId ?? null,
+        p_dias: 30,
+      }) as Promise<any>
+    )
+      .then((r: any) =>
+        r.error ? null : (r.data as { diaria_media: number | null; animal_dias: number } | null)
+      )
+      .catch(() => null);
     const [indicadores, { caLimites }] = await Promise.all([
       withTimeout(
         (supabase as any).rpc('get_nutricao_indicadores', {
@@ -1518,6 +1530,8 @@ export const dietas: ReportHandler = async (
       // Limites de CA configurados pela fazenda (mesmos do simulador).
       fetchParametrosPecuaria(tenantId),
     ]);
+
+    const indicadoresLote = await indicadoresLotePromise;
 
     return {
       data: dietasData,
@@ -1545,16 +1559,27 @@ export const dietas: ReportHandler = async (
           icon: Activity,
           color: 'hsl(var(--brand))',
         },
-        {
-          label: 'Custo Médio/kg MS',
-          subtitle: _lastDietDate ? `Base: ${_lastDietDate}` : `Período: ${monthYearBR()}`,
-          sparkline: buildSparkline(visao, 'created_at', 'custo_por_kg'),
-          value: custoMedioKgMS ? `R$ ${custoMedioKgMS.toFixed(2)}` : 'Sem custo',
-          change: custoMedioKgMS ? 'Média das dietas ativas' : 'Cadastrar custo nas dietas',
-          trend: 'neutral' as const,
-          icon: Scale,
-          color: 'hsl(var(--warning))',
-        },
+        indicadoresLote?.diaria_media != null
+          ? {
+              label: 'Diária média (R$/cab/dia)',
+              subtitle: 'Últimos 30 dias, por animal-dia',
+              sparkline: [],
+              value: `R$ ${Number(indicadoresLote.diaria_media).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+              change: `${Number(indicadoresLote.animal_dias).toLocaleString('pt-BR')} animal-dias tratados`,
+              trend: 'neutral' as const,
+              icon: Scale,
+              color: 'hsl(var(--warning))',
+            }
+          : {
+              label: 'Custo Médio/kg MS',
+              subtitle: _lastDietDate ? `Base: ${_lastDietDate}` : `Período: ${monthYearBR()}`,
+              sparkline: buildSparkline(visao, 'created_at', 'custo_por_kg'),
+              value: custoMedioKgMS ? `R$ ${custoMedioKgMS.toFixed(2)}` : 'Sem custo',
+              change: custoMedioKgMS ? 'Média das dietas ativas' : 'Cadastrar custo nas dietas',
+              trend: 'neutral' as const,
+              icon: Scale,
+              color: 'hsl(var(--warning))',
+            },
         {
           label: 'Conversão Alimentar (CA)',
           ...cartaoConversao(indicadores, caLimites),
