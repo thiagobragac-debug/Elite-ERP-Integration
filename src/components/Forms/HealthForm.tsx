@@ -34,7 +34,7 @@ import {
 import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart, type ConsumptionTarget } from './ConsumptionCart';
-import { CampoReceituario } from './ReservaReceitaCampos';
+import { CampoReceituario, useExigeVeterinario } from './ReservaReceitaCampos';
 import { CasoClinicoBloco, CASO_VAZIO, type CasoClinicoValor } from './CasoClinicoBloco';
 import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
@@ -398,6 +398,10 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     () => produtosAplicados.filter((p) => !!p.produto_id),
     [produtosAplicados]
   );
+  const exigeVet = useExigeVeterinario([
+    ...itensValidos.map((p) => p.produto_id),
+    formData.produto_id,
+  ]);
   const tinhaItensValidos = React.useRef(false);
 
   // Synchronize carencia_dias when multi-product list changes
@@ -1417,6 +1421,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     <div className="tauze-field-group">
                       <label className="tauze-label">
                         <UserCheck size={14} /> Veterinário Responsável
+                        {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
                       </label>
                       <input
                         className="tauze-input"
@@ -1681,6 +1686,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   <div className="tauze-field-group">
                     <label className="tauze-label">
                       <UserCheck size={14} /> Veterinário responsável
+                      {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
                     </label>
                     <input
                       className="tauze-input"
@@ -1838,6 +1844,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     <div className="tauze-field-group">
                       <label className="tauze-label">
                         <UserCheck size={14} /> Veterinário responsável
+                        {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
                       </label>
                       <input
                         className="tauze-input"
