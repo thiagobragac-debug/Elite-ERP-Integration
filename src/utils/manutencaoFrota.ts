@@ -344,6 +344,10 @@ export function camposEdicaoMaquina(f: any): Record<string, unknown> {
     campos.valor_residual_pct = Number.isFinite(r) ? Math.min(Math.max(r, 0), 90) : null;
   }
   // FRO-16: aluguel (máquina alugada) e juros do capital; só quando o formulário traz os campos
+  if (f.garantia_ate !== undefined) {
+    campos.garantia_ate = String(f.garantia_ate || '') || null;
+    campos.garantia_obs = String(f.garantia_obs || '').trim() || null;
+  }
   if (f.aluguel_mensal !== undefined) {
     campos.aluguel_mensal = num(f.aluguel_mensal);
   }
