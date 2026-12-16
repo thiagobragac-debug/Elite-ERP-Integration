@@ -95,6 +95,31 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+  // SAN-25: conta a pagar do custo de serviço (só em manejo já salvo).
+  const [contaGerada, setContaGerada] = useState<{ sid: string; cp: string } | null>(null);
+  const [vencimentoCp, setVencimentoCp] = useState('');
+  const [gerandoCp, setGerandoCp] = useState(false);
+  const contaPagarId =
+    (initialData as any)?.conta_pagar_id ??
+    (contaGerada && contaGerada.sid === initialData?.id ? contaGerada.cp : null);
+  const gerarContaPagar = async () => {
+    if (!initialData?.id || !vencimentoCp) {
+      toast.error('Informe o vencimento.');
+      return;
+    }
+    setGerandoCp(true);
+    const { data, error } = await (supabase as any).rpc('sanidade_gerar_conta_pagar', {
+      p_sanidade_id: initialData.id,
+      p_vencimento: vencimentoCp,
+    });
+    setGerandoCp(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setContaGerada({ sid: initialData.id, cp: String(data) });
+    toast.success('Conta a pagar gerada no financeiro.');
+  };
   // Manejo já realizado: o estoque, o custo e a carência já foram lançados com este produto, dose e
   // alvo. Trocar qualquer um deles na edição desencontraria tudo (SAN-01) — o servidor também recusa.
   const travadoRealizado = !!initialData && initialData.status === 'REALIZADO';
@@ -1464,6 +1489,34 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         }
                       />
                     </div>
+
+                    {initialData?.id && Number(formData.custo_servico) > 0 && (
+                      <div className="tauze-field-group">
+                        {contaPagarId ? (
+                          <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
+                            ✅ Conta a pagar já gerada para este serviço
+                          </span>
+                        ) : (
+                          <>
+                            <label className="tauze-label">Gerar conta a pagar — vencimento</label>
+                            <input
+                              className="tauze-input"
+                              type="date"
+                              value={vencimentoCp}
+                              onChange={(e) => setVencimentoCp(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="tauze-btn-secondary"
+                              disabled={gerandoCp || !vencimentoCp}
+                              onClick={gerarContaPagar}
+                            >
+                              {gerandoCp ? 'Gerando...' : 'Gerar conta a pagar'}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
 
                     <div className="tauze-field-group">
                       <label className="tauze-label">Prestador do serviço (opcional)</label>
