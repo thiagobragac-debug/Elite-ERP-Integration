@@ -1580,7 +1580,13 @@ export const dietas: ReportHandler = async (
     };
   } catch (error: any) {
     console.error('[dietas handler]', error);
-    return { data: [], stats: [], columns, totalCount: 0 };
+    return {
+      data: [],
+      stats: [],
+      columns,
+      totalCount: 0,
+      error: error?.message || 'Falha ao carregar as dietas',
+    };
   }
 };
 

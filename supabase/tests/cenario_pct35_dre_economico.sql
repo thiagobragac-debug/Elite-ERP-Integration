@@ -1,6 +1,6 @@
 -- Cenário PCT-35 — DRE segunda fase: depreciação de máquinas e variação do valor do rebanho.
 -- Termina em RAISE (rollback). Se a migration ainda não foi aplicada, rodar concatenado:
---   cat supabase/migrations/20270326100000_pct35_dre_depreciacao_e_variacao_do_rebanho.sql supabase/tests/cenario_pct35_dre_economico.sql > t.sql
+--   cat supabase/migrations/20270326120000_pct35_dre_depreciacao_e_variacao_do_rebanho.sql supabase/tests/cenario_pct35_dre_economico.sql > t.sql
 --   npx supabase db query --linked -f t.sql
 DO $cenario$
 DECLARE

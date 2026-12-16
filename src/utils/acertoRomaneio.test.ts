@@ -232,6 +232,7 @@ describe('acerto por categoria e por animal (PCT-18, ROM-04)', () => {
     expect(baseDoFunrural(41322.67, 300, 150, 'BRUTO')).toBe(41322.67);
     expect(baseDoFunrural(41322.67, 300, 150, 'BRUTO_BONIF')).toBe(41622.67);
     expect(baseDoFunrural(41322.67, 300, 150, 'BRUTO_BONIF_DESC')).toBe(41472.67);
-    expect(funruralDoPercentual(baseDoFunrural(41322.67, 300, 150), 1.5)).toBe(622.09);
+    // padrão = bruto + bonificações (valor da nota): 41.622,67 × 1,5%
+    expect(funruralDoPercentual(baseDoFunrural(41322.67, 300, 150), 1.5)).toBe(624.34);
   });
 });

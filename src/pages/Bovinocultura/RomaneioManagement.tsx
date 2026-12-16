@@ -400,7 +400,12 @@ export default function RomaneioManagement() {
       }
 
       // ─── ASSINATURAS E RESPONSABILIDADES ─────────────────────────────────
-      const signatureY = fimY + 35;
+      let signatureY = fimY + 35;
+      // Tabela de carência longa empurra as assinaturas para fora da folha: vai para uma nova página.
+      if (signatureY > (doc as any).internal.pageSize.getHeight() - 25) {
+        doc.addPage();
+        signatureY = 30;
+      }
       doc.line(14, signatureY, 64, signatureY);
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);

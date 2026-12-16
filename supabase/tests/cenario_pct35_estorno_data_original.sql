@@ -1,6 +1,6 @@
 -- Cenário PCT-35 / FIN-16 — estorno na data original (baixa, transferência e adiantamento). Termina em RAISE (rollback).
 -- Rodar concatenado à migration se ainda não aplicada:
---   cat supabase/migrations/20270326110000_pct35_estorno_na_data_original.sql supabase/tests/cenario_pct35_estorno_data_original.sql > t.sql
+--   cat supabase/migrations/20270326130000_pct35_estorno_na_data_original.sql supabase/tests/cenario_pct35_estorno_data_original.sql > t.sql
 --   npx supabase db query --linked -f t.sql
 DO $cenario$
 DECLARE

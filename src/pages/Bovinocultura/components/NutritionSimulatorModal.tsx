@@ -34,6 +34,7 @@ import {
   type CaLimites,
 } from '../../../constants/livestock';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
+import { useCepea } from '../../../contexts/CepeaContext';
 import toast from 'react-hot-toast';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -286,7 +287,14 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
   const [diasTrato, setDiasTrato] = usePersistentState('sim_dias', '90');
   const [percPV, setPercPV] = usePersistentState('sim_percPV', '2.5');
   const [gmd, setGmd] = usePersistentState('sim_gmd', '1.5');
-  const [preco, setPreco] = usePersistentState('sim_preco', '240');
+  // NUT-13: sem valor salvo, o preço de venda abre na cotação do dia (e não num número fixo).
+  const [preco, setPreco] = usePersistentState('sim_preco', '');
+  const { live: cotacaoDia } = useCepea();
+  useEffect(() => {
+    if (preco === '' && cotacaoDia?.valorNum && cotacaoDia.valorNum > 0) {
+      setPreco(cotacaoDia.valorNum.toFixed(2));
+    }
+  }, [preco, cotacaoDia?.valorNum, setPreco]);
   const [custoAquis, setCustoAquis] = usePersistentState('sim_custoAq', '');
   const [outrosCustos, setOutrosCustos] = usePersistentState('sim_outros', '');
   const [arrobaBase, setArrobaBase] = usePersistentState<'viva' | 'carcaca'>(
@@ -988,7 +996,8 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
                 </label>
                 <input
                   type="number"
-                  step="1"
+                  step="0.01"
+                  placeholder="Cotação do dia"
                   className="tauze-input"
                   value={preco}
                   onChange={(e) => setPreco(e.target.value)}

@@ -50,7 +50,7 @@ export const CONFIG_FISCAL_PADRAO: Omit<ConfigFiscal, 'tenant_id'> = {
   rat_aliquota_compra: null,
   senar_aliquota_compra: null,
   funrural_aliquota_venda: null,
-  funrural_venda_base: 'BRUTO_BONIF_DESC',
+  funrural_venda_base: 'BRUTO_BONIF',
   adiantamento_lcdpr: 'DATA_DO_DINHEIRO',
   adiantamento_desconta_limite: true,
   conta_contabil_adiant_clientes: null,

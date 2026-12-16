@@ -29,7 +29,9 @@ export type JobKind =
   | 'associar_lote'
   | 'cadastrar_animal'
   | 'castrar_animais'
-  | 'desmamar_bezerros';
+  | 'desmamar_bezerros'
+  | 'leitura_cocho'
+  | 'sobra_trato';
 
 export interface OfflineJob<P = unknown> {
   id: string;
