@@ -14,6 +14,7 @@ import {
   formatarCotacao,
   indicadorPorId,
   lerNumeroBR,
+  margemDeEquilibrio,
 } from '../../../lib/marketIndicators';
 import { ativarPush, desativarPush, estadoPush } from '../../../lib/pushNotifications';
 import './PriceAlertModal.css';
@@ -28,9 +29,10 @@ interface PriceAlertModalProps {
 interface AlertaRow {
   id: string;
   indicator: string;
+  lote_id?: string | null;
   target_price: number;
   direction: 'UP' | 'DOWN';
-  tipo?: 'PRECO' | 'RELACAO_TROCA';
+  tipo?: 'PRECO' | 'RELACAO_TROCA' | 'BASE' | 'MARGEM_LOTE';
   is_active: boolean;
   triggered_at: string | null;
   triggered_value: number | null;
@@ -54,8 +56,11 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
 
   const [indicator, setIndicator] = useState(defaultIndicator);
   const [valorTxt, setValorTxt] = useState('');
-  const [tipo, setTipo] = useState<'PRECO' | 'RELACAO_TROCA'>('PRECO');
+  const [tipo, setTipo] = useState<'PRECO' | 'RELACAO_TROCA' | 'BASE' | 'MARGEM_LOTE'>('PRECO');
   const troca = tipo === 'RELACAO_TROCA';
+  const base = tipo === 'BASE';
+  const margem = tipo === 'MARGEM_LOTE';
+  const [loteId, setLoteId] = useState('');
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -69,13 +74,57 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
 
   const { data: ultima } = useLatestMarketQuote(indicator);
   const { data: ultimaBoi } = useLatestMarketQuote('boi_gordo_cepea');
-  const ultimoValor = troca
-    ? ultima && ultimaBoi && Number(ultimaBoi.value) > 0
-      ? Number(ultima.value) / Number(ultimaBoi.value)
-      : null
-    : ultima
-      ? Number(ultima.value)
-      : null;
+  const { data: cotacaoPraca } = useQuery({
+    queryKey: ['market_praca_5d', activeTenantId],
+    enabled: !!activeTenantId && base,
+    queryFn: async () => {
+      const desde = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+      const { data } = await supabase
+        .from('mercado_cotacoes_cliente')
+        .select('value, date')
+        .eq('tenant_id', activeTenantId!)
+        .eq('indicator', 'boi_gordo_cepea')
+        .gte('date', desde)
+        .order('date', { ascending: false })
+        .limit(1);
+      return data?.[0] ?? null;
+    },
+  });
+  const { data: lotes = [] } = useQuery({
+    queryKey: ['market_alert_lotes', activeTenantId],
+    enabled: !!activeTenantId,
+    queryFn: async () => {
+      const { data } = await supabase.rpc('mercado_lotes_equilibrio', {
+        p_tenant_id: activeTenantId,
+      });
+      return (data ?? []) as { lote_id: string; nome: string }[];
+    },
+  });
+  const { data: equilibrio } = useQuery({
+    queryKey: ['market_alert_margem', activeTenantId, loteId],
+    enabled: !!activeTenantId && margem && !!loteId,
+    queryFn: async () => {
+      const { data } = await supabase.rpc('mercado_ponto_equilibrio', {
+        p_tenant_id: activeTenantId,
+        p_lote_id: loteId,
+      });
+      return margemDeEquilibrio(data as Record<string, unknown> | null);
+    },
+  });
+  const nomeDoLote = (id?: string | null) => lotes.find((l) => l.lote_id === id)?.nome ?? 'lote';
+  const ultimoValor = margem
+    ? (equilibrio ?? null)
+    : base
+      ? cotacaoPraca && ultimaBoi
+        ? Number(cotacaoPraca.value) - Number(ultimaBoi.value)
+        : null
+      : troca
+        ? ultima && ultimaBoi && Number(ultimaBoi.value) > 0
+          ? Number(ultima.value) / Number(ultimaBoi.value)
+          : null
+        : ultima
+          ? Number(ultima.value)
+          : null;
   const meta = indicadorPorId(indicator);
 
   const { data: alertas = [] } = useQuery({
@@ -130,11 +179,21 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
     if (!valorTxt.trim()) {
       return { ok: false, msg: '', erro: false };
     }
-    if (!Number.isFinite(alvo) || alvo <= 0) {
+    if (!Number.isFinite(alvo) || (!base && !margem && alvo <= 0)) {
       return { ok: false, msg: 'Informe um valor maior que zero.', erro: true };
     }
     if (ultimoValor === null) {
-      return { ok: false, msg: 'Sem cotação para comparar.', erro: true };
+      return {
+        ok: false,
+        msg: margem
+          ? loteId
+            ? 'O lote não tem custo e peso suficientes para calcular a margem.'
+            : 'Escolha o lote.'
+          : base
+            ? 'Lance antes a sua cotação da praça em Minhas cotações (últimos 5 dias).'
+            : 'Sem cotação para comparar.',
+        erro: true,
+      };
     }
     if (alvo === ultimoValor) {
       return { ok: false, msg: 'Esse valor é igual à cotação de hoje.', erro: true };
@@ -143,11 +202,15 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
     return {
       ok: true,
       erro: false,
-      msg: troca
-        ? `Aviso quando a relação ${sobe ? 'subir' : 'cair'} até ${alvo.toFixed(2).replace('.', ',')} @ por bezerro.`
-        : `Aviso quando a cotação ${sobe ? 'subir' : 'cair'} até ${formatarCotacao(alvo)}.`,
+      msg: margem
+        ? `Aviso quando a margem do lote ${sobe ? 'subir' : 'cair'} até R$ ${alvo.toFixed(2).replace('.', ',')} por @.`
+        : base
+          ? `Aviso quando a base da praça ${sobe ? 'subir' : 'cair'} até R$ ${alvo.toFixed(2).replace('.', ',')} por @.`
+          : troca
+            ? `Aviso quando a relação ${sobe ? 'subir' : 'cair'} até ${alvo.toFixed(2).replace('.', ',')} @ por bezerro.`
+            : `Aviso quando a cotação ${sobe ? 'subir' : 'cair'} até ${formatarCotacao(alvo)}.`,
     };
-  }, [valorTxt, alvo, ultimoValor, troca]);
+  }, [valorTxt, alvo, ultimoValor, troca, base, margem, loteId]);
 
   const criar = useMutation({
     mutationFn: async () => {
@@ -158,6 +221,7 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
         target_price: Math.round(alvo * 100) / 100,
         direction,
         tipo,
+        lote_id: margem ? loteId : null,
       });
       if (error) {
         throw error;
@@ -240,6 +304,12 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
 
   const descricaoAlerta = (a: AlertaRow) => {
     const nome = indicadorPorId(a.indicator)?.nome ?? a.indicator;
+    if (a.tipo === 'MARGEM_LOTE') {
+      return `Margem do lote ${nomeDoLote(a.lote_id)} ${a.direction === 'UP' ? 'sobe até' : 'cai até'} R$ ${String(a.target_price).replace('.', ',')} por @`;
+    }
+    if (a.tipo === 'BASE') {
+      return `Base da praça ${a.direction === 'UP' ? 'sobe até' : 'cai até'} R$ ${String(a.target_price).replace('.', ',')} por @`;
+    }
     if (a.tipo === 'RELACAO_TROCA') {
       return `Relação de troca ${nome} ${a.direction === 'UP' ? 'sobe até' : 'cai até'} ${String(a.target_price).replace('.', ',')} @ por bezerro`;
     }
@@ -280,19 +350,41 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                   id="pam-tipo"
                   value={tipo}
                   onChange={(e) => {
-                    const novo = e.target.value as 'PRECO' | 'RELACAO_TROCA';
+                    const novo = e.target.value as
+                      | 'PRECO'
+                      | 'RELACAO_TROCA'
+                      | 'BASE'
+                      | 'MARGEM_LOTE';
                     setTipo(novo);
                     setValorTxt('');
                     if (novo === 'RELACAO_TROCA' && !indicator.startsWith('bezerro')) {
                       setIndicator('bezerro_ms_cepea');
                     }
+                    if (novo === 'BASE' || novo === 'MARGEM_LOTE') {
+                      setIndicator('boi_gordo_cepea');
+                    }
                   }}
                 >
                   <option value="PRECO">Preço do indicador</option>
                   <option value="RELACAO_TROCA">Relação de troca (@ por bezerro)</option>
+                  <option value="BASE">Base da praça (R$/@ sobre SP)</option>
+                  <option value="MARGEM_LOTE">Margem do lote (R$/@)</option>
                 </select>
               </div>
 
+              {margem && (
+                <div className="pam-field">
+                  <label htmlFor="pam-lote">Lote</label>
+                  <select id="pam-lote" value={loteId} onChange={(e) => setLoteId(e.target.value)}>
+                    <option value="">Escolha o lote…</option>
+                    {lotes.map((l) => (
+                      <option key={l.lote_id} value={l.lote_id}>
+                        {l.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="pam-field">
                 <label htmlFor="pam-indicador">Indicador</label>
                 <select
@@ -300,19 +392,29 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                   value={indicator}
                   onChange={(e) => setIndicator(e.target.value)}
                 >
-                  {MARKET_INDICATORS.filter((i) => !troca || i.id.startsWith('bezerro')).map(
-                    (i) => (
-                      <option key={i.id} value={i.id}>
-                        {i.rotulo}
-                      </option>
-                    )
-                  )}
+                  {MARKET_INDICATORS.filter(
+                    (i) =>
+                      (!troca && !base && !margem) ||
+                      (troca ? i.id.startsWith('bezerro') : i.id === 'boi_gordo_cepea')
+                  ).map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.rotulo}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div className="pam-field">
                 <label htmlFor="pam-valor">
-                  Valor alvo ({troca ? '@ por bezerro' : (meta?.unidade ?? 'R$')})
+                  Valor alvo (
+                  {margem
+                    ? 'R$/@ de margem'
+                    : base
+                      ? 'R$/@ de base'
+                      : troca
+                        ? '@ por bezerro'
+                        : (meta?.unidade ?? 'R$')}
+                  )
                 </label>
                 <input
                   id="pam-valor"
@@ -328,7 +430,13 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
                 {diagnostico.msg ||
                   (ultimoValor !== null && ultima ? (
                     <>
-                      {troca ? 'Relação de hoje' : 'Última cotação'}{' '}
+                      {margem
+                        ? 'Margem de hoje'
+                        : base
+                          ? 'Base de hoje'
+                          : troca
+                            ? 'Relação de hoje'
+                            : 'Última cotação'}{' '}
                       <strong>
                         {troca
                           ? `${ultimoValor.toFixed(2).replace('.', ',')} @`

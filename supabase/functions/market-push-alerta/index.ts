@@ -64,20 +64,23 @@ Deno.serve(async (req) => {
     return json({ success: false, error: 'alerta_nao_disparado' }, 404);
   }
 
-  // Avisa quem criou o alerta (e só nos navegadores dele, dentro da mesma empresa).
+  // Avisa todos os navegadores inscritos do cliente (regra do dono: todos com aviso ativo; o criador entra junto).
   const { data: inscricoes } = await supabase
     .from('push_subscriptions')
     .select('id, endpoint, p256dh, auth')
-    .eq('tenant_id', alerta.tenant_id)
-    .eq('user_id', alerta.created_by ?? '00000000-0000-0000-0000-000000000000');
+    .eq('tenant_id', alerta.tenant_id);
 
   const nome = NOMES[alerta.indicator] ?? alerta.indicator;
   const carga = JSON.stringify({
     title: `Alerta de preço: ${nome}`,
     body:
-      alerta.tipo === 'RELACAO_TROCA'
-        ? `Relação de troca ${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${Number(alerta.triggered_value).toFixed(2).replace('.', ',')} @ por bezerro (alvo ${Number(alerta.target_price).toFixed(2).replace('.', ',')}).`
-        : `${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} (alvo ${brl(alerta.target_price)}).`,
+      alerta.tipo === 'MARGEM_LOTE'
+        ? `Margem do lote ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} por @ (alvo ${brl(alerta.target_price)}).`
+        : alerta.tipo === 'BASE'
+          ? `Base da praça ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} por @ (alvo ${brl(alerta.target_price)}).`
+          : alerta.tipo === 'RELACAO_TROCA'
+            ? `Relação de troca ${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${Number(alerta.triggered_value).toFixed(2).replace('.', ',')} @ por bezerro (alvo ${Number(alerta.target_price).toFixed(2).replace('.', ',')}).`
+            : `${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} (alvo ${brl(alerta.target_price)}).`,
     url: '/mercado',
     tag: `market-alert-${alerta.id}`,
   });

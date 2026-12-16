@@ -23,6 +23,7 @@ import { RelacaoTrocaPanel } from './components/RelacaoTrocaPanel';
 import { PontoEquilibrioPanel } from './components/PontoEquilibrioPanel';
 import { PrecoPracaPanel } from './components/PrecoPracaPanel';
 import { MinhasCotacoesPanel } from './components/MinhasCotacoesPanel';
+import { OutrosPrecosPanel } from './components/OutrosPrecosPanel';
 import { FonteRodape } from './components/FonteRodape';
 import './MarketIntelligenceDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -507,6 +508,8 @@ export const MarketIntelligenceDashboard: React.FC = () => {
       <RelacaoTrocaPanel />
 
       <MinhasCotacoesPanel onMudou={() => setVersao((v) => v + 1)} />
+
+      <OutrosPrecosPanel />
 
       <FonteRodape data={data.length ? data[data.length - 1].date : null} doCliente={verMeus} />
 
