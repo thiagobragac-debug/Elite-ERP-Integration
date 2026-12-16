@@ -22,7 +22,9 @@ Deno.serve(async (req) => {
   let igual = cronSecret.length > 0 && cronSecret.length === enviado.length;
   if (igual) {
     let diff = 0;
-    for (let i = 0; i < cronSecret.length; i++) diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    for (let i = 0; i < cronSecret.length; i++) {
+      diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    }
     igual = diff === 0;
   }
   if (!igual) {
@@ -53,7 +55,9 @@ Deno.serve(async (req) => {
 
   const { data: alerta, error: errAlerta } = await supabase
     .from('market_alerts')
-    .select('id, tenant_id, created_by, indicator, direction, target_price, triggered_value, is_active, triggered_at')
+    .select(
+      'id, tenant_id, created_by, indicator, tipo, direction, target_price, triggered_value, is_active, triggered_at'
+    )
     .eq('id', alertId)
     .maybeSingle();
   if (errAlerta || !alerta || alerta.is_active || !alerta.triggered_at) {
@@ -70,7 +74,10 @@ Deno.serve(async (req) => {
   const nome = NOMES[alerta.indicator] ?? alerta.indicator;
   const carga = JSON.stringify({
     title: `Alerta de preço: ${nome}`,
-    body: `${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} (alvo ${brl(alerta.target_price)}).`,
+    body:
+      alerta.tipo === 'RELACAO_TROCA'
+        ? `Relação de troca ${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${Number(alerta.triggered_value).toFixed(2).replace('.', ',')} @ por bezerro (alvo ${Number(alerta.target_price).toFixed(2).replace('.', ',')}).`
+        : `${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} (alvo ${brl(alerta.target_price)}).`,
     url: '/mercado',
     tag: `market-alert-${alerta.id}`,
   });
