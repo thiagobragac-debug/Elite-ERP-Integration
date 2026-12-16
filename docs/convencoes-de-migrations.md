@@ -50,3 +50,7 @@ A substituição de texto não deixa rastro no repositório: o arquivo da migrat
 ## O que o comparador ignora
 
 Comentários, espaços, aspas, `public.` e maiúsculas/minúsculas. O cabeçalho (ordem de `LANGUAGE`/`SECURITY`/`SET`) é reescrito pelo banco e não entra na comparação; mudança só de cabeçalho (ex.: `SECURITY DEFINER`, `search_path`) **não** é detectada, por isso a guarda md5 compara `pg_get_functiondef` inteiro.
+
+## Funções novas e `anon`
+
+No Supabase, toda função criada em `public` nasce com `EXECUTE` para `PUBLIC` **e** `anon` (privilégios padrão). Em função nova, termine a migration com `revoke all on function public.x(...) from public, anon;` e dê `grant execute ... to authenticated` (ou `service_role`) só se for chamada por eles. Só `check_ip_banned`, `get_cotacoes_publicas` e `register_new_tenant` são públicas. Verificação: `node scripts/verificar-anon-execute.cjs` (falha se houver outra com `EXECUTE` para `anon`).
