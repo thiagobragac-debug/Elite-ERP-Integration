@@ -55,6 +55,27 @@ const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', curren
  * O custo final tem três parcelas: as peças do almoxarifado (já baixadas do estoque pela OS, só
  * leitura aqui), o que foi comprado fora e a mão de obra. O total é somado pelo servidor.
  */
+/** O servidor guarda o instante em UTC; o campo datetime-local mostra e recebe o horário do aparelho. */
+export const paraCampoLocal = (iso: string | null | undefined): string => {
+  if (!iso) {
+    return '';
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return '';
+  }
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+export const paraInstante = (campoLocal: string): string | null => {
+  if (!campoLocal) {
+    return null;
+  }
+  const d = new Date(campoLocal);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
 export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
   isOpen,
   order,
@@ -79,12 +100,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
     order?.mao_obra_propria_valor_hora != null ? String(order.mao_obra_propria_valor_hora) : ''
   );
   const [mecanico, setMecanico] = useState<string>(order?.mecanico || '');
-  const [paradaInicio, setParadaInicio] = useState<string>(
-    order?.parada_inicio ? String(order.parada_inicio).slice(0, 16) : ''
-  );
-  const [paradaFim, setParadaFim] = useState<string>(
-    order?.parada_fim ? String(order.parada_fim).slice(0, 16) : ''
-  );
+  const [paradaInicio, setParadaInicio] = useState<string>(paraCampoLocal(order?.parada_inicio));
+  const [paradaFim, setParadaFim] = useState<string>(paraCampoLocal(order?.parada_fim));
   const [closingDate, setClosingDate] = useState<string>(getTodayStr());
   const [horometroFinal, setHorometroFinal] = useState<string>(
     order?.valor_medidor !== null && order?.valor_medidor !== undefined
@@ -182,8 +199,8 @@ export const OSClosingPanel: React.FC<OSClosingPanelProps> = ({
       maoObraPropriaHoras: hp,
       maoObraPropriaValorHora: vh,
       mecanico: mecanico.trim(),
-      paradaInicio: paradaInicio || null,
-      paradaFim: paradaFim || null,
+      paradaInicio: paraInstante(paradaInicio),
+      paradaFim: paraInstante(paradaFim),
       closingDate,
       horometroFinal: leitura,
       responsavel: responsavel.trim(),
