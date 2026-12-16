@@ -66,6 +66,9 @@ import {
   precoArrobaEquivalente,
   valorPelaNegociacao,
   type FormaNegociacao,
+  BASE_PESO_LABEL,
+  type BasePeso,
+  type MorteTransportePor,
 } from '../utils/purchaseRules';
 import { STATUS_REBANHO_VIVO, calculateAnimalCategory } from '../../../../utils/animalUtils';
 import { useParametrosPecuaria } from '../../../../hooks/useParametrosPecuaria';
@@ -111,6 +114,10 @@ const INITIAL_FORM = {
   // Em "valor fechado" é só o preço/@ de referência.
   preco_arroba: '' as string,
   forma_negociacao: 'ARROBA' as FormaNegociacao,
+  // PCT-18 (CPA-02): de que peso o valor sai e quem arca com a morte no transporte
+  base_peso: 'ORIGEM' as BasePeso,
+  quebra_combinada_pct: '' as string,
+  morte_por_conta: 'COMPRADOR' as MorteTransportePor,
   valor_total: '' as string,
   valor_desconto: '' as string,
   integracao_financeira: 'new' as IntegracaoFinanceira,
@@ -432,6 +439,8 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
     documento: string;
     telefone: string;
     salvando: boolean;
+    /** Produtor rural pessoa física (só vale com CPF): liga a retenção de Funrural na compra. */
+    produtor?: boolean;
   }>({ aberto: false, nome: '', documento: '', telefone: '', salvando: false });
 
   // Edição: com animais/contas já gerados, quantidade/valores/NF/fornecedor ficam travados.
@@ -705,6 +714,13 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
           telefone: novoForn.telefone.trim() || null,
           is_supplier: true,
           status: 'ATIVO',
+          // PCT-18 (VIVO-11): o documento define o tipo de pessoa; CPF + produtor rural liga o Funrural (CPA-01)
+          ...(digitos
+            ? {
+                tipo_pessoa: digitos.length === 11 ? 'PF' : 'PJ',
+                produtor_rural: digitos.length === 11 && novoForn.produtor !== false,
+              }
+            : {}),
         })
         .select('id, nome, fantasia')
         .single();
@@ -1219,6 +1235,17 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
             ...payload,
             id: loteCompraId,
             status: 'PENDENTE',
+            forma_negociacao: formData.forma_negociacao,
+            preco_negociado: parseFloat(formData.preco_arroba) || null,
+            base_peso:
+              formData.forma_negociacao === 'ARROBA' || formData.forma_negociacao === 'KG'
+                ? formData.base_peso
+                : 'ORIGEM',
+            quebra_combinada_pct:
+              formData.base_peso === 'ORIGEM_COM_QUEBRA'
+                ? parseFloat(formData.quebra_combinada_pct) || null
+                : null,
+            morte_por_conta: formData.morte_por_conta,
             funrural_zerar: retencaoFunrural.valor > 0 && naoReter,
             funrural_motivo: retencaoFunrural.valor > 0 && naoReter ? motivoNaoReter.trim() : null,
             integracao_financeira: formData.integracao_financeira,
@@ -1682,6 +1709,29 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                           onChange={(e) => setNovoForn((p) => ({ ...p, telefone: e.target.value }))}
                         />
                       </div>
+                      <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                        O CPF/CNPJ é necessário para o Funrural e para o LCDPR.
+                      </span>
+                      {novoForn.documento.replace(/\D/g, '').length === 11 && (
+                        <label
+                          style={{
+                            display: 'flex',
+                            gap: '8px',
+                            alignItems: 'center',
+                            fontSize: '12px',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={novoForn.produtor !== false}
+                            onChange={(e) =>
+                              setNovoForn((p) => ({ ...p, produtor: e.target.checked }))
+                            }
+                          />
+                          Produtor rural pessoa física (a empresa retém o Funrural, se ligado na
+                          Configuração fiscal)
+                        </label>
+                      )}
                       <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
                         <button
                           type="button"
@@ -2196,6 +2246,71 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       onChange={(e) => set('valor_desconto', e.target.value)}
                     />
                   </div>
+                  {!initialData?.id && (
+                    <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
+                      <label className="tauze-label">Acerto do valor na chegada</label>
+                      <div className="tauze-input-grid grid-col-2">
+                        <select
+                          className="tauze-input"
+                          aria-label="Base do peso"
+                          value={formData.base_peso}
+                          onChange={(e) => set('base_peso', e.target.value as BasePeso)}
+                        >
+                          {(Object.keys(BASE_PESO_LABEL) as BasePeso[])
+                            .filter(
+                              (b) =>
+                                b === 'ORIGEM' ||
+                                formData.forma_negociacao === 'ARROBA' ||
+                                formData.forma_negociacao === 'KG'
+                            )
+                            .map((b) => (
+                              <option key={b} value={b}>
+                                {BASE_PESO_LABEL[b]}
+                              </option>
+                            ))}
+                        </select>
+                        <select
+                          className="tauze-input"
+                          aria-label="Morte no transporte por conta de"
+                          value={formData.morte_por_conta}
+                          onChange={(e) =>
+                            set('morte_por_conta', e.target.value as MorteTransportePor)
+                          }
+                        >
+                          <option value="COMPRADOR">
+                            Morte no transporte: por conta do comprador
+                          </option>
+                          <option value="VENDEDOR">
+                            Morte no transporte: por conta do vendedor
+                          </option>
+                        </select>
+                      </div>
+                      {formData.base_peso === 'ORIGEM_COM_QUEBRA' && (
+                        <input
+                          type="number"
+                          className="tauze-input"
+                          style={{ marginTop: '8px' }}
+                          placeholder="Quebra combinada (%) — ex.: 3"
+                          min="0"
+                          max="15"
+                          step="0.1"
+                          value={formData.quebra_combinada_pct}
+                          onChange={(e) => set('quebra_combinada_pct', e.target.value)}
+                        />
+                      )}
+                      <p
+                        style={{
+                          fontSize: '11px',
+                          color: 'hsl(var(--text-muted))',
+                          marginTop: '4px',
+                        }}
+                      >
+                        {formData.base_peso === 'ORIGEM'
+                          ? 'O valor fica como combinado. Se a morte for por conta do vendedor, o valor desce na chegada.'
+                          : 'Na chegada, o valor e as parcelas ainda abertas do vendedor são recalculados pelo peso combinado.'}
+                      </p>
+                    </div>
+                  )}
                   {retencaoFunrural.valor > 0 && (
                     <div className="tauze-field-group" style={{ gridColumn: '1 / -1' }}>
                       <label className="tauze-label">Funrural/SENAR retido do produtor</label>

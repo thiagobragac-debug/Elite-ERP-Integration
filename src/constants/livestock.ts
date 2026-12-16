@@ -426,6 +426,11 @@ export interface ParametrosPecuaria {
   idadeMinimaCoberturaMeses: number;
   /** Peso mínimo (kg) para cobertura; 0 = não exige. */
   pesoMinimoCoberturaKg: number;
+  /**
+   * Venda de animal vivo em carência de abate (D-05): false = avisar, pedir confirmação e registrar (padrão);
+   * true = bloquear. O abate é sempre bloqueado. O servidor lê o mesmo valor (vendaVivaCarenciaBloqueia 0/1).
+   */
+  vendaVivaCarenciaBloqueia: boolean;
 }
 
 export const GMD_JANELA_DIAS_PADRAO = 120;
@@ -491,6 +496,7 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     ),
     idadeMinimaCoberturaMeses: Math.round(numEntre(c.idadeMinimaCoberturaMeses, 0, 48, 12)),
     pesoMinimoCoberturaKg: numEntre(c.pesoMinimoCoberturaKg, 0, 700, 0),
+    vendaVivaCarenciaBloqueia: Math.round(numEntre(c.vendaVivaCarenciaBloqueia, 0, 1, 0)) === 1,
   };
 }
 

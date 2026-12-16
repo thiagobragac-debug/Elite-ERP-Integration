@@ -79,6 +79,7 @@ export const BovinoculturaSettingsTab: React.FC<{
     taxaDescontoPrazoMes: 1,
     despesaVendaPct: 1.5,
     frotaChecklistBloqueia: 1,
+    vendaVivaCarenciaBloqueia: 0,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
@@ -132,6 +133,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           taxaDescontoPrazoMes: configBovinocultura.taxaDescontoPrazoMes ?? 1,
           despesaVendaPct: configBovinocultura.despesaVendaPct ?? 1.5,
           frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
+          vendaVivaCarenciaBloqueia: configBovinocultura.vendaVivaCarenciaBloqueia ?? 0,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -489,6 +491,45 @@ export const BovinoculturaSettingsTab: React.FC<{
               Contribuição sobre a comercialização, comissão e outras despesas que saem do preço da
               @ na venda. Entra no ponto de equilíbrio do Mercado. Padrão 1,5%; confirme o valor com
               o seu contador.
+            </span>
+          </div>
+        </div>
+
+        {/* Venda de animal vivo em carência (PCT-18, VIVO-07) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label" htmlFor="cfg-venda-viva-carencia">
+              Venda de animal vivo em carência de abate
+            </label>
+            <select
+              id="cfg-venda-viva-carencia"
+              className="tauze-input"
+              value={formData.vendaVivaCarenciaBloqueia >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, vendaVivaCarenciaBloqueia: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Avisar e registrar (padrão)</option>
+              <option value={1}>Bloquear</option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              A carência de abate impede o abate, não a venda de animal vivo para recria ou engorda.
+              Em "avisar", o romaneio de venda pede confirmação e grava a lista de animais em
+              carência com a data de liberação (sai no PDF). O abate continua sempre bloqueado.
             </span>
           </div>
         </div>
