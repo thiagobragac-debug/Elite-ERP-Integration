@@ -2337,6 +2337,7 @@ async function reproducaoViaPainel(
     pageSize: number;
     tipoFiltro: string;
     resultadosFiltro: string[];
+    metodoFiltro: string;
     minECC: number;
     maxECC: number;
     dateStart: string;
@@ -2418,6 +2419,9 @@ async function reproducaoViaPainel(
       }
       if (args.resultadosFiltro.length > 0) {
         query = query.in('resultado', args.resultadosFiltro);
+      }
+      if (args.metodoFiltro) {
+        query = query.eq('metodo_cobertura', args.metodoFiltro);
       }
       if (args.dateStart) {
         query = query.gte('data_evento', args.dateStart);
@@ -2543,6 +2547,7 @@ export const reproducao: ReportHandler = async (
     const busca = String(filters?.busca ?? '').trim();
     const tipoFiltro = String(filters?.tipo_evento ?? 'all');
     const resultadosFiltro: string[] = Array.isArray(filters?.results) ? filters.results : [];
+    const metodoFiltro = String(filters?.metodo_cobertura ?? '');
     const minECC = Number(filters?.minECC ?? 1);
     const maxECC = Number(filters?.maxECC ?? 5);
     const dateStart = String(filters?.dateStart ?? '');
@@ -2565,6 +2570,7 @@ export const reproducao: ReportHandler = async (
         pageSize,
         tipoFiltro,
         resultadosFiltro,
+        metodoFiltro,
         minECC,
         maxECC,
         dateStart,
@@ -2708,6 +2714,9 @@ export const reproducao: ReportHandler = async (
       }
       if (resultadosFiltro.length > 0) {
         query = query.in('resultado', resultadosFiltro);
+      }
+      if (metodoFiltro) {
+        query = query.eq('metodo_cobertura', metodoFiltro);
       }
       if (dateStart) {
         query = query.gte('data_evento', dateStart);
