@@ -111,7 +111,12 @@ export const CurralSessaoModal: React.FC<Props> = ({
     const a = (achados ?? [])[0] as
       | (AnimalLido & { status?: string; lotes?: { nome?: string } | null })
       | undefined;
-    if (error || !a) {
+    if (error) {
+      setAviso({ texto: `Erro ao buscar o brinco ${codigo}: ${error.message}`, erro: true });
+      volta();
+      return;
+    }
+    if (!a) {
       setAviso({ texto: `Brinco ${codigo} não encontrado.`, erro: true });
       volta();
       return;

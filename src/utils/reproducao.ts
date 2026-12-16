@@ -410,3 +410,10 @@ export function taxaPrenhezSobreExpostas(
   const expostas = ultimaCobertura.size;
   return { expostas, prenhas, taxaPct: expostas > 0 ? (prenhas / expostas) * 100 : null };
 }
+
+/**
+ * Filtro PostgREST dos reprodutores sugeridos no formulário: categoria Touro/Reprodutor ou
+ * categoria ainda não preenchida (cadastro incompleto de macho não pode sumir da lista).
+ */
+export const FILTRO_CATEGORIA_TOURO =
+  'categoria.ilike.Touro%,categoria.ilike.Reprodutor%,categoria.is.null';

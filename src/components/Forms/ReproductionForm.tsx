@@ -38,6 +38,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
 
 interface ReproductionFormProps {
   isOpen: boolean;
@@ -343,6 +344,39 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     };
   }, [isOpen, initialData?.id, actionId, activeTenantId]);
 
+  // Partidas de sêmen já usadas na fazenda, para escolher em vez de redigitar.
+  const [partidas, setPartidas] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    let cancelado = false;
+    let q = supabase
+      .from('eventos_reprodutivos')
+      .select('partida_semen')
+      .eq('tenant_id', activeTenantId)
+      .not('partida_semen', 'is', null)
+      .is('deleted_at', null)
+      .order('data_evento', { ascending: false })
+      .limit(200);
+    q = applyFarmFilter(q);
+    q.then(({ data }) => {
+      if (!cancelado) {
+        const vistos = new Set<string>();
+        ((data as Array<{ partida_semen: string | null }>) || []).forEach((r) => {
+          const v = (r.partida_semen ?? '').trim();
+          if (v) {
+            vistos.add(v);
+          }
+        });
+        setPartidas([...vistos].slice(0, 50));
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, activeTenantId]);
+
   // Touros cadastrados (animais machos da categoria Touro/Reprodutor) para sugestão no campo.
   const [touros, setTouros] = useState<Array<{ id: string; brinco: string; nome: string | null }>>(
     []
@@ -357,7 +391,7 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       .select('id, brinco, nome')
       .eq('tenant_id', activeTenantId)
       .eq('sexo', 'M')
-      .or('categoria.ilike.Touro%,categoria.ilike.Reprodutor%')
+      .or(FILTRO_CATEGORIA_TOURO)
       .not('status', 'in', '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","TRANSFERIDO")')
       .is('deleted_at', null)
       .order('brinco')
@@ -1222,11 +1256,17 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           className="tauze-input"
                           type="text"
                           placeholder="Código do lote/partida..."
+                          list="repro-partidas"
                           value={formData.partida_semen}
                           onChange={(e) =>
                             setFormData({ ...formData, partida_semen: e.target.value })
                           }
                         />
+                        <datalist id="repro-partidas">
+                          {partidas.map((p) => (
+                            <option key={p} value={p} />
+                          ))}
+                        </datalist>
                       </div>
                     </>
                   )}

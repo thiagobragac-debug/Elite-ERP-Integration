@@ -204,3 +204,12 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
     expect(depois.alertas.map((a) => a.tipo)).not.toContain('RETOQUE');
   });
 });
+
+describe('FILTRO_CATEGORIA_TOURO', () => {
+  it('aceita Touro, Reprodutor e categoria vazia', async () => {
+    const { FILTRO_CATEGORIA_TOURO } = await import('./reproducao');
+    expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.ilike.Touro%');
+    expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.ilike.Reprodutor%');
+    expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.is.null');
+  });
+});
