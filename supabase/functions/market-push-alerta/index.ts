@@ -74,11 +74,13 @@ Deno.serve(async (req) => {
   const carga = JSON.stringify({
     title: `Alerta de preço: ${nome}`,
     body:
-      alerta.tipo === 'BASE'
-        ? `Base da praça ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} por @ (alvo ${brl(alerta.target_price)}).`
-        : alerta.tipo === 'RELACAO_TROCA'
-          ? `Relação de troca ${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${Number(alerta.triggered_value).toFixed(2).replace('.', ',')} @ por bezerro (alvo ${Number(alerta.target_price).toFixed(2).replace('.', ',')}).`
-          : `${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} (alvo ${brl(alerta.target_price)}).`,
+      alerta.tipo === 'MARGEM_LOTE'
+        ? `Margem do lote ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} por @ (alvo ${brl(alerta.target_price)}).`
+        : alerta.tipo === 'BASE'
+          ? `Base da praça ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} por @ (alvo ${brl(alerta.target_price)}).`
+          : alerta.tipo === 'RELACAO_TROCA'
+            ? `Relação de troca ${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${Number(alerta.triggered_value).toFixed(2).replace('.', ',')} @ por bezerro (alvo ${Number(alerta.target_price).toFixed(2).replace('.', ',')}).`
+            : `${nome} ${alerta.direction === 'UP' ? 'subiu até' : 'caiu até'} ${brl(alerta.triggered_value)} (alvo ${brl(alerta.target_price)}).`,
     url: '/mercado',
     tag: `market-alert-${alerta.id}`,
   });

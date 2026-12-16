@@ -321,3 +321,24 @@ export function agioBezerro(
   const boiKgVivo = a / (15 / (rendimentoPct / 100));
   return { precoKg, agioPct: (precoKg / boiKgVivo - 1) * 100 };
 }
+
+/**
+ * Margem do lote em R$/@ a partir do JSON de `mercado_ponto_equilibrio`: preço da praça líquido da despesa de venda
+ * e do frete, menos o custo da @ (custos + perdas + confinamento ÷ @ de carcaça). Mesma conta do servidor
+ * (`fn_mercado_margem_de_equilibrio`), usada no alerta MARGEM_LOTE. Null sem dados ou sem permissão.
+ */
+export function margemDeEquilibrio(e: Record<string, any> | null | undefined): number | null {
+  if (!e || e.sem_permissao) {
+    return null;
+  }
+  const arrobas = Number(e.arrobas_carcaca);
+  const preco = Number(e.preco?.valor);
+  const custo =
+    Number(e.custo_total ?? 0) + Number(e.custo_perdas ?? 0) + Number(e.custo_confinamento ?? 0);
+  if (!(arrobas > 0) || !(preco > 0) || !(custo > 0)) {
+    return null;
+  }
+  const desp = e.despesa_venda_pct != null ? Number(e.despesa_venda_pct) : 1.5;
+  const frete = e.frete_venda_arroba != null ? Number(e.frete_venda_arroba) : 0;
+  return Math.round((preco * (1 - desp / 100) - frete - custo / arrobas) * 100) / 100;
+}
