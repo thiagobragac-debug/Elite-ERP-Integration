@@ -94,6 +94,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       custo_padrao: '0',
       carencia_abate_dias: '0',
       carencia_leite_dias: '0',
+      exige_veterinario: false,
+      exige_receituario: false,
+      conteudo_embalagem: '',
+      unidade_conteudo: '',
+      concentracao: '',
+      unidade_concentracao: '',
       descricao: '',
       ean: '',
       ncm: '',
@@ -121,6 +127,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
       fabricante: '',
       armazenagem: '',
       exige_receita: false,
+      tipo_combustivel: '',
       codigo_servico_lc116: '',
       codigo_tributacao_nacional: '',
       cnae_associado: '',
@@ -327,6 +334,12 @@ export const ProductForm: React.FC<ProductFormProps> = ({
           initialData.custo_padrao?.toString() || initialData.preco_custo?.toString() || '0',
         carencia_abate_dias: initialData.carencia_abate_dias?.toString() || '0',
         carencia_leite_dias: initialData.carencia_leite_dias?.toString() || '0',
+        exige_veterinario: !!initialData.exige_veterinario,
+        exige_receituario: !!initialData.exige_receituario,
+        conteudo_embalagem: initialData.conteudo_embalagem?.toString() || '',
+        unidade_conteudo: initialData.unidade_conteudo || '',
+        concentracao: initialData.concentracao?.toString() || '',
+        unidade_concentracao: initialData.unidade_concentracao || '',
         descricao: initialData.descricao || '',
         ean: initialData.ean || '',
         ncm: initialData.ncm || '',
@@ -356,6 +369,7 @@ export const ProductForm: React.FC<ProductFormProps> = ({
         fabricante: initialData.fabricante || '',
         armazenagem: initialData.armazenagem || '',
         exige_receita: !!initialData.exige_receita,
+        tipo_combustivel: initialData.tipo_combustivel || '',
         codigo_servico_lc116: initialData.codigo_servico_lc116 || '',
         codigo_tributacao_nacional: initialData.codigo_tributacao_nacional || '',
         cnae_associado: initialData.cnae_associado || '',
@@ -945,6 +959,109 @@ export const ProductForm: React.FC<ProductFormProps> = ({
               />
               Exige receita veterinária
             </label>
+          </div>
+        </section>
+      )}
+
+      {formData.tipo === 'produto' && (
+        <section className="tauze-form-section" data-testid="produto-farmacia-sanidade">
+          <div className="tauze-input-grid">
+            <div className="tauze-field-group">
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={!!formData.exige_veterinario}
+                  onChange={(e) =>
+                    setFormData({ ...formData, exige_veterinario: e.target.checked })
+                  }
+                />{' '}
+                Exige veterinário responsável
+              </label>
+              <label className="tauze-label">
+                <input
+                  type="checkbox"
+                  checked={!!formData.exige_receituario}
+                  onChange={(e) =>
+                    setFormData({ ...formData, exige_receituario: e.target.checked })
+                  }
+                />{' '}
+                Exige receituário veterinário
+              </label>
+              <span className="tauze-field-hint">
+                O manejo sanitário só é gravado com o veterinário/receituário informados.
+              </span>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Conteúdo da embalagem</label>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  placeholder="Ex: 50"
+                  value={formData.conteudo_embalagem}
+                  onChange={(e) => setFormData({ ...formData, conteudo_embalagem: e.target.value })}
+                />
+                <input
+                  className="tauze-input"
+                  placeholder="ml ou dose"
+                  value={formData.unidade_conteudo}
+                  onChange={(e) => setFormData({ ...formData, unidade_conteudo: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Concentração</label>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <input
+                  className="tauze-input"
+                  type="number"
+                  min="0"
+                  placeholder="Ex: 200"
+                  value={formData.concentracao}
+                  onChange={(e) => setFormData({ ...formData, concentracao: e.target.value })}
+                />
+                <input
+                  className="tauze-input"
+                  placeholder="UI/ml, mg/ml"
+                  value={formData.unidade_concentracao}
+                  onChange={(e) =>
+                    setFormData({ ...formData, unidade_concentracao: e.target.value })
+                  }
+                />
+              </div>
+              <span className="tauze-field-hint">
+                Permite lançar a dose em UI/mg e baixar o estoque em ml (ex.: 300 UI ÷ 200 UI/ml).
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {formData.tipo === 'produto' && (
+        <section className="tauze-form-section">
+          <div className="tauze-input-grid">
+            <div className="tauze-field-group">
+              <label className="tauze-label">Combustível ou fluido da Frota</label>
+              <select
+                className="tauze-input"
+                value={formData.tipo_combustivel}
+                onChange={(e) => setFormData({ ...formData, tipo_combustivel: e.target.value })}
+              >
+                <option value="">Não é combustível (ou deixar o sistema deduzir pelo nome)</option>
+                <option value="DIESEL">Diesel</option>
+                <option value="DIESEL_S10">Diesel S10</option>
+                <option value="DIESEL_S500">Diesel S500</option>
+                <option value="GASOLINA">Gasolina</option>
+                <option value="ETANOL">Etanol</option>
+                <option value="ARLA">Arla 32</option>
+                <option value="LUBRIFICANTE">Óleo lubrificante</option>
+              </select>
+              <span className="tauze-field-hint">
+                No abastecimento, Arla e lubrificante não entram na média de consumo, e o
+                combustível é conferido com o cadastro da máquina.
+              </span>
+            </div>
           </div>
         </section>
       )}
