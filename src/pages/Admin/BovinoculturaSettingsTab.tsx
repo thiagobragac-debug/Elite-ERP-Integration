@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import toast from 'react-hot-toast';
-import { RENDIMENTO_CARCACA_PADRAO } from '../../constants/livestock';
+import { RENDIMENTO_CARCACA_PADRAO, QUEBRA_JEJUM_PCT_PADRAO } from '../../constants/livestock';
 import { AJUSTE_COCHO_PADRAO } from '../../utils/cocho';
 
 // Faixas aceitas (as mesmas que o resolvedor de parâmetros usa: fora delas o valor é descartado).
@@ -19,6 +19,25 @@ const LIMITES = {
   idadeMinimaCoberturaMeses: { min: 0, max: 48, nome: 'Idade mínima para cobertura' },
   pesoMinimoCoberturaKg: { min: 0, max: 700, nome: 'Peso mínimo para cobertura' },
   relacaoTouroVaca: { min: 5, max: 100, nome: 'Fêmeas por touro' },
+  diasMinDiagnosticoUltrassom: { min: 14, max: 60, nome: 'Mínimo de dias para ultrassom' },
+  diasMinDiagnosticoPalpacao: { min: 30, max: 90, nome: 'Mínimo de dias para palpação' },
+  diasAlertaPartoProximo: { min: 1, max: 60, nome: 'Alerta de parto próximo (dias)' },
+  diasAlertaDiagnosticoPendente: {
+    min: 15,
+    max: 90,
+    nome: 'Alerta de diagnóstico pendente (dias)',
+  },
+  diasAlertaVaziaSemCobertura: { min: 7, max: 120, nome: 'Alerta de vazia sem cobertura (dias)' },
+  toleranciaLimiteAnimais: {
+    min: 0,
+    max: 100000,
+    nome: 'Tolerância acima do limite do plano (animais)',
+  },
+  diasAlertaPosPartoSemCobertura: {
+    min: 15,
+    max: 180,
+    nome: 'Alerta de pós-parto sem cobertura (dias)',
+  },
   // Seca dos pastos (mesmas faixas de resolverParametrosPecuaria).
   mesSecaInicio: { min: 1, max: 12, nome: 'Mês de início da seca' },
   mesSecaFim: { min: 1, max: 12, nome: 'Mês de fim da seca' },
@@ -44,6 +63,8 @@ const LIMITES = {
   // GMD (PCT-20): lidos no servidor por fn_gmd_animais.
   gmdJanelaDias: { min: 30, max: 365, nome: 'Janela do GMD' },
   gmdIntervaloMinimoDias: { min: 1, max: 60, nome: 'Intervalo mínimo entre pesagens' },
+  // PCT-31 (REB-34): mesma faixa de resolverParametrosPecuaria.
+  quebraJejumPct: { min: 0, max: 15, nome: 'Quebra de jejum' },
 } as const;
 
 export const BovinoculturaSettingsTab: React.FC<{
@@ -66,10 +87,17 @@ export const BovinoculturaSettingsTab: React.FC<{
     idadeMinimaCoberturaMeses: 12,
     pesoMinimoCoberturaKg: 0,
     relacaoTouroVaca: 30,
+    diasMinDiagnosticoUltrassom: 28,
+    diasMinDiagnosticoPalpacao: 45,
+    diasAlertaPartoProximo: 15,
+    diasAlertaDiagnosticoPendente: 30,
+    diasAlertaVaziaSemCobertura: 21,
+    diasAlertaPosPartoSemCobertura: 60,
+    toleranciaLimiteAnimais: 0,
     mesSecaInicio: 4,
     mesSecaFim: 9,
     capacidadeSecaPct: 60,
-    carenciaAdubacaoDias: 30,
+    carenciaAdubacaoDias: 3,
     custoArrobaSemPerdas: 0,
     rateioDespesasUA: 0,
     diariaOperacionalConfinamento: 0,
@@ -78,11 +106,13 @@ export const BovinoculturaSettingsTab: React.FC<{
     despesaVendaPct: 1.5,
     frotaChecklistBloqueia: 1,
     vendaVivaCarenciaBloqueia: 0,
+    frotaBloqueiaCnhVencida: 0,
     cochoAumentoPct: AJUSTE_COCHO_PADRAO.aumentoPct,
     cochoReducaoLevePct: AJUSTE_COCHO_PADRAO.reducaoLevePct,
     cochoReducaoAltaPct: AJUSTE_COCHO_PADRAO.reducaoAltaPct,
     gmdJanelaDias: 120,
     gmdIntervaloMinimoDias: 21,
+    quebraJejumPct: QUEBRA_JEJUM_PCT_PADRAO,
   });
 
   const fetchSettings = async () => {
@@ -119,10 +149,17 @@ export const BovinoculturaSettingsTab: React.FC<{
           idadeMinimaCoberturaMeses: configBovinocultura.idadeMinimaCoberturaMeses ?? 12,
           pesoMinimoCoberturaKg: configBovinocultura.pesoMinimoCoberturaKg ?? 0,
           relacaoTouroVaca: configBovinocultura.relacaoTouroVaca ?? 30,
+          diasMinDiagnosticoUltrassom: configBovinocultura.diasMinDiagnosticoUltrassom ?? 28,
+          diasMinDiagnosticoPalpacao: configBovinocultura.diasMinDiagnosticoPalpacao ?? 45,
+          diasAlertaPartoProximo: configBovinocultura.diasAlertaPartoProximo ?? 15,
+          diasAlertaDiagnosticoPendente: configBovinocultura.diasAlertaDiagnosticoPendente ?? 30,
+          diasAlertaVaziaSemCobertura: configBovinocultura.diasAlertaVaziaSemCobertura ?? 21,
+          diasAlertaPosPartoSemCobertura: configBovinocultura.diasAlertaPosPartoSemCobertura ?? 60,
+          toleranciaLimiteAnimais: configBovinocultura.toleranciaLimiteAnimais ?? 0,
           mesSecaInicio: configBovinocultura.mesSecaInicio ?? 4,
           mesSecaFim: configBovinocultura.mesSecaFim ?? 9,
           capacidadeSecaPct: configBovinocultura.capacidadeSecaPct ?? 60,
-          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 30,
+          carenciaAdubacaoDias: configBovinocultura.carenciaAdubacaoDias ?? 3,
           custoArrobaSemPerdas: configBovinocultura.custoArrobaSemPerdas ?? 0,
           rateioDespesasUA: configBovinocultura.rateioDespesasUA ?? 0,
           diariaOperacionalConfinamento: configBovinocultura.diariaOperacionalConfinamento ?? 0,
@@ -131,6 +168,7 @@ export const BovinoculturaSettingsTab: React.FC<{
           despesaVendaPct: configBovinocultura.despesaVendaPct ?? 1.5,
           frotaChecklistBloqueia: configBovinocultura.frotaChecklistBloqueia ?? 1,
           vendaVivaCarenciaBloqueia: configBovinocultura.vendaVivaCarenciaBloqueia ?? 0,
+          frotaBloqueiaCnhVencida: configBovinocultura.frotaBloqueiaCnhVencida ?? 0,
           cochoAumentoPct: configBovinocultura.cochoAumentoPct ?? AJUSTE_COCHO_PADRAO.aumentoPct,
           cochoReducaoLevePct:
             configBovinocultura.cochoReducaoLevePct ?? AJUSTE_COCHO_PADRAO.reducaoLevePct,
@@ -138,6 +176,7 @@ export const BovinoculturaSettingsTab: React.FC<{
             configBovinocultura.cochoReducaoAltaPct ?? AJUSTE_COCHO_PADRAO.reducaoAltaPct,
           gmdJanelaDias: configBovinocultura.gmdJanelaDias ?? 120,
           gmdIntervaloMinimoDias: configBovinocultura.gmdIntervaloMinimoDias ?? 21,
+          quebraJejumPct: configBovinocultura.quebraJejumPct ?? QUEBRA_JEJUM_PCT_PADRAO,
         });
       }
     } catch (error) {
@@ -565,6 +604,42 @@ export const BovinoculturaSettingsTab: React.FC<{
           </div>
         </div>
 
+        {/* Frota: CNH vencida (PCT-36c, FRO-18) */}
+        <div
+          style={{
+            background: 'var(--bg-card)',
+            padding: '20px',
+            borderRadius: '12px',
+            border: '1px solid var(--border)',
+          }}
+        >
+          <div className="tauze-input-group">
+            <label className="tauze-label">CNH vencida bloqueia o lançamento</label>
+            <select
+              className="tauze-input"
+              value={formData.frotaBloqueiaCnhVencida >= 1 ? 1 : 0}
+              onChange={(e) =>
+                setFormData({ ...formData, frotaBloqueiaCnhVencida: Number(e.target.value) })
+              }
+            >
+              <option value={0}>Não: só avisa</option>
+              <option value={1}>
+                Sim: frete e apontamento de veículo recusam operador com CNH vencida
+              </option>
+            </select>
+            <span
+              style={{
+                fontSize: '12px',
+                color: 'var(--text-muted)',
+                marginTop: '4px',
+                display: 'block',
+              }}
+            >
+              Vale para o operador cadastrado na Frota com a validade da CNH informada.
+            </span>
+          </div>
+        </div>
+
         {/* Leitura de cocho (PCT-23) */}
         <div
           style={{
@@ -707,6 +782,23 @@ export const BovinoculturaSettingsTab: React.FC<{
                 max={LIMITES.gmdIntervaloMinimoDias.max}
               />
             </div>
+            <div className="tauze-input-group">
+              <label className="tauze-label" htmlFor="cfg-quebra-jejum">
+                Quebra de jejum (%)
+              </label>
+              <input
+                id="cfg-quebra-jejum"
+                type="number"
+                step="0.5"
+                className="tauze-input"
+                value={formData.quebraJejumPct}
+                onChange={(e) =>
+                  setFormData({ ...formData, quebraJejumPct: Number(e.target.value) })
+                }
+                min={LIMITES.quebraJejumPct.min}
+                max={LIMITES.quebraJejumPct.max}
+              />
+            </div>
           </div>
           <span
             style={{
@@ -719,7 +811,9 @@ export const BovinoculturaSettingsTab: React.FC<{
             Uma só conta para Animais, Lotes, Pesagem, Painel e dossiê: ganho entre a pesagem mais
             recente e uma anterior com pelo menos o intervalo mínimo de diferença, dentro da janela.
             Pesagens muito próximas medem enchimento do trato digestivo, não ganho. (Padrão: 120 e
-            21 dias)
+            21 dias) Quando um par de pesagens mistura peso cheio e peso em jejum, o peso cheio é
+            convertido para o equivalente em jejum com a quebra acima (padrão 4%) e o GMD aparece
+            como "ajustado".
           </span>
         </div>
 
@@ -890,6 +984,32 @@ export const BovinoculturaSettingsTab: React.FC<{
                 }
               />
             </div>
+            {(
+              [
+                ['diasMinDiagnosticoUltrassom', 'Ultrassom: mínimo de dias após cobrir'],
+                ['diasMinDiagnosticoPalpacao', 'Palpação: mínimo de dias após cobrir'],
+                ['diasAlertaPartoProximo', 'Avisar parto próximo (dias antes)'],
+                ['diasAlertaDiagnosticoPendente', 'Avisar diagnóstico pendente (dias após cobrir)'],
+                ['diasAlertaVaziaSemCobertura', 'Avisar vazia sem cobertura (dias)'],
+                ['diasAlertaPosPartoSemCobertura', 'Avisar pós-parto sem cobertura (dias)'],
+                ['toleranciaLimiteAnimais', 'Tolerância acima do limite do plano (animais)'],
+              ] as const
+            ).map(([chave, rotulo]) => (
+              <div className="tauze-input-group" key={chave}>
+                <label className="tauze-label" htmlFor={`cfg-${chave}`}>
+                  {rotulo}
+                </label>
+                <input
+                  id={`cfg-${chave}`}
+                  type="number"
+                  min={LIMITES[chave].min}
+                  max={LIMITES[chave].max}
+                  className="tauze-input"
+                  value={formData[chave]}
+                  onChange={(e) => setFormData({ ...formData, [chave]: Number(e.target.value) })}
+                />
+              </div>
+            ))}
             <div className="tauze-input-group">
               <label className="tauze-label" htmlFor="cfg-touro-vaca">
                 Fêmeas por touro (máximo)

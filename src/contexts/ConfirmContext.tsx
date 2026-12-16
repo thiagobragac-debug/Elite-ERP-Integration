@@ -8,10 +8,16 @@ interface ConfirmOptions {
   confirmText?: string;
   cancelText?: string;
   variant?: 'danger' | 'warning' | 'primary';
+  /** Pede um texto junto (ex.: motivo). O botão só habilita com `minLength` caracteres. */
+  input?: { label: string; placeholder?: string; minLength?: number };
 }
 
 interface ConfirmContextType {
   confirm: (options: ConfirmOptions) => Promise<boolean>;
+  /** Diálogo do app com campo de texto (no lugar de window.prompt, que o painel/PWA bloqueia). null = cancelou. */
+  askText: (
+    options: ConfirmOptions & { input: NonNullable<ConfirmOptions['input']> }
+  ) => Promise<string | null>;
 }
 
 const ConfirmContext = createContext<ConfirmContextType | undefined>(undefined);
@@ -20,13 +26,22 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [isOpen, setIsOpen] = useState(false);
   const [options, setOptions] = useState<ConfirmOptions | null>(null);
   const resolveRef = useRef<(value: boolean) => void>(null);
+  const [valor, setValor] = useState('');
+  const valorRef = useRef('');
 
   const confirm = (opts: ConfirmOptions): Promise<boolean> => {
+    setValor('');
+    valorRef.current = '';
     setOptions(opts);
     setIsOpen(true);
     return new Promise<boolean>((resolve) => {
       (resolveRef as any).current = resolve;
     });
+  };
+
+  const askText: ConfirmContextType['askText'] = async (opts) => {
+    const ok = await confirm(opts);
+    return ok ? valorRef.current.trim() : null;
   };
 
   const handleConfirm = () => {
@@ -140,6 +155,42 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
               >
                 {options.description}
               </p>
+              {options.input && (
+                <div style={{ margin: '-8px 0 20px 0' }}>
+                  <label
+                    style={{
+                      display: 'block',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: 'hsl(var(--text-muted))',
+                      marginBottom: '6px',
+                    }}
+                  >
+                    {options.input.label}
+                  </label>
+                  <textarea
+                    autoFocus
+                    rows={3}
+                    value={valor}
+                    placeholder={options.input.placeholder}
+                    onChange={(e) => {
+                      setValor(e.target.value);
+                      valorRef.current = e.target.value;
+                    }}
+                    style={{
+                      width: '100%',
+                      boxSizing: 'border-box',
+                      padding: '10px 12px',
+                      borderRadius: '10px',
+                      border: '1px solid hsl(var(--border))',
+                      background: 'hsl(var(--bg-main))',
+                      color: 'hsl(var(--text-main))',
+                      fontSize: '13px',
+                      resize: 'vertical',
+                    }}
+                  />
+                </div>
+              )}
               <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
                 <button
                   type="button"
@@ -160,12 +211,17 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
                 <button
                   type="button"
                   onClick={handleConfirm}
+                  disabled={!!options.input && valor.trim().length < (options.input.minLength ?? 1)}
                   style={{
                     padding: '10px 16px',
                     borderRadius: '10px',
                     border: 'none',
                     background: colors.btnBg,
                     color: colors.btnText,
+                    opacity:
+                      options.input && valor.trim().length < (options.input.minLength ?? 1)
+                        ? 0.5
+                        : 1,
                     cursor: 'pointer',
                     fontWeight: 700,
                     fontSize: '13px',
@@ -181,7 +237,7 @@ export const ConfirmProvider: React.FC<{ children: React.ReactNode }> = ({ child
       : null;
 
   return (
-    <ConfirmContext.Provider value={{ confirm }}>
+    <ConfirmContext.Provider value={{ confirm, askText }}>
       {children}
       {modalOverlay}
     </ConfirmContext.Provider>

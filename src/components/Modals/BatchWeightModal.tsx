@@ -27,7 +27,29 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { useScale } from '../../contexts/ScaleContext';
 import { chunk, fetchAllRows } from '../../utils/supabasePaging';
-import { salvarPesagens, type PesagemRow } from '../../lib/offlineJobHandlers';
+import { usuarioAtualId } from '../../lib/offlineJobHandlers';
+import { executarSessaoCurral } from '../../lib/sessaoCurral';
+import { SessaoCurralPanel } from './SessaoCurralPanel';
+import { TrocarBrincoCurral } from './TrocarBrincoCurral';
+import {
+  SANITARIO_VAZIO,
+  TIPOS_PESAGEM,
+  agruparRemanejamentos,
+  destinoPorFaixa,
+  eccValido,
+  faixaValida,
+  gmdDoPar,
+  montarItensSanitarios,
+  resumirOperacoes,
+  rotuloFaixa,
+  textoGmdAjustado,
+  textoOperacao,
+  type FaixaApartacao,
+  type ResumoSessao,
+  type SanitarioSessao,
+  type TipoPesagem,
+  validarSessaoCurral,
+} from '../../utils/curral';
 import { withTimeout } from '../../lib/offlineJobs';
 import {
   COLUNAS_ANIMAL_PESAGEM,
@@ -46,7 +68,6 @@ import {
   GMD_MAX_PLAUSIVEL,
   arrobasCarcaca,
   classifyVariation,
-  computeGmd,
   getCarcassYield,
   metaAbateKg,
   limitesDePesagem,
@@ -73,6 +94,15 @@ function todayLocalISO(): string {
   return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
 }
 
+const thCurral: React.CSSProperties = {
+  padding: '10px 8px',
+  fontSize: '11px',
+  fontWeight: 900,
+  color: 'hsl(var(--text-muted))',
+  textTransform: 'uppercase',
+  textAlign: 'center',
+};
+
 export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   isOpen,
   onClose,
@@ -81,7 +111,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const { confirm } = useConfirm();
   const { activeFarm, activeTenantId, isGlobalMode } = useTenant();
   const { applyFarmFilter } = useFarmFilter();
-  const { pesoBoiGordo } = useParametrosPecuaria();
+  const { pesoBoiGordo, quebraJejumPct } = useParametrosPecuaria();
   const { state: scaleState } = useScale();
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLoteId, setSelectedLoteId] = useState<string>('');
@@ -94,6 +124,19 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<'manual' | 'planilha' | 'smart'>('manual');
   const [showSummary, setShowSummary] = useState(false);
+
+  // REB-34: condição da pesagem (vale para a sessão toda)
+  const [tipoPesagem, setTipoPesagem] = useState<TipoPesagem>('ROTINA');
+  const [emJejumSessao, setEmJejumSessao] = useState(false);
+  // REB-35: "Nesta passada"
+  const [faixas, setFaixas] = useState<FaixaApartacao[]>([]);
+  const [sanitario, setSanitario] = useState<SanitarioSessao>(SANITARIO_VAZIO);
+  const [metodoCastracao, setMetodoCastracao] = useState('CIRURGICA');
+  const [loteDesmamaId, setLoteDesmamaId] = useState('');
+  const [resumo, setResumo] = useState<ResumoSessao | null>(null);
+  const [brincoTroca, setBrincoTroca] = useState<WeightRow | null>(null);
+  /** Chave da sessão: a mesma em todas as tentativas de salvar (remanejamento não duplica). */
+  const sessaoIdRef = useRef<string | null>(null);
 
   // Smart Corral States
   const [activeFocusedIndex, setActiveFocusedIndex] = useState<number | null>(null);
@@ -116,6 +159,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         evolucao: 0,
         gmd: 0,
         hasGmd: false,
+        gmdAjustado: false,
         isTypoWarning: false,
         isTimeTravelWarning: false,
         dateError: null,
@@ -137,8 +181,22 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     const isTimeTravel = !!lastDay && !!date && date < lastDay;
     const hasLast = row.lastWeight > 0;
     const diff = hasLast ? w - row.lastWeight : 0;
-    const gmdVal =
-      hasLast && !isTimeTravel ? computeGmd(w, date, row.lastWeight, row.lastDate) : null;
+    // REB-34: par que mistura peso cheio e peso em jejum → converte o cheio (GMD "ajustado").
+    const par =
+      hasLast && !isTimeTravel
+        ? gmdDoPar(
+            {
+              pesoAtual: w,
+              jejumAtual: emJejumSessao,
+              pesoAnterior: row.lastWeight,
+              jejumAnterior: !!row.lastEmJejum,
+              dataAtual: date,
+              dataAnterior: row.lastDate,
+            },
+            quebraJejumPct
+          )
+        : { gmd: null, ajustado: false };
+    const gmdVal = par.gmd;
     const variation = hasLast ? classifyVariation((diff / row.lastWeight) * 100) : 'ok';
     // Meta de abate: a mesma da lista e do dossiê (Configurações, ajustada por sexo e raça)
     const target = metaAbateKg(row.raca, row.sexo, pesoBoiGordo);
@@ -149,6 +207,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       evolucao: diff,
       gmd: gmdVal ?? 0,
       hasGmd: gmdVal !== null,
+      gmdAjustado: par.ajustado,
       // Variação > 30% OU GMD impossível (ex.: +350 kg em 1 dia): exige confirmação explícita
       isTypoWarning: variation === 'confirm' || isGmdImplausivel(gmdVal),
       isTimeTravelWarning: isTimeTravel,
@@ -169,6 +228,23 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [defaultDate]);
+
+  // Trocar "em jejum" (ou a quebra) muda o GMD ajustado de todas as linhas já digitadas.
+  useEffect(() => {
+    queueMicrotask(() => {
+      setRows((prev) => prev.map((row) => recalcRow(row, defaultDate)));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [emJejumSessao, quebraJejumPct]);
+
+  // Balança conectada no Curral Smart: o cursor fica no campo do bastão (lê → pesa → próximo).
+  useEffect(() => {
+    if (!isOpen || activeTab !== 'smart' || scaleState.status !== 'CONNECTED' || loadingAnimals) {
+      return;
+    }
+    const t = setTimeout(() => document.getElementById('leitura-bastao')?.focus(), 150);
+    return () => clearTimeout(t);
+  }, [isOpen, activeTab, scaleState.status, loadingAnimals]);
 
   // Auto-fill linha ativa quando balança envia novo peso.
   // focusedIndex rastreia qual input de peso o operador clicou por último.
@@ -207,9 +283,14 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         }
         const updated = [...prev];
         // Recalcula GMD/arrobas/faixa também para o peso que veio da balança
-        updated[targetIdx] = recalcRow({ ...updated[targetIdx], newWeight }, defaultDate);
+        updated[targetIdx] = recalcRow(
+          { ...updated[targetIdx], newWeight, origem: 'BALANCA' },
+          defaultDate
+        );
         return updated;
       });
+      // Pesou: o cursor volta ao campo do bastão para o próximo animal.
+      setTimeout(() => document.getElementById('leitura-bastao')?.focus(), 120);
     });
   }, [
     scaleState.stableSeq,
@@ -351,6 +432,14 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         setSelectedLoteId('');
         setRows([]);
         setShowSummary(false);
+        setResumo(null);
+        setFaixas([]);
+        setSanitario(SANITARIO_VAZIO);
+        setLoteDesmamaId('');
+        setTipoPesagem('ROTINA');
+        setEmJejumSessao(false);
+        setBrincoTroca(null);
+        sessaoIdRef.current = null;
         // A data escolhida numa sessão não pode vazar para a próxima abertura.
         setDefaultDate(todayLocalISO());
       }
@@ -366,7 +455,10 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
     // Sem toast a cada tecla (digitar "4" de "450" disparava erro de "peso muito baixo"):
     // a faixa é sinalizada na linha e validada ao salvar.
     const newRows = [...rows];
-    newRows[index] = recalcRow({ ...newRows[index], newWeight: val }, defaultDate);
+    newRows[index] = recalcRow(
+      { ...newRows[index], newWeight: val, origem: 'MANUAL' },
+      defaultDate
+    );
     setRows(newRows);
   };
 
@@ -414,7 +506,12 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         usadoSeqRef.current = stableSeq;
         setRows((prev) =>
           prev.map((r, i) =>
-            i === indice ? recalcRow({ ...r, newWeight: stableWeight.toFixed(1) }, defaultDate) : r
+            i === indice
+              ? recalcRow(
+                  { ...r, newWeight: stableWeight.toFixed(1), origem: 'BALANCA' },
+                  defaultDate
+                )
+              : r
           )
         );
         setActiveFocusedIndex(null);
@@ -636,7 +733,7 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         const newRows = rows.map((r) => {
           const match = parsedMap[r.animal_id];
           if (match) {
-            return recalcRow({ ...r, newWeight: match.weight }, dataEfetiva);
+            return recalcRow({ ...r, newWeight: match.weight, origem: 'IMPORTACAO' }, dataEfetiva);
           }
           return r;
         });
@@ -660,6 +757,109 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   };
 
   // #8 — Smart save with confirmation for partial saves & business rules
+  const ehCastravel = (r: WeightRow) =>
+    String(r.sexo ?? '')
+      .toUpperCase()
+      .startsWith('M') && !r.castrado;
+
+  /** Destino da linha: o escolhido à mão, senão o sugerido pela faixa do peso digitado ('' = fica). */
+  const destinoDaLinha = (r: WeightRow): string =>
+    r.destinoManual !== undefined
+      ? r.destinoManual
+      : (destinoPorFaixa(parsePeso(r.newWeight), faixas) ?? '');
+
+  /** Confere a sessão antes de gravar; devolve a mensagem do primeiro problema. */
+  const validarSessao = (pesados: WeightRow[]): string | null =>
+    validarSessaoCurral({
+      linhas: rows,
+      pesados,
+      faixas,
+      sanitario,
+      data: defaultDate,
+      fazendaPadrao: activeFarm?.id ?? '',
+    });
+
+  /** Grava a sessão na ordem pesagens → sanitário → castração → desmama → remanejamentos. */
+  const gravarSessao = async (payloads: Record<string, unknown>[], pesados: WeightRow[]) => {
+    if (!sessaoIdRef.current) {
+      sessaoIdRef.current = crypto.randomUUID();
+    }
+    const userId = await usuarioAtualId();
+    const castrar = rows.filter((r) => r.castrar && ehCastravel(r));
+    const desmamar = rows.filter((r) => r.desmamar);
+    const idsDesmamaMovidos = new Set(loteDesmamaId ? desmamar.map((r) => r.animal_id) : []);
+    const nomeLote = (id: string) => lots.find((l) => l.id === id)?.nome ?? id.slice(0, 8);
+    const resultados = await executarSessaoCurral({
+      tenantId: activeTenantId as string,
+      sessaoId: sessaoIdRef.current,
+      data: defaultDate,
+      pesagens: payloads as never,
+      brincos: Object.fromEntries(pesados.map((r) => [r.animal_id, r.brinco])),
+      sanitario: sanitario.ativo
+        ? montarItensSanitarios(
+            sanitario,
+            pesados.map((r) => ({ id: r.animal_id, fazenda_id: r.fazenda_id })),
+            defaultDate,
+            activeFarm?.id ?? ''
+          )
+        : [],
+      castracao:
+        castrar.length > 0
+          ? { animalIds: castrar.map((r) => r.animal_id), metodo: metodoCastracao }
+          : null,
+      desmama:
+        desmamar.length > 0
+          ? {
+              fazendaId: (desmamar[0].fazenda_id ?? activeFarm?.id) as string,
+              itens: desmamar.map((r) => ({
+                animal_id: r.animal_id,
+                peso: parsePeso(r.newWeight) > 0 ? String(parsePeso(r.newWeight)) : null,
+              })),
+              loteDestinoId: loteDesmamaId || null,
+            }
+          : null,
+      remanejamentos: agruparRemanejamentos(
+        rows
+          .filter((r) => !idsDesmamaMovidos.has(r.animal_id))
+          .map((r) => ({
+            animalId: r.animal_id,
+            loteOrigemId: r.lote_id ?? null,
+            loteDestinoId: destinoDaLinha(r) || null,
+          }))
+      ),
+      userId,
+      nomeLote,
+      confirmarDesmama: (mensagem) =>
+        confirm({
+          title: 'Confirmar a desmama destes bezerros?',
+          description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${mensagem}.`,
+          confirmText: 'Confirmar',
+          cancelText: 'Voltar',
+        }),
+    });
+    const r = resumirOperacoes(resultados);
+    onSaveSuccess();
+    if (r.completo) {
+      // eslint-disable-next-line require-atomic-updates -- a sessão só é zerada depois de gravar tudo
+      sessaoIdRef.current = null;
+      const soPesagens = r.operacoes.length === 1 && r.operacoes[0].chave === 'PESAGENS';
+      if (soPesagens && r.operacoes[0].status === 'fila') {
+        toast(
+          `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
+          { duration: 9000 }
+        );
+      } else if (soPesagens) {
+        toast.success(`${payloads.length} pesagem(ns) registrada(s).`);
+      } else {
+        toast.success(r.operacoes.map(textoOperacao).join('\n'), { duration: 9000 });
+      }
+      onClose();
+      return;
+    }
+    // Parte ficou pendente: mostra o resumo por operação e mantém o painel aberto.
+    setResumo(r);
+  };
+
   const handleSaveClick = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -746,6 +946,12 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
       return;
     }
 
+    const erroSessao = validarSessao(rowsToInsert);
+    if (erroSessao) {
+      toast.error(`❌ ${erroSessao}`);
+      return;
+    }
+
     // Animais que JÁ têm pesagem nesta data: o índice único do banco derrubaria o lote
     // inteiro com um erro técnico. Avisa e oferece salvar só os demais.
     let toInsert = rowsToInsert;
@@ -828,23 +1034,15 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
         peso: parsePeso(r.newWeight),
         data_pesagem: defaultDate,
         observacao: defaultObservation || null,
+        tipo: r.desmamar ? 'DESMAMA' : tipoPesagem,
+        em_jejum: emJejumSessao,
+        origem: r.origem ?? 'MANUAL',
+        ...(eccValido(r.ecc) ? { ecc: Number(r.ecc) } : {}),
       }));
 
       // Sem sinal (ou envio travado) a pesagem fica guardada neste aparelho e vai sozinha quando a
-      // conexão voltar; se o servidor RECUSAR, cai no catch abaixo com o motivo.
-      const destino = await salvarPesagens(payloads as PesagemRow[], {
-        brincos: Object.fromEntries(toInsert.map((r) => [r.animal_id, r.brinco])),
-      });
-      if (destino === 'queued') {
-        toast(
-          `📵 Sem conexão: ${payloads.length} pesagem(ns) guardada(s) neste aparelho. Serão enviadas automaticamente quando o sinal voltar.`,
-          { duration: 9000 }
-        );
-      } else {
-        toast.success(`${payloads.length} pesagem(ns) registrada(s).`);
-      }
-      onSaveSuccess();
-      onClose();
+      // conexão voltar; se o servidor RECUSAR, o resumo por operação mostra o motivo.
+      await gravarSessao(payloads, toInsert);
     } catch (err: any) {
       const msg: string = err?.message || 'erro desconhecido';
       const friendly =
@@ -888,6 +1086,10 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
   const totalGain = typedRows.reduce((sum, r) => sum + r.evolucao, 0);
   const warningCount = typedRows.filter((r) => r.isTypoWarning).length;
   const abateCount = typedRows.filter((r) => r.isAbate).length;
+  const totalCastrar = rows.filter((r) => r.castrar && ehCastravel(r)).length;
+  const totalDesmamar = rows.filter((r) => r.desmamar).length;
+  const patchRow = (id: string, patch: Partial<WeightRow>) =>
+    setRows((prev) => prev.map((r) => (r.animal_id === id ? { ...r, ...patch } : r)));
 
   // #1 â€” progress bar color
   const progressColor =
@@ -1367,6 +1569,128 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           </div>
         </div>
 
+        {/* ── REB-34: condição da pesagem (vale para toda a sessão) ── */}
+        <div
+          style={{
+            padding: '10px 20px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '16px',
+            flexWrap: 'wrap',
+            borderBottom: '1px solid hsl(var(--border) / 0.4)',
+          }}
+        >
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontSize: '11px',
+              fontWeight: 800,
+              textTransform: 'uppercase',
+              color: 'hsl(var(--text-muted))',
+            }}
+          >
+            Tipo da pesagem
+            <select
+              aria-label="Tipo da pesagem"
+              value={tipoPesagem}
+              disabled={isSubmitting}
+              onChange={(e) => setTipoPesagem(e.target.value as TipoPesagem)}
+              style={{
+                padding: '6px 10px',
+                borderRadius: '8px',
+                border: '1px solid hsl(var(--border))',
+                background: 'hsl(var(--bg-card))',
+                color: 'hsl(var(--text-main))',
+                fontSize: '12px',
+                fontWeight: 700,
+              }}
+            >
+              {TIPOS_PESAGEM.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label
+            title={`Peso em jejum ≈ peso cheio menos ${quebraJejumPct}% (quebra configurável em Configurações > Bovinocultura).`}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '12px',
+              fontWeight: 700,
+              color: 'hsl(var(--text-main))',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={emJejumSessao}
+              disabled={isSubmitting}
+              onChange={(e) => setEmJejumSessao(e.target.checked)}
+            />
+            Em jejum (todos desta sessão)
+          </label>
+        </div>
+
+        <SessaoCurralPanel
+          tenantId={activeTenantId as string}
+          lotes={lots}
+          faixas={faixas}
+          onFaixas={setFaixas}
+          sanitario={sanitario}
+          onSanitario={setSanitario}
+          metodoCastracao={metodoCastracao}
+          onMetodoCastracao={setMetodoCastracao}
+          loteDesmamaId={loteDesmamaId}
+          onLoteDesmama={setLoteDesmamaId}
+          totalCastrar={totalCastrar}
+          totalDesmamar={totalDesmamar}
+          disabled={isSubmitting}
+        />
+
+        {resumo && (
+          <div
+            role="status"
+            style={{
+              padding: '12px 20px',
+              background: resumo.completo ? 'hsl(142 71% 45% / 0.08)' : 'hsl(38 92% 50% / 0.1)',
+              borderBottom: '1px solid hsl(var(--border) / 0.4)',
+            }}
+          >
+            <div style={{ fontSize: '12px', fontWeight: 900, marginBottom: '6px' }}>
+              Resumo da passada: {resumo.entrou} entrou
+              {resumo.pendentes > 0 ? `, ${resumo.pendentes} ficou pendente` : ''}
+            </div>
+            <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', lineHeight: 1.5 }}>
+              {resumo.operacoes.map((o) => (
+                <li key={o.chave}>{textoOperacao(o)}</li>
+              ))}
+            </ul>
+            <div style={{ fontSize: '11px', color: 'hsl(var(--text-muted))', marginTop: '6px' }}>
+              O que já entrou não é repetido ao salvar de novo (pesagens do dia são conferidas e a
+              apartação usa a mesma chave). Corrija o que ficou pendente e salve outra vez, ou
+              feche.
+            </div>
+            <button
+              type="button"
+              onClick={() => setResumo(null)}
+              className="glass-btn secondary"
+              style={{
+                marginTop: '8px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                fontSize: '11px',
+                fontWeight: 800,
+              }}
+            >
+              Dispensar resumo
+            </button>
+          </div>
+        )}
+
         {/* Smart Corral Bar */}
         {activeTab === 'smart' && (
           <div
@@ -1754,6 +2078,10 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                   >
                     Status / Predição
                   </th>
+                  <th style={thCurral}>ECC (1–5)</th>
+                  <th style={thCurral}>Apartar para</th>
+                  <th style={thCurral}>Castrar</th>
+                  <th style={thCurral}>Desmamar</th>
                 </tr>
               </thead>
               <tbody>
@@ -1826,6 +2154,24 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           >
                             #{row.brinco}
                           </span>
+                          <button
+                            type="button"
+                            title="Trocar brinco (perdeu ou estragou)"
+                            aria-label={`Trocar brinco do animal ${row.brinco}`}
+                            onClick={() => setBrincoTroca(row)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              cursor: 'pointer',
+                              fontSize: '10px',
+                              fontWeight: 800,
+                              color: 'hsl(var(--text-muted))',
+                              textDecoration: 'underline',
+                              padding: 0,
+                            }}
+                          >
+                            trocar
+                          </button>
                           {isPesado && (
                             <CheckCircle2
                               size={14}
@@ -2019,6 +2365,23 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                               {row.gmd > 0 ? '+' : ''}
                               {row.gmd.toFixed(3)} kg/d
                             </span>
+                            {row.gmdAjustado && (
+                              <span
+                                title={textoGmdAjustado(quebraJejumPct)}
+                                style={{
+                                  fontSize: '9px',
+                                  fontWeight: 800,
+                                  color: 'hsl(38 92% 40%)',
+                                  background: 'hsl(38 92% 50% / 0.12)',
+                                  borderRadius: '6px',
+                                  padding: '1px 5px',
+                                  marginTop: '2px',
+                                  cursor: 'help',
+                                }}
+                              >
+                                ajustado
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <span
@@ -2167,6 +2530,89 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
                           </span>
                         )}
                       </td>
+                      <td style={{ padding: '12px 8px', textAlign: 'center' }}>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={1}
+                          aria-label={`ECC do animal ${row.brinco}`}
+                          value={row.ecc ?? ''}
+                          disabled={isSubmitting}
+                          onChange={(e) => patchRow(row.animal_id, { ecc: e.target.value })}
+                          style={{
+                            width: '42px',
+                            padding: '6px',
+                            textAlign: 'center',
+                            borderRadius: '8px',
+                            border:
+                              row.ecc && !eccValido(row.ecc)
+                                ? '1.5px solid #ef4444'
+                                : '1px solid hsl(var(--border))',
+                            background: 'hsl(var(--bg-card))',
+                            color: 'hsl(var(--text-main))',
+                            fontWeight: 700,
+                          }}
+                        />
+                      </td>
+                      <td style={{ padding: '12px 8px', textAlign: 'center' }}>
+                        <select
+                          aria-label={`Lote de destino do animal ${row.brinco}`}
+                          value={destinoDaLinha(row)}
+                          disabled={isSubmitting}
+                          onChange={(e) =>
+                            patchRow(row.animal_id, { destinoManual: e.target.value })
+                          }
+                          title={
+                            faixas.some(faixaValida)
+                              ? `Faixas: ${faixas
+                                  .filter(faixaValida)
+                                  .map((f) => rotuloFaixa(f))
+                                  .join(' · ')}`
+                              : undefined
+                          }
+                          style={{
+                            maxWidth: '150px',
+                            padding: '6px',
+                            borderRadius: '8px',
+                            border: '1px solid hsl(var(--border))',
+                            background: 'hsl(var(--bg-card))',
+                            color: 'hsl(var(--text-main))',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                          }}
+                        >
+                          <option value="">Fica onde está</option>
+                          {lots
+                            .filter((l) => l.id !== row.lote_id)
+                            .map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.nome}
+                              </option>
+                            ))}
+                        </select>
+                      </td>
+                      <td style={{ padding: '12px 8px', textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Castrar o animal ${row.brinco}`}
+                          disabled={isSubmitting || !ehCastravel(row)}
+                          title={
+                            ehCastravel(row) ? undefined : 'Só macho inteiro pode ser castrado.'
+                          }
+                          checked={!!row.castrar && ehCastravel(row)}
+                          onChange={(e) => patchRow(row.animal_id, { castrar: e.target.checked })}
+                        />
+                      </td>
+                      <td style={{ padding: '12px 8px', textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Desmamar o animal ${row.brinco}`}
+                          disabled={isSubmitting || !row.data_nascimento}
+                          title={row.data_nascimento ? undefined : 'Sem data de nascimento.'}
+                          checked={!!row.desmamar}
+                          onChange={(e) => patchRow(row.animal_id, { desmamar: e.target.checked })}
+                        />
+                      </td>
                     </tr>
                   );
                 })}
@@ -2310,6 +2756,20 @@ export const BatchWeightModal: React.FC<BatchWeightModalProps> = ({
           </div>
         )}
       </div>
+      {brincoTroca && (
+        <TrocarBrincoCurral
+          animal={{ id: brincoTroca.animal_id, brinco: brincoTroca.brinco }}
+          tenantId={activeTenantId as string}
+          userId={null}
+          onClose={() => setBrincoTroca(null)}
+          onTrocado={({ tipo, valor }) =>
+            patchRow(
+              brincoTroca.animal_id,
+              tipo === 'MANEJO' ? { brinco: valor } : { brinco_eletronico: valor }
+            )
+          }
+        />
+      )}
     </SidePanel>
   );
 };

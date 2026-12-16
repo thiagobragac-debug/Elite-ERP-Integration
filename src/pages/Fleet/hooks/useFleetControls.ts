@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { DadosContaPagar } from '../../../components/Forms/ContaPagarCampos';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
@@ -100,9 +101,14 @@ export const SITUACAO_DOCUMENTO: Record<
 
 export interface DocumentoFrota {
   id: string;
-  maquina_id: string;
-  maquina_nome: string;
+  maquina_id: string | null;
+  maquina_nome: string | null;
   maquina_placa: string | null;
+  operador_id: string | null;
+  operador_nome: string | null;
+  arquivo_path: string | null;
+  fornecedor_id: string | null;
+  conta_pagar_id: string | null;
   tipo: TipoDocumento;
   numero: string | null;
   emissor: string | null;
@@ -117,7 +123,12 @@ export interface DocumentoFrota {
 
 export interface DadosDocumento {
   id?: string;
-  maquina_id: string;
+  maquina_id: string | null;
+  operador_id?: string | null;
+  /** arquivo novo (CRLV, apólice, laudo); sobe para a pasta do cliente */
+  arquivo?: File | null;
+  /** quando informado, gera a conta a pagar do valor do documento */
+  conta?: DadosContaPagar | null;
   tipo: TipoDocumento;
   numero: string | null;
   emissor: string | null;
@@ -141,7 +152,10 @@ export const useDocuments = () => {
         .eq('tenant_id', activeTenantId)
         .order('validade', { ascending: true })
         .limit(1000);
-      q = applyFarmFilter(q);
+      // documento de operador não tem fazenda: aparece em qualquer fazenda do cliente
+      q = isGlobalMode
+        ? applyFarmFilter(q)
+        : q.or(`fazenda_id.eq.${activeFarmId},fazenda_id.is.null`);
       const { data, error } = await q;
       if (error) {
         throw error;
@@ -158,8 +172,20 @@ export const useDocuments = () => {
 
   const salvar = useMutation({
     mutationFn: async (d: DadosDocumento) => {
+      let arquivoPath: string | undefined;
+      if (d.arquivo) {
+        const nome = d.arquivo.name.replace(/[^\w.-]+/g, '_');
+        arquivoPath = `${activeTenantId}/${crypto.randomUUID()}-${nome}`;
+        const { error: eUp } = await supabase.storage
+          .from('frota-documentos')
+          .upload(arquivoPath, d.arquivo, { contentType: d.arquivo.type || undefined });
+        if (eUp) {
+          throw eUp;
+        }
+      }
       const campos = {
         maquina_id: d.maquina_id,
+        operador_id: d.operador_id ?? null,
         tipo: d.tipo,
         numero: d.numero,
         emissor: d.emissor,
@@ -167,18 +193,42 @@ export const useDocuments = () => {
         validade: d.validade,
         valor: d.valor,
         observacao: d.observacao,
+        ...(arquivoPath ? { arquivo_path: arquivoPath } : {}),
       };
-      const { error } = d.id
+      const { data: gravado, error } = d.id
         ? await supabase
             .from('frota_documentos')
             .update(campos)
             .eq('id', d.id)
             .eq('tenant_id', activeTenantId)
+            .select('id')
+            .single()
         : await supabase
             .from('frota_documentos')
-            .insert([{ ...campos, tenant_id: activeTenantId }]);
+            .insert([{ ...campos, tenant_id: activeTenantId }])
+            .select('id')
+            .single();
       if (error) {
+        if (arquivoPath) {
+          await supabase.storage.from('frota-documentos').remove([arquivoPath]);
+        }
         throw error;
+      }
+      if (d.conta && gravado?.id) {
+        const { error: eConta } = await supabase.rpc(
+          'gerar_conta_pagar_documento' as never,
+          {
+            p_id: gravado.id,
+            p_tenant_id: activeTenantId,
+            p_fornecedor_id: d.conta.fornecedorId,
+            p_vencimento: d.conta.vencimento,
+            p_metodo: d.conta.metodo,
+            p_documento: d.conta.documento || null,
+          } as never
+        );
+        if (eConta) {
+          throw new Error(`O documento foi salvo, mas a conta a pagar falhou: ${eConta.message}`);
+        }
       }
     },
     onSuccess: (_r, d) => {
@@ -324,6 +374,64 @@ export interface DadosPneu {
   observacao: string | null;
 }
 
+export type TipoEventoPneu =
+  | 'INSTALACAO'
+  | 'RODIZIO'
+  | 'TROCA_MAQUINA'
+  | 'RECAPAGEM'
+  | 'REMOCAO'
+  | 'DESCARTE';
+
+export const TIPOS_EVENTO_PNEU: Record<TipoEventoPneu, string> = {
+  INSTALACAO: 'Instalação',
+  RODIZIO: 'Rodízio (mudar de posição)',
+  TROCA_MAQUINA: 'Passar para outra máquina',
+  RECAPAGEM: 'Recapagem',
+  REMOCAO: 'Retirar para o estoque',
+  DESCARTE: 'Descarte',
+};
+
+export interface DadosEventoPneu {
+  pneu_id: string;
+  tipo: TipoEventoPneu;
+  data: string | null;
+  medidor: number | null;
+  posicao: string | null;
+  maquina_destino: string | null;
+  custo: number | null;
+  vida_util: number | null;
+  observacao: string | null;
+}
+
+export interface EventoPneu {
+  id: string;
+  tipo: TipoEventoPneu;
+  data: string;
+  medidor: number | null;
+  posicao: string | null;
+  custo: number;
+  observacao: string | null;
+}
+
+/** Histórico de eventos de um pneu (mais recente primeiro). */
+export const usePneuEventos = (pneuId: string | null) =>
+  useQuery({
+    queryKey: ['frota_pneu_eventos', pneuId],
+    enabled: !!pneuId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('frota_pneu_eventos' as never)
+        .select('id, tipo, data, medidor, posicao, custo, observacao')
+        .eq('pneu_id', pneuId as string)
+        .order('data', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (error) {
+        throw error;
+      }
+      return (data || []) as unknown as EventoPneu[];
+    },
+  });
+
 export const usePneus = () => {
   const { activeTenantId, activeFarmId, isGlobalMode, applyFarmFilter } = useFarmFilter();
   const queryClient = useQueryClient();
@@ -410,11 +518,40 @@ export const usePneus = () => {
     onError: erro('excluir'),
   });
 
+  const evento = useMutation({
+    mutationFn: async (e: DadosEventoPneu) => {
+      const { error } = await supabase.rpc(
+        'frota_pneu_evento' as never,
+        {
+          p_pneu: e.pneu_id,
+          p_tipo: e.tipo,
+          p_data: e.data || null,
+          p_medidor: e.medidor,
+          p_posicao: e.posicao,
+          p_maquina_destino: e.maquina_destino,
+          p_custo: e.custo ?? 0,
+          p_vida_util: e.vida_util,
+          p_observacao: e.observacao,
+        } as never
+      );
+      if (error) {
+        throw error;
+      }
+    },
+    onSuccess: () => {
+      invalidar();
+      queryClient.invalidateQueries({ queryKey: ['frota_pneu_eventos'] });
+      toast.success('Evento do pneu registrado.');
+    },
+    onError: erro('registrar o evento do'),
+  });
+
   return {
     pneus,
     loading,
     savePneu: salvar.mutate,
-    isSaving: salvar.isPending,
+    isSaving: salvar.isPending || evento.isPending,
+    registerEvent: evento.mutate,
     deletePneu: excluir.mutate,
   };
 };

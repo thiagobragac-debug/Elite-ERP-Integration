@@ -41,6 +41,7 @@ import { BatchReproModal } from './components/BatchReproModal';
 import { ReproductionFilterModal } from './components/ReproductionFilterModal';
 import { ReproductionAlerts } from './components/ReproductionAlerts';
 import { EstacaoMontaPanel } from './components/EstacaoMontaPanel';
+import { ConcepcaoPorPainel } from './components/ConcepcaoPorPainel';
 import { DesmamaModal } from './components/DesmamaModal';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -131,6 +132,11 @@ export const ReproductionManagement: React.FC = () => {
   );
   const [historyItems, setHistoryItems] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [animaisAlerta, setAnimaisAlerta] = useState<{
+    ids: string[];
+    tipo: string;
+    rotulo: string;
+  } | null>(null);
   const [isBatchModalOpen, setIsBatchModalOpen] = usePersistentState(
     'ReproductionManagement_isBatchModalOpen',
     false
@@ -296,7 +302,26 @@ export const ReproductionManagement: React.FC = () => {
         selectedEvent ? '✅ Evento reprodutivo atualizado!' : '✅ Evento reprodutivo cadastrado!'
       );
     },
-    onError: (err: any) => {
+    onError: async (err: any, variaveis: any) => {
+      // REP-13/16: regra do servidor que quem tem permissão de aprovação pode forçar (parto fora do intervalo, toque antes do mínimo).
+      if (
+        String(err?.message ?? '').includes('lançar forçado') &&
+        can('bovinocultura_reproducao', 'approve') &&
+        !variaveis?.reproPayload?.forcar
+      ) {
+        const ok = await confirm({
+          title: 'Lançar fora da regra?',
+          description: `${err.message}\n\nVocê tem permissão de aprovação. Confira o brinco e a data antes de forçar.`,
+          confirmText: 'Lançar mesmo assim',
+        });
+        if (ok) {
+          saveReproMutation.mutate({
+            ...variaveis,
+            reproPayload: { ...variaveis.reproPayload, forcar: true },
+          });
+          return;
+        }
+      }
       toast.error(`❌ Erro ao salvar evento reprodutivo: ${traduzErroEstoque(err.message)}`);
     },
   });
@@ -328,6 +353,12 @@ export const ReproductionManagement: React.FC = () => {
       tecnico: data.tecnico || null,
       partida_semen: ehCobertura ? data.partida_semen || null : null,
       touro: ehCobertura ? data.touro || null : null,
+      // REP-12 / REP-11: touro cadastrado, método da cobertura (IA, IATF, TE, FIV, monta), doadora e embrião.
+      touro_animal_id: ehCobertura ? data.touro_animal_id || null : null,
+      metodo_cobertura: ehCobertura ? data.metodo_cobertura || null : null,
+      doadora_brinco: ehCobertura ? data.doadora_brinco || null : null,
+      embriao_identificacao: ehCobertura ? data.embriao_identificacao || null : null,
+      protocolo_nome: tipo === 'IATF' ? data.resultado || null : null,
       metodo_diagnostico: ehPalpacao ? data.metodo_diagnostico || null : null,
       numero_fetos: ehPalpacao && resultado === 'Prenha' ? data.numero_fetos || null : null,
       dias_gestacao:
@@ -504,7 +535,9 @@ export const ReproductionManagement: React.FC = () => {
           : '-'),
       Status: statusLabel(item.status),
       ECC: item.ecc || '-',
+      Metodo: item.metodo_cobertura ? String(item.metodo_cobertura).replace('_', ' ') : '-',
       Touro: item.touro || '-',
+      Partida_Semen: item.partida_semen || '-',
       Prev_Parto: item.previsaoParto ? formatDateBR(item.previsaoParto as Date | string) : '-',
       Gestacao_Dias: item.resultado === 'Prenha' ? item.diasGestacao || 0 : '-',
       Observacoes: item.observacoes || '',
@@ -793,6 +826,15 @@ export const ReproductionManagement: React.FC = () => {
             <span style={{ fontSize: '12px', fontWeight: 700, color: '#334155' }}>
               {item.tipo_evento}
             </span>
+            {item.metodo_cobertura && (
+              <span
+                className="status-pill info"
+                style={{ fontSize: '9px' }}
+                title="Método de cobertura"
+              >
+                {String(item.metodo_cobertura).replace('_', ' ')}
+              </span>
+            )}
           </div>
           {item.touro && (
             <span
@@ -938,7 +980,17 @@ export const ReproductionManagement: React.FC = () => {
           : stats?.map((stat: any, idx: number) => <TauzeStatCard key={idx} {...stat} />)}
       </div>
 
-      {!loading && <ReproductionAlerts alertas={(meta as any)?.alertasRepro} />}
+      {!loading && (
+        <ReproductionAlerts
+          alertas={(meta as any)?.alertasRepro}
+          onLancarLote={(tipo, ids, rotulo) => {
+            setAnimaisAlerta({ ids, tipo, rotulo });
+            setIsBatchModalOpen(true);
+          }}
+        />
+      )}
+
+      <ConcepcaoPorPainel fazendaId={activeFarmId || null} />
 
       {activeTab === 'ESTACAO' && <EstacaoMontaPanel />}
 
@@ -1140,7 +1192,11 @@ export const ReproductionManagement: React.FC = () => {
 
       <BatchReproModal
         isOpen={isBatchModalOpen}
-        onClose={() => setIsBatchModalOpen(false)}
+        onClose={() => {
+          setIsBatchModalOpen(false);
+          setAnimaisAlerta(null);
+        }}
+        animaisAlerta={animaisAlerta}
         onBatchSubmit={handleBatchSubmit}
         activeFarmId={activeFarmId || ''}
         tenantId={activeTenantId || ''}

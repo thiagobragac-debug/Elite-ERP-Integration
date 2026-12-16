@@ -154,8 +154,8 @@ describe('Animal Registration Flow - Integration Test', () => {
       expect(screen.getByText(`#${existingAnimals[0].brinco}`)).toBeInTheDocument();
     });
 
-    // Find and click the "Ativos" tab
-    const ativosTab = screen.getByRole('button', { name: 'Ativos' });
+    // Find and click the "No rebanho" tab
+    const ativosTab = screen.getByRole('button', { name: 'No rebanho' });
     await user.click(ativosTab);
 
     // The component filters animals by status
@@ -176,7 +176,7 @@ describe('Animal Registration Flow - Integration Test', () => {
     });
 
     // Find the search input
-    const searchInput = screen.getByPlaceholderText(/filtrar por brinco/i);
+    const searchInput = screen.getByPlaceholderText(/buscar por brinco/i);
     expect(searchInput).toBeInTheDocument();
 
     // Type a search term

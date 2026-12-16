@@ -85,6 +85,7 @@ export const FiscalSettings: React.FC = () => {
       lcdpr_natureza_adiant_despesa: String(form.lcdpr_natureza_adiant_despesa || '').trim(),
       lcdpr_valor_base: form.lcdpr_valor_base,
       barter_lcdpr: form.barter_lcdpr,
+      financiamento_lcdpr: form.financiamento_lcdpr || 'SO_JUROS',
       contador_nome: String(form.contador_nome || '').trim() || null,
       contador_email: String(form.contador_email || '').trim() || null,
       observacoes: String(form.observacoes || '').trim() || null,
@@ -481,6 +482,21 @@ export const FiscalSettings: React.FC = () => {
               >
                 <option value="NAO_LANCAR">Não lançar (padrão)</option>
                 <option value="NA_RECEBIMENTO">Receita na data do recebimento</option>
+              </select>
+            </Campo>
+            <Campo
+              rotulo="Parcela de financiamento (crédito rural)"
+              ajuda="Confirmar com o contador. Amortização do principal não é despesa; por padrão só o juro entra no livro. A liberação do crédito não é lançada."
+            >
+              <select
+                className="tauze-input"
+                disabled={dis}
+                value={form.financiamento_lcdpr || 'SO_JUROS'}
+                onChange={(e) => set('financiamento_lcdpr', e.target.value)}
+              >
+                <option value="SO_JUROS">Só o juro (padrão provisório)</option>
+                <option value="PARCELA_INTEIRA">A parcela inteira (juro + amortização)</option>
+                <option value="NAO_LANCAR">Não lançar</option>
               </select>
             </Campo>
             <Campo rotulo="Natureza: adiantamento recebido" ajuda="2 dígitos da tabela do LCDPR.">

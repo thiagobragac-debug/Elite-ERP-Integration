@@ -8,8 +8,11 @@ import { cacheGet, cacheSet } from './offlineCache';
  */
 export async function listaComCache<T>(
   chave: string,
-  res: { data: T[] | null; error?: unknown }
+  buscar: () => PromiseLike<{ data: T[] | null; error?: unknown }>
 ): Promise<{ data: T[] | null; doCache: boolean; salvoEm: string | null }> {
+  // Aparelho sabidamente sem rede: nem tenta o servidor (o cliente repetiria a chamada por ~15 s).
+  const semRede = typeof navigator !== 'undefined' && navigator.onLine === false;
+  const res = semRede ? { data: null, error: new Error('sem rede') } : await buscar();
   if (res.data && !res.error) {
     void cacheSet(chave, res.data);
     return { data: res.data, doCache: false, salvoEm: null };

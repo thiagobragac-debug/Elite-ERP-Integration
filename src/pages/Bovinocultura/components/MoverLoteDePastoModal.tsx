@@ -6,6 +6,13 @@ import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { DateInput } from '../../../components/Form/DateInput';
 import { numeroDoCampo } from '../../../components/Forms/PastureManejoForm';
 import { supabase } from '../../../lib/supabase';
+import { chaveListaCampo, listaComCache } from '../../../lib/listaComCache';
+import {
+  enfileirarOuExecutar,
+  novaChave,
+  type MoverPastoLotePayload,
+} from '../../../lib/offlineJobHandlers';
+import { JobRejectedError } from '../../../lib/offlineJobs';
 import {
   MOTIVOS_REMANEJAMENTO,
   PASTURE_STATUS,
@@ -66,20 +73,31 @@ export const MoverLoteDePastoModal: React.FC<Props> = ({
       if (lote.fazenda_id) {
         q = q.eq('fazenda_id', lote.fazenda_id);
       }
-      const { data: rows, error } = await q;
+      // REB-45: sem sinal, usa a última cópia dos pastos guardada no aparelho.
+      const { data: rows, doCache } = await listaComCache<{
+        id: string;
+        nome: string;
+        status: string;
+      }>(chaveListaCampo('pastos_do_lote', tenantId, lote.fazenda_id), () => q);
       if (!ativo) {
         return;
       }
-      if (error) {
+      if (!rows) {
         toast.error('Não foi possível carregar os pastos.');
         return;
       }
-      setPastos(rows || []);
+      if (doCache) {
+        toast('Sem sinal: pastos guardados neste aparelho.', { icon: '📴' });
+      }
+      setPastos(rows);
     })();
     return () => {
       ativo = false;
     };
   }, [isOpen, lote, tenantId]);
+
+  // Uma chave por confirmação: reenviar (rede caiu depois de gravar) não repete a troca de pasto.
+  const chaveRef = React.useRef<string>(novaChave());
 
   const submit = async () => {
     if (!lote) {
@@ -99,30 +117,44 @@ export const MoverLoteDePastoModal: React.FC<Props> = ({
     }
     setSalvando(true);
     try {
-      const { data: res, error } = await supabase.rpc('mover_lote_de_pasto', {
-        p_lote_id: lote.id,
-        p_pasto_destino: destino,
-        p_data: data,
-        p_motivo: motivo,
-        p_altura_saida_cm: lote.pasto_id ? numeroDoCampo(alturaSaida) : undefined,
-        p_altura_entrada_cm: numeroDoCampo(alturaEntrada),
-        p_origem_descanso: descansar,
+      const payload: MoverPastoLotePayload = {
+        chave: chaveRef.current,
+        loteId: lote.id,
+        pastoDestino: destino,
+        data,
+        motivo,
+        alturaSaidaCm: lote.pasto_id ? numeroDoCampo(alturaSaida) : null,
+        alturaEntradaCm: numeroDoCampo(alturaEntrada),
+        origemDescanso: descansar,
+      };
+      // Com sinal grava na hora; sem sinal fica guardado no aparelho e sobe sozinho (mesma chave).
+      const r = await enfileirarOuExecutar('mover_pasto_lote', {
+        tenantId: tenantId ?? '',
+        chave: payload.chave,
+        label: `Lote "${lote.nome}" para outro pasto`,
+        payload,
       });
-      if (error) {
-        throw error;
+      // Nova chave só depois de enviar: o ref pertence a este envio.
+      // eslint-disable-next-line require-atomic-updates
+      chaveRef.current = novaChave();
+      if (r === 'queued') {
+        toast(
+          'Sem sinal: a troca de pasto do lote ficou guardada neste aparelho e será enviada depois.',
+          {
+            icon: '📴',
+          }
+        );
+      } else {
+        toast.success(`Lote "${lote.nome}" movido de pasto.`);
       }
-      const r = res as { success?: boolean; error?: string; movidos?: number } | null;
-      if (!r?.success) {
-        toast.error(r?.error || 'Não foi possível mover o lote.');
-        return;
-      }
-      toast.success(
-        `Lote "${lote.nome}" movido de pasto (${r.movidos ?? 0} ${r.movidos === 1 ? 'animal' : 'animais'}).`
-      );
       onDone();
       onClose();
     } catch (err: unknown) {
-      toast.error((err as { message?: string })?.message || 'Erro ao mover o lote de pasto.');
+      toast.error(
+        err instanceof JobRejectedError
+          ? err.message
+          : (err as { message?: string })?.message || 'Erro ao mover o lote de pasto.'
+      );
     } finally {
       setSalvando(false);
     }

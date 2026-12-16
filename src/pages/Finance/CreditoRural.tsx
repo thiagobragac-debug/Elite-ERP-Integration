@@ -1,5 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Landmark, Wallet, CalendarClock, Percent } from 'lucide-react';
+import {
+  Plus,
+  Landmark,
+  Wallet,
+  CalendarClock,
+  Percent,
+  Pencil,
+  Ban,
+  CheckCheck,
+} from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
@@ -28,10 +37,20 @@ interface Financiamento {
   primeiro_vencimento: string;
   num_parcelas: number;
   total_a_pagar: number | null;
+  periodicidade: string;
+  carencia_meses: number;
+  juros_carencia: string;
+  numero_cedula: string | null;
+  linha_credito: string | null;
+  finalidade: string | null;
+  garantias: string | null;
+  status: 'ATIVO' | 'LIQUIDADO' | 'CANCELADO';
+  conta_bancaria_id: string | null;
 }
 interface ParcelaResumo {
   financiamento_id: string;
   valor_total: number;
+  valor_amortizacao: number | null;
   status: string;
   data_vencimento: string;
 }
@@ -48,7 +67,29 @@ const SISTEMAS = [
   { value: 'PRICE', label: 'Price — parcelas iguais' },
   { value: 'BULLET', label: 'Parcela única no vencimento (principal + juros)' },
 ];
+const PERIODICIDADES = [
+  { value: 'MENSAL', label: 'Mensal' },
+  { value: 'TRIMESTRAL', label: 'Trimestral' },
+  { value: 'SEMESTRAL', label: 'Semestral' },
+  { value: 'ANUAL', label: 'Anual' },
+];
+const JUROS_CARENCIA = [
+  { value: 'CAPITALIZA', label: 'Somados ao saldo devedor (capitalizados)' },
+  { value: 'PAGA', label: 'Pagos em parcelas só de juros' },
+];
+const STATUS_ROTULO: Record<string, { texto: string; cor: string }> = {
+  ATIVO: { texto: 'Ativo', cor: '#16a34a' },
+  LIQUIDADO: { texto: 'Liquidado', cor: '#2563eb' },
+  CANCELADO: { texto: 'Cancelado', cor: '#94a3b8' },
+};
 const FORM_VAZIO = {
+  periodicidade: 'MENSAL',
+  carencia: '0',
+  jurosCarencia: 'CAPITALIZA',
+  cedula: '',
+  linha: '',
+  finalidade: '',
+  garantias: '',
   descricao: '',
   tipo: 'CUSTEIO',
   instituicao: '',
@@ -68,6 +109,11 @@ export const CreditoRural: React.FC = () => {
   const { activeFarmId } = useFarmFilter();
   const navigate = useNavigate();
   const { can } = usePermissions();
+  const [cancelando, setCancelando] = useState<Financiamento | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [editando, setEditando] = useState<Financiamento | null>(null);
+  const [liquidando, setLiquidando] = useState<Financiamento | null>(null);
+  const [liq, setLiq] = useState({ data: '', valor: '', conta: '' });
   const [contratos, setContratos] = useState<Financiamento[]>([]);
   const [parcelas, setParcelas] = useState<ParcelaResumo[]>([]);
   const [contas, setContas] = useState<{ id: string; banco: string; descricao: string | null }[]>(
@@ -92,7 +138,7 @@ export const CreditoRural: React.FC = () => {
         .order('created_at', { ascending: false }),
       supabase
         .from('contas_pagar')
-        .select('financiamento_id, valor_total, status, data_vencimento')
+        .select('financiamento_id, valor_total, valor_amortizacao, status, data_vencimento')
         .eq('tenant_id', activeTenantId)
         .not('financiamento_id', 'is', null)
         .limit(5000),
@@ -118,13 +164,18 @@ export const CreditoRural: React.FC = () => {
 
   const resumo = useMemo(() => {
     const hoje = getTodayStr();
-    const abertas = parcelas.filter((x) => x.status === 'PENDENTE');
+    const ativos = new Set(contratos.filter((c) => c.status === 'ATIVO').map((c) => c.id));
+    const abertas = parcelas.filter(
+      (x) => x.status === 'PENDENTE' && ativos.has(x.financiamento_id)
+    );
     const proxima = abertas.map((x) => x.data_vencimento).sort()[0];
     return {
       saldo: abertas.reduce((s, x) => s + Number(x.valor_total), 0),
       vencidas: abertas.filter((x) => x.data_vencimento < hoje).length,
       proxima,
-      contratado: contratos.reduce((s, x) => s + x.valor, 0),
+      contratado: contratos
+        .filter((c) => c.status !== 'CANCELADO')
+        .reduce((s, x) => s + x.valor, 0),
     };
   }, [parcelas, contratos]);
 
@@ -150,6 +201,10 @@ export const CreditoRural: React.FC = () => {
     }
     if (!(taxa >= 0) || form.taxa === '') {
       return toast.error('Informe a taxa de juros ao ano (use 0 se não houver).');
+    }
+    const carencia = Number(form.carencia || 0);
+    if (!(carencia >= 0 && carencia <= 120)) {
+      return toast.error('A carência deve ficar entre 0 e 120 meses.');
     }
     if (form.sistema !== 'BULLET' && !(n >= 1 && n <= 240)) {
       return toast.error('Informe de 1 a 240 parcelas.');
@@ -180,6 +235,13 @@ export const CreditoRural: React.FC = () => {
           primeiro_vencimento: form.primeiroVenc,
           conta_bancaria_id: form.conta || null,
           fazenda_id: form.fazenda,
+          periodicidade: form.sistema === 'BULLET' ? 'UNICA' : form.periodicidade,
+          carencia_meses: carencia,
+          juros_carencia: carencia > 0 ? form.jurosCarencia : 'CAPITALIZA',
+          numero_cedula: form.cedula,
+          linha_credito: form.linha,
+          finalidade: form.finalidade,
+          garantias: form.garantias,
         },
       });
       if (error) {
@@ -199,6 +261,125 @@ export const CreditoRural: React.FC = () => {
     }
   };
 
+  const saldoPrincipal = (c: Financiamento) =>
+    parcelas
+      .filter((p) => p.financiamento_id === c.id && p.status === 'PENDENTE')
+      .reduce((s, p) => s + Number(p.valor_amortizacao ?? p.valor_total), 0);
+
+  const abrirEdicao = (c: Financiamento) => {
+    setForm({
+      ...FORM_VAZIO,
+      descricao: c.descricao,
+      tipo: c.tipo,
+      instituicao: c.instituicao || '',
+      cedula: c.numero_cedula || '',
+      linha: c.linha_credito || '',
+      finalidade: c.finalidade || '',
+      garantias: c.garantias || '',
+    });
+    setEditando(c);
+  };
+
+  const salvarEdicao = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (!editando) {
+      return;
+    }
+    if (!form.descricao.trim()) {
+      return toast.error('Informe a descrição do contrato.');
+    }
+    setSalvando(true);
+    try {
+      const { error } = await supabase.rpc('financeiro_editar_financiamento', {
+        p_id: editando.id,
+        p_dados: {
+          descricao: form.descricao.trim(),
+          tipo: form.tipo,
+          instituicao: form.instituicao,
+          numero_cedula: form.cedula,
+          linha_credito: form.linha,
+          finalidade: form.finalidade,
+          garantias: form.garantias,
+        },
+      });
+      if (error) {
+        throw error;
+      }
+      toast.success('Contrato atualizado.');
+      setEditando(null);
+      carregar();
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const cancelarContrato = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (!cancelando) {
+      return;
+    }
+    if (motivo.trim().length < 5) {
+      return toast.error('Informe o motivo do cancelamento (mínimo 5 caracteres).');
+    }
+    setSalvando(true);
+    const { error } = await supabase.rpc('financeiro_cancelar_financiamento', {
+      p_id: cancelando.id,
+      p_motivo: motivo.trim(),
+    });
+    setSalvando(false);
+    if (error) {
+      return toast.error(traduzirErroFinanceiro(error));
+    }
+    toast.success('Contrato cancelado.');
+    setCancelando(null);
+    carregar();
+  };
+
+  const abrirLiquidar = (c: Financiamento) => {
+    setLiq({
+      data: getTodayStr(),
+      valor: String(saldoPrincipal(c).toFixed(2)),
+      conta: c.conta_bancaria_id || '',
+    });
+    setLiquidando(c);
+  };
+
+  const liquidar = async (e?: React.FormEvent) => {
+    e?.preventDefault?.();
+    if (!liquidando) {
+      return;
+    }
+    const valor = Number(liq.valor.replace(',', '.'));
+    if (!(valor > 0) || !liq.data || !liq.conta) {
+      return toast.error('Informe a data, o valor negociado e a conta do pagamento.');
+    }
+    setSalvando(true);
+    try {
+      const { data, error } = await supabase.rpc('financeiro_liquidar_financiamento', {
+        p_id: liquidando.id,
+        p_data: liq.data,
+        p_valor: valor,
+        p_conta: liq.conta,
+      });
+      if (error) {
+        throw error;
+      }
+      const r = data as { parcelas_canceladas: number; juros: number };
+      toast.success(
+        `Contrato liquidado: ${r.parcelas_canceladas} parcela(s) em aberto canceladas e ${brl(valor)} baixados (juros ${brl(Number(r.juros))}).`,
+        { duration: 7000 }
+      );
+      setLiquidando(null);
+      carregar();
+    } catch (err) {
+      toast.error(traduzirErroFinanceiro(err));
+    } finally {
+      setSalvando(false);
+    }
+  };
+
   const colunas = [
     {
       header: 'Contrato',
@@ -208,7 +389,11 @@ export const CreditoRural: React.FC = () => {
           <div style={{ fontSize: 10, color: '#94a3b8' }}>
             {TIPOS.find((t) => t.value === c.tipo)?.label.split(' (')[0]} ·{' '}
             {c.instituicao || 'instituição não informada'}
+            {c.numero_cedula ? ` · cédula ${c.numero_cedula}` : ''}
           </div>
+          {c.garantias && (
+            <div style={{ fontSize: 10, color: '#94a3b8' }}>Garantias: {c.garantias}</div>
+          )}
         </div>
       ),
       align: 'left' as const,
@@ -220,8 +405,24 @@ export const CreditoRural: React.FC = () => {
     },
     {
       header: 'Taxa / sistema',
-      accessor: (c: Financiamento) =>
-        `${Number(c.taxa_juros_ano).toLocaleString('pt-BR')}% a.a. · ${c.sistema}`,
+      accessor: (c: Financiamento) => (
+        <div>
+          {`${Number(c.taxa_juros_ano).toLocaleString('pt-BR')}% a.a. · ${c.sistema}`}
+          <div style={{ fontSize: 10, color: '#94a3b8' }}>
+            {PERIODICIDADES.find((p) => p.value === c.periodicidade)?.label || 'Parcela única'}
+            {c.carencia_meses > 0
+              ? ` · carência ${c.carencia_meses} m (${c.juros_carencia === 'PAGA' ? 'juros pagos' : 'juros capitalizados'})`
+              : ''}
+          </div>
+        </div>
+      ),
+      align: 'center' as const,
+    },
+    {
+      header: 'Situação',
+      accessor: (c: Financiamento) => (
+        <b style={{ color: STATUS_ROTULO[c.status]?.cor }}>{STATUS_ROTULO[c.status]?.texto}</b>
+      ),
       align: 'center' as const,
     },
     {
@@ -235,12 +436,19 @@ export const CreditoRural: React.FC = () => {
     },
     {
       header: 'Saldo a pagar',
-      accessor: (c: Financiamento) =>
-        brl(
-          parcelas
-            .filter((p) => p.financiamento_id === c.id && p.status === 'PENDENTE')
-            .reduce((s, p) => s + Number(p.valor_total), 0)
-        ),
+      accessor: (c: Financiamento) => {
+        const abertas = parcelas.filter(
+          (p) => p.financiamento_id === c.id && p.status === 'PENDENTE'
+        );
+        return (
+          <div>
+            {brl(abertas.reduce((s, p) => s + Number(p.valor_total), 0))}
+            <div style={{ fontSize: 10, color: '#94a3b8' }}>
+              saldo devedor (principal) {brl(saldoPrincipal(c))}
+            </div>
+          </div>
+        );
+      },
       align: 'center' as const,
     },
     {
@@ -251,6 +459,47 @@ export const CreditoRural: React.FC = () => {
   ];
 
   const set = (k: keyof typeof FORM_VAZIO, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  const camposDoContrato = (
+    <div className="tauze-input-grid grid-col-2" style={{ marginTop: 14 }}>
+      <div className="tauze-field-group">
+        <label className="tauze-label">Nº da cédula / contrato</label>
+        <input
+          className="tauze-input"
+          value={form.cedula}
+          maxLength={60}
+          onChange={(e) => set('cedula', e.target.value)}
+        />
+      </div>
+      <div className="tauze-field-group">
+        <label className="tauze-label">Linha de crédito</label>
+        <input
+          className="tauze-input"
+          value={form.linha}
+          placeholder="Ex: Pronamp, Moderfrota, FCO"
+          onChange={(e) => set('linha', e.target.value)}
+        />
+      </div>
+      <div className="tauze-field-group">
+        <label className="tauze-label">Finalidade</label>
+        <input
+          className="tauze-input"
+          value={form.finalidade}
+          placeholder="Ex: Custeio da safra, compra de máquinas"
+          onChange={(e) => set('finalidade', e.target.value)}
+        />
+      </div>
+      <div className="tauze-field-group">
+        <label className="tauze-label">Garantias</label>
+        <input
+          className="tauze-input"
+          value={form.garantias}
+          placeholder="Ex: Penhor do rebanho, hipoteca da matrícula 123"
+          onChange={(e) => set('garantias', e.target.value)}
+        />
+      </div>
+    </div>
+  );
 
   return (
     <div className="payable-page animate-slide-up">
@@ -311,8 +560,12 @@ export const CreditoRural: React.FC = () => {
         <TauzeStatCard
           label="Juros contratados"
           value={
-            contratos.some((c) => c.total_a_pagar)
-              ? brl(contratos.reduce((s, c) => s + (Number(c.total_a_pagar || 0) - c.valor), 0))
+            contratos.some((c) => c.status !== 'CANCELADO' && c.total_a_pagar)
+              ? brl(
+                  contratos
+                    .filter((c) => c.status !== 'CANCELADO')
+                    .reduce((s, c) => s + (Number(c.total_a_pagar || 0) - c.valor), 0)
+                )
               : '---'
           }
           icon={Percent}
@@ -336,6 +589,40 @@ export const CreditoRural: React.FC = () => {
           }
           data={contratos}
           columns={colunas}
+          actions={(c: Financiamento) =>
+            can('financeiro', 'write') && c.status !== 'CANCELADO' ? (
+              <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                <button
+                  className="glass-btn secondary"
+                  title="Editar dados do contrato"
+                  onClick={() => abrirEdicao(c)}
+                >
+                  <Pencil size={14} />
+                </button>
+                {c.status === 'ATIVO' && (
+                  <>
+                    <button
+                      className="glass-btn secondary"
+                      title="Liquidar antes do prazo"
+                      onClick={() => abrirLiquidar(c)}
+                    >
+                      <CheckCheck size={14} />
+                    </button>
+                    <button
+                      className="glass-btn secondary"
+                      title="Cancelar contrato"
+                      onClick={() => {
+                        setMotivo('');
+                        setCancelando(c);
+                      }}
+                    >
+                      <Ban size={14} />
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : null
+          }
           loading={loading}
           hideHeader={true}
         />
@@ -425,6 +712,37 @@ export const CreditoRural: React.FC = () => {
                 />
               </div>
             )}
+            {form.sistema !== 'BULLET' && (
+              <div className="tauze-field-group">
+                <label className="tauze-label">Periodicidade das parcelas *</label>
+                <SearchableSelect
+                  value={form.periodicidade}
+                  onChange={(v: string) => set('periodicidade', v)}
+                  options={PERIODICIDADES}
+                />
+              </div>
+            )}
+            <div className="tauze-field-group">
+              <label className="tauze-label">Carência (meses)</label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                max="120"
+                value={form.carencia}
+                onChange={(e) => set('carencia', e.target.value)}
+              />
+            </div>
+            {Number(form.carencia) > 0 && form.sistema !== 'BULLET' && (
+              <div className="tauze-field-group">
+                <label className="tauze-label">Juros durante a carência</label>
+                <SearchableSelect
+                  value={form.jurosCarencia}
+                  onChange={(v: string) => set('jurosCarencia', v)}
+                  options={JUROS_CARENCIA}
+                />
+              </div>
+            )}
             <div className="tauze-field-group">
               <label className="tauze-label">Data da contratação *</label>
               <DateInput
@@ -463,11 +781,135 @@ export const CreditoRural: React.FC = () => {
               />
             </div>
           </div>
+          {camposDoContrato}
           <p style={{ margin: '14px 0 0', fontSize: 11, color: 'hsl(var(--text-muted))' }}>
             Os juros do período entre a contratação e o primeiro vencimento (carência) são somados
             ao saldo devedor. Confira o total com a planilha do banco: tarifas, seguro e IOF não
             estão incluídos.
           </p>
+        </section>
+      </SidePanel>
+
+      <SidePanel
+        size="large"
+        isOpen={!!editando}
+        onClose={() => setEditando(null)}
+        onSubmit={salvarEdicao}
+        title="Editar contrato"
+        subtitle="Valor, taxa, prazo e datas não se alteram: cancele e contrate de novo"
+        icon={Pencil}
+        loading={salvando}
+        submitLabel="Salvar"
+      >
+        <section className="tauze-form-section">
+          <div className="tauze-field-group">
+            <label className="tauze-label">Descrição do contrato *</label>
+            <input
+              className="tauze-input"
+              value={form.descricao}
+              maxLength={150}
+              onChange={(e) => set('descricao', e.target.value)}
+            />
+          </div>
+          <div className="tauze-input-grid grid-col-2" style={{ marginTop: 14 }}>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Tipo</label>
+              <SearchableSelect
+                value={form.tipo}
+                onChange={(v: string) => set('tipo', v)}
+                options={TIPOS}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Instituição</label>
+              <input
+                className="tauze-input"
+                value={form.instituicao}
+                onChange={(e) => set('instituicao', e.target.value)}
+              />
+            </div>
+          </div>
+          {camposDoContrato}
+        </section>
+      </SidePanel>
+
+      <SidePanel
+        size="large"
+        isOpen={!!cancelando}
+        onClose={() => setCancelando(null)}
+        onSubmit={cancelarContrato}
+        title="Cancelar contrato"
+        subtitle={cancelando?.descricao}
+        icon={Ban}
+        loading={salvando}
+        submitLabel="Cancelar contrato"
+      >
+        <section className="tauze-form-section">
+          <p style={{ margin: '0 0 14px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+            As parcelas em aberto são canceladas e a liberação do crédito sai do extrato da conta.
+            Só é possível se nenhuma parcela foi paga. Para corrigir um contrato digitado errado:
+            cancele e contrate de novo.
+          </p>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Motivo do cancelamento *</label>
+            <input
+              className="tauze-input"
+              value={motivo}
+              maxLength={200}
+              onChange={(e) => setMotivo(e.target.value)}
+            />
+          </div>
+        </section>
+      </SidePanel>
+
+      <SidePanel
+        size="large"
+        isOpen={!!liquidando}
+        onClose={() => setLiquidando(null)}
+        onSubmit={liquidar}
+        title="Liquidar antes do prazo"
+        subtitle={liquidando?.descricao}
+        icon={CheckCheck}
+        loading={salvando}
+        submitLabel="Liquidar contrato"
+      >
+        <section className="tauze-form-section">
+          <p style={{ margin: '0 0 14px', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
+            As parcelas em aberto são canceladas e o valor negociado com o banco é baixado na conta
+            escolhida. O que cobre o saldo devedor (
+            {liquidando ? brl(saldoPrincipal(liquidando)) : ''}) é amortização; o que passar disso é
+            juro.
+          </p>
+          <div className="tauze-input-grid grid-col-2">
+            <div className="tauze-field-group">
+              <label className="tauze-label">Data do pagamento *</label>
+              <DateInput
+                className="tauze-input"
+                type="date"
+                value={liq.data}
+                onChange={(e) => setLiq((l) => ({ ...l, data: e.target.value }))}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Valor negociado (R$) *</label>
+              <input
+                className="tauze-input"
+                type="number"
+                min="0"
+                step="0.01"
+                value={liq.valor}
+                onChange={(e) => setLiq((l) => ({ ...l, valor: e.target.value }))}
+              />
+            </div>
+            <div className="tauze-field-group">
+              <label className="tauze-label">Conta de onde sai o pagamento *</label>
+              <SearchableSelect
+                value={liq.conta}
+                onChange={(v: string) => setLiq((l) => ({ ...l, conta: v }))}
+                options={contas.map((c) => ({ value: c.id, label: c.descricao || c.banco }))}
+              />
+            </div>
+          </div>
         </section>
       </SidePanel>
     </div>

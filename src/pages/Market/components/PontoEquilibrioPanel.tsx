@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Scale } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
@@ -70,10 +71,13 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const fazenda = isGlobalMode ? null : activeFarmId;
   const ligado = can('financeiro', 'read') && !!activeTenantId && (isGlobalMode || !!activeFarmId);
 
-  const [escolha, setEscolha] = useState<string | null>(null);
+  // ?lote=ID vem do botão "Venda projetada" da tela de Lotes (MER-13)
+  const [searchParams] = useSearchParams();
+  const [escolha, setEscolha] = useState<string | null>(searchParams.get('lote'));
   // null = ainda não digitou: vale a sugestão que vem do servidor
   const [despesaEd, setDespesaEd] = useState<string | null>(null);
   const [freteEd, setFreteEd] = useState<string | null>(null);
+  const [quebraEd, setQuebraEd] = useState<string | null>(null);
   const [fixoEd, setFixoEd] = useState<string | null>(null);
   const [fixoDia, setFixoDia] = useState(0); // só vai ao servidor quando o campo perde o foco
   const [gmdEd, setGmdEd] = useState<string | null>(null);
@@ -181,9 +185,12 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const freteTxt = freteEd ?? fmtCampo(e.frete_venda_arroba ?? 0);
   const despesa = lerNumeroBR(despesaTxt);
   const frete = lerNumeroBR(freteTxt);
-  const vendaOk = despesa >= 0 && despesa < 100 && frete >= 0;
+  const quebraTxt = quebraEd ?? fmtCampo(0);
+  const quebra = lerNumeroBR(quebraTxt);
+  const vendaOk = despesa >= 0 && despesa < 100 && frete >= 0 && quebra >= 0 && quebra < 30;
 
-  const liquido = preco !== null && vendaOk ? receitaLiquidaArroba(preco, despesa, frete) : null;
+  const liquido =
+    preco !== null && vendaOk ? receitaLiquidaArroba(preco, despesa, frete, quebra) : null;
   const hoje = liquido !== null ? equilibrioHoje(base, liquido) : null;
 
   // lote sem trato nem manejo lançado não custa zero: falta lançar
@@ -215,7 +222,12 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const perdas = Number(e.animais_perdas);
   const semPesagem = Number(e.animais_sem_pesagem);
   const idadePeso = diasDesde(e.data_peso_mais_antiga);
+  const loteDoLink = searchParams.get('lote');
   const avisos = [
+    loteDoLink !== null &&
+      lotesLidos &&
+      loteId !== loteDoLink &&
+      'O lote escolhido não tem animais com custo e peso para esta conta: mostrando outra visão.',
     loteId === null &&
       'Fazenda inteira: inclui todas as categorias (vacas, bezerros, touros e bois).',
     e.preco.origem === 'INDICADOR_SP_SEM_BASE' && AVISO_SEM_BASE,
@@ -294,7 +306,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
               <div className="rtp-linha" style={{ marginTop: 8 }}>
                 Para empatar, venda a partir de{' '}
                 <strong>
-                  {formatarCotacao(precoBrutoParaLiquido(hoje.custoArroba, despesa, frete))}
+                  {formatarCotacao(precoBrutoParaLiquido(hoje.custoArroba, despesa, frete, quebra))}
                 </strong>
                 .
               </div>
@@ -311,7 +323,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
               {preco === null
                 ? descreverPrecoPraca(e.preco)
                 : !vendaOk
-                  ? 'Confira a despesa de venda (menos de 100%) e o frete.'
+                  ? 'Confira a despesa de venda (menos de 100%), o frete e a quebra (menos de 30%).'
                   : 'Nenhum animal daqui tem peso e custo registrados. Lance a compra, o trato ou a pesagem para ver a conta.'}
             </div>
           )}
@@ -338,6 +350,7 @@ export const PontoEquilibrioPanel: React.FC = () => {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
             <Mini rotulo="Despesa venda (%)" valor={despesaTxt} onChange={setDespesaEd} ph="1,50" />
             <Mini rotulo="Frete (R$/@)" valor={freteTxt} onChange={setFreteEd} ph="0,00" />
+            <Mini rotulo="Quebra embarque (%)" valor={quebraTxt} onChange={setQuebraEd} ph="0,00" />
             <Mini
               rotulo="Fixo cab./dia (R$)"
               valor={fixoEd ?? fmtCampo(e.custo_fixo_cab_dia)}
@@ -393,9 +406,9 @@ export const PontoEquilibrioPanel: React.FC = () => {
                   <div className="rtp-fonte">
                     Só compensa segurar com a @ acima de{' '}
                     {formatarCotacao(
-                      precoBrutoParaLiquido(segurar.precoMinimoParaSegurar, despesa, frete)
+                      precoBrutoParaLiquido(segurar.precoMinimoParaSegurar, despesa, frete, quebra)
                     )}
-                    . Preço da @ mantido constante; sem quebra no embarque.
+                    . Preço da @ mantido constante; quebra no embarque conforme o campo acima.
                   </div>
                 )}
               </>

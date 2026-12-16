@@ -1,4 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import {
+  calcularIndiceSazonal,
+  csvIndiceSazonal,
+  nomeMes,
+  MINIMO_ANOS_COMPLETOS,
+} from '../../lib/indiceSazonal';
 
 import { supabase } from '../../lib/supabase';
 import { fetchHistoricalQuotes } from '../../lib/marketQueries';
@@ -275,6 +281,25 @@ export const MarketSeasonality: React.FC = () => {
   ];
 
   // Só o desenho usa a série preenchida; os cartões acima contam apenas cotação de verdade.
+  const indiceSazonal = useMemo(
+    () => calcularIndiceSazonal(data, availableYears),
+    [data, availableYears]
+  );
+  const exportarIndice = () => {
+    if (!indiceSazonal) {
+      return;
+    }
+    const blob = new Blob([`\ufeff${csvIndiceSazonal(indiceSazonal)}`], {
+      type: 'text/csv;charset=utf-8',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `indice-sazonal-${indicator}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const dadosGrafico = useMemo(() => {
     const porAno = selectedYears.map((ano) => ({
       ano,
@@ -543,6 +568,58 @@ export const MarketSeasonality: React.FC = () => {
           </div>
         </section>
       </div>
+
+      {!loading && (
+        <section
+          className="glass-card"
+          style={{ padding: 20, marginTop: 24 }}
+          data-testid="indice-sazonal"
+        >
+          <h3 style={{ marginTop: 0 }}>Índice sazonal</h3>
+          {indiceSazonal ? (
+            <>
+              <p style={{ fontSize: 13 }}>
+                Média de cada mês ÷ média do ano × 100, nos anos completos (
+                {indiceSazonal.anosUsados.join(', ')}). Acima de 100 o mês costuma ser mais caro que
+                a média do ano; abaixo de 100, mais barato.
+              </p>
+              <table style={{ width: '100%', fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    <th style={{ textAlign: 'left' }}>Mês</th>
+                    <th>Índice médio</th>
+                    <th>Mínimo</th>
+                    <th>Máximo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {indiceSazonal.meses.map((m) => (
+                    <tr
+                      key={m.mes}
+                      style={m.mes === new Date().getMonth() + 1 ? { fontWeight: 800 } : undefined}
+                    >
+                      <td>{nomeMes(m.mes)}</td>
+                      <td style={{ textAlign: 'center' }}>
+                        {m.media.toFixed(1).replace('.', ',')}
+                      </td>
+                      <td style={{ textAlign: 'center' }}>{m.min.toFixed(1).replace('.', ',')}</td>
+                      <td style={{ textAlign: 'center' }}>{m.max.toFixed(1).replace('.', ',')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button className="btn-secondary" style={{ marginTop: 12 }} onClick={exportarIndice}>
+                Exportar índice (CSV)
+              </button>
+            </>
+          ) : (
+            <p style={{ fontSize: 13, margin: 0 }}>
+              O índice sazonal precisa de pelo menos {MINIMO_ANOS_COMPLETOS} anos completos (com
+              cotação em todos os meses) deste indicador.
+            </p>
+          )}
+        </section>
+      )}
 
       <FonteRodape data={datasSerie[datasSerie.length - 1]} />
     </div>

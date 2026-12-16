@@ -27,6 +27,12 @@ export const IMPORT_COLUMNS = [
   'origem',
   'valor_compra',
   'observacao',
+  // REB-37: campos que a planilha antiga ignorava
+  'nome',
+  'finalidade',
+  'pelagem',
+  'id_oficial',
+  'status',
 ] as const;
 
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -91,6 +97,16 @@ const ALIASES: Record<string, ImportColumn> = {
   observacao: 'observacao',
   observacoes: 'observacao',
   obs: 'observacao',
+  nome: 'nome',
+  apelido: 'nome',
+  finalidade: 'finalidade',
+  pelagem: 'pelagem',
+  cor: 'pelagem',
+  id_oficial: 'id_oficial',
+  sisbov: 'id_oficial',
+  pnib: 'id_oficial',
+  status: 'status',
+  situacao: 'status',
 };
 
 const CATEGORIAS_FEMININAS = ['bezerra', 'novilha', 'vaca'];
@@ -258,6 +274,11 @@ export function modeloCsv(): string {
       'Compra',
       '2850,00',
       'Exemplo: apague estas linhas',
+      'Mimosa',
+      'Corte',
+      'Branca',
+      '',
+      'ATIVO',
     ],
     [
       '1002',
@@ -269,6 +290,11 @@ export function modeloCsv(): string {
       '',
       '385',
       '10/11/2026',
+      '',
+      '',
+      '',
+      '',
+      '',
       '',
       '',
       '',
@@ -292,33 +318,36 @@ function decodificarTexto(buf: ArrayBuffer): string {
   }
 }
 
-/** Lê o arquivo (CSV ou XLSX/XLS) e devolve a matriz bruta: linha 0 = cabeçalho. */
+/** Lê o arquivo (CSV ou XLSX) e devolve a matriz bruta: linha 0 = cabeçalho. */
 export async function lerPlanilha(file: File): Promise<unknown[][]> {
   if (file.size > IMPORT_MAX_FILE_BYTES) {
     throw new Error('Arquivo maior que 10 MB. Divida a planilha em partes menores.');
   }
   const nome = file.name.toLowerCase();
   const buf = await file.arrayBuffer();
-  if (nome.endsWith('.xlsx') || nome.endsWith('.xls')) {
-    // xlsx é pesado (~700 KB): só carrega quando alguém importa
-    const XLSX = await import('xlsx');
-    const wb = XLSX.read(buf, { type: 'array' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    if (!ws) {
+  if (nome.endsWith('.xls')) {
+    throw new Error(
+      'O formato .xls (Excel antigo) não é mais aceito. Abra no Excel e salve como .xlsx ou .csv.'
+    );
+  }
+  if (nome.endsWith('.xlsx')) {
+    // exceljs é pesado: só carrega quando alguém importa
+    const { lerMatrizXlsx } = await import('./planilha');
+    let matriz: unknown[][];
+    try {
+      matriz = await lerMatrizXlsx(buf);
+    } catch {
+      throw new Error('Não consegui abrir a planilha. Confirme que é um arquivo .xlsx válido.');
+    }
+    if (matriz.length === 0) {
       throw new Error('A planilha está vazia.');
     }
-    // Datas ficam como número de série (tratado em parseData): sem depender do fuso do navegador.
-    return XLSX.utils.sheet_to_json<unknown[]>(ws, {
-      header: 1,
-      raw: true,
-      defval: '',
-      blankrows: true,
-    });
+    return matriz;
   }
   if (nome.endsWith('.csv') || nome.endsWith('.txt') || file.type.includes('csv')) {
     return parseCsvText(decodificarTexto(buf));
   }
-  throw new Error('Formato não suportado. Envie um arquivo .csv, .xlsx ou .xls.');
+  throw new Error('Formato não suportado. Envie um arquivo .csv ou .xlsx.');
 }
 
 // ─── Conversão de valores ─────────────────────────────────────────────────────
@@ -456,6 +485,11 @@ export interface ImportRowPayload {
   origem: string | null;
   valor_compra: number | null;
   observacao: string | null;
+  nome: string | null;
+  finalidade: string | null;
+  pelagem: string | null;
+  id_oficial: string | null;
+  status: 'ATIVO' | 'QUARENTENA' | null;
 }
 
 export interface ImportRowResult {
@@ -729,6 +763,11 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
           origem: texto(celula(cels, 'origem')) || null,
           valor_compra: valor.ok ? valor.value : null,
           observacao: texto(celula(cels, 'observacao')) || null,
+          nome: texto(celula(cels, 'nome')) || null,
+          finalidade: texto(celula(cels, 'finalidade')) || null,
+          pelagem: texto(celula(cels, 'pelagem')) || null,
+          id_oficial: texto(celula(cels, 'id_oficial')).replace(/\D/g, '') || null,
+          status: /^quarent/i.test(texto(celula(cels, 'status'))) ? 'QUARENTENA' : null,
         }
       : null;
 

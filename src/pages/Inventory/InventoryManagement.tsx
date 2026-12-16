@@ -52,6 +52,7 @@ import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { usePermissions } from '../../hooks/usePermissions';
+import { exigirLinhaAtualizada } from '../../utils/travaOtimista';
 
 export const InventoryManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -494,14 +495,20 @@ export const InventoryManagement: React.FC = () => {
       let productId = selectedProduct?.id;
 
       if (selectedProduct) {
-        const { error } = await supabase
+        const lidoEm = (selectedProduct as { updated_at?: string }).updated_at;
+        let consulta = supabase
           .from('produtos')
           .update(payload)
           .eq('id', selectedProduct.id)
           .eq('tenant_id', activeTenantId);
+        if (lidoEm) {
+          consulta = consulta.eq('updated_at', lidoEm);
+        }
+        const { data: atualizados, error } = await consulta.select('id');
         if (error) {
           throw error;
         }
+        exigirLinhaAtualizada(atualizados, lidoEm);
         // Limites da fazenda selecionada (em branco = vale o limite do item).
         if (!isGlobalMode && activeFarmId && data.tipo !== 'servico') {
           const num = (v: any) => (String(v ?? '').trim() === '' ? null : Number(v));

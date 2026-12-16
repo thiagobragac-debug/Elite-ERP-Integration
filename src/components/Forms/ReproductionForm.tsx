@@ -38,6 +38,7 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
+import { FILTRO_CATEGORIA_TOURO } from '../../utils/reproducao';
 
 interface ReproductionFormProps {
   isOpen: boolean;
@@ -167,6 +168,10 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       crias: [] as CriaParto[],
       cadastrar_crias: true,
       touro: '',
+      touro_animal_id: '',
+      metodo_cobertura: '',
+      doadora_brinco: '',
+      embriao_identificacao: '',
       ecc: '', // vazio = não avaliado (antes gravava "3" em todo evento)
       observacoes: '',
       status: 'completed', // o usuário lança o que JÁ aconteceu; "Agendado" é opção explícita
@@ -209,6 +214,10 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
         crias: [],
         cadastrar_crias: true,
         touro: initialData.touro || '',
+        touro_animal_id: initialData.touro_animal_id || '',
+        metodo_cobertura: initialData.metodo_cobertura || '',
+        doadora_brinco: initialData.doadora_brinco || '',
+        embriao_identificacao: initialData.embriao_identificacao || '',
         ecc: initialData.ecc?.toString() || '',
         observacoes: initialData.observacoes || '',
         status: initialData.status || 'completed',
@@ -335,8 +344,43 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     };
   }, [isOpen, initialData?.id, actionId, activeTenantId]);
 
+  // Partidas de sêmen já usadas na fazenda, para escolher em vez de redigitar.
+  const [partidas, setPartidas] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isOpen || !activeTenantId) {
+      return;
+    }
+    let cancelado = false;
+    let q = supabase
+      .from('eventos_reprodutivos')
+      .select('partida_semen')
+      .eq('tenant_id', activeTenantId)
+      .not('partida_semen', 'is', null)
+      .is('deleted_at', null)
+      .order('data_evento', { ascending: false })
+      .limit(200);
+    q = applyFarmFilter(q);
+    q.then(({ data }) => {
+      if (!cancelado) {
+        const vistos = new Set<string>();
+        ((data as Array<{ partida_semen: string | null }>) || []).forEach((r) => {
+          const v = (r.partida_semen ?? '').trim();
+          if (v) {
+            vistos.add(v);
+          }
+        });
+        setPartidas([...vistos].slice(0, 50));
+      }
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, activeTenantId]);
+
   // Touros cadastrados (animais machos da categoria Touro/Reprodutor) para sugestão no campo.
-  const [touros, setTouros] = useState<Array<{ brinco: string; nome: string | null }>>([]);
+  const [touros, setTouros] = useState<Array<{ id: string; brinco: string; nome: string | null }>>(
+    []
+  );
   useEffect(() => {
     if (!isOpen || !activeTenantId) {
       return;
@@ -344,10 +388,10 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
     let cancelado = false;
     let q = supabase
       .from('animais')
-      .select('brinco, nome')
+      .select('id, brinco, nome')
       .eq('tenant_id', activeTenantId)
       .eq('sexo', 'M')
-      .or('categoria.ilike.Touro%,categoria.ilike.Reprodutor%')
+      .or(FILTRO_CATEGORIA_TOURO)
       .not('status', 'in', '("VENDIDO","MORTO","ABATIDO","EXCLUIDO","TRANSFERIDO")')
       .is('deleted_at', null)
       .order('brinco')
@@ -362,6 +406,33 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       cancelado = true;
     };
   }, [isOpen, activeTenantId]);
+
+  // REP-12: avisa (não bloqueia) quando o touro escolhido não tem exame andrológico válido na data da cobertura.
+  const [avisoAndrologico, setAvisoAndrologico] = useState<string | null>(null);
+  useEffect(() => {
+    const touroId = formData.touro_animal_id;
+    if (!isOpen || !touroId) {
+      queueMicrotask(() => setAvisoAndrologico(null));
+      return;
+    }
+    let cancelado = false;
+    void (async () => {
+      const { data, error } = await supabase.rpc('touro_aviso_andrologico', {
+        p_animal_id: touroId,
+        p_data: formData.data_evento || null,
+      });
+      if (cancelado || error || !data) {
+        return;
+      }
+      const r = data as { apto?: boolean; motivo?: string | null };
+      setAvisoAndrologico(
+        r.apto && !r.motivo ? null : (r.motivo ?? 'Touro sem exame andrológico válido.')
+      );
+    })();
+    return () => {
+      cancelado = true;
+    };
+  }, [isOpen, formData.touro_animal_id, formData.data_evento]);
 
   const [activeEtapa, setActiveEtapa] = useState('dados');
   // Ao (re)abrir o formulário volta para a 1ª etapa; antes um "Novo registro"
@@ -459,6 +530,10 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
       resultado_diagnostico: 'Prenha',
       dias_gestacao: '',
       touro: tipo === 'IATF' || tipo === 'Monta' ? prev.touro : '',
+      touro_animal_id: tipo === 'IATF' || tipo === 'Monta' ? prev.touro_animal_id : '',
+      metodo_cobertura: '',
+      doadora_brinco: '',
+      embriao_identificacao: '',
       partida_semen: tipo === 'IATF' || tipo === 'Monta' ? prev.partida_semen : '',
       retencao_placenta: false,
       dificuldade_parto: 1,
@@ -1054,6 +1129,73 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                   {(formData.tipo_evento === 'IATF' || formData.tipo_evento === 'Monta') && (
                     <>
                       {/* Protocolo hormonal só existe na IATF; a monta natural não usa. */}
+                      <div className="tauze-field-group">
+                        <label className="tauze-label">
+                          <Activity size={14} /> Método da cobertura
+                        </label>
+                        <select
+                          className="tauze-input"
+                          aria-label="Método da cobertura"
+                          value={formData.metodo_cobertura}
+                          onChange={(e) =>
+                            setFormData({ ...formData, metodo_cobertura: e.target.value })
+                          }
+                        >
+                          <option value="">
+                            {formData.tipo_evento === 'IATF'
+                              ? 'IATF (padrão)'
+                              : 'Monta natural (padrão)'}
+                          </option>
+                          {formData.tipo_evento === 'IATF' ? (
+                            <>
+                              <option value="IA">Inseminação por cio observado (IA)</option>
+                              <option value="IATF">IATF</option>
+                              <option value="TE">Transferência de embrião (TE)</option>
+                              <option value="FIV">FIV</option>
+                            </>
+                          ) : (
+                            <>
+                              <option value="MONTA_NATURAL">Monta natural</option>
+                              <option value="MONTA_CONTROLADA">Monta controlada</option>
+                            </>
+                          )}
+                        </select>
+                      </div>
+                      {(formData.metodo_cobertura === 'TE' ||
+                        formData.metodo_cobertura === 'FIV') && (
+                        <>
+                          <div className="tauze-field-group">
+                            <label className="tauze-label">
+                              <Hash size={14} /> Doadora (brinco) *
+                            </label>
+                            <input
+                              className="tauze-input"
+                              type="text"
+                              placeholder="Brinco da doadora do embrião"
+                              value={formData.doadora_brinco}
+                              onChange={(e) =>
+                                setFormData({ ...formData, doadora_brinco: e.target.value })
+                              }
+                            />
+                            <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
+                              A matriz do lançamento é a RECEPTORA; a cria nasce com mãe = doadora.
+                            </span>
+                          </div>
+                          <div className="tauze-field-group">
+                            <label className="tauze-label">
+                              <Hash size={14} /> Identificação do embrião (opcional)
+                            </label>
+                            <input
+                              className="tauze-input"
+                              type="text"
+                              value={formData.embriao_identificacao}
+                              onChange={(e) =>
+                                setFormData({ ...formData, embriao_identificacao: e.target.value })
+                              }
+                            />
+                          </div>
+                        </>
+                      )}
                       {formData.tipo_evento === 'IATF' && (
                         <div className="tauze-field-group">
                           <label className="tauze-label">
@@ -1078,13 +1220,28 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           placeholder="Escolha um touro cadastrado ou digite o do sêmen..."
                           list="repro-touros"
                           value={formData.touro}
-                          onChange={(e) => setFormData({ ...formData, touro: e.target.value })}
+                          onChange={(e) =>
+                            setFormData({
+                              ...formData,
+                              touro: e.target.value,
+                              touro_animal_id:
+                                touros.find((t) => t.brinco === e.target.value)?.id ?? '',
+                            })
+                          }
                         />
                         <datalist id="repro-touros">
                           {touros.map((t) => (
                             <option key={t.brinco} value={t.brinco} label={t.nome || undefined} />
                           ))}
                         </datalist>
+                        {avisoAndrologico && (
+                          <span
+                            role="alert"
+                            style={{ fontSize: '11px', fontWeight: 700, color: 'hsl(38 92% 38%)' }}
+                          >
+                            ⚠ {avisoAndrologico} Você pode registrar mesmo assim.
+                          </span>
+                        )}
                         {touros.length === 0 && (
                           <span style={{ fontSize: '11px', color: 'hsl(var(--text-muted))' }}>
                             Nenhum touro cadastrado na fazenda; digite o nome do touro do sêmen.
@@ -1099,11 +1256,17 @@ export const ReproductionForm: React.FC<ReproductionFormProps> = ({
                           className="tauze-input"
                           type="text"
                           placeholder="Código do lote/partida..."
+                          list="repro-partidas"
                           value={formData.partida_semen}
                           onChange={(e) =>
                             setFormData({ ...formData, partida_semen: e.target.value })
                           }
                         />
+                        <datalist id="repro-partidas">
+                          {partidas.map((p) => (
+                            <option key={p} value={p} />
+                          ))}
+                        </datalist>
                       </div>
                     </>
                   )}

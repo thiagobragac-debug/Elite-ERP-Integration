@@ -17,3 +17,22 @@ Perguntas:
 **Situação atual do sistema:** por padrão o barter **não é lançado**. Existe uma opção, em Administração › Configuração fiscal, para lançá-lo como receita na data do recebimento. Ajustamos conforme a sua resposta.
 
 Obrigado.
+
+---
+
+# Pergunta ao contador: crédito rural (financiamento) no LCDPR
+
+Olá,
+
+O Tauze agora separa, em cada parcela de crédito rural (custeio, investimento, CPR), o **juro** da **amortização do principal**, e registra a **liberação** do crédito na conta bancária. Precisamos saber como isso entra no livro caixa:
+
+1. A **liberação do crédito** (dinheiro que entra na conta) deve ser lançada no LCDPR? Se sim, como receita, em qual natureza e com qual tipo de documento (contrato/cédula)?
+2. Na **parcela paga**, entra só o **juro** (despesa) ou a parcela inteira? A **amortização do principal** fica fora do livro?
+3. Se a liberação não é lançada e a amortização também não, o saldo das contas bancárias do arquivo (registro 0050/Q100) ainda fecha com o do banco?
+4. Os **juros durante a carência** (pagos ou capitalizados) entram quando são pagos ou quando são apropriados?
+5. Em **liquidação antecipada**, o valor pago acima do saldo devedor (juros negociados) é despesa na data do pagamento?
+6. **Adiantamentos** (de clientes e a fornecedores): confirmar natureza e data, como já perguntado acima para o barter.
+
+**Situação atual do sistema:** a liberação **não** é lançada; por padrão só o **juro** da parcela entra no livro (a amortização fica de fora), com o aviso de que está pendente do contador. Existe uma opção em Administração › Configuração fiscal › "Parcela de financiamento" para lançar a parcela inteira ou não lançar. Ajustamos conforme a sua resposta.
+
+Obrigado.

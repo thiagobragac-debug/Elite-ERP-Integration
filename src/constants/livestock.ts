@@ -178,7 +178,9 @@ export const PLANTAS_DANINHAS_OPTIONS = [
 // Período de Carência Química (dias após fertilização)
 // ---------------------------------------------------------------------------
 
-export const CARENCIA_QUIMICA_DIAS = 30; // dias mínimos de carência
+// REB-33: adubo químico comum não tem carência de 30 dias (isso é de bula de defensivo): padrão 3 dias,
+// configurável em Configurações > Bovinocultura; a carência de produto (bula) vai em carencia_ate.
+export const CARENCIA_QUIMICA_DIAS = 3;
 export const CARENCIA_ATENCAO_DIAS = 90; // dias para alerta de re-adubação
 /** Limite de segurança para a carência informada de um produto (bula). */
 export const CARENCIA_PRODUTO_MAX_DIAS = 365;
@@ -216,11 +218,18 @@ export interface CarenciaPasto {
 
 /**
  * Carência de um pasto — fonte única para card, Associar, Remanejar e servidor.
- * Vale a que termina por último entre: (1) última adubação + diasAdubacao (padrão 30) e
+ * Vale a que termina por último entre: (1) última adubação + diasAdubacao (padrão 3) e
  * (2) `carencia_ate`, informada no Manejo conforme a bula do produto.
  */
 export function carenciaDoPasto(
-  pasto: { data_ultima_fertilizacao?: unknown; carencia_ate?: unknown } | null | undefined,
+  pasto:
+    | {
+        data_ultima_fertilizacao?: unknown;
+        carencia_ate?: unknown;
+        adubacao_carencia_dias?: unknown;
+      }
+    | null
+    | undefined,
   hoje: Date = new Date(),
   diasAdubacao: number = CARENCIA_QUIMICA_DIAS
 ): CarenciaPasto {
@@ -228,9 +237,15 @@ export function carenciaDoPasto(
   const candidatas: { ate: Date; origem: string }[] = [];
 
   const fert = diaLocal(pasto?.data_ultima_fertilizacao);
+  // Prazo informado na última adubação (0 a 180) vale no lugar do padrão da empresa.
+  const diasDoManejo = Number(pasto?.adubacao_carencia_dias);
+  const dias =
+    pasto?.adubacao_carencia_dias != null && Number.isFinite(diasDoManejo)
+      ? diasDoManejo
+      : diasAdubacao;
   if (fert) {
     candidatas.push({
-      ate: new Date(fert.getTime() + diasAdubacao * MS_DIA),
+      ate: new Date(fert.getTime() + dias * MS_DIA),
       origem: 'adubação',
     });
   }
@@ -416,6 +431,8 @@ export interface ParametrosPecuaria {
   gmdJanelaDias: number;
   /** Intervalo mínimo entre duas pesagens para o GMD valer, em dias. */
   gmdIntervaloMinimoDias: number;
+  /** PCT-31 (REB-34): quebra de jejum (%) para comparar peso cheio com peso em jejum no GMD. */
+  quebraJejumPct: number;
   /** Período de espera pós-parto (dias): o servidor lê o mesmo valor em fn_matrizes_inaptas_cobertura. */
   diasMinimosPosParto: number;
   /** Idade mínima (meses) para cobertura; a monta natural só avisa (REP-18). */
@@ -427,9 +444,20 @@ export interface ParametrosPecuaria {
    * true = bloquear. O abate é sempre bloqueado. O servidor lê o mesmo valor (vendaVivaCarenciaBloqueia 0/1).
    */
   vendaVivaCarenciaBloqueia: boolean;
+  /** REP-13: limites dos alertas de manejo (o servidor lê os mesmos em reproducao_painel). */
+  diasAlertaPartoProximo: number;
+  diasAlertaDiagnosticoPendente: number;
+  diasAlertaVaziaSemCobertura: number;
+  diasAlertaPosPartoSemCobertura: number;
+  /** REP-13: dias mínimos desde a cobertura para um toque prenha, por método (o servidor recusa antes disso). */
+  diasMinDiagnosticoUltrassom: number;
+  diasMinDiagnosticoPalpacao: number;
 }
 
 export const GMD_JANELA_DIAS_PADRAO = 120;
+
+/** Peso cheio x peso em jejum difere 4–6% (REB-34): padrão 4%. */
+export const QUEBRA_JEJUM_PCT_PADRAO = 4;
 
 /** Mesmo padrão do servidor (fn_pecuaria_parametro 'diasMinimosPosParto'). */
 export const DIAS_MINIMOS_POS_PARTO_PADRAO = 30;
@@ -483,12 +511,23 @@ export function resolverParametrosPecuaria(raw?: Record<string, any> | null): Pa
     relacaoTouroVaca: numEntre(c.relacaoTouroVaca, 5, 100, RELACAO_TOURO_VACA_PADRAO),
     gmdJanelaDias: Math.round(numEntre(c.gmdJanelaDias, 30, 365, GMD_JANELA_DIAS_PADRAO)),
     gmdIntervaloMinimoDias: Math.round(numEntre(c.gmdIntervaloMinimoDias, 1, 60, 21)),
+    quebraJejumPct: numEntre(c.quebraJejumPct, 0, 15, QUEBRA_JEJUM_PCT_PADRAO),
     diasMinimosPosParto: Math.round(
       numEntre(c.diasMinimosPosParto, 0, 120, DIAS_MINIMOS_POS_PARTO_PADRAO)
     ),
     idadeMinimaCoberturaMeses: Math.round(numEntre(c.idadeMinimaCoberturaMeses, 0, 48, 12)),
     pesoMinimoCoberturaKg: numEntre(c.pesoMinimoCoberturaKg, 0, 700, 0),
     vendaVivaCarenciaBloqueia: Math.round(numEntre(c.vendaVivaCarenciaBloqueia, 0, 1, 0)) === 1,
+    diasMinDiagnosticoUltrassom: Math.round(numEntre(c.diasMinDiagnosticoUltrassom, 14, 60, 28)),
+    diasMinDiagnosticoPalpacao: Math.round(numEntre(c.diasMinDiagnosticoPalpacao, 30, 90, 45)),
+    diasAlertaPartoProximo: Math.round(numEntre(c.diasAlertaPartoProximo, 1, 60, 15)),
+    diasAlertaDiagnosticoPendente: Math.round(
+      numEntre(c.diasAlertaDiagnosticoPendente, 15, 90, 30)
+    ),
+    diasAlertaVaziaSemCobertura: Math.round(numEntre(c.diasAlertaVaziaSemCobertura, 7, 120, 21)),
+    diasAlertaPosPartoSemCobertura: Math.round(
+      numEntre(c.diasAlertaPosPartoSemCobertura, 15, 180, 60)
+    ),
   };
 }
 

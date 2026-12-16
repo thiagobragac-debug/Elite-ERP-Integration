@@ -1,4 +1,5 @@
 import { showValidationAlert } from '../../utils/validationAlert';
+import { fetchAllRows } from '../../utils/supabasePaging';
 /**
  * AssignToLoteForm.tsx
  * Formulário especializado para associar animais sem lote ao seu primeiro lote.
@@ -31,6 +32,11 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import { SidePanel } from '../Layout/SidePanel';
 import { supabase } from '../../lib/supabase';
+import {
+  chamarRpcOuGuardar,
+  novaChave,
+  type AssociarLotePayload,
+} from '../../lib/offlineJobHandlers';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -481,7 +487,8 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
           .select('lote_id')
           .eq('tenant_id', activeTenantId)
           .in('lote_id', loteIds)
-          .eq('status', 'ATIVO');
+          .is('deleted_at', null)
+          .in('status', ['ATIVO', 'QUARENTENA']);
 
         (countData || []).forEach((row: { lote_id: string }) => {
           countMap[row.lote_id] = (countMap[row.lote_id] || 0) + 1;
@@ -504,19 +511,24 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
   const fetchAnimals = async () => {
     setLoadingAnimals(true);
     try {
-      const { data, error } = await applyFarmFilter(
-        supabase
-          .from('animais')
-          .select(
-            'id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id'
-          )
-          .eq('tenant_id', activeTenantId)
-          .eq('status', 'ATIVO')
-          .is('lote_id', null)
+      // REB-29: percorre todas as páginas (o servidor corta em 1.000) e ignora excluídos
+      const data = await fetchAllRows<any>((from, to) =>
+        applyFarmFilter(
+          supabase
+            .from('animais')
+            .select(
+              'id, brinco, brinco_eletronico, raca, categoria, sexo, peso_atual, data_nascimento, fazenda_id'
+            )
+            .eq('tenant_id', activeTenantId)
+            .eq('status', 'ATIVO')
+            .is('deleted_at', null)
+            .is('lote_id', null)
+        )
+          .order('brinco')
+          .order('id')
+          .range(from, to)
       );
-      if (!error && data) {
-        setAnimals(data as UnassignedAnimal[]);
-      }
+      setAnimals(data as UnassignedAnimal[]);
     } finally {
       setLoadingAnimals(false);
     }
@@ -659,7 +671,9 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
     }
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.rpc('assign_animals', {
+      // Sem sinal a associação fica guardada no aparelho e sobe sozinha (mesma chave: não duplica).
+      const chave = novaChave();
+      const params = {
         p_animal_ids: selectedIds,
         p_target_lot_id: selectedLoteId,
         p_date: movDate,
@@ -667,13 +681,43 @@ export const AssignToLoteForm: React.FC<AssignToLoteFormProps> = ({
         p_tenant_id: activeTenantId,
         p_user_id: user?.id ?? null,
         p_manter_pasto: manterPasto,
+      };
+      const resp = await chamarRpcOuGuardar({
+        kind: 'associar_lote',
+        nome: 'assign_animals_idem',
+        original: 'assign_animals',
+        params,
+        ctx: {
+          tenantId: activeTenantId,
+          chave,
+          label: `Associar ${selectedIds.length} animal(is) ao lote`,
+          payload: {
+            chave,
+            animalIds: selectedIds,
+            loteDestinoId: selectedLoteId,
+            data: movDate,
+            motivo,
+            tenantId: activeTenantId,
+            userId: user?.id ?? '',
+            manterPasto,
+          } as AssociarLotePayload,
+        },
       });
-
-      if (error) {
-        throw error;
+      if (resp.queued) {
+        toast(
+          'Sem sinal: a associação ficou guardada neste aparelho e será enviada quando houver conexão.',
+          {
+            icon: '📴',
+          }
+        );
+        onClose();
+        return;
+      }
+      if (resp.error) {
+        throw new Error(resp.error.message);
       }
 
-      const result = data as { success: boolean; assigned?: number; error?: string };
+      const result = (resp.data ?? {}) as { success?: boolean; assigned?: number; error?: string };
       if (!result.success) {
         throw new Error(result.error || 'Erro desconhecido.');
       }

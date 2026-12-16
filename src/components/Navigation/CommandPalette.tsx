@@ -1,5 +1,5 @@
 import toast from 'react-hot-toast';
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Fuse from 'fuse.js';
 import {
@@ -29,6 +29,12 @@ import { useNavigate } from 'react-router-dom';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useTenant } from '../../contexts/TenantContext';
 import { formatShortcut } from '../../utils/keyboard';
+import { supabase } from '../../lib/supabase';
+import { useFarmFilter } from '../../hooks/useFarmFilter';
+import { usePermissions } from '../../hooks/usePermissions';
+import { menuItems } from '../Sidebar/Sidebar';
+import { filtrarMenuPorAcesso, hrefsDoMenu } from '../../utils/menuAcesso';
+import { buscarNosDados, MIN_CARACTERES_BUSCA, type ResultadoBusca } from './buscaGlobal';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -57,7 +63,7 @@ const COMMANDS: CommandItem[] = [
     path: '/painel',
     category: 'Navegação Rápida',
     keywords: ['dashboard', 'painel', 'home', 'início', 'principal'],
-    shortcut: '⌘+1',
+    shortcut: 'Alt+1',
   },
   {
     id: 'nav-pecuaria',
@@ -66,7 +72,7 @@ const COMMANDS: CommandItem[] = [
     path: '/bovinocultura/dashboard',
     category: 'Navegação Rápida',
     keywords: ['bovinocultura', 'animais', 'gado', 'rebanho', 'livestock', 'bovinos'],
-    shortcut: '⌘+2',
+    shortcut: 'Alt+2',
   },
   {
     id: 'nav-financeiro',
@@ -75,7 +81,7 @@ const COMMANDS: CommandItem[] = [
     path: '/financeiro/intelligence',
     category: 'Navegação Rápida',
     keywords: ['financeiro', 'finance', 'contas', 'pagamento', 'receita', 'despesa'],
-    shortcut: '⌘+3',
+    shortcut: 'Alt+3',
   },
   {
     id: 'nav-estoque',
@@ -84,7 +90,7 @@ const COMMANDS: CommandItem[] = [
     path: '/estoque/dashboard',
     category: 'Navegação Rápida',
     keywords: ['estoque', 'inventory', 'insumos', 'produtos', 'materiais'],
-    shortcut: '⌘+4',
+    shortcut: 'Alt+4',
   },
   {
     id: 'nav-frota',
@@ -93,7 +99,7 @@ const COMMANDS: CommandItem[] = [
     path: '/frota/dashboard',
     category: 'Navegação Rápida',
     keywords: ['frota', 'fleet', 'máquinas', 'equipamentos', 'veículos', 'abastecimento'],
-    shortcut: '⌘+5',
+    shortcut: 'Alt+5',
   },
   {
     id: 'nav-compras',
@@ -102,7 +108,7 @@ const COMMANDS: CommandItem[] = [
     path: '/compras/dashboard',
     category: 'Navegação Rápida',
     keywords: ['compras', 'purchases', 'fornecedores', 'pedidos', 'cotação'],
-    shortcut: '⌘+6',
+    shortcut: 'Alt+6',
   },
   {
     id: 'nav-vendas',
@@ -111,7 +117,7 @@ const COMMANDS: CommandItem[] = [
     path: '/vendas/dashboard',
     category: 'Navegação Rápida',
     keywords: ['vendas', 'sales', 'clientes', 'crm', 'pedidos', 'comercial'],
-    shortcut: '⌘+7',
+    shortcut: 'Alt+7',
   },
   {
     id: 'nav-mercado',
@@ -120,7 +126,7 @@ const COMMANDS: CommandItem[] = [
     path: '/mercado/indicadores',
     category: 'Navegação Rápida',
     keywords: ['mercado', 'market', 'indicadores', 'preços', 'cotações', 'cepea'],
-    shortcut: '⌘+8',
+    shortcut: 'Alt+8',
   },
   {
     id: 'nav-admin',
@@ -129,7 +135,7 @@ const COMMANDS: CommandItem[] = [
     path: '/admin/intelligence',
     category: 'Navegação Rápida',
     keywords: ['admin', 'administração', 'configurações', 'usuários', 'settings'],
-    shortcut: '⌘+9',
+    shortcut: 'Alt+9',
   },
 
   // Quick Business Actions
@@ -140,7 +146,7 @@ const COMMANDS: CommandItem[] = [
     path: '/bovinocultura/animal',
     category: 'Ações Rápidas',
     keywords: ['registrar', 'novo', 'animal', 'cadastrar', 'adicionar', 'boi', 'gado'],
-    shortcut: '⌘+N',
+    shortcut: 'Alt+N',
   },
   {
     id: 'action-launch-payment',
@@ -149,7 +155,7 @@ const COMMANDS: CommandItem[] = [
     path: '/financeiro/pagar',
     category: 'Ações Rápidas',
     keywords: ['pagamento', 'pagar', 'lançar', 'conta', 'despesa', 'financeiro'],
-    shortcut: '⌘+P',
+    shortcut: 'Alt+P',
   },
   {
     id: 'action-switch-farm',
@@ -157,7 +163,6 @@ const COMMANDS: CommandItem[] = [
     icon: MapPin,
     category: 'Ações Rápidas',
     keywords: ['alternar', 'trocar', 'mudar', 'fazenda', 'propriedade', 'unidade'],
-    shortcut: '⌘+F',
   },
   {
     id: 'action-toggle-theme',
@@ -165,7 +170,7 @@ const COMMANDS: CommandItem[] = [
     icon: Moon,
     category: 'Ações Rápidas',
     keywords: ['modo', 'escuro', 'claro', 'tema', 'theme', 'dark', 'light'],
-    shortcut: '⌘+T',
+    shortcut: 'Alt+T',
   },
 
   // Dashboard
@@ -307,10 +312,24 @@ const COMMANDS: CommandItem[] = [
     category: 'Bovinocultura',
   },
   {
+    id: 'pec-campo',
+    title: 'Modo Campo (pesar, mover, nasceu, morreu)',
+    icon: Activity,
+    path: '/bovinocultura/campo',
+    category: 'Bovinocultura',
+  },
+  {
     id: 'pec-evolucao',
     title: 'Evolução do Rebanho',
     icon: Activity,
     path: '/bovinocultura/evolucao',
+    category: 'Bovinocultura',
+  },
+  {
+    id: 'pec-indicadores',
+    title: 'Indicadores do Rebanho',
+    icon: Activity,
+    path: '/bovinocultura/indicadores',
     category: 'Bovinocultura',
   },
   {
@@ -628,17 +647,42 @@ const COMMANDS: CommandItem[] = [
   },
 ];
 
+const ICONE_DO_GRUPO: Record<string, React.ComponentType<{ size?: number }>> = {
+  Animais: Activity,
+  Parceiros: Users,
+  Lotes: Package,
+  'Contas a pagar': DollarSign,
+  'Contas a receber': Wallet,
+  Máquinas: Truck,
+};
+
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose }) => {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showFarmSelector, setShowFarmSelector] = useState(false);
   const navigate = useNavigate();
   const { toggleTheme } = useTheme();
-  const { farms, activeFarm, setActiveFarm } = useTenant();
+  const { farms, activeFarm, setActiveFarm, tenant } = useTenant();
+  const { can } = usePermissions();
+  const { applyFarmFilter, activeTenantId } = useFarmFilter();
+  const [dados, setDados] = useState<ResultadoBusca[]>([]);
+  const [buscando, setBuscando] = useState(false);
+
+  // UX-04: telas que o menu esconde (perfil ou plano) também somem da paleta.
+  const hrefsVisiveis = useMemo(
+    () => hrefsDoMenu(filtrarMenuPorAcesso(menuItems, { can, tenant })),
+    [can, tenant]
+  );
+  const hrefsDoMenuTodo = useMemo(() => hrefsDoMenu(menuItems), []);
+  const comandosPermitidos = useMemo(
+    () =>
+      COMMANDS.filter((c) => !c.path || !hrefsDoMenuTodo.has(c.path) || hrefsVisiveis.has(c.path)),
+    [hrefsDoMenuTodo, hrefsVisiveis]
+  );
 
   // Initialize Fuse.js for fuzzy search
   const fuse = useMemo(() => {
-    return new Fuse(COMMANDS, {
+    return new Fuse(comandosPermitidos, {
       keys: [
         { name: 'title', weight: 3 },
         { name: 'category', weight: 1.5 },
@@ -649,17 +693,63 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
       minMatchCharLength: 1,
       shouldSort: true,
     });
-  }, []);
+  }, [comandosPermitidos]);
+
+  // Funções que mudam a cada render ficam numa ref: a busca só refaz quando o texto muda.
+  const ctxBusca = useRef({ aplicarFazenda: applyFarmFilter, destinosVisiveis: hrefsVisiveis });
+  useEffect(() => {
+    ctxBusca.current = { aplicarFazenda: applyFarmFilter, destinosVisiveis: hrefsVisiveis };
+  });
+
+  // Busca nos dados (3+ caracteres, espera de 300 ms) — só nos módulos que o usuário enxerga.
+  useEffect(() => {
+    if (!isOpen || query.trim().length < MIN_CARACTERES_BUSCA) {
+      return;
+    }
+    let cancelado = false;
+    const t = setTimeout(async () => {
+      setBuscando(true);
+      try {
+        const r = await buscarNosDados(query, {
+          cliente: supabase,
+          tenantId: activeTenantId,
+          aplicarFazenda: ctxBusca.current.aplicarFazenda,
+          destinosVisiveis: ctxBusca.current.destinosVisiveis,
+        });
+        if (!cancelado) {
+          setDados(r);
+        }
+      } finally {
+        if (!cancelado) {
+          setBuscando(false);
+        }
+      }
+    }, 300);
+    return () => {
+      cancelado = true;
+      clearTimeout(t);
+    };
+  }, [query, isOpen, activeTenantId]);
 
   // Enhanced filtering using Fuse.js for fuzzy matching
   const filteredCommands = useMemo(() => {
+    // Resultados antigos não aparecem quando o texto voltou a ter menos de 3 caracteres.
+    const itensDeDados: CommandItem[] = (
+      query.trim().length >= MIN_CARACTERES_BUSCA ? dados : []
+    ).map((d) => ({
+      id: `dado-${d.id}`,
+      title: d.titulo,
+      icon: ICONE_DO_GRUPO[d.grupo] ?? FileText,
+      path: d.path,
+      category: `${d.grupo}${d.subtitulo ? ` • ${d.subtitulo}` : ``}`,
+    }));
     if (!query.trim()) {
-      return COMMANDS;
+      return comandosPermitidos;
     }
 
     const results = fuse.search(query);
-    return results.map((result) => result.item);
-  }, [query, fuse]);
+    return [...results.map((result) => result.item), ...itensDeDados];
+  }, [query, fuse, comandosPermitidos, dados]);
 
   const handleSelect = (cmd: CommandItem) => {
     try {
@@ -1039,7 +1129,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
               <input
                 autoFocus
                 type="text"
-                placeholder="Busque por páginas, ferramentas ou comandos (Ex: Animais)"
+                placeholder="Busque telas, brinco, parceiro, lote, título ou máquina"
                 value={query}
                 onChange={(e) => {
                   setQuery(e.target.value);
@@ -1047,7 +1137,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
                 }}
               />
               <div className="command-hint">
-                <kbd>ESC</kbd>
+                {buscando ? <span style={{ fontSize: '0.75rem' }}>Buscando…</span> : <kbd>ESC</kbd>}
               </div>
             </div>
 

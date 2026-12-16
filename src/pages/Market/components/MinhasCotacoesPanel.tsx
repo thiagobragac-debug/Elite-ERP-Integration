@@ -18,6 +18,7 @@ import {
   type CotacaoPlanilha,
   type LinhaRejeitada,
 } from '../../../lib/importarCotacoes';
+import { lerPlanilha } from '../../../utils/animalImport';
 import './RelacaoTrocaPanel.css';
 
 interface Linha {
@@ -118,17 +119,11 @@ export const MinhasCotacoesPanel: React.FC<{ onMudou?: () => void }> = ({ onMudo
 
   const lerArquivo = async (arquivo: File) => {
     try {
-      const XLSX = await import('xlsx');
-      const wb = XLSX.read(await arquivo.arrayBuffer(), { raw: true });
-      const matriz = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], {
-        header: 1,
-        raw: true,
-        defval: '',
-      });
+      const matriz = await lerPlanilha(arquivo);
       setPrevia(interpretarPlanilha(matriz, hojeISO()));
     } catch (e) {
       console.error('Falha ao ler a planilha de cotações:', e);
-      toast.error('Não consegui abrir o arquivo. Use uma planilha .xlsx ou .csv.');
+      toast.error('Não consegui abrir o arquivo. Use uma planilha .xlsx ou .csv (não .xls).');
     }
   };
 
@@ -164,7 +159,7 @@ export const MinhasCotacoesPanel: React.FC<{ onMudou?: () => void }> = ({ onMudo
             <input
               ref={arquivoRef}
               type="file"
-              accept=".xlsx,.xls,.csv"
+              accept=".xlsx,.csv"
               aria-label="Planilha de cotações"
               hidden
               onChange={(e) => {

@@ -37,6 +37,7 @@ export const RelacaoTrocaPanel: React.FC = () => {
   const [boi, setBoi] = useState<Cotacao[]>([]);
   const [ms, setMs] = useState<Cotacao[]>([]);
   const [sp, setSp] = useState<Cotacao[]>([]);
+  const [milho, setMilho] = useState<Cotacao[]>([]);
   const [pesoTxt, setPesoTxt] = useState(String(PESO_BOI_PADRAO_ARROBAS));
   const [erro, setErro] = useState(false);
 
@@ -49,12 +50,15 @@ export const RelacaoTrocaPanel: React.FC = () => {
       fetchHistoricalQuotes('boi_gordo_cepea', ini, undefined, true),
       fetchHistoricalQuotes('bezerro_ms_cepea', ini, undefined, true),
       fetchHistoricalQuotes('bezerro_sp_cepea', ini, undefined, true),
+      // milho é opcional: sem a cotação, só some a linha de sacas por arroba
+      fetchHistoricalQuotes('milho_cepea', ini, undefined, true).catch(() => [] as Cotacao[]),
     ])
-      .then(([b, m, s]) => {
+      .then(([b, m, s, mi]) => {
         if (vivo) {
           setBoi(b);
           setMs(m);
           setSp(s);
+          setMilho(mi);
         }
       })
       .catch((e) => {
@@ -93,6 +97,9 @@ export const RelacaoTrocaPanel: React.FC = () => {
   }
 
   const precoArroba = boi.length ? boi[boi.length - 1].value : null;
+  const precoMilho = milho.length ? milho[milho.length - 1].value : null;
+  const sacasPorArroba =
+    precoArroba && precoMilho && precoMilho > 0 ? precoArroba / precoMilho : null;
 
   return (
     <section className="intelligence-panel premium-card rtp">
@@ -115,6 +122,13 @@ export const RelacaoTrocaPanel: React.FC = () => {
           @
         </label>
       </div>
+
+      {sacasPorArroba !== null && (
+        <p className="rtp-linha" data-testid="rtp-milho">
+          1 @ de boi gordo compra <strong>{num(sacasPorArroba)}</strong> sacas de milho (confinar
+          fica mais atraente quanto maior este número).
+        </p>
+      )}
 
       <div className="rtp-grid">
         {linhas.map(({ nome, resumo, preco }) => {

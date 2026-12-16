@@ -9,6 +9,7 @@ import {
   Plus,
   AlertCircle,
   ShieldCheck,
+  ScanLine,
   Calendar,
   FlaskConical,
   Clock,
@@ -35,6 +36,7 @@ import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { HealthForm } from '../../components/Forms/HealthForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { CurralSessaoModal } from './components/CurralSessaoModal';
 import { SanidadePainelResumo } from './components/SanidadePainelResumo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
@@ -136,6 +138,7 @@ export const HealthManagement: React.FC = () => {
   });
   const [isProtocolsModalOpen, setIsProtocolsModalOpen] = useState(false);
   const [isCalendarioOpen, setIsCalendarioOpen] = useState(false);
+  const [isCurralOpen, setIsCurralOpen] = useState(false);
   const [isCasosOpen, setIsCasosOpen] = useState(false);
   const [isReservasOpen, setIsReservasOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -778,6 +781,7 @@ export const HealthManagement: React.FC = () => {
       parseFloat(String(data.custo_servico || 0)) > 0
         ? parseFloat(String(data.custo_servico))
         : undefined,
+    prestador_id: data.prestador_id || undefined,
     caso_novo: data.caso_novo_doenca_id
       ? {
           doenca_id: data.caso_novo_doenca_id,
@@ -998,6 +1002,21 @@ export const HealthManagement: React.FC = () => {
           )}
           {can('bovinocultura_sanidade', 'write') && (
             <button
+              className="secondary-btn"
+              disabled={!canCreate}
+              title={
+                canCreate
+                  ? 'Leia os brincos em sequência no curral'
+                  : 'Selecione uma fazenda para lançar'
+              }
+              onClick={() => setIsCurralOpen(true)}
+            >
+              <ScanLine size={18} />
+              SESSÃO DE CURRAL
+            </button>
+          )}
+          {can('bovinocultura_sanidade', 'write') && (
+            <button
               className="primary-btn"
               disabled={!canCreate}
               title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
@@ -1200,6 +1219,15 @@ export const HealthManagement: React.FC = () => {
         onClose={() => setIsCalendarioOpen(false)}
       />
 
+      {isCurralOpen && activeTenantId && (
+        <CurralSessaoModal
+          isOpen={isCurralOpen}
+          onClose={() => setIsCurralOpen(false)}
+          activeTenantId={activeTenantId}
+          activeFarmId={activeFarmId || null}
+          onSuccess={() => refresh()}
+        />
+      )}
       <HealthProtocolsModal
         isOpen={isProtocolsModalOpen}
         onClose={() => setIsProtocolsModalOpen(false)}

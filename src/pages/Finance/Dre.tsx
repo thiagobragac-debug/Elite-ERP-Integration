@@ -356,7 +356,7 @@ export const Dre: React.FC = () => {
           <p style={{ margin: '12px 4px 0', fontSize: 12, color: 'hsl(var(--text-muted))' }}>
             {caixa
               ? 'Compras de gado e de insumo aparecem inteiras no mês em que foram pagas.'
-              : 'Não entram aqui a depreciação de máquinas e a valorização do rebanho que continua na fazenda. Os juros de financiamento são estimados pela média do contrato. Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
+              : 'Não entram aqui a depreciação de máquinas e a valorização do rebanho que continua na fazenda. Os juros de financiamento são os gravados em cada parcela do contrato (contrato antigo, sem essa separação, aparece como "estimado" pela média). Para o insumo entrar no custo certo, lance a compra pela nota de entrada.'}
           </p>
         </>
       )}

@@ -30,6 +30,7 @@ import { useConfirm } from '../../contexts/ConfirmContext';
 import toast from 'react-hot-toast';
 import { SidePanel } from '../../components/Layout/SidePanel';
 import { TemplateForm } from './TemplateForm';
+import { useRevisoesTecnicas } from '../../hooks/useRevisoesTecnicas';
 import { EtapaCondicao, faltaDiagnostico, type PublicoEtapa } from './components/EtapaCondicao';
 
 // ─── TIPOS ────────────────────────────────────────────────────────────────────
@@ -39,6 +40,8 @@ interface Template {
   descricao?: string;
   tipo: string;
   is_sistema: boolean;
+  aptidao?: string | null;
+  revisao_tecnica?: boolean | null;
   protocolo_template_etapas?: TemplateEtapa[];
 }
 
@@ -134,6 +137,9 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
 
   // Step 1 — Template
   const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null);
+  // REP-21: modelos de manejo leiteiro ficam escondidos por padrão numa pecuária de corte.
+  const [mostrarLeite, setMostrarLeite] = useState(false);
+  const { revisados } = useRevisoesTecnicas();
   const [templateFormOpen, setTemplateFormOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
 
@@ -578,6 +584,9 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
   const templatesPorTipo = useMemo(() => {
     const grupos: Record<string, Template[]> = {};
     templates.forEach((t) => {
+      if (t.aptidao === 'LEITE' && !mostrarLeite) {
+        return;
+      }
       const key = t.is_sistema ? 'Sistema' : 'Meus Templates';
       if (!grupos[key]) {
         grupos[key] = [];
@@ -585,7 +594,7 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
       grupos[key].push(t);
     });
     return grupos;
-  }, [templates]);
+  }, [templates, mostrarLeite]);
 
   // ─── RENDER ───────────────────────────────────────────────────────────────
   if (!isOpen) {
@@ -759,6 +768,14 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                 {/* STEP 1 — Template */}
                 {step === 1 && (
                   <div>
+                    <label style={{ display: 'flex', gap: 6, fontSize: 12, marginBottom: 12 }}>
+                      <input
+                        type="checkbox"
+                        checked={mostrarLeite}
+                        onChange={(e) => setMostrarLeite(e.target.checked)}
+                      />
+                      Mostrar modelos de rebanho leiteiro
+                    </label>
                     {Object.entries(templatesPorTipo).map(([grupo, tmps]) => (
                       <div key={grupo} style={{ marginBottom: '20px' }}>
                         <h4
@@ -839,6 +856,18 @@ export const ProtocolForm: React.FC<ProtocolFormProps> = ({ isOpen, onClose }) =
                                         <span style={{ fontWeight: 700, fontSize: '13px' }}>
                                           {t.nome}
                                         </span>
+                                        {t.revisao_tecnica && !revisados.has(t.id) && (
+                                          <span
+                                            title="Modelo em revisão por responsável técnico: confira doses e dias antes de usar"
+                                            style={{
+                                              fontSize: 10,
+                                              fontWeight: 700,
+                                              color: '#d97706',
+                                            }}
+                                          >
+                                            em revisão técnica
+                                          </span>
+                                        )}
                                         <span
                                           style={{
                                             fontSize: '10px',

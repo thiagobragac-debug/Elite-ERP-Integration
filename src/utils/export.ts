@@ -1,4 +1,4 @@
-// xlsx, jspdf e jspdf-autotable (~700 KB) são carregados só quando o usuário exporta.
+// exceljs, jspdf e jspdf-autotable (~700 KB) são carregados só quando o usuário exporta.
 import toast from 'react-hot-toast';
 
 /** Data de hoje (AAAA-MM-DD) no fuso local — toISOString() usa UTC e, no Brasil, vira "amanhã" após as 21h. */
@@ -76,13 +76,21 @@ export const exportToExcel = async (data: any[], filename: string): Promise<void
     return;
   }
 
-  const XLSX = await import('xlsx');
-  const worksheet = XLSX.utils.json_to_sheet(data);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Dados');
+  const { montarXlsx } = await import('./planilha');
+  const bytes = await montarXlsx(data, 'Dados');
 
   // Download file
-  XLSX.writeFile(workbook, `${filename}_${hojeLocal()}.xlsx`);
+  const blob = new Blob([bytes], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${filename}_${hojeLocal()}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 };
 
 /**
