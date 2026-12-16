@@ -11,6 +11,7 @@ import {
   CheckCircle,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { hojeMaisDiasBrasilia } from '../../../../utils/date';
 
 interface ChargeModalProps {
   isOpen: boolean;
@@ -47,14 +48,12 @@ export const ChargeModal: React.FC<ChargeModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       // Default due date = 30 days from now
-      const due = new Date();
-      due.setDate(due.getDate() + 30);
       queueMicrotask(() => {
         setForm({
           tenant_id: '',
           plan_name: '',
           amount: '',
-          due_date: due.toISOString().split('T')[0],
+          due_date: hojeMaisDiasBrasilia(30),
           gateway: 'manual',
           boleto_url: '',
           notes: '',

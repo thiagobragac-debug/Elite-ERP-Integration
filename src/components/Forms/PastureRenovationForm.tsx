@@ -30,6 +30,7 @@ import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import toast from 'react-hot-toast';
 import { ANIMAL_STATUS_ATIVO } from '../../constants/livestock';
+import { hojeBrasilia } from '../../utils/date';
 
 interface PastureRenovationFormProps {
   isOpen: boolean;
@@ -41,8 +42,7 @@ interface PastureRenovationFormProps {
 }
 
 /** Data de hoje (YYYY-MM-DD) no fuso local. */
-const hojeIso = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeIso = () => hojeBrasilia();
 
 const ETAPAS_CONFIG = [
   { id: 'planejamento', label: '1. Análise de Solo', icon: FlaskConical, color: '#3b82f6' },

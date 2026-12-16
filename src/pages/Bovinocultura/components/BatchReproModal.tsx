@@ -30,7 +30,7 @@ import toast from 'react-hot-toast';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
-import { getTodayStr, formatDateBR } from '../../../utils/date';
+import { getTodayStr, formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { fetchAllRows, chunk } from '../../../utils/supabasePaging';
 import { criasParaEnvio, erroDasCrias, novaCria } from './CriasDoParto';
 
@@ -88,9 +88,7 @@ export const BatchReproModal: React.FC<BatchReproModalProps> = ({
   const [lots, setLots] = useState<any[]>([]);
   const [selectedLotId, setSelectedLotId] = useState('');
   const [eventType, setEventType] = useState('IATF');
-  const [eventDate, setEventDate] = useState(
-    () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0]
-  );
+  const [eventDate, setEventDate] = useState(() => hojeBrasilia());
 
   // Mutantes
   const [protocolo, setProtocolo] = useState(''); // sem padrão fixo: 'Ovsynch' é protocolo de leite e pode nem existir

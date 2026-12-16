@@ -77,6 +77,7 @@ import {
   projectDaysToTarget,
 } from '../../utils/zootecnia';
 import './BatchWeightModal.css';
+import { hojeBrasilia } from '../../utils/date';
 
 interface BatchWeightModalProps {
   isOpen: boolean;
@@ -91,7 +92,7 @@ function fmtDia(iso: string): string {
 
 /** Data local de hoje (YYYY-MM-DD); usada em initializer/handlers, nunca no render puro. */
 function todayLocalISO(): string {
-  return new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+  return hojeBrasilia();
 }
 
 const thCurral: React.CSSProperties = {

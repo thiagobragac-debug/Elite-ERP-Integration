@@ -75,6 +75,7 @@ import { useParametrosPecuaria } from '../../../../hooks/useParametrosPecuaria';
 import { useConfigFiscal } from '../../../../hooks/useConfigFiscal';
 import { calcularRetencaoFunrural } from '../utils/funruralCompra';
 import { ComparativoCepea } from '../../../../components/Market/ComparativoCepea';
+import { hojeBrasilia } from '../../../../utils/date';
 
 // ─────────────────────────────────────────────────────────────
 // Types
@@ -94,9 +95,7 @@ const INITIAL_FORM = {
   // Etapa 1 — Negociação
   fornecedor_id: '' as string,
   fornecedor_nome: '' as string,
-  data_compra: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-    .toISOString()
-    .split('T')[0],
+  data_compra: hojeBrasilia(),
   nota_fiscal: '' as string,
   gta_numero: '' as string,
   gta_serie: '' as string,

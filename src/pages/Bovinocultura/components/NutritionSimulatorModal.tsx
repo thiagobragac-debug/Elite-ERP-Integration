@@ -36,6 +36,7 @@ import {
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
 import { useCepea } from '../../../contexts/CepeaContext';
 import toast from 'react-hot-toast';
+import { hojeBrasilia } from '../../../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -586,9 +587,7 @@ export const NutritionSimulatorModal: React.FC<NutritionSimulatorModalProps> = (
         );
       }
 
-      doc.save(
-        `simulacao-nutricional-${diet1.nome.replace(/\s/g, '-')}-${new Date().toISOString().split('T')[0]}.pdf`
-      );
+      doc.save(`simulacao-nutricional-${diet1.nome.replace(/\s/g, '-')}-${hojeBrasilia()}.pdf`);
       toast.success('PDF exportado com sucesso!');
     } catch (err: any) {
       toast.error(`Erro ao gerar PDF: ${err.message}`);

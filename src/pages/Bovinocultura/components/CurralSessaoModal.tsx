@@ -18,6 +18,7 @@ import {
   type AnimalLido,
   type ManejoDaSessao,
 } from './curralSessao';
+import { hojeBrasilia } from '../../../utils/date';
 
 interface Props {
   isOpen: boolean;
@@ -27,8 +28,7 @@ interface Props {
   onSuccess: () => void;
 }
 
-const hojeLocal = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeLocal = () => hojeBrasilia();
 
 const novoManejo = (): ManejoDaSessao => ({
   chave: Math.random().toString(36).slice(2),

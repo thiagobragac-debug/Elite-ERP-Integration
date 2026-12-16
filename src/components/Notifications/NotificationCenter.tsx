@@ -23,6 +23,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 
 import { isValidUUID } from '../../utils/validation';
+import { hojeMaisDiasBrasilia } from '../../utils/date';
 
 interface Notification {
   id: string;
@@ -252,7 +253,7 @@ export const NotificationCenter: React.FC = () => {
 
       // Frota: documentos, pneus, checklist reprovado (7 dias) e bomba com diferença.
       try {
-        const desde7 = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10);
+        const desde7 = hojeMaisDiasBrasilia(-7);
         const [docRes, pneuRes, chkRes, bombaRes] = await Promise.all([
           applyFarmFilter(
             supabase

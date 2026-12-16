@@ -18,6 +18,7 @@ import {
 } from '../../../lib/marketIndicators';
 import { ativarPush, desativarPush, estadoPush } from '../../../lib/pushNotifications';
 import './PriceAlertModal.css';
+import { hojeMaisDiasBrasilia } from '../../../utils/date';
 
 interface PriceAlertModalProps {
   isOpen: boolean;
@@ -78,7 +79,7 @@ const PriceAlertModalConteudo: React.FC<Omit<PriceAlertModalProps, 'isOpen'>> = 
     queryKey: ['market_praca_5d', activeTenantId],
     enabled: !!activeTenantId && base,
     queryFn: async () => {
-      const desde = new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10);
+      const desde = hojeMaisDiasBrasilia(-5);
       const { data } = await supabase
         .from('mercado_cotacoes_cliente')
         .select('value, date')

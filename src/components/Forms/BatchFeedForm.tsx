@@ -41,6 +41,7 @@ import {
 } from 'lucide-react';
 import { DateInput } from '../../components/Form/DateInput';
 import { useConfirm } from '../../contexts/ConfirmContext';
+import { hojeBrasilia } from '../../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -125,8 +126,7 @@ const ETAPAS = [
 const fmtKg = (v: number) => `${v.toFixed(1)} kg`;
 
 // Data local (yyyy-mm-dd), sem o deslocamento de fuso do toISOString().
-const hojeLocal = (): string =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeLocal = (): string => hojeBrasilia();
 const fmtBrl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 // Hora local HH:MM, para o horário do trato já vir preenchido.
