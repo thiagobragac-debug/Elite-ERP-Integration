@@ -82,10 +82,13 @@ const valida = (y, m, d) => {
 };
 
 /** dd/mm/aaaa | aaaa-mm-dd | serial do Excel -> 'AAAA-MM-DD' (ou null). */
-function lerData(v, XLSX) {
-  if (typeof v === 'number' && XLSX) {
-    const p = XLSX.SSF.parse_date_code(v);
-    return p ? valida(p.y, p.m, p.d) : null;
+function lerData(v, comSerial = true) {
+  if (typeof v === 'number' && comSerial) {
+    // número de série do Excel (1900): 25569 = 1970-01-01
+    const d = new Date(Math.floor(v - 25569) * 86400000);
+    return Number.isFinite(d.getTime())
+      ? valida(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate())
+      : null;
   }
   const s = String(v ?? '').trim();
   let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
@@ -99,19 +102,43 @@ function lerData(v, XLSX) {
 }
 
 // ---------------------------------------------------------------- leitura
-function lerPlanilha(arquivo, aba) {
-  const XLSX = require('xlsx');
-  const wb = XLSX.readFile(arquivo, { raw: true });
-  const nomeAba = aba || wb.SheetNames[0];
-  if (!wb.Sheets[nomeAba]) {
-    throw new Error(`Aba "${nomeAba}" não existe. Abas: ${wb.SheetNames.join(', ')}`);
+// exceljs lê só .xlsx (o .xls antigo não é suportado: salve como .xlsx).
+function valorSimples(v) {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) return v.getTime() / 86400000 + 25569; // data -> número de série
+  if (typeof v === 'object') {
+    if ('result' in v) return valorSimples(v.result);
+    if (Array.isArray(v.richText)) return v.richText.map((p) => p.text || '').join('');
+    if ('text' in v) return valorSimples(v.text);
+    return '';
   }
-  const linhas = XLSX.utils.sheet_to_json(wb.Sheets[nomeAba], { header: 1, raw: true, defval: '' });
-  return { XLSX, nomeAba, linhas };
+  return v;
+}
+
+async function lerPlanilha(arquivo, aba) {
+  const ExcelJS = require('exceljs');
+  const wb = new ExcelJS.Workbook();
+  if (/\.csv$/i.test(arquivo)) await wb.csv.readFile(arquivo);
+  else await wb.xlsx.readFile(arquivo);
+  const nomes = wb.worksheets.map((w) => w.name);
+  const nomeAba = aba || nomes[0];
+  const ws = wb.getWorksheet(nomeAba);
+  if (!ws) {
+    throw new Error(`Aba "${nomeAba}" não existe. Abas: ${nomes.join(', ')}`);
+  }
+  const linhas = [];
+  for (let r = 1; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const cel = [];
+    for (let c = 1; c <= ws.columnCount; c++) cel.push(valorSimples(row.getCell(c).value));
+    linhas.push(cel);
+  }
+  while (linhas.length && linhas[0].every((c) => c === '')) linhas.shift();
+  return { nomeAba, linhas };
 }
 
 /** Transforma as linhas cruas em registros {linha, data, indicador, valor} + rejeições. */
-function interpretar(linhas, XLSX, hoje = new Date()) {
+function interpretar(linhas, comSerial, hoje = new Date()) {
   const rejeitadas = [];
   const registros = [];
   if (linhas.length < 2) {
@@ -142,7 +169,7 @@ function interpretar(linhas, XLSX, hoje = new Date()) {
   }
 
   const checar = (n, dataRaw, indTxt, id, valRaw) => {
-    const data = lerData(dataRaw, XLSX);
+    const data = lerData(dataRaw, comSerial);
     if (!data) return rejeitadas.push({ linha: n, motivo: `data inválida (${dataRaw})` });
     if (data > limiteHoje) return rejeitadas.push({ linha: n, motivo: `data futura (${data})` });
     if (data < '2015-01-01')
@@ -237,8 +264,8 @@ async function main() {
     process.exit(2);
   }
 
-  const { XLSX, nomeAba, linhas } = lerPlanilha(arquivo, aba);
-  const { registros, rejeitadas, formato } = interpretar(linhas, XLSX);
+  const { nomeAba, linhas } = await lerPlanilha(arquivo, aba);
+  const { registros, rejeitadas, formato } = interpretar(linhas, true);
   const cobertura = registros.length ? diasUteisFaltando(registros) : {};
 
   console.log(`Arquivo: ${path.basename(arquivo)} | aba: ${nomeAba} | formato: ${formato}`);

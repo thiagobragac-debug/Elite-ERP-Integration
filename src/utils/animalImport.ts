@@ -292,33 +292,36 @@ function decodificarTexto(buf: ArrayBuffer): string {
   }
 }
 
-/** Lê o arquivo (CSV ou XLSX/XLS) e devolve a matriz bruta: linha 0 = cabeçalho. */
+/** Lê o arquivo (CSV ou XLSX) e devolve a matriz bruta: linha 0 = cabeçalho. */
 export async function lerPlanilha(file: File): Promise<unknown[][]> {
   if (file.size > IMPORT_MAX_FILE_BYTES) {
     throw new Error('Arquivo maior que 10 MB. Divida a planilha em partes menores.');
   }
   const nome = file.name.toLowerCase();
   const buf = await file.arrayBuffer();
-  if (nome.endsWith('.xlsx') || nome.endsWith('.xls')) {
-    // xlsx é pesado (~700 KB): só carrega quando alguém importa
-    const XLSX = await import('xlsx');
-    const wb = XLSX.read(buf, { type: 'array' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    if (!ws) {
+  if (nome.endsWith('.xls')) {
+    throw new Error(
+      'O formato .xls (Excel antigo) não é mais aceito. Abra no Excel e salve como .xlsx ou .csv.'
+    );
+  }
+  if (nome.endsWith('.xlsx')) {
+    // exceljs é pesado: só carrega quando alguém importa
+    const { lerMatrizXlsx } = await import('./planilha');
+    let matriz: unknown[][];
+    try {
+      matriz = await lerMatrizXlsx(buf);
+    } catch {
+      throw new Error('Não consegui abrir a planilha. Confirme que é um arquivo .xlsx válido.');
+    }
+    if (matriz.length === 0) {
       throw new Error('A planilha está vazia.');
     }
-    // Datas ficam como número de série (tratado em parseData): sem depender do fuso do navegador.
-    return XLSX.utils.sheet_to_json<unknown[]>(ws, {
-      header: 1,
-      raw: true,
-      defval: '',
-      blankrows: true,
-    });
+    return matriz;
   }
   if (nome.endsWith('.csv') || nome.endsWith('.txt') || file.type.includes('csv')) {
     return parseCsvText(decodificarTexto(buf));
   }
-  throw new Error('Formato não suportado. Envie um arquivo .csv, .xlsx ou .xls.');
+  throw new Error('Formato não suportado. Envie um arquivo .csv ou .xlsx.');
 }
 
 // ─── Conversão de valores ─────────────────────────────────────────────────────
