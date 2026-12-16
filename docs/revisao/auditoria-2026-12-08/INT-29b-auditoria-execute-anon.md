@@ -7,7 +7,7 @@ Banco vivo em 16/12/2026: **195** funções de `public` com `EXECUTE` efetivo pa
 | Grupo | Qtde | Observação |
 |---|---|---|
 | Funções de gatilho (`RETURNS trigger`) | 141 | O `EXECUTE` não é checado quando o gatilho dispara (só no `CREATE TRIGGER`). Não podem ser chamadas como RPC. Revogar é inócuo. |
-| Comuns, `SECURITY INVOKER` | 50 | Rodam com os direitos de quem chama; para `anon` a RLS barra. Ainda assim expostas como RPC (`/rest/v1/rpc/...`): 32 são helpers puros (sem tabela), o resto lê/escreve tabelas com RLS (`criar_pedido_venda`, `atualizar_pedido_venda`, `apply_health_protocol`, `sanidade_*`, `fn_conferir_nota_pedido`, `rpc_conferir_nota_pedido`, `fn_animais_do_lote_em`, `validar_cliente_para_venda`...). |
+| Comuns, `SECURITY INVOKER` | 51 | Rodam com os direitos de quem chama; para `anon` a RLS barra. Ainda assim expostas como RPC (`/rest/v1/rpc/...`): 34 são helpers puros (sem tabela com RLS citada no corpo) (sem tabela), o resto lê/escreve tabelas com RLS (`criar_pedido_venda`, `atualizar_pedido_venda`, `apply_health_protocol`, `sanidade_*`, `fn_conferir_nota_pedido`, `rpc_conferir_nota_pedido`, `fn_animais_do_lote_em`, `validar_cliente_para_venda`...). |
 | Comuns, `SECURITY DEFINER` | 3 | `check_ip_banned`, `get_cotacoes_publicas`, `register_new_tenant`: **as únicas realmente públicas** (usadas antes do login e na landing: `useSecurityEnforcer.tsx`, `useLandingPageData.tsx`, `AuthContext.tsx`). Mantidas. |
 
 Tabela completa (por função: DEFINER/INVOKER, gatilho, dependências em política/default/check/view, tabelas com RLS citadas no corpo): rode `node scripts/gerar-revoke-anon-funcoes.cjs` e a consulta no cabeçalho do script; a lista a revogar está na migration proposta.
@@ -17,7 +17,7 @@ Tabela completa (por função: DEFINER/INVOKER, gatilho, dependências em polít
 - **Políticas RLS / defaults:** 0 funções da lista são usadas em política ou `DEFAULT` de coluna (`pg_depend`).
 - **CHECK:** 1 (`coordenadas_validas`). A restrição roda com o papel de quem grava; `authenticated`/`service_role` mantêm o `EXECUTE`; `anon` não escreve.
 - **Views:** 6 funções (`fn_maquina_usa_km`, `fn_frota_*`, `fn_pecuaria_parametro`, `fn_titulo_competencia`). View comum executa a função com os direitos do dono; as views só são lidas por logado. `authenticated` mantém o `EXECUTE`.
-- **Uso no código:** das 51 comuns que seriam revogadas, 6 são chamadas por `.rpc()` no front/edge, todas em telas logadas (`criar/atualizar_pedido_venda`, `apply_health_protocol`, `sanidade_indicadores_lote`...). As 3 pré-login ficam. Funções DEFINER que chamam helpers rodam como dono, não são afetadas.
+- **Uso no código:** das 51 comuns que seriam revogadas, 4 são chamadas por `.rpc()` no front/edge, todas em telas logadas (`criar_pedido_venda`, `atualizar_pedido_venda`, `apply_health_protocol`, `sanidade_indicadores_lote`). As 3 pré-login ficam. Funções DEFINER que chamam helpers rodam como dono, não são afetadas.
 
 ## Proposta (não aplicada)
 
