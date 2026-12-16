@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, Scale } from 'lucide-react';
 import { supabase } from '../../../lib/supabase';
@@ -70,7 +71,9 @@ export const PontoEquilibrioPanel: React.FC = () => {
   const fazenda = isGlobalMode ? null : activeFarmId;
   const ligado = can('financeiro', 'read') && !!activeTenantId && (isGlobalMode || !!activeFarmId);
 
-  const [escolha, setEscolha] = useState<string | null>(null);
+  // ?lote=ID vem do botão "Venda projetada" da tela de Lotes (MER-13)
+  const [searchParams] = useSearchParams();
+  const [escolha, setEscolha] = useState<string | null>(searchParams.get('lote'));
   // null = ainda não digitou: vale a sugestão que vem do servidor
   const [despesaEd, setDespesaEd] = useState<string | null>(null);
   const [freteEd, setFreteEd] = useState<string | null>(null);
