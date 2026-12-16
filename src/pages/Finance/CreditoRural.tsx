@@ -560,8 +560,12 @@ export const CreditoRural: React.FC = () => {
         <TauzeStatCard
           label="Juros contratados"
           value={
-            contratos.some((c) => c.total_a_pagar)
-              ? brl(contratos.reduce((s, c) => s + (Number(c.total_a_pagar || 0) - c.valor), 0))
+            contratos.some((c) => c.status !== 'CANCELADO' && c.total_a_pagar)
+              ? brl(
+                  contratos
+                    .filter((c) => c.status !== 'CANCELADO')
+                    .reduce((s, c) => s + (Number(c.total_a_pagar || 0) - c.valor), 0)
+                )
               : '---'
           }
           icon={Percent}
