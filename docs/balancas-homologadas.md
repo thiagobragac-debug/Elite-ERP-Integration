@@ -7,13 +7,13 @@ dos fabricantes e testados apenas com **amostras sintéticas** (`src/utils/scale
 Por isso a coluna "Homologado" abaixo está vazia para todas as marcas. Só marque depois do teste
 descrito na próxima seção.
 
-| Marca | Modelos citados na documentação | Conexão | Homologado em aparelho real | Data / quem testou |
-| ----- | ------------------------------- | ------- | --------------------------- | ------------------ |
-| Tru-Test | S3, S5, XRS2, EziWeigh7, TW-3, TW-5 | Bluetooth (Nordic UART) / serial | NÃO | — |
-| Gallagher | W20, W30 | Bluetooth (FFE0) / serial | NÃO | — |
-| Coimma | (modelos não identificados) | Bluetooth / serial | NÃO | — |
-| Digistar | modelos com Bluetooth "DST-" | Bluetooth / serial | NÃO | — |
-| Outro | qualquer indicador que mande uma linha de texto com o peso | Bluetooth / serial | NÃO | — |
+| Marca     | Modelos citados na documentação                            | Conexão                          | Homologado em aparelho real | Data / quem testou |
+| --------- | ---------------------------------------------------------- | -------------------------------- | --------------------------- | ------------------ |
+| Tru-Test  | S3, S5, XRS2, EziWeigh7, TW-3, TW-5                        | Bluetooth (Nordic UART) / serial | NÃO                         | —                  |
+| Gallagher | W20, W30                                                   | Bluetooth (FFE0) / serial        | NÃO                         | —                  |
+| Coimma    | (modelos não identificados)                                | Bluetooth / serial               | NÃO                         | —                  |
+| Digistar  | modelos com Bluetooth "DST-"                               | Bluetooth / serial               | NÃO                         | —                  |
+| Outro     | qualquer indicador que mande uma linha de texto com o peso | Bluetooth / serial               | NÃO                         | —                  |
 
 Bastão leitor de brinco: tratado como teclado (digita o número no campo em foco). Também **não validado**
 em aparelho real.

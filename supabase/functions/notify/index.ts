@@ -8,7 +8,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type, x-cron-secret',
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -20,7 +21,10 @@ const brl = (v: unknown) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0);
 const dia = (v: unknown) => (v ? new Date(String(v)).toLocaleDateString('pt-BR') : '—');
 const esc = (t: unknown) =>
-  String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+  String(t ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!
+  );
 
 interface Pendente {
   tenant_id: string;
@@ -36,23 +40,50 @@ function montar(p: Pendente): { assunto: string; corpo: string } | null {
   const d = p.dados ?? {};
   switch (p.tipo) {
     case 'boas_vindas':
-      return { assunto: 'Bem-vindo ao Tauze', corpo: `Olá, ${nome}! Sua conta foi criada. Entre e siga o passo a passo "Primeiros passos" na tela inicial.` };
+      return {
+        assunto: 'Bem-vindo ao Tauze',
+        corpo: `Olá, ${nome}! Sua conta foi criada. Entre e siga o passo a passo "Primeiros passos" na tela inicial.`,
+      };
     case 'trial_3_dias':
-      return { assunto: 'Seu teste grátis termina em 3 dias', corpo: `Olá, ${nome}. Seu teste grátis termina em ${dia(d.fim)}. Escolha um plano em Administração › Assinatura para continuar lançando.` };
+      return {
+        assunto: 'Seu teste grátis termina em 3 dias',
+        corpo: `Olá, ${nome}. Seu teste grátis termina em ${dia(d.fim)}. Escolha um plano em Administração › Assinatura para continuar lançando.`,
+      };
     case 'trial_fim':
-      return { assunto: 'Seu teste grátis terminou', corpo: `Olá, ${nome}. Seu teste terminou em ${dia(d.fim)}. Seus dados estão guardados e você pode consultá-los. Para voltar a lançar, escolha um plano.` };
+      return {
+        assunto: 'Seu teste grátis terminou',
+        corpo: `Olá, ${nome}. Seu teste terminou em ${dia(d.fim)}. Seus dados estão guardados e você pode consultá-los. Para voltar a lançar, escolha um plano.`,
+      };
     case 'fatura_emitida':
-      return { assunto: 'Nova fatura disponível', corpo: `Olá, ${nome}. Fatura de ${brl(d.valor)} (${esc(d.plano)}), vencimento ${dia(d.vencimento)}. Veja em Administração › Assinatura.` };
+      return {
+        assunto: 'Nova fatura disponível',
+        corpo: `Olá, ${nome}. Fatura de ${brl(d.valor)} (${esc(d.plano)}), vencimento ${dia(d.vencimento)}. Veja em Administração › Assinatura.`,
+      };
     case 'fatura_atrasada':
-      return { assunto: 'Fatura em atraso', corpo: `Olá, ${nome}. A fatura de ${brl(d.valor)} com vencimento em ${dia(d.vencimento)} está em atraso. Regularize para evitar o modo somente consulta.` };
+      return {
+        assunto: 'Fatura em atraso',
+        corpo: `Olá, ${nome}. A fatura de ${brl(d.valor)} com vencimento em ${dia(d.vencimento)} está em atraso. Regularize para evitar o modo somente consulta.`,
+      };
     case 'pagamento_confirmado':
-      return { assunto: 'Pagamento confirmado', corpo: `Olá, ${nome}. Recebemos o pagamento de ${brl(d.valor)} em ${dia(d.pago_em)}. Obrigado!` };
+      return {
+        assunto: 'Pagamento confirmado',
+        corpo: `Olá, ${nome}. Recebemos o pagamento de ${brl(d.valor)} em ${dia(d.pago_em)}. Obrigado!`,
+      };
     case 'acesso_somente_leitura':
-      return { assunto: 'Sua conta está em modo somente consulta', corpo: `Olá, ${nome}. Por pendência de pagamento sua conta passou ao modo somente consulta: você vê tudo, mas não lança. Regularize em Administração › Assinatura.` };
+      return {
+        assunto: 'Sua conta está em modo somente consulta',
+        corpo: `Olá, ${nome}. Por pendência de pagamento sua conta passou ao modo somente consulta: você vê tudo, mas não lança. Regularize em Administração › Assinatura.`,
+      };
     case 'acesso_suspenso':
-      return { assunto: 'Sua conta foi suspensa', corpo: `Olá, ${nome}. Sua conta foi suspensa por pendência de pagamento. Fale com o suporte ou regularize a assinatura para reativar.` };
+      return {
+        assunto: 'Sua conta foi suspensa',
+        corpo: `Olá, ${nome}. Sua conta foi suspensa por pendência de pagamento. Fale com o suporte ou regularize a assinatura para reativar.`,
+      };
     case 'aprovacao_pendente':
-      return { assunto: 'Há uma aprovação esperando você', corpo: `Olá, ${nome}. Há uma aprovação pendente: ${esc(d.descricao)} (${brl(d.valor)}). Abra Administração › Aprovações.` };
+      return {
+        assunto: 'Há uma aprovação esperando você',
+        corpo: `Olá, ${nome}. Há uma aprovação pendente: ${esc(d.descricao)} (${brl(d.valor)}). Abra Administração › Aprovações.`,
+      };
     default:
       return null;
   }
@@ -85,7 +116,9 @@ serve(async (req) => {
   let falhas = 0;
   for (const p of (data ?? []) as Pendente[]) {
     const msg = montar(p);
-    if (!msg) continue;
+    if (!msg) {
+      continue;
+    }
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${chaveEmail}`, 'Content-Type': 'application/json' },

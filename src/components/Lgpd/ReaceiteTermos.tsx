@@ -12,11 +12,15 @@ export const ReaceiteTermos: React.FC<{ ativo: boolean }> = ({ ativo }) => {
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
-    if (!ativo) return;
+    if (!ativo) {
+      return;
+    }
     let vivo = true;
     void (async () => {
       const { data, error } = await supabase.rpc('termos_aceitos_ate_agora');
-      if (!vivo || error) return;
+      if (!vivo || error) {
+        return;
+      }
       setPendente((data as string | null) !== TERMS_VERSION);
     })();
     return () => {
@@ -24,7 +28,9 @@ export const ReaceiteTermos: React.FC<{ ativo: boolean }> = ({ ativo }) => {
     };
   }, [ativo]);
 
-  if (!pendente) return null;
+  if (!pendente) {
+    return null;
+  }
 
   const aceitar = async () => {
     setSalvando(true);

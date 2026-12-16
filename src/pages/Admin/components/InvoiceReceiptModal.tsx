@@ -39,7 +39,9 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
   const [prestador, setPrestador] = useState<Prestador>({});
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      return;
+    }
     let vivo = true;
     void (async () => {
       const { data } = await supabase
@@ -47,7 +49,9 @@ export const InvoiceReceiptModal: React.FC<InvoiceReceiptModalProps> = ({
         .select('empresa_razao_social, empresa_cnpj, empresa_endereco')
         .limit(1)
         .maybeSingle();
-      if (vivo && data) setPrestador(data as Prestador);
+      if (vivo && data) {
+        setPrestador(data as Prestador);
+      }
     })();
     return () => {
       vivo = false;

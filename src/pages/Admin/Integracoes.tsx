@@ -55,8 +55,9 @@ export const Integracoes: React.FC = () => {
   };
 
   const revogar = async (id: string) => {
-    if (!window.confirm('Revogar esta chave? Quem a usa deixa de ter acesso imediatamente.'))
+    if (!window.confirm('Revogar esta chave? Quem a usa deixa de ter acesso imediatamente.')) {
       return;
+    }
     const { error } = await supabase.rpc('api_key_revogar', { p_id: id });
     if (error) {
       toast.error(mensagemAmigavel(error, 'Não foi possível revogar a chave.'));

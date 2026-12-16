@@ -208,7 +208,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       ? fixacoes.reduce((a, f) => a + Number(f.quantidade) * Number(f.preco_unitario), 0) / fixado
       : 0;
   const aFixar = Math.max(0, contratado - fixado);
-  const saldo = situacao.saldo;
+  const { saldo } = situacao;
   const pct = contratado > 0 ? Math.min(100, (entregue / contratado) * 100) : 0;
   const mecanismo = contrato.objeto?.mecanismo || contrato.mecanismo_preco || '';
   const aprovado = !contrato.aprovacao || contrato.aprovacao === 'APROVADO';

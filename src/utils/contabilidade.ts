@@ -103,7 +103,9 @@ export function lerOfx(texto: string): TransacaoOfx[] {
   for (const b of blocos) {
     const dt = campo(b, 'DTPOSTED').replace(/\D/g, '').slice(0, 8);
     const valor = Number(campo(b, 'TRNAMT').replace(',', '.'));
-    if (dt.length !== 8 || !Number.isFinite(valor)) continue;
+    if (dt.length !== 8 || !Number.isFinite(valor)) {
+      continue;
+    }
     out.push({
       data: `${dt.slice(0, 4)}-${dt.slice(4, 6)}-${dt.slice(6, 8)}`,
       valor,

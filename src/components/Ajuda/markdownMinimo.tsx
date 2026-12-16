@@ -6,10 +6,12 @@ import React from 'react';
 function inline(texto: string, chave: string): React.ReactNode[] {
   const partes = texto.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).filter(Boolean);
   return partes.map((p, i) => {
-    if (p.startsWith('**') && p.endsWith('**'))
+    if (p.startsWith('**') && p.endsWith('**')) {
       return <strong key={`${chave}-${i}`}>{p.slice(2, -2)}</strong>;
-    if (p.startsWith('`') && p.endsWith('`'))
+    }
+    if (p.startsWith('`') && p.endsWith('`')) {
       return <code key={`${chave}-${i}`}>{p.slice(1, -1)}</code>;
+    }
     return <React.Fragment key={`${chave}-${i}`}>{p}</React.Fragment>;
   });
 }
@@ -19,7 +21,9 @@ export function renderMarkdownMinimo(md: string): React.ReactNode[] {
   const out: React.ReactNode[] = [];
   let lista: { ordenada: boolean; itens: string[] } | null = null;
   const fechaLista = () => {
-    if (!lista) return;
+    if (!lista) {
+      return;
+    }
     const Tag = lista.ordenada ? 'ol' : 'ul';
     out.push(
       <Tag key={`l${out.length}`} style={{ paddingLeft: 20, margin: '8px 0' }}>

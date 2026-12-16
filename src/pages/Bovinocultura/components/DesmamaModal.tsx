@@ -181,7 +181,7 @@ export const DesmamaModal: React.FC<Props> = ({ isOpen, onClose }) => {
       };
       let resp = await chamar(false);
       if (!resp.queued && resp.error?.message?.startsWith('DESMAMA_CONFIRMAR:')) {
-        const error = resp.error;
+        const { error } = resp;
         const ok = await confirm({
           title: 'Confirmar a desmama destes bezerros?',
           description: `Fora da idade usual (90 a 365 dias) ou já desmamados: ${(

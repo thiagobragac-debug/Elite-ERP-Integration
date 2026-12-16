@@ -32,14 +32,26 @@ async function testar(
   pedir: (chave: string) => Promise<Response>
 ): Promise<Resultado> {
   if (!chave) {
-    return { gateway, configurado: false, ok: false, detalhe: 'Chave não configurada no servidor.' };
+    return {
+      gateway,
+      configurado: false,
+      ok: false,
+      detalhe: 'Chave não configurada no servidor.',
+    };
   }
   const t0 = Date.now();
   try {
     const r = await pedir(chave);
     const ms = Date.now() - t0;
     if (r.ok) {
-      return { gateway, configurado: true, ok: true, http: r.status, ms, detalhe: 'Credencial válida.' };
+      return {
+        gateway,
+        configurado: true,
+        ok: true,
+        http: r.status,
+        ms,
+        detalhe: 'Credencial válida.',
+      };
     }
     const detalhe =
       r.status === 401 || r.status === 403
@@ -78,20 +90,30 @@ serve(async (req) => {
     return json({ error: 'Apenas o administrador do SaaS pode testar os gateways.' }, 403);
   }
 
-  const asaasUrl = (Deno.env.get('ASAAS_API_URL') ?? 'https://sandbox.asaas.com').replace(/\/$/, '');
-  const pagarmeUrl = (Deno.env.get('PAGARME_API_URL') ?? 'https://api.pagar.me/core/v5').replace(/\/$/, '');
+  const asaasUrl = (Deno.env.get('ASAAS_API_URL') ?? 'https://sandbox.asaas.com').replace(
+    /\/$/,
+    ''
+  );
+  const pagarmeUrl = (Deno.env.get('PAGARME_API_URL') ?? 'https://api.pagar.me/core/v5').replace(
+    /\/$/,
+    ''
+  );
 
   const resultados = await Promise.all([
     testar('asaas', Deno.env.get('ASAAS_API_KEY'), (k) =>
       fetch(`${asaasUrl}/api/v3/myAccount`, { headers: { access_token: k } })
     ),
     testar('pagarme', Deno.env.get('PAGARME_SECRET_KEY'), (k) =>
-      fetch(`${pagarmeUrl}/recipients?size=1`, { headers: { Authorization: `Basic ${btoa(`${k}:`)}` } })
+      fetch(`${pagarmeUrl}/recipients?size=1`, {
+        headers: { Authorization: `Basic ${btoa(`${k}:`)}` },
+      })
     ),
     ...(Deno.env.get('STRIPE_SECRET_KEY')
       ? [
           testar('stripe', Deno.env.get('STRIPE_SECRET_KEY'), (k) =>
-            fetch('https://api.stripe.com/v1/balance', { headers: { Authorization: `Bearer ${k}` } })
+            fetch('https://api.stripe.com/v1/balance', {
+              headers: { Authorization: `Bearer ${k}` },
+            })
           ),
         ]
       : []),

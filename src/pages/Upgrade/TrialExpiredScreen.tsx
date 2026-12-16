@@ -29,7 +29,9 @@ export const TrialExpiredScreen: React.FC<TrialExpiredScreenProps> = ({ onConsul
       const preferido = (tenant?.settings as { plano_preferido?: string } | undefined)
         ?.plano_preferido;
       const { data } = await supabase.from('saas_plans').select('name, settings');
-      if (!vivo || !data) return;
+      if (!vivo || !data) {
+        return;
+      }
       const achou =
         data.find((p: { name: string }) => p.name === preferido) ??
         data.find(

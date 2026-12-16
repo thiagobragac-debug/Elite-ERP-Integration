@@ -19,7 +19,9 @@ export interface GlobalShortcut {
  */
 export function useGlobalShortcuts(shortcuts: GlobalShortcut[], enabled: boolean = true) {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled) {
+      return;
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
@@ -27,8 +29,9 @@ export function useGlobalShortcuts(shortcuts: GlobalShortcut[], enabled: boolean
         target?.tagName === 'INPUT' ||
         target?.tagName === 'TEXTAREA' ||
         target?.isContentEditable
-      )
+      ) {
         return;
+      }
 
       for (const shortcut of shortcuts) {
         const {

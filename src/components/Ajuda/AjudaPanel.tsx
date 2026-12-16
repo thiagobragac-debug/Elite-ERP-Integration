@@ -28,16 +28,22 @@ export const AjudaPanel: React.FC<{ aberto: boolean; onFechar: () => void }> = (
   const [artigo, setArtigo] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!aberto) return;
+    if (!aberto) {
+      return;
+    }
     let vivo = true;
     void (async () => {
       try {
         const r = await fetch(`/ajuda/${slugDaAjuda(pathname)}.md`);
         const texto = await r.text();
         // fallback de SPA devolve HTML: não é artigo
-        if (vivo) setArtigo(r.ok && !texto.trimStart().startsWith('<') ? texto : null);
+        if (vivo) {
+          setArtigo(r.ok && !texto.trimStart().startsWith('<') ? texto : null);
+        }
       } catch {
-        if (vivo) setArtigo(null);
+        if (vivo) {
+          setArtigo(null);
+        }
       }
     })();
     return () => {
@@ -45,7 +51,9 @@ export const AjudaPanel: React.FC<{ aberto: boolean; onFechar: () => void }> = (
     };
   }, [aberto, pathname]);
 
-  if (!aberto) return null;
+  if (!aberto) {
+    return null;
+  }
 
   const numero = String(settings.landing_whatsapp || '').replace(/\D/g, '');
   const mensagem = `Olá! Preciso de ajuda no Tauze. Organização: ${tenant?.nome ?? '—'}. Tela: ${pathname}.`;
@@ -53,7 +61,9 @@ export const AjudaPanel: React.FC<{ aberto: boolean; onFechar: () => void }> = (
   const email = settings.landing_contact_email || 'suporte@tauze.com.br';
 
   const reabrirPassos = async () => {
-    if (!tenant?.id) return;
+    if (!tenant?.id) {
+      return;
+    }
     const { data } = await supabase
       .from('tenants')
       .select('settings')

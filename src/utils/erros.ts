@@ -25,8 +25,9 @@ const REGRAS: { teste: RegExp; msg: (semEscrita: boolean) => string }[] = [
     teste: /row[- ]level security|violates row-level|permission denied|insufficient[_ ]privilege/i,
     msg: (semEscrita) =>
       semEscrita
-        ? 'Você não tem permissão para esta ação, ou sua assinatura está em modo consulta.' +
-          FRASE_ASSINATURA
+        ? `Você não tem permissão para esta ação, ou sua assinatura está em modo consulta.${
+            FRASE_ASSINATURA
+          }`
         : 'Você não tem permissão para esta ação, ou sua assinatura está em modo consulta.',
   },
   { teste: /invalid login credentials/i, msg: () => 'E-mail ou senha incorretos.' },

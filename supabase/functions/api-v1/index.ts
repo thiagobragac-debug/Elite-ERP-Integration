@@ -17,10 +17,14 @@ const json = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, 'Content-Type': 'application/json' },
   });
 
-const RECURSOS: Record<string, { tabela: string; colunas: string; ordem: string; extra?: (q: any) => any }> = {
+const RECURSOS: Record<
+  string,
+  { tabela: string; colunas: string; ordem: string; extra?: (q: any) => any }
+> = {
   animais: {
     tabela: 'animais',
-    colunas: 'id, brinco, sexo, raca, categoria, status, lote_id, fazenda_id, peso_atual, data_nascimento, data_entrada, updated_at',
+    colunas:
+      'id, brinco, sexo, raca, categoria, status, lote_id, fazenda_id, peso_atual, data_nascimento, data_entrada, updated_at',
     ordem: 'brinco',
   },
   pesagens: {
@@ -62,7 +66,9 @@ serve(async (req) => {
     Deno.env.get('SUPABASE_URL') ?? '',
     Deno.env.get('APP_SECRET_KEY') ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
   );
-  const { data: v, error: ve } = await admin.rpc('api_key_validar', { p_hash: await sha256Hex(chave) });
+  const { data: v, error: ve } = await admin.rpc('api_key_validar', {
+    p_hash: await sha256Hex(chave),
+  });
   if (ve) {
     return json({ error: 'Falha ao validar a chave.' }, 500);
   }

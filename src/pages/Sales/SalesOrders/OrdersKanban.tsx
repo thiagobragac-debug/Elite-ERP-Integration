@@ -89,7 +89,7 @@ export const OrdersKanban: React.FC<OrdersKanbanProps> = ({
               ID {order.id?.slice(0, 8).toUpperCase()}
             </span>
           </div>
-          <div style={{ display: 'flex', gap: '4px' }}></div>
+          <div style={{ display: 'flex', gap: '4px' }} />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>

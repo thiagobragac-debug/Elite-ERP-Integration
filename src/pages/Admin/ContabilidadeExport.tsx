@@ -24,7 +24,9 @@ export const ContabilidadeExport: React.FC = () => {
   const [gerando, setGerando] = useState(false);
 
   const gerar = async () => {
-    if (!activeTenantId) return;
+    if (!activeTenantId) {
+      return;
+    }
     setGerando(true);
     try {
       const colunasP =
@@ -39,7 +41,9 @@ export const ContabilidadeExport: React.FC = () => {
           .eq('tenant_id', activeTenantId)
           .limit(20000),
       ]);
-      if (p.error || r.error) throw p.error ?? r.error;
+      if (p.error || r.error) {
+        throw p.error ?? r.error;
+      }
       const todos = [
         ...(p.data ?? []).map((c: any) => paraLancamento('Pagar', c)),
         ...(r.data ?? []).map((c: any) => paraLancamento('Receber', c)),
