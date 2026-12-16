@@ -59,5 +59,5 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.protocolos_resumo(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.protocolos_resumo(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.protocolos_resumo(uuid) TO authenticated;

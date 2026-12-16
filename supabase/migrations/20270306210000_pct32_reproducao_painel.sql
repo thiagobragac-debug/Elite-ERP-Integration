@@ -219,5 +219,5 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.reproducao_painel(uuid, text, boolean, int, int, uuid[], date) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.reproducao_painel(uuid, text, boolean, int, int, uuid[], date) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.reproducao_painel(uuid, text, boolean, int, int, uuid[], date) TO authenticated;
