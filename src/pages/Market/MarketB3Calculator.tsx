@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Activity, Globe, Layers, Scale } from 'lucide-react';
+import { Activity, Globe, Layers, Scale, Wallet } from 'lucide-react';
 import {
   ComposedChart,
   Line,
@@ -23,9 +22,13 @@ import { AVISO_SEM_BASE, descreverPrecoPraca } from '../../lib/precoPraca';
 import { useFonteMercado, usePrecoPraca } from '../../hooks/useMercado';
 import { MarketDataNotice } from './components/MarketDataNotice';
 import { FonteRodape } from './components/FonteRodape';
-
-/** Contrato futuro de boi gordo da B3 (BGI): 330 arrobas. */
-const ARROBAS_POR_CONTRATO = 330;
+import { HedgePosicoes, type RascunhoPosicao } from './components/HedgePosicoes';
+import {
+  ARROBAS_POR_CONTRATO_BGI as ARROBAS_POR_CONTRATO,
+  cenariosPosicaoVendida,
+  coberturaB3,
+  precoTravadoLiquido,
+} from '../../lib/hedge';
 
 const fmtNum = (n: number, casas = 0) =>
   n.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
@@ -37,10 +40,15 @@ interface Ponto {
 }
 
 export const MarketB3Calculator: React.FC = () => {
-  const navigate = useNavigate();
   const [ticker, setTicker] = useState('');
   const [futuroTxt, setFuturoTxt] = useState('');
   const [arrobasTxt, setArrobasTxt] = useState('');
+  // MER-04: dados que mudam e são da corretora — digitados, sem valor padrão.
+  const [vencimento, setVencimento] = useState('');
+  const [custoTxt, setCustoTxt] = useState('');
+  const [margemTxt, setMargemTxt] = useState('');
+  const [cobPct, setCobPct] = useState(100);
+  const [rascunho, setRascunho] = useState<RascunhoPosicao | null>(null);
   const [serie, setSerie] = useState<Ponto[]>([]);
 
   const { data: boiGordo } = useBoiGordoCepea();
@@ -85,20 +93,39 @@ export const MarketB3Calculator: React.FC = () => {
   const baseSP = fisico !== null && futuroOk ? fisico - futuro : null;
   const basePct = base !== null && futuro > 0 ? (base / futuro) * 100 : null;
 
-  const cobertura = useMemo(() => {
-    if (!arrobasOk) {
-      return null;
-    }
-    const contratos = Math.floor(arrobas / ARROBAS_POR_CONTRATO);
-    return {
-      contratos,
-      cobertas: contratos * ARROBAS_POR_CONTRATO,
-      sobra: arrobas - contratos * ARROBAS_POR_CONTRATO,
-    };
-  }, [arrobas, arrobasOk]);
+  const cobertura = useMemo(
+    () => (arrobasOk ? coberturaB3(arrobas, cobPct) : null),
+    [arrobas, arrobasOk, cobPct]
+  );
+  const custoPorContrato = lerNumeroBR(custoTxt);
+  const margemPorContrato = lerNumeroBR(margemTxt);
+  const custoOk = Number.isFinite(custoPorContrato) && custoPorContrato >= 0;
+  const margemOk = Number.isFinite(margemPorContrato) && margemPorContrato >= 0;
+  const margemTotal = cobertura && margemOk ? margemPorContrato * cobertura.contratos : null;
+  const custoTotal = cobertura && custoOk ? custoPorContrato * cobertura.contratos : null;
+  const travado =
+    cobertura && cobertura.contratos > 0 && futuroOk
+      ? precoTravadoLiquido({
+          futuro,
+          base,
+          custoPorContrato: custoOk ? custoPorContrato : 0,
+          contratos: cobertura.contratos,
+          arrobasCobertas: cobertura.cobertas,
+        })
+      : null;
+  const cenarios =
+    cobertura && cobertura.contratos > 0 && futuroOk && precoPraca !== null
+      ? cenariosPosicaoVendida({
+          fisico: precoPraca,
+          futuro,
+          arrobasCobertas: cobertura.cobertas,
+          arrobasTotais: arrobas,
+          custoTotal: custoTotal ?? 0,
+        })
+      : [];
 
-  const sparkline = serie.slice(-20).map((p) => ({ value: p.value, label: p.displayDate }));
-  const podeEfetivar = futuroOk && ticker.trim().length > 0;
+  const podeEfetivar =
+    futuroOk && ticker.trim().length >= 3 && !!vencimento && !!cobertura && cobertura.contratos > 0;
 
   const pontosGrafico = quebrarNasLacunas(serie, fonte.coletaAtiva ? undefined : Infinity);
   const faixas = fonte.coletaAtiva ? faixasSemColeta(serie.map((p) => p.date)) : [];
@@ -166,8 +193,8 @@ export const MarketB3Calculator: React.FC = () => {
           value={cobertura ? String(cobertura.contratos) : '---'}
           subtitle={
             cobertura
-              ? cobertura.sobra > 0
-                ? `${fmtNum(cobertura.cobertas)} @ cobertas · ${fmtNum(cobertura.sobra, 1)} @ sem cobertura`
+              ? cobertura.descobertas > 0
+                ? `${fmtNum(cobertura.cobertas)} @ cobertas · ${fmtNum(cobertura.descobertas, 1)} @ descobertas`
                 : `${fmtNum(cobertura.cobertas)} @ cobertas`
               : `${ARROBAS_POR_CONTRATO} @ por contrato`
           }
@@ -218,31 +245,149 @@ export const MarketB3Calculator: React.FC = () => {
               onChange={(e) => setArrobasTxt(e.target.value)}
             />
           </Campo>
+          <Campo rotulo="Vencimento" largura={160}>
+            <input
+              className="market-select-tauze"
+              style={{ height: 44, width: '100%' }}
+              type="date"
+              value={vencimento}
+              onChange={(e) => setVencimento(e.target.value)}
+            />
+          </Campo>
+          <Campo rotulo="Cobrir (% das arrobas)" largura={150}>
+            <select
+              className="market-select-tauze"
+              style={{ height: 44, width: '100%' }}
+              value={cobPct}
+              onChange={(e) => setCobPct(Number(e.target.value))}
+            >
+              <option value={50}>50%</option>
+              <option value={70}>70%</option>
+              <option value={100}>100%</option>
+            </select>
+          </Campo>
+          <Campo rotulo="Corretagem + taxas por contrato (R$)" largura={230}>
+            <input
+              className="market-select-tauze"
+              style={{ height: 44, width: '100%' }}
+              inputMode="decimal"
+              placeholder="Da sua corretora"
+              value={custoTxt}
+              onChange={(e) => setCustoTxt(e.target.value)}
+            />
+          </Campo>
+          <Campo rotulo="Margem exigida por contrato (R$)" largura={230}>
+            <input
+              className="market-select-tauze"
+              style={{ height: 44, width: '100%' }}
+              inputMode="decimal"
+              placeholder="Da sua corretora"
+              value={margemTxt}
+              onChange={(e) => setMargemTxt(e.target.value)}
+            />
+          </Campo>
           <button
             type="button"
             className="glass-btn primary"
             style={{ height: 44, padding: '0 24px', whiteSpace: 'nowrap' }}
             disabled={!podeEfetivar}
-            title={podeEfetivar ? undefined : 'Informe o contrato e o preço do futuro'}
+            title={
+              podeEfetivar
+                ? undefined
+                : 'Informe contrato, vencimento, preço do futuro e arrobas (ao menos 1 contrato)'
+            }
             onClick={() => {
-              if (!podeEfetivar) {
-                toast.error('Informe o contrato e o preço do futuro.');
+              if (!podeEfetivar || !cobertura) {
+                toast.error('Informe contrato, vencimento, preço do futuro e arrobas.');
                 return;
               }
-              navigate('/vendas/contrato', {
-                state: {
-                  createHedge: true,
-                  b3Ticker: ticker.trim(),
-                  futurePrice: futuro,
-                  arrobas: arrobasOk ? arrobas : 0,
-                },
+              setRascunho({
+                ticker: ticker.trim(),
+                vencimento,
+                contratos: cobertura.contratos,
+                precoEntrada: futuro,
+                custoOperacao: custoTotal ?? 0,
+                margemDepositada: margemTotal ?? 0,
               });
             }}
           >
-            Registrar contrato de hedge
+            Registrar posição na B3
           </button>
         </div>
       </div>
+
+      {cobertura && (
+        <div className="next-gen-kpi-grid">
+          <TauzeStatCard
+            label="Margem total a depositar"
+            value={margemTotal !== null ? `R$ ${fmtNum(margemTotal, 2)}` : '---'}
+            subtitle={
+              margemTotal !== null
+                ? `${cobertura.contratos} contrato(s)`
+                : 'Informe a margem por contrato'
+            }
+            icon={Wallet}
+            color="#0ea5e9"
+            progress={100}
+            periodLabel="R$"
+          />
+          <TauzeStatCard
+            label="Preço travado líquido"
+            value={travado !== null ? formatarCotacao(travado) : '---'}
+            subtitle={
+              travado !== null
+                ? 'Futuro + base da praça − custos por @'
+                : 'Precisa do preço da praça e de ao menos 1 contrato'
+            }
+            icon={Scale}
+            color="#10b981"
+            progress={100}
+            periodLabel="R$/@"
+          />
+        </div>
+      )}
+
+      {cenarios.length > 0 && (
+        <section className="intelligence-panel premium-card" style={{ marginBottom: '24px' }}>
+          <div className="panel-header-tauze">
+            <div className="title-info">
+              <div>
+                <h3>Cenários de preço</h3>
+                <p>
+                  Físico na praça × ajuste acumulado da posição vendida (o futuro acompanha a mesma
+                  variação)
+                </p>
+              </div>
+            </div>
+          </div>
+          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', marginTop: 12 }}>
+            <thead>
+              <tr style={{ textAlign: 'left', color: 'hsl(var(--text-muted))' }}>
+                <th>Preço</th>
+                <th>Físico (R$/@)</th>
+                <th>Resultado no físico</th>
+                <th>Ajuste na bolsa</th>
+                <th>Líquido (R$/@)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cenarios.map((c) => (
+                <tr key={c.label} style={{ borderTop: '1px solid hsl(var(--border))' }}>
+                  <td style={{ fontWeight: 700 }}>{c.label}</td>
+                  <td>{formatarCotacao(c.precoFisico)}</td>
+                  <td>R$ {fmtNum(c.fisicoRS, 2)}</td>
+                  <td style={{ color: c.ajusteRS < 0 ? '#ef4444' : undefined }}>
+                    R$ {fmtNum(c.ajusteRS, 2)}
+                  </td>
+                  <td style={{ fontWeight: 700 }}>{formatarCotacao(c.liquidoPorArroba)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      <HedgePosicoes rascunho={rascunho} onRegistrada={() => setRascunho(null)} />
 
       <div className="admin-intelligence-grid" style={{ gridTemplateColumns: '1fr' }}>
         <section className="intelligence-panel premium-card main-chart">
@@ -356,6 +501,9 @@ export const MarketB3Calculator: React.FC = () => {
         </section>
       </div>
 
+      <p style={{ fontSize: '0.78rem', color: 'hsl(var(--text-muted))', margin: '12px 0' }}>
+        Simulação. Não é recomendação de investimento. Preços da B3 informados por você.
+      </p>
       <FonteRodape data={boiGordo?.date} />
     </div>
   );
