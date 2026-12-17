@@ -15,7 +15,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
   const defaultFaqs = [
     {
       q: 'O sistema funciona sem internet no campo?',
-      a: 'Em parte. Pesagem em lote, manejo sanitário, trato, eventos reprodutivos e remanejamento de animais, além do checklist diário da frota, ficam guardados no aparelho quando falta sinal e são enviados quando a conexão volta. Para a lista de animais estar disponível, abra a pesagem em lote com sinal antes de ir ao curral. Abastecimento e as demais telas ainda precisam de internet.',
+      a: 'Nas tarefas de campo, sim: pesagem em lote, manejo sanitário, trato, abastecimento, eventos reprodutivos, remanejamento e o checklist diário da frota. Com sinal, toque em "Preparar para o campo" no menu: o sistema guarda no aparelho os animais, lotes, produtos, máquinas e saldos da fazenda. Sem sinal, você abre a tela, lança, e os registros ficam guardados e são enviados sozinhos quando a conexão volta, sem duplicar. As demais telas (financeiro, relatórios, cadastros) precisam de internet.',
     },
     {
       q: 'Como funciona a conciliação bancária?',
@@ -23,7 +23,7 @@ export const FAQSection: React.FC<FAQSectionProps> = ({ faqOpen, setFaqOpen }) =
     },
     {
       q: 'É possível gerenciar múltiplas fazendas?',
-      a: 'Sim. O painel central consolida todas as unidades num único dashboard executivo. Você pode filtrar por fazenda, ver o agregado do grupo ou comparar desempenho entre propriedades.',
+      a: 'Sim. O painel central consolida todas as unidades num único dashboard executivo. Você pode filtrar por fazenda ou ver o agregado do grupo.',
     },
     {
       q: 'Quanto tempo leva a implantação?',
