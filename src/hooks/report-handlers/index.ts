@@ -49,6 +49,10 @@ export const handlers: Record<string, ReportHandler> = {
   'vendas-por-comprador': fechamento.vendasPorComprador,
   'funrural-periodo': fechamento.funruralPeriodo,
   inadimplencia: fechamento.inadimplencia,
+  'fluxo-previsto-realizado': fechamento.fluxoPrevistoRealizado,
+  'resultado-lote-vendido': fechamento.resultadoLoteVendido,
+  'posicao-contratos': fechamento.posicaoContratos,
+  'posicao-financiamentos': fechamento.posicaoFinanciamentos,
 
   // IDs numéricos do catálogo de relatórios (src/pages/Reports/catalogo.ts). Só o que abre o que o título promete:
   // os retirados (7, 8, 9, 15, 17, 19 a 28) apontavam para o relatório de outro assunto (REL-01).

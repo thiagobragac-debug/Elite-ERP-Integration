@@ -17,6 +17,12 @@ import {
   situacaoDaEntrega,
 } from '../../../lib/contratoEntrega';
 import { useFonteMercado } from '../../../hooks/useMercado';
+import {
+  arrobasDeContratos,
+  contratosParaArrobas,
+  precoLiquidoEsperado,
+  resultadoDoHedge,
+} from '../../../lib/hedgeContrato';
 
 interface Props {
   isOpen: boolean;
@@ -59,6 +65,11 @@ export const ContractExecutionModal: React.FC<Props> = ({
   const [notas, setNotas] = useState<any[]>([]);
   const [fixacoes, setFixacoes] = useState<any[]>([]);
   const [hedges, setHedges] = useState<any[]>([]);
+  const [hedgeCfg, setHedgeCfg] = useState<{ tamanho: string; base: string }>({
+    tamanho: '',
+    base: '0',
+  });
+  const [precoAjuste, setPrecoAjuste] = useState<Record<string, string>>({});
   const [cepea, setCepea] = useState<number | null>(null);
   const [volumeEntregue, setVolumeEntregue] = useState<number | null>(null);
   const [encerr, setEncerr] = useState<{
@@ -76,6 +87,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
     quantidade: '',
     preco: '',
     corretora: '',
+    contratos: '',
+    custos: '',
   });
   const [precoEncerra, setPrecoEncerra] = useState<Record<string, string>>({});
   const [barter, setBarter] = useState<any[]>([]);
@@ -101,7 +114,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       return;
     }
     setLoading(true);
-    const [n, f, cr, bt, pr, dp, hd, cq, ve] = await Promise.all([
+    const [n, f, cr, bt, pr, dp, hd, cq, ve, vc] = await Promise.all([
       supabase
         .from('notas_saida')
         .select(
@@ -146,7 +159,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
       supabase
         .from('contratos_hedge')
         .select(
-          'id, instrumento, vencimento, quantidade_arroba, preco_travado, corretora, status, preco_encerramento'
+          'id, instrumento, vencimento, quantidade_arroba, preco_travado, corretora, status, preco_encerramento, contratos_qtd, tamanho_contrato_arroba, preco_ajuste_atual, preco_ajuste_data, custos'
         )
         .eq('tenant_id', activeTenantId)
         .eq('contrato_id', contratoId)
@@ -164,7 +177,19 @@ export const ContractExecutionModal: React.FC<Props> = ({
         .eq('tenant_id', activeTenantId)
         .eq('id', contratoId)
         .maybeSingle(),
+      supabase
+        .from('vendas_config')
+        .select('hedge_tamanho_contrato_arroba, diferencial_base_praca')
+        .eq('tenant_id', activeTenantId)
+        .maybeSingle(),
     ]);
+    setHedgeCfg({
+      tamanho:
+        vc.data?.hedge_tamanho_contrato_arroba != null
+          ? String(vc.data.hedge_tamanho_contrato_arroba)
+          : '',
+      base: String(vc.data?.diferencial_base_praca ?? 0),
+    });
     setVolumeEntregue(ve.data ? Number(ve.data.volume_entregue) : null);
     setEncerr(
       ve.data
@@ -356,15 +381,68 @@ export const ContractExecutionModal: React.FC<Props> = ({
     .filter((h) => h.status === 'ABERTA')
     .reduce((a, h) => a + Number(h.quantidade_arroba || 0), 0);
   // Venda protegida: ganha quando o mercado cai abaixo do preço travado.
-  const resultadoHedge = (h: any) => {
-    const ref = h.status === 'ENCERRADA' ? Number(h.preco_encerramento) : cepea;
-    return ref === null || Number.isNaN(ref)
-      ? null
-      : (Number(h.preco_travado) - ref) * Number(h.quantidade_arroba);
+  const resultadoHedge = (h: any) => resultadoDoHedge(h);
+  const descricaoSituacao = (h: any) => {
+    if (h.status === 'ENCERRADA') {
+      return `encerrada a R$ ${num(h.preco_encerramento)}`;
+    }
+    if (h.preco_ajuste_atual) {
+      return `aberta, ajuste R$ ${num(h.preco_ajuste_atual)} em ${formatDateBR(h.preco_ajuste_data)}`;
+    }
+    return 'aberta';
+  };
+  const tamanhoCfg = parseFloat(hedgeCfg.tamanho);
+  const baseCfg = parseFloat(hedgeCfg.base) || 0;
+  const contratosNovo = parseInt(novoHedge.contratos, 10);
+  const qtdPorContratos =
+    contratosNovo > 0 && tamanhoCfg > 0 ? arrobasDeContratos(contratosNovo, tamanhoCfg) : null;
+  const cobertura =
+    arrobasContrato !== null && arrobasContrato > 0 && tamanhoCfg > 0
+      ? contratosParaArrobas(arrobasContrato, tamanhoCfg)
+      : null;
+
+  const salvarConfigHedge = async () => {
+    const t = hedgeCfg.tamanho.trim() === '' ? null : parseFloat(hedgeCfg.tamanho);
+    if (t !== null && !(t > 0)) {
+      toast.error('O tamanho do contrato deve ser maior que zero.');
+      return;
+    }
+    const { error } = await supabase.rpc('definir_config_hedge', {
+      p_tamanho: t,
+      p_base: parseFloat(hedgeCfg.base) || 0,
+    });
+    if (error) {
+      toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
+      return;
+    }
+    toast.success('Configuração do hedge salva.');
+    void carregar();
+  };
+
+  const registrarAjuste = async (h: any) => {
+    const p = parseFloat(precoAjuste[h.id] || '');
+    if (!(p > 0)) {
+      toast.error('Informe o preço de ajuste do dia (R$/@).');
+      return;
+    }
+    const { data, error } = await supabase.rpc('hedge_registrar_ajuste', {
+      p_hedge: h.id,
+      p_data: getTodayStr(),
+      p_preco: p,
+    });
+    if (error) {
+      toast.error(`Não foi possível registrar: ${traduzErroVendas(error)}`);
+      return;
+    }
+    toast.success(
+      `Ajuste registrado: ${Number(data) >= 0 ? 'a receber' : 'a pagar'} R$ ${num(Math.abs(Number(data)))}.`
+    );
+    setPrecoAjuste({ ...precoAjuste, [h.id]: '' });
+    void carregar();
   };
 
   const adicionarHedge = async () => {
-    const q = parseFloat(novoHedge.quantidade);
+    const q = qtdPorContratos ?? parseFloat(novoHedge.quantidade);
     const p = parseFloat(novoHedge.preco);
     if (!novoHedge.vencimento || !(q > 0) || !(p > 0)) {
       toast.error('Informe vencimento, quantidade em @ e preço travado maiores que zero.');
@@ -378,6 +456,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
       quantidade_arroba: q,
       preco_travado: p,
       corretora: novoHedge.corretora.trim() || null,
+      custos: parseFloat(novoHedge.custos) || 0,
+      ...(qtdPorContratos !== null
+        ? { contratos_qtd: contratosNovo, tamanho_contrato_arroba: tamanhoCfg }
+        : {}),
     });
     if (error) {
       toast.error(`Não foi possível salvar: ${traduzErroVendas(error)}`);
@@ -389,6 +471,8 @@ export const ContractExecutionModal: React.FC<Props> = ({
       quantidade: '',
       preco: '',
       corretora: '',
+      contratos: '',
+      custos: '',
     });
     void carregar();
   };
@@ -673,7 +757,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 : encerr.motivo === 'MANUAL'
                   ? 'manualmente'
                   : ''}
-              {encerr.em ? ` em ${formatDateBR(encerr.em.slice(0, 10))}` : ''}.
+              {encerr.em ? ` em ${formatDateBR(encerr.em)}` : ''}.
             </p>
             {encerr.obs && (
               <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>Motivo: {encerr.obs}</p>
@@ -801,7 +885,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 {formatDateBR(contrato.entrega_fim || contrato.data_fim)} com saldo de{' '}
                 {num(saldo, 0)} {unidade}.
                 {situacao.multaEstimada !== null &&
-                  ` Multa estimada: R$ ${num(situacao.multaEstimada)} (informativa; nenhum título é gerado).`}
+                  ` Faltam ${num(situacao.faltaForaDaFaixa, 0)} ${unidade} além da tolerância; multa estimada sobre esse excedente: R$ ${num(situacao.multaEstimada)} (informativa; nenhum título é gerado).`}
               </p>
             )}
           </>
@@ -1260,9 +1344,10 @@ export const ContractExecutionModal: React.FC<Props> = ({
         </div>
         <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))' }}>
           Controle interno das operações de proteção feitas para este contrato (futuro, NDF, opção,
-          termo). Não envia ordem à bolsa nem à corretora. O resultado em aberto usa o último preço
-          de {fonte.rotuloCurto}
-          do boi gordo como referência.
+          termo). Não envia ordem à bolsa nem à corretora. O resultado é medido contra o preço de
+          AJUSTE do contrato futuro (informe o do dia), não contra o físico à vista: resultado =
+          (preço travado − ajuste) × arrobas − custos. A cotação {fonte.rotuloCurto} do boi abaixo é
+          só referência.
         </p>
         <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap', fontWeight: 700, fontSize: 13 }}>
           <span>Protegido: {num(hedgeAberto, 0)} @</span>
@@ -1274,11 +1359,51 @@ export const ContractExecutionModal: React.FC<Props> = ({
           ) : (
             <span>Cobertura: volume do contrato não convertível em @</span>
           )}
+          {cobertura && (
+            <span>
+              {cobertura.contratos} contrato(s) de {num(tamanhoCfg, 0)} @ cobrem{' '}
+              {num(cobertura.cobertas, 0)} @
+              {cobertura.descobertas > 0 ? `; descoberto: ${num(cobertura.descobertas, 0)} @` : ''}
+            </span>
+          )}
           <span>
             {fonte.coletaAtiva ? 'CEPEA' : 'Cotação'} boi:{' '}
             {cepea !== null ? `R$ ${num(cepea)}` : 'sem cotação'}
           </span>
         </div>
+        {podeEscrever && (
+          <div
+            style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap', marginTop: 8 }}
+          >
+            <label style={{ fontSize: 11 }}>
+              Tamanho do contrato (@)
+              <input
+                className="tauze-input"
+                style={{ width: 110, display: 'block' }}
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="spec. da B3"
+                value={hedgeCfg.tamanho}
+                onChange={(e) => setHedgeCfg({ ...hedgeCfg, tamanho: e.target.value })}
+              />
+            </label>
+            <label style={{ fontSize: 11 }}>
+              Base da praça (R$/@, com sinal)
+              <input
+                className="tauze-input"
+                style={{ width: 110, display: 'block' }}
+                type="number"
+                step="0.01"
+                value={hedgeCfg.base}
+                onChange={(e) => setHedgeCfg({ ...hedgeCfg, base: e.target.value })}
+              />
+            </label>
+            <button type="button" className="glass-btn secondary" onClick={salvarConfigHedge}>
+              Salvar configuração
+            </button>
+          </div>
+        )}
         {hedges.map((h) => {
           const res = resultadoHedge(h);
           return (
@@ -1297,9 +1422,25 @@ export const ContractExecutionModal: React.FC<Props> = ({
                 {NOME_INSTRUMENTO[h.instrumento] || h.instrumento} • {num(h.quantidade_arroba, 0)} @
                 a R$ {num(h.preco_travado)} • vence {formatDateBR(h.vencimento)}
                 {h.corretora ? ` • ${h.corretora}` : ''} •{' '}
-                {h.status === 'ENCERRADA'
-                  ? `encerrada a R$ ${num(h.preco_encerramento)}`
-                  : 'aberta'}
+                {h.contratos_qtd
+                  ? ` • ${h.contratos_qtd} contrato(s) de ${num(h.tamanho_contrato_arroba, 0)} @`
+                  : ''}
+                {Number(h.custos) > 0 ? ` • custos R$ ${num(h.custos)}` : ''} •{' '}
+                {descricaoSituacao(h)}
+                {baseCfg !== 0 && (
+                  <span>
+                    {' '}
+                    • físico esperado R${' '}
+                    {num(precoLiquidoEsperado(Number(h.preco_travado), baseCfg))}/@ (base{' '}
+                    {num(baseCfg)})
+                  </span>
+                )}
+                {res === null && h.status !== 'ENCERRADA' && (
+                  <strong style={{ color: 'hsl(var(--warning, 40 90% 50%))' }}>
+                    {' '}
+                    • informe o preço de ajuste para ver o resultado
+                  </strong>
+                )}
                 {res !== null && (
                   <strong
                     style={{ color: res >= 0 ? 'hsl(var(--success))' : 'hsl(var(--danger))' }}
@@ -1312,6 +1453,23 @@ export const ContractExecutionModal: React.FC<Props> = ({
               <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 {podeEscrever && h.status === 'ABERTA' && (
                   <>
+                    <input
+                      className="tauze-input"
+                      style={{ width: 90 }}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      placeholder="Ajuste R$/@"
+                      value={precoAjuste[h.id] || ''}
+                      onChange={(e) => setPrecoAjuste({ ...precoAjuste, [h.id]: e.target.value })}
+                    />
+                    <button
+                      type="button"
+                      className="glass-btn secondary"
+                      onClick={() => registrarAjuste(h)}
+                    >
+                      Ajustar
+                    </button>
                     <input
                       className="tauze-input"
                       style={{ width: 90 }}
@@ -1354,7 +1512,7 @@ export const ContractExecutionModal: React.FC<Props> = ({
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: '1.4fr 1fr 1fr 1fr 1.4fr auto',
+              gridTemplateColumns: '1.4fr 1fr 0.8fr 1fr 1fr 1fr 1.2fr auto',
               gap: 8,
               marginTop: 12,
               alignItems: 'end',
@@ -1381,9 +1539,20 @@ export const ContractExecutionModal: React.FC<Props> = ({
               className="tauze-input"
               type="number"
               min="0"
+              step="1"
+              placeholder="Nº contratos"
+              title="Com o tamanho do contrato configurado, o volume em @ é calculado"
+              value={novoHedge.contratos}
+              onChange={(e) => setNovoHedge({ ...novoHedge, contratos: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
               step="0.01"
               placeholder="Qtd (@)"
-              value={novoHedge.quantidade}
+              disabled={qtdPorContratos !== null}
+              value={qtdPorContratos !== null ? String(qtdPorContratos) : novoHedge.quantidade}
               onChange={(e) => setNovoHedge({ ...novoHedge, quantidade: e.target.value })}
             />
             <input
@@ -1394,6 +1563,15 @@ export const ContractExecutionModal: React.FC<Props> = ({
               placeholder="R$/@ travado"
               value={novoHedge.preco}
               onChange={(e) => setNovoHedge({ ...novoHedge, preco: e.target.value })}
+            />
+            <input
+              className="tauze-input"
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Custos (R$)"
+              value={novoHedge.custos}
+              onChange={(e) => setNovoHedge({ ...novoHedge, custos: e.target.value })}
             />
             <input
               className="tauze-input"
