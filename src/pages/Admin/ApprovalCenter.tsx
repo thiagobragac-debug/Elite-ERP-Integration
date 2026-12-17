@@ -410,7 +410,17 @@ export const ApprovalCenter: React.FC = () => {
       );
     },
     onError: (err: any) => {
-      toast.error(mensagemAmigavel(err, 'Não foi possível registrar a decisão.'));
+      // A função do servidor recusa com o motivo em português (quem lançou, etapa já aprovada, aprovador
+      // da regra...) e código 42501. O tradutor genérico trocaria isso por "sem permissão"; aqui o motivo
+      // é o que o usuário precisa ler. Erro técnico do Postgres (RLS, permission denied) continua traduzido.
+      const msg = typeof err?.message === 'string' ? err.message : '';
+      const doServidor =
+        err?.code === '42501' &&
+        msg &&
+        !/row[- ]level security|permission denied|insufficient/i.test(msg);
+      toast.error(
+        doServidor ? msg : mensagemAmigavel(err, 'Não foi possível registrar a decisão.')
+      );
     },
   });
 
