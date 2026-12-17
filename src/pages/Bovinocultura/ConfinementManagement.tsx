@@ -257,7 +257,7 @@ export const ConfinementManagement: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       fecharFormulario();
-      toast.success('✅ Check-in realizado com sucesso!');
+      toast.success('✅ Entrada no confinamento registrada!');
     },
     // Sem onError: o formulário já exibe o erro (antes saíam dois toasts, um deles cru).
   });
@@ -450,8 +450,8 @@ export const ConfinementManagement: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['report'] });
       toast.success(
         r?.liberados
-          ? `✅ Check-out realizado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
-          : '✅ Check-out realizado com sucesso!'
+          ? `✅ Lote fechado. ${r.liberados} animal(is) liberado(s) do lote para o pasto.`
+          : '✅ Lote fechado com sucesso!'
       );
     },
     onError: (err: any) => {
@@ -473,7 +473,7 @@ export const ConfinementManagement: React.FC = () => {
           id: '1',
           date: pen.data_inicio,
           title: 'Início do Ciclo',
-          subtitle: 'Check-in de lote no curral',
+          subtitle: 'Entrada de lote no curral',
           value: `${cabecasDe(pen)} cab.`,
           status: 'success',
         },
@@ -491,7 +491,7 @@ export const ConfinementManagement: React.FC = () => {
         items.push({
           id: '3',
           date: pen.data_fim || pen.data_inicio,
-          title: 'Check-out (Ciclo Finalizado)',
+          title: 'Fechamento do lote (ciclo finalizado)',
           subtitle: `GMD: ${pen.gmd_realizado?.toFixed(2) || 0} kg/dia`,
           value: `${pen.peso_final} kg (Saída)`,
           status: 'warning',
@@ -669,7 +669,7 @@ export const ConfinementManagement: React.FC = () => {
         align: 'center' as const,
       },
       {
-        header: 'Performance DOF',
+        header: 'Dias de cocho',
         accessor: (item: any) => (
           <div
             style={{
@@ -691,7 +691,7 @@ export const ConfinementManagement: React.FC = () => {
               }}
             >
               <span>
-                DOF {item.dof} / {item.dof_alvo}
+                {item.dof} / {item.dof_alvo} dias
                 {item.diasAtraso > 0 && (
                   <span style={{ color: '#ef4444' }}> · +{item.diasAtraso}d acima da meta</span>
                 )}
@@ -809,7 +809,8 @@ export const ConfinementManagement: React.FC = () => {
           />
           <h1 className="page-title">Confinamento</h1>
           <p className="page-subtitle">
-            Terminação intensiva, controle de DOF e projeção de performance em tempo real.
+            Terminação intensiva, controle dos dias de cocho e projeção de performance em tempo
+            real.
           </p>
         </div>
         <div className="page-actions">
@@ -820,7 +821,7 @@ export const ConfinementManagement: React.FC = () => {
                 onClick={() => setCheckOutPens(confinements.filter((p) => p.status !== 'archived'))}
               >
                 <Scale size={18} />
-                Check-out Lote
+                Fechar lote
               </button>
               <button className="primary-btn" onClick={handleOpenNew}>
                 <Plus size={18} />
@@ -971,7 +972,7 @@ export const ConfinementManagement: React.FC = () => {
                   title="Nenhum ciclo de confinamento"
                   description="Não há currais ativos para esta unidade. Inicie a terminação intensiva realizando o primeiro check-in."
                   actionLabel={
-                    can('bovinocultura_confinamento', 'write') ? 'Novo Check-in' : undefined
+                    can('bovinocultura_confinamento', 'write') ? 'Nova entrada' : undefined
                   }
                   onAction={can('bovinocultura_confinamento', 'write') ? handleOpenNew : undefined}
                   icon={Building2}
@@ -1016,7 +1017,7 @@ export const ConfinementManagement: React.FC = () => {
                   <button
                     className="action-dot warning"
                     onClick={() => setCheckOutPens([item])}
-                    title="Realizar Check-out"
+                    title="Fechar lote"
                     style={{ backgroundColor: 'hsl(38 92% 50% / 0.1)', color: 'hsl(38 92% 50%)' }}
                   >
                     <LogOut size={18} />
@@ -1104,7 +1105,7 @@ export const ConfinementManagement: React.FC = () => {
                       minHeight: 'auto',
                     }}
                   >
-                    <Plus size={14} /> NOVO CHECK-IN
+                    <Plus size={14} /> NOVA ENTRADA
                   </button>
                 )}
               </div>
@@ -1143,7 +1144,7 @@ export const ConfinementManagement: React.FC = () => {
                           <button
                             className="action-icon-btn warning"
                             onClick={() => setCheckOutPens([p])}
-                            title="Realizar Check-out"
+                            title="Fechar lote"
                             style={{ color: 'hsl(38 92% 50%)' }}
                           >
                             <LogOut size={14} />
@@ -1189,7 +1190,7 @@ export const ConfinementManagement: React.FC = () => {
 
                       <div className="card-occupation-section">
                         <div className="occ-header">
-                          <span>DOF / PROCESSO</span>
+                          <span>DIAS DE COCHO</span>
                           <span className={progress > 90 ? 'critical' : ''}>
                             {Math.round(progress)}%
                           </span>
@@ -1204,7 +1205,7 @@ export const ConfinementManagement: React.FC = () => {
                           className="occ-footer"
                           style={(p.diasAtraso ?? 0) > 0 ? { color: '#ef4444' } : undefined}
                         >
-                          {p.dof}d / {p.dof_alvo}d DOF
+                          {p.dof}d / {p.dof_alvo}d de cocho
                           {(p.diasAtraso ?? 0) > 0 && ` · +${p.diasAtraso}d acima da meta`}
                         </div>
                       </div>
@@ -1290,7 +1291,9 @@ export const ConfinementManagement: React.FC = () => {
                                 textAlign: 'right',
                               }}
                             >
-                              <span style={{ color: 'hsl(var(--text-muted))' }}>Custo Diária</span>
+                              <span style={{ color: 'hsl(var(--text-muted))' }}>
+                                Diária (R$/cab)
+                              </span>
                               <span style={{ fontWeight: 800, color: 'hsl(var(--warning))' }}>
                                 {p.cpd ? `R$ ${p.cpd.toFixed(2)}` : '---'}
                               </span>
@@ -1306,7 +1309,7 @@ export const ConfinementManagement: React.FC = () => {
             {can('bovinocultura_confinamento', 'write') && (
               <button className="add-confinement-card-premium" onClick={handleOpenNew}>
                 <Plus size={32} />
-                <span>NOVO CHECK-IN</span>
+                <span>NOVA ENTRADA</span>
               </button>
             )}
           </div>
