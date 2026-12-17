@@ -304,6 +304,46 @@ export const Contracts: React.FC = () => {
     ];
   }, [contracts]);
 
+  // MER-11: "Fechar negócio" em Mercado › Ofertas chega aqui com comprador, preço e prazo no link e abre o
+  // contrato já preenchido (vira rascunho; nada é gravado até o usuário confirmar).
+  useEffect(() => {
+    if (searchParams.get('novo') !== '1' || !activeTenantId) {
+      return;
+    }
+    const p = searchParams;
+    const preco = Number(p.get('preco'));
+    const rascunho = {
+      tipo: 'Venda de Gado (Futuro)',
+      cliente_id: p.get('cliente') || '',
+      product_name: p.get('produto') || 'Boi gordo',
+      product_price: Number.isFinite(preco) && preco > 0 ? preco : 0,
+      product_unit: p.get('unidade') === '@' ? '@' : undefined,
+      prazo_pagamento_dias: p.get('prazo') || '',
+      praca: p.get('praca') || '',
+    };
+    const limpo = new URLSearchParams(searchParams);
+    ['novo', 'produto', 'preco', 'unidade', 'prazo', 'cliente', 'praca'].forEach((c) =>
+      limpo.delete(c)
+    );
+    setSearchParams(limpo, { replace: true });
+    if (!podeEscrever) {
+      toast.error('Seu perfil não tem permissão para criar contratos em Vendas.');
+      return;
+    }
+    if (!canCreate) {
+      toast.error(
+        'Selecione uma unidade específica (fazenda) para registrar o contrato. No modo Visão Global não há fazenda contratante.'
+      );
+      return;
+    }
+    queueMicrotask(() => {
+      setSelectedContract(rascunho);
+      setFormActionId(newActionId());
+      setIsModalOpen(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTenantId, searchParams]);
+
   // MER-04: a calculadora da B3 não abre mais contrato de venda; a posição de hedge é registrada em Mercado › Hedge na B3.
 
   const handleOpenCreate = () => {
