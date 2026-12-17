@@ -39,7 +39,7 @@ import { useSuperAdmin } from './hooks/useSuperAdmin';
 import { useGlobalShortcuts } from './hooks/useGlobalShortcuts';
 
 // Route modules
-import { adminRoutes, aprovacoesRoute } from './routes/AdminRoutes';
+import { adminRoutes, aprovacoesRoute, perfilRoute } from './routes/AdminRoutes';
 import { bovinoculturaRoutes } from './routes/BovinoculturaRoutes';
 import { financeiroRoutes } from './routes/FinanceiroRoutes';
 import { frotaRoutes } from './routes/FrotaRoutes';
@@ -414,6 +414,7 @@ function AppRoutes() {
               {/* Domain route modules */}
               {adminRoutes}
               {aprovacoesRoute}
+              {perfilRoute}
               {mercadoRoutes}
               {bovinoculturaRoutes}
               {financeiroRoutes}

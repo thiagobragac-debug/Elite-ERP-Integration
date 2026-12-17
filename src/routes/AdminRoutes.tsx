@@ -61,6 +61,25 @@ export const aprovacoesRoute = (
   />
 );
 
+// Meu Perfil (dados da própria pessoa, senha, verificação em duas etapas, Meus dados da LGPD) é de todo usuário
+// logado, não da área de Administração: por isso fica fora do guarda de 'admin' e é irmã de 'admin'.
+export const perfilRoute = (
+  <Route
+    path="admin/perfil"
+    element={
+      <ModuleErrorBoundary moduleName="Meu Perfil">
+        <React.Suspense
+          fallback={
+            <LoadingSkeleton variant="form" fullScreen={true} message="Carregando perfil..." />
+          }
+        >
+          <ProfilePage />
+        </React.Suspense>
+      </ModuleErrorBoundary>
+    }
+  />
+);
+
 export const adminRoutes = (
   <Route
     path="admin"
@@ -84,18 +103,6 @@ export const adminRoutes = (
             <UserManagement />
           </React.Suspense>
         </PermissionGuard>
-      }
-    />
-    <Route
-      path="perfil"
-      element={
-        <React.Suspense
-          fallback={
-            <LoadingSkeleton variant="form" fullScreen={true} message="Carregando perfil..." />
-          }
-        >
-          <ProfilePage />
-        </React.Suspense>
       }
     />
     <Route
