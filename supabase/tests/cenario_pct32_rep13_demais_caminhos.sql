@@ -7,22 +7,22 @@ DECLARE
 BEGIN
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_u, 'role', 'authenticated')::text, true);
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, raca, data_nascimento, peso_atual)
-  VALUES (v_t, v_f, 'ZZ32-R13', 'F', 'ATIVO', 'Nelore', current_date - 900, 300) RETURNING id INTO v_a;
+  VALUES (v_t, v_f, 'ZZ32-R13', 'F', 'ATIVO', 'Nelore', public.fn_hoje_tenant() - 900, 300) RETURNING id INTO v_a;
   INSERT INTO animais (tenant_id, fazenda_id, brinco, sexo, status, raca, data_nascimento, peso_atual)
-  VALUES (v_t, v_f, 'ZZ32-R13T', 'M', 'ATIVO', 'Nelore', current_date - 900, 500) RETURNING id INTO v_t0;
+  VALUES (v_t, v_f, 'ZZ32-R13T', 'M', 'ATIVO', 'Nelore', public.fn_hoje_tenant() - 900, 500) RETURNING id INTO v_t0;
   -- aptidao: peso minimo da FAZENDA (650 kg) reprova a matriz de 300 kg
   UPDATE fazendas SET configuracoes = jsonb_set(jsonb_set(COALESCE(configuracoes, '{}'::jsonb), '{pecuaria,pesoMinimoCoberturaKg}', '"650"'), '{pecuaria,validadeAndrologicoMeses}', '"3"') WHERE id = v_f;
-  SELECT count(*) INTO v_n FROM fn_matrizes_inaptas_cobertura(v_t, ARRAY[v_a], current_date, ARRAY['PESO']);
+  SELECT count(*) INTO v_n FROM fn_matrizes_inaptas_cobertura(v_t, ARRAY[v_a], public.fn_hoje_tenant(), ARRAY['PESO']);
   v_res := v_res || CASE WHEN v_n = 1 THEN 'OK' ELSE 'FALHA ' || v_n END || ' peso minimo da fazenda reprova a matriz' || E'\n';
-  v_msg := fn_matrizes_inaptas_mensagem(v_t, ARRAY[v_a], current_date, ARRAY['PESO']);
+  v_msg := fn_matrizes_inaptas_mensagem(v_t, ARRAY[v_a], public.fn_hoje_tenant(), ARRAY['PESO']);
   v_res := v_res || CASE WHEN v_msg LIKE '%650 kg%' THEN 'OK' ELSE 'FALHA ' || COALESCE(v_msg, 'null') END || ' mensagem cita o minimo da fazenda' || E'\n';
   UPDATE fazendas SET configuracoes = jsonb_set(configuracoes, '{pecuaria,pesoMinimoCoberturaKg}', '"0"') WHERE id = v_f;
-  SELECT count(*) INTO v_n FROM fn_matrizes_inaptas_cobertura(v_t, ARRAY[v_a], current_date, ARRAY['PESO']);
+  SELECT count(*) INTO v_n FROM fn_matrizes_inaptas_cobertura(v_t, ARRAY[v_a], public.fn_hoje_tenant(), ARRAY['PESO']);
   v_res := v_res || CASE WHEN v_n = 0 THEN 'OK' ELSE 'FALHA ' || v_n END || ' sem minimo a matriz e apta' || E'\n';
   -- andrologico: validade = data + meses da fazenda (3)
-  v_id := andrologico_registrar(v_t0, current_date, 'APTO');
+  v_id := andrologico_registrar(v_t0, public.fn_hoje_tenant(), 'APTO');
   SELECT validade INTO v_val FROM exames_andrologicos WHERE id = v_id;
-  v_res := v_res || CASE WHEN v_val = (current_date + interval '3 months')::date THEN 'OK' ELSE 'FALHA ' || v_val END || ' validade do andrologico usa o parametro da fazenda' || E'\n';
+  v_res := v_res || CASE WHEN v_val = (public.fn_hoje_tenant() + interval '3 months')::date THEN 'OK' ELSE 'FALHA ' || v_val END || ' validade do andrologico usa o parametro da fazenda' || E'\n';
   -- lote: 5001 recusado com o novo teto; 501 passa da checagem de tamanho (falha so por conteudo)
   BEGIN
     PERFORM register_reproduction_events_batch((SELECT jsonb_agg(jsonb_build_object('animal_id', v_a)) FROM generate_series(1, 5001)), '{}'::jsonb);
