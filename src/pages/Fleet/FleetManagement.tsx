@@ -1600,7 +1600,9 @@ export const FleetManagement: React.FC = () => {
         title={historyTitle}
         subtitle={
           historyVerTudo || historyItems.length <= LIMITE_DOSSIE
-            ? `Todos os ${historyItems.length} eventos da máquina: manutenções e abastecimentos`
+            ? historyItems.length === 1 && historyItems[0].id === '0'
+              ? 'Manutenções e abastecimentos da máquina'
+              : `${historyItems.length === 1 ? 'O único evento' : `Todos os ${historyItems.length} eventos`} da máquina: manutenções e abastecimentos`
             : `Os ${LIMITE_DOSSIE} mais recentes de ${historyItems.length} eventos da máquina`
         }
         items={historyVerTudo ? historyItems : historyItems.slice(0, LIMITE_DOSSIE)}
