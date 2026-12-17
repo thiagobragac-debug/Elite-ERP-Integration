@@ -276,7 +276,8 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       .from('lotes')
       .select('id, nome')
       .eq('tenant_id', activeTenantId)
-      .eq('status', 'ativo')
+      .eq('status', 'ATIVO')
+      .is('deleted_at', null)
       .ilike('nome', `%${term}%`);
     queryLotes = applyFarmFilter(queryLotes);
 
@@ -285,8 +286,9 @@ export const MovementForm: React.FC<MovementFormProps> = ({
       .from('animais')
       .select('id, brinco, nome, raca')
       .eq('tenant_id', activeTenantId)
-      .neq('status', 'vendido')
-      .neq('status', 'morto');
+      // o banco grava em maiúsculas: com 'vendido'/'morto' o filtro não tirava ninguém
+      .in('status', ['ATIVO', 'QUARENTENA'])
+      .is('deleted_at', null);
     queryAnimais = applyFarmFilter(queryAnimais);
 
     if (isNumeric) {
