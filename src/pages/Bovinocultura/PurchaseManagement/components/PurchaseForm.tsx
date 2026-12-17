@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import {
   Truck,
   Navigation,
@@ -282,6 +283,22 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
   initialData,
 }) => {
   const { activeTenantId, activeFarmId } = useTenantFarm();
+  // FRO-05: frete de transportadora já lançado na Frota e ligado a esta compra (trava o campo de frete daqui)
+  const { data: freteNaFrota = 0 } = useQuery({
+    queryKey: ['frota_fretes', 'terceiro_da_compra', initialData?.id],
+    enabled: !!initialData?.id && isOpen,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('frota_fretes')
+        .select('valor_terceiro')
+        .eq('compra_id', initialData.id)
+        .gt('valor_terceiro', 0);
+      if (error) {
+        return 0;
+      }
+      return (data || []).reduce((s, x: any) => s + Number(x.valor_terceiro || 0), 0);
+    },
+  });
   // Limites de categoria das Configurações (os mesmos que o cadastro e a lista de animais usam).
   const { pesoBoiGordo, pesoVaca, idadeVaca } = useParametrosPecuaria();
   const limitesCategoria = { pesoBoiGordo, pesoVaca, idadeVaca };
@@ -2360,8 +2377,21 @@ export const PurchaseForm: React.FC<PurchaseFormProps> = ({
                       min="0"
                       step="0.01"
                       value={formData.valor_frete}
+                      disabled={freteNaFrota > 0}
+                      title={
+                        freteNaFrota > 0
+                          ? 'Este frete já está lançado em Frota > Fretes e ligado a esta compra.'
+                          : undefined
+                      }
                       onChange={(e) => set('valor_frete', e.target.value)}
                     />
+                    {freteNaFrota > 0 && (
+                      <p style={{ fontSize: '11px', color: '#d97706', marginTop: '4px' }}>
+                        O frete de transportadora desta compra já está na Frota (R${' '}
+                        {freteNaFrota.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}). Para
+                        mudar, edite ou exclua o frete lá.
+                      </p>
+                    )}
                     <p
                       style={{
                         fontSize: '11px',
