@@ -37,7 +37,7 @@ A substituição de texto não deixa rastro no repositório: o arquivo da migrat
    $guarda$;
    ```
    (Modelo pronto: as migrations `*_pct40_linha_de_base_funcoes_p*.sql`, que guardam todas as funções de uma vez.)
-4. **Permissões:** `CREATE OR REPLACE` preserva as ACLs existentes. Para função **nova**, declare tudo explicitamente e conceda só o necessário: `revoke all on function ... from public, anon;` e `grant execute ... to authenticated` (ou `service_role`). **`anon` só em `check_ip_banned`, `get_cotacoes_publicas` e `register_new_tenant`** (regra do PCT-40; as demais com `EXECUTE` para `anon` hoje vêm do default do Postgres para `PUBLIC` e estão listadas no relatório do INT-29 como pendência de endurecimento).
+4. **Permissões:** `CREATE OR REPLACE` preserva as ACLs existentes. Para função **nova**, declare tudo explicitamente e conceda só o necessário: `revoke all on function ... from public, anon;` e `grant execute ... to authenticated` (ou `service_role`). **`anon` só em `check_ip_banned`, `fn_saas_campanha_publica` (preço de campanha na landing, concedido de propósito na migration 20270405100000), `get_cotacoes_publicas` e `register_new_tenant`** (regra do PCT-40; as demais com `EXECUTE` para `anon` hoje vêm do default do Postgres para `PUBLIC` e estão listadas no relatório do INT-29 como pendência de endurecimento).
 5. **Ensaie** em transação com rollback antes de pedir a aplicação (conte os `RAISE EXCEPTION` do arquivo antes de rodar). Modelo: `scripts/sql/ensaio-linha-de-base-funcoes.template.sql`.
 6. Depois de aplicar, rode `node scripts/verificar-funcoes-repo-banco.cjs`: tem que dar **0 divergências**.
 
@@ -53,4 +53,4 @@ Comentários, espaços, aspas, `public.` e maiúsculas/minúsculas. O cabeçalho
 
 ## Funções novas e `anon`
 
-No Supabase, toda função criada em `public` nasce com `EXECUTE` para `PUBLIC` **e** `anon` (privilégios padrão). Em função nova, termine a migration com `revoke all on function public.x(...) from public, anon;` e dê `grant execute ... to authenticated` (ou `service_role`) só se for chamada por eles. Só `check_ip_banned`, `get_cotacoes_publicas` e `register_new_tenant` são públicas. Verificação: `node scripts/verificar-anon-execute.cjs` (falha se houver outra com `EXECUTE` para `anon`).
+No Supabase, toda função criada em `public` nasce com `EXECUTE` para `PUBLIC` **e** `anon` (privilégios padrão). Em função nova, termine a migration com `revoke all on function public.x(...) from public, anon;` e dê `grant execute ... to authenticated` (ou `service_role`) só se for chamada por eles. Só `check_ip_banned`, `fn_saas_campanha_publica`, `get_cotacoes_publicas` e `register_new_tenant` são públicas. Verificação: `node scripts/verificar-anon-execute.cjs` (falha se houver outra com `EXECUTE` para `anon`).

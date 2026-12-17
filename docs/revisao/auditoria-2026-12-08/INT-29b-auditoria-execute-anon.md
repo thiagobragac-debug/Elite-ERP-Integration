@@ -36,3 +36,9 @@ Modelo do ensaio: `scripts/sql/ensaio-revoke-anon.template.sql`.
 1. **Privilégios padrão:** funções futuras voltam a nascer com `anon`/`PUBLIC`. Opção: `alter default privileges for role postgres in schema public revoke execute on functions from anon;` e, globalmente, `... for role postgres revoke execute on functions from public;` (afeta só funções criadas depois; não incluí na migration por ser mudança de regra do projeto).
 2. **Guarda contínua:** `node scripts/verificar-anon-execute.cjs` falha se surgir outra função com `anon`. Rodar junto de `verificar-funcoes-repo-banco.cjs`.
 3. **Rollback:** `grant execute on function public.x(...) to anon;` (e `PUBLIC` se necessário) por função.
+
+## Atualização (17/12/2026): quarta função pública e 3 funções novas expostas
+
+- `fn_saas_campanha_publica()` (preço de campanha na landing) tem `GRANT EXECUTE ... TO anon` **de propósito** (migration `20270405100000_pct02_pendencias_cancelamento_cupom_arquivos.sql`, linhas 835-836). É a 4ª função pública intencional, junto de `check_ip_banned`, `get_cotacoes_publicas` e `register_new_tenant`. O verificador e o gerador agora a tratam como permitida.
+- Com o revoke das 192 já aplicado, 3 funções **criadas depois** por outros PCTs nasceram com o `EXECUTE` padrão para `anon`/`PUBLIC` (todas de gatilho, `fn_config_fiscal_valida_categorias`, `fn_market_oferta_parceiro_do_cliente`, `trg_hedge_volume_por_contratos`). Proposta: `20270408200000_pct40b_revoga_anon_funcoes_novas.sql` (NÃO aplicada). Ensaio em BEGIN/ROLLBACK: `funcoes=740 anon_antes=7 anon_depois=4 anon_restantes=[check_ip_banned,fn_saas_campanha_publica,get_cotacoes_publicas,register_new_tenant] authenticated_mudou=0 service_role_mudou=0 md5_mudou=0`.
+- Recorrência: só some de vez com `alter default privileges ... revoke execute on functions from anon, public` (decisão do dono).
