@@ -44,6 +44,10 @@ describe('fichaParaItens', () => {
     expect(itens[1].value).toContain('50,00');
     expect(itens[2].status).toBe('warning');
   });
+  it('conta as mortes dos eventos quando a coluna está atrasada', () => {
+    const itens = fichaParaItens({ ...base, mortes: 0 });
+    expect(itens[0].subtitle).toContain('1 mortes');
+  });
   it('ciclo encerrado ganha o item de fechamento', () => {
     const itens = fichaParaItens({
       ...base,

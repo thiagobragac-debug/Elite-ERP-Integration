@@ -46,6 +46,11 @@ const STATUS_POR_TIPO: Record<FichaEvento['tipo'], ItemFicha['status']> = {
 };
 
 export function fichaParaItens(ficha: FichaCiclo, pen?: { nome_curral?: string }): ItemFicha[] {
+  // A coluna mortes pode estar atrasada em relação às baixas registradas: vale o maior valor.
+  const mortes = Math.max(
+    ficha.mortes ?? 0,
+    (ficha.eventos || []).filter((e) => e.tipo === 'morte').length
+  );
   const cab = ficha.cabecas_entrada ? `${ficha.cabecas_entrada} cab.` : '';
   const resumo: ItemFicha[] = [
     {
@@ -55,9 +60,7 @@ export function fichaParaItens(ficha: FichaCiclo, pen?: { nome_curral?: string }
       subtitle:
         `${ficha.dias} dias de cocho${ficha.dof_alvo ? ` (meta ${ficha.dof_alvo})` : ''} · ` +
         `${ficha.tratos} tratos, ${Math.round(ficha.kg_fornecidos)} kg fornecidos · ` +
-        `${ficha.mortes ?? 0} mortes${
-          ficha.peso_entrada ? ` · entrada ${ficha.peso_entrada} kg` : ''
-        }`,
+        `${mortes} mortes${ficha.peso_entrada ? ` · entrada ${ficha.peso_entrada} kg` : ''}`,
       value: `${brl(ficha.custo_alimentacao)} em alimentação${cab ? ` · ${cab}` : ''}`,
       status: 'success',
     },
