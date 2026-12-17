@@ -1,6 +1,6 @@
 -- Cenário PCT-09: desfazer etapa de reforma de pasto devolve o insumo ao estoque. Cria os próprios dados; termina em RAISE (rollback).
 -- Rodar com a migration já aplicada, ou concatenada a ela (a migration vem antes):
---   cat supabase/migrations/20270408100000_*.sql supabase/tests/cenario_desfazer_etapa_reforma_pct09.sql > /tmp/t.sql
+--   cat supabase/migrations/20270408110000_*.sql supabase/tests/cenario_desfazer_etapa_reforma_pct09.sql > /tmp/t.sql
 
 DO $cenario$
 DECLARE
