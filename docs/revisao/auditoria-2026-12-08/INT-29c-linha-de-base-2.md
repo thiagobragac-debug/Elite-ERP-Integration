@@ -1,14 +1,14 @@
 # INT-29 / PCT-40 — linha de base das funções do banco
 
-Captura: 2026-12-17 11:48 UTC, banco vivo (`public`, 740 funções). Gerado por `scripts/gerar-linha-de-base-funcoes.cjs`.
+Captura: 2026-12-17 12:13 UTC, banco vivo (`public`, 747 funções). Gerado por `scripts/gerar-linha-de-base-funcoes.cjs`.
 
 ## Resumo
 
-- **28** funções (por assinatura) com corpo vivo diferente do último CREATE em `supabase/migrations`: **28 de lógica**, **0 só de formatação/comentário/cast**.
+- **26** funções (por assinatura) com corpo vivo diferente do último CREATE em `supabase/migrations`: **26 de lógica**, **0 só de formatação/comentário/cast**.
 - **0** assinaturas que só existem no banco (4 funções novas de nome + 4 sobrecargas `p_manter_pasto`).
-- Total na linha de base: **28** (migrations `20270408300000_pct40_linha_de_base_funcoes_p1.sql`).
-- 25 das 28 não têm **nenhum** CREATE em qualquer worktree/branch local: foram alteradas direto no banco (substituição de texto/aplicação sem arquivo). As demais já têm o corpo vivo em migration de branch ainda não mergeada (coluna Origem).
-- **Contagem da auditoria (53 + 4)** era por *nome*: tratava sobrecargas como uma só. Por *assinatura* o número exato é 28 + 0. Saíram 4 falsos positivos de sobrecarga (`encerrar_ciclo_confinamento`, `clone_tenant_from_template`, `fn_pecuaria_parametro`, `fn_saida_e_descarte`: a sobrecarga viva bate com o repo) e entraram as sobrecargas novas `p_manter_pasto`.
+- Total na linha de base: **26** (migrations `20270408300000_pct40_linha_de_base_funcoes_p1.sql`).
+- 25 das 26 não têm **nenhum** CREATE em qualquer worktree/branch local: foram alteradas direto no banco (substituição de texto/aplicação sem arquivo). As demais já têm o corpo vivo em migration de branch ainda não mergeada (coluna Origem).
+- **Contagem da auditoria (53 + 4)** era por *nome*: tratava sobrecargas como uma só. Por *assinatura* o número exato é 26 + 0. Saíram 4 falsos positivos de sobrecarga (`encerrar_ciclo_confinamento`, `clone_tenant_from_template`, `fn_pecuaria_parametro`, `fn_saida_e_descarte`: a sobrecarga viva bate com o repo) e entraram as sobrecargas novas `p_manter_pasto`.
 - Critério de formatação: igual depois de remover comentários, espaços, aspas, `public.`, `pg_catalog.`, casts (`::tipo`), parênteses e pontuação. **Nenhuma** divergência caiu nessa classe: todas são mudança de lógica real (em geral guardas `auth_helpers.exige_fazenda/fazenda_efetiva`, `fn_pode_ler_modulo_ou_tela`, pasto, custo).
 
 ## Revisar (NÃO recriadas)
@@ -16,7 +16,6 @@ Captura: 2026-12-17 11:48 UTC, banco vivo (`public`, 740 funções). Gerado por 
 Funções com referência suspeita (relação/função citada que não existe no banco). Estão FORA da migration:
 
 - `cancelar_adiantamento(p_id uuid, p_motivo text, p_data_estorno date)`: relacao:a, relacao:m
-- `cancelar_nota_saida(p_nota_id uuid, p_motivo text)`: relacao:n
 - `compensar_adiantamento(p_adiantamento uuid, p_titulo_tipo text, p_titulo uuid, p_valor numeric, p_data date)`: relacao:a
 - `estornar_compensacao(p_id uuid, p_motivo text)`: relacao:c, relacao:a
 - `estornar_conclusao_romaneio(p_id uuid, p_tenant_id uuid, p_motivo text)`: relacao:loop
@@ -32,7 +31,6 @@ Funções com referência suspeita (relação/função citada que não existe no
 |---|---|---|---|---|---|
 | `apply_nutrition_feed(json, uuid, uuid, text)` | logica | p1 | `20270402200000_pct40_linha_de_base_funcoes_p1.sql` | **sem CREATE em lugar nenhum** | repo: …uuid; v_deposito_id uuid; v_data date; v_animal_ids uuid[]; v_aid uuid; v_num_animais int;… \| vivo: …uuid; v_deposito_id uuid; v_dep_insumo uuid; v_data date; v_animal_ids uuid[]; v_aid uuid;… |
 | `cancelar_adiantamento(uuid, text, date)` | logica | p1 | `20270326130000_pct35_estorno_na_data_original.sql` | **sem CREATE em lugar nenhum** | repo: …zone 'america/sao_paulo')::date; begin if auth.uid() is null or v_tenant is null… \| vivo: …zone 'america/sao_paulo')::date; begin perform auth_helpers.exige_fazenda((select zza.fazenda_id from adiantam… |
-| `cancelar_nota_saida(uuid, text)` | logica | p1 | `20270403250000_pct35b_nota_comissao_frete_documento.sql` | `20261221500000_pct03c_definer_sessao_suporte.sql` (branch não mergeada) | repo: …end if; if exists (select 1 from contas_pagar where nota_saida_id =… \| vivo: …end if; if n.romaneio_id is not null then update contas_receber set… |
 | `cancelar_protocolo_reprodutivo(uuid, uuid, text)` | logica | p1 | `20261221600000_pct03c2_rpcs_recusam_suporte.sql` | **sem CREATE em lugar nenhum** | repo: …v_sanidade int; begin if auth.uid() is not null and not fn_pode_modulo('bovinocultura_reproducao',… \| vivo: …v_sanidade int; begin perform auth_helpers.exige_fazenda((select zzp.fazenda_id from protocolos_reprodutivos z… |
 | `compensar_adiantamento(uuid, text, uuid, numeric, date)` | logica | p1 | `20261221700000_pct03e_tenant_efetivo.sql` | **sem CREATE em lugar nenhum** | repo: …v_parc uuid; begin if v_tt not in ('pagar', 'receber') then raise… \| vivo: …v_parc uuid; begin perform auth_helpers.exige_fazenda((select zza.fazenda_id from adiantamentos zza where zza.… |
 | `conclude_romaneio(uuid, text, uuid, jsonb)` | logica | p1 | `20270401100000_pct38_fuso_e_definicao_de_rebanho.sql` | **sem CREATE em lugar nenhum** | repo: …not null then update animais set status = 'ativo', fazenda_id =… \| vivo: …not null then if v_peso is not null then insert into… |
@@ -55,6 +53,5 @@ Funções com referência suspeita (relação/função citada que não existe no
 | `get_dashboard_custeio(uuid, uuid, numeric, numeric, numeric, uuid)` | logica | p1 | `20270401100000_pct38_fuso_e_definicao_de_rebanho.sql` | `20270317130000_pct36d_custeio_devolve_cabeca_dias.sql` (branch não mergeada) | repo: …3) from rl), 'custo_cabeca_dia', (select case when cd > 0 then… \| vivo: …3) from rl), 'cabeca_dias', (select round(cd, 0) from rl), 'custo_cabeca_dia', (select… |
 | `get_paddock_lotation_summary(uuid, uuid)` | logica | p1 | `20270402210000_pct40_linha_de_base_funcoes_p2.sql` | **sem CREATE em lugar nenhum** | repo: …/ 450.0 else 1 end as ua from animais a where… \| vivo: …/ 450.0 else coalesce( (select avg(r.peso_atual) / 450.0 from animais r… |
 | `registrar_acerto_romaneio(uuid, uuid, jsonb)` | logica | p1 | `20270320130000_pct18_funrural_venda_padrao_bruto_bonif.sql` | **sem CREATE em lugar nenhum** | repo: …r record; begin if auth.uid() is not null and not fn_pode_modulo('bovinocultura_romaneios',… \| vivo: …r record; begin perform auth_helpers.exige_fazenda((select zzr.fazenda_id from romaneios zzr where zzr.id… |
-| `registrar_nota_saida(jsonb, jsonb, jsonb)` | logica | p1 | `20270403250000_pct35b_nota_comissao_frete_documento.sql` | `20270401100000_pct38_fuso_e_definicao_de_rebanho.sql` (branch não mergeada) | repo: …text; v_desc text; v_chave text := nullif(regexp_replace(coalesce(p_nota->>'chave_acesso', ''), '\d', '', 'g')… \| vivo: …text; v_desc text; begin if auth.uid() is null then raise exception… |
 | `relatorio_extrato_conta(uuid, date, date)` | logica | p1 | `20270403200000_pct35b_relatorios_fechamento.sql` | **sem CREATE em lugar nenhum** | repo: …:= fn_hoje_tenant(); begin if auth.uid() is null or v_t is null… \| vivo: …:= fn_hoje_tenant(); begin perform auth_helpers.exige_fazenda((select zzc.fazenda_id from contas_bancarias zzc… |
 | `rpc_excluir_nota_entrada(uuid, uuid)` | logica | p1 | `20270402110000_int30_compras_nota_de_compra_e_aviso_parcelas.sql` | **sem CREATE em lugar nenhum** | repo: …:= 0; begin if not ( auth_helpers.suporte_sessao_vigente(p_tenant_id) or (p_tenant_id = auth_helpers.get_auth_… \| vivo: …:= 0; begin perform auth_helpers.exige_fazenda((select zze.fazenda_id from notas_entrada zze where zze.id… |
