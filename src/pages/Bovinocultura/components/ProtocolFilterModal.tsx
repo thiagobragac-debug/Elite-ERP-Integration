@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   Clock,
   XCircle,
-  FileEdit,
   LayoutTemplate,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -32,7 +31,6 @@ interface ProtocolFilterModalProps {
 const STATUS_OPTIONS = [
   { id: 'todos', label: 'Todos', icon: LayoutTemplate, color: '#64748b' },
   { id: 'ativo', label: 'Ativo', icon: CheckCircle2, color: '#10b981' },
-  { id: 'rascunho', label: 'Rascunho', icon: FileEdit, color: '#f59e0b' },
   { id: 'concluido', label: 'Concluído', icon: CheckCircle2, color: '#3b82f6' },
   { id: 'cancelado', label: 'Cancelado', icon: XCircle, color: '#ef4444' },
 ];

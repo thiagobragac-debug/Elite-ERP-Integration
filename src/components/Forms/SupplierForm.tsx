@@ -71,6 +71,8 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
     conta: '',
     chave_pix: '',
     produtor_rural: false,
+    funrural_retem: null as boolean | null,
+    funrural_retem_alterado: false,
     car: '',
     tipos_fornecimento: [] as string[],
     condicao_pagamento: '',
@@ -159,6 +161,8 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
       conta: initialData.conta || '',
       chave_pix: initialData.chave_pix || '',
       produtor_rural: !!initialData.produtor_rural,
+      funrural_retem: initialData.funrural_retem ?? null,
+      funrural_retem_alterado: false,
       car: initialData.car || '',
       tipos_fornecimento: initialData.tipos_fornecimento || [],
       condicao_pagamento: initialData.condicao_pagamento || '',
@@ -573,6 +577,25 @@ export const SupplierForm: React.FC<SupplierFormProps> = ({
               />
               Produtor rural pessoa física
             </label>
+            {formData.produtor_rural && (
+              <label style={{ fontSize: 12, display: 'flex', gap: 8, alignItems: 'center' }}>
+                Funrural/SENAR nas compras de gado
+                <select
+                  className="tauze-input"
+                  value={formData.funrural_retem === false ? 'nao' : 'padrao'}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      funrural_retem: e.target.value === 'nao' ? false : null,
+                      funrural_retem_alterado: true,
+                    })
+                  }
+                >
+                  <option value="padrao">Segue a configuração fiscal (retém)</option>
+                  <option value="nao">Não retém deste fornecedor</option>
+                </select>
+              </label>
+            )}
             {formData.produtor_rural && (
               <input
                 className="tauze-input"

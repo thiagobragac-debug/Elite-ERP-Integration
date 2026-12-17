@@ -15,13 +15,18 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { TauzeStatCard } from '../../../components/Cards/TauzeStatCard';
 import { useTenant } from '../../../contexts/TenantContext';
+import toast from 'react-hot-toast';
 import { supabase } from '../../../lib/supabase';
 import { useReportData } from '../../../hooks/useReportData';
+import { RELATORIOS_COM_PERIODO, RELATORIOS_PERIODO_OBRIGATORIO } from '../catalogo';
+import { periodoEfetivo, resolverPeriodo } from '../periodo';
 import { exportToBrazilianCSV } from '../../../utils/export';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 
 interface ReportViewerProps {
   report: any;
+  /** id do período escolhido na tela (ver periodo.ts); sem ele, posição de hoje */
+  periodo?: string;
   onClose: () => void;
 }
 
@@ -33,7 +38,8 @@ const ReportPrintLayout: React.FC<{
   columns: any[];
   activeFarm: any;
   protocolo: string;
-}> = ({ report, data, stats, columns, activeFarm, protocolo }) => (
+  periodoTexto: string;
+}> = ({ report, data, stats, columns, activeFarm, protocolo, periodoTexto }) => (
   <div className="pdf-print-root">
     <div className="print-watermark">TAUZE ERP</div>
 
@@ -74,6 +80,9 @@ const ReportPrintLayout: React.FC<{
       <div className="title-left">
         <h2>{report.title}</h2>
         <p>{report.desc}</p>
+        <p>
+          <strong>{periodoTexto}</strong>
+        </p>
       </div>
       <div className="title-right">
         <div className="unit-badge">
@@ -159,21 +168,43 @@ const ReportPrintLayout: React.FC<{
   </div>
 );
 
-export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) => {
+const LIMITE_EXPORTACAO = 10000;
+
+export const ReportViewer: React.FC<ReportViewerProps> = ({
+  report,
+  periodo = 'todos',
+  onClose,
+}) => {
+  const suportaPeriodo = RELATORIOS_COM_PERIODO.has(report?.id);
+  const periodoRel = React.useMemo(
+    () =>
+      suportaPeriodo
+        ? resolverPeriodo(periodoEfetivo(periodo, RELATORIOS_PERIODO_OBRIGATORIO.has(report?.id)))
+        : null,
+    [suportaPeriodo, periodo]
+  );
+  const periodoTexto = periodoRel
+    ? periodoRel.rotulo
+    : 'Posição de hoje (este relatório não filtra por período)';
+  const filtrosPeriodo = React.useMemo(
+    () =>
+      periodoRel?.dateStart ? { dateStart: periodoRel.dateStart, dateEnd: periodoRel.dateEnd } : {},
+    [periodoRel]
+  );
   // Protocolo gerado uma vez por abertura (Date.now() no render é impuro e mudaria a cada render)
   const [protocolo] = React.useState(() => {
     const t = Date.now();
     return `${t.toString(36).toUpperCase()}-${(t % 99991).toString(36).toUpperCase()}`.slice(0, 12);
   });
-  const { activeFarm, userProfile, refreshProfile } = useTenant();
+  const { activeFarm, activeFarmId, activeTenantId, userProfile, refreshProfile } = useTenant();
   const [currentPage, setCurrentPage] = React.useState(1);
   const itemsPerPage = 15;
 
-  const { data, stats, columns, totalCount, loading, error } = useReportData(
-    report?.id || null,
-    currentPage,
-    itemsPerPage
-  );
+  const { data, stats, columns, totalCount, loading, error } = useReportData(report?.id || null, {
+    page: currentPage,
+    pageSize: itemsPerPage,
+    filters: filtrosPeriodo,
+  });
 
   const pdfRef = useRef<HTMLDivElement>(null);
   const [isExporting, setIsExporting] = React.useState(false);
@@ -238,10 +269,12 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
     const result = await import('../../../hooks/useReportData').then((m) =>
       m.fetchReportDataById(
         report.id,
-        userProfile?.tenant_id || '',
-        activeFarm?.id || undefined,
+        // o mesmo tenant e a mesma fazenda que a tela está mostrando (e não os do perfil de quem exporta)
+        activeTenantId || '',
+        activeFarmId || undefined,
         1,
-        10000
+        LIMITE_EXPORTACAO,
+        filtrosPeriodo
       )
     );
     setFullData(result.data);
@@ -256,6 +289,13 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
       return;
     }
     exportToBrazilianCSV(exportData, columns, report.title);
+    toast.success('Arquivo CSV baixado: abre direto no Excel.');
+    if (exportData.length >= LIMITE_EXPORTACAO) {
+      toast(
+        `O arquivo traz só as primeiras ${LIMITE_EXPORTACAO.toLocaleString('pt-BR')} linhas. Reduza o período ou a fazenda para exportar tudo.`,
+        { duration: 8000 }
+      );
+    }
     updateGenerationHistory();
     setIsExporting(false);
   };
@@ -342,6 +382,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
                   <h2>{report.title}</h2>
                 </div>
                 <p>{report.desc}</p>
+                <p style={{ fontWeight: 700, marginTop: 2 }}>{periodoTexto}</p>
               </div>
             </div>
 
@@ -454,6 +495,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
                 columns={columns}
                 activeFarm={activeFarm}
                 protocolo={protocolo}
+                periodoTexto={periodoTexto}
               />
             </div>
           )}
@@ -468,6 +510,7 @@ export const ReportViewer: React.FC<ReportViewerProps> = ({ report, onClose }) =
             columns={columns}
             activeFarm={activeFarm}
             protocolo={protocolo}
+            periodoTexto={periodoTexto}
           />
         </div>
 

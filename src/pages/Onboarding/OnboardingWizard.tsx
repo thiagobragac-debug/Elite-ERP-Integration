@@ -124,7 +124,7 @@ export const OnboardingWizard = () => {
 
       // Forçar refresh para atualizar contextos e redirecionar
       setTimeout(() => {
-        window.location.href = '/dashboard';
+        window.location.href = '/painel';
       }, 1500);
     } catch (err: any) {
       console.error(err);
@@ -136,17 +136,17 @@ export const OnboardingWizard = () => {
   return (
     <div
       style={{
-        minHeight: '100vh',
-        width: '100vw',
+        minHeight: '100dvh',
+        width: '100%',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         fontFamily: "'Inter', 'Segoe UI', sans-serif",
         background: '#080d14',
         padding: '20px',
-        overflow: 'hidden',
-        position: 'fixed',
-        inset: 0,
+        overflowX: 'hidden',
+        overflowY: 'auto',
+        position: 'relative',
       }}
     >
       <style>{`

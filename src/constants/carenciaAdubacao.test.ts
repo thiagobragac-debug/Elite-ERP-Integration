@@ -13,11 +13,11 @@ const dia = (offset: number) => {
 };
 
 describe('carência de adubação configurável', () => {
-  it('sem configuração vale 30 dias (comportamento anterior)', () => {
+  it('sem configuração vale o padrão (3 dias — REB-33)', () => {
     expect(resolverParametrosPecuaria(null).carenciaAdubacaoDias).toBe(CARENCIA_QUIMICA_DIAS);
-    const c = carenciaDoPasto({ data_ultima_fertilizacao: dia(-15) }, hoje);
+    const c = carenciaDoPasto({ data_ultima_fertilizacao: dia(-1) }, hoje);
     expect(c.ativa).toBe(true);
-    expect(c.diasRestantes).toBe(15);
+    expect(c.diasRestantes).toBe(2);
   });
 
   it('usa os dias configurados', () => {
@@ -35,13 +35,25 @@ describe('carência de adubação configurável', () => {
   });
 
   it('descarta valor inválido ou fora da faixa 0–180', () => {
-    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 999 }).carenciaAdubacaoDias).toBe(30);
-    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 'abc' }).carenciaAdubacaoDias).toBe(
-      30
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 999 }).carenciaAdubacaoDias).toBe(
+      CARENCIA_QUIMICA_DIAS
     );
-    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: -3 }).carenciaAdubacaoDias).toBe(30);
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 'abc' }).carenciaAdubacaoDias).toBe(
+      CARENCIA_QUIMICA_DIAS
+    );
+    expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: -3 }).carenciaAdubacaoDias).toBe(
+      CARENCIA_QUIMICA_DIAS
+    );
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 0 }).carenciaAdubacaoDias).toBe(0);
     expect(resolverParametrosPecuaria({ carenciaAdubacaoDias: 21 }).carenciaAdubacaoDias).toBe(21);
+  });
+});
+
+describe('prazo pós-parto configurável (REP-13)', () => {
+  it('usa 30 dias como padrão do servidor e respeita o configurado', () => {
+    expect(resolverParametrosPecuaria(null).diasMinimosPosParto).toBe(30);
+    expect(resolverParametrosPecuaria({ diasMinimosPosParto: 40 }).diasMinimosPosParto).toBe(40);
+    expect(resolverParametrosPecuaria({ diasMinimosPosParto: 999 }).diasMinimosPosParto).toBe(30);
   });
 });
 
@@ -66,5 +78,37 @@ describe('seca configurável: parâmetros', () => {
     expect(mesEmSeca(6, 11, 2)).toBe(false);
     expect(mesEmSeca(4, 4, 9)).toBe(true);
     expect(mesEmSeca(10, 4, 9)).toBe(false);
+  });
+});
+
+describe('REP-18: idade e peso mínimos para cobertura', () => {
+  it('usa 12 meses e 0 kg de padrão e respeita a configuração da fazenda', () => {
+    expect(resolverParametrosPecuaria(null).idadeMinimaCoberturaMeses).toBe(12);
+    expect(resolverParametrosPecuaria(null).pesoMinimoCoberturaKg).toBe(0);
+    const p = resolverParametrosPecuaria({
+      idadeMinimaCoberturaMeses: 18,
+      pesoMinimoCoberturaKg: 320,
+    });
+    expect(p.idadeMinimaCoberturaMeses).toBe(18);
+    expect(p.pesoMinimoCoberturaKg).toBe(320);
+  });
+});
+
+describe('REB-33: prazo informado na adubação vale no lugar do padrão', () => {
+  it('0 dia libera na hora; 10 dias seguram; sem prazo usa o padrão da empresa', () => {
+    expect(
+      carenciaDoPasto({ data_ultima_fertilizacao: dia(0), adubacao_carencia_dias: 0 }, hoje).ativa
+    ).toBe(false);
+    const dez = carenciaDoPasto(
+      { data_ultima_fertilizacao: dia(0), adubacao_carencia_dias: 10 },
+      hoje
+    );
+    expect(dez.ativa).toBe(true);
+    expect(dez.diasRestantes).toBe(10);
+    const padrao = carenciaDoPasto(
+      { data_ultima_fertilizacao: dia(0), adubacao_carencia_dias: null },
+      hoje
+    );
+    expect(padrao.diasRestantes).toBe(CARENCIA_QUIMICA_DIAS);
   });
 });

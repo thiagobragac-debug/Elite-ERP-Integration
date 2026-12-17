@@ -127,6 +127,13 @@ export function traduzirErroFinanceiro(err: unknown): string {
   if (msg.includes('TITULO_JA_E_CUSTO')) {
     return 'Este título já entra no custo do lote por outro caminho (compra de animais, consumo de estoque, máquina ou frete) e não pode ser rateado.';
   }
+  if (msg.includes('SOMA:')) {
+    return msg.replace(/^.*?SOMA:\s*/s, '');
+  }
+  if (msg.includes('TITULO_DE_ORIGEM')) {
+    // O servidor diz de onde o título veio ("este título veio de um romaneio: ...").
+    return msg.replace(/^.*?TITULO_DE_ORIGEM:\s*/s, '');
+  }
   if (msg.includes('TITULO_COM_ADIANTAMENTO')) {
     return 'Este título tem adiantamento compensado. Estorne a compensação em Financeiro > Adiantamentos antes de excluir ou cancelar.';
   }
@@ -177,8 +184,10 @@ export async function salvarTitulo(args: {
   tenantId: string;
   id?: string | null;
   insertPayload?: Record<string, unknown>;
+  /** PCT-38/INT-20: chave do formulário; reenviar com a mesma chave não lança as parcelas de novo. */
+  chaveIdem?: string;
 }): Promise<{ id: string; baixaFalhou?: string; parcelasCriadas?: number }> {
-  const { tipo, dados, tenantId, id, insertPayload } = args;
+  const { tipo, dados, tenantId, id, insertPayload, chaveIdem } = args;
   const tabela = tipo === 'payable' ? 'contas_pagar' : 'contas_receber';
   const payload = montarPayloadTitulo(dados, tipo);
 
@@ -196,7 +205,8 @@ export async function salvarTitulo(args: {
 
   if (Number(dados.parcelas || 1) > 1) {
     const p = payload as Record<string, unknown>;
-    const { data: r, error: eParc } = await supabase.rpc('financeiro_criar_parcelado', {
+    const { data: r, error: eParc } = await supabase.rpc('financeiro_criar_parcelado_idem', {
+      p_chave: chaveIdem ?? crypto.randomUUID(),
       p_tipo: tipo === 'payable' ? 'PAGAR' : 'RECEBER',
       p_parcelas: Number(dados.parcelas),
       p_modo: dados.modoParcelas || 'DIVIDIR',
@@ -288,13 +298,16 @@ export async function estornarBaixa(
   tipo: TipoTitulo,
   id: string,
   motivo: string,
-  baixaId?: string
+  baixaId?: string,
+  /** erro de lançamento: desfaz na data da baixa original (o mês dela precisa estar aberto) */
+  dataEstorno?: string
 ) {
   return supabase.rpc('financeiro_estornar_baixa', {
     p_tipo: tipo === 'payable' ? 'PAGAR' : 'RECEBER',
     p_id: id,
     p_motivo: motivo,
     ...(baixaId ? { p_baixa: baixaId } : {}),
+    ...(dataEstorno ? { p_data_estorno: dataEstorno } : {}),
   });
 }
 
@@ -346,6 +359,36 @@ export function origemDoTitulo(t: any): string {
     return 'Frota (ordem de serviço / abastecimento)';
   }
   return 'Lançamento manual';
+}
+
+/** O título nasceu em outro módulo (nota, compra, romaneio, frota, financiamento)? Nele o valor, o parceiro e o lote não se editam aqui. */
+export const temOrigem = (t: any): boolean => origemDoTitulo(t) !== 'Lançamento manual';
+
+/** Tela onde se altera o documento de origem do título ("Abrir origem"); nulo se não há tela própria. */
+export function rotaDaOrigem(t: any): string | null {
+  if (t?.financiamento_id) {
+    return '/financeiro/credito-rural';
+  }
+  if (t?.nota_entrada_id) {
+    return '/compras/nota';
+  }
+  if (t?.compra_id) {
+    return '/bovinocultura/compras';
+  }
+  if (t?.romaneio_id) {
+    return '/bovinocultura/romaneios';
+  }
+  if (t?.nota_saida_id) {
+    return '/vendas/notas';
+  }
+  if (
+    String(t?.centro_custo || '')
+      .toLowerCase()
+      .startsWith('frota:')
+  ) {
+    return '/frota';
+  }
+  return null;
 }
 
 /** Linha do tempo real do título: emissão, vencimento, origem e cada baixa/estorno do extrato. */

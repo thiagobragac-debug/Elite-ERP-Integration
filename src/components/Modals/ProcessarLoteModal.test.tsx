@@ -63,7 +63,9 @@ vi.mock('../../lib/supabase', () => ({
       const chain: Record<string, unknown> = {};
       chain.select = vi.fn(() => chain);
       chain.eq = vi.fn(() => chain);
-      chain.is = vi.fn(() => Promise.resolve({ data: mockAnimals, error: null }));
+      chain.is = vi.fn(() => chain);
+      chain.order = vi.fn(() => chain);
+      chain.range = vi.fn(() => Promise.resolve({ data: mockAnimals, error: null }));
       return chain;
     }),
     rpc: (...args: unknown[]) => mockRpc(...args),

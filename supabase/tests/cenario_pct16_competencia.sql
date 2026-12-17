@@ -125,6 +125,7 @@ DECLARE
   v_forn uuid := 'b3a0a3f8-5353-4c22-9271-13e89b022a90';   -- ZZA8 Transportes
   v_cli uuid := '234e8376-f928-44c3-88f0-6b890cf599ac';    -- ZZA8 Frigorifico Teste
   v_dep uuid; v_rac uuid; v_srv uuid; v_j jsonb; v_nota uuid; v_n int; v_n2 int; v_txt text; v_cat uuid; v_esc uuid; v_lote uuid; v_tit uuid;
+  v_pad uuid; v_trib uuid; v_lig uuid; v_cest uuid; v_pl uuid;
 BEGIN
   SELECT id INTO v_dep FROM depositos WHERE tenant_id = v_t AND deleted_at IS NULL AND fazenda_id = v_f AND COALESCE(tipo, '') <> 'Tanque' ORDER BY created_at LIMIT 1;
   SELECT id INTO v_lote FROM lotes WHERE tenant_id = v_t AND nome = 'ZZ16 Lote A';
@@ -154,6 +155,43 @@ BEGIN
     jsonb_build_array(jsonb_build_object('produto_id', v_srv, 'quantidade', 1, 'preco_unitario', 10)),
     jsonb_build_array(jsonb_build_object('descricao', 'ZZ16', 'valor_total', 10, 'data_vencimento', v_hoje)));
   PERFORM zz04_log('COM-07: a categoria escolhida na nota vale', EXISTS (SELECT 1 FROM contas_pagar WHERE nota_entrada_id = (v_j->>'nota_id')::uuid AND categoria_id = v_esc), NULL);
+
+  -- COM-07 item 5: categorias padrão da Configuração fiscal (compras e tributos retidos)
+  v_pad := fn_categoria_financeira(v_t, 'ZZ16 Padrao Compras');
+  v_trib := fn_categoria_financeira(v_t, 'ZZ16 Padrao Tributos');
+  v_lig := fn_categoria_financeira(v_t, 'ZZ16 Ligada ao Produto');
+  UPDATE tenant_config_fiscal SET compras_categoria_padrao_id = v_pad, tributos_retidos_categoria_id = v_trib WHERE tenant_id = v_t;
+  PERFORM zz04_log('COM-07 item 5: há linha de configuração fiscal para testar', FOUND, NULL);
+  v_j := rpc_registrar_nota_entrada(v_t,
+    jsonb_build_object('fazenda_id', v_f, 'numero_nota', 'ZZ16-125', 'fornecedor_id', v_forn, 'data_emissao', v_hoje - 3, 'valor_total', 20),
+    jsonb_build_array(jsonb_build_object('produto_id', v_srv, 'quantidade', 1, 'preco_unitario', 20)),
+    jsonb_build_array(jsonb_build_object('descricao', 'ZZ16', 'valor_total', 20, 'data_vencimento', v_hoje)));
+  PERFORM zz04_log('COM-07 item 5: sem escolha e sem vínculo, vale o padrão das compras', EXISTS (SELECT 1 FROM contas_pagar WHERE nota_entrada_id = (v_j->>'nota_id')::uuid AND categoria_id = v_pad), NULL);
+  v_j := rpc_registrar_nota_entrada(v_t,
+    jsonb_build_object('fazenda_id', v_f, 'numero_nota', 'ZZ16-126', 'fornecedor_id', v_forn, 'data_emissao', v_hoje - 3, 'valor_total', 20, 'categoria_id', v_esc),
+    jsonb_build_array(jsonb_build_object('produto_id', v_srv, 'quantidade', 1, 'preco_unitario', 20)),
+    jsonb_build_array(jsonb_build_object('descricao', 'ZZ16', 'valor_total', 20, 'data_vencimento', v_hoje)));
+  PERFORM zz04_log('COM-07 item 5: a categoria escolhida na nota vence o padrão', EXISTS (SELECT 1 FROM contas_pagar WHERE nota_entrada_id = (v_j->>'nota_id')::uuid AND categoria_id = v_esc), NULL);
+  INSERT INTO categorias_sistema (tenant_id, modulo, nome, is_active, categoria_financeira_id) VALUES (v_t, 'estoque', 'ZZ16 Cat Estoque', true, v_lig) RETURNING id INTO v_cest;
+  INSERT INTO produtos (tenant_id, fazenda_id, nome, unidade, is_storable, tipo, categoria_id) VALUES (v_t, v_f, 'ZZ16 Produto Ligado', 'kg', true, 'produto', v_cest) RETURNING id INTO v_pl;
+  v_j := rpc_registrar_nota_entrada(v_t,
+    jsonb_build_object('fazenda_id', v_f, 'numero_nota', 'ZZ16-127', 'fornecedor_id', v_forn, 'data_emissao', v_hoje - 3, 'valor_total', 5),
+    jsonb_build_array(jsonb_build_object('produto_id', v_pl, 'quantidade', 1, 'preco_unitario', 5, 'deposito_id', v_dep)),
+    jsonb_build_array(jsonb_build_object('descricao', 'ZZ16', 'valor_total', 5, 'data_vencimento', v_hoje)));
+  PERFORM zz04_log('COM-07 item 5: a categoria ligada ao produto vence o padrão', EXISTS (SELECT 1 FROM contas_pagar WHERE nota_entrada_id = (v_j->>'nota_id')::uuid AND categoria_id = v_lig), NULL);
+  PERFORM zz04_log('COM-07 item 5: retenção de Funrural usa o padrão dos tributos', fn_nota_entrada_categoria(v_t, v_nota, 'FUNRURAL_INSS') = v_trib, NULL);
+  PERFORM zz04_log('COM-07 item 5: retenção de ISS usa o padrão dos tributos', fn_nota_entrada_categoria(v_t, v_nota, 'ISS') = v_trib, NULL);
+  UPDATE categorias_sistema SET is_active = false WHERE id = v_pad;
+  PERFORM zz04_log('COM-07 item 5: padrão inativo é ignorado e cai na categoria automática do tipo',
+     fn_nota_entrada_categoria(v_t, (SELECT id FROM notas_entrada WHERE tenant_id = v_t AND numero_nota = 'ZZ16-125')) = fn_categoria_financeira(v_t, 'Serviços de Terceiros'), NULL);
+  BEGIN
+    UPDATE tenant_config_fiscal SET compras_categoria_padrao_id = fn_categoria_financeira(v_t, 'Receita Operacional') WHERE tenant_id = v_t;
+    PERFORM zz04_log('COM-07 item 5: categoria de receita como padrão é recusada', false, 'aceitou');
+  EXCEPTION WHEN OTHERS THEN PERFORM zz04_log('COM-07 item 5: categoria de receita como padrão é recusada', SQLERRM LIKE 'CATEGORIA_INVALIDA%', SQLERRM); END;
+  UPDATE tenant_config_fiscal SET compras_categoria_padrao_id = NULL, tributos_retidos_categoria_id = NULL WHERE tenant_id = v_t;
+  PERFORM zz04_log('COM-07 item 5: sem padrões, a nota de serviço volta à categoria do tipo', fn_nota_entrada_categoria(v_t, (SELECT id FROM notas_entrada WHERE tenant_id = v_t AND numero_nota = 'ZZ16-125')) = fn_categoria_financeira(v_t, 'Serviços de Terceiros'), NULL);
+  PERFORM zz04_log('COM-07 item 5: sem padrão, a retenção de Funrural volta a Funrural e SENAR', fn_nota_entrada_categoria(v_t, v_nota, 'FUNRURAL_INSS') = fn_categoria_financeira(v_t, 'Funrural e SENAR'), NULL);
+  PERFORM zz04_log('COM-07 item 5: notas antigas não mudam (a primeira segue com a categoria que nasceu)', EXISTS (SELECT 1 FROM contas_pagar WHERE nota_entrada_id = v_nota AND categoria_id IS NOT NULL AND categoria_id <> v_pad), NULL);
 
   -- nota de saída de produto (100 kg da ração, custo médio 2, vendida a 3)
   v_j := registrar_nota_saida(
@@ -186,6 +224,9 @@ DECLARE
   v_cfob uuid; v_ccif uuid; v_rom uuid; la uuid; lb uuid; v_fr uuid; v_os uuid; v_x numeric; v_y numeric;
 BEGIN
   SELECT id INTO v_maq FROM maquinas WHERE tenant_id = v_t AND nome = 'ZZ11 CAMINHAO';
+  IF v_maq IS NULL THEN   -- a máquina de teste do PCT-11 pode ter sido apagada: o cenário cria a sua
+    INSERT INTO maquinas (tenant_id, fazenda_id, nome, tipo, status) VALUES (v_t, v_f, 'ZZ11 CAMINHAO', 'Caminhão', 'active') RETURNING id INTO v_maq;
+  END IF;
   SELECT id INTO la FROM lotes WHERE tenant_id = v_t AND nome = 'ZZ16 Lote A';
   SELECT id INTO lb FROM lotes WHERE tenant_id = v_t AND nome = 'ZZ16 Lote B';
   INSERT INTO produtos (tenant_id, fazenda_id, nome, unidade, is_storable, tipo) VALUES (v_t, v_f, 'ZZ16 Diesel', 'L', true, 'produto') RETURNING id INTO v_die;
@@ -207,8 +248,8 @@ BEGIN
   EXCEPTION WHEN OTHERS THEN PERFORM zz04_log('INT-10: à vista sem conta bancária é recusado', SQLERRM LIKE 'Escolha a conta%', SQLERRM); END;
 
   -- OS com nota e paga no balcão
-  INSERT INTO manutencao_frota (tenant_id, fazenda_id, maquina_id, tipo, descricao, data_inicio, data_fim, status, custo_pecas_externas, custo_mao_obra)
-    VALUES (v_t, v_f, v_maq, 'corretiva', 'ZZ16 OS', v_hoje - 3, now(), 'completed', 150, 50) RETURNING id INTO v_os;
+  INSERT INTO manutencao_frota (tenant_id, fazenda_id, maquina_id, tipo, descricao, data_inicio, data_fim, status, custo_pecas_externas, custo_mao_obra, responsavel)
+    VALUES (v_t, v_f, v_maq, 'corretiva', 'ZZ16 OS', v_hoje - 3, now(), 'completed', 150, 50, 'ZZ16') RETURNING id INTO v_os;
   v_j := gerar_conta_pagar_manutencao(v_os, v_t, v_forn, NULL, 'Dinheiro', 'ZZ16-NF7', v_bco);
   PERFORM zz04_log('FRO-06: OS paga no balcão nasce PAGA com nota e data', EXISTS (SELECT 1 FROM contas_pagar WHERE id = (v_j->>'conta_pagar_id')::uuid
      AND status = 'PAGO' AND documento = 'ZZ16-NF7' AND data_emissao = v_hoje AND valor_original = 200), NULL);

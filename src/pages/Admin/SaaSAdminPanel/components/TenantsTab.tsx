@@ -16,7 +16,6 @@ import {
   Trash2,
   Lock,
   Users,
-  HardDrive,
   Edit2,
   Shield,
   Activity,
@@ -621,14 +620,6 @@ export const TenantsTab: React.FC<TenantsTabProps> = ({
                           style={{ marginRight: '8px' }}
                         />
                         <span>{t.users} Assentos Ativos</span>
-                      </div>
-                      <div className="tenant-meta-item">
-                        <HardDrive
-                          size={14}
-                          className="tenant-meta-icon"
-                          style={{ marginRight: '8px' }}
-                        />
-                        <span>{t.storage} Alocados</span>
                       </div>
                       <div
                         style={{

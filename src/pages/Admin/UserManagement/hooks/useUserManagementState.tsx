@@ -9,6 +9,8 @@ import { hasDraftForKey } from '../../../../hooks/useFormDraft';
 import { useConfirm } from '../../../../contexts/ConfirmContext';
 import { modulosDoPerfil, perfilTemAcessoTotal } from '../../../../utils/permissoesPerfil';
 import { Users, Monitor, ShieldCheck, Lock, Mail, Shield, Eye, Edit2, Search } from 'lucide-react';
+import { mensagemAmigavel } from '../../../../utils/erros';
+import { hojeBrasilia } from '../../../../utils/date';
 
 export function useUserManagementState() {
   const { confirm } = useConfirm();
@@ -263,21 +265,17 @@ export function useUserManagementState() {
 
     if (activeTenantId) {
       try {
-        const { error } = await supabase.from('audit_logs').insert([
-          {
-            tenant_id: activeTenantId,
-            user_id: userProfile?.id || null,
-            action:
-              action === 'dismiss'
-                ? 'SECURITY_DISMISS'
-                : action === 'block'
-                  ? 'SECURITY_BLOCK'
-                  : 'SECURITY_SUSPEND',
-            entity: 'system_guard',
-            entity_id: anom?.id && /^[0-9a-fA-F-]{36}$/.test(anom.id) ? anom.id : null,
-            description: `System Guard: ${actionText} Alvo: ${anom?.user || 'Desconhecido'}`,
-          },
-        ]);
+        const { error } = await supabase.rpc('registrar_auditoria', {
+          p_action:
+            action === 'dismiss'
+              ? 'SECURITY_DISMISS'
+              : action === 'block'
+                ? 'SECURITY_BLOCK'
+                : 'SECURITY_SUSPEND',
+          p_entity: 'system_guard',
+          p_entity_id: anom?.id && /^[0-9a-fA-F-]{36}$/.test(anom.id) ? anom.id : null,
+          p_description: `System Guard: ${actionText} Alvo: ${anom?.user || 'Desconhecido'}`,
+        });
 
         if (error) {
           console.warn('Failed to persist mitigation log to database:', error);
@@ -325,12 +323,7 @@ export function useUserManagementState() {
           .from('audit_logs')
           .select('user_email')
           .eq('tenant_id', activeTenantId)
-          .gte(
-            'created_at',
-            new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-              .toISOString()
-              .split('T')[0]
-          )
+          .gte('created_at', hojeBrasilia())
           // Só serve para contar usuários distintos do dia: sem teto, baixava TODAS as
           // linhas de auditoria de hoje (cresce com o uso e era a consulta mais lenta da tela).
           .order('created_at', { ascending: false })
@@ -628,7 +621,9 @@ export function useUserManagementState() {
   };
 
   const handleAddUser = async (data: any) => {
-    if (!activeFarm) {
+    // Usuários e perfis são da organização, não da fazenda: valem também em Visão Global (ADM-10).
+    if (!activeTenantId) {
+      toast.error('Organização não carregada. Recarregue a página.');
       return;
     }
 
@@ -646,7 +641,7 @@ export function useUserManagementState() {
         p_role: papel,
       });
       if (error) {
-        toast.error(`Não foi possível salvar o usuário: ${error.message}`);
+        toast.error(`Não foi possível salvar o usuário: ${mensagemAmigavel(error)}`);
         return;
       }
       // Só mexe no bloqueio quando o status mudou (antes todo salvar mandava banned:false).
@@ -658,7 +653,9 @@ export function useUserManagementState() {
           banned: statusNovo === 'inactive',
         });
         if (banError) {
-          toast.error(`Dados salvos, mas não foi possível alterar o acesso: ${banError.message}`);
+          toast.error(
+            `Dados salvos, mas não foi possível alterar o acesso: ${mensagemAmigavel(banError)}`
+          );
           fetchData();
           return;
         }
@@ -689,7 +686,7 @@ export function useUserManagementState() {
         } catch {
           mensagem = undefined;
         }
-        mensagem = mensagem || error.message;
+        mensagem = mensagem || mensagemAmigavel(error);
       }
       if (mensagem) {
         toast.error(mensagem);
@@ -706,7 +703,9 @@ export function useUserManagementState() {
   };
 
   const handleAddProfile = async (data: any) => {
-    if (!activeFarm) {
+    // Usuários e perfis são da organização, não da fazenda: valem também em Visão Global (ADM-10).
+    if (!activeTenantId) {
+      toast.error('Organização não carregada. Recarregue a página.');
       return;
     }
 
@@ -714,7 +713,7 @@ export function useUserManagementState() {
       nome: data.nome,
       descricao: data.descricao,
       permissoes: data.permissoes,
-      tenant_id: activeFarm.tenantId,
+      tenant_id: activeTenantId,
     };
 
     if (selectedProfile) {
@@ -725,7 +724,7 @@ export function useUserManagementState() {
         .eq('tenant_id', activeTenantId);
 
       if (error) {
-        toast.error(`Não foi possível salvar o perfil: ${error.message}`);
+        toast.error(`Não foi possível salvar o perfil: ${mensagemAmigavel(error)}`);
       } else {
         setIsProfileModalOpen(false);
         setSaveSuccess(true);
@@ -735,7 +734,7 @@ export function useUserManagementState() {
     } else {
       const { error } = await supabase.from('perfis_usuario').insert([payload]);
       if (error) {
-        toast.error(`Não foi possível criar o perfil: ${error.message}`);
+        toast.error(`Não foi possível criar o perfil: ${mensagemAmigavel(error)}`);
       } else {
         setIsProfileModalOpen(false);
         setSaveSuccess(true);
@@ -767,7 +766,7 @@ export function useUserManagementState() {
       toast.error(
         /foreign key|violates/i.test(error.message)
           ? 'Este perfil está em uso por usuários. Troque o perfil deles antes de excluir.'
-          : `Não foi possível excluir o perfil: ${error.message}`
+          : `Não foi possível excluir o perfil: ${mensagemAmigavel(error)}`
       );
       return;
     }
@@ -849,7 +848,7 @@ export function useUserManagementState() {
       } catch {
         mensagem = undefined;
       }
-      mensagem = mensagem || error.message;
+      mensagem = mensagem || mensagemAmigavel(error);
     }
     if (mensagem) {
       toast.error(mensagem);

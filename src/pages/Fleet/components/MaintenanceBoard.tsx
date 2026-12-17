@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Wrench, Clock, CheckCircle, Package, User } from 'lucide-react';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
-import { formatDateBR } from '../../../utils/date';
+import { formatDateBR, hojeMaisDiasBrasilia } from '../../../utils/date';
 import { rotuloTipoOS, statusOS } from '../../../utils/manutencaoFrota';
 
 interface MaintenanceOrder {
@@ -61,6 +61,10 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
         `
         )
         .eq('tenant_id', activeTenantId)
+        // PCT-36 (FRO-13): sem o histórico inteiro; concluídas só dos últimos 30 dias
+        .or(
+          `status.in.(open,in_progress,waiting_parts),data_inicio.gte.${hojeMaisDiasBrasilia(-30)}`
+        )
         .order('data_inicio', { ascending: false });
 
       q = applyFarmFilter(q);
@@ -150,6 +154,21 @@ export const MaintenanceBoard: React.FC<{ podeEscrever?: boolean }> = ({ podeEsc
 
     const sourceStatus = statusOS(draggedItem.status);
     const tStatus = statusOS(targetStatus);
+
+    // PCT-36 (FRO-13): concluir exige custo, data e leitura (painel de fechamento em
+    // Manutenções); reabrir OS concluída também não se faz arrastando.
+    if (tStatus === 'completed' && sourceStatus !== 'completed') {
+      toast.error(
+        'Para concluir a OS use "Concluir" em Manutenções: ela pede custo, data e leitura.'
+      );
+      setDraggedItem(null);
+      return;
+    }
+    if (sourceStatus === 'completed' && tStatus !== 'completed') {
+      toast.error('OS concluída não é reaberta arrastando o cartão.');
+      setDraggedItem(null);
+      return;
+    }
 
     if (sourceStatus !== targetStatus) {
       // Optimistic UI update

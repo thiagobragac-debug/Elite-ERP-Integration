@@ -15,7 +15,6 @@ import {
   FileSearch,
   CreditCard,
   Banknote,
-  Wallet,
   CheckCircle2,
   AlertTriangle,
   MapPin,
@@ -36,10 +35,12 @@ import {
   readNFeFile,
   nfeDateToInputDate,
   parseNFeXML,
+  chaveNFeValida,
   type NFeImpostos,
 } from '../../utils/parseNFeXML';
 import { fetchCNPJData } from '../../utils/cnpj';
 import { DateInput } from '../../components/Form/DateInput';
+import { hojeBrasilia, hojeMaisDiasBrasilia } from '../../utils/date';
 
 interface EntryInvoiceFormProps {
   isOpen: boolean;
@@ -50,8 +51,7 @@ interface EntryInvoiceFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   isOpen,
@@ -63,7 +63,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const { activeTenantId, activeCompany, activeFarm, companies } = useTenant();
   const [loading, setLoading] = useState(false);
   const [suppliers, setSuppliers] = useState<any[]>([]);
-  const [funruralAtivo, setFunruralAtivo] = useState(true);
+  const [funruralAtivo, setFunruralAtivo] = useState(false);
   const [funruralAliquota, setFunruralAliquota] = useState('');
   // Configuração fiscal da empresa (Administração > Configuração fiscal) define a sugestão de retenção.
   const { config: cfgFiscal, informada: cfgFiscalInformada } = useConfigFiscal();
@@ -72,7 +72,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       return;
     }
     queueMicrotask(() => {
-      setFunruralAtivo(cfgFiscal.funrural_retem_compra);
+      // COM-18: só o adquirente pessoa jurídica retém; cliente PF ou sem configuração começa desligado
+      setFunruralAtivo(cfgFiscal.tipo_pessoa === 'PJ' && cfgFiscal.funrural_retem_compra);
       if (cfgFiscal.funrural_aliquota_compra != null) {
         setFunruralAliquota(String(cfgFiscal.funrural_aliquota_compra));
       }
@@ -101,6 +102,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       // Frete e outras despesas da nota: rateados no custo dos itens (proporcional ao valor).
       freight: '',
       other_expenses: '',
+      // COM-06: nota digitada à mão; no XML o IPI e o ICMS-ST vêm por item
+      ipi_valor: '',
+      icms_st_valor: '',
       cost_center: '',
       financial_category_id: '',
       discount: '',
@@ -120,7 +124,6 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     isEditMode: !!initialData,
   });
 
-  const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   // Categoria financeira dos títulos da nota (PCT-16): vazia = o servidor deriva do item de maior valor.
   const [categoriasFin, setCategoriasFin] = useState<{ id: string; nome: string }[]>([]);
   useEffect(() => {
@@ -230,13 +233,16 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   const isServiceInvoice =
     formData.modelo_fiscal === '00' || items.some((item) => item.tipo === 'servico');
 
+  // COM-17: pessoa física não retém tributo federal na contratação de serviço (o ISS segue a lei municipal)
+  const semFederal = cfgFiscalInformada && cfgFiscal?.tipo_pessoa === 'PF';
+  const federal = (v: string) => (semFederal ? 0 : parseFloat(v) || 0);
   const totalWithholdings =
     (parseFloat(formData.iss_retido) || 0) +
-    (parseFloat(formData.irrf_retido) || 0) +
-    (parseFloat(formData.csll_retido) || 0) +
-    (parseFloat(formData.pis_retido) || 0) +
-    (parseFloat(formData.cofins_retido) || 0) +
-    (parseFloat(formData.inss_retido) || 0);
+    federal(formData.irrf_retido) +
+    federal(formData.csll_retido) +
+    federal(formData.pis_retido) +
+    federal(formData.cofins_retido) +
+    federal(formData.inss_retido);
 
   const valorLiquido = Math.max(0, (parseFloat(formData.total_value) || 0) - totalWithholdings);
 
@@ -287,11 +293,9 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     const newList = [];
 
     for (let i = 1; i <= count; i++) {
-      const date = new Date();
-      date.setDate(date.getDate() + 30 * i);
       newList.push({
         id: i,
-        dueDate: date.toISOString().split('T')[0],
+        dueDate: hojeMaisDiasBrasilia(30 * i),
         value:
           i === count
             ? parseFloat((baseValue - valuePerInstallment * (count - 1)).toFixed(2))
@@ -350,11 +354,13 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
   ]);
 
   // Trocou o fornecedor: a retenção volta ao padrão da empresa (Configuração fiscal; sem ela: ligada, 1,5%).
-  const cfgRetem = cfgFiscalInformada ? cfgFiscal?.funrural_retem_compra : undefined;
+  const compradorPJ = cfgFiscalInformada && cfgFiscal?.tipo_pessoa === 'PJ';
+  const compradorPF = cfgFiscalInformada && cfgFiscal?.tipo_pessoa === 'PF';
+  const cfgRetem = compradorPJ ? cfgFiscal?.funrural_retem_compra : false;
   const cfgAliq = cfgFiscalInformada ? cfgFiscal?.funrural_aliquota_compra : undefined;
   useEffect(() => {
     queueMicrotask(() => {
-      setFunruralAtivo(cfgRetem ?? true);
+      setFunruralAtivo(cfgRetem ?? false);
       setFunruralAliquota(cfgAliq != null ? String(cfgAliq) : '');
     });
   }, [formData.supplier_id, cfgRetem, cfgAliq]);
@@ -378,22 +384,10 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
     }
   };
 
-  const fetchBankAccounts = async () => {
-    const { data } = await supabase
-      .from('contas_bancarias')
-      .select('id, banco, descricao')
-      .eq('tenant_id', activeTenantId)
-      .order('banco');
-    if (data) {
-      setBankAccounts(data);
-    }
-  };
-
   useEffect(() => {
     if (activeTenantId) {
       queueMicrotask(() => {
         fetchSuppliers();
-        fetchBankAccounts();
       });
     }
   }, [activeTenantId]);
@@ -663,6 +657,52 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       try {
         const nfe = await readNFeFile(file);
 
+        // COM-16: nota complementar ou de devolução não é compra
+        if (nfe.finNFe === '2' || nfe.finNFe === '4') {
+          throw new Error(
+            nfe.finNFe === '4'
+              ? 'nota de devolução: não é compra.'
+              : 'nota complementar: não é compra; lance o complemento como ajuste.'
+          );
+        }
+        if (nfe.chNFe && !chaveNFeValida(nfe.chNFe)) {
+          toast('A chave de acesso do XML não passa na conferência do dígito verificador.', {
+            icon: '⚠️',
+            duration: 6000,
+          });
+        }
+        if (!nfe.cStat || !['100', '150'].includes(nfe.cStat)) {
+          toast('XML sem protocolo de autorização da SEFAZ (cStat 100).', {
+            icon: '⚠️',
+            duration: 6000,
+          });
+        }
+        {
+          // nota destinada a outro CNPJ/CPF: confirma antes de importar
+          const dig = (v?: string) => (v || '').replace(/\D/g, '');
+          const destDoc0 = dig(nfe.dest?.CNPJ || nfe.dest?.CPF);
+          const emitDoc0 = dig(nfe.emit?.CNPJ || nfe.emit?.CPF);
+          const docsCliente = new Set(
+            [
+              ...(companies || []).map((c: any) => dig(c.document)),
+              ...((activeFarm as any)?.document ? [dig((activeFarm as any).document)] : []),
+            ].filter(Boolean)
+          );
+          const emitidaPelaEmpresa = !!emitDoc0 && docsCliente.has(emitDoc0);
+          if (
+            destDoc0 &&
+            docsCliente.size > 0 &&
+            !docsCliente.has(destDoc0) &&
+            !emitidaPelaEmpresa &&
+            !window.confirm(
+              `Esta nota é destinada a ${nfe.dest?.xNome || ''} (${destDoc0}), não à sua empresa. Importar mesmo assim?`
+            )
+          ) {
+            toast.dismiss(loadingToast);
+            return;
+          }
+        }
+
         // Avisa sobre warnings não-fatais
         if (nfe.warnings?.length) {
           nfe.warnings.forEach((w) => toast(w, { icon: 'âš ï¸' }));
@@ -681,7 +721,8 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           total_value: nfe.vNF.toString(),
           description: nfe.infAdic || prev.description,
           freight: nfe.vFrete ? String(nfe.vFrete) : '',
-          other_expenses: nfe.vOutro ? String(nfe.vOutro) : '',
+          // seguro (vSeg) e outras despesas entram no custo
+          other_expenses: nfe.vOutro || nfe.vSeg ? String((nfe.vOutro || 0) + (nfe.vSeg || 0)) : '',
           discount: nfe.vDesc ? String(nfe.vDesc) : '',
           // Cobrança do XML: já vem a prazo, com o número de parcelas do emitente.
           ...(nfe.duplicatas && nfe.duplicatas.length > 0
@@ -699,10 +740,22 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
           quantidade: item.qCom,
           unidade: item.uCom,
           preco_unitario: item.vUnCom,
-          despesa_adicional: 0,
+          // COM-06: IPI e ICMS-ST do item entram no custo, salvo empresa que credita esses impostos
+          despesa_adicional: cfgFiscal?.credita_ipi_st_compras
+            ? 0
+            : Math.round(((item.impostos?.vIPI || 0) + (item.impostos?.vST || 0)) * 100) / 100,
           desconto: 0,
           deposito_id: '',
-          total: item.vProd,
+          total:
+            item.vProd +
+            (cfgFiscal?.credita_ipi_st_compras
+              ? 0
+              : Math.round(((item.impostos?.vIPI || 0) + (item.impostos?.vST || 0)) * 100) / 100),
+          // COM-16: a unidade do fornecedor é guardada; a conversão vem depois do vínculo com o produto
+          xml_unidade: item.uCom,
+          xml_quantidade: item.qCom,
+          lote: item.lote,
+          data_validade: item.validade,
           // Campos XML para o matching inteligente
           xml_product_code: item.cProd,
           xml_product_name: item.xProd,
@@ -818,22 +871,68 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
       toast.error('Informe a data de emissão.');
       return;
     }
+    if (!isEdit) {
+      if (items.some((i) => i.unidade_pendente)) {
+        toast.error(
+          'Há item com unidade do XML sem conversão (ex.: SC x kg). Informe quantas unidades do cadastro tem a embalagem.'
+        );
+        return;
+      }
+      // COM-06: o total da nota precisa fechar com itens + despesas; pergunta antes de gravar
+      const somaItens = items.reduce((s, i) => s + (Number(i.total) || 0), 0);
+      const esperado =
+        somaItens +
+        (parseFloat(formData.freight) || 0) +
+        (parseFloat(formData.other_expenses) || 0) +
+        (parseFloat(formData.ipi_valor) || 0) +
+        (parseFloat(formData.icms_st_valor) || 0) -
+        (parseFloat(formData.discount) || 0);
+      const totalNota = parseFloat(formData.total_value) || 0;
+      if (
+        !isServiceInvoice &&
+        Math.abs(totalNota - esperado) > 0.05 &&
+        !window.confirm(
+          `O total da nota (R$ ${totalNota.toFixed(2)}) não fecha com os itens (R$ ${esperado.toFixed(2)}). Lançar assim mesmo?`
+        )
+      ) {
+        return;
+      }
+    }
     setLoading(true);
     try {
+      // COM-16: embalagem informada à mão (SC = 25 kg) passa a existir no produto
+      for (const it of items.filter((i) => i.embalagem_nova && i.produto_id && i.embalagem_fator)) {
+        const { data: nova } = await supabase
+          .from('produto_embalagens')
+          .insert({
+            tenant_id: activeTenantId,
+            produto_id: it.produto_id,
+            descricao: `${it.xml_unidade} ${it.embalagem_fator} ${it.unidade}`,
+            fator: it.embalagem_fator,
+          })
+          .select('id')
+          .maybeSingle();
+        if (nova?.id) {
+          it.embalagem_id = nova.id;
+        }
+      }
       await onSubmit({
         ...formData,
         frete: parseFloat(formData.freight) || 0,
-        outras_despesas: parseFloat(formData.other_expenses) || 0,
+        outras_despesas:
+          (parseFloat(formData.other_expenses) || 0) +
+          (parseFloat(formData.ipi_valor) || 0) +
+          (parseFloat(formData.icms_st_valor) || 0),
         desconto: parseFloat(formData.discount) || 0,
         itens: items,
         installmentsList,
         impostos_xml: impostosXml,
         iss_retido: isServiceInvoice ? parseFloat(formData.iss_retido) || 0 : 0,
-        irrf_retido: isServiceInvoice ? parseFloat(formData.irrf_retido) || 0 : 0,
-        csll_retido: isServiceInvoice ? parseFloat(formData.csll_retido) || 0 : 0,
-        pis_retido: isServiceInvoice ? parseFloat(formData.pis_retido) || 0 : 0,
-        cofins_retido: isServiceInvoice ? parseFloat(formData.cofins_retido) || 0 : 0,
-        inss_retido: isServiceInvoice ? parseFloat(formData.inss_retido) || 0 : 0,
+        irrf_retido: isServiceInvoice ? federal(formData.irrf_retido) : 0,
+        csll_retido: isServiceInvoice ? federal(formData.csll_retido) : 0,
+        pis_retido: isServiceInvoice ? federal(formData.pis_retido) : 0,
+        cofins_retido: isServiceInvoice ? federal(formData.cofins_retido) : 0,
+        inss_retido: isServiceInvoice ? federal(formData.inss_retido) : 0,
         valor_liquido: isServiceInvoice ? valorLiquido : parseFloat(formData.total_value) || 0,
         // O servidor recalcula a retenção; aqui só vai a alíquota (e o valor, p/ a parcela à vista).
         funrural_aliquota: funruralValor > 0 ? funruralPct : 0,
@@ -1548,6 +1647,38 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     title="Seguro, taxas etc. — entram no custo dos itens, proporcional ao valor"
                   />
                 </div>
+                {!formData.is_xml_imported && (
+                  <>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">IPI (R$)</label>
+                      <input
+                        className="tauze-input"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        value={formData.ipi_valor}
+                        onChange={(e) => setFormData({ ...formData, ipi_valor: e.target.value })}
+                        title="Entra no custo dos itens (empresa que não aproveita crédito de IPI)"
+                      />
+                    </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">ICMS-ST (R$)</label>
+                      <input
+                        className="tauze-input"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        placeholder="0.00"
+                        value={formData.icms_st_valor}
+                        onChange={(e) =>
+                          setFormData({ ...formData, icms_st_valor: e.target.value })
+                        }
+                        title="Entra no custo dos itens (substituição tributária)"
+                      />
+                    </div>
+                  </>
+                )}
                 <div className="tauze-field-group">
                   <label className="tauze-label">Desconto da nota (R$)</label>
                   <input
@@ -1798,6 +1929,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     step="0.01"
                     placeholder="0.00"
                     value={formData.irrf_retido}
+                    disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, irrf_retido: e.target.value })}
                     style={{ paddingLeft: '28px' }}
                   />
@@ -1830,6 +1962,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     step="0.01"
                     placeholder="0.00"
                     value={formData.csll_retido}
+                    disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, csll_retido: e.target.value })}
                     style={{ paddingLeft: '28px' }}
                   />
@@ -1862,6 +1995,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     step="0.01"
                     placeholder="0.00"
                     value={formData.pis_retido}
+                    disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, pis_retido: e.target.value })}
                     style={{ paddingLeft: '28px' }}
                   />
@@ -1894,6 +2028,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     step="0.01"
                     placeholder="0.00"
                     value={formData.cofins_retido}
+                    disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, cofins_retido: e.target.value })}
                     style={{ paddingLeft: '28px' }}
                   />
@@ -1926,6 +2061,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                     step="0.01"
                     placeholder="0.00"
                     value={formData.inss_retido}
+                    disabled={semFederal}
                     onChange={(e) => setFormData({ ...formData, inss_retido: e.target.value })}
                     style={{ paddingLeft: '28px' }}
                   />
@@ -2100,23 +2236,7 @@ export const EntryInvoiceForm: React.FC<EntryInvoiceFormProps> = ({
                 </div>
               )}
 
-              <div className="tauze-field-group">
-                <label className="tauze-label">
-                  <Wallet size={14} /> Conta / Caixa de Origem
-                </label>
-                <SearchableSelect
-                  value={formData.bank_account_id}
-                  onChange={(val: any) => setFormData({ ...formData, bank_account_id: val })}
-                  options={[
-                    { value: '', label: 'Selecione a conta...' },
-                    ...(bankAccounts || []).map((account) => ({
-                      value: String(account.id),
-                      label: String(account.descricao || account.banco),
-                    })),
-                  ]}
-                />
-              </div>
-
+              {/* COM-17: a conta é escolhida na baixa do título; aqui ela era descartada */}
               <div className="tauze-field-group" style={{ justifyContent: 'flex-end' }}>
                 <label
                   style={{

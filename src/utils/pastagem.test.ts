@@ -8,9 +8,12 @@ import {
   centroideTexto,
   custoDoPasto,
   degradacaoInfo,
+  alturaManejoSugerida,
   degradacaoPedeIntervencao,
   estacaoDoAno,
+  ocupacaoReal,
   parseKmlPoligono,
+  sugerirPiquetes,
   situacaoOperacional,
   statusInconsistente,
 } from './pastagem';
@@ -196,5 +199,69 @@ describe('KML / polígono', () => {
         [2, 0],
       ])
     ).toBe('1.000000, 1.000000');
+  });
+});
+
+describe('ocupacaoReal (PCT-19)', () => {
+  it('pasto ocupado mostra dias e alvo e avisa quando passou', () => {
+    const r = ocupacaoReal({ cabecas: 10, dias_ocupado: 5, dias_ocupacao_alvo: 7 });
+    expect(r.situacao).toBe('ocupado');
+    expect(r.texto).toBe('Ocupado há 5 dias (alvo 7)');
+    expect(r.passouDoAlvo).toBe(false);
+    expect(ocupacaoReal({ cabecas: 10, dias_ocupado: 9, dias_ocupacao_alvo: 7 }).passouDoAlvo).toBe(
+      true
+    );
+  });
+
+  it('pasto vazio em descanso fica pronto quando cumpre o alvo', () => {
+    const cedo = ocupacaoReal({ cabecas: 0, dias_descanso: 20, dias_descanso_alvo: 35 });
+    expect(cedo.situacao).toBe('descanso');
+    expect(cedo.prontoParaEntrar).toBe(false);
+    const pronto = ocupacaoReal({ cabecas: 0, dias_descanso: 35, dias_descanso_alvo: 35 });
+    expect(pronto.prontoParaEntrar).toBe(true);
+    expect(pronto.texto).toContain('pronto para entrar');
+  });
+
+  it('sem movimentação registrada não inventa ocupação', () => {
+    expect(ocupacaoReal({ cabecas: 3 }).situacao).toBe('sem_registro');
+    expect(ocupacaoReal({ cabecas: 0 }).texto).toBe('');
+  });
+
+  it('sem alvo informado não declara atraso nem prontidão', () => {
+    expect(ocupacaoReal({ cabecas: 4, dias_ocupado: 40 }).passouDoAlvo).toBe(false);
+    expect(ocupacaoReal({ cabecas: 0, dias_descanso: 90 }).prontoParaEntrar).toBe(false);
+  });
+});
+
+describe('alturaManejoSugerida e custo realizado (PCT-19)', () => {
+  it('capim conhecido tem altura de entrada maior que a de saída', () => {
+    const r = alturaManejoSugerida('Brachiaria brizantha');
+    if (r) {
+      expect(r.entrada).toBeGreaterThan(r.saida);
+    }
+  });
+
+  it('custo realizado em 12 meses entra por ha', () => {
+    const c = custoDoPasto({ area: 20, manutencao_realizada_12m: 4000 });
+    expect(c.manutencaoRealizada12m).toBe(4000);
+    expect(c.manutencaoRealizadaHa12m).toBe(200);
+  });
+});
+
+describe('sugerirPiquetes (PCT-19b)', () => {
+  it('descanso 30 e ocupação 3 pedem 11 piquetes', () => {
+    const s = sugerirPiquetes({ areaHa: 55, diasOcupacao: 3, diasDescanso: 30 });
+    expect(s?.piquetes).toBe(11);
+    expect(s?.descansoReal).toBe(30);
+    expect(s?.areaPorPiqueteHa).toBe(5);
+  });
+  it('arredonda para cima e informa o descanso real', () => {
+    const s = sugerirPiquetes({ areaHa: 20, diasOcupacao: 4, diasDescanso: 30 });
+    expect(s?.piquetes).toBe(9);
+    expect(s?.descansoReal).toBe(32);
+  });
+  it('sem os dois prazos não sugere nada', () => {
+    expect(sugerirPiquetes({ areaHa: 10, diasOcupacao: 3 })).toBeNull();
+    expect(sugerirPiquetes({ areaHa: 10, diasOcupacao: 0, diasDescanso: 20 })).toBeNull();
   });
 });

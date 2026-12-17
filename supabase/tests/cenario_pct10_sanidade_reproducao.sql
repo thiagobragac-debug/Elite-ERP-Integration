@@ -19,29 +19,29 @@ BEGIN
   SELECT id INTO v_dep FROM depositos WHERE tenant_id = v_t AND deleted_at IS NULL AND fazenda_id = v_f ORDER BY created_at LIMIT 1;
 
   INSERT INTO produtos (tenant_id, nome, unidade, is_storable, custo_medio, carencia_abate_dias, carencia_dias, carencia_leite_dias)
-    VALUES (v_t, 'ZZ10 Produto A', 'ml', true, 2, 28, 28, 3) RETURNING id INTO v_pa;
+    VALUES (v_t, 'ZZ10T Produto A', 'ml', true, 2, 28, 28, 3) RETURNING id INTO v_pa;
   INSERT INTO produtos (tenant_id, nome, unidade, is_storable, custo_medio, carencia_abate_dias, carencia_dias, carencia_leite_dias)
-    VALUES (v_t, 'ZZ10 Produto B', 'ml', true, 5, 0, 0, 0) RETURNING id INTO v_pb;
+    VALUES (v_t, 'ZZ10T Produto B', 'ml', true, 5, 0, 0, 0) RETURNING id INTO v_pb;
   INSERT INTO movimentacoes_estoque (tenant_id, fazenda_id, produto_id, deposito_id, tipo, quantidade, custo_unitario, data_movimentacao, origem_destino)
-    VALUES (v_t, v_f, v_pa, v_dep, 'ENTRADA', 500, 2, v_hoje - 20, 'ZZ10 entrada A'),
-           (v_t, v_f, v_pb, v_dep, 'ENTRADA', 500, 5, v_hoje - 20, 'ZZ10 entrada B');
-  INSERT INTO lotes (tenant_id, fazenda_id, nome) VALUES (v_t, v_f, 'ZZ10 Lote') RETURNING id INTO v_lote;
-  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ10-1', v_lote, 'ATIVO', 300) RETURNING id INTO v_a1;
-  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ10-2', v_lote, 'ATIVO', 310) RETURNING id INTO v_a2;
-  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ10-3', v_lote, 'ATIVO', 320) RETURNING id INTO v_a3;
+    VALUES (v_t, v_f, v_pa, v_dep, 'ENTRADA', 500, 2, v_hoje - 20, 'ZZ10T entrada A'),
+           (v_t, v_f, v_pb, v_dep, 'ENTRADA', 500, 5, v_hoje - 20, 'ZZ10T entrada B');
+  INSERT INTO lotes (tenant_id, fazenda_id, nome) VALUES (v_t, v_f, 'ZZ10T Lote') RETURNING id INTO v_lote;
+  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ10T-1', v_lote, 'ATIVO', 300) RETURNING id INTO v_a1;
+  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ10T-2', v_lote, 'ATIVO', 310) RETURNING id INTO v_a2;
+  INSERT INTO animais (tenant_id, fazenda_id, brinco, lote_id, status, peso_atual) VALUES (v_t, v_f, 'ZZ10T-3', v_lote, 'ATIVO', 320) RETURNING id INTO v_a3;
 
   ---------------------------------------------------------------- SAN-01
   PERFORM register_health_event(json_build_array(json_build_object(
-    'tipo','vacina','titulo','ZZ10 SAN01','data_manejo', v_hoje - 3,'produto','ZZ10 Produto A','produto_id', v_pa,
+    'tipo','vacina','titulo','ZZ10T SAN01','data_manejo', v_hoje - 3,'produto','ZZ10T Produto A','produto_id', v_pa,
     'dose','2 ml','lote_id', v_lote,'status','PENDENTE','deposito_id', v_dep)), v_t, v_f);
-  SELECT id INTO v_s1 FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ10 SAN01';
+  SELECT id INTO v_s1 FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ10T SAN01';
   SELECT carencia_abate_dias INTO v_c FROM sanidade WHERE id = v_s1;
   v_res := v_res || E'\nSAN-01 agendado com A grava carência 28: ' || CASE WHEN v_c = 28 THEN 'OK' ELSE 'FALHA ' || v_c END;
 
   UPDATE sanidade SET produto = 'nome digitado errado', produto_id = v_pb WHERE id = v_s1;
   SELECT produto, carencia_abate_dias, carencia_dias, carencia_leite_dias INTO v_txt, v_c, v_n, v_l FROM sanidade WHERE id = v_s1;
   v_res := v_res || E'\nSAN-01 PENDENTE com produto trocado grava nome e carência de B (0): ' ||
-    CASE WHEN v_txt = 'ZZ10 Produto B' AND v_c = 0 AND v_n = 0 AND v_l = 0 THEN 'OK' ELSE 'FALHA ' || v_txt || '/' || v_c || '/' || v_n || '/' || v_l END;
+    CASE WHEN v_txt = 'ZZ10T Produto B' AND v_c = 0 AND v_n = 0 AND v_l = 0 THEN 'OK' ELSE 'FALHA ' || v_txt || '/' || v_c || '/' || v_n || '/' || v_l END;
 
   BEGIN UPDATE sanidade SET produto = 'Outro texto livre', produto_id = NULL WHERE id = v_s1;
     v_res := v_res || E'\nSAN-01 nome digitado sem escolher da lista recusa: FALHA';
@@ -57,18 +57,18 @@ BEGIN
 
   BEGIN UPDATE sanidade SET produto_id = v_pa WHERE id = v_s1; v_res := v_res || E'\nSAN-01 REALIZADO: trocar produto_id recusa: FALHA';
   EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\nSAN-01 REALIZADO: trocar produto_id recusa: ' || CASE WHEN SQLERRM LIKE 'Manejo já realizado%' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
-  BEGIN UPDATE sanidade SET produto = 'ZZ10 Produto A' WHERE id = v_s1; v_res := v_res || E'\nSAN-01 REALIZADO: trocar só o nome recusa: FALHA';
+  BEGIN UPDATE sanidade SET produto = 'ZZ10T Produto A' WHERE id = v_s1; v_res := v_res || E'\nSAN-01 REALIZADO: trocar só o nome recusa: FALHA';
   EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\nSAN-01 REALIZADO: trocar só o nome recusa: ' || CASE WHEN SQLERRM LIKE 'Manejo já realizado%' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
   BEGIN UPDATE sanidade SET dose = '9 ml' WHERE id = v_s1; v_res := v_res || E'\nSAN-01 REALIZADO: trocar dose recusa: FALHA';
   EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\nSAN-01 REALIZADO: trocar dose recusa: ' || CASE WHEN SQLERRM LIKE 'Manejo já realizado%' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
-  UPDATE sanidade SET observacao = 'ZZ10 obs editada' WHERE id = v_s1;
+  UPDATE sanidade SET observacao = 'ZZ10T obs editada' WHERE id = v_s1;
   v_res := v_res || E'\nSAN-01 REALIZADO: editar observação continua livre: OK';
 
   ---------------------------------------------------------------- SAN-02
   PERFORM register_health_event(json_build_array(json_build_object(
-    'tipo','vacina','titulo','ZZ10 SAN02','data_manejo', v_hoje - 3,'produto','ZZ10 Produto A','produto_id', v_pa,
+    'tipo','vacina','titulo','ZZ10T SAN02','data_manejo', v_hoje - 3,'produto','ZZ10T Produto A','produto_id', v_pa,
     'lote_id', v_lote,'status','PENDENTE','deposito_id', v_dep)), v_t, v_f);
-  SELECT id INTO v_s2 FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ10 SAN02';
+  SELECT id INTO v_s2 FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ10T SAN02';
   BEGIN PERFORM rpc_confirm_health_event(v_s2, v_t, v_f); v_res := v_res || E'\nSAN-02 confirmar sem dose recusa: FALHA';
   EXCEPTION WHEN OTHERS THEN v_res := v_res || E'\nSAN-02 confirmar sem dose recusa: ' || CASE WHEN SQLERRM LIKE 'Informe a dose%' THEN 'OK' ELSE 'FALHA ' || SQLERRM END; END;
   SELECT count(*) INTO v_n FROM movimentacoes_estoque WHERE tenant_id = v_t AND origem_destino LIKE '%[REF:' || v_s2 || ']%';
@@ -90,12 +90,12 @@ BEGIN
 
   ---------------------------------------------------------------- VIVO-04
   PERFORM register_health_event(json_build_array(
-    json_build_object('tipo','vacina','titulo','ZZ10 VIVO04','data_manejo', v_hoje - 3,'produto','ZZ10 Produto B','produto_id', v_pb,
+    json_build_object('tipo','vacina','titulo','ZZ10T VIVO04','data_manejo', v_hoje - 3,'produto','ZZ10T Produto B','produto_id', v_pb,
       'dose','1 ml','lote_id', v_lote,'status','REALIZADO','deposito_id', v_dep),
-    json_build_object('tipo','vacina','titulo','Reforço: ZZ10 VIVO04','data_manejo', v_hoje - 3 + 30,'produto','ZZ10 Produto B','produto_id', v_pb,
+    json_build_object('tipo','vacina','titulo','Reforço: ZZ10 VIVO04','data_manejo', v_hoje - 3 + 30,'produto','ZZ10T Produto B','produto_id', v_pb,
       'dose','1 ml','lote_id', v_lote,'status','PENDENTE','deposito_id', v_dep,
       'observacao','Reforço agendado (D+30) do manejo de ' || to_char(v_hoje - 3, 'DD/MM/YYYY'))), v_t, v_f);
-  SELECT id INTO v_pai FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ10 VIVO04';
+  SELECT id INTO v_pai FROM sanidade WHERE tenant_id = v_t AND titulo = 'ZZ10T VIVO04';
   SELECT id INTO v_ref FROM sanidade WHERE tenant_id = v_t AND titulo = 'Reforço: ZZ10 VIVO04';
 
   UPDATE sanidade SET data_manejo = v_hoje - 6 WHERE id = v_pai;

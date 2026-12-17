@@ -26,6 +26,7 @@ export interface SalesOrder {
   forma_pagamento?: string | null;
   contrato_id?: string | null;
   comissao_percentual?: number | null;
+  comissionado_id?: string | null;
   observacoes?: string | null;
   data_entrega_prevista?: string | null;
   // Calculados na consulta
@@ -57,6 +58,7 @@ export interface SalesOrderFormData {
   forma_pagamento: string;
   contrato_id: string;
   comissao: number;
+  comissionado_id?: string;
   data_entrega_prevista: string;
   observacoes: string;
 }

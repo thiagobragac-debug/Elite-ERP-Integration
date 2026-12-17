@@ -63,6 +63,9 @@ import { Operators } from './components/Operators';
 import { Documents } from './components/Documents';
 import { Tires } from './components/Tires';
 import { PumpClosing } from './components/PumpClosing';
+import { DieselReceiptPanel } from './components/DieselReceiptPanel';
+import { PlannedOperations } from './components/PlannedOperations';
+import { TelemetryImport } from './components/TelemetryImport';
 import { Checklist } from './components/Checklist';
 import { usePermissions } from '../../hooks/usePermissions';
 import {
@@ -95,10 +98,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { exportToCSV, exportToExcel, exportToPDF } from '../../utils/export';
+import { buscarTodasAsLinhas } from './utils/buscarTodas';
 import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { MachineForm } from '../../components/Forms/MachineForm';
-import { MaintenanceForm } from '../../components/Forms/MaintenanceForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
@@ -163,8 +166,11 @@ export const FleetManagement: React.FC = () => {
     setSearchParams(
       (prev) => {
         const n = new URLSearchParams(prev);
-        if (a !== 'maquinas') n.set('aba', a);
-        else n.delete('aba');
+        if (a !== 'maquinas') {
+          n.set('aba', a);
+        } else {
+          n.delete('aba');
+        }
         return n;
       },
       { replace: true }
@@ -174,16 +180,15 @@ export const FleetManagement: React.FC = () => {
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formActionId, setFormActionId] = useState<number>(0);
-  const [isMaintenanceModalOpen, setIsMaintenanceModalOpen] = usePersistentState(
-    'FleetManagement_isMaintenanceModalOpen',
-    false
-  );
   const [selectedMachine, setSelectedMachine] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'FleetManagement_isHistoryModalOpen',
     false
   );
   const [historyItems, setHistoryItems] = useState<any[]>([]);
+  // o dossiê mostra os 10 mais recentes; "Ver todos" abre a lista inteira (FRO-23 item 7)
+  const [historyVerTudo, setHistoryVerTudo] = useState(false);
+  const LIMITE_DOSSIE = 10;
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyTitle, setHistoryTitle] = useState('');
   const [showAdvancedFilters, setShowAdvancedFilters] = usePersistentState(
@@ -193,8 +198,6 @@ export const FleetManagement: React.FC = () => {
   const [filterValues, setFilterValues] = useState({
     status: 'all',
     marcas: [] as string[],
-    minUsage: 0,
-    maxUsage: 10000,
     minYear: '',
     maxYear: '',
   });
@@ -211,6 +214,35 @@ export const FleetManagement: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTenantId]);
 
+  /** Filtros da lista de máquinas (busca, classe, status, marca, ano); a exportação usa os mesmos. */
+  const filtrarMaquinas = (consulta: any) => {
+    let machQuery = applyFarmFilter(consulta);
+
+    // vírgula e parênteses quebram o filtro "or" do PostgREST
+    const termoBusca = searchTerm.replace(/[,()]/g, ' ').trim();
+    if (termoBusca) {
+      machQuery = machQuery.or(
+        `nome.ilike.%${termoBusca}%,placa.ilike.%${termoBusca}%,modelo.ilike.%${termoBusca}%`
+      );
+    }
+    if (activeCategory !== 'All') {
+      machQuery = machQuery.eq('classe', activeCategory);
+    }
+    if (filterValues.status !== 'all') {
+      machQuery = machQuery.eq('status', filterValues.status);
+    }
+    if (filterValues.marcas && filterValues.marcas.length > 0) {
+      machQuery = machQuery.in('marca', filterValues.marcas);
+    }
+    if (filterValues.minYear) {
+      machQuery = machQuery.gte('ano', parseInt(filterValues.minYear));
+    }
+    if (filterValues.maxYear) {
+      machQuery = machQuery.lte('ano', parseInt(filterValues.maxYear));
+    }
+    return machQuery;
+  };
+
   const { data: machinesData, isLoading: loadingMachines } = useQuery({
     queryKey: [
       'machines',
@@ -225,42 +257,19 @@ export const FleetManagement: React.FC = () => {
     ],
     queryFn: async () => {
       const { from, to } = getRange();
-      let machQuery = supabase
-        .from('maquinas')
-        .select('*', { count: 'exact' })
-        .eq('tenant_id', activeTenantId);
-      machQuery = applyFarmFilter(machQuery);
+      const machQuery = filtrarMaquinas(
+        supabase.from('maquinas').select('*', { count: 'exact' }).eq('tenant_id', activeTenantId)
+      );
 
-      if (searchTerm) {
-        machQuery = machQuery.or(
-          `nome.ilike.%${searchTerm}%,placa.ilike.%${searchTerm}%,modelo.ilike.%${searchTerm}%`
-        );
-      }
-      if (activeCategory !== 'All') {
-        machQuery = machQuery.eq('tipo', activeCategory);
-      }
-      if (filterValues.status !== 'all') {
-        machQuery = machQuery.eq('status', filterValues.status);
-      }
-      if (filterValues.marcas && filterValues.marcas.length > 0) {
-        machQuery = machQuery.in('marca', filterValues.marcas);
-      }
-      if (filterValues.minYear) {
-        machQuery = machQuery.gte('ano', parseInt(filterValues.minYear));
-      }
-      if (filterValues.maxYear) {
-        machQuery = machQuery.lte('ano', parseInt(filterValues.maxYear));
-      }
-
-      machQuery = machQuery.range(from, to).order('created_at', { ascending: false });
-
-      const { data, error, count } = await machQuery;
+      const { data, error, count } = await machQuery
+        .range(from, to)
+        .order('created_at', { ascending: false });
       if (error) {
         throw error;
       }
       setTotalCount(count || 0);
 
-      const finalData = data || [];
+      const finalData: any[] = data || [];
       return finalData.map((m: any) => ({
         ...m,
         modelo: m.modelo || 'N/A',
@@ -512,46 +521,6 @@ export const FleetManagement: React.FC = () => {
     saveMutation.mutate(formData);
   };
 
-  const maintenanceMutation = useMutation({
-    mutationFn: async (data: any) => {
-      const { error } = await supabase.from('manutencao_frota').insert([
-        {
-          maquina_id: data.maquina_id,
-          tipo: data.tipo,
-          descricao: data.descricao,
-          data_inicio: data.data_inicio,
-          custo: (parseFloat(data.custo_pecas) || 0) + (parseFloat(data.custo_mao_obra) || 0),
-          responsavel: data.responsavel,
-          status: data.status,
-          ...insertPayload,
-        },
-      ]);
-      if (error) {
-        throw error;
-      }
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: ['machines', activeFarmId, activeTenantId, isGlobalMode],
-      });
-      setIsMaintenanceModalOpen(false);
-      toast.success('Manutenção registrada com sucesso!');
-    },
-    onError: (err: any) => {
-      toast.error(`Erro ao salvar manutenção: ${err.message}`);
-    },
-  });
-
-  const handleMaintenanceSubmit = async (data: any) => {
-    if (!canCreate) {
-      toast.error(
-        '⚠️ Selecione uma unidade específica para registrar uma manutenção. No modo Visão Global, a fazenda deve ser definida.'
-      );
-      return;
-    }
-    maintenanceMutation.mutate(data);
-  };
-
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase
@@ -577,7 +546,8 @@ export const FleetManagement: React.FC = () => {
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Atenção',
-      description: 'Deseja excluir este ativo?',
+      description:
+        'Excluir este ativo? Abastecimentos, ordens de serviço e apontamentos ligados a ele deixam de aparecer na máquina. Não dá para desfazer.',
       confirmText: 'Confirmar',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -588,12 +558,29 @@ export const FleetManagement: React.FC = () => {
     deleteMutation.mutate(id);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const filteredData = machines.filter((m) => {
-      return true; // Pagination is server-side, but export handles filtered data if we fetch all. To simplify, we rely on the page data for export or we should ideally fetch all for export. Here we export the current page or fetch all if needed. Since we only have `machines` state for current page, we'll export current page.
-    });
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // exporta todas as máquinas do filtro (não só a página de 20) — FRO-19
+    let todas: any[];
+    try {
+      const r = await buscarTodasAsLinhas<any>((de, ate) =>
+        filtrarMaquinas(supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId))
+          .order('created_at', { ascending: false })
+          .range(de, ate)
+      );
+      todas = r.linhas;
+      if (r.truncado) {
+        toast('Exportação limitada às primeiras 50.000 máquinas.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível buscar as máquinas para exportar.');
+      return;
+    }
+    if (todas.length === 0) {
+      toast.error('Nenhuma máquina para exportar com este filtro.');
+      return;
+    }
 
-    const exportData = filteredData.map((item) => ({
+    const exportData = todas.map((item) => ({
       Nome: item.nome,
       Categoria: item.categoria,
       Marca: item.marca || '-',
@@ -616,6 +603,7 @@ export const FleetManagement: React.FC = () => {
 
   const handleViewHistory = async (machine: any) => {
     setHistoryTitle(`Histórico: ${machine.nome}`);
+    setHistoryVerTudo(false);
     setIsHistoryModalOpen(true);
     setHistoryLoading(true);
     try {
@@ -659,9 +647,9 @@ export const FleetManagement: React.FC = () => {
         status: 'info',
       }));
 
-      const combined = [...maintItems, ...fuelItems]
-        .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-        .slice(0, 10);
+      const combined = [...maintItems, ...fuelItems].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
 
       setHistoryItems(
         combined.length > 0
@@ -865,7 +853,17 @@ export const FleetManagement: React.FC = () => {
     },
   ];
 
-  const categories = ['All', 'Trator', 'Caminhão', 'Implemento', 'Picape', 'Máquina'];
+  const categories: [string, string][] = [
+    ['All', 'Todas as classes'],
+    ['TRATOR', 'Trator'],
+    ['COLHEDORA', 'Colhedora'],
+    ['MAQUINA_PESADA', 'Máquina pesada'],
+    ['IMPLEMENTO', 'Implemento'],
+    ['CAMINHAO', 'Caminhão'],
+    ['UTILITARIO', 'Utilitário / picape'],
+    ['MOTO', 'Moto'],
+    ['OUTRO', 'Outras'],
+  ];
 
   return (
     <div className="fleet-page animate-slide-up">
@@ -905,12 +903,14 @@ export const FleetManagement: React.FC = () => {
         >
           Apontamento de uso
         </button>
-        <button
-          className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
-          onClick={() => setAba('fretes')}
-        >
-          Fretes
-        </button>
+        {can('frota_fretes', 'read') && (
+          <button
+            className={`tauze-tab-item ${aba === 'fretes' ? 'active' : ''}`}
+            onClick={() => setAba('fretes')}
+          >
+            Fretes
+          </button>
+        )}
         <button
           className={`tauze-tab-item ${aba === 'operadores' ? 'active' : ''}`}
           onClick={() => setAba('operadores')}
@@ -929,12 +929,14 @@ export const FleetManagement: React.FC = () => {
         >
           Pneus
         </button>
-        <button
-          className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
-          onClick={() => setAba('bomba')}
-        >
-          Bomba interna
-        </button>
+        {can('frota_bomba', 'read') && (
+          <button
+            className={`tauze-tab-item ${aba === 'bomba' ? 'active' : ''}`}
+            onClick={() => setAba('bomba')}
+          >
+            Bomba interna
+          </button>
+        )}
         <button
           className={`tauze-tab-item ${aba === 'checklist' ? 'active' : ''}`}
           onClick={() => setAba('checklist')}
@@ -943,12 +945,23 @@ export const FleetManagement: React.FC = () => {
         </button>
       </div>
 
-      {aba === 'uso' && <UsageLog />}
-      {aba === 'fretes' && <Freights />}
+      {aba === 'uso' && (
+        <>
+          <UsageLog />
+          <PlannedOperations />
+          <TelemetryImport />
+        </>
+      )}
+      {aba === 'fretes' && can('frota_fretes', 'read') && <Freights />}
       {aba === 'operadores' && <Operators />}
       {aba === 'documentos' && <Documents />}
       {aba === 'pneus' && <Tires />}
-      {aba === 'bomba' && <PumpClosing />}
+      {aba === 'bomba' && can('frota_bomba', 'read') && (
+        <>
+          <PumpClosing />
+          <DieselReceiptPanel />
+        </>
+      )}
       {aba === 'checklist' && <Checklist />}
 
       <div style={{ display: aba !== 'maquinas' ? 'none' : undefined }}>
@@ -1001,9 +1014,9 @@ export const FleetManagement: React.FC = () => {
             value={activeCategory}
             onChange={(e) => setActiveCategory(e.target.value)}
           >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === 'All' ? 'Todos os Tipos' : cat}
+            {categories.map(([valor, rotulo]) => (
+              <option key={valor} value={valor}>
+                {rotulo}
               </option>
             ))}
           </select>
@@ -1581,20 +1594,31 @@ export const FleetManagement: React.FC = () => {
         initialData={selectedMachine}
       />
 
-      <MaintenanceForm
-        isOpen={isMaintenanceModalOpen}
-        onClose={() => setIsMaintenanceModalOpen(false)}
-        actionId={formActionId}
-        onSubmit={handleMaintenanceSubmit}
-      />
-
       <HistoryModal
         isOpen={isHistoryModalOpen}
         onClose={() => setIsHistoryModalOpen(false)}
         title={historyTitle}
-        subtitle="Rastreabilidade completa de manutenções e intervenções"
-        items={historyItems}
+        subtitle={
+          historyVerTudo || historyItems.length <= LIMITE_DOSSIE
+            ? historyItems.length === 1 && historyItems[0].id === '0'
+              ? 'Manutenções e abastecimentos da máquina'
+              : `${historyItems.length === 1 ? 'O único evento' : `Todos os ${historyItems.length} eventos`} da máquina: manutenções e abastecimentos`
+            : `Os ${LIMITE_DOSSIE} mais recentes de ${historyItems.length} eventos da máquina`
+        }
+        items={historyVerTudo ? historyItems : historyItems.slice(0, LIMITE_DOSSIE)}
         loading={historyLoading}
+        rodape={
+          !historyVerTudo && historyItems.length > LIMITE_DOSSIE ? (
+            <button
+              type="button"
+              className="secondary-btn"
+              style={{ margin: '16px auto 0', display: 'block' }}
+              onClick={() => setHistoryVerTudo(true)}
+            >
+              Ver todos os {historyItems.length} eventos
+            </button>
+          ) : null
+        }
       />
     </div>
   );

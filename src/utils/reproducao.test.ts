@@ -152,6 +152,14 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
     expect(proxima.alertas.map((a) => a.tipo)).toEqual(['PARTO_PROXIMO']);
   });
 
+  it('REP-13: os limites dos alertas vêm da configuração da fazenda', () => {
+    const eventos = [ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')];
+    expect(analisarCiclo(eventos, gestacao, HOJE).alertas).toHaveLength(1);
+    expect(
+      analisarCiclo(eventos, gestacao, HOJE, true, { vaziaSemCobertura: 200 }).alertas
+    ).toHaveLength(0);
+  });
+
   it('vazia há +21 dias e pós-parto há +60 dias, sem nova cobertura, geram "sem recobertura"', () => {
     const vazia = analisarCiclo(
       [ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')],
@@ -171,6 +179,16 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
     expect(antigo.alertas.map((a) => a.tipo)).toEqual(['SEM_RECOBERTURA']);
   });
 
+  it('REP-17: fora da estação de monta (alertarSemRecobertura=false) não gera "sem recobertura"', () => {
+    const r = analisarCiclo(
+      [ev('t1', 'a1', 'Palpação', 'Vazia', '2026-10-01')],
+      gestacao,
+      HOJE,
+      false
+    );
+    expect(r.alertas).toHaveLength(0);
+  });
+
   it('toque duvidoso sem resposta pede re-toque; some quando o novo toque decide', () => {
     const base = [
       ev('c1', 'a1', 'IATF', null, '2026-10-01'),
@@ -184,5 +202,14 @@ describe('analisarCiclo — cobertura anterior e alertas de manejo', () => {
       HOJE
     );
     expect(depois.alertas.map((a) => a.tipo)).not.toContain('RETOQUE');
+  });
+});
+
+describe('FILTRO_CATEGORIA_TOURO', () => {
+  it('aceita Touro, Reprodutor e categoria vazia', async () => {
+    const { FILTRO_CATEGORIA_TOURO } = await import('./reproducao');
+    expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.ilike.Touro%');
+    expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.ilike.Reprodutor%');
+    expect(FILTRO_CATEGORIA_TOURO).toContain('categoria.is.null');
   });
 });

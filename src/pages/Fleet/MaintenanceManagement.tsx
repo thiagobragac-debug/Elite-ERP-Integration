@@ -65,6 +65,7 @@ export const MaintenanceManagement: React.FC = () => {
 
   const {
     orders,
+    buscarTodasOrdens,
     loading,
     page,
     pageSize,
@@ -155,8 +156,26 @@ export const MaintenanceManagement: React.FC = () => {
   };
   const handleViewDetails = (order: any) => handleOpenEdit(order);
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = orders.map((item: any) => ({
+  const handleExport = async (format: 'csv' | 'excel' | 'pdf') => {
+    // exporta todas as OS do filtro, não só a página da tela
+    let todas: any[];
+    try {
+      const r = await buscarTodasOrdens();
+      todas = r.linhas;
+      if (r.truncado) {
+        toast(
+          'Exportação limitada às primeiras 50.000 ordens. Filtre por período para ver o resto.'
+        );
+      }
+    } catch (e: any) {
+      toast.error(e?.message || 'Não foi possível buscar as ordens para exportar.');
+      return;
+    }
+    if (todas.length === 0) {
+      toast.error('Nenhuma ordem de serviço para exportar com este filtro.');
+      return;
+    }
+    const exportData = todas.map((item: any) => ({
       Data: item.data_inicio ? formatDateBR(item.data_inicio) : 'N/A',
       Maquina: (item.maquinas as any)?.nome || 'Ativo',
       Tipo: rotuloTipoOS(item.tipo),
@@ -189,6 +208,11 @@ export const MaintenanceManagement: React.FC = () => {
         id: data.orderId,
         custo_pecas_externas: data.custoPecasExternas,
         custo_mao_obra: data.custoMaoObra,
+        mao_obra_propria_horas: data.maoObraPropriaHoras,
+        mao_obra_propria_valor_hora: data.maoObraPropriaValorHora,
+        mecanico: data.mecanico,
+        parada_inicio: data.paradaInicio,
+        parada_fim: data.paradaFim,
         // meio-dia local: a data escolhida não escorrega para o dia anterior ao virar timestamp
         data_fim: `${data.closingDate}T12:00:00`,
         responsavel: data.responsavel,

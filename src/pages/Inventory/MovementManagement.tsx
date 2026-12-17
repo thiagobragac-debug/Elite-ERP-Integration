@@ -21,6 +21,7 @@ import {
   Package,
   History,
   Zap,
+  Paperclip,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { TransferenciasEmTransito } from './TransferenciasEmTransito';
@@ -43,9 +44,11 @@ import { formatDateBR } from '../../utils/date';
 import { usePermissions } from '../../hooks/usePermissions';
 import { traduzErroEstoque } from '../../lib/estoqueErros';
 import { ConsumoPorCentroCusto } from './ConsumoPorCentroCusto';
+import { AnexosMovimentacaoPanel } from '../../components/Modals/AnexosMovimentacaoPanel';
 import {
   documentoDeOrigem,
   podeEstornarPelaTela,
+  ehLinhaDeEstorno,
   rotuloMotivo,
   rotuloMovimentacao,
 } from '../../lib/estoqueDeposito';
@@ -76,6 +79,7 @@ export const MovementManagement: React.FC = () => {
     );
   };
   const [selectedMovement, setSelectedMovement] = useState<any>(null);
+  const [anexoMov, setAnexoMov] = useState<any>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = usePersistentState(
     'MovementManagement_isHistoryModalOpen',
     false
@@ -965,7 +969,17 @@ export const MovementManagement: React.FC = () => {
                 >
                   <History size={18} />
                 </button>
+                {String(item.tipo || '').toUpperCase() === 'SAIDA' && !ehLinhaDeEstorno(item) && (
+                  <button
+                    className="action-dot info"
+                    onClick={() => setAnexoMov(item)}
+                    title="Anexos (foto da perda, nota, laudo)"
+                  >
+                    <Paperclip size={18} />
+                  </button>
+                )}
                 {podeEstornar &&
+                  !ehLinhaDeEstorno(item) &&
                   (podeEstornarPelaTela(item) ? (
                     <button
                       className="action-dot warning"
@@ -992,6 +1006,20 @@ export const MovementManagement: React.FC = () => {
           />
         )}
       </div>
+
+      <AnexosMovimentacaoPanel
+        titulo={
+          anexoMov
+            ? {
+                id: anexoMov.id,
+                descricao: [anexoMov.produtos?.nome || 'Item', rotuloMotivo(anexoMov.motivo)]
+                  .filter(Boolean)
+                  .join(' · '),
+              }
+            : null
+        }
+        onClose={() => setAnexoMov(null)}
+      />
 
       <MovementForm
         isOpen={isModalOpen}

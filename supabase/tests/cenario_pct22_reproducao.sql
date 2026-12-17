@@ -246,7 +246,7 @@ BEGIN
   IF v_outro IS NULL THEN SELECT p.id INTO v_outro FROM profiles p WHERE p.tenant_id <> v_t AND upper(p.role::text) <> 'SAAS_ADMIN' LIMIT 1; END IF;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_outro, 'role', 'authenticated')::text, true);
   BEGIN PERFORM estacao_monta_fatos(v_est); INSERT INTO zz VALUES (false, 'permissão: outro cliente lê a estação');
-  EXCEPTION WHEN OTHERS THEN INSERT INTO zz VALUES (SQLERRM LIKE 'Estação de monta não encontrada%', 'permissão: outro cliente não vê a estação'); END;
+  EXCEPTION WHEN OTHERS THEN INSERT INTO zz VALUES (SQLERRM LIKE 'Estação de monta não encontrada%' OR SQLERRM LIKE 'FAZENDA_NAO_PERMITIDA%', 'permissão: outro cliente não vê a estação (negado antes da leitura pelo guard de fazenda PCT-05)'); END;
   BEGIN PERFORM registrar_desmama(v_t, v_f, v_hoje, '[]'); INSERT INTO zz VALUES (false, 'permissão: outro cliente desmama');
   EXCEPTION WHEN OTHERS THEN INSERT INTO zz VALUES (SQLERRM LIKE 'Acesso Negado%', 'permissão: outro cliente não desmama'); END;
   SELECT count(*) INTO v_n FROM pg_proc WHERE pronamespace = 'public'::regnamespace

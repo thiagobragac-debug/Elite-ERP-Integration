@@ -41,6 +41,14 @@ describe('ponto de equilíbrio do lote com despesas de venda (MER-03)', () => {
   });
 });
 
+describe('quebra de embarque', () => {
+  it('desconta a quebra do preço e o caminho inverso volta ao mesmo líquido', () => {
+    expect(receitaLiquidaArroba(300, 0, 0, 2)).toBeCloseTo(294, 6);
+    const bruto = precoBrutoParaLiquido(280, 1.5, 5, 2);
+    expect(receitaLiquidaArroba(bruto, 1.5, 5, 2)).toBeCloseTo(280, 6);
+  });
+});
+
 describe('simularSegurar', () => {
   // GMD 1,0 kg/dia × 52% ÷ 15 = 0,03467 @/dia
   const e = { precoArroba: 400, gmdKg: 1, custoDiaCabeca: 10, rendimentoPct: 52, dias: 30 };

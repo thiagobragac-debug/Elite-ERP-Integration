@@ -57,6 +57,7 @@ import {
   ChevronRight,
   TrendingUp,
   Trash2,
+  Power,
   Edit3,
   ArrowUpRight,
   Zap,
@@ -95,6 +96,7 @@ import toast from 'react-hot-toast';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 import { montarCamposOpcionais } from '../../utils/lcdprCadastro';
+import { hojeBrasilia } from '../../utils/date';
 
 export const BankAccounts: React.FC = () => {
   const { confirm } = useConfirm();
@@ -383,9 +385,13 @@ export const BankAccounts: React.FC = () => {
         return null;
       }
 
-      const { error } = await supabase
-        .from('contas_bancarias')
-        .insert([{ ...payload, saldo_atual: saldoDigitado }]);
+      const { error } = await supabase.from('contas_bancarias').insert([
+        {
+          ...payload,
+          saldo_atual: saldoDigitado,
+          saldo_inicial_data: formData.saldo_inicial_data || null,
+        },
+      ]);
       if (error) {
         throw error;
       }
@@ -399,6 +405,47 @@ export const BankAccounts: React.FC = () => {
       toast.success('Conta bancária salva com sucesso!');
     },
   });
+
+  // FIN-19: conta que não se usa mais é desativada (some dos seletores), não apagada: o extrato continua.
+  const ativaMutation = useMutation({
+    mutationFn: async ({ id, ativa }: { id: string; ativa: boolean }) => {
+      const { error } = await supabase
+        .from('contas_bancarias')
+        .update({ ativa })
+        .eq('id', id)
+        .eq('tenant_id', activeTenantId);
+      if (error) {
+        throw error;
+      }
+      return ativa;
+    },
+    onSuccess: (ativa) => {
+      queryClient.invalidateQueries({ queryKey: ['contas-bancarias'] });
+      queryClient.invalidateQueries({ queryKey: ['contas_bancarias'] });
+      toast.success(
+        ativa ? 'Conta reativada.' : 'Conta desativada: não aparece mais nos seletores.'
+      );
+    },
+    onError: (err: any) => toast.error(traduzirErroFinanceiro(err)),
+  });
+
+  const handleAlternarAtiva = async (acc: any) => {
+    const desativar = acc.ativa !== false;
+    if (desativar) {
+      const ok = await confirm({
+        title: 'Desativar conta',
+        description:
+          'A conta deixa de aparecer ao lançar pagamentos, recebimentos e transferências. O extrato e o saldo continuam consultáveis e você pode reativá-la depois.',
+        confirmText: 'Desativar',
+        cancelText: 'Cancelar',
+        variant: 'danger',
+      });
+      if (!ok) {
+        return;
+      }
+    }
+    ativaMutation.mutate({ id: acc.id, ativa: !desativar });
+  };
 
   const deleteMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -527,7 +574,7 @@ export const BankAccounts: React.FC = () => {
           : [
               {
                 id: 'vazio',
-                date: new Date().toISOString().slice(0, 10),
+                date: hojeBrasilia(),
                 title: 'Sem movimentações',
                 subtitle: 'Pagamentos e recebimentos baixados nesta conta aparecem aqui.',
                 value: brl(Number(acc.saldo_atual || 0)),
@@ -551,6 +598,11 @@ export const BankAccounts: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', textAlign: 'left' }}>
           <span className="main-text" style={{ fontWeight: 800, color: '#1e293b' }}>
             {item.banco}
+            {item.ativa === false && (
+              <span className="status-pill info" style={{ marginLeft: 8 }}>
+                Inativa
+              </span>
+            )}
           </span>
           <span
             className="sub-meta"
@@ -976,6 +1028,15 @@ export const BankAccounts: React.FC = () => {
                 )}
                 {canWrite && (
                   <button
+                    className="action-dot info"
+                    onClick={() => handleAlternarAtiva(item)}
+                    title={item.ativa === false ? 'Reativar conta' : 'Desativar conta'}
+                  >
+                    <Power size={18} />
+                  </button>
+                )}
+                {canWrite && (
+                  <button
                     className="action-dot delete"
                     onClick={() => handleDelete(item.id)}
                     title="Excluir"
@@ -1113,6 +1174,15 @@ export const BankAccounts: React.FC = () => {
                       )}
                       {canWrite && (
                         <button
+                          className="action-icon-btn edit"
+                          onClick={() => handleAlternarAtiva(acc)}
+                          title={acc.ativa === false ? 'Reativar conta' : 'Desativar conta'}
+                        >
+                          <Power size={14} />
+                        </button>
+                      )}
+                      {canWrite && (
+                        <button
                           className="action-icon-btn delete"
                           onClick={() => handleDelete(acc.id)}
                           title="Excluir"
@@ -1135,6 +1205,7 @@ export const BankAccounts: React.FC = () => {
                         }}
                       >
                         <span className="card-role-badge">{acc.tipo || 'CONTA CORRENTE'}</span>
+                        {acc.ativa === false && <span className="card-role-badge">INATIVA</span>}
                         <span
                           className="card-role-badge"
                           style={{

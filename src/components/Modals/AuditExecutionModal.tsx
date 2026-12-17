@@ -14,9 +14,11 @@ import { supabase } from '../../lib/supabase';
 import { useTenant } from '../../contexts/TenantContext';
 import { useQueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { formatDateBR } from '../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../utils/date';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { SearchableSelect } from '../Forms/SearchableSelect';
+import { LeitorCodigoBarras } from '../Forms/LeitorCodigoBarras';
+import { codigosIguais } from '../../lib/leitorCodigo';
 import { categoriaEntraNoInventario, validarContagem } from '../../utils/inventarioCategorias';
 import { folhaContagemHtml, qtdPorEmbalagem } from '../../lib/estoqueConsultas';
 
@@ -76,7 +78,9 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
     queryFn: async () => {
       const { data, error } = await supabase
         .from('produtos')
-        .select('id, nome, unidade, categorias_sistema!produtos_categoria_id_fkey (nome)')
+        .select(
+          'id, nome, unidade, ean, codigo, categorias_sistema!produtos_categoria_id_fkey (nome)'
+        )
         .eq('tenant_id', activeTenantId)
         .is('deleted_at', null)
         .eq('is_storable', true)
@@ -113,6 +117,8 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
             id,
             nome,
             unidade,
+            ean,
+            codigo,
             categorias_sistema!produtos_categoria_id_fkey (nome)
           )
         `
@@ -175,7 +181,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       const { data, error } = await supabase
         .from('auditoria_itens')
         .select(
-          'produto_id, lote, data_validade, quantidade_encontrada, produtos ( nome, unidade )'
+          'produto_id, lote, data_validade, quantidade_encontrada, produtos ( nome, unidade, ean, codigo )'
         )
         .eq('tenant_id', activeTenantId)
         .eq('auditoria_id', audit.id);
@@ -223,6 +229,8 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
           produto_id: r.produto_id,
           nome: r.produtos?.nome || 'Produto',
           unidade: r.produtos?.unidade || 'UN',
+          ean: r.produtos?.ean ?? null,
+          codigo: r.produtos?.codigo ?? null,
           lote,
           data_validade: r.data_validade,
         });
@@ -259,6 +267,8 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       produto_id: e.produto_id,
       nome: e.produtos?.nome || 'Desconhecido',
       unidade: e.produtos?.unidade || 'UN',
+      ean: e.produtos?.ean ?? null,
+      codigo: e.produtos?.codigo ?? null,
       lote: e.lote || 'GERAL',
       data_validade: e.data_validade,
       is_extra: false,
@@ -270,6 +280,8 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
         produto_id: e.produto_id,
         nome: e.nome,
         unidade: e.unidade,
+        ean: e.ean ?? null,
+        codigo: e.codigo ?? null,
         lote: e.lote || 'GERAL',
         data_validade: e.data_validade,
         is_extra: true,
@@ -301,7 +313,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
       {
         deposito: depositoNome || 'Depósito',
         categoria: audit?.categoria || 'Todas',
-        data: formatDateBR(audit?.data || new Date().toISOString().slice(0, 10)),
+        data: formatDateBR(audit?.data || hojeBrasilia()),
       },
       allItems.map((i) => ({
         nome: i.nome,
@@ -363,12 +375,47 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
               produto_id: produto.id,
               nome: produto.nome,
               unidade: produto.unidade || 'UN',
+              ean: produto.ean ?? null,
+              codigo: produto.codigo ?? null,
               lote: 'GERAL',
               data_validade: null,
             },
           ]
     );
     setBuscandoExtra(false);
+  };
+
+  // Leitor de código na contagem: cada leitura soma 1 na linha do produto. Produto com mais de um
+  // lote filtra a lista, para a pessoa informar a quantidade no lote certo.
+  const [ultimaLeitura, setUltimaLeitura] = useState<string | null>(null);
+  const aoLerCodigo = (codigo: string) => {
+    const achados = allItems.filter(
+      (i) => codigosIguais(i.ean, codigo) || codigosIguais(i.codigo, codigo)
+    );
+    if (achados.length === 0) {
+      setUltimaLeitura(`Código ${codigo} não está nesta contagem. Use + para item extra.`);
+      toast.error(`Código ${codigo} não está nesta contagem.`);
+      return;
+    }
+    if (achados.length > 1) {
+      setSearchTerm(achados[0].nome);
+      setUltimaLeitura(
+        `${achados[0].nome} tem ${achados.length} lotes: informe a quantidade no lote.`
+      );
+      return;
+    }
+    const item = achados[0];
+    const novo = (Number(counts[item.key]?.quantidade) || 0) + 1;
+    setCounts((prev) => {
+      const curr = prev[item.key] || {
+        quantidade: '',
+        confirmado_zero: false,
+        is_extra: item.is_extra,
+      };
+      return { ...prev, [item.key]: { ...curr, quantidade: String(novo), confirmado_zero: false } };
+    });
+    setSearchTerm('');
+    setUltimaLeitura(`${item.nome}: ${novo} ${item.unidade}`);
   };
 
   const handleRemoveExtra = (key: string, produtoId: string) => {
@@ -642,6 +689,7 @@ export const AuditExecutionModal: React.FC<AuditExecutionModalProps> = ({
             onChange={(e) => setSearchTerm(e.target.value)}
           />
         </div>
+        <LeitorCodigoBarras continuo onCodigo={aoLerCodigo} ultimoResultado={ultimaLeitura} />
         <button
           type="button"
           className="icon-btn-secondary"

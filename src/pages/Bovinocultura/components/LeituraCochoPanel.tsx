@@ -13,6 +13,8 @@ import {
   type CochoDia,
   type CochoLote,
 } from '../../../utils/cocho';
+import { cacheGet, cacheSet, fmtSalvoEm } from '../../../lib/offlineCache';
+import { chaveCochoDia } from '../../../lib/cochoOffline';
 import { LeituraCochoModal } from './LeituraCochoModal';
 import type { SobraAlvo } from './SobraTratoModal';
 
@@ -88,7 +90,25 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
     error,
   } = useQuery({
     queryKey: ['cochoDia', tenantId, fazendaId, data],
-    queryFn: () => buscarCochoDia(tenantId as string, fazendaId, data),
+    queryFn: async (): Promise<CochoDia & { doCache?: string }> => {
+      // NUT-09: o quadro do dia fica guardado no aparelho; sem sinal abre a última cópia (com a hora dela).
+      const chave = chaveCochoDia(tenantId, fazendaId, data);
+      const semRede = typeof navigator !== 'undefined' && navigator.onLine === false;
+      try {
+        if (semRede) {
+          throw new Error('sem rede');
+        }
+        const q = await buscarCochoDia(tenantId as string, fazendaId, data);
+        void cacheSet(chave, q);
+        return q;
+      } catch (e) {
+        const guardado = await cacheGet<CochoDia>(chave);
+        if (guardado) {
+          return { ...guardado.data, doCache: guardado.savedAt };
+        }
+        throw e;
+      }
+    },
     enabled: !!tenantId && !!data,
     refetchOnWindowFocus: false,
   });
@@ -226,6 +246,23 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
         )}
       </div>
 
+      {quadro?.doCache && (
+        <div
+          role="status"
+          style={{
+            padding: '10px 14px',
+            borderRadius: '10px',
+            border: '1px solid hsl(var(--border))',
+            background: 'hsl(var(--bg-card))',
+            fontSize: '13px',
+            color: 'hsl(var(--text-main))',
+          }}
+        >
+          Sem sinal: mostrando os dados de {fmtSalvoEm(quadro.doCache)}. A nota e a sobra que você
+          registrar ficam guardadas neste aparelho e sobem sozinhas quando o sinal voltar.
+        </div>
+      )}
+
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px' }}>
         <Resumo
           rotulo="Cochos lidos no dia"
@@ -313,6 +350,7 @@ export const LeituraCochoPanel: React.FC<LeituraCochoPanelProps> = ({
         lote={alvo}
         data={data}
         tenantId={tenantId}
+        fazendaId={fazendaId}
         onClose={() => setAlvo(null)}
       />
     </div>

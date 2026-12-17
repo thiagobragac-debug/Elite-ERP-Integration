@@ -161,6 +161,36 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
     },
   });
 
+  // SAN-16: custo sanitário do lote nos últimos 90 dias (RPC sanidade_painel, custo_por_lote).
+  const { data: custoSanidade } = useQuery({
+    queryKey: ['lote-custo-sanidade', tenantId, loteId],
+    enabled: isOpen && !!loteId && !!tenantId,
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).rpc('sanidade_painel', {
+        p_fazenda_id: lote?.fazenda_id ?? null,
+        p_inicio: dataISO(JANELA_SANIDADE_DIAS),
+        p_fim: dataISO(0),
+      });
+      if (error) {
+        return null;
+      }
+      const lista = ((data as any)?.custo_por_lote ?? []) as Array<{
+        lote_id: string;
+        cabecas: number;
+        custo: number;
+        custo_por_cabeca: number;
+      }>;
+      return (
+        lista.find((l) => l.lote_id === loteId) ?? {
+          lote_id: loteId,
+          cabecas: 0,
+          custo: 0,
+          custo_por_cabeca: 0,
+        }
+      );
+    },
+  });
+
   if (!lote) {
     return null;
   }
@@ -411,6 +441,16 @@ export const LoteDetalhesModal: React.FC<LoteDetalhesModalProps> = ({
                 <div style={rotulo}>Retratamento</div>
                 <div style={valor}>{pct(saude.retratamento_pct, saude.casos_retratados)}</div>
               </div>
+              {custoSanidade && (
+                <div style={cartao}>
+                  <div style={rotulo}>Custo sanitário ({JANELA_SANIDADE_DIAS}d)</div>
+                  <div style={valor}>{brl(Number(custoSanidade.custo) || 0)}</div>
+                  <div style={{ fontSize: 11, color: 'hsl(var(--text-muted))' }}>
+                    {brl(Number(custoSanidade.custo_por_cabeca) || 0)}/cab ·{' '}
+                    {Number(custoSanidade.cabecas) || 0} animais
+                  </div>
+                </div>
+              )}
               <div style={cartao}>
                 <div style={rotulo}>Custo por caso</div>
                 <div style={valor}>{brl(Number(saude.custo_por_caso) || 0)}</div>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useFormDraft } from '../../hooks/useFormDraft';
+import { ehImplemento } from '../../pages/Fleet/hooks/useFleetControls';
 
 import {
   Fuel,
@@ -13,8 +14,6 @@ import {
   Package,
   Calculator,
   AlertCircle,
-  TrendingDown,
-  TrendingUp,
   Gauge,
   CheckCircle2,
   ChevronRight,
@@ -24,13 +23,24 @@ import { SidePanel } from '../Layout/SidePanel';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
 import { supabase } from '../../lib/supabase';
+import { listaComCache, chaveListaCampo } from '../../lib/listaComCache';
+import { buscarHistoricoAbastecimento, chaveHistoricoAbastecimento } from '../../lib/saldoCampo';
+import { AvisoDadosSalvos } from './AvisoDadosSalvos';
 import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { usePermissions } from '../../hooks/usePermissions';
 import { medidorAtual, unidadeMedidor } from '../../utils/manutencaoFrota';
+import {
+  classePillConsumo,
+  descreverConsumo,
+  previaConsumo,
+  ROTULO_STATUS_CONSUMO,
+  type LancamentoConsumo,
+} from '../../pages/Fleet/utils/consumo';
 import { ContaPagarCampos, contaPagarInicial, type DadosContaPagar } from './ContaPagarCampos';
 import { avisoCNH } from '../../pages/Fleet/hooks/useOperators';
 import toast from 'react-hot-toast';
+import { hojeBrasilia } from '../../utils/date';
 
 interface FuelFormProps {
   isOpen: boolean;
@@ -41,8 +51,7 @@ interface FuelFormProps {
 }
 
 // Data local (YYYY-MM-DD). Fora do componente para nao ser tratada como chamada impura no render.
-const getLocalDateISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const getLocalDateISO = () => hojeBrasilia();
 
 export const FuelForm: React.FC<FuelFormProps> = ({
   isOpen,
@@ -52,7 +61,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   actionId,
 }) => {
   const { activeTenantId } = useTenant();
-  const { applyFarmFilter } = useFarmFilter();
+  const { applyFarmFilter, activeFarmId } = useFarmFilter();
   const { can } = usePermissions();
   // pagar na hora mexe no saldo da conta, e não lançar deixa a despesa fora: só quem lança no Financeiro
   const podeFinanceiro = can('financeiro', 'write');
@@ -87,6 +96,9 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const [operadores, setOperadores] = useState<any[]>([]);
   const [fornecedores, setFornecedores] = useState<any[]>([]);
   const [lastMeterValueRaw, setLastMeterValue] = useState<number | null>(null);
+  const [historicoConsumo, setHistoricoConsumo] = useState<LancamentoConsumo[]>([]);
+  const [avisoListas, setAvisoListas] = useState<string | null>(null);
+  const [avisoMedidor, setAvisoMedidor] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -110,11 +122,39 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   }, [initialData, isOpen, actionId]);
 
   const fetchData = async () => {
+    // guarda a data da cópia mais antiga usada, para o aviso "dados de dd/mm hh:mm"
+    let maisAntigo: string | null = null;
+    const lista = async (
+      chave: string,
+      buscar: () => PromiseLike<{ data: any[] | null; error?: unknown }>
+    ) => {
+      const r = await listaComCache<any>(chave, buscar);
+      if (r.doCache && r.salvoEm && (!maisAntigo || r.salvoEm < maisAntigo)) {
+        maisAntigo = r.salvoEm;
+      }
+      return r;
+    };
     // Máquinas que podem ser abastecidas: tudo menos as baixadas (máquina na oficina também
     // recebe combustível para teste e deslocamento).
-    const { data: mData } = await applyFarmFilter(
-      supabase.from('maquinas').select('*').eq('tenant_id', activeTenantId)
-    ).neq('status', 'inactive');
+    // PCT-36 (FRO-20): todas as máquinas do cliente (a do grupo abastece na bomba de outra
+    // fazenda); as da fazenda ativa vêm primeiro.
+    // Modo campo (UX-03): cada lista é guardada no aparelho e serve de reserva quando falta sinal
+    const { data: mDataTodas } = await lista(
+      chaveListaCampo('abastecimento_maquinas', activeTenantId),
+      () =>
+        supabase
+          .from('maquinas')
+          .select('*')
+          .eq('tenant_id', activeTenantId)
+          .neq('status', 'inactive')
+    );
+    const mData = mDataTodas
+      ? [...mDataTodas].sort(
+          (a: any, b: any) =>
+            Number(b.fazenda_id === activeFarmId) - Number(a.fazenda_id === activeFarmId) ||
+            String(a.nome).localeCompare(String(b.nome))
+        )
+      : mDataTodas;
     if (mData) {
       const transformed = mData.map((m: any) => ({
         ...m,
@@ -129,45 +169,58 @@ export const FuelForm: React.FC<FuelFormProps> = ({
     }
 
     // Fetch Inventory Locations (Tanks), active and type Tanque
-    const { data: lData } = await applyFarmFilter(
-      supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
-    )
-      .eq('status', 'ativo')
-      .is('deleted_at', null)
-      .eq('tipo', 'Tanque');
+    const { data: lData } = await lista(
+      chaveListaCampo('abastecimento_tanques', activeTenantId, activeFarmId),
+      () =>
+        applyFarmFilter(
+          supabase.from('depositos').select('id, nome').eq('tenant_id', activeTenantId)
+        )
+          .eq('status', 'ativo')
+          .is('deleted_at', null)
+          .eq('tipo', 'Tanque')
+    );
     if (lData) {
       setLocations(lData);
     }
 
     // Operadores cadastrados na Frota (tratoristas e motoristas, com a validade da CNH)
-    const { data: opData } = await supabase
-      .from('vw_frota_operadores')
-      .select('id, nome, situacao_cnh, dias_cnh')
-      .eq('tenant_id', activeTenantId)
-      .eq('ativo', true)
-      .order('nome');
+    const { data: opData } = await lista(
+      chaveListaCampo('abastecimento_operadores', activeTenantId),
+      () =>
+        supabase
+          .from('vw_frota_operadores')
+          .select('id, nome, situacao_cnh, dias_cnh')
+          .eq('tenant_id', activeTenantId)
+          .eq('ativo', true)
+          .order('nome')
+    );
     if (opData) {
       setOperadores(opData);
     }
 
     // Fetch Profiles
-    const { data: profData } = await supabase
-      .from('profiles')
-      .select('id, full_name')
-      .eq('tenant_id', activeTenantId);
+    const { data: profData } = await lista(
+      chaveListaCampo('abastecimento_usuarios', activeTenantId),
+      () => supabase.from('profiles').select('id, full_name').eq('tenant_id', activeTenantId)
+    );
     if (profData) {
       setProfiles(profData);
     }
 
     // Fetch Fornecedores
-    const { data: fornData } = await supabase
-      .from('parceiros')
-      .select('id, nome, fantasia, contato')
-      .eq('tenant_id', activeTenantId)
-      .eq('is_supplier', true);
+    const { data: fornData } = await lista(
+      chaveListaCampo('abastecimento_fornecedores', activeTenantId),
+      () =>
+        supabase
+          .from('parceiros')
+          .select('id, nome, fantasia, contato')
+          .eq('tenant_id', activeTenantId)
+          .eq('is_supplier', true)
+    );
     if (fornData) {
       setFornecedores(fornData);
     }
+    setAvisoListas(maisAntigo);
   };
 
   useEffect(() => {
@@ -181,51 +234,67 @@ export const FuelForm: React.FC<FuelFormProps> = ({
   const lastMeterValue = formData.machine_id ? lastMeterValueRaw : null;
   const pagamentoPosto = podeFinanceiro ? formData.pagamento_posto || 'VISTA' : 'PRAZO';
 
+  // Histórico da máquina: serve à prévia de consumo (mesma regra da tela de Abastecimentos) e à
+  // última leitura do medidor (1ª linha). Sem sinal, usa a cópia guardada e avisa a data (UX-03).
   useEffect(() => {
-    const fetchLastMeter = async (machineId: string) => {
-      const { data } = await supabase
-        .from('abastecimentos')
-        .select('valor_medidor')
-        .eq('maquina_id', machineId)
-        .order('data', { ascending: false })
-        .order('created_at', { ascending: false })
-        .limit(1);
-
-      if (data && data.length > 0) {
-        setLastMeterValue(data[0].valor_medidor);
+    if (!formData.machine_id || !activeTenantId) {
+      return;
+    }
+    let ativo = true;
+    const maquinaId = formData.machine_id;
+    listaComCache<any>(chaveHistoricoAbastecimento(activeTenantId, maquinaId), () =>
+      buscarHistoricoAbastecimento(maquinaId)
+    ).then(({ data, doCache, salvoEm }) => {
+      if (!ativo) {
+        return;
+      }
+      const linhas = (data as LancamentoConsumo[]) || [];
+      setHistoricoConsumo(linhas);
+      setAvisoMedidor(doCache && salvoEm ? salvoEm : null);
+      if (linhas.length > 0) {
+        setLastMeterValue(linhas[0].valor_medidor as any);
       } else {
-        const machine = machines.find((m) => m.id === machineId);
+        const machine = machines.find((m) => m.id === maquinaId);
         setLastMeterValue(machine?.horimetro_atual || 0);
       }
+    });
+    return () => {
+      ativo = false;
     };
-
-    if (formData.machine_id) {
-      fetchLastMeter(formData.machine_id);
-    }
-  }, [formData.machine_id, machines]);
+  }, [formData.machine_id, machines, activeTenantId]);
 
   const selectedMachine = React.useMemo(
     () => (formData.machine_id ? machines.find((m) => m.id === formData.machine_id) : undefined),
     [formData.machine_id, machines]
   );
 
-  // Calcula consumo em tempo real
-  const currentConsumption = React.useMemo(() => {
+  // Prévia do consumo deste abastecimento: tanque cheio a tanque cheio, com os parciais do intervalo
+  const previa = React.useMemo(() => {
     const totalLiters = items.reduce((acc, item) => acc + (parseFloat(item.quantidade) || 0), 0);
     if (!selectedMachine || !formData.meter_value || totalLiters <= 0) {
       return null;
     }
-    const diff = Number(formData.meter_value) - Number(lastMeterValue || 0);
-    if (diff <= 0) {
-      return null;
-    }
-
-    // (L/h) or (km/L)
-    if (selectedMachine.unidade_medida === 'horas') {
-      return totalLiters / diff; // L/h (maior = pior)
-    }
-    return diff / totalLiters; // km/L (menor = pior)
-  }, [selectedMachine, formData.meter_value, items]);
+    return previaConsumo(
+      historicoConsumo,
+      {
+        id: initialData?.id ?? null,
+        data: formData.date,
+        valor_medidor: formData.meter_value,
+        litros: totalLiters,
+        tanque_cheio: !!formData.tanque_cheio,
+        created_at: new Date().toISOString(),
+      },
+      selectedMachine
+    );
+  }, [
+    selectedMachine,
+    formData.meter_value,
+    formData.date,
+    formData.tanque_cheio,
+    items,
+    historicoConsumo,
+    initialData,
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -395,6 +464,10 @@ export const FuelForm: React.FC<FuelFormProps> = ({
               className="animate-slide-up"
               style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}
             >
+              <AvisoDadosSalvos
+                salvoEm={avisoListas ?? avisoMedidor}
+                detalhe="A última leitura do medidor pode estar desatualizada: confira no painel da máquina antes de lançar."
+              />
               <div className="tauze-input-grid grid-col-2">
                 <div className="tauze-field-group" style={{ gridColumn: 'span 2' }}>
                   <label
@@ -469,9 +542,15 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                     onChange={(val: any) => setFormData({ ...formData, machine_id: val })}
                     placeholder="Selecione a máquina..."
                     options={machines
-                      .filter((m) => m.tipo !== 'Implemento')
+                      .filter((m) => !ehImplemento(m))
                       .map((m) => ({ value: m.id, label: m.nome }))}
                   />
+                  {selectedMachine?.status === 'broken' && (
+                    <div className="tauze-field-hint" role="alert" style={{ color: '#b91c1c' }}>
+                      Atenção: esta máquina está marcada como Quebrada/bloqueada (checklist
+                      reprovado ou avaria). Confira antes de abastecer.
+                    </div>
+                  )}
                   {selectedMachine && (
                     <div
                       className="tauze-field-hint"
@@ -695,7 +774,7 @@ export const FuelForm: React.FC<FuelFormProps> = ({
               />
 
               {/* Termômetro de Consumo */}
-              {currentConsumption !== null && selectedMachine?.consumo_estimado > 0 && (
+              {previa && (
                 <div
                   style={{
                     marginTop: '24px',
@@ -714,101 +793,54 @@ export const FuelForm: React.FC<FuelFormProps> = ({
                       textTransform: 'uppercase',
                     }}
                   >
-                    Análise de Consumo (Viagem)
+                    Consumo desde o último tanque cheio
                   </h5>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <div>
-                      <span style={{ fontSize: '24px', fontWeight: 800 }}>
-                        {currentConsumption.toFixed(2)}
-                      </span>
+                  {previa.trecho ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <div>
+                        <span style={{ fontSize: '24px', fontWeight: 800 }}>
+                          {previa.trecho.consumo.toLocaleString('pt-BR', {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: '14px',
+                            color: 'hsl(var(--text-muted))',
+                            marginLeft: '4px',
+                          }}
+                        >
+                          {previa.unidade}
+                        </span>
+                      </div>
                       <span
-                        style={{
-                          fontSize: '14px',
-                          color: 'hsl(var(--text-muted))',
-                          marginLeft: '4px',
-                        }}
+                        className={`status-pill ${classePillConsumo(previa.trecho.status)}`}
+                        title={descreverConsumo(
+                          previa.trecho.consumo,
+                          previa.trecho.referencia,
+                          previa.trecho.desvio,
+                          previa.unidade
+                        )}
                       >
-                        {selectedMachine.unidade_medida === 'horas' ? 'L/h' : 'km/L'}
+                        {ROTULO_STATUS_CONSUMO[previa.trecho.status]}
                       </span>
                     </div>
-
-                    {selectedMachine.unidade_medida === 'horas' ? (
-                      currentConsumption > selectedMachine.consumo_estimado * 1.1 ? (
-                        <div
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: '20px',
-                            background: 'rgba(239,68,68,0.1)',
-                            color: '#ef4444',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <TrendingUp size={14} /> Alto Consumo (Meta:{' '}
-                          {selectedMachine.consumo_estimado}
-                          L/h)
-                        </div>
-                      ) : (
-                        <div
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: '20px',
-                            background: 'rgba(16,185,129,0.1)',
-                            color: '#10b981',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <CheckCircle2 size={14} /> Dentro do Padrão
-                        </div>
-                      )
-                    ) : currentConsumption < selectedMachine.consumo_estimado * 0.9 ? (
-                      <div
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: '20px',
-                          background: 'rgba(239,68,68,0.1)',
-                          color: '#ef4444',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <TrendingDown size={14} /> Baixo Rendimento (Meta:{' '}
-                        {selectedMachine.consumo_estimado}km/L)
-                      </div>
-                    ) : (
-                      <div
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: '20px',
-                          background: 'rgba(16,185,129,0.1)',
-                          color: '#10b981',
-                          fontSize: '12px',
-                          fontWeight: 700,
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <CheckCircle2 size={14} /> Dentro do Padrão
-                      </div>
-                    )}
-                  </div>
+                  ) : (
+                    <span style={{ fontSize: '13px', color: 'hsl(var(--text-muted))' }}>
+                      {previa.motivo === 'SEM_CHEIO'
+                        ? 'Marque "Tanque cheio" para medir o consumo: ele só vale de um tanque cheio até o próximo.'
+                        : previa.motivo === 'SEM_LEITURA'
+                          ? 'Informe a leitura do medidor para medir o consumo.'
+                          : 'Ainda não há um tanque cheio anterior com leitura para comparar.'}
+                    </span>
+                  )}
                 </div>
               )}
             </div>

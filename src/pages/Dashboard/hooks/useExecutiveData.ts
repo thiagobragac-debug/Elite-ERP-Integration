@@ -56,7 +56,10 @@ export interface Custeio {
   sem_permissao?: boolean;
   animais_total: number;
   animais_na_base: number;
+  /** custo com a compra do animal ÷ @ em pé no rebanho */
   custo_arroba: number | null;
+  /** custo sem a compra ÷ @ ganhas (a mesma conta do resultado do lote, PCT-15) */
+  custo_arroba_produzida?: number | null;
   margem_cabeca: number | null;
 }
 
@@ -86,7 +89,7 @@ export interface HomeData {
   diesel: { litros: number; valor: number | null; abastecimentos: number } | null;
   mortalidade: { pct: number | null; mortes: number } | null;
   custeio: Custeio | null;
-  valorRebanho: { arrobas: number; valor: number | null } | null;
+  valorRebanho: { arrobas: number; valor: number | null; semPeso: number } | null;
   cotacao: {
     value: number;
     date: string;
@@ -95,7 +98,6 @@ export interface HomeData {
   } | null;
   sanidade: { atrasados: number; hoje: number; proximos7: number } | null;
   atividades: Atividade[];
-  onboarding: { animais: number; pastos: number } | null;
   ecc: { avaliados: number; baixo: number } | null;
 }
 
@@ -144,7 +146,9 @@ export function useExecutiveData() {
   const sc = useHomeScope();
   const { can } = usePermissions();
   const podeFinanceiro = can('financeiro', 'read');
-  const podeEstoque = can('estoque', 'read');
+  // a chave do perfil para Estoque é 'logistica' (com 'estoque' só administrador via os cartões)
+  const podeEstoque = can('logistica', 'read');
+  const podePecuaria = can('bovinocultura', 'read');
   const { tenantId, escopos, chaveEscopo, pronto, applyFarmFilter, applyTenantFilter } = sc;
   const hoje = getTodayStr();
 
@@ -154,6 +158,8 @@ export function useExecutiveData() {
     retry: 1,
     refetchInterval: 5 * 60_000,
   };
+  // Dado do rebanho: sem leitura de Pecuária nem se pergunta (o servidor recusaria).
+  const basePecuaria = { ...base, enabled: base.enabled && podePecuaria };
   const key = (nome: string, ...extra: unknown[]) => [
     'home',
     tenantId,
@@ -168,7 +174,7 @@ export function useExecutiveData() {
 
   // Rebanho / carência
   const resumo = useQuery({
-    ...base,
+    ...basePecuaria,
     queryKey: key('resumo'),
     queryFn: async (): Promise<Resumo | null> => {
       const partes = await porEscopo((f) => buscarResumo(tenantId!, f ?? undefined));
@@ -191,7 +197,7 @@ export function useExecutiveData() {
 
   // GMD do rebanho (mesma RPC do painel de Bovinocultura) + data da última pesagem
   const gmd = useQuery({
-    ...base,
+    ...basePecuaria,
     queryKey: key('gmd'),
     queryFn: async () => {
       const partes = await porEscopo((f) => buscarGmdCard(tenantId!, f ?? undefined));
@@ -213,7 +219,7 @@ export function useExecutiveData() {
   });
 
   const lotacao = useQuery({
-    ...base,
+    ...basePecuaria,
     queryKey: key('lotacao'),
     queryFn: async (): Promise<Lotacao | null> => {
       const partes = await porEscopo((f) => buscarLotacao(tenantId!, f ?? undefined));
@@ -234,7 +240,7 @@ export function useExecutiveData() {
   });
 
   const prenhez = useQuery({
-    ...base,
+    ...basePecuaria,
     staleTime: 5 * 60_000,
     queryKey: key('prenhez'),
     queryFn: async () => {
@@ -250,7 +256,7 @@ export function useExecutiveData() {
 
   // Pesagens: série semanal real + projeção de abate por lote
   const pesagens = useQuery({
-    ...base,
+    ...basePecuaria,
     staleTime: 5 * 60_000,
     queryKey: key('pesagens', hoje),
     queryFn: async () => {
@@ -436,7 +442,7 @@ export function useExecutiveData() {
 
   // Mortalidade 12 meses ÷ rebanho médio
   const mortalidade = useQuery({
-    ...base,
+    ...basePecuaria,
     staleTime: 10 * 60_000,
     queryKey: key('mortalidade', hoje),
     queryFn: async () => {
@@ -530,25 +536,33 @@ export function useExecutiveData() {
     staleTime: 10 * 60_000,
     queryKey: key('valor_rebanho', cotacaoValor),
     queryFn: async () => {
-      const pesos = await porEscopo(async (f) => {
-        const { data, error } = await supabase.rpc('get_herd_total_weight', {
-          p_tenant_id: tenantId!,
-          p_fazenda_id: f,
-        } as any);
-        return error ? null : Number(data || 0);
-      });
-      if (!pesos.length) {
-        return null;
-      }
+      // Peso atual de cada animal (última pesagem; sem pesagem, o peso de entrada). A soma só das
+      // pesagens deixava de fora o gado comprado que ainda não passou na balança.
+      const rows = await fetchAllRows<any>((a, b) =>
+        applyFarmFilter(
+          supabase
+            .from('animais')
+            .select('peso_atual, peso_inicial')
+            .is('deleted_at', null)
+            .in('status', ['ATIVO', 'QUARENTENA'])
+            .order('id')
+            .range(a, b)
+        )
+      );
+      const pesos = rows.map((r) => Number(r.peso_atual) || Number(r.peso_inicial) || 0);
       const kg = pesos.reduce((s, v) => s + v, 0);
       const arrobas = (kg * (RENDIMENTO_CARCACA_PADRAO / 100)) / KG_POR_ARROBA;
-      return { arrobas, valor: cotacaoValor ? arrobas * cotacaoValor : null };
+      return {
+        arrobas,
+        valor: cotacaoValor ? arrobas * cotacaoValor : null,
+        semPeso: pesos.filter((v) => v <= 0).length,
+      };
     },
   });
 
   // Manejos sanitários (atrasados / hoje / próximos 7 dias)
   const sanidade = useQuery({
-    ...base,
+    ...basePecuaria,
     queryKey: key('sanidade', hoje),
     queryFn: async () => {
       const em7 = isoDeDiaNum(diaNum(hoje) + 7);
@@ -575,7 +589,7 @@ export function useExecutiveData() {
 
   // Feed real de atividades (pesagens, manejos sanitários e eventos reprodutivos)
   const atividades = useQuery({
-    ...base,
+    ...basePecuaria,
     queryKey: key('atividades'),
     queryFn: async (): Promise<Atividade[]> => {
       const seguro = async <T>(p: PromiseLike<{ data: T[] | null; error: unknown }>) => {
@@ -656,9 +670,9 @@ export function useExecutiveData() {
     },
   });
 
-  // ECC (escala 1–5): último escore de cada animal; "baixo" = abaixo de 3
+  // ECC (escala 1–5): último escore de cada animal que está no rebanho; "baixo" = abaixo de 3
   const ecc = useQuery({
-    ...base,
+    ...basePecuaria,
     staleTime: 10 * 60_000,
     queryKey: key('ecc'),
     queryFn: async () => {
@@ -666,8 +680,10 @@ export function useExecutiveData() {
         applyFarmFilter(
           supabase
             .from('eventos_reprodutivos')
-            .select('animal_id, ecc, data_evento')
+            .select('animal_id, ecc, data_evento, animais!inner(status, deleted_at)')
             .is('deleted_at', null)
+            .is('animais.deleted_at', null)
+            .in('animais.status', ['ATIVO', 'QUARENTENA'])
             .not('ecc', 'is', null)
             .order('data_evento', { ascending: false })
             .order('id')
@@ -682,29 +698,6 @@ export function useExecutiveData() {
       }
       const notas = [...ultimo.values()].filter((n) => Number.isFinite(n) && n > 0);
       return { avaliados: notas.length, baixo: notas.filter((n) => n < 3).length };
-    },
-  });
-
-  // Conta nova (sem animais e sem pastos): mostra checklist de implantação
-  const onboarding = useQuery({
-    ...base,
-    queryKey: key('onboarding'),
-    queryFn: async () => {
-      const [a, p] = await Promise.all([
-        applyFarmFilter(
-          supabase
-            .from('animais')
-            .select('id', { count: 'exact', head: true })
-            .is('deleted_at', null)
-        ),
-        applyFarmFilter(
-          supabase
-            .from('pastos')
-            .select('id', { count: 'exact', head: true })
-            .is('deleted_at', null)
-        ),
-      ]);
-      return { animais: a.count ?? 0, pastos: p.count ?? 0 };
     },
   });
 
@@ -723,7 +716,6 @@ export function useExecutiveData() {
     valorRebanho,
     sanidade,
     atividades,
-    onboarding,
     ecc,
   ];
 
@@ -748,7 +740,6 @@ export function useExecutiveData() {
     cotacao: cotacao.data ?? null,
     sanidade: sanidade.data ?? null,
     atividades: atividades.data ?? [],
-    onboarding: onboarding.data ?? null,
     ecc: ecc.data ?? null,
   };
 
@@ -768,6 +759,7 @@ export function useExecutiveData() {
     recarregar: () => consultas.forEach((c) => void c.refetch()),
     podeFinanceiro,
     podeEstoque,
+    podePecuaria,
     escopoVazio: sc.escopos.length === 0,
   };
 }

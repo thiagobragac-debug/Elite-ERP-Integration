@@ -12,13 +12,11 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useExecutiveData } from './hooks/useExecutiveData';
 import { KPI_CATALOGO, KPI_PADRAO, type KpiView } from './kpiCatalog';
 import { chaveMetricas, lerMetricas } from './metricsStorage';
-import {
-  ActivityFeed,
-  OnboardingChecklist,
-  QuickActions,
-  StrategicInsights,
-  TodayPanel,
-} from './components/HomeBlocks';
+import { ActivityFeed, QuickActions, StrategicInsights, TodayPanel } from './components/HomeBlocks';
+import { PrimeirosPassos } from '../../components/Onboarding/PrimeirosPassos';
+import { planoTemModulo } from '../../utils/planModules';
+import { LimiteAnimaisBanner } from '../Bovinocultura/components/LimiteAnimaisBanner';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import './ExecutiveDashboard.css';
 
 /** Meta padrão de GMD quando a empresa não definiu uma no Studio (kg/dia). */
@@ -43,6 +41,7 @@ export const ExecutiveDashboard: React.FC = () => {
     recarregar,
     podeFinanceiro,
     podeEstoque,
+    podePecuaria,
     escopoVazio,
   } = useExecutiveData();
 
@@ -85,14 +84,18 @@ export const ExecutiveDashboard: React.FC = () => {
   // Indicadores liberados para este usuário/plano
   const visiveis = useMemo(() => {
     const modulosDoPlano = (tenant?.plan_details?.modules || []) as string[];
-    const restrito = !!tenant && tenant.plano !== 'BETA_FREE' && modulosDoPlano.length > 0;
+    const restrito = !!tenant && !planoSemRestricao(tenant) && modulosDoPlano.length > 0;
     return KPI_CATALOGO.filter((k) => {
       if (k.financeiro && !podeFinanceiro) {
         return false;
       }
-      return !restrito || k.modulos.some((m) => modulosDoPlano.includes(m));
+      if (k.permissao && !can(k.permissao, 'read')) {
+        return false;
+      }
+      // planoTemModulo: há planos com "Pecuária" e planos com "Bovinocultura" para o mesmo módulo
+      return !restrito || k.modulos.some((m) => planoTemModulo(modulosDoPlano, m));
     });
-  }, [tenant, podeFinanceiro]);
+  }, [tenant, podeFinanceiro, can]);
 
   const kpis = idsEscolhidos
     .map((id) => visiveis.find((k) => k.id === id))
@@ -130,10 +133,11 @@ export const ExecutiveDashboard: React.FC = () => {
   const nomeFazenda = isGlobalMode
     ? 'Todas as fazendas'
     : (activeFarm as { name?: string } | null)?.name;
-  const contaVazia = !!d.onboarding && d.onboarding.animais === 0 && d.onboarding.pastos === 0;
 
   return (
     <div className={`executive-page animate-slide-up ${isTVMode ? 'tv-mode' : ''}`}>
+      {/* REP-09: faixa de aviso quando o rebanho passou do limite do plano (nascimentos seguem gravados). */}
+      <LimiteAnimaisBanner />
       <header className="page-header">
         <div className="header-brand-group">
           <Breadcrumb
@@ -178,13 +182,7 @@ export const ExecutiveDashboard: React.FC = () => {
         </div>
       )}
 
-      {contaVazia && d.onboarding && (
-        <OnboardingChecklist
-          animais={d.onboarding.animais}
-          pastos={d.onboarding.pastos}
-          temPesagem={!!d.ultimaPesagem}
-        />
-      )}
+      <PrimeirosPassos />
 
       {!isTVMode && <QuickActions canCreate={canCreate} can={can} />}
 
@@ -215,79 +213,83 @@ export const ExecutiveDashboard: React.FC = () => {
 
       {!isTVMode && <TodayPanel d={d} podeFinanceiro={podeFinanceiro} podeEstoque={podeEstoque} />}
 
-      <div className="dashboard-grid-layout">
-        <div className="analytics-canvas animate-slide-up" style={{ animationDelay: '0.2s' }}>
-          <div className="intelligence-layout">
-            <div className="intelligence-main">
-              <div className="panel-header">
-                <div className="title-group">
-                  <h3 style={{ whiteSpace: 'nowrap' }}>Performance do Rebanho (12 semanas)</h3>
-                </div>
-                <div className="chart-controls">
-                  <div className="v-separator" />
-                  {(['gmd', 'peso', 'arroba'] as const).map((m) => (
-                    <button
-                      key={m}
-                      className={`chart-btn ${metrica === m ? 'active' : ''}`}
-                      onClick={() => setMetrica(m)}
-                      title={
-                        m === 'arroba' ? `@ de carcaça (rendimento ${d.rendimentoPct}%)` : undefined
-                      }
-                    >
-                      {m === 'gmd' ? 'GMD' : m === 'peso' ? 'PESO' : '@'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="chart-visual-wrapper">
-                {carregando && d.serie.length === 0 ? (
-                  <TableSkeleton />
-                ) : pontosGrafico.length === 0 ? (
-                  <div className="chart-empty">
-                    {metrica === 'gmd'
-                      ? 'Sem GMD para mostrar: são necessárias duas pesagens do mesmo animal ativo nas últimas 12 semanas.'
-                      : 'Sem pesagens de animais ativos nas últimas 12 semanas.'}
+      {podePecuaria && (
+        <div className="dashboard-grid-layout">
+          <div className="analytics-canvas animate-slide-up" style={{ animationDelay: '0.2s' }}>
+            <div className="intelligence-layout">
+              <div className="intelligence-main">
+                <div className="panel-header">
+                  <div className="title-group">
+                    <h3 style={{ whiteSpace: 'nowrap' }}>Performance do Rebanho (12 semanas)</h3>
                   </div>
-                ) : (
-                  <TauzeMainChart
-                    data={pontosGrafico}
-                    color={
-                      metrica === 'gmd' ? '#10b981' : metrica === 'peso' ? '#3b82f6' : '#f59e0b'
-                    }
-                    height="100%"
-                    unit={metrica === 'gmd' ? ' kg/d' : metrica === 'peso' ? ' kg' : ' @'}
-                    mode="line"
-                  />
-                )}
-              </div>
-            </div>
+                  <div className="chart-controls">
+                    <div className="v-separator" />
+                    {(['gmd', 'peso', 'arroba'] as const).map((m) => (
+                      <button
+                        key={m}
+                        className={`chart-btn ${metrica === m ? 'active' : ''}`}
+                        onClick={() => setMetrica(m)}
+                        title={
+                          m === 'arroba'
+                            ? `@ de carcaça (rendimento ${d.rendimentoPct}%)`
+                            : undefined
+                        }
+                      >
+                        {m === 'gmd' ? 'GMD' : m === 'peso' ? 'PESO' : '@'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
 
-            <div className="intelligence-sidebar">
-              <div className="sidebar-header">
-                <span>ANÁLISE ESTRATÉGICA</span>
+                <div className="chart-visual-wrapper">
+                  {carregando && d.serie.length === 0 ? (
+                    <TableSkeleton />
+                  ) : pontosGrafico.length === 0 ? (
+                    <div className="chart-empty">
+                      {metrica === 'gmd'
+                        ? 'Sem GMD para mostrar: são necessárias duas pesagens do mesmo animal ativo nas últimas 12 semanas.'
+                        : 'Sem pesagens de animais ativos nas últimas 12 semanas.'}
+                    </div>
+                  ) : (
+                    <TauzeMainChart
+                      data={pontosGrafico}
+                      color={
+                        metrica === 'gmd' ? '#10b981' : metrica === 'peso' ? '#3b82f6' : '#f59e0b'
+                      }
+                      height="100%"
+                      unit={metrica === 'gmd' ? ' kg/d' : metrica === 'peso' ? ' kg' : ' @'}
+                      mode="line"
+                    />
+                  )}
+                </div>
               </div>
-              <StrategicInsights d={d} gmdMeta={gmdMeta} />
+
+              <div className="intelligence-sidebar">
+                <div className="sidebar-header">
+                  <span>ANÁLISE ESTRATÉGICA</span>
+                </div>
+                <StrategicInsights d={d} gmdMeta={gmdMeta} />
+              </div>
             </div>
           </div>
+
+          <section className="recent-activity-panel">
+            <div className="panel-header">
+              <h3>Atividades Recentes</h3>
+              <Clock size={18} color="#64748b" />
+            </div>
+            <div className="activity-list">
+              {carregando && d.atividades.length === 0 ? (
+                <div style={{ padding: '20px' }}>
+                  <TableSkeleton />
+                </div>
+              ) : (
+                <ActivityFeed itens={d.atividades} erro={erros.atividades} />
+              )}
+            </div>
+          </section>
         </div>
-
-        <section className="recent-activity-panel">
-          <div className="panel-header">
-            <h3>Atividades Recentes</h3>
-            <Clock size={18} color="#64748b" />
-          </div>
-          <div className="activity-list">
-            {carregando && d.atividades.length === 0 ? (
-              <div style={{ padding: '20px' }}>
-                <TableSkeleton />
-              </div>
-            ) : (
-              <ActivityFeed itens={d.atividades} erro={erros.atividades} />
-            )}
-          </div>
-        </section>
-      </div>
+      )}
     </div>
   );
 };

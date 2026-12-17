@@ -137,7 +137,7 @@ export const Freights: React.FC = () => {
   };
 
   if (relatorio) {
-    return <FreightReport fretes={fretes} onVoltar={() => setRelatorio(false)} />;
+    return <FreightReport onVoltar={() => setRelatorio(false)} />;
   }
 
   return (
@@ -383,7 +383,7 @@ export const Freights: React.FC = () => {
   );
 };
 
-interface FormProps {
+export interface FormProps {
   isOpen: boolean;
   item: Frete | null;
   venc: { pagar: string; metodo: string; receber: string } | null;
@@ -401,7 +401,7 @@ interface FormProps {
   onSubmit: (d: DadosFrete) => void;
 }
 
-const FreightForm: React.FC<FormProps> = ({
+export const FreightForm: React.FC<FormProps> = ({
   isOpen,
   item,
   venc,

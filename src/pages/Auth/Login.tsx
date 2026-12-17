@@ -6,6 +6,7 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { Link } from 'react-router-dom';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import { supabase } from '../../lib/supabase';
+import { mensagemAmigavel } from '../../utils/erros';
 
 // ─── Tauze SVG Logo ────────────────────────────────────────────────────────────
 const TauzeLogo: React.FC<{ size?: number; color?: string }> = ({
@@ -172,7 +173,7 @@ export const Login: React.FC = () => {
         setErrorMessage(
           /invalid login credentials/i.test(error.message)
             ? 'E-mail ou senha incorretos.'
-            : error.message || 'Falha no login. Verifique suas credenciais.'
+            : mensagemAmigavel(error, 'Falha no login. Verifique suas credenciais.')
         );
       }
     } catch (err: any) {
@@ -533,9 +534,9 @@ import { usePersistentState } from '../../hooks/usePersistentState';
           transition={{ delay: 0.9, duration: 0.6 }}
           style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}
         >
-          <Pill icon="🌐" text="Offline-first" />
+          <Pill icon="🌐" text="Pesagem sem sinal" />
           <Pill icon="📡" text="RFID Integrado" delay={0.1} />
-          <Pill icon="🏦" text="Open Finance" delay={0.2} />
+          <Pill icon="🏦" text="Conciliação OFX" delay={0.2} />
           <Pill icon="🤖" text="IA Agrobovinocultura" delay={0.3} />
         </motion.div>
       </div>

@@ -20,6 +20,8 @@ interface SidePanelProps {
   customFooter?: ReactNode;
   contentPadding?: string | number;
   submitDisabled?: boolean;
+  /** Dica do botão desabilitado (padrão: a dos itens sem vínculo, própria dos formulários de entrada). */
+  submitDisabledHint?: string;
   /** Chamado ao clicar em "Cancelar" explicitamente. Use para clearDraft(). Se omitido, chama onClose. */
   onCancel?: () => void;
 }
@@ -42,6 +44,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
   customFooter,
   contentPadding,
   submitDisabled = false,
+  submitDisabledHint = 'Resolva os itens sem vínculo antes de salvar',
   onCancel,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -265,9 +268,7 @@ export const SidePanel: React.FC<SidePanelProps> = ({
                       opacity: submitDisabled ? 0.5 : 1,
                       cursor: submitDisabled ? 'not-allowed' : 'pointer',
                     }}
-                    title={
-                      submitDisabled ? 'Resolva os itens sem vínculo antes de salvar' : undefined
-                    }
+                    title={submitDisabled ? submitDisabledHint : undefined}
                   >
                     <IconSubmit size={18} />
                     {loading ? 'Processando...' : submitLabel}

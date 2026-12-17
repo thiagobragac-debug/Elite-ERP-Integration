@@ -12,9 +12,10 @@ import { ImpersonationBar } from './ImpersonationBar';
 import { OfflineSyncBanner } from '../OfflineSync/OfflineSyncBanner';
 import { OfflineJobsIndicator } from '../OfflineSync/OfflineJobsIndicator';
 import { usePageLoadTracking } from '../../hooks/usePageLoadTracking';
-import { useTenantCore, useTenantProfile } from '../../contexts/TenantContext';
+import { useTenantCore, useTenantFarm, useTenantProfile } from '../../contexts/TenantContext';
 import { normalizarStatusCliente } from '../../utils/tenantStatus';
 import { useAtrasoDaAssinatura } from '../../hooks/useAtrasoDaAssinatura';
+import { ReaceiteTermos } from '../Lgpd/ReaceiteTermos';
 import './Layout.css';
 import '../../styles/mobile.css';
 import { useLiveSync } from '../../contexts/useLiveSync';
@@ -40,6 +41,7 @@ export const Layout: React.FC = () => {
   // Situação da assinatura (SAAS-06): o servidor já recusa escrita em somente_leitura/suspenso; aqui a tela avisa.
   // O dono do SaaS (sessão de suporte) não vê o muro: ele entra justamente para regularizar.
   const { userProfile } = useTenantProfile();
+  const { isGlobalMode } = useTenantFarm();
   const isSuporte = userProfile?.role === 'SAAS_ADMIN';
   const statusCliente = normalizarStatusCliente(tenant?.status);
   const naRotaDeRegularizar =
@@ -86,6 +88,7 @@ export const Layout: React.FC = () => {
     <div
       className={`layout ${isKioskMode ? 'kiosk-mode' : ''} ${isSidebarCollapsed ? 'sidebar-collapsed' : ''}`}
     >
+      <ReaceiteTermos ativo={!!userProfile?.id && !isSuporte} />
       <OfflineSyncBanner />
       <OfflineJobsIndicator />
 
@@ -123,6 +126,24 @@ export const Layout: React.FC = () => {
         <ProfileSidebar isOpen={isProfileOpen} onClose={() => setIsProfileOpen(false)} />
 
         <div className="page-container">
+          {isGlobalMode && (
+            <div
+              role="note"
+              style={{
+                margin: '0 0 16px 0',
+                padding: '8px 14px',
+                borderRadius: 10,
+                fontSize: 13,
+                fontWeight: 600,
+                background: 'hsl(var(--bg-card, 0 0% 100%))',
+                border: '1px solid hsl(var(--border, 0 0% 85%))',
+                color: 'hsl(var(--text-muted, 0 0% 40%))',
+              }}
+            >
+              Visão Global: para lançar um registro novo, escolha uma fazenda em “Fazenda ativa”, no
+              menu.
+            </div>
+          )}
           {isOverdue && <BillingBanner status="warning" daysOverdue={daysOverdue} />}
           {isReadOnly && <BillingBanner status="readonly" daysOverdue={daysOverdue} />}
           {isCancelled && <BillingBanner status="cancelled" />}

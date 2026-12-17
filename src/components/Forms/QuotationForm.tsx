@@ -66,6 +66,19 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
   // Embalagens do produto escolhido (saco, caixa...): a cotação pode ser por embalagem.
   const [embalagens, setEmbalagens] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  // COM-03: solicitação com vários itens = um mapa por item, no mesmo grupo. Cada fornecedor dá o preço por item.
+  const [grupoItens, setGrupoItens] = useState<
+    {
+      idx: number;
+      produto_id: string;
+      nome: string;
+      quantidade: number;
+      unidade: string;
+      selected: boolean;
+    }[]
+  >([]);
+  const emGrupo = grupoItens.length > 0;
+  const itensDoGrupo = grupoItens.filter((g) => g.selected);
 
   useEffect(() => {
     // Edição: carrega o mapa gravado sempre que o painel abre. Antes dependia de `actionId`,
@@ -199,11 +212,27 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
     setFormData({ ...formData, suppliers: newSuppliers });
   };
 
+  const updateSupplierPrice = (index: number, itemIdx: number, value: string) => {
+    const lista: any[] = [...formData.suppliers];
+    lista[index] = {
+      ...lista[index],
+      prices: { ...(lista[index].prices || {}), [itemIdx]: value },
+    };
+    setFormData({ ...formData, suppliers: lista });
+  };
+
   const quantityNum = Number(formData.quantity) || 0;
 
   const calculateTCO = (sup: any) => {
-    const price = Number(sup.price) || 0;
     const freight = Number(sup.freight) || 0;
+    if (emGrupo) {
+      const itens = itensDoGrupo.map((g) => Number(sup.prices?.[g.idx]) || 0);
+      if (itens.length === 0 || itens.some((p) => p === 0)) {
+        return null;
+      }
+      return itensDoGrupo.reduce((s, g, i) => s + itens[i] * g.quantidade, 0) + freight;
+    }
+    const price = Number(sup.price) || 0;
     if (price === 0) {
       return null;
     }
@@ -212,13 +241,13 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
 
   // Algoritmo em tempo real para encontrar o menor Custo Total
   const bestSupplierIndex = useMemo(() => {
-    if (quantityNum <= 0) {
+    if (quantityNum <= 0 && !emGrupo) {
       return -1;
     }
     let minTCO = Infinity;
     let bestIdx = -1;
     formData.suppliers.forEach((sup, idx) => {
-      if (sup.supplier_id && sup.price) {
+      if (sup.supplier_id && (sup.price || emGrupo)) {
         const tco = calculateTCO(sup);
         if (tco !== null && tco < minTCO) {
           minTCO = tco;
@@ -227,11 +256,64 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
       }
     });
     return bestIdx;
-  }, [formData.suppliers, quantityNum]);
+  }, [formData.suppliers, quantityNum, grupoItens]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (emGrupo) {
+      if (itensDoGrupo.length === 0) {
+        toast.error('Marque pelo menos um item da solicitação.');
+        return;
+      }
+      const props: any[] = formData.suppliers;
+      if (props.some((s) => !s.supplier_id)) {
+        toast.error('Selecione o fornecedor de todas as propostas ou remova a linha em branco.');
+        return;
+      }
+      if (new Set(props.map((s) => s.supplier_id)).size !== props.length) {
+        toast.error('O mesmo fornecedor aparece em mais de uma proposta.');
+        return;
+      }
+      if (props.length < 2) {
+        toast.error('Um mapa de cotação compara propostas: informe pelo menos 2 fornecedores.');
+        return;
+      }
+      if (props.some((s) => itensDoGrupo.some((g) => !(Number(s.prices?.[g.idx]) > 0)))) {
+        toast.error('Informe o preço de cada item em todas as propostas.');
+        return;
+      }
+      if (props.some((s) => s.delivery_days === '' || Number(s.delivery_days) < 0)) {
+        toast.error('Informe o prazo de entrega (zero ou mais dias) em todas as propostas.');
+        return;
+      }
+      setLoading(true);
+      try {
+        // frete do fornecedor vai inteiro no mapa do primeiro item e zero nos demais
+        const mapas = itensDoGrupo.map((g, pos) => ({
+          item_id: g.produto_id,
+          quantity: String(g.quantidade),
+          unit: g.unidade,
+          solicitacao_item_idx: g.idx,
+          suppliers: props.map((s) => ({
+            supplier_id: s.supplier_id,
+            price: s.prices[g.idx],
+            freight: pos === 0 ? s.freight : '0',
+            delivery_days: s.delivery_days,
+            payment_terms: s.payment_terms,
+            validity: s.validity,
+          })),
+        }));
+        await onSubmit({ ...formData, mapas });
+        clearDraft();
+        setGrupoItens([]);
+      } catch (error) {
+        console.error('Error submitting quotation group:', error);
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
     // O botão do painel não dispara a validação nativa (`required`): confere aqui.
     if (!formData.item_id) {
       toast.error('Selecione o item que será cotado.');
@@ -310,9 +392,32 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
             <SearchableSelect
               value={formData.request_id}
               onChange={(val: any) => {
-                // Traz o primeiro item da solicitação (produto, quantidade e unidade).
+                // Solicitação com um item: preenche o item. Com vários: todos entram na cotação (grupo).
                 const sol = requests.find((r) => String(r.id) === String(val));
-                const item = Array.isArray(sol?.itens) ? sol.itens[0] : null;
+                const lista: any[] = Array.isArray(sol?.itens) ? sol.itens : [];
+                const comProduto = lista
+                  .map((it, idx) => ({ it, idx }))
+                  .filter(({ it }) => it?.produto_id);
+                if (comProduto.length >= 2) {
+                  setGrupoItens(
+                    comProduto.map(({ it, idx }) => ({
+                      idx,
+                      produto_id: String(it.produto_id),
+                      nome: String(
+                        it.nome ||
+                          products.find((p) => String(p.id) === String(it.produto_id))?.nome ||
+                          'Item'
+                      ),
+                      quantidade: Number(it.quantidade) || 0,
+                      unidade: it.unidade || 'UN',
+                      selected: true,
+                    }))
+                  );
+                  setFormData({ ...formData, request_id: val, item_id: '', quantity: '' });
+                  return;
+                }
+                setGrupoItens([]);
+                const item = lista[0] || null;
                 setFormData({
                   ...formData,
                   request_id: val,
@@ -336,7 +441,36 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
           </div>
         </div>
 
-        <div className="tauze-input-grid grid-col-2">
+        {emGrupo && (
+          <div className="tauze-field-group" style={{ marginBottom: 12 }}>
+            <label className="tauze-label">
+              <Package size={14} /> Itens da solicitação (todos entram na cotação)
+            </label>
+            {grupoItens.map((g) => (
+              <label
+                key={g.idx}
+                style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}
+              >
+                <input
+                  type="checkbox"
+                  checked={g.selected}
+                  onChange={(e) =>
+                    setGrupoItens(
+                      grupoItens.map((x) =>
+                        x.idx === g.idx ? { ...x, selected: e.target.checked } : x
+                      )
+                    )
+                  }
+                />
+                {g.nome} — {g.quantidade} {g.unidade}
+              </label>
+            ))}
+          </div>
+        )}
+        <div
+          className="tauze-input-grid grid-col-2"
+          style={emGrupo ? { display: 'none' } : undefined}
+        >
           <div className="tauze-field-group">
             <label className="tauze-label">
               <Package size={14} /> Item para Cotação
@@ -499,17 +633,34 @@ export const QuotationForm: React.FC<QuotationFormProps> = ({
                   >
                     <div>
                       <label className="tauze-label" style={{ fontSize: '10px' }}>
-                        <DollarSign size={12} /> Preço Unitário
+                        <DollarSign size={12} />{' '}
+                        {emGrupo ? 'Preço unitário por item' : 'Preço Unitário'}
                       </label>
-                      <input
-                        className="tauze-input"
-                        type="number"
-                        step="0.01"
-                        placeholder="R$ 0,00"
-                        value={sup.price}
-                        onChange={(e) => updateSupplier(idx, 'price', e.target.value)}
-                        required
-                      />
+                      {emGrupo ? (
+                        itensDoGrupo.map((g) => (
+                          <input
+                            key={g.idx}
+                            className="tauze-input"
+                            type="number"
+                            step="0.01"
+                            aria-label={`Preço de ${g.nome}`}
+                            placeholder={`${g.nome} (R$)`}
+                            style={{ marginBottom: 4 }}
+                            value={(sup as any).prices?.[g.idx] ?? ''}
+                            onChange={(e) => updateSupplierPrice(idx, g.idx, e.target.value)}
+                          />
+                        ))
+                      ) : (
+                        <input
+                          className="tauze-input"
+                          type="number"
+                          step="0.01"
+                          placeholder="R$ 0,00"
+                          value={sup.price}
+                          onChange={(e) => updateSupplier(idx, 'price', e.target.value)}
+                          required
+                        />
+                      )}
                     </div>
                     <div>
                       <label className="tauze-label" style={{ fontSize: '10px' }}>

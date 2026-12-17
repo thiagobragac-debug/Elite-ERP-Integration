@@ -4,7 +4,6 @@ import {
   consumoTeoricoDia,
   eficienciaNoAlvo,
   eficienciaTrato,
-  fracaoConsumida,
   previstoDoDia,
   proximoNumeroTrato,
   type CochoLote,
@@ -103,10 +102,6 @@ describe('eficiência, sobra e numeração', () => {
     expect(eficienciaNoAlvo(98)).toBe(true);
     expect(eficienciaNoAlvo(90)).toBe(false);
     expect(eficienciaTrato(980, null)).toBeNull();
-  });
-  it('consumo = fornecido − sobra', () => {
-    expect(500 * fracaoConsumida(500, 25)).toBeCloseTo(475);
-    expect(fracaoConsumida(500, null)).toBe(1);
   });
   it('próximo número do trato', () => {
     expect(proximoNumeroTrato([])).toBe(1);

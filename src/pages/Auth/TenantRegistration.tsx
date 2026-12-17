@@ -322,14 +322,14 @@ export const TenantRegistration: React.FC = () => {
   return (
     <div
       style={{
-        minHeight: '100vh',
-        width: '100vw',
+        minHeight: '100dvh',
+        width: '100%',
         display: 'flex',
         fontFamily: "'Inter', 'Segoe UI', sans-serif",
         background: '#080d14',
-        overflow: 'hidden',
-        position: 'fixed',
-        inset: 0,
+        overflowX: 'hidden',
+        overflowY: 'auto',
+        position: 'relative',
       }}
     >
       <style>{`
@@ -618,9 +618,9 @@ import { usePersistentState } from '../../hooks/usePersistentState';
           transition={{ delay: 0.9, duration: 0.6 }}
           style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}
         >
-          <Pill icon="🌐" text="Offline-first" />
+          <Pill icon="🌐" text="Pesagem sem sinal" />
           <Pill icon="📡" text="RFID Integrado" delay={0.1} />
-          <Pill icon="🏦" text="Open Finance" delay={0.2} />
+          <Pill icon="🏦" text="Conciliação OFX" delay={0.2} />
           <Pill icon="🤖" text="IA Agrobovinocultura" delay={0.3} />
         </motion.div>
       </div>

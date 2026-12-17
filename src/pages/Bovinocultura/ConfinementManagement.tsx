@@ -209,7 +209,9 @@ export const ConfinementManagement: React.FC = () => {
     onlyActive: true,
   });
   const [page, setPage] = useState(1);
+  // CONF-07: página de exibição (12 por vez); a busca, a fase e as faixas valem para TODOS os currais da aba.
   const pageSize = 12;
+  const LIMITE_CURRAIS_CARGA = 500;
 
   // Auto-reabrir: restaura formulário se existe rascunho (usuário navegou sem cancelar)
   useEffect(() => {
@@ -230,9 +232,12 @@ export const ConfinementManagement: React.FC = () => {
     stats,
     loading,
     error,
-    totalCount,
     refresh,
-  } = useReportData('confinamento', { page, pageSize, filters: { tab: activeTab } });
+  } = useReportData('confinamento', {
+    page: 1,
+    pageSize: LIMITE_CURRAIS_CARGA,
+    filters: { tab: activeTab },
+  });
 
   const confinements = (rawConfinements || []) as unknown as ConfinementLot[];
 
@@ -528,29 +533,6 @@ export const ConfinementManagement: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
-    const exportData = confinements.map((item) => ({
-      Curral: item.nome_curral,
-      Lote: item.lotes?.nome || 'N/A',
-      Data_Inicio: fmtData(item.data_inicio),
-      Animais: cabecasDe(item),
-      DOF_Atual: item.dof || 0,
-      DOF_Alvo: item.dof_alvo || 0,
-      Progresso: `${Math.round(item.progress || 0)}%`,
-      Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1)}kg`,
-      CPD: `R$ ${(item.cpd || 0).toFixed(2)}`,
-      Status: faseDoCurral(item).label,
-    }));
-
-    if (format === 'csv') {
-      exportToCSV(exportData, 'confinamento_pecuaria');
-    } else if (format === 'excel') {
-      exportToExcel(exportData, 'confinamento_pecuaria');
-    } else if (format === 'pdf') {
-      exportToPDF(exportData, 'confinamento_pecuaria', 'Relatório de Performance - Confinamento');
-    }
-  };
-
   const filteredConfinements = useMemo(() => {
     // Busca por curral OU lote, sempre com o mesmo termo (o debounced). Antes o
     // memo ignorava o debounced nas dependências: a 1ª tecla não filtrava nada e
@@ -598,6 +580,37 @@ export const ConfinementManagement: React.FC = () => {
       );
     });
   }, [confinements, debouncedSearchTerm, activeTab, filterValues]);
+
+  const handleExport = (format: 'csv' | 'excel' | 'pdf') => {
+    // Exporta todos os currais que passam pela busca e pelos filtros, não só a página exibida.
+    const exportData = filteredConfinements.map((item) => ({
+      Curral: item.nome_curral,
+      Lote: item.lotes?.nome || 'N/A',
+      Data_Inicio: fmtData(item.data_inicio),
+      Animais: cabecasDe(item),
+      DOF_Atual: item.dof || 0,
+      DOF_Alvo: item.dof_alvo || 0,
+      Progresso: `${Math.round(item.progress || 0)}%`,
+      Peso_Projetado: `${(item.projectedWeight || 0).toFixed(1)}kg`,
+      CPD: `R$ ${(item.cpd || 0).toFixed(2)}`,
+      Status: faseDoCurral(item).label,
+    }));
+
+    if (format === 'csv') {
+      exportToCSV(exportData, 'confinamento_pecuaria');
+    } else if (format === 'excel') {
+      exportToExcel(exportData, 'confinamento_pecuaria');
+    } else if (format === 'pdf') {
+      exportToPDF(exportData, 'confinamento_pecuaria', 'Relatório de Performance - Confinamento');
+    }
+  };
+
+  const totalPaginas = Math.max(1, Math.ceil(filteredConfinements.length / pageSize));
+  const paginaAtual = Math.min(page, totalPaginas);
+  const confinementsDaPagina = useMemo(
+    () => filteredConfinements.slice((paginaAtual - 1) * pageSize, paginaAtual * pageSize),
+    [filteredConfinements, paginaAtual]
+  );
 
   const tableColumns = useMemo(
     () => [
@@ -995,17 +1008,13 @@ export const ConfinementManagement: React.FC = () => {
                 />
               )
             }
-            data={filteredConfinements}
+            data={confinementsDaPagina}
             columns={tableColumns}
             loading={loading}
             hideHeader={true}
             // Com aba/busca/filtro ativos o total do servidor não vale para as linhas exibidas.
-            totalCount={
-              filteredConfinements.length === confinements.length
-                ? totalCount
-                : filteredConfinements.length
-            }
-            currentPage={page}
+            totalCount={filteredConfinements.length}
+            currentPage={paginaAtual}
             onPageChange={setPage}
             itemsPerPage={pageSize}
             searchPlaceholder="Filtrar base de currais..."
@@ -1124,7 +1133,7 @@ export const ConfinementManagement: React.FC = () => {
                 )}
               </div>
             ) : (
-              filteredConfinements.map((p) => {
+              confinementsDaPagina.map((p) => {
                 const progress = p.progress || 0;
                 const fase = faseDoCurral(p);
                 const badgeClass = fase.pill;
@@ -1324,6 +1333,39 @@ export const ConfinementManagement: React.FC = () => {
                 <span>NOVO CHECK-IN</span>
               </button>
             )}
+          </div>
+        )}
+        {viewMode !== 'list' && totalPaginas > 1 && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '16px 0',
+              fontSize: '12px',
+              color: 'hsl(var(--text-muted))',
+            }}
+          >
+            <button
+              className="action-icon-btn"
+              disabled={paginaAtual <= 1}
+              onClick={() => setPage(paginaAtual - 1)}
+              aria-label="Página anterior"
+            >
+              ‹
+            </button>
+            <span data-testid="paginacao-currais">
+              Página {paginaAtual} de {totalPaginas} · {filteredConfinements.length} currais
+            </span>
+            <button
+              className="action-icon-btn"
+              disabled={paginaAtual >= totalPaginas}
+              onClick={() => setPage(paginaAtual + 1)}
+              aria-label="Próxima página"
+            >
+              ›
+            </button>
           </div>
         )}
       </div>

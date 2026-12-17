@@ -21,6 +21,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { SearchableSelect } from './SearchableSelect';
 import { DateInput } from '../../components/Form/DateInput';
 import { extrairObjeto, objetoDoContrato } from '../../utils/contratoObjeto';
+import { hojeBrasilia } from '../../utils/date';
 
 interface ContractFormProps {
   isOpen: boolean;
@@ -33,10 +34,10 @@ interface ContractFormProps {
 }
 
 // Data local (YYYY-MM-DD) calculada fora do render para manter a pureza
-const todayLocalISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalISO = () => hojeBrasilia();
 
 const arredonda = (n: number) => Math.round(n * 100) / 100;
+const txt = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 
 export const ContractForm: React.FC<ContractFormProps> = ({
   isOpen,
@@ -65,6 +66,19 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       total_value: 0,
       status: 'active',
       description: '',
+      // VEN-04: termos de entrega e de preço (vazio = não definido; nenhum valor padrão)
+      entrega_inicio: '',
+      entrega_fim: '',
+      tolerancia_pct: '',
+      multa_pct: '',
+      base_preco: '',
+      rendimento_minimo_pct: '',
+      praca: '',
+      indexador: '',
+      indexador_vencimento: '',
+      diferencial_base: '',
+      prazo_pagamento_dias: '',
+      categoria_animal: '',
     },
     isOpen,
     isEditMode: !!initialData,
@@ -104,6 +118,18 @@ export const ContractForm: React.FC<ContractFormProps> = ({
       total_value: Number(initialData.valor_total) || 0,
       status: initialData.status || 'active',
       description: clausulas,
+      entrega_inicio: initialData.entrega_inicio || '',
+      entrega_fim: initialData.entrega_fim || '',
+      tolerancia_pct: txt(initialData.tolerancia_pct),
+      multa_pct: txt(initialData.multa_pct),
+      base_preco: initialData.base_preco || '',
+      rendimento_minimo_pct: txt(initialData.rendimento_minimo_pct),
+      praca: initialData.praca || '',
+      indexador: initialData.indexador || '',
+      indexador_vencimento: initialData.indexador_vencimento || '',
+      diferencial_base: txt(initialData.diferencial_base),
+      prazo_pagamento_dias: txt(initialData.prazo_pagamento_dias),
+      categoria_animal: initialData.categoria_animal || '',
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialData, actionId]);
@@ -425,6 +451,155 @@ export const ContractForm: React.FC<ContractFormProps> = ({
 
       <section className="tauze-form-section">
         <div className="tauze-section-header">
+          <h4 className="tauze-section-title">Entrega e preço (opcional)</h4>
+        </div>
+        <p style={{ fontSize: 12, color: 'hsl(var(--text-muted))', margin: '0 0 12px' }}>
+          Termos que se discutem com o comprador. Alimentam o saldo, o alerta de janela vencida e a
+          multa estimada na execução do contrato. A multa só incide fora da faixa de tolerância,
+          sobre o que passou dela. Mudar qualquer um deles pede nova aprovação.
+        </p>
+        <div className="tauze-input-grid grid-col-4">
+          <div className="tauze-field-group">
+            <label className="tauze-label">Janela de entrega: início</label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={formData.entrega_inicio}
+              onChange={(e) => setFormData({ ...formData, entrega_inicio: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Janela de entrega: fim</label>
+            <input
+              className="tauze-input"
+              type="date"
+              value={formData.entrega_fim}
+              onChange={(e) => setFormData({ ...formData, entrega_fim: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Tolerância de volume (%)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              value={formData.tolerancia_pct}
+              onChange={(e) => setFormData({ ...formData, tolerancia_pct: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Multa por descumprimento (%)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              value={formData.multa_pct}
+              onChange={(e) => setFormData({ ...formData, multa_pct: e.target.value })}
+            />
+          </div>
+        </div>
+        <div className="tauze-input-grid grid-col-4" style={{ marginTop: '16px' }}>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Base do preço</label>
+            <SearchableSelect
+              value={formData.base_preco}
+              onChange={(val: any) => setFormData({ ...formData, base_preco: val })}
+              options={[
+                { value: '', label: 'Não definido' },
+                { value: 'CARCACA', label: 'Carcaça (@)' },
+                { value: 'PESO_VIVO', label: 'Peso vivo (kg)' },
+                { value: 'CABECA', label: 'Cabeça' },
+              ]}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Rendimento mínimo de carcaça (%)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.01"
+              min="0"
+              max="100"
+              value={formData.rendimento_minimo_pct}
+              onChange={(e) => setFormData({ ...formData, rendimento_minimo_pct: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Praça</label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Ex.: Cáceres/MT"
+              value={formData.praca}
+              onChange={(e) => setFormData({ ...formData, praca: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Categoria do animal</label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Ex.: Boi gordo, vaca gorda"
+              value={formData.categoria_animal}
+              onChange={(e) => setFormData({ ...formData, categoria_animal: e.target.value })}
+            />
+          </div>
+        </div>
+        <div className="tauze-input-grid grid-col-4" style={{ marginTop: '16px' }}>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Indexador do preço a fixar</label>
+            <SearchableSelect
+              value={formData.indexador}
+              onChange={(val: any) => setFormData({ ...formData, indexador: val })}
+              options={[
+                { value: '', label: 'Não definido' },
+                { value: 'CEPEA', label: 'CEPEA' },
+                { value: 'B3', label: 'B3 (futuro)' },
+                { value: 'MANUAL', label: 'Manual' },
+              ]}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Vencimento do indexador</label>
+            <input
+              className="tauze-input"
+              type="text"
+              placeholder="Ex.: BGIF27"
+              value={formData.indexador_vencimento}
+              onChange={(e) => setFormData({ ...formData, indexador_vencimento: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Diferencial de base (R$/@)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="0.01"
+              value={formData.diferencial_base}
+              onChange={(e) => setFormData({ ...formData, diferencial_base: e.target.value })}
+            />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Prazo de pagamento (dias)</label>
+            <input
+              className="tauze-input"
+              type="number"
+              step="1"
+              min="0"
+              max="365"
+              value={formData.prazo_pagamento_dias}
+              onChange={(e) => setFormData({ ...formData, prazo_pagamento_dias: e.target.value })}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="tauze-form-section">
+        <div className="tauze-section-header">
           <div className="tauze-section-badge">PASSO 03</div>
           <h4 className="tauze-section-title">Prazos e Cláusulas</h4>
         </div>
@@ -452,20 +627,6 @@ export const ContractForm: React.FC<ContractFormProps> = ({
               value={formData.end_date}
               onChange={(e) => setFormData({ ...formData, end_date: e.target.value })}
               required
-            />
-          </div>
-
-          <div className="tauze-field-group">
-            <label className="tauze-label">
-              <Activity size={14} /> Situação
-            </label>
-            <SearchableSelect
-              value={formData.status}
-              onChange={(val: any) => setFormData({ ...formData, status: val })}
-              options={[
-                { value: 'active', label: 'Vigente' },
-                { value: 'completed', label: 'Encerrado' },
-              ]}
             />
           </div>
         </div>

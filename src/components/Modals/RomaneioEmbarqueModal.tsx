@@ -4,6 +4,12 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { useSystemSettings } from '../../contexts/SystemSettingsContext';
 import toast from 'react-hot-toast';
 import {
+  FORMA_NEGOCIACAO_LABEL,
+  PRECO_NEGOCIACAO_LABEL,
+  valorPelaNegociacao,
+  type FormaNegociacao,
+} from '../../utils/negociacaoGado';
+import {
   Truck,
   Scale,
   Beef,
@@ -45,6 +51,7 @@ import {
   gtaValida,
   placaValida,
   valorPorCategoria,
+  formatarDataBR,
 } from '../../utils/romaneio';
 import { useConfirm } from '../../contexts/ConfirmContext';
 import { fetchAllRows } from '../../utils/supabasePaging';
@@ -62,6 +69,8 @@ interface Animal {
   lote_id?: string;
   lote_nome?: string;
   em_carencia?: boolean;
+  /** Último dia da carência de abate (YYYY-MM-DD), quando em carência. */
+  liberacao?: string | null;
   /** Data da última pesagem usada como peso atual (YYYY-MM-DD), se houver. */
   data_pesagem?: string | null;
   /** true quando o peso foi digitado na seleção (balança do embarque), não veio da última pesagem. */
@@ -454,6 +463,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           data_pesagem: a.data_ultima_pesagem,
           categoria,
           em_carencia: !!a.em_carencia,
+          liberacao: a.liberacao ? String(a.liberacao).slice(0, 10) : null,
         };
       });
     },
@@ -499,6 +509,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   const [justificativaSanitaria, setJustificativaSanitaria] = useState('');
   // Preço diferente por categoria (boi, vaca, novilha...): o valor é a soma por categoria.
   const [usarPrecoCategoria, setUsarPrecoCategoria] = useState(false);
+  // ROM-13: na venda o preço pode ser combinado por @, kg vivo, cabeça ou valor fechado.
+  const [formaPreco, setFormaPreco] = useState<FormaNegociacao>('ARROBA');
   const [precosCategoria, setPrecosCategoria] = useState<Record<string, string>>({});
 
   // ── Derived ──────────────────────────────────────────────────────────────
@@ -516,7 +528,8 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   //  - VENDA/TRANSFERÊNCIA (animal vivo): "@ viva" (30 kg) sobre o peso da balança
   //    da fazenda, sem quebra nem rendimento.
   // Quebra e rendimento são configuráveis em Configurações > Bovinocultura.
-  const { rendimentoCarcacaPct, quebraEmbarquePct } = useParametrosPecuaria();
+  const { rendimentoCarcacaPct, quebraEmbarquePct, vendaVivaCarenciaBloqueia } =
+    useParametrosPecuaria();
   const carga = useMemo(() => {
     const preco = parseFloat(formData.preco_por_arroba) || 0;
     const abate = formData.tipo_destino === 'ABATE';
@@ -545,8 +558,19 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
     // Com categoria sem preço o total seria parcial (enganoso): zera até estar completo.
     const categoriaIncompleta = usaCategoria && !porCategoria.completo;
     const precoEfetivo = usaCategoria ? (categoriaIncompleta ? 0 : porCategoria.precoMedio) : preco;
+    // Venda sem preço por categoria: o valor sai da forma combinada; o R$/@ equivalente é o que o servidor grava.
+    const forma: FormaNegociacao = abate || transferencia || usaCategoria ? 'ARROBA' : formaPreco;
+    const valorPorForma =
+      forma === 'TOTAL'
+        ? preco
+        : (valorPelaNegociacao(forma, preco, {
+            cabecas: animaisSelecionados.length,
+            pesoKg: pesoEntrega,
+          }) ?? 0);
+    const precoEquivalente = arrobasUnico > 0 ? valorPorForma / arrobasUnico : 0;
     return {
-      preco: transferencia ? 0 : precoEfetivo,
+      forma,
+      preco: transferencia ? 0 : forma === 'ARROBA' ? precoEfetivo : precoEquivalente,
       abate,
       transferencia,
       usaCategoria,
@@ -559,13 +583,16 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           ? categoriaIncompleta
             ? 0
             : porCategoria.valor
-          : arrobas * preco,
+          : forma === 'ARROBA'
+            ? arrobas * preco
+            : valorPorForma,
     };
   }, [
     pesoTotal,
     animaisSelecionados,
     formData.preco_por_arroba,
     formData.tipo_destino,
+    formaPreco,
     usarPrecoCategoria,
     precosCategoria,
     quebraEmbarquePct,
@@ -573,8 +600,23 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
   ]);
   const arrobasTotal = carga.arrobas.toFixed(1);
   const valorEstimado = carga.valor.toFixed(2);
-  // A carência de abate só impede ABATE/VENDA (mesma regra do banco); transferência não.
-  const bloqueiaCarencia = formData.tipo_destino !== 'TRANSFERENCIA';
+  // A carência de abate bloqueia o ABATE sempre; na VENDA de animal vivo só se a fazenda escolheu bloquear
+  // (D-05: padrão é avisar e registrar). Transferência não é afetada (mesma regra do banco).
+  const vendaOuAbate = formData.tipo_destino !== 'TRANSFERENCIA';
+  const bloqueiaCarencia =
+    formData.tipo_destino === 'ABATE' ||
+    (formData.tipo_destino === 'VENDA' && vendaVivaCarenciaBloqueia);
+  // VIVO-08: ao trocar o destino, sai da seleção quem passou a ser inválido
+  const trocarTipoDestino = (novo: FormData['tipo_destino']) => {
+    const passaABloquear = novo === 'ABATE' || (novo === 'VENDA' && vendaVivaCarenciaBloqueia);
+    const removidos = passaABloquear ? animaisSelecionados.filter((a) => a.em_carencia) : [];
+    setFormData((f) => ({ ...f, tipo_destino: novo }));
+    if (removidos.length > 0) {
+      const ids = new Set(removidos.map((a) => a.id));
+      setAnimaisSelecionados((sel) => sel.filter((a) => !ids.has(a.id)));
+      toast(`${removidos.length} animal(is) em carência removido(s) da seleção.`, { icon: '⚠️' });
+    }
+  };
   // Sem outra fazenda cadastrada, a transferência só pode ser para propriedade de terceiro.
   const destinoExterno =
     formData.tipo_destino === 'TRANSFERENCIA' &&
@@ -929,8 +971,29 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
       toast.error('Informe a propriedade e o município que recebem os animais.');
       return;
     }
-    if (bloqueiaCarencia) {
-      const emCarencia = animaisSelecionados.filter((a) => a.em_carencia);
+    const emCarenciaSel = animaisSelecionados.filter((a) => a.em_carencia);
+    let confirmaCarenciaVenda = false;
+    if (formData.tipo_destino === 'VENDA' && !bloqueiaCarencia && emCarenciaSel.length > 0) {
+      // D-05: avisa e registra; o comprador precisa saber
+      const ate = emCarenciaSel
+        .map((a) => a.liberacao)
+        .filter(Boolean)
+        .sort()
+        .pop();
+      const ok = await confirm({
+        title: 'Animais em carência de abate',
+        description: `${emCarenciaSel.length} animal(is) estão em carência de abate (ex.: brinco ${emCarenciaSel[0].brinco}${ate ? `, a última liberação é em ${formatarDataBR(ate)}` : ''}). Vender vivo é permitido, mas o comprador deve ser informado: a lista e a data de liberação ficam gravadas no romaneio e saem no PDF. Confirmar a venda?`,
+        confirmText: 'Confirmar venda',
+        cancelText: 'Voltar',
+        variant: 'warning',
+      });
+      if (!ok) {
+        return;
+      }
+      confirmaCarenciaVenda = true;
+    }
+    if (vendaOuAbate) {
+      const emCarencia = bloqueiaCarencia ? emCarenciaSel : [];
       if (emCarencia.length > 0) {
         toast.error(
           `${emCarencia.length} animal(is) em carência de abate (ex.: brinco ${emCarencia[0].brinco}) não podem ir para ${formData.tipo_destino === 'ABATE' ? 'abate' : 'venda'}. Remova-os ou escolha Transferência.`
@@ -943,7 +1006,11 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
           return;
         }
       } else if (!(parseFloat(formData.preco_por_arroba) > 0)) {
-        toast.error('Informe o preço por arroba (maior que zero).');
+        toast.error(
+          carga.forma === 'ARROBA'
+            ? 'Informe o preço por arroba (maior que zero).'
+            : `Informe o preço (${PRECO_NEGOCIACAO_LABEL[carga.forma]}) maior que zero.`
+        );
         return;
       }
     }
@@ -1035,6 +1102,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
               data_embarque: formData.data_embarque,
             },
             tipo_destino: formData.tipo_destino,
+            confirma_carencia_venda: confirmaCarenciaVenda || undefined,
             override_sanitario: justificativa ? { justificativa } : undefined,
             animaisQtd: animaisSelecionados.length,
             valorTotal: valor_estimado,
@@ -2054,10 +2122,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           aria-label="Tipo de destino do embarque"
                           value={formData.tipo_destino}
                           onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              tipo_destino: e.target.value as FormData['tipo_destino'],
-                            })
+                            trocarTipoDestino(e.target.value as FormData['tipo_destino'])
                           }
                           style={{ height: '32px', fontSize: '12px', flex: 1, cursor: 'pointer' }}
                         >
@@ -2606,10 +2671,7 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                           className="tauze-input"
                           value={formData.tipo_destino}
                           onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              tipo_destino: e.target.value as FormData['tipo_destino'],
-                            })
+                            trocarTipoDestino(e.target.value as FormData['tipo_destino'])
                           }
                           style={{ cursor: tipoDestinoTravado ? 'not-allowed' : 'pointer' }}
                           disabled={tipoDestinoTravado}
@@ -2896,14 +2958,49 @@ export const RomaneioEmbarqueModal: React.FC<RomaneioEmbarqueModalProps> = ({
                       </div>
                       <div className="tauze-field-group">
                         <label className="tauze-label">
-                          <Scale size={13} /> Preço por Arroba (R$/@)
+                          <Scale size={13} />{' '}
+                          {formData.tipo_destino === 'VENDA' && !carga.usaCategoria
+                            ? PRECO_NEGOCIACAO_LABEL[formaPreco]
+                            : 'Preço por Arroba (R$/@)'}
                         </label>
+                        {formData.tipo_destino === 'VENDA' && !isEdit && !carga.usaCategoria && (
+                          <div
+                            style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}
+                          >
+                            {(['ARROBA', 'KG', 'CABECA', 'TOTAL'] as FormaNegociacao[]).map(
+                              (fp) => (
+                                <button
+                                  key={fp}
+                                  type="button"
+                                  className="tauze-btn-chip"
+                                  aria-pressed={formaPreco === fp}
+                                  onClick={() => setFormaPreco(fp)}
+                                  style={{
+                                    padding: '4px 10px',
+                                    borderRadius: 999,
+                                    fontSize: 12,
+                                    border: '1px solid var(--border-color, #334155)',
+                                    background:
+                                      formaPreco === fp ? 'var(--primary, #16a34a)' : 'transparent',
+                                    color: formaPreco === fp ? '#fff' : 'inherit',
+                                  }}
+                                >
+                                  {FORMA_NEGOCIACAO_LABEL[fp]}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        )}
                         <input
                           className="tauze-input"
                           type="number"
                           step="0.01"
                           min="0"
-                          placeholder="Preço combinado (R$/@)"
+                          placeholder={
+                            formData.tipo_destino === 'VENDA' && formaPreco !== 'ARROBA'
+                              ? 'Preço combinado'
+                              : 'Preço combinado (R$/@)'
+                          }
                           value={formData.preco_por_arroba}
                           onChange={(e) =>
                             setFormData({ ...formData, preco_por_arroba: e.target.value })

@@ -1,6 +1,6 @@
 import { showValidationAlert } from '../../utils/validationAlert';
 import { TIPOS_MANEJO_FORM, normalizarTipoManejo } from '../../constants/sanidade';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import {
   addDaysISO,
   calcLiberacaoCarencia,
@@ -32,9 +32,10 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { SidePanel } from '../Layout/SidePanel';
+import { useQuery } from '@tanstack/react-query';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart, type ConsumptionTarget } from './ConsumptionCart';
-import { CampoReceituario } from './ReservaReceitaCampos';
+import { CampoReceituario, useExigeVeterinario } from './ReservaReceitaCampos';
 import { CasoClinicoBloco, CASO_VAZIO, type CasoClinicoValor } from './CasoClinicoBloco';
 import { ItemCalendarioCampo } from './ItemCalendarioCampo';
 import { useTenant } from '../../contexts/TenantContext';
@@ -78,6 +79,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
       carencia_leite_dias: '',
       reforco_dias: '',
       veterinario: '',
+      custo_servico: '',
+      prestador_id: '',
       aplicador: '',
       temperatura_aplicacao: '',
       data_revisao: '',
@@ -92,6 +95,31 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   });
 
   const [loading, setLoading] = useState(false);
+  // SAN-25: conta a pagar do custo de serviço (só em manejo já salvo).
+  const [contaGerada, setContaGerada] = useState<{ sid: string; cp: string } | null>(null);
+  const [vencimentoCp, setVencimentoCp] = useState('');
+  const [gerandoCp, setGerandoCp] = useState(false);
+  const contaPagarId =
+    (initialData as any)?.conta_pagar_id ??
+    (contaGerada && contaGerada.sid === initialData?.id ? contaGerada.cp : null);
+  const gerarContaPagar = async () => {
+    if (!initialData?.id || !vencimentoCp) {
+      toast.error('Informe o vencimento.');
+      return;
+    }
+    setGerandoCp(true);
+    const { data, error } = await (supabase as any).rpc('sanidade_gerar_conta_pagar', {
+      p_sanidade_id: initialData.id,
+      p_vencimento: vencimentoCp,
+    });
+    setGerandoCp(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setContaGerada({ sid: initialData.id, cp: String(data) });
+    toast.success('Conta a pagar gerada no financeiro.');
+  };
   // Manejo já realizado: o estoque, o custo e a carência já foram lançados com este produto, dose e
   // alvo. Trocar qualquer um deles na edição desencontraria tudo (SAN-01) — o servidor também recusa.
   const travadoRealizado = !!initialData && initialData.status === 'REALIZADO';
@@ -229,9 +257,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         titulo: initialData.titulo || '',
         animal_id: initialData.animal_id || '',
         lote_id: initialData.lote_id || '',
-        data_manejo:
-          initialData.data_manejo ||
-          new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0],
+        data_manejo: initialData.data_manejo || hojeBrasilia(),
         produto: initialData.produto || '',
         produto_id: initialData.produto_id || '',
         dose: initialData.dose || '',
@@ -241,6 +267,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         carencia_leite_dias: initialData.carencia_leite_dias?.toString() || '',
         reforco_dias: initialData.reforco_dias?.toString() || '',
         veterinario: initialData.veterinario || '',
+        custo_servico: initialData.custo_servico ? String(initialData.custo_servico) : '',
+        prestador_id: initialData.prestador_id || '',
         aplicador: initialData.aplicador || '',
         temperatura_aplicacao: initialData.temperatura_aplicacao || '',
         data_revisao: initialData.data_revisao || '',
@@ -273,9 +301,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         titulo: '',
         animal_id: '',
         lote_id: '',
-        data_manejo: new Date(Date.now() - new Date().getTimezoneOffset() * 60000)
-          .toISOString()
-          .split('T')[0],
+        data_manejo: hojeBrasilia(),
         produto: '',
         produto_id: '',
         dose: '',
@@ -285,6 +311,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
         carencia_leite_dias: '',
         reforco_dias: '',
         veterinario: '',
+        custo_servico: '',
+        prestador_id: '',
         aplicador: '',
         temperatura_aplicacao: '',
         data_revisao: '',
@@ -395,6 +423,24 @@ export const HealthForm: React.FC<HealthFormProps> = ({
     () => produtosAplicados.filter((p) => !!p.produto_id),
     [produtosAplicados]
   );
+  const { data: prestadores = [] } = useQuery({
+    queryKey: ['prestadores_sanidade', activeTenantId],
+    enabled: !!activeTenantId && isOpen,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('parceiros')
+        .select('id, nome')
+        .eq('tenant_id', activeTenantId)
+        .eq('status', 'ATIVO')
+        .order('nome');
+      return (data as Array<{ id: string; nome: string }>) ?? [];
+    },
+  });
+  const exigeVet = useExigeVeterinario([
+    ...itensValidos.map((p) => p.produto_id),
+    formData.produto_id,
+  ]);
   const tinhaItensValidos = React.useRef(false);
 
   // Synchronize carencia_dias when multi-product list changes
@@ -695,6 +741,64 @@ export const HealthForm: React.FC<HealthFormProps> = ({
   const isAplicacaoDone =
     initialData || formData.tipo === 'cirurgia' ? !!formData.produto : itensValidos.length > 0;
   const isRegrasDone = !!formData.status;
+
+  const blocoServico = (
+    <>
+      <div className="tauze-field-group">
+        <label className="tauze-label">Custo do serviço (R$, opcional)</label>
+        <input
+          className="tauze-input"
+          type="number"
+          min="0"
+          step="0.01"
+          placeholder="Honorário, exame de laboratório..."
+          value={formData.custo_servico ?? ''}
+          onChange={(e) => setFormData({ ...formData, custo_servico: e.target.value })}
+        />
+      </div>
+
+      {initialData?.id && Number(formData.custo_servico) > 0 && (
+        <div className="tauze-field-group">
+          {contaPagarId ? (
+            <span style={{ fontSize: '12px', color: '#10b981', fontWeight: 700 }}>
+              ✅ Conta a pagar já gerada para este serviço
+            </span>
+          ) : (
+            <>
+              <label className="tauze-label">Gerar conta a pagar — vencimento</label>
+              <input
+                className="tauze-input"
+                type="date"
+                value={vencimentoCp}
+                onChange={(e) => setVencimentoCp(e.target.value)}
+              />
+              <button
+                type="button"
+                className="tauze-btn-secondary"
+                disabled={gerandoCp || !vencimentoCp}
+                onClick={gerarContaPagar}
+              >
+                {gerandoCp ? 'Gerando...' : 'Gerar conta a pagar'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="tauze-field-group">
+        <label className="tauze-label">Prestador do serviço (opcional)</label>
+        <SearchableSelect
+          value={formData.prestador_id ?? ''}
+          onChange={(v: string) => setFormData({ ...formData, prestador_id: v })}
+          options={[
+            { value: '', label: 'Nenhum' },
+            ...prestadores.map((p) => ({ value: p.id, label: p.nome })),
+          ]}
+          placeholder="Veterinário, laboratório..."
+        />
+      </div>
+    </>
+  );
 
   return (
     <SidePanel
@@ -1414,6 +1518,7 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     <div className="tauze-field-group">
                       <label className="tauze-label">
                         <UserCheck size={14} /> Veterinário Responsável
+                        {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
                       </label>
                       <input
                         className="tauze-input"
@@ -1423,6 +1528,8 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                         onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
                       />
                     </div>
+
+                    {blocoServico}
 
                     <div className="tauze-field-group">
                       <label className="tauze-label">
@@ -1662,6 +1769,19 @@ export const HealthForm: React.FC<HealthFormProps> = ({
 
                   <div className="tauze-field-group">
                     <label className="tauze-label">
+                      <UserCheck size={14} /> Veterinário responsável
+                      {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
+                    </label>
+                    <input
+                      className="tauze-input"
+                      type="text"
+                      placeholder="Nome do Médico Veterinário"
+                      value={formData.veterinario}
+                      onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                    />
+                  </div>
+                  <div className="tauze-field-group">
+                    <label className="tauze-label">
                       <UserCheck size={14} /> Aplicador / Responsável
                     </label>
                     <input
@@ -1674,12 +1794,15 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                   </div>
                   <div className="tauze-field-group">
                     <label className="tauze-label">
-                      <Activity size={14} /> Temp. Aplicação (°C)
+                      <Activity size={14} /> Temperatura retal do animal (°C)
                     </label>
                     <input
                       className="tauze-input"
                       type="number"
-                      placeholder="Ex: 38.5"
+                      min="35"
+                      max="43"
+                      step="0.1"
+                      placeholder="Ex: 38,5 (35 a 43)"
                       value={formData.temperatura_aplicacao}
                       onChange={(e) =>
                         setFormData({ ...formData, temperatura_aplicacao: e.target.value })
@@ -1799,6 +1922,38 @@ export const HealthForm: React.FC<HealthFormProps> = ({
                     onChange={(e) => setFormData({ ...formData, data_revisao: e.target.value })}
                   />
                 </div>
+
+                {!initialData && formData.tipo !== 'cirurgia' && (
+                  <>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">
+                        <UserCheck size={14} /> Veterinário responsável
+                        {exigeVet && <span style={{ color: '#dc2626' }}> *</span>}
+                      </label>
+                      <input
+                        className="tauze-input"
+                        type="text"
+                        placeholder="Nome do Médico Veterinário"
+                        value={formData.veterinario}
+                        onChange={(e) => setFormData({ ...formData, veterinario: e.target.value })}
+                      />
+                    </div>
+                    <div className="tauze-field-group">
+                      <label className="tauze-label">
+                        <UserCheck size={14} /> Aplicador / Auxiliar
+                      </label>
+                      <input
+                        className="tauze-input"
+                        type="text"
+                        placeholder="Ex: Técnico de campo"
+                        value={formData.aplicador}
+                        onChange={(e) => setFormData({ ...formData, aplicador: e.target.value })}
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="tauze-input-grid grid-col-3">{blocoServico}</div>
 
                 <CampoReceituario
                   produtoIds={[...itensValidos.map((p) => p.produto_id), formData.produto_id]}

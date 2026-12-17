@@ -15,6 +15,7 @@ import {
   degradacaoInfo,
   degradacaoPedeIntervencao,
   estacaoDoAno,
+  ocupacaoReal,
   type ParametrosSeca,
 } from '../../../utils/pastagem';
 import { useParametrosPecuaria } from '../../../hooks/useParametrosPecuaria';
@@ -40,6 +41,8 @@ export function buildPastureAlerts(
   const acimaDaSeca: PastureAlert['itens'] = [];
   const degradados: PastureAlert['itens'] = [];
   const trocaPiquete: PastureAlert['itens'] = [];
+  const passouPrazo: PastureAlert['itens'] = [];
+  const descansoCumprido: PastureAlert['itens'] = [];
   const superlotados: PastureAlert['itens'] = [];
   const carenciaFim: PastureAlert['itens'] = [];
   const adubacao: PastureAlert['itens'] = [];
@@ -73,7 +76,22 @@ export function buildPastureAlerts(
       });
     }
 
-    const rot = calendarioRotacao(p, hoje);
+    const ocup = ocupacaoReal({ ...p, cabecas });
+    if (ocup.passouDoAlvo) {
+      passouPrazo.push({
+        ...base,
+        detalhe: `ocupado há ${ocup.dias} dias (alvo ${ocup.alvo})`,
+      });
+    }
+    if (ocup.prontoParaEntrar) {
+      descansoCumprido.push({
+        ...base,
+        detalhe: `descanso de ${ocup.dias} dias cumprido (alvo ${ocup.alvo})`,
+      });
+    }
+
+    // Calendário teórico só quando não há movimentação registrada para medir.
+    const rot = ocup.situacao === 'sem_registro' ? calendarioRotacao(p, hoje) : null;
     if (rot && cabecas > 0 && (rot.diaNoPiquete === 0 || rot.diasParaTroca === 1)) {
       trocaPiquete.push({
         ...base,
@@ -90,8 +108,18 @@ export function buildPastureAlerts(
     }
 
     const dias = diasDesdeData(p.data_ultima_fertilizacao);
-    if (status !== PASTURE_STATUS.RENOVATION && dias !== null && dias > CARENCIA_ATENCAO_DIAS) {
-      adubacao.push({ ...base, detalhe: `${dias} dias sem adubação` });
+    // REB-33: só avisa re-adubação quando o pasto tem intervalo próprio configurado
+    const intervalo = Number((p as any).intervalo_adubacao_dias) || 0;
+    if (
+      status !== PASTURE_STATUS.RENOVATION &&
+      dias !== null &&
+      intervalo > 0 &&
+      dias > intervalo
+    ) {
+      adubacao.push({
+        ...base,
+        detalhe: `${dias} dias sem adubação (intervalo de ${intervalo} d)`,
+      });
     }
 
     if (status === PASTURE_STATUS.RESTING && cabecas > 0) {
@@ -106,6 +134,8 @@ export function buildPastureAlerts(
     { key: 'superlotacao', titulo: 'Superlotação', itens: superlotados },
     { key: 'acima-da-seca', titulo: 'Acima da capacidade da seca', itens: acimaDaSeca },
     { key: 'reforma-com-gado', titulo: 'Em reforma com animais', itens: reformaComGado },
+    { key: 'passou-prazo', titulo: 'Ocupação acima do prazo', itens: passouPrazo },
+    { key: 'descanso-cumprido', titulo: 'Descanso cumprido (pronto)', itens: descansoCumprido },
     { key: 'troca-piquete', titulo: 'Troca de piquete', itens: trocaPiquete },
     { key: 'degradacao', titulo: 'Degradação a tratar', itens: degradados },
     { key: 'descanso-com-gado', titulo: 'Em descanso com animais', itens: descansoComGado },

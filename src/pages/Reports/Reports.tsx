@@ -5,31 +5,18 @@ import {
   Download,
   Filter,
   Calendar,
-  ChevronRight,
   PieChart,
-  BarChart3,
   ClipboardList,
   Activity,
   DollarSign,
   Truck,
   Search,
-  Zap,
-  Layout,
   Layers,
-  Sparkles,
   LayoutGrid,
-  FileSpreadsheet,
   Star,
-  Settings,
   Package,
   ShoppingCart,
-  TrendingUp,
   Shield,
-  Target,
-  Brain,
-  Globe,
-  BarChart4,
-  Leaf,
   Clock,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -40,7 +27,7 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useTenant } from '../../contexts/TenantContext';
 import { fetchReportDataById } from '../../hooks/useReportData';
 import { exportToBrazilianCSV } from '../../utils/export';
-import { ScheduleModal } from './components/ScheduleModal';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import { PeriodSelectorModal } from './components/PeriodSelectorModal';
 import { ReportFilterModal } from './components/ReportFilterModal';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -49,17 +36,12 @@ import toast from 'react-hot-toast';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
 import { usePersistentState } from '../../hooks/usePersistentState';
 import { usePermissions } from '../../hooks/usePermissions';
-
-// Módulo(s) de permissão que dão leitura aos dados de cada categoria de relatório (o servidor aplica a
-// mesma regra nas tabelas; aqui só se evita oferecer relatório que viria vazio).
-const CATEGORIA_PARA_PERMISSAO: Record<string, string[]> = {
-  livestock: ['bovinocultura'],
-  finance: ['financeiro'],
-  fleet: ['frota'],
-  supply: ['logistica', 'compras'],
-  sales: ['comercial'],
-  gov: ['financeiro', 'admin'],
-};
+import {
+  relatoriosDisponiveis,
+  RELATORIOS_COM_PERIODO,
+  RELATORIOS_PERIODO_OBRIGATORIO,
+} from './catalogo';
+import { periodoEfetivo, resolverPeriodo } from './periodo';
 
 export const Reports: React.FC = () => {
   const { tenant, userProfile, refreshProfile } = useTenant();
@@ -74,25 +56,18 @@ export const Reports: React.FC = () => {
   const [isViewerOpen, setIsViewerOpen] = useState(false);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [viewMode, setViewMode] = useViewMode('reports-overview', 'grid');
-  const [isScheduleModalOpen, setIsScheduleModalOpen] = usePersistentState(
-    'Reports_isScheduleModalOpen',
-    false
-  );
-  const [reportToSchedule, setReportToSchedule] = useState<any>(null);
   const [isPeriodModalOpen, setIsPeriodModalOpen] = usePersistentState(
     'Reports_isPeriodModalOpen',
     false
   );
-  const [selectedPeriod, setSelectedPeriod] = useState('safra_atual');
+  const [selectedPeriod, setSelectedPeriod] = useState('todos');
   const [isFilterModalOpen, setIsFilterModalOpen] = usePersistentState(
     'Reports_isFilterModalOpen',
     false
   );
   const [advancedFilters, setAdvancedFilters] = useState({
     tags: [] as string[],
-    complexity: 'all',
     onlyFavorites: false,
-    minIntegrity: 0,
   });
 
   // Carregar favoritos iniciais do perfil
@@ -139,393 +114,6 @@ export const Reports: React.FC = () => {
     }
   };
 
-  const reportTypes = [
-    {
-      id: '1',
-      title: 'Performance Ponderal (GMD)',
-      category: 'livestock',
-      icon: Activity,
-      desc: 'Análise de conversão alimentar e eficiência de ganho de peso.',
-      color: '#10b981',
-      categoryLabel: 'PECUÁRIA',
-      tags: ['Zootécnico', 'Operacional'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '2',
-      title: 'Heatmap de Ocupação de Pasto',
-      category: 'livestock',
-      icon: Layers,
-      desc: 'Distribuição espacial UA/ha e taxa de lotação dinâmica.',
-      color: '#10b981',
-      categoryLabel: 'PECUÁRIA',
-      tags: ['Zootécnico', 'Auditoria'],
-      complexity: 'Pesado',
-      integrity: 100,
-    },
-    {
-      id: '3',
-      title: 'Inventário Geral de Rebanho',
-      category: 'livestock',
-      icon: ClipboardList,
-      desc: 'Contagem oficial por lote, categoria e fase produtiva.',
-      color: '#10b981',
-      categoryLabel: 'PECUÁRIA',
-      tags: ['Auditoria', 'Fiscal'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '4',
-      title: 'Rastreabilidade e Sanidade',
-      category: 'livestock',
-      icon: Activity,
-      desc: 'Histórico sanitário completo e certificação de origem.',
-      color: '#10b981',
-      categoryLabel: 'PECUÁRIA',
-      tags: ['Operacional', 'Auditoria'],
-      complexity: 'Leve',
-      integrity: 75,
-    },
-    {
-      id: '5',
-      title: 'Projeção de Abate (Predição)',
-      category: 'livestock',
-      icon: Zap,
-      desc: 'Estimativa de peso e data de saída baseada em IA.',
-      color: '#10b981',
-      categoryLabel: 'PECUÁRIA',
-      tags: ['Zootécnico', 'Operacional'],
-      complexity: 'Pesado',
-      integrity: 100,
-    },
-
-    // FINANCEIRO
-    {
-      id: '6',
-      title: 'Fluxo de Caixa Consolidado',
-      category: 'finance',
-      icon: DollarSign,
-      desc: 'Entradas, saídas e saldo por data de vencimento e baixa (regime de caixa).',
-      color: '#3b82f6',
-      categoryLabel: 'FINANCEIRO',
-      tags: ['Financeiro', 'Fiscal'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '31',
-      title: 'DRE Gerencial (competência)',
-      category: 'finance',
-      icon: DollarSign,
-      desc: 'Resultado do ano por competência: gado e insumo só viram custo quando vendidos ou consumidos. Para escolher o período, use Financeiro > Resultado (DRE).',
-      color: '#0ea5e9',
-      categoryLabel: 'FINANCEIRO',
-      tags: ['Financeiro', 'Fiscal'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '7',
-      title: 'Balanço Patrimonial Agro',
-      category: 'finance',
-      icon: BarChart3,
-      desc: 'Visão contábil de ativos biológicos e imobilizados.',
-      color: '#3b82f6',
-      categoryLabel: 'FINANCEIRO',
-      tags: ['Financeiro', 'Fiscal', 'Auditoria'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '8',
-      title: 'Custo p/ @ Produzida',
-      category: 'finance',
-      icon: Target,
-      desc: 'Break-even e eficiência econômica por arroba.',
-      color: '#3b82f6',
-      categoryLabel: 'FINANCEIRO',
-      tags: ['Financeiro', 'Operacional'],
-      complexity: 'Pesado',
-      integrity: 100,
-    },
-    {
-      id: '9',
-      title: 'Fluxo de Caixa Projetado',
-      category: 'finance',
-      icon: DollarSign,
-      desc: 'Análise de liquidez e compromissos futuros.',
-      color: '#3b82f6',
-      categoryLabel: 'FINANCEIRO',
-      tags: ['Financeiro'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-
-    // FROTA
-    {
-      id: '10',
-      title: 'TCO de Frota Agroindustrial',
-      category: 'fleet',
-      icon: Truck,
-      desc: 'Combustível, manutenção e depreciação por máquina, e o custo por hora ou km.',
-      color: '#6366f1',
-      categoryLabel: 'FROTA',
-      tags: ['Logística', 'Operacional'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '11',
-      title: 'Eficiência Energética (Diesel)',
-      category: 'fleet',
-      icon: BarChart3,
-      desc: 'Consumo L/h (ou km/L) de tanque cheio a tanque cheio, por operador e máquina, contra a meta.',
-      color: '#6366f1',
-      categoryLabel: 'FROTA',
-      tags: ['Operacional', 'RH'],
-      complexity: 'Leve',
-      integrity: 100,
-    },
-    {
-      id: '12',
-      title: 'Plano de Manutenção Preventiva',
-      category: 'fleet',
-      icon: Settings,
-      desc: 'Serviços do plano por máquina: vencidos, a vencer e em dia.',
-      color: '#6366f1',
-      categoryLabel: 'FROTA',
-      tags: ['Operacional'],
-      complexity: 'Leve',
-      integrity: 100,
-    },
-
-    // SUPRIMENTOS
-    {
-      id: '13',
-      title: 'Giro de Estoque & Insumos',
-      category: 'supply',
-      icon: Package,
-      desc: 'Predição de ruptura e análise de consumo de insumos.',
-      color: '#f59e0b',
-      categoryLabel: 'SUPRIMENTOS',
-      tags: ['Logística', 'Financeiro'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '14',
-      title: 'ABC de Compras Agro',
-      category: 'supply',
-      icon: ShoppingCart,
-      desc: 'Curva de criticidade e concentração de fornecedores.',
-      color: '#f59e0b',
-      categoryLabel: 'SUPRIMENTOS',
-      tags: ['Operacional', 'Financeiro'],
-      complexity: 'Leve',
-      integrity: 100,
-    },
-    {
-      id: '15',
-      title: 'Acuracidade de Inventário',
-      category: 'supply',
-      icon: Target,
-      desc: 'Auditoria de estoque físico vs. contábil.',
-      color: '#f59e0b',
-      categoryLabel: 'SUPRIMENTOS',
-      tags: ['Auditoria', 'Operacional'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-
-    // COMERCIAL
-    {
-      id: '16',
-      title: 'Análise de Ticket Médio Venda',
-      category: 'sales',
-      icon: TrendingUp,
-      desc: 'Performance de comercialização e praças de destino.',
-      color: '#db2777',
-      categoryLabel: 'COMERCIAL',
-      tags: ['Financeiro'],
-      complexity: 'Leve',
-      integrity: 100,
-    },
-    {
-      id: '17',
-      title: 'Pipeline de Contratos Futuros',
-      category: 'sales',
-      icon: ClipboardList,
-      desc: 'Gestão de exposição e contratos de termo.',
-      color: '#db2777',
-      categoryLabel: 'COMERCIAL',
-      tags: ['Financeiro', 'Fiscal'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-
-    // GOVERNANÇA
-    {
-      id: '18',
-      title: 'Relatório de Auditoria (Logs)',
-      category: 'gov',
-      icon: Shield,
-      desc: 'Rastreabilidade de ações e conformidade de acesso.',
-      color: '#94a3b8',
-      categoryLabel: 'GOVERNANÇA',
-      tags: ['Auditoria', 'RH'],
-      complexity: 'Leve',
-      integrity: 100,
-    },
-    {
-      id: '19',
-      title: 'KPIs de Sustentabilidade',
-      category: 'gov',
-      icon: Activity,
-      desc: 'Métricas ESG e eficiência socioambiental.',
-      color: '#94a3b8',
-      categoryLabel: 'GOVERNANÇA',
-      tags: ['Auditoria', 'Operacional'],
-      complexity: 'Médio',
-      integrity: 50,
-    },
-    {
-      id: '20',
-      title: 'Consolidado de Unidades (Multi-fazenda)',
-      category: 'gov',
-      icon: LayoutGrid,
-      desc: 'Visão agregada de performance corporativa.',
-      color: '#94a3b8',
-      categoryLabel: 'GOVERNANÇA',
-      tags: ['Financeiro', 'Operacional'],
-      complexity: 'Pesado',
-      integrity: 100,
-    },
-
-    // INTELIGÊNCIA AVANÇADA (NEW)
-    {
-      id: '21',
-      title: 'Simulação de Monte Carlo (Risco)',
-      category: 'finance',
-      icon: Brain,
-      desc: 'Análise probabilística de rentabilidade e estresse financeiro.',
-      color: '#8b5cf6',
-      categoryLabel: 'IA PREDITIVA',
-      tags: ['Financeiro', 'Auditoria'],
-      complexity: 'Pesado',
-      integrity: 100,
-    },
-    {
-      id: '22',
-      title: 'Predição de Suporte de Pasto (IA)',
-      category: 'livestock',
-      icon: Globe,
-      desc: 'Estimativa de suporte biológico via NDVI e dados climáticos.',
-      color: '#8b5cf6',
-      categoryLabel: 'IA PREDITIVA',
-      tags: ['Zootécnico', 'Operacional'],
-      complexity: 'Pesado',
-      integrity: 75,
-    },
-    {
-      id: '23',
-      title: 'Análise de Sensibilidade (@ vs Dólar)',
-      category: 'finance',
-      icon: BarChart4,
-      desc: 'Matriz de impacto cambial na margem líquida direta.',
-      color: '#3b82f6',
-      categoryLabel: 'ESTRATÉGICO',
-      tags: ['Financeiro'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '24',
-      title: 'IPB (Índice Produtividade Biológica)',
-      category: 'livestock',
-      icon: Target,
-      desc: 'Score consolidado de eficiência produtiva do plantel.',
-      color: '#10b981',
-      categoryLabel: 'CIÊNCIA DE DADOS',
-      tags: ['Zootécnico'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '25',
-      title: 'Benchmarking Best Practices',
-      category: 'gov',
-      icon: TrendingUp,
-      desc: 'Comparativo inter-unidades para identificação de Gold Standards.',
-      color: '#94a3b8',
-      categoryLabel: 'GOVERNANÇA',
-      tags: ['Auditoria', 'Operacional'],
-      complexity: 'Pesado',
-      integrity: 100,
-    },
-    {
-      id: '26',
-      title: 'Balanço de Carbono (ESG)',
-      category: 'gov',
-      icon: Leaf,
-      desc: 'Monitoramento de sequestro vs. emissão entérica certificada.',
-      color: '#10b981',
-      categoryLabel: 'SUSTENTABILIDADE',
-      tags: ['Auditoria', 'Fiscal'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '27',
-      title: 'Conformidade Socioambiental',
-      category: 'gov',
-      icon: Shield,
-      desc: 'Auditoria de áreas embargadas e compliance de parceiros.',
-      color: '#ef4444',
-      categoryLabel: 'RISCO & COMPLIANCE',
-      tags: ['Auditoria', 'Fiscal'],
-      complexity: 'Médio',
-      integrity: 100,
-    },
-    {
-      id: '28',
-      title: 'Análise de Variância (Plan x Real)',
-      category: 'finance',
-      icon: BarChart3,
-      desc: 'Decomposição de desvios por preço, volume e eficiência.',
-      color: '#3b82f6',
-      categoryLabel: 'CONTROLADORIA',
-      tags: ['Financeiro', 'Fiscal'],
-      complexity: 'Pesado',
-      integrity: 100,
-    },
-    {
-      id: '29',
-      title: 'Ordens de Serviço da Frota',
-      category: 'fleet',
-      icon: Settings,
-      desc: 'Lista de manutenções com tipo, status e custo, e disponibilidade da frota.',
-      color: '#6366f1',
-      categoryLabel: 'FROTA',
-      tags: ['Logística', 'Operacional'],
-      complexity: 'Leve',
-      integrity: 100,
-    },
-    {
-      id: '30',
-      title: 'Abastecimentos da Frota',
-      category: 'fleet',
-      icon: Truck,
-      desc: 'Lista de abastecimentos com responsável, leitura do medidor, litros e custo.',
-      color: '#6366f1',
-      categoryLabel: 'FROTA',
-      tags: ['Logística', 'Operacional'],
-      complexity: 'Leve',
-      integrity: 100,
-    },
-  ];
-
   const handleGenerateReport = (report: any) => {
     setSelectedReport(report);
     setIsViewerOpen(true);
@@ -541,10 +129,18 @@ export const Reports: React.FC = () => {
       // Feedback visual: mudar cursor para 'wait'
       document.body.style.cursor = 'wait';
 
+      const periodoRel = RELATORIOS_COM_PERIODO.has(report.id)
+        ? resolverPeriodo(
+            periodoEfetivo(selectedPeriod, RELATORIOS_PERIODO_OBRIGATORIO.has(report.id))
+          )
+        : {};
       const { data, columns } = await fetchReportDataById(
         report.id,
         activeTenantId || '',
-        activeFarmId || undefined
+        activeFarmId || undefined,
+        1,
+        10000,
+        { dateStart: (periodoRel as any).dateStart, dateEnd: (periodoRel as any).dateEnd }
       );
 
       if (data && data.length > 0) {
@@ -581,12 +177,6 @@ export const Reports: React.FC = () => {
     }
   };
 
-  const handleOpenSchedule = (e: React.MouseEvent, report: any) => {
-    e.stopPropagation();
-    setReportToSchedule(report);
-    setIsScheduleModalOpen(true);
-  };
-
   const getGenerationTime = (reportId: string) => {
     const timestamp = (userProfile?.settings?.generationHistory as Record<string, unknown>)?.[
       reportId
@@ -609,36 +199,12 @@ export const Reports: React.FC = () => {
   };
 
   const accessibleReports = React.useMemo(() => {
-    const planModules = tenant?.plan_details?.modules || [];
-    const hasPlanRestriction = tenant && tenant.plano !== 'BETA_FREE' && planModules.length > 0;
-
-    const categoryToModuleMap: Record<string, string[]> = {
-      livestock: ['Bovinocultura'],
-      finance: ['Financeiro & Banco'],
-      fleet: ['Máquina & Frota'],
-      supply: ['Compra & Cotação', 'Estoque'],
-      sales: ['Venda & CRM'],
-      gov: ['Financeiro & Banco', 'Administração'],
-    };
-
-    return reportTypes.filter((r) => {
-      const modulos = CATEGORIA_PARA_PERMISSAO[r.category] || [];
-      if (modulos.length > 0 && !modulos.some((m) => can(m, 'read'))) {
-        return false;
-      }
-      // Plan restriction
-      if (hasPlanRestriction) {
-        const requiredModules = categoryToModuleMap[r.category] || [];
-        if (requiredModules.length > 0) {
-          const hasAccess = requiredModules.some((mod) => planModules.includes(mod));
-          if (!hasAccess) {
-            return false;
-          }
-        }
-      }
-      return true;
-    });
-  }, [reportTypes, tenant, can]);
+    const semRestricao = planoSemRestricao(tenant);
+    return relatoriosDisponiveis(
+      can,
+      semRestricao ? null : (tenant?.plan_details?.modules ?? null)
+    );
+  }, [tenant, can]);
 
   const filteredReports = React.useMemo(() => {
     return accessibleReports
@@ -652,14 +218,9 @@ export const Reports: React.FC = () => {
             r.tags?.some((rTag) => rTag.toLowerCase() === tag.toLowerCase())
           );
 
-        const matchesComplexity =
-          advancedFilters.complexity === 'all' || r.complexity === advancedFilters.complexity;
-
         const matchesFavorites = !advancedFilters.onlyFavorites || favorites.includes(r.id);
 
-        const matchesIntegrity = (r.integrity || 0) >= advancedFilters.minIntegrity;
-
-        return matchesTags && matchesComplexity && matchesFavorites && matchesIntegrity;
+        return matchesTags && matchesFavorites;
       });
   }, [accessibleReports, activeCategory, searchTerm, advancedFilters, favorites]);
 
@@ -682,17 +243,6 @@ export const Reports: React.FC = () => {
             <PieChart size={18} />
             CENTRAL DE BI
           </button>
-          <button
-            className="primary-btn"
-            onClick={() =>
-              toast.error(
-                'Dossier Mode: Selecione múltiplos relatórios para compilar um dossiê executivo.'
-              )
-            }
-          >
-            <Layers size={18} />
-            GERAR DOSSIÊ
-          </button>
         </div>
       </header>
 
@@ -703,7 +253,7 @@ export const Reports: React.FC = () => {
             <input
               type="text"
               className="tauze-search-input"
-              placeholder="Pesquisar relatórios por nome ou tag técnica..."
+              placeholder="Pesquisar relatórios por nome..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
             />
@@ -728,7 +278,7 @@ export const Reports: React.FC = () => {
 
           <div className="tauze-filter-group">
             <button
-              className={`icon-btn-secondary ${selectedPeriod !== 'safra_atual' ? 'active' : ''}`}
+              className={`icon-btn-secondary ${selectedPeriod !== 'todos' ? 'active' : ''}`}
               title="Filtrar por Período"
               onClick={() => setIsPeriodModalOpen(true)}
             >
@@ -736,12 +286,7 @@ export const Reports: React.FC = () => {
             </button>
             <button
               className={`icon-btn-secondary ${
-                advancedFilters.tags.length > 0 ||
-                advancedFilters.complexity !== 'all' ||
-                advancedFilters.onlyFavorites ||
-                advancedFilters.minIntegrity > 0
-                  ? 'active'
-                  : ''
+                advancedFilters.tags.length > 0 || advancedFilters.onlyFavorites ? 'active' : ''
               }`}
               onClick={() => setIsFilterModalOpen(true)}
               title="Filtros Avançados"
@@ -771,7 +316,7 @@ export const Reports: React.FC = () => {
                     onClick={() => setActiveCategory('livestock')}
                   >
                     <Activity size={16} />
-                    <span>Bovinocultura & Manejo</span>
+                    <span>Pecuária & Manejo</span>
                     <span className="count">
                       {accessibleReports.filter((r) => r.category === 'livestock').length}
                     </span>
@@ -831,7 +376,7 @@ export const Reports: React.FC = () => {
                     onClick={() => setActiveCategory('gov')}
                   >
                     <Shield size={16} />
-                    <span>Governança & ESG</span>
+                    <span>Governança</span>
                     <span className="count">
                       {accessibleReports.filter((r) => r.category === 'gov').length}
                     </span>
@@ -883,9 +428,7 @@ export const Reports: React.FC = () => {
                     setActiveCategory('all');
                     setAdvancedFilters({
                       tags: [],
-                      complexity: 'all',
                       onlyFavorites: false,
-                      minIntegrity: 0,
                     });
                   }}
                   icon={FileText}
@@ -936,16 +479,6 @@ export const Reports: React.FC = () => {
                           <span>{tag.toUpperCase()}</span>
                         </div>
                       ))}
-                      <div className={`meta-tag complexity ${report.complexity?.toLowerCase()}`}>
-                        <Zap size={12} />
-                        <span>{report.complexity}</span>
-                      </div>
-                      <div
-                        className={`meta-tag integrity ${report.integrity >= 90 ? 'high' : 'low'}`}
-                      >
-                        <Shield size={12} />
-                        <span>INTEGRIDADE: {report.integrity}%</span>
-                      </div>
                     </div>
 
                     <div className="doc-timestamp">
@@ -954,14 +487,6 @@ export const Reports: React.FC = () => {
                     </div>
 
                     <div className="doc-actions">
-                      <button
-                        className="action-btn-doc"
-                        title="Agendar Relatório Automático"
-                        onClick={(e) => handleOpenSchedule(e, report)}
-                      >
-                        <Clock size={16} />
-                      </button>
-
                       <button
                         className="action-btn-doc"
                         title="Download Direto Excel"
@@ -979,11 +504,11 @@ export const Reports: React.FC = () => {
       </motion.div>
 
       {isViewerOpen && selectedReport && (
-        <ReportViewer report={selectedReport} onClose={() => setIsViewerOpen(false)} />
-      )}
-
-      {isScheduleModalOpen && reportToSchedule && (
-        <ScheduleModal report={reportToSchedule} onClose={() => setIsScheduleModalOpen(false)} />
+        <ReportViewer
+          report={selectedReport}
+          periodo={selectedPeriod}
+          onClose={() => setIsViewerOpen(false)}
+        />
       )}
 
       {isPeriodModalOpen && (
@@ -1374,12 +899,6 @@ export const Reports: React.FC = () => {
           border-radius: 8px;
         }
 
-        .meta-tag.integrity.high { background: #f0fdf4; color: #16a34a; border: 1px solid #dcfce7; }
-        .meta-tag.integrity.low { background: #fff7ed; color: #c2410c; border: 1px solid #ffedd5; }
-
-        [data-theme='dark'] .meta-tag.integrity.high { background: rgba(22, 163, 74, 0.1); color: #4ade80; border-color: rgba(22, 163, 74, 0.2); }
-        [data-theme='dark'] .meta-tag.integrity.low { background: rgba(234, 88, 12, 0.1); color: #fb923c; border-color: rgba(234, 88, 12, 0.2); }
-        
         .meta-tag {
           font-size: 10px;
           font-weight: 800;

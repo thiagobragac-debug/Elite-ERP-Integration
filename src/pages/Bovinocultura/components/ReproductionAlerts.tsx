@@ -1,5 +1,7 @@
 import React from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Download, ListChecks } from 'lucide-react';
+import { SidePanel } from '../../../components/Layout/SidePanel';
+import { exportToCSV } from '../../../utils/export';
 import type { AlertaRepro, TipoAlertaRepro } from '../../../utils/reproducao';
 
 const ROTULOS: Record<TipoAlertaRepro, { titulo: string; detalhe: (dias: number) => string }> = {
@@ -33,11 +35,24 @@ const ORDEM: TipoAlertaRepro[] = [
   'SEM_RECOBERTURA',
 ];
 
+/** Manejo que resolve cada grupo (abre o lançamento em lote já com as matrizes do grupo). */
+export const EVENTO_DO_ALERTA: Record<TipoAlertaRepro, string> = {
+  PARTO_ATRASADO: 'Parto',
+  PARTO_PROXIMO: 'Parto',
+  DIAGNOSTICO_PENDENTE: 'Palpação',
+  RETOQUE: 'Palpação',
+  SEM_RECOBERTURA: 'IATF',
+};
+
 /**
  * Pendências de manejo da matriz (calculadas no servidor sobre o histórico completo do
  * rebanho ativo): parto atrasado/próximo, cobertura sem diagnóstico e vaca parada.
  */
-export const ReproductionAlerts: React.FC<{ alertas?: AlertaRepro[] }> = ({ alertas }) => {
+export const ReproductionAlerts: React.FC<{
+  alertas?: AlertaRepro[];
+  onLancarLote?: (tipoEvento: string, animalIds: string[], rotulo: string) => void;
+}> = ({ alertas, onLancarLote }) => {
+  const [aberto, setAberto] = React.useState<TipoAlertaRepro | null>(null);
   const grupos = React.useMemo(
     () =>
       ORDEM.map((tipo) => ({
@@ -50,6 +65,7 @@ export const ReproductionAlerts: React.FC<{ alertas?: AlertaRepro[] }> = ({ aler
   if (grupos.length === 0) {
     return null;
   }
+  const grupoAberto = grupos.find((g) => g.tipo === aberto) ?? null;
 
   return (
     <section
@@ -67,8 +83,15 @@ export const ReproductionAlerts: React.FC<{ alertas?: AlertaRepro[] }> = ({ aler
     >
       {grupos.map((g) => (
         <div key={g.tipo} style={{ minWidth: 200, flex: '1 1 220px' }}>
-          <div
+          <button
+            type="button"
+            onClick={() => setAberto(g.tipo)}
+            title="Abrir a lista completa"
             style={{
+              background: 'none',
+              border: 0,
+              padding: 0,
+              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: 6,
@@ -82,7 +105,7 @@ export const ReproductionAlerts: React.FC<{ alertas?: AlertaRepro[] }> = ({ aler
           >
             <AlertTriangle size={12} aria-hidden="true" />
             {ROTULOS[g.tipo].titulo} ({g.itens.length})
-          </div>
+          </button>
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 2 }}>
             {g.itens.slice(0, 4).map((i) => (
               <li
@@ -103,6 +126,65 @@ export const ReproductionAlerts: React.FC<{ alertas?: AlertaRepro[] }> = ({ aler
           </ul>
         </div>
       ))}
+      <SidePanel
+        isOpen={!!grupoAberto}
+        onClose={() => setAberto(null)}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (grupoAberto && onLancarLote) {
+            const ids = grupoAberto.itens.map((i) => i.animal_id);
+            const rotulo = ROTULOS[grupoAberto.tipo].titulo;
+            setAberto(null);
+            onLancarLote(EVENTO_DO_ALERTA[grupoAberto.tipo], ids, rotulo);
+          }
+        }}
+        title={
+          grupoAberto ? `${ROTULOS[grupoAberto.tipo].titulo} (${grupoAberto.itens.length})` : ''
+        }
+        subtitle="Lista completa das matrizes do grupo"
+        icon={ListChecks}
+        submitLabel={
+          grupoAberto
+            ? `Lançar ${EVENTO_DO_ALERTA[grupoAberto.tipo] === 'Palpação' ? 'toque' : EVENTO_DO_ALERTA[grupoAberto.tipo] === 'Parto' ? 'parto' : 'cobertura'} em lote`
+            : ''
+        }
+        hideSubmit={!onLancarLote}
+        size="medium"
+      >
+        {grupoAberto && (
+          <div style={{ gridColumn: 'span 2' }}>
+            <button
+              type="button"
+              className="glass-btn secondary"
+              onClick={() =>
+                exportToCSV(
+                  grupoAberto.itens.map((i) => ({
+                    Brinco: i.brinco,
+                    Situação: ROTULOS[grupoAberto.tipo].detalhe(i.dias),
+                    Dias: i.dias,
+                    Data: i.data ?? '',
+                  })),
+                  `alerta-${grupoAberto.tipo.toLowerCase()}`
+                )
+              }
+            >
+              <Download size={14} /> Exportar lista
+            </button>
+            <ul
+              style={{ listStyle: 'none', margin: '12px 0 0', padding: 0, display: 'grid', gap: 4 }}
+            >
+              {grupoAberto.itens.map((i) => (
+                <li key={i.animal_id} style={{ fontSize: 13 }}>
+                  <strong>#{i.brinco}</strong>{' '}
+                  <span style={{ color: 'hsl(var(--text-muted))' }}>
+                    · {ROTULOS[grupoAberto.tipo].detalhe(i.dias)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </SidePanel>
     </section>
   );
 };

@@ -1,11 +1,11 @@
-import js from '@eslint/js'
-import globals from 'globals'
-import reactHooks from 'eslint-plugin-react-hooks'
-import reactRefresh from 'eslint-plugin-react-refresh'
-import react from 'eslint-plugin-react'
-import jsxA11y from 'eslint-plugin-jsx-a11y'
-import tseslint from 'typescript-eslint'
-import { defineConfig, globalIgnores } from 'eslint/config'
+import js from '@eslint/js';
+import globals from 'globals';
+import reactHooks from 'eslint-plugin-react-hooks';
+import reactRefresh from 'eslint-plugin-react-refresh';
+import react from 'eslint-plugin-react';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import tseslint from 'typescript-eslint';
+import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
   globalIgnores([
@@ -26,12 +26,9 @@ export default defineConfig([
   ]),
   {
     files: ['**/*.{ts,tsx}'],
-    extends: [
-      js.configs.recommended,
-      ...tseslint.configs.recommended,
-    ],
+    extends: [js.configs.recommended, ...tseslint.configs.recommended],
     plugins: {
-      'react': react,
+      react: react,
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
       'jsx-a11y': jsxA11y,
@@ -55,11 +52,19 @@ export default defineConfig([
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
 
-      // React Refresh rules
-      'react-refresh/only-export-components': [
+      // UX-08: erro técnico do banco não vai direto para o usuário (usar mensagemAmigavel de utils/erros).
+      // Aviso, não erro: o tradutor global de toast.error cobre o legado.
+      'no-restricted-syntax': [
         'warn',
-        { allowConstantExport: true },
+        {
+          selector:
+            "CallExpression[callee.object.name='toast'][callee.property.name='error'] MemberExpression[property.name='message'][object.name=/^(err|error|e)$/]",
+          message: 'Use mensagemAmigavel(err) em vez de err.message em toast.error (UX-08).',
+        },
       ],
+
+      // React Refresh rules
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
 
       // React best practices
       'react/prop-types': 'off', // Using TypeScript for prop validation
@@ -98,10 +103,13 @@ export default defineConfig([
       'jsx-a11y/tabindex-no-positive': 'warn',
 
       // TypeScript rules
-      '@typescript-eslint/no-unused-vars': ['warn', { 
-        argsIgnorePattern: '^_',
-        varsIgnorePattern: '^_',
-      }],
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+        },
+      ],
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
       '@typescript-eslint/no-non-null-assertion': 'warn',
@@ -117,16 +125,19 @@ export default defineConfig([
       'no-nested-ternary': 'warn',
       'no-unneeded-ternary': 'warn',
       'no-else-return': 'warn',
-      'eqeqeq': ['error', 'always', { null: 'ignore' }],
-      'curly': ['warn', 'all'],
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
+      curly: ['warn', 'all'],
       'dot-notation': 'warn',
       'no-lonely-if': 'warn',
       'no-useless-return': 'warn',
       'object-shorthand': 'warn',
-      'prefer-destructuring': ['warn', {
-        array: false,
-        object: true,
-      }],
+      'prefer-destructuring': [
+        'warn',
+        {
+          array: false,
+          object: true,
+        },
+      ],
 
       // Potential bugs
       'array-callback-return': 'error',
@@ -141,7 +152,7 @@ export default defineConfig([
       'require-atomic-updates': 'error',
 
       // Code quality
-      'complexity': ['warn', 20],
+      complexity: ['warn', 20],
       'max-depth': ['warn', 4],
       'max-lines': ['warn', { max: 500, skipBlankLines: true, skipComments: true }],
       'max-params': ['warn', 5],
@@ -154,4 +165,4 @@ export default defineConfig([
       'react-hooks/rules-of-hooks': 'off',
     },
   },
-])
+]);

@@ -100,10 +100,17 @@ export const PurchaseRequest: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTab = (searchParams.get('tab') as 'PENDING' | 'QUOTING' | 'REJECTED') || 'PENDING';
+  const activeTab =
+    (searchParams.get('tab') as 'PENDING' | 'QUOTING' | 'ORDERED' | 'REJECTED') || 'PENDING';
   // Triagem = pending · Em cotação = approved · Recusadas = rejected
   const statusDaAba =
-    activeTab === 'PENDING' ? 'pending' : activeTab === 'QUOTING' ? 'approved' : 'rejected';
+    activeTab === 'PENDING'
+      ? 'pending'
+      : activeTab === 'QUOTING'
+        ? 'approved'
+        : activeTab === 'ORDERED'
+          ? 'ordered'
+          : 'rejected';
   const setActiveTab = (tab: string) => {
     setSearchParams(
       (prev) => {
@@ -599,11 +606,13 @@ export const PurchaseRequest: React.FC = () => {
       Status:
         item.status === 'approved'
           ? 'Em Cotação'
-          : item.status === 'pending'
-            ? 'Triagem'
-            : item.status === 'rejected'
-              ? 'Recusada'
-              : 'Rejeitado',
+          : item.status === 'ordered'
+            ? 'Atendida'
+            : item.status === 'pending'
+              ? 'Triagem'
+              : item.status === 'rejected'
+                ? 'Recusada'
+                : 'Rejeitado',
     }));
 
     if (format === 'csv') {
@@ -731,15 +740,17 @@ export const PurchaseRequest: React.FC = () => {
       accessor: (item: any) => (
         <div style={{ display: 'flex', justifyContent: 'center' }}>
           <span
-            className={`status-pill ${item.status === 'approved' ? 'active' : item.status === 'pending' ? 'warning' : 'stopped'}`}
+            className={`status-pill ${item.status === 'approved' || item.status === 'ordered' ? 'active' : item.status === 'pending' ? 'warning' : 'stopped'}`}
           >
             {item.status === 'approved'
               ? 'Em Cotação'
-              : item.status === 'pending'
-                ? 'Triagem'
-                : item.status === 'rejected'
-                  ? 'Recusada'
-                  : 'Rejeitado'}
+              : item.status === 'ordered'
+                ? 'Atendida'
+                : item.status === 'pending'
+                  ? 'Triagem'
+                  : item.status === 'rejected'
+                    ? 'Recusada'
+                    : 'Rejeitado'}
           </span>
         </div>
       ),
@@ -833,6 +844,12 @@ export const PurchaseRequest: React.FC = () => {
             onClick={() => setActiveTab('QUOTING')}
           >
             Em Cotação
+          </button>
+          <button
+            className={`tauze-tab-item ${activeTab === 'ORDERED' ? 'active' : ''}`}
+            onClick={() => setActiveTab('ORDERED')}
+          >
+            Atendidas
           </button>
           <button
             className={`tauze-tab-item ${activeTab === 'REJECTED' ? 'active' : ''}`}

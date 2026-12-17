@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Check, CircleDot, Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { Check, CircleDot, Edit3, History, Plus, Search, Trash2 } from 'lucide-react';
 import { ModernTable } from '../../../components/DataTable/ModernTable';
 import { EmptyState } from '../../../components/Feedback/EmptyState';
 import { SidePanel } from '../../../components/Layout/SidePanel';
@@ -8,6 +8,7 @@ import { SearchableSelect } from '../../../components/Forms/SearchableSelect';
 import { useConfirm } from '../../../contexts/ConfirmContext';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { formatDateBR } from '../../../utils/date';
+import { TireEventPanel } from './TireEventPanel';
 import {
   SITUACAO_PNEU,
   STATUS_PNEU,
@@ -25,7 +26,7 @@ const num = (n: number) => Number(n).toLocaleString('pt-BR', { maximumFractionDi
 
 /** Pneus por máquina, com posição, vida útil prevista e quanto já rodou. */
 export const Tires: React.FC = () => {
-  const { pneus, loading, savePneu, isSaving, deletePneu } = usePneus();
+  const { pneus, loading, savePneu, registerEvent, isSaving, deletePneu } = usePneus();
   const { motorizadas } = useMaquinasOpcoes();
   const { confirm } = useConfirm();
   const { can } = usePermissions();
@@ -36,6 +37,7 @@ export const Tires: React.FC = () => {
   const [aberto, setAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<Pneu | null>(null);
   const [chave, setChave] = useState(0);
+  const [eventoDe, setEventoDe] = useState<Pneu | null>(null);
 
   const linhas = useMemo(() => {
     const t = busca.trim().toLowerCase();
@@ -198,6 +200,11 @@ export const Tires: React.FC = () => {
         ]}
         actions={(p: Pneu) => (
           <div className="modern-actions">
+            {podeEscrever && p.status !== 'DESCARTADO' && (
+              <button className="action-dot" title="Eventos do pneu" onClick={() => setEventoDe(p)}>
+                <History size={18} />
+              </button>
+            )}
             {podeEscrever && (
               <button className="action-dot edit" title="Editar" onClick={() => abrir(p)}>
                 <Edit3 size={18} />
@@ -224,6 +231,21 @@ export const Tires: React.FC = () => {
         onClose={() => setAberto(false)}
         onSubmit={(d) => savePneu(d, { onSuccess: () => setAberto(false) })}
       />
+
+      {eventoDe && (
+        <TireEventPanel
+          key={`evento-${eventoDe.id}`}
+          isOpen
+          pneu={eventoDe}
+          isSaving={isSaving}
+          maquinas={motorizadas.map((m) => ({
+            value: m.id,
+            label: m.placa ? `${m.nome} (${m.placa})` : m.nome,
+          }))}
+          onClose={() => setEventoDe(null)}
+          onSubmit={(e) => registerEvent(e, { onSuccess: () => setEventoDe(null) })}
+        />
+      )}
     </div>
   );
 };

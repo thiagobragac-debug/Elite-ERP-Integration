@@ -7,6 +7,8 @@
  *  - a nota do cocho ajusta o fornecido do último dia tratado, por cabeça (se entrou ou saiu boi, acompanha).
  */
 
+import { kgMnDia, unidadeConsumo } from './dietaComposicao';
+
 export interface AjusteCocho {
   /** % a mais quando o cocho amanhece limpo (nota 0 ou −1). */
   aumentoPct: number;
@@ -100,6 +102,7 @@ interface DietaConsumo {
   id?: string | null;
   tipo?: string | null;
   consumo_esperado?: number | null;
+  consumo_unidade?: string | null;
   percentual_ms?: number | null;
 }
 
@@ -109,19 +112,17 @@ export function consumoTeoricoDia(
   dieta: DietaConsumo | null
 ): number | null {
   const consumo = Number(dieta?.consumo_esperado) || 0;
-  const cabecas = lote.num_animais || 0;
-  if (!dieta || consumo <= 0 || cabecas <= 0) {
+  if (!dieta) {
     return null;
   }
-  if (dieta.tipo === 'Sal Mineral') {
-    return (consumo * cabecas) / 1000;
-  }
-  const peso = lote.peso_medio || 0;
-  if (peso <= 0) {
-    return null;
-  } // sem peso não há como estimar: melhor vazio do que zero
-  const ms = Number(dieta.percentual_ms) > 0 ? Number(dieta.percentual_ms) / 100 : 1;
-  return ((consumo / 100) * peso * cabecas) / ms;
+  // sem peso não há como estimar (exceto g/cab): melhor vazio do que zero
+  return kgMnDia(
+    unidadeConsumo(dieta),
+    consumo,
+    lote.num_animais || 0,
+    lote.peso_medio || 0,
+    dieta.percentual_ms
+  );
 }
 
 export interface PrevistoDia {
@@ -141,7 +142,8 @@ export function previstoDoDia(
   dieta: DietaConsumo | null,
   cocho?: CochoLote | null
 ): PrevistoDia | null {
-  const sal = dieta?.tipo === 'Sal Mineral';
+  // Só a dieta em % do PV (total mix, volumoso, concentrado) tem leitura de cocho; sal e proteinado são consumo livre.
+  const sal = unidadeConsumo(dieta) !== 'PCT_PV';
   const ajustePct = sal ? 0 : Number(cocho?.leitura?.ajuste_pct) || 0;
   const fator = 1 + ajustePct / 100;
   const base = cocho?.base;
@@ -181,7 +183,3 @@ export const eficienciaNoAlvo = (pct: number): boolean => pct >= 95 && pct <= 10
 /** Próximo número livre (1 a 6), dado o que já foi lançado no dia. */
 export const proximoNumeroTrato = (lancados: number[]): number =>
   Math.min(6, (lancados.length ? Math.max(...lancados) : 0) + 1);
-
-/** Parte do fornecido que foi de fato consumida (1 = sem sobra pesada). */
-export const fracaoConsumida = (fornecidoKg: number, sobraKg: number | null | undefined): number =>
-  fornecidoKg > 0 ? Math.max(0, 1 - (Number(sobraKg) || 0) / fornecidoKg) : 1;

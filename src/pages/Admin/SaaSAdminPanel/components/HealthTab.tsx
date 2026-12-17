@@ -1,56 +1,58 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import {
-  Activity,
-  Server,
-  RefreshCw,
-  AlertCircle,
-  HardDrive,
-  Database,
-  Zap,
-  ArrowRight,
-  ShieldCheck,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { EmptyState } from '../../../../components/Feedback/EmptyState';
+import { Activity, RefreshCw, ShieldCheck } from 'lucide-react';
+import { supabase } from '../../../../lib/supabase';
 import { FonteCotacoesCard } from './FonteCotacoesCard';
 
-interface HealthTabProps {
-  nodesList: any[];
-  auditLogsList: any[];
-  remediationStates: Record<string, 'idle' | 'loading' | 'success'>;
-  setRemediationStates: React.Dispatch<
-    React.SetStateAction<Record<string, 'idle' | 'loading' | 'success'>>
-  >;
-  handleReprocessFailures: () => void;
-  handleRestartNode: (nodeId: string, nodeName: string) => void;
-  handleFlushNodeCache: (nodeId: string, nodeName: string) => void;
-  handleGlobalRedisFlush: () => void;
-  handleRunPendingMigrations: () => void;
-  setIsAuditDrawerOpen: (open: boolean) => void;
-  dbQuotaData: any;
-  s3QuotaData: any;
-  apiQuotaData: any;
-  dbLoadData: any;
+// SAAS-20: "Estado da plataforma" só mostra o que existe de fato (cobrança diária, webhooks, faturas) e o teste
+// real dos gateways. Os botões de reiniciar/limpar cache/migrações eram simulados e foram removidos.
+
+interface EstadoPlataforma {
+  cobranca_diaria: {
+    status?: string;
+    start_time?: string;
+    end_time?: string;
+    mensagem?: string;
+  } | null;
+  ultimos_webhooks: Array<{
+    gateway: string;
+    tipo: string;
+    resultado: string;
+    received_at: string;
+  }>;
+  faturas_por_status: Record<string, number>;
 }
 
-export const HealthTab: React.FC<HealthTabProps> = ({
-  nodesList,
-  auditLogsList,
-  remediationStates,
-  setRemediationStates,
-  handleReprocessFailures,
-  handleRestartNode,
-  handleFlushNodeCache,
-  handleGlobalRedisFlush,
-  handleRunPendingMigrations,
-  setIsAuditDrawerOpen,
-  dbQuotaData,
-  s3QuotaData,
-  apiQuotaData,
-  dbLoadData,
-}) => {
-  const navigate = useNavigate();
+interface HealthTabProps {
+  remediationStates?: Record<string, 'idle' | 'loading' | 'success'>;
+  handleTestGateways?: () => void;
+}
+
+const dataHora = (v?: string | null) => (v ? new Date(v).toLocaleString('pt-BR') : '—');
+
+export const HealthTab: React.FC<HealthTabProps> = ({ remediationStates, handleTestGateways }) => {
+  const [estado, setEstado] = useState<EstadoPlataforma | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(false);
+
+  const carregar = useCallback(async () => {
+    setCarregando(true);
+    setErro(null);
+    const { data, error } = await supabase.rpc('saas_estado_plataforma');
+    setCarregando(false);
+    if (error) {
+      setErro('Não foi possível ler o estado da plataforma agora.');
+      return;
+    }
+    setEstado(data as EstadoPlataforma);
+  }, []);
+
+  useEffect(() => {
+    queueMicrotask(() => void carregar());
+  }, [carregar]);
+
+  const job = estado?.cobranca_diaria;
+  const testando = remediationStates?.gateways === 'loading';
 
   return (
     <motion.div
@@ -61,266 +63,80 @@ export const HealthTab: React.FC<HealthTabProps> = ({
       transition={{ duration: 0.3 }}
       className="saas-view-premium"
     >
-      {/* Infrastructure Top Banner Header with premium styling */}
       <div className="infra-header-premium glassmorphism-card">
         <div>
-          <h3 className="section-title-premium">Monitoramento de Infraestrutura & Cotas</h3>
+          <h3 className="section-title-premium">Estado da plataforma</h3>
           <p className="section-subtitle-premium">
-            Métricas de carga do banco de dados, storage de anexos, conexões e nodes da aplicação.{' '}
-            <span
-              style={{
-                opacity: 0.85,
-                fontSize: '10px',
-                display: 'block',
-                marginTop: '4px',
-                fontStyle: 'italic',
-                color: 'hsl(var(--text-muted))',
-              }}
-            >
-              ⚠️ Nota: Os valores de cota e throughput exibidos são estimativas baseadas na
-              volumetria dos parceiros.
-            </span>
+            Cobrança diária, últimos avisos dos gateways e situação das faturas. Tudo lido do banco.
           </p>
         </div>
-        <div className="status-badge-glow">
-          <span className="pulse-dot green" />
-          <span className="status-text-glow">SISTEMA NOMINAL</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button
+            type="button"
+            className="tauze-btn"
+            onClick={() => void carregar()}
+            disabled={carregando}
+          >
+            <RefreshCw size={14} /> {carregando ? 'Atualizando…' : 'Atualizar'}
+          </button>
+          {handleTestGateways && (
+            <button
+              type="button"
+              className="tauze-btn"
+              onClick={handleTestGateways}
+              disabled={testando}
+            >
+              <ShieldCheck size={14} /> {testando ? 'Testando…' : 'Testar conexão dos gateways'}
+            </button>
+          )}
         </div>
       </div>
+
+      {erro && <p style={{ color: '#ef4444' }}>{erro}</p>}
 
       <FonteCotacoesCard />
 
-      {/* Resource Quota Grid */}
-      <div className="resource-quotas-grid">
-        {[
-          {
-            label: 'Armazenamento do Banco',
-            used: dbQuotaData.used,
-            total: '10GB',
-            percentage: dbQuotaData.percentage,
-            color: 'hsl(var(--brand))',
-            icon: Database,
-            details: `${dbQuotaData.used} usados de 10GB contratados`,
-          },
-          {
-            label: 'Anexos na Nuvem',
-            used: s3QuotaData.used,
-            total: '50GB',
-            percentage: s3QuotaData.percentage,
-            color: '#10b981',
-            icon: HardDrive,
-            details: `${s3QuotaData.used} usados no S3 bucket BR-01`,
-          },
-          {
-            label: 'API Throughput (Minuto)',
-            used: apiQuotaData.used,
-            total: '100k',
-            percentage: apiQuotaData.percentage,
-            color: '#f59e0b',
-            icon: Activity,
-            details: `API operando a ${apiQuotaData.used} nas últimas 24h`,
-          },
-        ].map((resource, idx) => (
-          <div key={idx} className="quota-card-premium glassmorphism-card">
-            <div className="quota-header">
-              <div className="quota-title-group">
-                <div className="quota-icon" style={{ color: resource.color }}>
-                  <resource.icon size={18} />
-                </div>
-                <div>
-                  <span className="quota-label">{resource.label}</span>
-                  <span className="quota-details-sub">{resource.details}</span>
-                </div>
-              </div>
-              <span className="quota-percentage" style={{ color: resource.color }}>
-                {resource.percentage}%
-              </span>
-            </div>
-
-            <div className="quota-progress-container">
-              <div className="quota-progress-bg">
-                <div
-                  className="quota-progress-fill"
-                  style={{
-                    width: `${resource.percentage}%`,
-                    background: `linear-gradient(90deg, ${resource.color} 0%, rgba(255,255,255,0.4) 100%)`,
-                    boxShadow: `0 0 10px ${resource.color}`,
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="quota-footer">
-              <span>{resource.used}</span>
-              <span>limite: {resource.total}</span>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Infrastructure Panels */}
-      <div className="health-grid-premium">
-        {/* Database & Storage Health */}
-        <section className="health-panel-premium glassmorphism-card">
-          <div className="panel-header-premium">
-            <Database size={20} className="text-brand" />
-            <h3>Banco de Dados & Storage</h3>
-          </div>
-          <div className="h-metrics-premium">
-            <div className="h-metric-premium-item">
-              <div className="metric-header-row">
-                <span>Carga do Banco (Supabase)</span>
-                <span className={`h-val-badge ${dbLoadData.status}`}>
-                  {dbLoadData.load}% ({dbLoadData.statusLabel})
-                </span>
-              </div>
-              <div className="progress-bar-premium">
-                <div
-                  className={`fill ${dbLoadData.status}`}
-                  style={{ width: `${dbLoadData.load}%` }}
-                />
-              </div>
-              <span className="metric-desc-sub">
-                IOPS e taxa de processamento de consultas dinamicamente calculados a partir da
-                latência real do Supabase cluster.
-              </span>
-              {dbLoadData.status === 'critical' && (
-                <button
-                  onClick={() => navigate('/saas?tab=overview')}
-                  style={{
-                    marginTop: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '11px',
-                    fontWeight: 'bold',
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#ef4444',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  Ir para Remediação <ArrowRight size={12} />
-                </button>
-              )}
-            </div>
-
-            <div className="h-metric-premium-item">
-              <div className="metric-header-row">
-                <span>Uso de Storage S3</span>
-                <span className={`h-val-badge ${s3QuotaData.status}`}>
-                  {s3QuotaData.percentage}% ({s3QuotaData.statusLabel})
-                </span>
-              </div>
-              <div className="progress-bar-premium">
-                <div
-                  className={`fill ${s3QuotaData.status}`}
-                  style={{ width: `${s3QuotaData.percentage}%` }}
-                />
-              </div>
-              <span className="metric-desc-sub">
-                Provisão de anexos de fazendas calculada dinamicamente com base nos volumes de dados
-                dos Tenants ativos.
-              </span>
-              {s3QuotaData.status === 'critical' && (
-                <button
-                  onClick={() => navigate('/saas?tab=overview')}
-                  style={{
-                    marginTop: '8px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                    fontSize: '11px',
-                    fontWeight: 'bold',
-                    background: 'transparent',
-                    border: 'none',
-                    color: '#ef4444',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  Ir para Remediação <ArrowRight size={12} />
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Application Nodes */}
-        <section className="health-panel-premium glassmorphism-card">
-          <div className="panel-header-premium">
-            <Server size={20} className="text-brand" />
-            <h3>Instâncias de Aplicação (App Nodes)</h3>
-          </div>
-
-          <div className="node-list-premium">
-            {nodesList.length === 0 ? (
-              <EmptyState
-                title="Nenhuma instância encontrada"
-                description="Não há application nodes ativos no momento."
-                icon={Server}
-              />
+      {estado && (
+        <div className="glassmorphism-card" style={{ padding: 20, display: 'grid', gap: 18 }}>
+          <section>
+            <h4 style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <Activity size={16} /> Cobrança diária
+            </h4>
+            {job ? (
+              <p style={{ margin: 0 }}>
+                Última execução: <strong>{job.status}</strong> em {dataHora(job.start_time)}
+                {job.mensagem ? ` — ${job.mensagem}` : ''}
+              </p>
             ) : (
-              nodesList.map((node) => {
-                const isRestarting = node.status === 'restarting';
-                const isClearingCache = node.cacheStatus === 'Limpando...';
-                const isOffline = node.status === 'offline';
-
-                return (
-                  <div key={node.id} className={`node-item-premium ${node.status}`}>
-                    <div className="node-status-group">
-                      <div className={`node-pulse-indicator ${node.status}`} />
-                      <div className="n-info">
-                        <span className="n-name">{node.name}</span>
-                        <div className="n-metrics-row">
-                          <span className="n-res">CPU: {node.cpu}</span>
-                          <span className="n-divider">•</span>
-                          <span className="n-res">RAM: {node.mem}</span>
-                          {node.activeConnections !== undefined && (
-                            <>
-                              <span className="n-divider">•</span>
-                              <span className="n-res">Conexões: {node.activeConnections}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="node-badge-and-actions">
-                      <span
-                        className={`cache-badge ${node.cacheStatus === 'Limpando...' ? 'clearing' : node.cacheStatus === 'Inativo' ? 'inactive' : 'nominal'}`}
-                      >
-                        Cache: {node.cacheStatus}
-                      </span>
-
-                      <div className="node-actions-group">
-                        <button
-                          className={`node-action-btn-premium ${isRestarting ? 'loading' : ''}`}
-                          onClick={() => handleRestartNode(node.id, node.name)}
-                          disabled={isRestarting || isOffline}
-                          title="Reiniciar Node"
-                        >
-                          <RefreshCw size={14} className={isRestarting ? 'animate-spin' : ''} />
-                        </button>
-
-                        <button
-                          className={`node-action-btn-premium zap ${isClearingCache ? 'loading' : ''}`}
-                          onClick={() => handleFlushNodeCache(node.id, node.name)}
-                          disabled={isRestarting || isOffline || isClearingCache}
-                          title="Limpar Cache Redis"
-                        >
-                          <Zap size={14} className={isClearingCache ? 'pulse-fast' : ''} />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
+              <p style={{ margin: 0 }}>Nenhuma execução registrada.</p>
             )}
-          </div>
-        </section>
-      </div>
+          </section>
+          <section>
+            <h4>Faturas por situação</h4>
+            <p style={{ margin: 0 }}>
+              {Object.keys(estado.faturas_por_status).length === 0
+                ? 'Sem faturas.'
+                : Object.entries(estado.faturas_por_status)
+                    .map(([s, n]) => `${s}: ${n}`)
+                    .join(' · ')}
+            </p>
+          </section>
+          <section>
+            <h4>Últimos avisos dos gateways (webhooks)</h4>
+            {estado.ultimos_webhooks.length === 0 ? (
+              <p style={{ margin: 0 }}>Nenhum aviso recebido ainda.</p>
+            ) : (
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {estado.ultimos_webhooks.map((h, i) => (
+                  <li key={`${h.received_at}-${i}`}>
+                    {dataHora(h.received_at)} — {h.gateway} · {h.tipo} · {h.resultado}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      )}
     </motion.div>
   );
 };

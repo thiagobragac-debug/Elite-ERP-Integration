@@ -16,7 +16,9 @@ Deno.serve(async (req) => {
   let igual = cronSecret.length > 0 && cronSecret.length === enviado.length;
   if (igual) {
     let diff = 0;
-    for (let i = 0; i < cronSecret.length; i++) diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    for (let i = 0; i < cronSecret.length; i++) {
+      diff |= cronSecret.charCodeAt(i) ^ enviado.charCodeAt(i);
+    }
     igual = diff === 0;
   }
   if (!igual) {
@@ -28,7 +30,7 @@ Deno.serve(async (req) => {
   if (!vapidPublic || !vapidPrivate) {
     return json({ success: false, error: 'vapid_nao_configurado' }, 500);
   }
-  webpush.setVapidDetails('mailto:suporte@tauzeclass.com.br', vapidPublic, vapidPrivate);
+  webpush.setVapidDetails('mailto:thiagobraga.c@gmail.com', vapidPublic, vapidPrivate);
 
   const supabase = createClient(
     Deno.env.get('SUPABASE_URL')!,
@@ -106,5 +108,12 @@ Deno.serve(async (req) => {
       }
     }
   }
-  return json({ success: true, destinatarios: ids.length, inscricoes: inscricoes?.length ?? 0, enviados, removidos, falhas });
+  return json({
+    success: true,
+    destinatarios: ids.length,
+    inscricoes: inscricoes?.length ?? 0,
+    enviados,
+    removidos,
+    falhas,
+  });
 });

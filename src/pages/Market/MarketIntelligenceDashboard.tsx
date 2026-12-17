@@ -23,6 +23,7 @@ import { RelacaoTrocaPanel } from './components/RelacaoTrocaPanel';
 import { PontoEquilibrioPanel } from './components/PontoEquilibrioPanel';
 import { PrecoPracaPanel } from './components/PrecoPracaPanel';
 import { MinhasCotacoesPanel } from './components/MinhasCotacoesPanel';
+import { OutrosPrecosPanel } from './components/OutrosPrecosPanel';
 import { FonteRodape } from './components/FonteRodape';
 import './MarketIntelligenceDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
@@ -59,6 +60,7 @@ const inicioDoPeriodo = (period: Periodo): string | undefined => {
 export const MarketIntelligenceDashboard: React.FC = () => {
   const [data, setData] = useState<QuoteData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [erroDados, setErroDados] = useState(false);
   const [period, setPeriod] = useState<Periodo>('1Y');
   const [indicator, setIndicator] = useState('boi_gordo_cepea');
   const fonte = useFonteMercado();
@@ -97,8 +99,11 @@ export const MarketIntelligenceDashboard: React.FC = () => {
       });
 
       setData(formatted);
+      setErroDados(false);
     } catch (err) {
       console.error('Failed to fetch market data:', err);
+      setData([]);
+      setErroDados(true);
     } finally {
       setLoading(false);
     }
@@ -178,6 +183,13 @@ export const MarketIntelligenceDashboard: React.FC = () => {
   };
 
   const stats = getStats();
+  // Posição do valor entre a mínima e a máxima do período (0 a 100); sem amplitude não há barra.
+  const posicaoNoPeriodo = (valor: number): number | undefined => {
+    if (stats.isEmpty || !(stats.max > stats.min)) {
+      return undefined;
+    }
+    return Math.max(0, Math.min(100, ((valor - stats.min) / (stats.max - stats.min)) * 100));
+  };
   const periodLabel =
     period === 'ALL'
       ? 'Todo Período'
@@ -330,7 +342,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               color={stats.isEmpty ? '#ef4444' : liveVariation >= 0 ? '#10b981' : '#ef4444'}
               change={stats.isEmpty ? 'Sem Dados' : `${Math.abs(liveVariation).toFixed(2)}%`}
               trend={stats.isEmpty ? undefined : liveVariation >= 0 ? 'up' : 'down'}
-              progress={stats.isEmpty ? 0 : 85}
+              progress={posicaoNoPeriodo(currentPrice)}
               periodLabel={periodLabel}
               sparkline={stats.isEmpty ? [] : sparklineData}
             />
@@ -340,7 +352,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               subtitle={stats.isEmpty ? undefined : `Atingida em ${stats.maxDate}`}
               icon={TrendingUp}
               color={stats.isEmpty ? '#ef4444' : '#3b82f6'}
-              progress={stats.isEmpty ? 0 : 100}
               periodLabel={periodLabel}
               sparkline={stats.isEmpty ? [] : sparklineData}
             />
@@ -350,7 +361,6 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               subtitle={stats.isEmpty ? undefined : `Registrada em ${stats.minDate}`}
               icon={TrendingDown}
               color={stats.isEmpty ? '#ef4444' : '#f59e0b'}
-              progress={stats.isEmpty ? 0 : 40}
               periodLabel={periodLabel}
               sparkline={stats.isEmpty ? [] : sparklineData}
             />
@@ -364,7 +374,7 @@ export const MarketIntelligenceDashboard: React.FC = () => {
               }
               icon={Activity}
               color={stats.isEmpty ? '#ef4444' : '#8b5cf6'}
-              progress={stats.isEmpty ? 0 : 75}
+              progress={posicaoNoPeriodo(stats.avg)}
               periodLabel={periodLabel}
               sparkline={stats.isEmpty ? [] : sparklineData}
             />
@@ -399,7 +409,9 @@ export const MarketIntelligenceDashboard: React.FC = () => {
                 }}
               >
                 <span className="text-slate-400 font-bold text-sm">
-                  Nenhum dado histórico encontrado para o período.
+                  {erroDados
+                    ? 'Não foi possível carregar as cotações agora. Tente de novo em instantes.'
+                    : 'Nenhum dado histórico encontrado para o período.'}
                 </span>
               </div>
             ) : (
@@ -496,6 +508,8 @@ export const MarketIntelligenceDashboard: React.FC = () => {
       <RelacaoTrocaPanel />
 
       <MinhasCotacoesPanel onMudou={() => setVersao((v) => v + 1)} />
+
+      <OutrosPrecosPanel />
 
       <FonteRodape data={data.length ? data[data.length - 1].date : null} doCliente={verMeus} />
 

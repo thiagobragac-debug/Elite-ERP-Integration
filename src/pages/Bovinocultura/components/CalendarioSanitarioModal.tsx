@@ -6,7 +6,7 @@ import { supabase } from '../../../lib/supabase';
 import { useFarmFilter } from '../../../hooks/useFarmFilter';
 import { usePermissions } from '../../../hooks/usePermissions';
 import { useConfirm } from '../../../contexts/ConfirmContext';
-import { formatDateBR } from '../../../utils/date';
+import { formatDateBR, hojeBrasilia } from '../../../utils/date';
 import { TIPOS_MANEJO } from '../../../constants/sanidade';
 import { MODELOS_CALENDARIO, OBS_MODELO } from '../../../utils/sanidadeProtocolo';
 import { traduzErroEstoque } from '../../../lib/estoqueErros';
@@ -69,8 +69,7 @@ const VAZIO = {
   bloqueia_embarque: false,
 };
 
-const hojeISO = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const hojeISO = () => hojeBrasilia();
 
 /** Calendário sanitário da fazenda: o veterinário cadastra o que vale; o sistema aponta quem está atrasado. */
 export const CalendarioSanitarioModal: React.FC<{

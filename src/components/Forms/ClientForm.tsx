@@ -64,6 +64,12 @@ export const ClientForm: React.FC<ClientFormProps> = ({
     pais: 'Brasil',
     status: 'ATIVO',
     limite_credito: '',
+    tipo_cliente: '',
+    prazo_pagamento_dias: '',
+    banco: '',
+    agencia: '',
+    conta: '',
+    chave_pix: '',
     is_global: true,
     fazendas_vinculadas: [] as string[],
     latitude: null as number | null,
@@ -178,6 +184,15 @@ export const ClientForm: React.FC<ClientFormProps> = ({
         initialData.limite_credito === null || initialData.limite_credito === undefined
           ? ''
           : String(initialData.limite_credito),
+      tipo_cliente: initialData.tipo_cliente || '',
+      prazo_pagamento_dias:
+        initialData.prazo_pagamento_dias === null || initialData.prazo_pagamento_dias === undefined
+          ? ''
+          : String(initialData.prazo_pagamento_dias),
+      banco: initialData.banco || '',
+      agencia: initialData.agencia || '',
+      conta: initialData.conta || '',
+      chave_pix: initialData.chave_pix || '',
       is_global: initialData.is_global !== undefined ? initialData.is_global : true,
       fazendas_vinculadas: initialData.fazendas_vinculadas || [],
       latitude: initialData.latitude || null,
@@ -832,6 +847,71 @@ export const ClientForm: React.FC<ClientFormProps> = ({
               Vendas a prazo são barradas quando os títulos em aberto mais a nova venda passam deste
               valor.
             </small>
+          </div>
+
+          <div className="form-group full-width" style={{ marginBottom: 0 }}>
+            <label>Tipo de cliente</label>
+            <SearchableSelect
+              value={formData.tipo_cliente}
+              onChange={(val: any) => setFormData({ ...formData, tipo_cliente: val })}
+              options={[
+                { value: '', label: 'Não informado' },
+                { value: 'FRIGORIFICO', label: 'Frigorífico' },
+                { value: 'LEILOEIRA', label: 'Leiloeira' },
+                { value: 'PRODUTOR', label: 'Produtor rural' },
+                { value: 'CONFINADOR', label: 'Confinador' },
+                { value: 'COOPERATIVA', label: 'Cooperativa' },
+                { value: 'OUTRO', label: 'Outro' },
+              ]}
+            />
+            <small style={{ color: 'hsl(var(--text-muted))' }}>
+              O tipo orienta quem recolhe o Funrural, se há comissão (leilão) e o prazo de
+              pagamento.
+            </small>
+          </div>
+
+          <div className="form-group full-width" style={{ marginBottom: 0 }}>
+            <label>Prazo padrão de pagamento (dias)</label>
+            <input
+              type="number"
+              min="0"
+              max="365"
+              step="1"
+              placeholder="Vazio = sem prazo padrão"
+              value={formData.prazo_pagamento_dias}
+              onChange={(e) => setFormData({ ...formData, prazo_pagamento_dias: e.target.value })}
+            />
+          </div>
+
+          <div className="form-group full-width" style={{ marginBottom: 0 }}>
+            <label>Dados bancários do cliente (para devolução e acertos)</label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 0.8fr 1fr', gap: 8 }}>
+              <input
+                type="text"
+                placeholder="Banco"
+                value={formData.banco}
+                onChange={(e) => setFormData({ ...formData, banco: e.target.value })}
+              />
+              <input
+                type="text"
+                placeholder="Agência"
+                value={formData.agencia}
+                onChange={(e) => setFormData({ ...formData, agencia: e.target.value })}
+              />
+              <input
+                type="text"
+                placeholder="Conta"
+                value={formData.conta}
+                onChange={(e) => setFormData({ ...formData, conta: e.target.value })}
+              />
+            </div>
+            <input
+              type="text"
+              style={{ marginTop: 8 }}
+              placeholder="Chave PIX"
+              value={formData.chave_pix}
+              onChange={(e) => setFormData({ ...formData, chave_pix: e.target.value })}
+            />
           </div>
         </div>
 

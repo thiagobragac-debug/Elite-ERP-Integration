@@ -109,6 +109,20 @@ BEGIN
   UPDATE animais SET peso_atual = 540 WHERE brinco = 'ZZ29-3' AND lote_id = v_lote;
   k := mercado_ponto_equilibrio(v_t, v_f, v_lote, 52, 0);
   PERFORM zz04_log('MER-03: GMD do lote = 12 kg em 10 dias', (k->>'gmd_30d')::numeric = 1.2, k->>'gmd_30d');
+  -- despesa de venda: parâmetro do cliente (padrão 1,5; de 0 a 100; fora disso volta ao padrão)
+  PERFORM zz04_log('MER-03: despesa de venda sem configuração é 1,5%', (j->>'despesa_venda_pct')::numeric = 1.5, j->>'despesa_venda_pct');
+  PERFORM zz04_adm(format($q$UPDATE fazendas SET configuracoes = jsonb_set(coalesce(configuracoes, '{}'::jsonb), '{pecuaria}', coalesce(configuracoes->'pecuaria', '{}'::jsonb) || '{"despesaVendaPct":2.5}'::jsonb) WHERE id = (SELECT id FROM fazendas WHERE tenant_id = '%s' ORDER BY created_at, id LIMIT 1)$q$, v_t));
+  k := mercado_ponto_equilibrio(v_t, v_f, v_lote, 52, 0);
+  PERFORM zz04_log('MER-03: despesa de venda configurada em 2,5%', (k->>'despesa_venda_pct')::numeric = 2.5, k->>'despesa_venda_pct');
+  PERFORM zz04_adm(format($q$UPDATE fazendas SET configuracoes = jsonb_set(configuracoes, '{pecuaria,despesaVendaPct}', '0'::jsonb) WHERE id = (SELECT id FROM fazendas WHERE tenant_id = '%s' ORDER BY created_at, id LIMIT 1)$q$, v_t));
+  k := mercado_ponto_equilibrio(v_t, v_f, v_lote, 52, 0);
+  PERFORM zz04_log('MER-03: despesa de venda zero é aceita (limite de baixo)', (k->>'despesa_venda_pct')::numeric = 0, k->>'despesa_venda_pct');
+  PERFORM zz04_adm(format($q$UPDATE fazendas SET configuracoes = jsonb_set(configuracoes, '{pecuaria,despesaVendaPct}', '100'::jsonb) WHERE id = (SELECT id FROM fazendas WHERE tenant_id = '%s' ORDER BY created_at, id LIMIT 1)$q$, v_t));
+  k := mercado_ponto_equilibrio(v_t, v_f, v_lote, 52, 0);
+  PERFORM zz04_log('MER-03: despesa de venda 100 é aceita (limite de cima)', (k->>'despesa_venda_pct')::numeric = 100, k->>'despesa_venda_pct');
+  PERFORM zz04_adm(format($q$UPDATE fazendas SET configuracoes = jsonb_set(configuracoes, '{pecuaria,despesaVendaPct}', '150'::jsonb) WHERE id = (SELECT id FROM fazendas WHERE tenant_id = '%s' ORDER BY created_at, id LIMIT 1)$q$, v_t));
+  k := mercado_ponto_equilibrio(v_t, v_f, v_lote, 52, 0);
+  PERFORM zz04_log('MER-03: despesa de venda fora de 0 a 100 volta ao padrão', (k->>'despesa_venda_pct')::numeric = 1.5, k->>'despesa_venda_pct');
   k := mercado_ponto_equilibrio(v_t, v_f, v_lote, 52, 2);
   PERFORM zz04_log('MER-03: custo fixo de R$ 2/cabeça/dia soma R$ 12.000 em 60 dias',
     (k->>'custo_total')::numeric - (j->>'custo_total')::numeric BETWEEN 11800 AND 12200, k->>'custo_total');

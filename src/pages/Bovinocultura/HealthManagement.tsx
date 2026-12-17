@@ -3,12 +3,13 @@ import { usePersistentState } from '../../hooks/usePersistentState';
 import { useDebounce } from '../../hooks/useDebounce';
 import { hasDraftForKey } from '../../hooks/useFormDraft';
 
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   HeartPulse,
   Plus,
   AlertCircle,
   ShieldCheck,
+  ScanLine,
   Calendar,
   FlaskConical,
   Clock,
@@ -35,6 +36,8 @@ import { useReportData, fetchReportDataById } from '../../hooks/useReportData';
 import { HealthForm } from '../../components/Forms/HealthForm';
 import { HistoryModal } from '../../components/Modals/HistoryModal';
 import { ModernTable } from '../../components/DataTable/ModernTable';
+import { CurralSessaoModal } from './components/CurralSessaoModal';
+import { SanidadePainelResumo } from './components/SanidadePainelResumo';
 import { TauzeStatCard } from '../../components/Cards/TauzeStatCard';
 import { KPISkeleton } from '../../components/Feedback/Skeleton';
 import { EmptyState } from '../../components/Feedback/EmptyState';
@@ -61,6 +64,12 @@ import { calcConsumoTotal } from '../../components/Forms/ConsumptionCart';
 /** Data 'YYYY-MM-DD' -> dd/mm/aaaa sem deslocamento de fuso; '—' se vazia. */
 const fmtDia = (raw?: string | null): string => (raw ? fmtDateBR(raw) : '—');
 
+/** Hoje (data local, não UTC) em AAAA-MM-DD. */
+const hojeISO = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
 interface HealthRecord {
   id: string;
   animal_id?: string;
@@ -86,6 +95,15 @@ export const HealthManagement: React.FC = () => {
     useFarmFilter();
   const { can } = usePermissions();
   const { confirm } = useConfirm();
+  const navigate = useNavigate();
+  const idProtocoloReprodutivo = (item: HealthRecord): string | null => {
+    // SAN-15: o manejo de protocolo reprodutivo é do protocolo (a baixa acontece na etapa).
+    const ref = /\[PROTOCOLO:([0-9a-f-]{36})\]/i.exec(String(item.observacao || ''));
+    if (item.origem === 'PROTOCOLO_REPRODUTIVO' || ref) {
+      return ref ? ref[1] : '';
+    }
+    return null;
+  };
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
@@ -120,6 +138,7 @@ export const HealthManagement: React.FC = () => {
   });
   const [isProtocolsModalOpen, setIsProtocolsModalOpen] = useState(false);
   const [isCalendarioOpen, setIsCalendarioOpen] = useState(false);
+  const [isCurralOpen, setIsCurralOpen] = useState(false);
   const [isCasosOpen, setIsCasosOpen] = useState(false);
   const [isReservasOpen, setIsReservasOpen] = useState(false);
   const [page, setPage] = useState(1);
@@ -227,15 +246,11 @@ export const HealthManagement: React.FC = () => {
     },
   });
 
-  const handleDeleteConfirmed = (id: string) => {
-    deleteHealthMutation.mutate(id);
-  };
-
   const handleDelete = async (id: string) => {
     const isConfirmed = await confirm({
       title: 'Excluir registro sanitário?',
       description:
-        'Remove também a movimentação de estoque vinculada. Esta ação não pode ser desfeita.',
+        'Remove também a movimentação de estoque vinculada e cancela os reforços ainda pendentes deste manejo. Esta ação não pode ser desfeita.',
       confirmText: 'Excluir',
       cancelText: 'Cancelar',
       variant: 'danger',
@@ -460,6 +475,10 @@ export const HealthManagement: React.FC = () => {
     {
       header: 'Segurança (Carência)',
       accessor: (item: any) => {
+        // SAN-20: carência é do manejo já realizado; agendado/cancelado não está "liberado" de nada.
+        if (item.status !== 'REALIZADO') {
+          return <span style={{ color: '#94a3b8', fontWeight: 700 }}>—</span>;
+        }
         if (item.isBlocked) {
           return (
             <div
@@ -560,9 +579,32 @@ export const HealthManagement: React.FC = () => {
             gap: '4px',
           }}
         >
-          <span className={`status-pill ${item.status === 'REALIZADO' ? 'success' : 'pending'}`}>
-            {item.status}
-          </span>
+          {(() => {
+            const atrasado =
+              item.status === 'PENDENTE' && !!item.data_manejo && item.data_manejo < hojeISO();
+            const cls =
+              item.status === 'REALIZADO'
+                ? 'success'
+                : item.status === 'CANCELADO'
+                  ? 'neutral'
+                  : atrasado
+                    ? 'danger'
+                    : 'pending';
+            return (
+              <span
+                className={`status-pill ${cls}`}
+                style={
+                  item.status === 'CANCELADO'
+                    ? { background: '#e2e8f0', color: '#64748b' }
+                    : atrasado
+                      ? { background: '#fee2e2', color: '#dc2626' }
+                      : undefined
+                }
+              >
+                {atrasado ? 'ATRASADO' : item.status}
+              </span>
+            );
+          })()}
           {item.observacao && (
             <span
               style={{ fontSize: '9px', color: '#94a3b8', fontWeight: 600, maxWidth: '100px' }}
@@ -656,7 +698,8 @@ export const HealthManagement: React.FC = () => {
           const { error: confirmError } = await supabase.rpc('rpc_confirm_health_event', {
             p_id: selectedEvent.id,
             p_tenant_id: activeTenantId,
-            p_fazenda_id: activeFarmId,
+            // SAN-14: no modo "todas as fazendas" vale a fazenda do próprio registro.
+            p_fazenda_id: (selectedEvent.fazenda_id as string | null) || activeFarmId,
           });
           if (confirmError) {
             console.error(
@@ -715,8 +758,10 @@ export const HealthManagement: React.FC = () => {
     if (!dataReforco) {
       return base;
     }
-    const reforcos = base.map((p) => ({
+    const reforcos = base.map((p, i) => ({
       ...p,
+      // SAN-18: liga o reforço ao manejo de origem (posição no mesmo envio); excluir a dose cancela o reforço pendente.
+      reforco_de: i,
       titulo: `Reforço: ${p.titulo || p.produto || 'Vacina'}`,
       data_manejo: dataReforco,
       status: 'PENDENTE',
@@ -731,6 +776,12 @@ export const HealthManagement: React.FC = () => {
     origem: data.calendario_item_id ? 'CALENDARIO' : 'MANUAL',
     calendario_item_id: data.calendario_item_id || undefined,
     caso_id: data.caso_id || undefined,
+    // SAN-25: custo de serviço (honorário, exame) sem insumo; só segue quando informado.
+    custo_servico:
+      parseFloat(String(data.custo_servico || 0)) > 0
+        ? parseFloat(String(data.custo_servico))
+        : undefined,
+    prestador_id: data.prestador_id || undefined,
     caso_novo: data.caso_novo_doenca_id
       ? {
           doenca_id: data.caso_novo_doenca_id,
@@ -889,6 +940,12 @@ export const HealthManagement: React.FC = () => {
         Produto: item.produto,
         Dosagem: item.dose,
         Status: item.status,
+        Tipo: item.tipo || '',
+        Via: (item.via_aplicacao as string) || '',
+        'Lote do frasco': (item.lote_produto as string) || '',
+        Validade: item.validade_produto ? fmtDateBR(item.validade_produto as string) : '',
+        Veterinário: (item.veterinario as string) || '',
+        Custo: Number(item.custo ?? 0),
         'Carência abate': dias > 0 ? `${dias} dias` : 'Isento',
         'Liberado a partir de': lib ? lib.dataLiberacao.toLocaleDateString('pt-BR') : '—',
       };
@@ -933,19 +990,46 @@ export const HealthManagement: React.FC = () => {
             RESERVAS E RECEITAS
           </button>
           {can('bovinocultura_sanidade', 'write') && (
-            <button className="glass-btn secondary" onClick={() => setIsProtocolsModalOpen(true)}>
+            <button
+              className="glass-btn secondary"
+              disabled={!canCreate}
+              title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+              onClick={() => setIsProtocolsModalOpen(true)}
+            >
               <ShieldCheck size={18} />
               PROTOCOLOS
             </button>
           )}
           {can('bovinocultura_sanidade', 'write') && (
-            <button className="primary-btn" onClick={handleOpenCreate}>
+            <button
+              className="secondary-btn"
+              disabled={!canCreate}
+              title={
+                canCreate
+                  ? 'Leia os brincos em sequência no curral'
+                  : 'Selecione uma fazenda para lançar'
+              }
+              onClick={() => setIsCurralOpen(true)}
+            >
+              <ScanLine size={18} />
+              SESSÃO DE CURRAL
+            </button>
+          )}
+          {can('bovinocultura_sanidade', 'write') && (
+            <button
+              className="primary-btn"
+              disabled={!canCreate}
+              title={canCreate ? undefined : 'Selecione uma fazenda para lançar'}
+              onClick={handleOpenCreate}
+            >
               <Plus size={18} />
               NOVO REGISTRO
             </button>
           )}
         </div>
       </header>
+
+      <SanidadePainelResumo fazendaId={activeFarmId || null} />
 
       <div className="next-gen-kpi-grid">
         {loading
@@ -967,7 +1051,7 @@ export const HealthManagement: React.FC = () => {
             className={`tauze-tab-item ${activeTab === 'PROTOCOLOS' ? 'active' : ''}`}
             onClick={() => setActiveTab('PROTOCOLOS')}
           >
-            Protocolos Ativos
+            De protocolos
           </button>
         </div>
 
@@ -1070,7 +1154,23 @@ export const HealthManagement: React.FC = () => {
               >
                 <History size={18} />
               </button>
-              {can('bovinocultura_sanidade', 'write') && (
+              {idProtocoloReprodutivo(item) !== null && (
+                <button
+                  className="action-dot info"
+                  onClick={() => {
+                    const id = idProtocoloReprodutivo(item);
+                    navigate(
+                      id
+                        ? `/bovinocultura/reproducao/protocolos/${id}`
+                        : '/bovinocultura/reproducao/protocolos'
+                    );
+                  }}
+                  title="Abrir protocolo (a baixa é feita pela etapa do protocolo)"
+                >
+                  <ShieldCheck size={18} />
+                </button>
+              )}
+              {idProtocoloReprodutivo(item) === null && can('bovinocultura_sanidade', 'write') && (
                 <button
                   className="action-dot edit"
                   onClick={() => handleOpenEdit(item)}
@@ -1119,6 +1219,15 @@ export const HealthManagement: React.FC = () => {
         onClose={() => setIsCalendarioOpen(false)}
       />
 
+      {isCurralOpen && activeTenantId && (
+        <CurralSessaoModal
+          isOpen={isCurralOpen}
+          onClose={() => setIsCurralOpen(false)}
+          activeTenantId={activeTenantId}
+          activeFarmId={activeFarmId || null}
+          onSuccess={() => refresh()}
+        />
+      )}
       <HealthProtocolsModal
         isOpen={isProtocolsModalOpen}
         onClose={() => setIsProtocolsModalOpen(false)}

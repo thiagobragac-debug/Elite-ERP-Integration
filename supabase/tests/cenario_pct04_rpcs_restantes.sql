@@ -9,9 +9,9 @@ BEGIN
   SELECT id INTO v_prod FROM produtos WHERE tenant_id = v_t LIMIT 1;
 
   ----------------------------------------------------------------- anon
-  PERFORM zz04_espera_adm('ANON: nenhuma função SECURITY DEFINER (fora o cadastro e o banimento de IP) é executável sem login',
+  PERFORM zz04_espera_adm('ANON: nenhuma função SECURITY DEFINER (fora o cadastro, o banimento de IP e as cotações públicas do CEPEA) é executável sem login',
     $q$SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prokind = 'f' AND p.prosecdef
-         AND p.prorettype <> 'trigger'::regtype AND p.proname NOT IN ('register_new_tenant', 'check_ip_banned') AND p.proname NOT LIKE 'zz04_%'
+         AND p.prorettype <> 'trigger'::regtype AND p.proname NOT IN ('register_new_tenant', 'check_ip_banned', 'get_cotacoes_publicas') AND p.proname NOT LIKE 'zz04_%'
          AND has_function_privilege('anon', p.oid, 'EXECUTE')$q$, 0);
   PERFORM zz04_espera_adm('ANON: register_new_tenant e check_ip_banned seguem abertas (fluxo de cadastro e login)',
     $q$SELECT count(*) FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname IN ('register_new_tenant', 'check_ip_banned')

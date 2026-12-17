@@ -453,7 +453,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ scrolled, theme = 'dar
               {[
                 'Sem fidelidade',
                 'Suporte em PT-BR',
-                'Funciona sem sinal no campo',
+                'Pesagem e manejo sem sinal',
                 'Teste grátis de 14 dias',
               ].map((f) => (
                 <div

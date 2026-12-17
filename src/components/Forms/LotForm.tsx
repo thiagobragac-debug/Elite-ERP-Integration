@@ -181,6 +181,8 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
     },
   });
   const animaisAtuais: number | null = initialData?.id ? (animaisAtuaisRaw ?? null) : null;
+  // REB-02: lote com animais só troca de pasto por "Mover de pasto" (o servidor também recusa o UPDATE direto).
+  const pastoTravado = !!initialData?.id && (animaisAtuais ?? 0) > 0;
 
   const draftKey = useMemo(() => {
     if (!activeTenantId) {
@@ -655,7 +657,8 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                     return value === 'PENDENTE';
                   }
                   // Lote novo não nasce finalizado.
-                  if (!initialData && value === 'FINALIZADO') {
+                  // REB-36: pendente só nasce pela compra (Processar Lote), nunca pelo cadastro manual.
+                  if (!initialData && (value === 'FINALIZADO' || value === 'PENDENTE')) {
                     return false;
                   }
                   // Lote ativo/finalizado não volta a pendente.
@@ -722,7 +725,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
             <SearchableSelect
               value={formData.pasto_id}
               onChange={(val: any) => setFormData({ ...formData, pasto_id: val })}
-              disabled={!formData.fazenda_id || loadingPastos}
+              disabled={!formData.fazenda_id || loadingPastos || pastoTravado}
               options={[
                 {
                   value: '',
@@ -743,8 +746,9 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 color: 'hsl(var(--text-muted))',
               }}
             >
-              Só sugere o pasto ao cadastrar animais deste lote. A lotação real do pasto vem do
-              pasto de cada animal (Associar / Remanejar).
+              {pastoTravado
+                ? 'O lote tem animais: para trocar o pasto use "Mover de pasto" na lista de lotes (leva os animais e grava o histórico).'
+                : 'Os animais associados ao lote vão para este pasto (dá para manter o pasto atual ao associar). A lotação real do pasto vem do pasto de cada animal.'}
             </span>
           </div>
           <div className="tauze-field-group">
@@ -1010,7 +1014,7 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
               style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
             >
               <span>
-                <Scale size={14} /> Peso de Carcaça (@)
+                <Scale size={14} /> Carcaça-alvo (@)
               </span>
               {autoBadge(
                 !!(formData.peso_alvo && formData.meta_rendimento_carcaca),
@@ -1029,6 +1033,12 @@ export const LotForm: React.FC<LotFormProps> = ({ isOpen, onClose, onSubmit, ini
                 setFormData({ ...formData, peso_carcaca_alvo: e.target.value });
               }}
             />
+            {Number(formData.peso_carcaca_alvo) > 0 && (
+              <small style={{ color: '#64748b' }}>
+                ≈ {(Number(formData.peso_carcaca_alvo) * 15).toLocaleString('pt-BR')} kg de carcaça
+                (1 @ = 15 kg)
+              </small>
+            )}
           </div>
           <div className="tauze-field-group">
             <label

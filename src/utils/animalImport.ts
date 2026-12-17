@@ -15,6 +15,8 @@ export const IMPORT_COLUMNS = [
   'sexo',
   'raca',
   'data_nascimento',
+  'data_entrada',
+  'castrado',
   'peso_atual',
   'data_pesagem',
   'categoria',
@@ -25,6 +27,12 @@ export const IMPORT_COLUMNS = [
   'origem',
   'valor_compra',
   'observacao',
+  // REB-37: campos que a planilha antiga ignorava
+  'nome',
+  'finalidade',
+  'pelagem',
+  'id_oficial',
+  'status',
 ] as const;
 
 export type ImportColumn = (typeof IMPORT_COLUMNS)[number];
@@ -63,6 +71,12 @@ const ALIASES: Record<string, ImportColumn> = {
   peso: 'peso_atual',
   peso_kg: 'peso_atual',
   peso_atual_kg: 'peso_atual',
+  data_entrada: 'data_entrada',
+  data_de_entrada: 'data_entrada',
+  entrada: 'data_entrada',
+  chegada: 'data_entrada',
+  castrado: 'castrado',
+  castracao: 'castrado',
   data_pesagem: 'data_pesagem',
   data_da_pesagem: 'data_pesagem',
   dt_pesagem: 'data_pesagem',
@@ -83,10 +97,28 @@ const ALIASES: Record<string, ImportColumn> = {
   observacao: 'observacao',
   observacoes: 'observacao',
   obs: 'observacao',
+  nome: 'nome',
+  apelido: 'nome',
+  finalidade: 'finalidade',
+  pelagem: 'pelagem',
+  cor: 'pelagem',
+  id_oficial: 'id_oficial',
+  sisbov: 'id_oficial',
+  pnib: 'id_oficial',
+  status: 'status',
+  situacao: 'status',
 };
 
 const CATEGORIAS_FEMININAS = ['bezerra', 'novilha', 'vaca'];
-const CATEGORIAS_MASCULINAS = ['bezerro', 'garrote', 'touro', 'boi', 'boi gordo', 'boi magro'];
+const CATEGORIAS_MASCULINAS = [
+  'bezerro',
+  'garrote',
+  'novilho',
+  'touro',
+  'boi',
+  'boi gordo',
+  'boi magro',
+];
 
 export function normalizarCabecalho(h: unknown): string {
   return normalizarTexto(h)
@@ -230,6 +262,8 @@ export function modeloCsv(): string {
       'M',
       'Nelore',
       '15/03/2024',
+      '20/10/2026',
+      'N',
       '312,5',
       '10/11/2026',
       'Garrote',
@@ -240,6 +274,11 @@ export function modeloCsv(): string {
       'Compra',
       '2850,00',
       'Exemplo: apague estas linhas',
+      'Mimosa',
+      'Corte',
+      'Branca',
+      '',
+      'ATIVO',
     ],
     [
       '1002',
@@ -247,8 +286,15 @@ export function modeloCsv(): string {
       'F',
       'Nelore',
       '02/08/2023',
+      '',
+      '',
       '385',
       '10/11/2026',
+      '',
+      '',
+      '',
+      '',
+      '',
       '',
       '',
       '',
@@ -272,33 +318,36 @@ function decodificarTexto(buf: ArrayBuffer): string {
   }
 }
 
-/** Lê o arquivo (CSV ou XLSX/XLS) e devolve a matriz bruta: linha 0 = cabeçalho. */
+/** Lê o arquivo (CSV ou XLSX) e devolve a matriz bruta: linha 0 = cabeçalho. */
 export async function lerPlanilha(file: File): Promise<unknown[][]> {
   if (file.size > IMPORT_MAX_FILE_BYTES) {
     throw new Error('Arquivo maior que 10 MB. Divida a planilha em partes menores.');
   }
   const nome = file.name.toLowerCase();
   const buf = await file.arrayBuffer();
-  if (nome.endsWith('.xlsx') || nome.endsWith('.xls')) {
-    // xlsx é pesado (~700 KB): só carrega quando alguém importa
-    const XLSX = await import('xlsx');
-    const wb = XLSX.read(buf, { type: 'array' });
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    if (!ws) {
+  if (nome.endsWith('.xls')) {
+    throw new Error(
+      'O formato .xls (Excel antigo) não é mais aceito. Abra no Excel e salve como .xlsx ou .csv.'
+    );
+  }
+  if (nome.endsWith('.xlsx')) {
+    // exceljs é pesado: só carrega quando alguém importa
+    const { lerMatrizXlsx } = await import('./planilha');
+    let matriz: unknown[][];
+    try {
+      matriz = await lerMatrizXlsx(buf);
+    } catch {
+      throw new Error('Não consegui abrir a planilha. Confirme que é um arquivo .xlsx válido.');
+    }
+    if (matriz.length === 0) {
       throw new Error('A planilha está vazia.');
     }
-    // Datas ficam como número de série (tratado em parseData): sem depender do fuso do navegador.
-    return XLSX.utils.sheet_to_json<unknown[]>(ws, {
-      header: 1,
-      raw: true,
-      defval: '',
-      blankrows: true,
-    });
+    return matriz;
   }
   if (nome.endsWith('.csv') || nome.endsWith('.txt') || file.type.includes('csv')) {
     return parseCsvText(decodificarTexto(buf));
   }
-  throw new Error('Formato não suportado. Envie um arquivo .csv, .xlsx ou .xls.');
+  throw new Error('Formato não suportado. Envie um arquivo .csv ou .xlsx.');
 }
 
 // ─── Conversão de valores ─────────────────────────────────────────────────────
@@ -423,6 +472,9 @@ export interface ImportRowPayload {
   sexo: 'M' | 'F';
   raca: string;
   data_nascimento: string | null;
+  data_entrada: string | null;
+  /** 'S' ou 'N' (o servidor lê S/SIM/1/TRUE como castrado). */
+  castrado: 'S' | 'N' | null;
   peso_atual: number | null;
   data_pesagem: string | null;
   categoria: string | null;
@@ -433,6 +485,11 @@ export interface ImportRowPayload {
   origem: string | null;
   valor_compra: number | null;
   observacao: string | null;
+  nome: string | null;
+  finalidade: string | null;
+  pelagem: string | null;
+  id_oficial: string | null;
+  status: 'ATIVO' | 'QUARENTENA' | null;
 }
 
 export interface ImportRowResult {
@@ -590,6 +647,38 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
       avisos.push('Data da pesagem ignorada porque não há peso.');
     }
 
+    const entrada = parseData(celula(cels, 'data_entrada'), anoAtual);
+    if (!entrada.ok) {
+      erros.push('Data de entrada inválida (use DD/MM/AAAA).');
+    } else if (entrada.value) {
+      if (entrada.value > ctx.hoje) {
+        erros.push('Data de entrada no futuro.');
+      } else if (nasc.ok && nasc.value && entrada.value < nasc.value) {
+        erros.push('Data de entrada anterior ao nascimento.');
+      } else if (
+        dataPes.ok &&
+        dataPes.value &&
+        peso.ok &&
+        peso.value !== null &&
+        dataPes.value < entrada.value
+      ) {
+        erros.push('Data da pesagem anterior à data de entrada.');
+      }
+    }
+    const castradoTxt = normalizarTexto(celula(cels, 'castrado'));
+    const castrado: 'S' | 'N' | null = !castradoTxt
+      ? null
+      : ['s', 'sim', '1', 'true', 'castrado'].includes(castradoTxt)
+        ? 'S'
+        : ['n', 'nao', '0', 'false', 'inteiro'].includes(castradoTxt)
+          ? 'N'
+          : null;
+    if (castradoTxt && castrado === null) {
+      erros.push('Castrado: use S ou N.');
+    } else if (castrado === 'S' && sexo === 'F') {
+      erros.push('Fêmea não pode ser marcada como castrada.');
+    }
+
     const rfid = normalizarRfid(celula(cels, 'brinco_eletronico'));
     if (rfid && rfid.length !== RFID_DIGITOS) {
       erros.push(
@@ -662,6 +751,8 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
           sexo: sexo as 'M' | 'F',
           raca,
           data_nascimento: nasc.ok ? nasc.value : null,
+          data_entrada: entrada.ok ? entrada.value : null,
+          castrado,
           peso_atual: peso.ok ? peso.value : null,
           data_pesagem: dataPes.ok && peso.ok && peso.value !== null ? dataPes.value : null,
           categoria,
@@ -672,6 +763,11 @@ export function validarPlanilha(matriz: unknown[][], ctx: ImportContext): Import
           origem: texto(celula(cels, 'origem')) || null,
           valor_compra: valor.ok ? valor.value : null,
           observacao: texto(celula(cels, 'observacao')) || null,
+          nome: texto(celula(cels, 'nome')) || null,
+          finalidade: texto(celula(cels, 'finalidade')) || null,
+          pelagem: texto(celula(cels, 'pelagem')) || null,
+          id_oficial: texto(celula(cels, 'id_oficial')).replace(/\D/g, '') || null,
+          status: /^quarent/i.test(texto(celula(cels, 'status'))) ? 'QUARENTENA' : null,
         }
       : null;
 

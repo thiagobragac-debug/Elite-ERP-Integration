@@ -330,3 +330,38 @@ export function classePillConsumo(status: StatusConsumo): 'active' | 'pending' |
   }
   return 'pending';
 }
+
+export interface PreviaConsumo {
+  /** trecho que este abastecimento fecharia (null quando não dá para medir) */
+  trecho: TrechoAvaliado | null;
+  unidade: string;
+  /** por que não dá para medir: não é tanque cheio, falta a leitura ou não há tanque cheio anterior */
+  motivo: 'SEM_CHEIO' | 'SEM_LEITURA' | 'SEM_TRECHO' | null;
+}
+
+const ID_PREVIA = '__previa__';
+
+/**
+ * Prévia do consumo ao lançar um abastecimento: a MESMA regra da tela de Abastecimentos
+ * (tanque cheio a tanque cheio, litros dos parciais do intervalo incluídos, referência e faixas
+ * da máquina), aplicada ao histórico da máquina mais o lançamento que está sendo digitado.
+ */
+export function previaConsumo(
+  historico: LancamentoConsumo[],
+  novo: LancamentoConsumo,
+  maquina?: MaquinaConsumo | null
+): PreviaConsumo {
+  const unidade = unidadeConsumo(medidorEmKm(maquina?.tipo_medidor));
+  if (!novo.tanque_cheio) {
+    return { trecho: null, unidade, motivo: 'SEM_CHEIO' };
+  }
+  if (novo.valor_medidor == null || novo.valor_medidor === '') {
+    return { trecho: null, unidade, motivo: 'SEM_LEITURA' };
+  }
+  const analise = analisarConsumo(
+    [...historico.filter((h) => h.id !== novo.id), { ...novo, id: ID_PREVIA }],
+    maquina
+  );
+  const trecho = analise.trechos.find((t) => t.fimId === ID_PREVIA) ?? null;
+  return { trecho, unidade, motivo: trecho ? null : 'SEM_TRECHO' };
+}

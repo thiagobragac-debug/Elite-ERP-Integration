@@ -26,12 +26,14 @@ import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useReportData } from '../../hooks/useReportData';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { usePermissions } from '../../hooks/usePermissions';
+import { planoTemModulo } from '../../utils/planModules';
+import { planoSemRestricao } from '../../utils/menuAcesso';
 import { useCepea } from '../../contexts/CepeaContext';
+import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import './LivestockDashboard.css';
 import { Breadcrumb } from '../../components/Navigation/Breadcrumb';
-import { OnboardingChecklist } from './components/OnboardingChecklist';
 
 export const LivestockDashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -51,13 +53,14 @@ export const LivestockDashboard: React.FC = () => {
   const [carenciaAberta, setCarenciaAberta] = useState(false);
 
   const planModules = tenant?.plan_details?.modules || [];
-  const hasPlanRestriction = tenant && tenant.plan !== 'BETA_FREE' && planModules.length > 0;
+  const hasPlanRestriction = tenant && !planoSemRestricao(tenant) && planModules.length > 0;
 
   const hasModule = (subName: string) => {
     if (!hasPlanRestriction) {
       return true;
     }
-    return planModules.includes(`Bovinocultura:${subName}`);
+    // aceita os planos que chamam o módulo de "Pecuária"
+    return planoTemModulo(planModules, `Bovinocultura:${subName}`);
   };
 
   const hasReproducao = hasModule('Reprodução');
@@ -121,6 +124,14 @@ export const LivestockDashboard: React.FC = () => {
         consumo_kg_dia: number;
         base_dias: number;
         dias: number | null;
+        // PNL-02: a autonomia é a do insumo que acaba primeiro.
+        limitante?: string | null;
+        produtos?: Array<{
+          nome: string;
+          estoque_kg: number;
+          consumo_kg_dia: number;
+          dias: number;
+        }>;
         produtos_sem_conversao: number;
       };
     },
@@ -154,6 +165,7 @@ export const LivestockDashboard: React.FC = () => {
   // Sem cotação, a margem fica indisponível — não se inventa preço.
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const { live: cepea } = useCepea();
+  const fonteMercado = useFonteMercado();
   const precoArroba = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
 
   const {
@@ -337,8 +349,6 @@ export const LivestockDashboard: React.FC = () => {
           </button>
         </div>
       </header>
-
-      <OnboardingChecklist />
 
       {carenciaAberta && (
         <div
@@ -572,8 +582,8 @@ export const LivestockDashboard: React.FC = () => {
                   custeioErro
                     ? 'Cálculo indisponível no momento'
                     : precoArroba === null
-                      ? 'Sem cotação CEPEA para estimar'
-                      : `@ a ${fmtReais(precoArroba)} (CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
+                      ? `Sem ${fonteMercado.rotuloCurto} para estimar`
+                      : `@ a ${fmtReais(precoArroba)} (${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}) · rend. ${rendimentoCarcacaPct}% · ${custeio?.animais_engorda ?? 0} animais de engorda`
                 }
                 change={margemCabeca !== null ? 'Receita estimada − custo' : 'Sem base de cálculo'}
                 periodLabel="Estimativa"
@@ -797,7 +807,13 @@ export const LivestockDashboard: React.FC = () => {
                   }`}
                   title={
                     silo
-                      ? `Estoque ${silo.estoque_kg.toLocaleString('pt-BR')} kg · consumo médio ${silo.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia (${silo.base_dias} d)`
+                      ? [
+                          `Estoque ${silo.estoque_kg.toLocaleString('pt-BR')} kg · consumo médio ${silo.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia (${silo.base_dias} d)`,
+                          ...(silo.produtos || []).map(
+                            (p) =>
+                              `${p.nome}: ${p.dias} d (${p.estoque_kg.toLocaleString('pt-BR')} kg a ${p.consumo_kg_dia.toLocaleString('pt-BR')} kg/dia)`
+                          ),
+                        ].join('\n')
                       : undefined
                   }
                 >
@@ -807,8 +823,8 @@ export const LivestockDashboard: React.FC = () => {
                       ? '...'
                       : silo.dias !== null && silo.dias !== undefined
                         ? silo.dias < LIMITE_SILO_DIAS
-                          ? `Risco de ruptura (< ${LIMITE_SILO_DIAS} d)`
-                          : 'Nível seguro'
+                          ? `Risco de ruptura (< ${LIMITE_SILO_DIAS} d)${silo.limitante ? ` · acaba primeiro: ${silo.limitante}` : ''}`
+                          : `Nível seguro${silo.limitante ? ` · limita: ${silo.limitante}` : ''}`
                         : silo.estoque_kg <= 0
                           ? 'Sem estoque de ração em kg'
                           : 'Sem consumo registrado'}

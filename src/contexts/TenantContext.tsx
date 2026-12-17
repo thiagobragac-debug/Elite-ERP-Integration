@@ -27,9 +27,12 @@ import React, {
 import { supabase } from '../lib/supabase';
 import { useAuth } from './AuthContext';
 import { podeVisaoGlobal } from '../utils/farmAccess';
+import { escolherFazendaInicial, lembrarFazenda, porNome } from '../utils/fazendaLembrada';
 import { setUserContext, setTenantContext } from '../lib/sentry';
 import { identifyUser } from '../lib/analytics';
 import { calcularTeste } from '../utils/trial';
+import { definirAssinaturaSemEscrita } from '../utils/erros';
+import { normalizarStatusCliente } from '../utils/tenantStatus';
 import { type UserProfile, type Tenant, type Company, type Farm } from '../types/tenant';
 import {
   SUPORTE_STORAGE_KEY,
@@ -136,6 +139,12 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return { isTrialExpired: vencido, trialDaysLeft: dias };
   }, [tenant]);
 
+  // UX-08: o tradutor de erros acrescenta "Regularize em Administração › Assinatura" quando a assinatura não grava.
+  useEffect(() => {
+    const status = normalizarStatusCliente(tenant?.status);
+    definirAssinaturaSemEscrita(!!tenant && (isTrialExpired || status !== 'ativo'));
+  }, [tenant, isTrialExpired]);
+
   // ── Actions ────────────────────────────────────────────────────────────────
   const setGlobalMode = useCallback((global: boolean) => {
     setIsGlobalMode(global);
@@ -149,6 +158,7 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     (farm: Farm | null) => {
       setActiveFarmState(farm);
       if (farm) {
+        lembrarFazenda(farm.tenantId, farm.id);
         setIsGlobalMode(false);
         localStorage.setItem('tauze_global_mode', 'false');
       } else {
@@ -376,11 +386,11 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             ...safePlanData,
             base_users_limit: safePlanData.users_limit || 0,
             base_animals_limit: safePlanData.animals_limit || 0,
-            base_storage_limit: safePlanData.storage_limit || 0,
+            base_storage_limit: safePlanData.storage_gb || 0,
             // Consolidated limits
             users_limit: (safePlanData.users_limit || 0) + extraUsers,
             animals_limit: (safePlanData.animals_limit || 0) + extraAnimals,
-            storage_limit: (safePlanData.storage_limit || 0) + extraStorage,
+            storage_limit: (safePlanData.storage_gb || 0) + extraStorage,
             modules: consolidatedModules,
           };
         } // END of if(tenantData.plano)
@@ -421,23 +431,25 @@ export const TenantProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         }
 
         if (farmData) {
-          const mappedFarms: Farm[] = farmData.map((f) => ({
-            id: f.id,
-            companyId: f.unidade_id,
-            tenantId: f.tenant_id,
-            name: f.nome,
-            registrationNumber: f.ie_produtor || '',
-            totalArea: f.area_total || f.area_ha || 0,
-            location: f.localizacao || '',
-            pesoAbateKg: f.peso_abate_kg || 450,
-          }));
+          const mappedFarms: Farm[] = farmData
+            .map((f) => ({
+              id: f.id,
+              companyId: f.unidade_id,
+              tenantId: f.tenant_id,
+              name: f.nome,
+              registrationNumber: f.ie_produtor || '',
+              totalArea: f.area_total || f.area_ha || 0,
+              location: f.localizacao || '',
+              pesoAbateKg: f.peso_abate_kg || 450,
+            }))
+            .sort(porNome);
 
           // Filtragem de permissão por fazenda é gerenciada pelas RLS policies do Supabase
           setFarms(mappedFarms);
 
           // Auto-seleciona a primeira fazenda do tenant (se não estiver em visão global)
           if (mappedFarms.length > 0 && !globalModeSalvo) {
-            setActiveFarmState(mappedFarms[0]);
+            setActiveFarmState(escolherFazendaInicial(tenantData.id as string, mappedFarms));
           } else {
             setActiveFarmState(null);
           }

@@ -17,6 +17,9 @@ export interface NFeItem {
   cEAN?: string;
   // Impostos destacados neste item (<det><imposto>); ausente se o item não traz valores.
   impostos?: NFeImpostos;
+  // Lote e validade do grupo <rastro> (medicamento, vacina). Mais de um lote no mesmo item vira várias linhas.
+  lote?: string;
+  validade?: string;
 }
 
 export interface NFeParsed {
@@ -49,6 +52,14 @@ export interface NFeParsed {
   vDesc?: number;
   vFrete?: number;
   vOutro?: number;
+  /** Seguro (vSeg) do total da nota: entra no custo. */
+  vSeg?: number;
+  /** Finalidade: 1 normal, 2 complementar, 3 ajuste, 4 devolução. */
+  finNFe?: string;
+  /** Tipo de operação: 0 entrada, 1 saída. */
+  tpNF?: string;
+  /** Código de status do protocolo de autorização (100 = autorizada); ausente sem <protNFe>. */
+  cStat?: string;
 
   // Cobrança: parcelas e vencimentos que o emitente informou (<cobr><dup>)
   duplicatas?: { nDup: string; dVenc: string; vDup: number }[];
@@ -331,6 +342,10 @@ function parseNfeDoc(doc: Document): NFeParsed {
   const dhEmi = getTagTextSafe(ide, 'dhEmi') || getTagTextSafe(ide, 'dEmi');
   const natOp = getTagTextSafe(ide, 'natOp');
   const modelo = getTagTextSafe(ide, 'mod');
+  const finNFe = getTagTextSafe(ide, 'finNFe') || undefined;
+  const tpNF = getTagTextSafe(ide, 'tpNF') || undefined;
+  const protEl = getElementsByTagSafe(doc, 'infProt')[0];
+  const cStat = protEl ? getTagTextSafe(protEl, 'cStat') || undefined : undefined;
 
   const emitEl = getElementsByTagSafe(doc, 'emit')[0];
   if (!emitEl) {
@@ -359,6 +374,7 @@ function parseNfeDoc(doc: Document): NFeParsed {
   const vDesc = getTagFloatSafe(ICMSTot || doc, 'vDesc');
   const vFrete = getTagFloatSafe(ICMSTot || doc, 'vFrete');
   const vOutro = getTagFloatSafe(ICMSTot || doc, 'vOutro');
+  const vSeg = getTagFloatSafe(ICMSTot || doc, 'vSeg');
 
   let impostos: NFeImpostos | undefined;
   if (ICMSTot) {
@@ -461,19 +477,49 @@ function parseNfeDoc(doc: Document): NFeParsed {
       }
     }
 
-    itens.push({
-      nItem,
-      cProd,
-      xProd,
-      NCM,
-      CFOP,
-      uCom,
-      qCom,
-      vUnCom,
-      vProd,
-      cEAN,
-      impostos: impostosItem,
-    });
+    const base = { nItem, cProd, xProd, NCM, CFOP, uCom, vUnCom, cEAN };
+    // <rastro>: um lote mantém o item; vários lotes dividem o item (quantidade qLote, mesmo preço).
+    const rastros = getElementsByTagSafe(prod, 'rastro')
+      .map((r) => ({
+        lote: getTagTextSafe(r, 'nLote'),
+        qtd: getTagFloatSafe(r, 'qLote'),
+        validade: getTagTextSafe(r, 'dVal') || undefined,
+      }))
+      .filter((r) => r.lote);
+    if (rastros.length <= 1) {
+      itens.push({
+        ...base,
+        qCom,
+        vProd,
+        impostos: impostosItem,
+        ...(rastros[0] ? { lote: rastros[0].lote, validade: rastros[0].validade } : {}),
+      });
+    } else {
+      rastros.forEach((r, idx) => {
+        const q = r.qtd > 0 ? r.qtd : qCom / rastros.length;
+        const prop = qCom > 0 ? q / qCom : 1 / rastros.length;
+        const r2 = (x: number) => Math.round(x * prop * 100) / 100;
+        const escala = (x?: NFeImpostos): NFeImpostos | undefined =>
+          x
+            ? {
+                vICMS: r2(x.vICMS),
+                vST: r2(x.vST),
+                vIPI: r2(x.vIPI),
+                vPIS: r2(x.vPIS),
+                vCOFINS: r2(x.vCOFINS),
+              }
+            : undefined;
+        itens.push({
+          ...base,
+          nItem: nItem + idx / 100,
+          qCom: q,
+          vProd: Math.round(q * vUnCom * 100) / 100,
+          impostos: escala(impostosItem),
+          lote: r.lote,
+          validade: r.validade,
+        });
+      });
+    }
   }
 
   const infAdic = getTagTextSafe(doc, 'infCpl') || getTagTextSafe(doc, 'infAdFisco') || undefined;
@@ -500,6 +546,10 @@ function parseNfeDoc(doc: Document): NFeParsed {
     vDesc: vDesc || undefined,
     vFrete: vFrete || undefined,
     vOutro: vOutro || undefined,
+    vSeg: vSeg || undefined,
+    finNFe,
+    tpNF,
+    cStat,
     duplicatas: duplicatas.length > 0 ? duplicatas : undefined,
     impostos,
     itens,
@@ -517,13 +567,13 @@ export function readNFeFile(file: File): Promise<NFeParsed> {
     const reader = new FileReader();
 
     reader.onload = (e) => {
-      const content = e.target?.result;
-      if (typeof content !== 'string') {
+      const buf = e.target?.result;
+      if (!(buf instanceof ArrayBuffer)) {
         reject(new Error('Falha ao ler o arquivo.'));
         return;
       }
       try {
-        resolve(parseNFeXML(content));
+        resolve(parseNFeXML(decodificarXml(buf)));
       } catch (err: any) {
         reject(err);
       }
@@ -531,9 +581,36 @@ export function readNFeFile(file: File): Promise<NFeParsed> {
 
     reader.onerror = () => reject(new Error('Erro ao ler o arquivo XML.'));
 
-    // Usa UTF-8 por padrão; DOMParser cuida do encoding declarado no XML
-    reader.readAsText(file, 'UTF-8');
+    reader.readAsArrayBuffer(file);
   });
+}
+
+/** Decodifica os bytes pelo encoding declarado no prólogo (<?xml ... encoding="...">); padrão UTF-8. */
+export function decodificarXml(buf: ArrayBuffer): string {
+  const inicio = new TextDecoder('latin1').decode(buf.slice(0, 200));
+  const enc = /encoding\s*=\s*["']([^"']+)["']/i.exec(inicio)?.[1] || 'utf-8';
+  try {
+    return new TextDecoder(enc).decode(buf);
+  } catch {
+    return new TextDecoder('utf-8').decode(buf);
+  }
+}
+
+/** Valida a chave de acesso: 44 dígitos e dígito verificador (módulo 11). */
+export function chaveNFeValida(chave?: string | null): boolean {
+  const c = (chave || '').replace(/\D/g, '');
+  if (c.length !== 44) {
+    return false;
+  }
+  let peso = 2;
+  let soma = 0;
+  for (let k = 42; k >= 0; k--) {
+    soma += Number(c[k]) * peso;
+    peso = peso === 9 ? 2 : peso + 1;
+  }
+  const resto = soma % 11;
+  const dv = resto < 2 ? 0 : 11 - resto;
+  return dv === Number(c[43]);
 }
 
 /**

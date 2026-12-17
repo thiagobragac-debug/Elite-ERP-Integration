@@ -1,5 +1,5 @@
 import { showValidationAlert } from '../../utils/validationAlert';
-import { getTodayStr } from '../../utils/date';
+import { getTodayStr, hojeBrasilia } from '../../utils/date';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { useFormDraft } from '../../hooks/useFormDraft';
@@ -30,6 +30,7 @@ import { useTenant } from '../../contexts/TenantContext';
 import { useFarmFilter } from '../../hooks/useFarmFilter';
 import { useParametrosPecuaria } from '../../hooks/useParametrosPecuaria';
 import { useCepea } from '../../contexts/CepeaContext';
+import { useFonteMercado } from '../../hooks/useMercado';
 import { sufixoCotacaoVelha } from '../../lib/marketIndicators';
 import { SearchableSelect } from './SearchableSelect';
 import { ConsumptionCart } from './ConsumptionCart';
@@ -50,8 +51,7 @@ interface ConfinementFormProps {
 // Limites de entrada (espelhados em CHECKs no banco: migration 20260908110000).
 const LIM = { nomeMax: 60, capacidadeMax: 20000, dofMax: 730, gmdMax: 5, pesoMax: 1500 } as const;
 
-const todayLocalStr = () =>
-  new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().split('T')[0];
+const todayLocalStr = () => hojeBrasilia();
 
 export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   isOpen,
@@ -65,6 +65,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
   const { applyFarmFilter } = useFarmFilter();
   const { rendimentoCarcacaPct } = useParametrosPecuaria();
   const { live: cepea } = useCepea();
+  const fonteMercado = useFonteMercado();
   // Cotação da @ usada na estimativa: CEPEA/ESALQ do dia; sem ela, referência fixa.
   const cotacaoCepea = cepea?.valorNum && cepea.valorNum > 0 ? cepea.valorNum : null;
   const [lots, setLots] = useState<any[]>([]);
@@ -733,7 +734,7 @@ export const ConfinementForm: React.FC<ConfinementFormProps> = ({
                           })}
                           /@
                           {cotacaoCepea
-                            ? ` CEPEA${sufixoCotacaoVelha(cepea?.isoDate)}`
+                            ? ` ${fonteMercado.rotuloCurto}${sufixoCotacaoVelha(cepea?.isoDate)}`
                             : ' fixa, sem cotação'}
                           ):{' '}
                           <strong style={{ color: '#10b981' }}>
