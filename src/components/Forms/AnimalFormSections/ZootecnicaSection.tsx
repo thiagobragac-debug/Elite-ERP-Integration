@@ -9,6 +9,8 @@ interface ZootecnicaSectionProps {
   categorias: any[];
   categoriaEditadaManualmente: boolean;
   handleCategoriaChange: (val: string) => void;
+  /** REB-22: volta a categoria ao cálculo automático (idade, sexo, peso). */
+  onVoltarAutomatico?: () => void;
 }
 
 export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
@@ -17,6 +19,7 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
   categorias,
   categoriaEditadaManualmente,
   handleCategoriaChange,
+  onVoltarAutomatico,
 }) => {
   return (
     <div className="tauze-input-grid grid-col-2">
@@ -47,6 +50,22 @@ export const ZootecnicaSection: React.FC<ZootecnicaSectionProps> = ({
             >
               Manual
             </span>
+          ) : null}
+          {categoriaEditadaManualmente && onVoltarAutomatico ? (
+            <button
+              type="button"
+              onClick={onVoltarAutomatico}
+              style={{
+                fontSize: '10px',
+                background: 'none',
+                border: 'none',
+                textDecoration: 'underline',
+                cursor: 'pointer',
+                color: 'hsl(var(--brand))',
+              }}
+            >
+              Voltar ao automático
+            </button>
           ) : null}
         </label>
         <SearchableSelect
