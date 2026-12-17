@@ -632,3 +632,9 @@ Legenda: **A** visto na tela · **B** só SQL/teste/código · **C** não feito 
 | REL-06 | B | exportação usa o tenant da tela e avisa teto de 10.000 linhas; não baixei arquivo por regra |
 | COM-07 (item 3) | B | feito na 1ª rodada, só código |
 | Defeito de exibição | corrigido | sinal do saldo negativo no cartão (U+2212), commit dab81f1b; ainda não visto (a 5180 não tem o front) |
+
+**Atualização 17/12/2026 (validação em tela da 250000/260000, aplicadas):** a tela achou dois defeitos meus, ambos corrigidos na branch e ainda não integrados.
+- **Lista de Notas de Saída vazia (PGRST201):** a 250000 deu a `notas_saida` uma 2ª FK para `parceiros` (`transportadora_id`) e o embed `parceiros(nome)` ficou ambíguo; o mesmo vale para `pedidos_venda.comissionado_id`. Corrigido no front (`Invoices.tsx` e `report-handlers/comercial.ts` nomeiam `parceiros!notas_saida_cliente_id_fkey` / `parceiros!pedidos_venda_cliente_id_fkey`), commit 870728cc, sem migration. Regra para o futuro: ao criar FK para uma tabela já embutida por PostgREST, procurar os embeds `tabela(...)` no front.
+- **Comissão nunca nascia:** `criar_pedido_venda`/`atualizar_pedido_venda` copiam colunas fixas e ignoravam `comissionado_id`. Migration **20270403270000** (guarda md5 `bd0d9a90…` e `6d50c5e6…`; md5 LF do arquivo `7176ae0f…`; cenário `cenario_pct35b_pedido_comissionado.sql` 5/5; não aplicada; depois da 250000).
+- Visto na tela com a 250000 aplicada: chave com DV (errada recusada, certa aceita), CFOP e frete gravados, conta a pagar de frete R$ 500 ligada à nota, Funrural R$ 150 com título líquido R$ 9.850. Falta ver: comissão (depende da 270000), selo/anotar documento, devolução, sinal do cartão do fluxo.
+- Dados ZZ35 vivos a limpar pela tela depois da validação: pedido PV-0005 e nota 6.
