@@ -175,7 +175,8 @@ export const TenantBilling: React.FC = () => {
     storageLimit: 0,
     daysLeft: null as number | null,
     activeModules: '0/8',
-    animalsCount: 0,
+    /** null = não foi possível contar */
+    animalsCount: 0 as number | null,
     animalsLimit: 0,
     farmsCount: 0,
     farmsLimit: 0,
@@ -555,9 +556,19 @@ export const TenantBilling: React.FC = () => {
         const sLimit = tenant?.plan_details?.storage_limit || currentPlanObj?.storage_gb || 0;
         const aLimit = tenant?.plan_details?.animals_limit || currentPlanObj?.animals_limit || 0;
         const fLimit = currentPlanObj?.farms_limit || 0;
-        const { data: animaisUsados } = await supabase.rpc('fn_animais_no_rebanho', {
-          p_tenant_id: tenant.id,
-        });
+        // Mesma regra do limite no servidor (fn_animais_no_rebanho), que o usuário logado não pode chamar:
+        // pela RPC o cartão mostrava sempre 0 e o aviso de 90% nunca aparecia.
+        const { count: animaisUsados, error: erroAnimais } = await supabase
+          .from('animais')
+          .select('id', { count: 'exact', head: true })
+          .eq('tenant_id', tenant.id)
+          .is('deleted_at', null)
+          .or(
+            'status.is.null,status.not.in.(VENDIDO,ABATIDO,MORTO,DESCARTADO,EXTRAVIADO,TRANSFERIDO,EXCLUIDO)'
+          );
+        if (erroAnimais) {
+          console.error('TenantBilling: animais não contados:', erroAnimais);
+        }
         const { count: fazendasUsadas } = await supabase
           .from('fazendas')
           .select('id', { count: 'exact', head: true })
@@ -602,7 +613,7 @@ export const TenantBilling: React.FC = () => {
           storageLimit: sLimit,
           daysLeft: days,
           activeModules: `${mainModulesCount}/${totalModules}`,
-          animalsCount: Number(animaisUsados) || 0,
+          animalsCount: erroAnimais ? null : (animaisUsados ?? 0),
           animalsLimit: aLimit,
           farmsCount: fazendasUsadas || 0,
           farmsLimit: fLimit,
@@ -620,7 +631,7 @@ export const TenantBilling: React.FC = () => {
           storageLimit: 0,
           daysLeft: null,
           activeModules: '0/8',
-          animalsCount: 0,
+          animalsCount: null,
           animalsLimit: 0,
           farmsCount: 0,
           farmsLimit: 0,
@@ -845,7 +856,8 @@ export const TenantBilling: React.FC = () => {
         />
         <CartaoDeUso
           label="Animais"
-          usado={billingStats.animalsCount}
+          usado={billingStats.animalsCount ?? 0}
+          indisponivel={billingStats.animalsCount === null}
           limite={billingStats.animalsLimit}
           icon={Activity}
           unidade=""
