@@ -1348,7 +1348,7 @@ export const NutritionManagement: React.FC = () => {
                 <button
                   className="action-dot info"
                   onClick={() => handleViewHistory(item.id)}
-                  title="Logs"
+                  title="Histórico"
                 >
                   <History size={18} />
                 </button>

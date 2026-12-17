@@ -180,7 +180,7 @@ export const ConfinementFilterModal: React.FC<ConfinementFilterModalProps> = ({
 
           <div className="tauze-filter-section">
             <label className="tauze-filter-label">
-              Custo / Cabeça / Dia (CPD) <DollarSign size={14} />
+              Diária (R$/cab/dia) <DollarSign size={14} />
             </label>
             <div
               style={{

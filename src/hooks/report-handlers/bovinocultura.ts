@@ -725,7 +725,7 @@ export const confinamento: ReportHandler = async (
         row.peso_entrada ? `${Number(row.peso_entrada).toFixed(1)} kg` : '---',
     },
     {
-      header: 'Dias / Alvo (DOF)',
+      header: 'Dias de cocho / meta',
       accessor: (row: any) => `${row.dof || 0} / ${row.dof_alvo || '---'} dias`,
     },
     {
@@ -738,7 +738,7 @@ export const confinamento: ReportHandler = async (
         row.projectedWeight ? `${Number(row.projectedWeight).toFixed(1)} kg` : '---',
     },
     {
-      header: 'Custo Diária (CPD)',
+      header: 'Diária (R$/cab/dia)',
       accessor: (row: any) => (row.cpd ? `R$ ${Number(row.cpd).toFixed(2)}` : '---'),
     },
     {
@@ -1110,7 +1110,7 @@ export const confinamento: ReportHandler = async (
           color: 'hsl(var(--success))',
         },
         {
-          label: 'Custo Diária (CPD)',
+          label: 'Diária (R$/cab/dia)',
           subtitle: _lastNutricaoDate
             ? `Última nutrição: ${_lastNutricaoDate}`
             : 'Sem registro de nutrição',
@@ -1283,7 +1283,7 @@ export const dashboardOverview: ReportHandler = async (tenantId, fazendaId) => {
       data: manejosPendentes,
       stats: [
         {
-          label: 'Estoque Biológico',
+          label: 'Rebanho (cabeças)',
           subtitle: `Inventário em ${todayBR()}`,
           value: animalCount > 0 ? `${animalCount.toLocaleString('pt-BR')} Cabeças` : '---',
           change:
