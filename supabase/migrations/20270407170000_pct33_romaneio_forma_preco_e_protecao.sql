@@ -13,34 +13,28 @@ END $c$;
 DO $m$
 DECLARE
   v_def text;
-  v_n int;
+  p1 text := 'fazenda_destino_id,\s*tipo_destino\s*\)\s*VALUES\s*\(';
+  p2 text := 'v_faz_destino,\s*v_tipo_destino\s*\)\s*RETURNING id INTO v_romaneio_id;';
+  p3 text := 'v_serie\s+TEXT;\s*BEGIN';
+  p4 text := 'IF v_row\.status = ''Pendente'' THEN\s+v_comprador';
+  p5 text := 'tipo_destino\s+=\s+v_tipo,';
+  -- Trocas por expressão regular (\s+ aceita LF ou CRLF); cada trecho tem de existir o número exato de vezes.
 BEGIN
   -- process_romaneio_embarque: grava forma_preco e preco_negociado
   v_def := pg_get_functiondef('public.process_romaneio_embarque(jsonb,uuid,uuid)'::regprocedure);
   IF md5(v_def) <> 'cdb5aa9da4d513b9f1f6399ae4f64e59' THEN
     RAISE EXCEPTION 'process_romaneio_embarque mudou desde o ensaio do ROM-13: refazer a partir da definição viva';
   END IF;
-  v_n := (length(v_def) - length(replace(v_def, 'especie_id, aptidao_id, fazenda_destino_id, tipo_destino
-    ) VALUES (', ''))) / length('especie_id, aptidao_id, fazenda_destino_id, tipo_destino
-    ) VALUES (');
-  IF v_n <> 1 OR (length(v_def) - length(replace(v_def, '        v_faz_destino,
-        v_tipo_destino
-    ) RETURNING id INTO v_romaneio_id;', ''))) / length('        v_faz_destino,
-        v_tipo_destino
-    ) RETURNING id INTO v_romaneio_id;') <> 1 THEN
-    RAISE EXCEPTION 'trechos a trocar não são únicos em process_romaneio_embarque';
+  IF (SELECT count(*) FROM regexp_matches(v_def, p1, 'g')) <> 1 OR (SELECT count(*) FROM regexp_matches(v_def, p2, 'g')) <> 1 THEN
+    RAISE EXCEPTION 'trechos a trocar não são únicos em process_romaneio_embarque (p1=%, p2=%)',
+      (SELECT count(*) FROM regexp_matches(v_def, p1, 'g')), (SELECT count(*) FROM regexp_matches(v_def, p2, 'g'));
   END IF;
-  v_def := replace(v_def, 'especie_id, aptidao_id, fazenda_destino_id, tipo_destino
-    ) VALUES (', 'especie_id, aptidao_id, fazenda_destino_id, tipo_destino, forma_preco, preco_negociado
-    ) VALUES (');
-  v_def := replace(v_def, '        v_faz_destino,
-        v_tipo_destino
-    ) RETURNING id INTO v_romaneio_id;', '        v_faz_destino,
-        v_tipo_destino,
-        CASE WHEN upper(nullif(p_payload->>''forma_preco'', '''')) IN (''ARROBA'',''KG'',''CABECA'',''TOTAL'')
-             THEN upper(p_payload->>''forma_preco'') END,
-        nullif(p_payload->>''preco_negociado'', '''')::numeric
-    ) RETURNING id INTO v_romaneio_id;');
+  v_def := regexp_replace(v_def, p1, 'fazenda_destino_id, tipo_destino, forma_preco, preco_negociado) VALUES (');
+  v_def := regexp_replace(v_def, p2,
+    'v_faz_destino, v_tipo_destino, '
+    || 'CASE WHEN upper(nullif(p_payload->>''forma_preco'', '''')) IN (''ARROBA'',''KG'',''CABECA'',''TOTAL'') '
+    || 'THEN upper(p_payload->>''forma_preco'') END, '
+    || 'nullif(p_payload->>''preco_negociado'', '''')::numeric) RETURNING id INTO v_romaneio_id;');
   EXECUTE v_def;
 
   -- update_romaneio_dados: fazenda de destino dentro da transação
@@ -48,22 +42,15 @@ BEGIN
   IF md5(v_def) <> '3572b5ab715cfa4539cdb3f1c08a1c08' THEN
     RAISE EXCEPTION 'update_romaneio_dados mudou desde o ensaio do ROM-14: refazer a partir da definição viva';
   END IF;
-  IF (length(v_def) - length(replace(v_def, '    v_serie       TEXT;
-BEGIN', ''))) / length('    v_serie       TEXT;
-BEGIN') <> 1
-     OR (length(v_def) - length(replace(v_def, '    IF v_row.status = ''Pendente'' THEN
-        v_comprador', ''))) / length('    IF v_row.status = ''Pendente'' THEN
-        v_comprador') <> 1
-     OR (length(v_def) - length(replace(v_def, 'tipo_destino   = v_tipo,', ''))) / length('tipo_destino   = v_tipo,') <> 1
-     OR (length(v_def) - length(replace(v_def, 'tipo_destino = v_tipo,', ''))) / length('tipo_destino = v_tipo,') <> 1 THEN
-    RAISE EXCEPTION 'trechos a trocar não são únicos em update_romaneio_dados';
+  IF (SELECT count(*) FROM regexp_matches(v_def, p3, 'g')) <> 1 OR (SELECT count(*) FROM regexp_matches(v_def, p4, 'g')) <> 1
+     OR (SELECT count(*) FROM regexp_matches(v_def, p5, 'g')) <> 2 THEN
+    RAISE EXCEPTION 'trechos a trocar não são únicos em update_romaneio_dados (p3=%, p4=%, p5=%)',
+      (SELECT count(*) FROM regexp_matches(v_def, p3, 'g')), (SELECT count(*) FROM regexp_matches(v_def, p4, 'g')),
+      (SELECT count(*) FROM regexp_matches(v_def, p5, 'g'));
   END IF;
-  v_def := replace(v_def, '    v_serie       TEXT;
-BEGIN', '    v_serie       TEXT;
-    v_fd          UUID;
-BEGIN');
-  v_def := replace(v_def, '    IF v_row.status = ''Pendente'' THEN
-        v_comprador', '    -- ROM-14: a fazenda de destino da transferência é gravada aqui, não por UPDATE direto.
+  v_def := regexp_replace(v_def, p3, 'v_serie TEXT; v_fd UUID; BEGIN');
+  v_def := regexp_replace(v_def, p4,
+    '-- ROM-14: a fazenda de destino da transferência é gravada aqui, não por UPDATE direto.
     v_fd := v_row.fazenda_destino_id;
     IF v_tipo = ''TRANSFERENCIA'' AND p_dados ? ''fazenda_destino_id'' THEN
         v_fd := nullif(p_dados->>''fazenda_destino_id'', '''')::uuid;
@@ -76,13 +63,9 @@ BEGIN');
             END IF;
         END IF;
     END IF;
-
     IF v_row.status = ''Pendente'' THEN
         v_comprador');
-  v_def := replace(v_def, 'tipo_destino   = v_tipo,', 'tipo_destino   = v_tipo,
-            fazenda_destino_id = v_fd,');
-  v_def := replace(v_def, 'tipo_destino = v_tipo,', 'tipo_destino = v_tipo,
-            fazenda_destino_id = v_fd,');
+  v_def := regexp_replace(v_def, p5, 'tipo_destino = v_tipo, fazenda_destino_id = v_fd,', 'g');
   EXECUTE v_def;
 END
 $m$;
