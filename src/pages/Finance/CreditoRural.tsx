@@ -53,6 +53,7 @@ interface ParcelaResumo {
   valor_amortizacao: number | null;
   status: string;
   data_vencimento: string;
+  descricao: string | null;
 }
 
 const brl = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -138,7 +139,9 @@ export const CreditoRural: React.FC = () => {
         .order('created_at', { ascending: false }),
       supabase
         .from('contas_pagar')
-        .select('financiamento_id, valor_total, valor_amortizacao, status, data_vencimento')
+        .select(
+          'financiamento_id, valor_total, valor_amortizacao, status, data_vencimento, descricao'
+        )
         .eq('tenant_id', activeTenantId)
         .not('financiamento_id', 'is', null)
         .limit(5000),
@@ -428,7 +431,10 @@ export const CreditoRural: React.FC = () => {
     {
       header: 'Parcelas pagas',
       accessor: (c: Financiamento) => {
-        const ps = parcelas.filter((p) => p.financiamento_id === c.id);
+        // o título da liquidação antecipada não é uma parcela do contrato
+        const ps = parcelas.filter(
+          (p) => p.financiamento_id === c.id && !p.descricao?.startsWith('Liquidação antecipada')
+        );
         const pagas = ps.filter((p) => p.status === 'PAGO').length;
         return `${pagas}/${ps.length || c.num_parcelas}`;
       },
