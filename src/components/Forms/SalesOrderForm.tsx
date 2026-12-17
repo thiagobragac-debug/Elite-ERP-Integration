@@ -59,6 +59,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
   const { activeTenantId } = useTenant();
   const [loading, setLoading] = useState(false);
   const [clients, setClients] = useState<any[]>([]);
+  const [parceirosTodos, setParceirosTodos] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [contratosCliente, setContratosCliente] = useState<any[]>([]);
 
@@ -76,6 +77,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       forma_pagamento: '',
       contrato_id: '',
       comissao: 0,
+      comissionado_id: '',
       data_entrega_prevista: '',
       observacoes: '',
     },
@@ -115,6 +117,17 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
       return;
     }
     let cancelado = false;
+    supabase
+      .from('parceiros')
+      .select('id, nome')
+      .eq('tenant_id', activeTenantId)
+      .order('nome')
+      .limit(1000)
+      .then(({ data }) => {
+        if (!cancelado) {
+          setParceirosTodos(data || []);
+        }
+      });
     Promise.all([
       supabase
         .from('parceiros')
@@ -197,6 +210,7 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
         forma_pagamento: initialData.forma_pagamento || '',
         contrato_id: initialData.contrato_id || '',
         comissao: Number(initialData.comissao_percentual) || 0,
+        comissionado_id: initialData.comissionado_id || '',
         data_entrega_prevista: initialData.data_entrega_prevista || '',
         observacoes: initialData.observacoes || '',
       });
@@ -602,6 +616,25 @@ export const SalesOrderForm: React.FC<SalesOrderFormProps> = ({
                 setFormData({ ...formData, comissao: parseFloat(e.target.value) || 0 })
               }
             />
+          </div>
+          <div className="tauze-field-group">
+            <label className="tauze-label">Comissionado (corretor)</label>
+            <SearchableSelect
+              value={formData.comissionado_id}
+              onChange={(val: any) => setFormData({ ...formData, comissionado_id: val })}
+              options={[
+                { value: '', label: 'Selecione quem recebe a comissão...' },
+                ...(parceirosTodos || []).map((c) => ({
+                  value: String(c.id),
+                  label: String(c.nome),
+                })),
+              ]}
+            />
+            {comissaoValor > 0 && !formData.comissionado_id && (
+              <span style={{ fontSize: 11, color: 'hsl(var(--warning))' }}>
+                Sem o comissionado, o faturamento não gera a conta a pagar da comissão.
+              </span>
+            )}
           </div>
           <div className="tauze-field-group">
             <label className="tauze-label">Valor da Comissão (R$)</label>
