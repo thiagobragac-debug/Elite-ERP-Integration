@@ -122,6 +122,11 @@ interface ConfinementLot {
   diasAtraso?: number;
   gmd_realizado?: number | null;
   arrobas_produzidas?: number | null;
+  /** CONF-03: entradas, mortes e saídas do ciclo (gravadas no check-in e no encerramento). */
+  cabecas_entrada?: number | null;
+  cabecas_saida?: number | null;
+  mortes?: number | null;
+  mortalidade_pct?: number | null;
   lotes?: { nome: string };
   tenant_id?: string;
   fazenda_id?: string;
@@ -131,6 +136,25 @@ interface ConfinementLot {
 // Cabeças exibidas: animais vivos reais do lote; a capacidade do check-in é só o plano.
 const cabecasDe = (p: { animais_base?: number | null; capacidade_animais?: number | null }) =>
   p.animais_base ?? p.capacidade_animais ?? 0;
+
+// CONF-03: texto de cabeças com entradas e mortes quando o ciclo guarda a contagem de entrada.
+const cabecasTexto = (p: ConfinementLot): string => {
+  const entrada = p.cabecas_entrada;
+  if (entrada === null || entrada === undefined) {
+    return `${cabecasDe(p)} cab.`;
+  }
+  const mortes = Number(p.mortes ?? 0);
+  const pct =
+    p.mortalidade_pct !== null && p.mortalidade_pct !== undefined
+      ? ` (${Number(p.mortalidade_pct).toFixed(1).replace('.', ',')}%)`
+      : '';
+  const mortesTxt = `${mortes} ${mortes === 1 ? 'morte' : 'mortes'}${pct}`;
+  const arquivado = p.animais_base === null || p.animais_base === undefined;
+  if (arquivado && p.cabecas_saida !== null && p.cabecas_saida !== undefined) {
+    return `${entrada} entraram · ${mortesTxt} · ${p.cabecas_saida} saíram`;
+  }
+  return `${cabecasDe(p)} cab. (${entrada} entraram · ${mortesTxt})`;
+};
 
 export const ConfinementManagement: React.FC = () => {
   const { confirm } = useConfirm();
@@ -474,7 +498,7 @@ export const ConfinementManagement: React.FC = () => {
           date: pen.data_inicio,
           title: 'Início do Ciclo',
           subtitle: 'Check-in de lote no curral',
-          value: `${cabecasDe(pen)} cab.`,
+          value: cabecasTexto(pen as ConfinementLot),
           status: 'success',
         },
         {
@@ -663,7 +687,7 @@ export const ConfinementManagement: React.FC = () => {
             }}
           >
             <Beef size={14} color="#10b981" />
-            <span>{cabecasDe(item)} cab</span>
+            <span>{cabecasTexto(item as ConfinementLot)}</span>
           </div>
         ),
         align: 'center' as const,
@@ -1222,7 +1246,7 @@ export const ConfinementManagement: React.FC = () => {
                         >
                           <div className="meta-item">
                             <Activity size={12} />
-                            <span>{cabecasDe(p)} cab.</span>
+                            <span>{cabecasTexto(p as ConfinementLot)}</span>
                           </div>
                           <div className="meta-item">
                             <TrendingUp size={12} />
